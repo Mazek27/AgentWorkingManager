@@ -29,7 +29,7 @@ plugin hooks (`session-start.mjs`, `stop-reminder.mjs`) shows the agent anything
 - Threads, replies-to, reactions, edit/delete of single messages, attachments, Markdown rendering.
 - Linking a message to a task (`taskId`), see Open questions.
 - Push delivery into a running agent (MCP is stateless request/response; hooks are the only nudge).
-- Per-session agent identity (agents stay unique by `(projectId, name)`), read receipts, unread state for humans.
+- Per-session agent identity (agents stay unique by `(projectId, name)`), read receipts, unread state for humans. Resolved by 0.1 per-session-agent-identity: the plugin now registers each session as `claude-code-<sid6>` (fallback `claude-code`) and the CLAUDE.md block / `MCP_INSTRUCTIONS` ask for a unique name per concurrent session; the server is unchanged.
 - Cross-project messages; timer-based retention sweep; configurable retention via env/CLI.
 
 ## 3. Data model
