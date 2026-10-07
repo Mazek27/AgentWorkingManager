@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import type { Status } from '@awm/shared';
+import type { Status, TaskRef } from '@awm/shared';
 import {
   useCreateTask,
   useProject,
@@ -22,9 +22,12 @@ const FILTERS: Filter[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
 
 function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const create = useCreateTask(projectId);
+  const tasks = useTasks(projectId);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [subtasks, setSubtasks] = useState('');
+  const [blockedBy, setBlockedBy] = useState<string[]>([]);
+  const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -36,6 +39,7 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
         title: t,
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(lines.length > 0 ? { subtasks: lines } : {}),
+        ...(blockedBy.length > 0 ? { blockedBy } : {}),
       },
       { onSuccess: onDone },
     );
@@ -81,6 +85,27 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
           onChange={(e) => setSubtasks(e.target.value)}
         />
       </div>
+      {openTasks.length > 0 && (
+        <div>
+          <label className={label} htmlFor="t-deps">
+            Blocked by (optional; Ctrl/Cmd-click to select several)
+          </label>
+          <select
+            id="t-deps"
+            multiple
+            className={input}
+            size={Math.min(5, openTasks.length)}
+            value={blockedBy}
+            onChange={(e) => setBlockedBy(Array.from(e.target.selectedOptions, (o) => o.value))}
+          >
+            {openTasks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {create.error && <p className="text-sm text-red-600">{create.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={btn} onClick={onDone}>
@@ -111,6 +136,11 @@ export function ProjectPage() {
     }
     return c;
   }, [tasks.data]);
+
+  const taskIndex = useMemo(
+    () => new Map<string, TaskRef>((tasks.data ?? []).map((t) => [t.id, { id: t.id, title: t.title, status: t.status }])),
+    [tasks.data],
+  );
 
   const visible = useMemo(
     () => (tasks.data ?? []).filter((t) => filter === 'all' || t.status === filter),
@@ -187,7 +217,7 @@ export function ProjectPage() {
           )}
           <div className="space-y-2">
             {visible.map((t) => (
-              <TaskCard key={t.id} task={t} />
+              <TaskCard key={t.id} task={t} taskIndex={taskIndex} />
             ))}
           </div>
         </section>
