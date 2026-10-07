@@ -14,6 +14,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
+| GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/questions?status=` | — (`ListQuestionsQuery`: `open \| answered \| cancelled`) | `Question[]` newest first, max 100 (see "Questions"); 404 unknown project, 400 bad status |
 | POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`) | `TaskDetail` (201) |
 | GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first) |
@@ -26,11 +27,13 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | DELETE | `/api/subtasks/:id` | — | 204 |
 | POST | `/api/questions/:id/answer` | `AnswerQuestionInput` `{answer}` (1..10000 chars) | `Question`; 404 unknown, 409 not open (`Question already answered` / `... cancelled`) |
 | POST | `/api/questions/:id/cancel` | — (none or `{}`; ignored) | `Question`; 404 unknown, 409 not open |
+| POST | `/api/messages` | `PostMessageInput` `{projectId, text (trimmed, 1..2000), toAgentId?}` (body `agentId` ignored; sender = `x-awm-agent-id` agent, else the human) | `Message` (201); 400 invalid, 404 unknown project/recipient, 409 recipient or sender in another project, or recipient = sender (`Cannot message yourself`) |
 | GET | `/api/agents` | — | `Agent[]` (all) |
 | POST | `/api/agents/:id/heartbeat` | — | 204; refreshes `lastSeenAt` and resumes a stale agent (see "Agent staleness"); 404 for an unknown agent |
+| GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
 
 ## SSE (`/api/events`)
 
@@ -41,7 +44,7 @@ event: change
 data: {"type":"task.changed","projectId":"...","taskId":"..."}
 ```
 
-`type` ∈ `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed` (see `ServerEvent` in shared). `question.changed` carries `taskId` and `questionId`: `{"type":"question.changed","projectId":"...","taskId":"...","questionId":"..."}`. A comment line `: ping` is sent every 25 s as heartbeat. On connect the server sends `event: hello` with `data: {"ok":true}`.
+`type` ∈ `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed` (see `ServerEvent` in shared). `message.changed` `{projectId}` is emitted when a message is posted (retention pruning included). `question.changed` carries `taskId` and `questionId`: `{"type":"question.changed","projectId":"...","taskId":"...","questionId":"..."}`. A comment line `: ping` is sent every 25 s as heartbeat. On connect the server sends `event: hello` with `data: {"ok":true}`.
 
 Web maps events to TanStack Query invalidations:
 
@@ -51,6 +54,7 @@ Web maps events to TanStack Query invalidations:
 - `activity.added` → `['task', taskId]`, `['activity', projectId]`
 - `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`
 - `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`
+- `message.changed` → `['messages', projectId]` (the timeline entry comes via `activity.added`)
 
 ## Notes semantics
 
@@ -74,6 +78,7 @@ Web maps events to TanStack Query invalidations:
 - `question.asked` `{questionId, question, options: string[] | null}` (`agentId` = the asking agent, `subtaskId` = the question's subtask)
 - `question.answered` `{questionId, answer}` (`agentId` = null for the UI, or the agent from `x-awm-agent-id`)
 - `question.cancelled` `{questionId, reason: 'cancelled' | 'task_done'}` (`task_done`: closed because the task was set to `done`; attributed to whoever set it)
+- `message.posted` `{messageId, toAgentId: string | null, toName: string | null, text}` (`text` truncated to 200 chars with a `…` suffix; `agentId` = the sender, null for the UI; `taskId` / `subtaskId` null)
 - `task.dependencies_changed` `{added: string[], removed: string[], reason?: 'deleted'}` on the dependent task (`taskId` = the task that waits). Written by `create_task` / `update_task` with `blockedBy` (only when the set changes), and with `{added: [], removed: [id], reason: 'deleted'}` on each dependent when prerequisite `id` is deleted.
 
 `agentId` is `null` for changes made from the UI (REST). `agentName` is denormalized into the activity row for display. The server-initiated rows `agent.stale` and `task.orphaned` are attributed to the agent they are about (not `null`).
@@ -126,6 +131,17 @@ Web maps events to TanStack Query invalidations:
 - **`wait_for_answer {questionId, timeoutSec?}`** (`WaitForAnswerInput`, 0..`WAIT_FOR_ANSWER_MAX_SEC` = 120, default 60; 0 = just check): returns `{questionId, taskId, status, answer, timedOut}` once the question is answered or cancelled, or with `status: "open", timedOut: true` at the timeout (not an error). It holds no transaction: it reads the row and subscribes to the in-process event bus in the same tick, then re-reads the row on each committed `question.changed` for that question. A client disconnect (or server shutdown) aborts the wait. Writes by another process sharing the DB file do not wake it early; the read at the timeout still sees them. Refreshes the agent's `lastSeenAt` at start and end.
 - **Events.** Every ask/answer/cancel emits `question.changed {projectId, taskId, questionId}` and `task.changed` (the count changed), plus `activity.added`.
 
+### Messages
+
+- Project-scoped inbox (migration `0004_messages`): table `messages` (`seq INTEGER PRIMARY KEY AUTOINCREMENT` = internal order and cursor target, never exposed or reused; `id` nanoid; `from_agent_id` `ON DELETE SET NULL`, `to_agent_id` `ON DELETE CASCADE`; names denormalized) and `message_cursors` (`agent_id` PK, `last_read_seq`; missing row = 0).
+- **`Message`** `{id, projectId, fromAgentId, fromName, toAgentId, toName, text, createdAt}`: `fromAgentId`/`fromName` null = the human (UI); `toAgentId` null = everyone in the project (broadcast). MCP returns `MessageBrief` (without `projectId`).
+- **Post** (`post_message {projectId, text, toAgentId?, agentId}` over MCP, `agentId` required; `POST /api/messages` over REST): text trimmed, 1..`MESSAGE_TEXT_MAX` = 2000 chars. The sender must be an agent of that project (409 otherwise); the recipient must exist (404) and be in the same project and not the sender (409). One IMMEDIATE transaction: insert, retention, `message.posted` activity, `message.changed` (after commit). Refreshes the sender's `lastSeenAt`. MCP result `{id, createdAt}`.
+- **Visibility.** An agent sees broadcasts and messages addressed to it, never its own and never direct messages between other agents. The UI (`GET /api/projects/:id/messages`) sees all.
+- **Read** (`read_messages {agentId, since?, limit?}`, `limit` 1..100, default 20). Without `since`: the agent's unread messages (visible, `seq` > cursor); the newest `limit` are returned oldest first and the cursor moves to the newest returned (`MAX`, so it never moves backwards), i.e. older unread ones are skipped and counted in `skipped`. With `since` (ISO datetime): visible messages created after it, newest `limit` oldest first, `skipped` = older matches not returned; the cursor is untouched. Reads record no activity and emit no event; they refresh `lastSeenAt`. Result `{messages, skipped}`.
+- **Inbox.** `register_agent` returns `unreadMessages` (count) and `liveAgents: [{id, name}]` (other agents of the project not marked stale and seen within `AGENT_LIVE_WINDOW_MS`, newest seen first). `GET /api/agents/:id/inbox` → `{unread, latest}` for hooks, read-only.
+- **Retention** (`MESSAGE_RETENTION` = `{maxPerProject: 1000, maxAgeDays: 14}`): applied to the posting project on every post, in the same transaction: delete messages older than 14 days, then all but the newest 1000. No activity per deleted row; `message.posted` activity rows (truncated text) remain. No timer sweep, not configurable.
+- Each Claude Code session is its own agent (protocol 1), so each session has its own inbox and cursor. Messages never change task status; they are not linked to tasks (mention the task id in the text).
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
@@ -138,16 +154,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **5**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **6**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 5)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 6)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v5.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v6.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -162,7 +178,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 5 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 6 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -185,3 +201,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 3 | Task dependencies: tasks carry `blockedBy` + `isReady`; agents only start tasks with `isReady: true` (`claimableTasks` lists only ready ones; the server rejects starting a not-ready task) and record ordering with `blockedBy` on `create_task` / `update_task`. Plugin 0.5.0. |
 | 4 | Agent staleness: `agentId` is the heartbeat; agents silent past the stale threshold (default 15 min) are marked stale (`Agent.staleAt`) and their open tasks carry `orphaned: true`; `claimableTasks` includes orphaned tasks, agents take them over with `claim_task` and, after a long pause, re-check with `get_task` that their task is still theirs. Plugin heartbeats from Stop/SessionStart (`POST /api/agents/:id/heartbeat`). Plugin 0.6.0. |
 | 5 | Questions to the human: `ask_human` / `wait_for_answer` / `cancel_question`; tasks carry `openQuestions` (derived "needs input", status unchanged) and `get_task` returns `questions`; agents ask instead of setting `blocked` for human decisions, and `done` cancels open questions. Plugin shows `[needs input: N]` and skips the Stop reminder while a task has open questions. Plugin 0.7.0. |
+| 6 | Messages: `post_message` / `read_messages`; `register_agent` returns `unreadMessages` + `liveAgents`; agents read their messages when `unreadMessages` > 0 and before picking a new task, follow the human's (`fromName: null`), and announce changes that affect others with `post_message`. Plugin adds an inbox line at session start and a Stop-hook nudge once per newest unread message. Plugin 0.8.0. |
