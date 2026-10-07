@@ -25,3 +25,4 @@ pnpm monorepo (`packages/*`):
 - Every state change goes through the services (which write the activity log and emit bus events); REST and MCP are thin layers over them.
 - Domain errors: `NotFoundError`/`ConflictError` -> 404/409 over REST, `isError` results over MCP.
 - Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.
+- Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the fingerprints in `packages/server/src/protocol.test.ts`. See docs/CONTRACT.md "Protocol versioning".

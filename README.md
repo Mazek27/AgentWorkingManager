@@ -42,14 +42,16 @@ pnpm dev            # server on :4000 (tsx watch) + Vite UI on :5173 (proxies /a
 ```
 awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--open]
 awm migrate  [--db <path>]
-awm init     [targetDir] [--url <url>]
+awm init     [targetDir] [--url <url>] [--check] [--force]
+awm --version
 ```
 
 | Command | Description |
 |---|---|
 | `serve` | Start the server (REST API, MCP endpoint, web UI). `-p, --port <n>` port (env `AWM_PORT`, default 4000); `--host <addr>` interface to bind (env `AWM_HOST`, default `127.0.0.1`); `--db <path>` SQLite file (env `AWM_DB_PATH`, default `~/.awm/awm.db`); `--open` open the UI in the default browser. |
 | `migrate` | Open the database, apply pending migrations and print a summary. `--db <path>` as above. (`serve` also migrates on start.) |
-| `init` | Configure a project for AWM: merge `.mcp.json` and add the agent protocol to `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). |
+| `init` | Configure a project for AWM: merge `.mcp.json` and add or upgrade the agent protocol block in `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). `--check` only reports the block state (`missing`, `current`, `outdated`, `modified`, `newer`, `corrupt`; exit 0 = current, 1 = `awm init` would fix it, 2 = needs attention) and writes nothing. `--force` replaces a block written by a newer awm. A corrupt block (start marker without end, or two start markers) is never touched. |
+| `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 1)`. |
 
 Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, and `AWM_LOG=1` (log every HTTP request). Command-line options take precedence over env vars.
 
@@ -70,7 +72,7 @@ claude plugin install awm@awm
 
 What the hooks do:
 
-- **SessionStart**: injects the project's open tasks (matched by folder name / `rootPath`), a short protocol reminder and, on resume, the task you were working on; a one-line warning if the server is down.
+- **SessionStart**: injects the project's open tasks (matched by folder name / `rootPath`), a short protocol reminder and, on resume, the task you were working on; a one-line warning if the server is down, and a version line if the server and the plugin speak different protocol versions (`GET /api/meta`).
 - **PostToolUse (AWM tools)**: remembers the session's `agentId`, project and current task in `~/.awm/sessions/<session_id>.json`.
 - **PostToolUse (TodoWrite / TaskCreate / TaskUpdate)**: mirrors Claude's own task list onto the current task's subtasks (`PUT /api/tasks/:id/subtasks/sync`, attributed via `x-awm-agent-id`).
 - **Stop**: if the current task is `in_progress` with no activity for 10 min, asks Claude once (at most every 30 min) to record progress before stopping.
@@ -103,7 +105,7 @@ The manual alternative to the plugin writes a project-scoped `.mcp.json` and a p
      }
      ```
 
-   - a block in `CLAUDE.md` between `<!-- awm:start -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below.
+   - a block in `CLAUDE.md` between `<!-- awm:start protocol=1 -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below. The marker records the [protocol version](#protocol-versions) the block implements; older blocks (including the unversioned `<!-- awm:start -->`) are upgraded in place.
 
 3. Start Claude Code in that project and approve the project-scoped `awm` MCP server when prompted.
 
@@ -115,7 +117,7 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 ### Agent protocol (what the CLAUDE.md block tells the agent)
 
-1. At session start call `register_agent` with `project` = the folder name and `rootPath` = the working directory. Keep the returned `agentId` and pass it to every later AWM call.
+1. At session start call `register_agent` with `name` = an agent name unique to the session (step 7), `project` = the folder name, `rootPath` = the working directory and `protocolVersion` = `1`. Keep the returned `agentId` and pass it to every later AWM call. If the result contains `protocolNotice`, tell the user once.
 2. Before working, pick an open task from the `register_agent` result or call `create_task` with a short `subtasks` plan (one subtask per concrete step).
 3. Set a subtask to `in_progress` before starting it and to `done` right after finishing it (`update_subtask`).
 4. If stuck, set the subtask or task to `blocked` and explain why with `add_note`.
@@ -123,13 +125,19 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 6. Always pass `agentId`. Keep notes short and factual.
 7. Use an agent `name` unique to each concurrent session (e.g. `claude-code-3f2a9c`); same-name agents in a project share one `agentId`.
 
+### Protocol versions
+
+The protocol above is **AWM protocol v1** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=1 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+
+Rolling out a new protocol: rebuild and restart AWM, update the plugin (`/plugin` → awm → update, then `/reload-plugins`), and refresh repos set up with `awm init` (`awm init --check <repo>` shows whether a repo's block is outdated; `awm init <repo>` upgrades it in place). Details and the bump rule: [docs/CONTRACT.md](docs/CONTRACT.md#protocol-versioning).
+
 ## MCP tools
 
 Endpoint: `POST /mcp` (Streamable HTTP, stateless). All tools accept an optional `agentId` (except `register_agent`, `list_projects`) which also refreshes the agent's `last_seen`.
 
 | Tool | Purpose | Key args |
 |---|---|---|
-| `register_agent` | Call once per session. Creates the project by name if needed, registers/refreshes the agent; returns `agentId`, `projectId` and the open tasks. | `name`, `project`, `rootPath?`, `sessionLabel?` |
+| `register_agent` | Call once per session. Creates the project by name if needed, registers/refreshes the agent; returns `agentId`, `projectId`, the open tasks, the server `protocolVersion` and, only on a protocol mismatch, `protocolNotice`. | `name`, `project`, `rootPath?`, `sessionLabel?`, `protocolVersion?` |
 | `list_projects` | All projects with task counts per status. | none |
 | `list_tasks` | Tasks of a project with subtask counts. | `projectId`, `status?` |
 | `get_task` | One task with subtasks, notes and the last 20 activity entries. | `taskId` |
