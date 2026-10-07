@@ -96,3 +96,7 @@ Checked against the plan files; resolve these before implementation starts.
    conditionally. Note that the needs-input plan itself rejects a new status in favour of a `questions`
    table plus a derived flag, so those hooks should become "react to the derived flag / question
    events" once needs-input lands.
+
+## Status
+
+- protocol-versioning: implemented 2026-10-07, commits 1a5fe5d 23dae60 b8ac1ef fea20a1 867ef38 2d40946 fa00ed2 (+ this status commit); protocol v1, plugin 0.3.0.
