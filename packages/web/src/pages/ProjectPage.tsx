@@ -13,6 +13,7 @@ import {
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { MessagesPanel } from '../components/MessagesPanel';
+import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
 import { AgentChip } from '../components/AgentChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
@@ -334,6 +335,7 @@ export function ProjectPage() {
         </section>
 
         <aside>
+          <ProjectNotesPanel projectId={projectId} />
           <div className="mb-3 flex gap-1" role="tablist" aria-label="Project feed">
             {(['activity', 'messages'] as const).map((t) => (
               <button
