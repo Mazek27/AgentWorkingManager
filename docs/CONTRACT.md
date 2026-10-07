@@ -15,10 +15,11 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
 | GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
+| GET | `/api/projects/:id/handoffs?limit=5` | — (`ListHandoffsQuery`: `limit` 1..20, default 5) | `HandoffBrief[]` newest first (see "Handoff summary"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/questions?status=` | — (`ListQuestionsQuery`: `open \| answered \| cancelled`) | `Question[]` newest first, max 100 (see "Questions"); 404 unknown project, 400 bad status |
 | POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`) | `TaskDetail` (201) |
-| GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first) |
-| PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears) | `TaskDetail` |
+| GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first + `summary`, see "Handoff summary") |
+| PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears; `summary {changed, files?, remaining?}` writes the handoff, `null` clears it) | `TaskDetail`; 400 invalid summary. No `hint` over REST. |
 | DELETE | `/api/tasks/:id` | — | 204 |
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
 | PUT | `/api/tasks/:id/subtasks/sync` | `SyncSubtasksInput` | `TaskDetail` (see "Subtask sync") |
@@ -79,6 +80,7 @@ Web maps events to TanStack Query invalidations:
 - `question.answered` `{questionId, answer}` (`agentId` = null for the UI, or the agent from `x-awm-agent-id`)
 - `question.cancelled` `{questionId, reason: 'cancelled' | 'task_done'}` (`task_done`: closed because the task was set to `done`; attributed to whoever set it)
 - `message.posted` `{messageId, toAgentId: string | null, toName: string | null, text}` (`text` truncated to 200 chars with a `…` suffix; `agentId` = the sender, null for the UI; `taskId` / `subtaskId` null)
+- `task.handoff` `{changed, files: string[], remaining}` (full, normalised; written when `update_task` / `PATCH` stores a new handoff summary, after `task.status_changed` of the same call; history of handoffs lives in these rows)
 - `task.dependencies_changed` `{added: string[], removed: string[], reason?: 'deleted'}` on the dependent task (`taskId` = the task that waits). Written by `create_task` / `update_task` with `blockedBy` (only when the set changes), and with `{added: [], removed: [id], reason: 'deleted'}` on each dependent when prerequisite `id` is deleted.
 
 `agentId` is `null` for changes made from the UI (REST). `agentName` is denormalized into the activity row for display. The server-initiated rows `agent.stale` and `task.orphaned` are attributed to the agent they are about (not `null`).
@@ -87,7 +89,8 @@ Web maps events to TanStack Query invalidations:
 
 - Setting a task to `done` is allowed even with open subtasks (agent decides), but the UI shows a warning badge.
 - When a subtask changes status and the parent task is `todo`, the server promotes the task to `in_progress` (records a `task.status_changed`).
-- When all subtasks become `done` the task is **not** auto-completed (agent must write final notes and mark done).
+- When all subtasks become `done` the task is **not** auto-completed (agent must write the handoff summary and mark done).
+- A handoff `summary` (see "Handoff summary") is optional for `done` and allowed on any status; status changes never touch it.
 - Orphaning (see "Agent staleness") never changes a task's status, assignee or `updatedAt`.
 - Questions (see "Questions") never change a task's status; setting a task to `done` cancels its open questions.
 
@@ -131,6 +134,15 @@ Web maps events to TanStack Query invalidations:
 - **`wait_for_answer {questionId, timeoutSec?}`** (`WaitForAnswerInput`, 0..`WAIT_FOR_ANSWER_MAX_SEC` = 120, default 60; 0 = just check): returns `{questionId, taskId, status, answer, timedOut}` once the question is answered or cancelled, or with `status: "open", timedOut: true` at the timeout (not an error). It holds no transaction: it reads the row and subscribes to the in-process event bus in the same tick, then re-reads the row on each committed `question.changed` for that question. A client disconnect (or server shutdown) aborts the wait. Writes by another process sharing the DB file do not wake it early; the read at the timeout still sees them. Refreshes the agent's `lastSeenAt` at start and end.
 - **Events.** Every ask/answer/cancel emits `question.changed {projectId, taskId, questionId}` and `task.changed` (the count changed), plus `activity.added`.
 
+### Handoff summary
+
+- **Stored** in `tasks.summary` (migration `0005_task_summary`, JSON text, `NULL` = none): `TaskSummary {changed, files, remaining, agentId, agentName, createdAt}`. Only the latest handoff is kept on the task; earlier ones are in `task.handoff` activity rows. `agentId`/`agentName` = the actor (null = the human / UI, shown as "you (UI)"); `createdAt` = server time of the write.
+- **Write** with `summary` on `update_task` / `PATCH /api/tasks/:id` (`SummaryInput`: `changed` trimmed 1..2000 chars; `files` up to 50 paths of 1..500 chars, trimmed and de-duplicated in order, default `[]`; `remaining` trimmed 0..2000, default `''` = nothing left). Allowed on any status (mid-task or blocked handoffs); status changes never touch it, so a reopened task keeps its previous handoff. In the same IMMEDIATE transaction as the rest of the update (and the `done` question cancellation). Activity order of one call: `task.status_changed` → `task.handoff` → `task.updated`; one `task.changed`. Resending an identical `changed`/`files`/`remaining` is a no-op (no activity, no events). `summary: null` clears it (`task.updated {changed: ['summary']}`; nothing when already empty). Last writer wins.
+- **Soft enforcement.** `done` without a summary is allowed everywhere. MCP `update_task` adds `hint: "Task done without a handoff. Call update_task with summary {changed, files, remaining}."` to its result when the call passed `status: "done"`, no `summary`, and the task has none. REST never adds a hint; the UI shows a `no handoff` badge on done tasks without a summary.
+- **Read.** `summary` is on `TaskDetail` only (`get_task`, `GET /api/tasks/:id`, and every tool returning a task detail), never on `TaskWithCounts` lists. A corrupt stored value reads as `null` and is skipped by the lists below (never a 500).
+- **`HandoffBrief`** `{taskId, title, status, agentName, createdAt, changed, remaining}` with `changed`/`remaining` truncated to `HANDOFF_BRIEF_TEXT_MAX` = 300 chars (`…`). Delivered as `register_agent` `recentHandoffs` (`REGISTER_HANDOFF_LIMIT` = 3 newest of the project, by summary `createdAt`), `claim_task` `dependencyHandoffs` (handoffs of the claimed task's `blockedBy` tasks that have one, `blockedBy` order, at most `CLAIM_DEPENDENCY_HANDOFF_LIMIT` = 5) and `GET /api/projects/:id/handoffs` (for hooks; deleted tasks drop out).
+- **Events.** No new SSE types: a summary write emits `task.changed` + `activity.added`.
+
 ### Messages
 
 - Project-scoped inbox (migration `0004_messages`): table `messages` (`seq INTEGER PRIMARY KEY AUTOINCREMENT` = internal order and cursor target, never exposed or reused; `id` nanoid; `from_agent_id` `ON DELETE SET NULL`, `to_agent_id` `ON DELETE CASCADE`; names denormalized) and `message_cursors` (`agent_id` PK, `last_read_seq`; missing row = 0).
@@ -154,16 +166,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **6**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **7**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 6)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 7)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v6.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v7.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -178,7 +190,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 6 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 7 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -202,3 +214,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 4 | Agent staleness: `agentId` is the heartbeat; agents silent past the stale threshold (default 15 min) are marked stale (`Agent.staleAt`) and their open tasks carry `orphaned: true`; `claimableTasks` includes orphaned tasks, agents take them over with `claim_task` and, after a long pause, re-check with `get_task` that their task is still theirs. Plugin heartbeats from Stop/SessionStart (`POST /api/agents/:id/heartbeat`). Plugin 0.6.0. |
 | 5 | Questions to the human: `ask_human` / `wait_for_answer` / `cancel_question`; tasks carry `openQuestions` (derived "needs input", status unchanged) and `get_task` returns `questions`; agents ask instead of setting `blocked` for human decisions, and `done` cancels open questions. Plugin shows `[needs input: N]` and skips the Stop reminder while a task has open questions. Plugin 0.7.0. |
 | 6 | Messages: `post_message` / `read_messages`; `register_agent` returns `unreadMessages` + `liveAgents`; agents read their messages when `unreadMessages` > 0 and before picking a new task, follow the human's (`fromName: null`), and announce changes that affect others with `post_message`. Plugin adds an inbox line at session start and a Stop-hook nudge once per newest unread message. Plugin 0.8.0. |
+| 7 | Handoff summary: agents finish with `update_task` `status: "done"` + `summary {changed, files, remaining}` (also when handing off unfinished work) and read `recentHandoffs` (`register_agent`), `summary` (`get_task` / `claim_task`) and `dependencyHandoffs` (`claim_task`) before working; MCP `update_task` returns a `hint` when done without one. Plugin lists open follow-ups from recent handoffs at session start (`GET /api/projects/:id/handoffs`) and asks for the summary in its Stop reminder. Plugin 0.9.0. |
