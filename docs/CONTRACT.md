@@ -13,13 +13,15 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | PATCH | `/api/projects/:id` | `UpdateProjectInput` (`repoUrl` http(s) URL, `null` clears; other schemes 400) | `Project` |
 | GET | `/api/projects/:id/notes` | — | `ProjectNotes` `{projectId, notes: string \| null, version, updatedAt, updatedByName}` (see "Project notes"); never written = `version` 0, `notes` null; 404 unknown project |
 | PUT | `/api/projects/:id/notes` | `SetProjectNotesInput` `{text (max 10000), mode?: 'replace' \| 'append' (default replace), baseVersion?}` | `ProjectNotes`; 400 invalid, 404 unknown project, 409 stale `baseVersion` or an append past 10000 chars |
+| GET | `/api/projects/:id/templates` | — | `TaskTemplate[]` `{id, projectId, name, description, subtasks: string[], createdAt, updatedAt}` ordered by name (case-insensitive), see "Task templates"; 404 unknown project |
+| POST | `/api/projects/:id/templates` | `CreateTemplateInput` `{name (trimmed, 1..50), description? (max 2000), subtasks (1..50 titles, each trimmed 1..300)}` | `TaskTemplate` (201); 400 invalid, 404 unknown project, 409 name taken in the project (case-insensitive) |
 | GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
 | GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/handoffs?limit=5` | — (`ListHandoffsQuery`: `limit` 1..20, default 5) | `HandoffBrief[]` newest first (see "Handoff summary"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/questions?status=` | — (`ListQuestionsQuery`: `open \| answered \| cancelled`) | `Question[]` newest first, max 100 (see "Questions"); 404 unknown project, 400 bad status |
-| POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`) | `TaskDetail` (201) |
+| POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`; optional `template` name, see "Task templates") | `TaskDetail` (201); 404 unknown template (`Template not found: <name> (available: a, b)` / `(none defined)`), nothing created |
 | GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks (each with `files` / `commits`) + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first + `summary`, see "Handoff summary" + the task's own `files` / `commits`, see "Links") |
 | PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears; `summary {changed, files?, remaining?}` writes the handoff, `null` clears it; `files` / `commits` replace the linked lists, `[]` clears) | `TaskDetail`; 400 invalid summary or SHA. No `hint` over REST. |
 | POST | `/api/tasks/:id/links` | `AddLinksInput` `{subtaskId?, files?, commits?}` (at least one entry) | `TaskDetail` (200); appends, see "Links"; 400 invalid (bad SHA, empty, too many per call), 404 unknown task / subtask not in the task, 409 per-entity cap |
@@ -32,12 +34,14 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | POST | `/api/questions/:id/answer` | `AnswerQuestionInput` `{answer}` (1..10000 chars) | `Question`; 404 unknown, 409 not open (`Question already answered` / `... cancelled`) |
 | POST | `/api/questions/:id/cancel` | — (none or `{}`; ignored) | `Question`; 404 unknown, 409 not open |
 | POST | `/api/messages` | `PostMessageInput` `{projectId, text (trimmed, 1..2000), toAgentId?}` (body `agentId` ignored; sender = `x-awm-agent-id` agent, else the human) | `Message` (201); 400 invalid, 404 unknown project/recipient, 409 recipient or sender in another project, or recipient = sender (`Cannot message yourself`) |
+| PATCH | `/api/templates/:id` | `UpdateTemplateInput` `{name?, description?: string \| null, subtasks?}` | `TaskTemplate`; 400 invalid, 404 unknown, 409 rename to a name taken in the project |
+| DELETE | `/api/templates/:id` | — | 204; 404 unknown. Tasks created from it are unchanged |
 | GET | `/api/agents` | — | `Agent[]` (all) |
 | POST | `/api/agents/:id/heartbeat` | — | 204; refreshes `lastSeenAt` and resumes a stale agent (see "Agent staleness"); 404 for an unknown agent |
 | GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; a task template name already used in the project (`Template name already exists: <name>`), see "Task templates"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
 
 ## SSE (`/api/events`)
 
@@ -48,7 +52,7 @@ event: change
 data: {"type":"task.changed","projectId":"...","taskId":"..."}
 ```
 
-`type` ∈ `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed` (see `ServerEvent` in shared). `message.changed` `{projectId}` is emitted when a message is posted (retention pruning included). `question.changed` carries `taskId` and `questionId`: `{"type":"question.changed","projectId":"...","taskId":"...","questionId":"..."}`. A comment line `: ping` is sent every 25 s as heartbeat. On connect the server sends `event: hello` with `data: {"ok":true}`.
+`type` ∈ `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed` (see `ServerEvent` in shared). `template.changed` `{projectId}` is emitted after a template is created, updated or deleted. `message.changed` `{projectId}` is emitted when a message is posted (retention pruning included). `question.changed` carries `taskId` and `questionId`: `{"type":"question.changed","projectId":"...","taskId":"...","questionId":"..."}`. A comment line `: ping` is sent every 25 s as heartbeat. On connect the server sends `event: hello` with `data: {"ok":true}`.
 
 Web maps events to TanStack Query invalidations:
 
@@ -59,6 +63,7 @@ Web maps events to TanStack Query invalidations:
 - `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`
 - `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`
 - `message.changed` → `['messages', projectId]` (the timeline entry comes via `activity.added`)
+- `template.changed` → `['templates', projectId]` (the timeline entry comes via `activity.added`)
 
 ## Notes semantics
 
@@ -66,7 +71,7 @@ Web maps events to TanStack Query invalidations:
 
 ## Activity payloads
 
-- `task.created` `{title, subtaskCount}`
+- `task.created` `{title, subtaskCount, template?}` (`template` = the canonical stored name, only when the task was created from a template; `subtaskCount` includes the template's steps)
 - `task.status_changed` / `subtask.status_changed` `{from, to}`
 - `task.updated` / `subtask.updated` `{changed: string[]}` (field names)
 - `subtask.created` `{title}` (one row per subtask) — when created via `create_task` with subtasks, still one `task.created` + N `subtask.created`
@@ -186,6 +191,16 @@ Web maps events to TanStack Query invalidations:
 - **Short form** (`ProjectNotesShort` `{text, truncated, version}`, `shortenProjectNotes` in shared): notes up to `PROJECT_NOTES_SHORT_MAX` = 1500 chars as-is; longer ones are cut at the last line break before 1500 when it lies at or after 1000 (2/3), otherwise hard-cut at 1500, trailing whitespace trimmed, `truncated: true`. `register_agent` returns it as `projectNotes` (null when there are no notes); the plugin's SessionStart hook builds the same short form from `GET /api/projects/:id/notes` (`shortenNotes` in `lib.mjs`, a copy) and shows it before the task list.
 - **Events.** No new SSE type. Notes are keyed by `project_id`, so they survive project renames.
 
+### Task templates
+
+Named per-project subtask lists (`task_templates`), e.g. `feature` → implement, tests, docs, typecheck.
+
+- **`TaskTemplate`** `{id, projectId, name, description: string | null, subtasks: string[], createdAt, updatedAt}`. `name` is trimmed, 1..50 chars, free text, unique per project **case-insensitively** (`Feature` == `feature`; stored as first written; the column is `COLLATE NOCASE` with a unique index on `(project_id, name)`). `subtasks` = 1..`TEMPLATE_STEPS_MAX` (50) step titles, each trimmed 1..300 chars. Project-scoped only; no built-in or seeded templates.
+- **Expansion** (`create_task` / `POST /api/tasks` with `template: "<name>"`, case-insensitive): in the create transaction the template is read and its steps are **copied** after the explicit `subtasks` (`[...subtasks, ...template.subtasks]`, positions 1..n, all `todo`; no dedupe, no combined cap: at most 100 + 50). The task's status comes from `status` as usual (`done` + template is allowed). An unknown name → 404 / `isError` `Template not found: <name> (available: a, b)` or `(none defined)`; nothing is written. The task keeps no link to its template: editing, renaming or deleting a template never changes existing tasks; only `task.created` records the name.
+- **Manage**: REST by id (UI): `GET/POST /api/projects/:id/templates`, `PATCH/DELETE /api/templates/:id`. MCP by name: `list_templates {projectId}` → `{templates: [{name, description, subtasks}]}`; `set_template {projectId, name, subtasks, description?}` upserts (an existing name, any case, gets the new steps and, unless `description` is omitted, the new description; `null` clears it; the stored name keeps its case) → `{name, subtasks, created}`; `delete_template {projectId, name}` → `{deleted: name}` (unknown name: `isError` listing the available names). Concurrent `set_template` for one name: last writer wins.
+- **Writes** record `template.created {name, stepCount}`, `template.updated {name, changed}` (field names: `name`, `description`, `subtasks`), `template.deleted {name}` (`taskId` null) and emit `template.changed {projectId}` + `activity.added` after commit. An update that changes nothing writes no activity and emits nothing. A name taken (also by another process, via the unique index) → 409 / `isError` `Template name already exists: <name>`.
+- **Discovery**: `register_agent` returns `templates` (names only, sorted case-insensitively); the plugin's SessionStart hook reads `GET /api/projects/:id/templates` and adds `Templates: a, b — create_task template: "<name>" appends their steps.` (max 10 names) before the protocol reminder.
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
@@ -249,3 +264,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 7 | Handoff summary: agents finish with `update_task` `status: "done"` + `summary {changed, files, remaining}` (also when handing off unfinished work) and read `recentHandoffs` (`register_agent`), `summary` (`get_task` / `claim_task`) and `dependencyHandoffs` (`claim_task`) before working; MCP `update_task` returns a `hint` when done without one. Plugin lists open follow-ups from recent handoffs at session start (`GET /api/projects/:id/handoffs`) and asks for the summary in its Stop reminder. Plugin 0.9.0. |
 | 8 | Linked files and commits: after each commit agents call `add_links` (SHA + key files, repo-relative) on the task or a subtask (`subtaskId`); `get_task` returns `files` / `commits` on the task and each subtask; `update_task` / `update_subtask` `files` / `commits` replace; a handoff's `files` are linked to the task. Plugin 0.10.0 (protocol step 6; `capture-state` makes the `add_links` task current). |
 | 9 | Project notes: `register_agent` returns `projectNotes` (short form, first ≤1500 chars; `get_project_notes` when `truncated`), which agents read and follow; agents record project-wide decisions and conventions with `set_project_notes` `mode: "append"` (`replace` with `baseVersion` only to condense or correct). Plugin 0.11.0 (protocol line 11; SessionStart shows the notes' short form before the task list). |
+| 10 | Task templates: `register_agent` returns `templates` (names of the project's templates); agents pass `template: "<name>"` to `create_task` when one fits, which appends that template's steps after their own `subtasks` (`list_templates` shows them; `set_template` / `delete_template` manage them). Plugin 0.12.0 (protocol line 2; SessionStart lists the template names before the protocol reminder). |
