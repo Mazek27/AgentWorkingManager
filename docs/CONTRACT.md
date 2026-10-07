@@ -11,12 +11,12 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | POST | `/api/projects` | `CreateProjectInput` | `Project` (201) |
 | GET | `/api/projects/:id` | — | `Project` |
 | PATCH | `/api/projects/:id` | `UpdateProjectInput` | `Project` |
-| GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` |
+| GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `blockedBy` + `isReady`, see "Dependencies") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
-| POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI) | `TaskDetail` (201) |
-| GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + subtasks + last 50 activity) |
-| PATCH | `/api/tasks/:id` | `UpdateTaskInput` | `TaskDetail` |
+| POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`) | `TaskDetail` (201) |
+| GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks + last 50 activity + `blockedByTasks` / `blocks`) |
+| PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears) | `TaskDetail` |
 | DELETE | `/api/tasks/:id` | — | 204 |
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
 | PUT | `/api/tasks/:id/subtasks/sync` | `SyncSubtasksInput` | `TaskDetail` (see "Subtask sync") |
@@ -26,7 +26,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/agents` | — | `Agent[]` (all) |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"), 500.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
 
 ## SSE (`/api/events`)
 
@@ -63,6 +63,7 @@ Web maps events to TanStack Query invalidations:
 - `note.added` `{text, subtaskId}`
 - `task.claimed` `{previousAgentId: string | null, stale: boolean}` (by `claim_task`, only when the assignee changes; `stale: true` = taken over from a stale agent). A claim that also moves the task to `in_progress` additionally records `task.status_changed`.
 - `task.released` `{statusFrom, statusTo}` (by `release_task`; plus `task.status_changed` when `in_progress` -> `todo`, and `note.added` when a note is given)
+- `task.dependencies_changed` `{added: string[], removed: string[], reason?: 'deleted'}` on the dependent task (`taskId` = the task that waits). Written by `create_task` / `update_task` with `blockedBy` (only when the set changes), and with `{added: [], removed: [id], reason: 'deleted'}` on each dependent when prerequisite `id` is deleted.
 
 `agentId` is `null` for changes made from the UI (REST). `agentName` is denormalized into the activity row for display.
 
@@ -75,12 +76,21 @@ Web maps events to TanStack Query invalidations:
 ### Claiming
 
 - An agent is **stale** when its `lastSeenAt` is more than `AGENT_STALE_AFTER_MS` (15 min, `@awm/shared`, `isAgentStale`; unparseable = stale) in the past. This is separate from the 2-minute `AGENT_LIVE_WINDOW_MS` that drives the UI's live dot.
-- A task is **claimable** by agent X when its status is `todo` or `in_progress` (`CLAIMABLE_STATUSES`) and it is unassigned, assigned to X, or assigned to a stale agent (`isTaskClaimableBy`). `blocked` and `done` tasks are never claimable (unblock with `update_task status` first).
-- `register_agent` returns `claimableTasks` (X's own tasks first, then the rest in `position` order) and `otherOpenCount` = open tasks not in that list (blocked, or held by a live other agent).
+- A task is **claimable** by agent X when its status is `todo` or `in_progress` (`CLAIMABLE_STATUSES`), it is ready (`isReady`, see "Dependencies"), and it is unassigned, assigned to X, or assigned to a stale agent (`isTaskClaimableBy`). `blocked` and `done` tasks are never claimable (unblock with `update_task status` first).
+- `register_agent` returns `claimableTasks` (X's own tasks first, then the rest in `position` order) and `otherOpenCount` = open tasks not in that list (blocked, waiting on dependencies, or held by a live other agent).
 - `claim_task {taskId, agentId}` runs in one IMMEDIATE transaction. Checks, in order: task and agent exist (not found); agent belongs to the task's project (`Agent belongs to another project`); not `done` (`Task is done`); not `blocked` (`Task is blocked; set it to todo or in_progress first`); not held by a live other agent (`Task is held by <name> (last seen <iso>)`). On success it sets `assignedAgentId` = X and status `in_progress`. Repeating a claim that changes nothing records no activity and emits no events. Emits one `task.changed`.
 - `release_task {taskId, agentId, note?}`: only the assignee may release (`Task is not assigned to you`), never a `done` task (`Task is done`). Unassigns; `in_progress` -> `todo`, `todo`/`blocked` stay. Subtasks are left untouched. Emits one `task.changed`.
 - Guard on `update_task` / `PATCH /api/tasks/:id`: when the actor is an agent (MCP `agentId`, or a valid `x-awm-agent-id` header) and the change sets `assignedAgentId` (including `null`) on a task held by a live other agent -> 409 / `isError` `Task is held by <name>; use claim_task`. The UI (no actor) is never guarded; it records a plain `task.updated {changed: ['assignedAgentId']}`.
 - Nothing else checks ownership: any agent may still write subtasks and notes of any task, and a stale holder's later writes succeed (its next `claim_task` conflicts once the new holder is live). There are no REST claim/release endpoints yet; the UI unassigns with `PATCH {assignedAgentId: null}`.
+- A task that is not ready (see "Dependencies") is not claimable: `isTaskClaimableBy` also requires `isReady`, so it is left out of `claimableTasks` and counted in `otherOpenCount`, and `claim_task` rejects it after the `blocked` check with the "waiting on" message below.
+
+### Dependencies
+
+- Edges live in `task_dependencies (task_id, depends_on_task_id, created_at)` (PK on the pair, `CHECK task_id <> depends_on_task_id`, both FKs `ON DELETE CASCADE`). "B is blocked by A" = row `(B, A)`; both tasks must be in the same project.
+- Every `TaskWithCounts` has `blockedBy: string[]` (prerequisite ids, insertion order) and `isReady: boolean` = every prerequisite is `done` (`true` with none). `isReady` is derived and independent of the task's own status; it is orthogonal to the manual `blocked` status (no automatic status changes either way). `TaskDetail` adds `blockedByTasks` and `blocks` (`TaskRef {id, title, status}`: prerequisites in `blockedBy` order; dependents by position).
+- `blockedBy` on `create_task` / `POST /api/tasks` sets the prerequisites; on `update_task` / `PATCH` it **replaces** them (`[]` clears). Duplicates are dropped. Max `MAX_DEPENDENCIES` = 20 (400 from schema validation). Rejected, nothing written: unknown id (404 `Task not found: <id>`), the task itself (409 `Task #<id> cannot depend on itself`), a task of another project (409 `Task #<id> belongs to another project`), a cycle (409 `Dependency cycle: #A -> #B -> #A`, path starting at the edited task). An unchanged set writes nothing.
+- **Readiness gate**: when the actor is an agent (MCP `agentId`, or a valid `x-awm-agent-id` header), moving a not-ready task to `in_progress` fails with 409 / `isError` `Task #<id> is waiting on: #<a> '<title>' (<status>), ...; finish those first or pick a task with isReady: true`. This covers `update_task status`, `create_task` with `status: "in_progress"` (the whole create rolls back), `claim_task`, and the subtask promotion rule (`update_subtask` / `sync_subtasks` / their REST routes on a `todo` parent roll back entirely). `-> blocked`, `-> done`, `-> todo` and setting `assignedAgentId` are not gated. The UI (no actor) is never gated and may start a task early.
+- Events: a status change across `done` (to or from) emits `task.changed` for each dependent; deleting a prerequisite emits `task.changed` for each dependent. No new SSE event types.
 
 ## Agent attribution from REST (for hooks)
 
@@ -94,12 +104,12 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **2**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **3**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 2)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 3)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
@@ -138,3 +148,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 0 | Legacy: unversioned CLAUDE.md block, plugin <= 0.2.0. |
 | 1 | `register_agent` takes `protocolVersion`; agents relay `protocolNotice`; per-session unique agent `name`. |
 | 2 | `claim_task` / `release_task`; `register_agent` returns `claimableTasks` + `otherOpenCount` instead of `openTasks`; agents take tasks with `claim_task` (never by setting `assignedAgentId`) and release unfinished ones with a note. Plugin 0.4.0. |
+| 3 | Task dependencies: tasks carry `blockedBy` + `isReady`; agents only start tasks with `isReady: true` (`claimableTasks` lists only ready ones; the server rejects starting a not-ready task) and record ordering with `blockedBy` on `create_task` / `update_task`. Plugin 0.5.0. |
