@@ -19,7 +19,7 @@ Tag: none (server/UI only). Size: M overall.
 | Drag card to another column (status change) or within a column (reorder) | Touch-screen drag (list view remains the touch path; see Q3) |
 | Keyboard alternative: Alt+Arrows on a focused card | Subtask-level board |
 | List/Board toggle, choice persisted per project (localStorage) | Server-side/shared view preference (see Q2) |
-| One new service fn + REST endpoint `POST /api/tasks/:id/move` (atomic status + position, renumbering) | New MCP tool (agents use `update_task status`; board is a human UI) |
+| One new service fn + REST endpoint `POST /api/tasks/:id/move` (atomic status + position, renumbering); shared with `ui-editing` (decision 0.2: whichever lands first implements it, the other reuses it) | New MCP tool (agents use `update_task status`; board is a human UI) |
 | Optimistic UI + rollback | New npm dependency (native HTML5 DnD; see Q1) |
 | CONTRACT.md + README updates | Changes to `update_task` / `PATCH /api/tasks/:id` semantics |
 
@@ -30,12 +30,12 @@ Tag: none (server/UI only). Size: M overall.
 | Drizzle / DDL | none. Reuses `tasks.status`, `tasks.position` |
 | Migration | none (no new migration id; existing DBs untouched) |
 | Backfill | none. Ties/gaps in existing `position` values (possible via `update_task position`) are normalised lazily on the first move (renumber 1..N in `position, createdAt` order) |
-| `shared` | add `MoveTaskInput = z.object({ status: StatusSchema, beforeTaskId: Id.nullable().optional() })` + type. `beforeTaskId` = card the moved task is dropped in front of; `null`/omitted = end of the target column. No change to entities, `ServerEvent`, `ACTIVITY_TYPES` |
+| `shared` | add `MoveTaskInput = z.object({ status: StatusSchema.optional(), beforeId: Id.nullable().optional() })` + type (decision 0.2: one schema shared with `ui-editing`; skip if already present). `status` omitted = reorder keeping the current status; `beforeId` = task the moved task is dropped in front of; `null`/omitted = end. Stale `beforeId` never errors (below). No change to entities, `ServerEvent`, `ACTIVITY_TYPES` |
 | Web-only state | `localStorage['awm.view.<projectId>'] = 'list' \| 'board'`, default `list`; reads/writes wrapped in try/catch |
 
 ## 4. Services
 
-`packages/server/src/services/tasks.ts`:
+`packages/server/src/services/tasks.ts` (skip if `ui-editing` already landed `tasks.move`; then only add what is missing, e.g. the cross-column case):
 
 ```
 move(id: string, input: MoveTaskInput, actor?: Actor): TaskDetail
@@ -43,8 +43,8 @@ move(id: string, input: MoveTaskInput, actor?: Actor): TaskDetail
 
 Algorithm (inside one `ctx.mutate`, i.e. IMMEDIATE transaction, so a concurrent agent write cannot interleave):
 
-1. `cur = mustGetTask(id)` (NotFoundError). Load project task order: `SELECT id, status, position FROM tasks WHERE project_id=? ORDER BY position, created_at` (same order as `queryTasks`).
-2. Remove `id` from the sequence. Insert index: if `beforeTaskId` is set and that task exists, is in the same project and has `status == input.status` -> its index; else (null, omitted, unknown, other column, other project, itself) -> just after the last task whose status is `input.status`, or end of list if that column is empty. A stale `beforeTaskId` degrades to "append to column" rather than failing (the UI may be a drag behind an agent).
+1. `cur = mustGetTask(id)` (NotFoundError). Load project task order: `SELECT id, status, position FROM tasks WHERE project_id=? ORDER BY position, created_at, id` (same order as `queryTasks`, with the `id` tiebreak from `ui-editing`). Target status `S = input.status ?? cur.status`.
+2. Remove `id` from the sequence. Insert index: if `beforeId` is set and that task exists, is in the same project, is not `id` itself and (when `input.status` is given) has `status == S` -> its index. Anything else (null, omitted, unknown, other project, itself, or other column when `status` is given) -> append at end: just after the last task whose status is `S` (end of list if that column is empty) when `status` is given, end of the whole sequence when `status` is omitted. A stale `beforeId` degrades to "append at end" with no 409 (the UI may be a drag behind an agent). When `status` is omitted any in-project `beforeId` is valid, so `ui-editing`'s mixed-status project list can drop between cards of different statuses.
 3. Renumber the sequence 1..N; `UPDATE` only rows whose position differs. Non-moved rows: position only, `updatedAt` untouched (no activity, no "updated Xs ago" churn on cards). Moved row: set `status` if different, set position, `updatedAt = now()` only if status or position changed.
 4. No-op (status and the whole order unchanged) -> return without writes, activity or events.
 
@@ -52,10 +52,10 @@ Invariants: positions are 1..N unique per project after any move; relative order
 
 | Concern | Decision |
 |---|---|
-| Activity | status changed -> one `task.status_changed {from,to}` (position change folded in, avoids two rows per drag). Same-column reorder -> one `task.updated {changed:["position"]}`. Renumbered siblings -> no activity. `agentId` = actor (null from UI) |
+| Activity | status changed -> one `task.status_changed {from,to}` (position change folded in, avoids two rows per drag). Same-status move -> one `task.updated {changed:["position"], from, to}` (1-based index in project order before/after). Renumbered siblings -> no activity. `agentId` = actor (null from UI) |
 | Bus events | one `task.changed {projectId, taskId}` for the moved task (ctx dedupes). Sibling renumbering is covered because the web invalidates the whole `['tasks', projectId]` list on `task.changed`. No new event types |
 | Touch | `touch(actor)` as in `update` |
-| Errors | `NotFoundError('Task', id)` only. No ConflictError (stale hints degrade) |
+| Errors | `NotFoundError('Task', id)` only. No ConflictError, no NotFound for `beforeId` (stale hints degrade) |
 | Concurrency | two simultaneous moves serialise on the IMMEDIATE tx; last writer wins on order. Agent `update_task position` racing a move is fine: renumber reads committed state |
 | Cost | O(N) reads/writes per move, N = tasks in project (small); one tx |
 
@@ -74,11 +74,11 @@ CLAUDE.md agent-protocol block (`claude-md-block.ts`): **no change**; `awm init`
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| POST | `/api/tasks/:id/move` | `MoveTaskInput` `{status, beforeTaskId?}` | `TaskDetail` (200) | 400 invalid body, 404 unknown task |
+| POST | `/api/tasks/:id/move` | `MoveTaskInput` `{status?, beforeId?: id\|null}` | `TaskDetail` (200) | 400 invalid body, 404 unknown task (never 409) |
 
 - Route in `http/routes/tasks.ts`: `parseBody(c, MoveTaskInput)` -> `s.tasks.move(id, input, actorFrom(c, s))`. Honors `x-awm-agent-id` like other mutations.
 - SSE: no new `ServerEvent` type. Existing mapping `task.changed -> ['projects'], ['tasks', projectId], ['task', taskId]` and `activity.added` already refresh board, counts and timeline.
-- `docs/CONTRACT.md`: add the endpoint row; Status rules bullet ("a board move sets status and project-wide position; positions are renumbered 1..N; moving to `done` is allowed with open subtasks, no subtask cascade"); Activity payloads note (position folded into `task.status_changed` on a cross-column move; `task.updated {changed:["position"]}` on reorder). SSE mapping section unchanged.
+- `docs/CONTRACT.md`: add the endpoint row; Status rules bullet ("a board move sets status and project-wide position; positions are renumbered 1..N; moving to `done` is allowed with open subtasks, no subtask cascade"); Activity payloads note (position folded into `task.status_changed` on a cross-column move; `task.updated {changed:["position"], from, to}` on reorder). SSE mapping section unchanged.
 - README: one line about the Board view in the overview/UI text (REST details defer to CONTRACT, so no table edit).
 
 ## 7. Claude Code plugin
@@ -91,7 +91,7 @@ CLAUDE.md agent-protocol block (`claude-md-block.ts`): **no change**; `awm init`
 |---|---|
 | `pages/ProjectPage.tsx` | add `useProjectView(projectId)` hook (localStorage key `awm.view.<id>`, default `list`). List/Board toggle next to "New task". Board mode: hide status filter tabs (columns are the filter); render board full-width and move "Recent activity" below it. List mode unchanged |
 | `components/KanbanBoard.tsx` (new) | takes `tasks: TaskWithCounts[]`; groups by status preserving server order; renders 4 columns in `BOARD_STATUSES` order; owns drag state (`draggingId`, `overStatus`, `overBeforeId`) |
-| `components/KanbanColumn.tsx` (new) | header = `StatusBadge` + count; scrollable list (`max-h` + `overflow-y-auto`); whole column is the drop target (works for empty columns); drop indicator line before the hovered card; `onDragOver` derives `beforeTaskId` by comparing pointer Y with card midpoints |
+| `components/KanbanColumn.tsx` (new) | header = `StatusBadge` + count; scrollable list (`max-h` + `overflow-y-auto`); whole column is the drop target (works for empty columns); drop indicator line before the hovered card; `onDragOver` derives `beforeId` by comparing pointer Y with card midpoints |
 | `components/TaskCard.tsx` | add `compact` prop (omit status badge since the column states it; keep title, progress, agent/live dot, time, "open subtasks" warning on `done`) and drag props (`draggable`, handlers). Still a `Link` (browsers suppress click after a drag) |
 | `api/queries.ts` | `useMoveTask(projectId)`: `POST /api/tasks/:id/move`; `onMutate` cancels `keys.tasks(projectId)` and optimistically reorders the cached `TaskWithCounts[]`; `onError` restores snapshot; `onSettled` -> `invalidateForEvent` `task.changed` + `activity.added` |
 | `lib/format.ts` | export `BOARD_STATUSES` (column order) |
@@ -125,13 +125,14 @@ vitest on the server (`services.test.ts`, `http/app.test.ts`). `packages/web` ha
 | Name | Asserts |
 |---|---|
 | `tasks.move changes status and places task before target` | status updated, order as expected, positions 1..N unique |
-| `tasks.move to empty column appends` | works with `beforeTaskId` omitted |
+| `tasks.move to empty column appends` | works with `beforeId` omitted |
+| `tasks.move without status reorders and keeps status` | `status` omitted; `beforeId` in another column is honoured (project-wide order); null -> end of list |
 | `tasks.move within column reorders` | siblings keep relative order; other columns' relative order unchanged |
 | `tasks.move records task.status_changed only on cross-column move` | exactly one activity row, payload `{from,to}` |
-| `tasks.move records task.updated {changed:[position]} on reorder` | one row, no status row |
+| `tasks.move records task.updated {changed:[position],from,to} on reorder` | one row, no status row |
 | `tasks.move is a no-op when nothing changes` | no activity, no events, `updatedAt` same |
 | `tasks.move leaves siblings' updatedAt and activity alone` | only their position changes |
-| `tasks.move degrades stale beforeTaskId` | deleted / other-column / other-project / self id -> end of column, no throw |
+| `tasks.move degrades stale beforeId` | deleted / other-column (with `status`) / other-project / self id -> end, no throw, no 409 |
 | `tasks.move normalises tied and gapped positions` | seed 5,5,9 -> 1,2,3 in `createdAt` tiebreak order |
 | `tasks.move throws NotFoundError for unknown task` | |
 | `tasks.move emits one task.changed` | bus listener sees exactly 1 event |
@@ -160,9 +161,9 @@ Manual UI checklist:
 
 | # | Step (one commit each) | Size |
 |---|---|---|
-| 1 | `shared`: `MoveTaskInput` schema + type; build | S |
-| 2 | `server/services/tasks.ts`: `move()` (+ ordered-ids helper in `task-queries.ts`) and its service tests | M |
-| 3 | `server/http/routes/tasks.ts`: `POST /:id/move`; http tests | S |
+| 1 | `shared`: `MoveTaskInput` schema + type (unless `ui-editing` landed it); build | S |
+| 2 | `server/services/tasks.ts`: `move()` (+ ordered-ids helper in `task-queries.ts`) and its service tests (unless landed by `ui-editing`) | M |
+| 3 | `server/http/routes/tasks.ts`: `POST /:id/move`; http tests (unless landed by `ui-editing`) | S |
 | 4 | Plugin: no change (just confirm plugin suite green in `pnpm test`) | S |
 | 5 | `web/api/queries.ts`: `useMoveTask` (optimistic + rollback); `useProjectView` hook; `BOARD_STATUSES` | S |
 | 6 | `web`: `TaskCard` `compact` + drag props, `KanbanColumn`, `KanbanBoard` (DnD, drop indicator) | M |
@@ -180,6 +181,7 @@ Manual UI checklist:
 | Q4 | Column set/order and whether `blocked` is a column | `todo, in_progress, blocked, done` (all four) |
 | Q5 | Cap the `done` column (e.g. last 20 + "show all")? | No cap now; column scrolls. Revisit with `archiving` |
 | Q6 | Activity for a cross-column drag: fold position into `task.status_changed` (proposed) or also emit `task.updated {changed:[position]}` like `PATCH`? | Fold (one row per drag) |
-| Q7 | Stale `beforeTaskId`: degrade to append (proposed) or 409 `ConflictError`? | Degrade to append |
+| Q7 | Stale `beforeId`: degrade to append or 409 `ConflictError`? | **Decided (0.2):** degrade to append at end, no 409; same rule for `ui-editing` and `subtasks/:id/move` |
+| Q10 | One move endpoint or two (`{status, beforeTaskId}` here vs `{beforeId}` in `ui-editing`)? | **Decided (0.2):** one `POST /api/tasks/:id/move` with `MoveTaskInput {status?, beforeId?}`; whichever plan lands first implements it |
 | Q8 | Should a human drag into `in_progress` assign nothing, or count as a claim? | Assign nothing (UI has no agent identity) |
 | Q9 | Also keep `?view=board` in the URL (shareable)? | No; belongs with `filters-search` URL-state work |
