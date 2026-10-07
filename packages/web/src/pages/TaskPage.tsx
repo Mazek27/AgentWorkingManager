@@ -1,0 +1,308 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { STATUSES } from '@awm/shared';
+import type { Status, TaskDetail } from '@awm/shared';
+import {
+  useAddNote,
+  useAddSubtasks,
+  useDeleteSubtask,
+  useDeleteTask,
+  useTask,
+  useUpdateSubtask,
+  useUpdateTask,
+} from '../api/queries';
+import { ActivityTimeline } from '../components/ActivityTimeline';
+import { AgentChip } from '../components/AgentChip';
+import { EmptyState, Loading } from '../components/EmptyState';
+import { ProgressBar } from '../components/ProgressBar';
+import { StatusBadge } from '../components/StatusBadge';
+import { SubtaskRow } from '../components/SubtaskRow';
+import { splitLines, statusLabel } from '../lib/format';
+import { btn, btnDanger, btnPrimary, card, input, label } from '../lib/ui';
+
+function EditableTitle({ task }: { task: TaskDetail }) {
+  const update = useUpdateTask();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(task.title);
+
+  const save = () => {
+    const v = value.trim();
+    setEditing(false);
+    if (v && v !== task.title) {
+      update.mutate({ id: task.id, projectId: task.projectId, patch: { title: v } });
+    } else {
+      setValue(task.title);
+    }
+  };
+
+  if (editing) {
+    return (
+      <input
+        className={`${input} text-xl font-semibold`}
+        value={value}
+        autoFocus
+        maxLength={300}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+          if (e.key === 'Escape') {
+            setValue(task.title);
+            setEditing(false);
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <h1
+      className="cursor-text rounded text-xl font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800"
+      title="Click to edit"
+      onClick={() => {
+        setValue(task.title);
+        setEditing(true);
+      }}
+    >
+      {task.title}
+    </h1>
+  );
+}
+
+function AddSubtasksForm({ task }: { task: TaskDetail }) {
+  const add = useAddSubtasks();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const titles = splitLines(text);
+    if (titles.length === 0) return;
+    add.mutate(
+      { taskId: task.id, projectId: task.projectId, titles },
+      {
+        onSuccess: () => {
+          setText('');
+          setOpen(false);
+        },
+      },
+    );
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className={btn} onClick={() => setOpen(true)}>
+        Add subtasks
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <label className={label} htmlFor="add-sub">
+        One subtask per line
+      </label>
+      <textarea
+        id="add-sub"
+        className={input}
+        rows={4}
+        value={text}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+      />
+      {add.error && <p className="text-sm text-red-600">{add.error.message}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className={btnPrimary} disabled={add.isPending || splitLines(text).length === 0}>
+          {add.isPending ? 'Adding...' : 'Add'}
+        </button>
+        <button type="button" className={btn} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AddNoteForm({ task }: { task: TaskDetail }) {
+  const add = useAddNote();
+  const [text, setText] = useState('');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    add.mutate({ taskId: task.id, projectId: task.projectId, text: t }, { onSuccess: () => setText('') });
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-2">
+      <label className={label} htmlFor="add-note">
+        Add note
+      </label>
+      <textarea
+        id="add-note"
+        className={input}
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {add.error && <p className="text-sm text-red-600">{add.error.message}</p>}
+      <button type="submit" className={btnPrimary} disabled={add.isPending || !text.trim()}>
+        {add.isPending ? 'Saving...' : 'Add note'}
+      </button>
+    </form>
+  );
+}
+
+function TaskBody({ task }: { task: TaskDetail }) {
+  const navigate = useNavigate();
+  const update = useUpdateTask();
+  const del = useDeleteTask();
+  const updateSub = useUpdateSubtask();
+  const delSub = useDeleteSubtask();
+
+  const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
+  const doneWithOpen = task.status === 'done' && openSubtasks > 0;
+
+  const onDelete = () => {
+    if (!window.confirm(`Delete task "${task.title}" and its subtasks?`)) return;
+    del.mutate(
+      { id: task.id, projectId: task.projectId },
+      { onSuccess: () => navigate(`/projects/${task.projectId}`) },
+    );
+  };
+
+  return (
+    <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="space-y-6">
+        <section>
+          <EditableTitle key={task.id + task.title} task={task} />
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <StatusBadge status={task.status} />
+            <select
+              aria-label="Change status"
+              className={`${input} w-auto`}
+              value={task.status}
+              onChange={(e) =>
+                update.mutate({
+                  id: task.id,
+                  projectId: task.projectId,
+                  patch: { status: e.target.value as Status },
+                })
+              }
+            >
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {statusLabel(s)}
+                </option>
+              ))}
+            </select>
+            {doneWithOpen && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
+                done with open subtasks
+              </span>
+            )}
+            <span className="text-sm text-slate-500 dark:text-zinc-400">
+              {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
+            </span>
+          </div>
+          {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+          {task.description && (
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-300">
+              {task.description}
+            </p>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-2 flex items-center justify-between gap-4">
+            <h2 className="text-sm font-semibold">Subtasks</h2>
+            {task.subtaskCounts.total > 0 && (
+              <div className="w-40">
+                <ProgressBar done={task.subtaskCounts.done} total={task.subtaskCounts.total} />
+              </div>
+            )}
+          </div>
+          {task.subtasks.length === 0 ? (
+            <p className="mb-3 text-sm text-slate-500 dark:text-zinc-400">No subtasks.</p>
+          ) : (
+            <ul className={`${card} mb-3 divide-y divide-slate-200 dark:divide-zinc-800`}>
+              {task.subtasks.map((s) => (
+                <SubtaskRow
+                  key={s.id}
+                  subtask={s}
+                  onStatusChange={(status) =>
+                    updateSub.mutate({
+                      id: s.id,
+                      taskId: task.id,
+                      projectId: task.projectId,
+                      patch: { status },
+                    })
+                  }
+                  onDelete={() => {
+                    if (window.confirm(`Delete subtask "${s.title}"?`)) {
+                      delSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId });
+                    }
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          {updateSub.error && <p className="mb-2 text-sm text-red-600">{updateSub.error.message}</p>}
+          <AddSubtasksForm task={task} />
+        </section>
+
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Notes</h2>
+          {task.notes?.trim() ? (
+            <div className={`${card} whitespace-pre-wrap break-words p-3 text-sm`}>
+              {task.notes.trim()}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500 dark:text-zinc-400">No notes yet.</p>
+          )}
+          <AddNoteForm task={task} />
+        </section>
+
+        <section>
+          <button type="button" className={btnDanger} onClick={onDelete} disabled={del.isPending}>
+            {del.isPending ? 'Deleting...' : 'Delete task'}
+          </button>
+          {del.error && <p className="mt-2 text-sm text-red-600">{del.error.message}</p>}
+        </section>
+      </div>
+
+      <aside>
+        <h2 className="mb-3 text-sm font-semibold">Activity</h2>
+        <div className={`${card} p-3`}>
+          <ActivityTimeline activity={task.activity} />
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+export function TaskPage() {
+  const { projectId = '', taskId = '' } = useParams();
+  const task = useTask(taskId);
+
+  return (
+    <div>
+      <p className="mb-3 text-sm">
+        <Link
+          to={`/projects/${projectId}`}
+          className="text-slate-500 hover:underline dark:text-zinc-400"
+        >
+          &larr; Back to project
+        </Link>
+      </p>
+      {task.isPending && <Loading />}
+      {task.error && (
+        <EmptyState
+          title={task.error.message.toLowerCase().includes('not found') ? 'Task not found' : 'Could not load task'}
+          description={task.error.message}
+        />
+      )}
+      {task.data && <TaskBody task={task.data} />}
+    </div>
+  );
+}

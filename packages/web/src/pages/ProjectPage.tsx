@@ -1,0 +1,212 @@
+import { useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import type { Status } from '@awm/shared';
+import {
+  useCreateTask,
+  useProject,
+  useProjectActivity,
+  useProjectAgents,
+  useTasks,
+} from '../api/queries';
+import { ActivityTimeline } from '../components/ActivityTimeline';
+import { AgentChip } from '../components/AgentChip';
+import { EmptyState, Loading } from '../components/EmptyState';
+import { Modal } from '../components/Modal';
+import { TaskCard } from '../components/TaskCard';
+import { splitLines, statusLabel } from '../lib/format';
+import { btn, btnPrimary, card, input, label } from '../lib/ui';
+
+type Filter = 'all' | Status;
+const FILTERS: Filter[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
+
+function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+  const create = useCreateTask(projectId);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [subtasks, setSubtasks] = useState('');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = title.trim();
+    if (!t) return;
+    const lines = splitLines(subtasks);
+    create.mutate(
+      {
+        title: t,
+        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(lines.length > 0 ? { subtasks: lines } : {}),
+      },
+      { onSuccess: onDone },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div>
+        <label className={label} htmlFor="t-title">
+          Title
+        </label>
+        <input
+          id="t-title"
+          className={input}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          autoFocus
+          required
+          maxLength={300}
+        />
+      </div>
+      <div>
+        <label className={label} htmlFor="t-desc">
+          Description
+        </label>
+        <textarea
+          id="t-desc"
+          className={input}
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className={label} htmlFor="t-sub">
+          Subtasks (one per line)
+        </label>
+        <textarea
+          id="t-sub"
+          className={input}
+          rows={4}
+          value={subtasks}
+          onChange={(e) => setSubtasks(e.target.value)}
+        />
+      </div>
+      {create.error && <p className="text-sm text-red-600">{create.error.message}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={btn} onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className={btnPrimary} disabled={create.isPending || !title.trim()}>
+          {create.isPending ? 'Creating...' : 'Create task'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function ProjectPage() {
+  const { projectId = '' } = useParams();
+  const project = useProject(projectId);
+  const tasks = useTasks(projectId);
+  const agents = useProjectAgents(projectId);
+  const activity = useProjectActivity(projectId);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [open, setOpen] = useState(false);
+
+  const counts = useMemo(() => {
+    const c: Record<Filter, number> = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 };
+    for (const t of tasks.data ?? []) {
+      c.all += 1;
+      c[t.status] += 1;
+    }
+    return c;
+  }, [tasks.data]);
+
+  const visible = useMemo(
+    () => (tasks.data ?? []).filter((t) => filter === 'all' || t.status === filter),
+    [tasks.data, filter],
+  );
+
+  if (project.isPending) return <Loading />;
+  if (project.error) {
+    return (
+      <EmptyState title="Could not load project" description={project.error.message}>
+        <Link to="/" className={btn}>
+          Back to projects
+        </Link>
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">{project.data.name}</h1>
+          {project.data.rootPath && (
+            <p className="truncate font-mono text-xs text-slate-500 dark:text-zinc-400">
+              {project.data.rootPath}
+            </p>
+          )}
+          {project.data.description && (
+            <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600 dark:text-zinc-300">
+              {project.data.description}
+            </p>
+          )}
+        </div>
+        <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+          New task
+        </button>
+      </div>
+
+      <div className={`${card} mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2`}>
+        <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+          Agents
+        </span>
+        {agents.data && agents.data.length === 0 && (
+          <span className="text-sm text-slate-500 dark:text-zinc-400">None registered yet</span>
+        )}
+        {agents.data?.map((a) => <AgentChip key={a.id} agent={a} />)}
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
+        <section>
+          <div className="mb-3 flex flex-wrap gap-1" role="tablist">
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                role="tab"
+                aria-selected={filter === f}
+                onClick={() => setFilter(f)}
+                className={`rounded-md px-2.5 py-1 text-sm ${filter === f ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-200 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
+              >
+                {f === 'all' ? 'All' : statusLabel(f)}{' '}
+                <span className="opacity-60">{counts[f]}</span>
+              </button>
+            ))}
+          </div>
+
+          {tasks.isPending && <Loading />}
+          {tasks.error && <EmptyState title="Could not load tasks" description={tasks.error.message} />}
+          {tasks.data && visible.length === 0 && (
+            <EmptyState
+              title={filter === 'all' ? 'No tasks yet' : `No ${statusLabel(filter as Status).toLowerCase()} tasks`}
+              description={filter === 'all' ? 'Create a task, or let an agent add some.' : undefined}
+            />
+          )}
+          <div className="space-y-2">
+            {visible.map((t) => (
+              <TaskCard key={t.id} task={t} />
+            ))}
+          </div>
+        </section>
+
+        <aside>
+          <h2 className="mb-3 text-sm font-semibold">Recent activity</h2>
+          <div className={`${card} p-3`}>
+            {activity.isPending && <Loading />}
+            {activity.error && (
+              <p className="text-sm text-red-600">{activity.error.message}</p>
+            )}
+            {activity.data && <ActivityTimeline activity={activity.data} linkTasks />}
+          </div>
+        </aside>
+      </div>
+
+      <Modal open={open} onClose={() => setOpen(false)} title="New task">
+        <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
+      </Modal>
+    </div>
+  );
+}

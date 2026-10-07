@@ -1,0 +1,71 @@
+export interface Migration {
+  id: string;
+  sql: string;
+}
+
+// Embedded so the build needs no asset copying. Append new entries; never edit applied ones.
+export const MIGRATIONS: Migration[] = [
+  {
+    id: '0000_init',
+    sql: `
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  root_path TEXT,
+  description TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  session_label TEXT,
+  registered_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agents_project_name_uq ON agents(project_id, name);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  title TEXT NOT NULL,
+  description TEXT,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'done', 'blocked')),
+  assigned_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+  notes TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks(project_id);
+
+CREATE TABLE IF NOT EXISTS subtasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'done', 'blocked')),
+  notes TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subtasks_task_idx ON subtasks(task_id);
+
+CREATE TABLE IF NOT EXISTS activity (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  subtask_id TEXT,
+  agent_id TEXT,
+  agent_name TEXT,
+  type TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_task_idx ON activity(task_id);
+CREATE INDEX IF NOT EXISTS activity_project_idx ON activity(project_id);
+`,
+  },
+];

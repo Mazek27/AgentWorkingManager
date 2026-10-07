@@ -1,0 +1,58 @@
+import type { ServerEvent } from '@awm/shared';
+import type { Db } from '../db/index.js';
+import type { EventBus } from '../events.js';
+
+/** Who performed a mutation. `undefined` / no agentId means the UI (REST). */
+export type Actor = { agentId?: string } | undefined;
+
+export interface ServiceContext {
+  db: Db;
+  /**
+   * Runs `fn` in an IMMEDIATE transaction (nested calls become savepoints).
+   * Events queued with `emit` during `fn` are published once the outermost transaction commits,
+   * and dropped if it rolls back.
+   */
+  mutate<T>(fn: () => T): T;
+  /** Queues the event inside `mutate`, otherwise publishes immediately. */
+  emit(event: ServerEvent): void;
+}
+
+const eventKey = (e: ServerEvent) => `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}`;
+
+export function createContext(db: Db, bus: EventBus): ServiceContext {
+  let depth = 0;
+  let pending: ServerEvent[] = [];
+
+  return {
+    db,
+    mutate<T>(fn: () => T): T {
+      const mark = pending.length;
+      let result: T;
+      depth++;
+      try {
+        result = db.$client.transaction(fn).immediate();
+      } catch (err) {
+        pending.length = mark;
+        throw err;
+      } finally {
+        depth--;
+      }
+      if (depth === 0) {
+        const seen = new Set<string>();
+        const batch = pending.filter((e) => {
+          const key = eventKey(e);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        pending = [];
+        for (const e of batch) bus.emit(e);
+      }
+      return result;
+    },
+    emit(event) {
+      if (depth > 0) pending.push(event);
+      else bus.emit(event);
+    },
+  };
+}

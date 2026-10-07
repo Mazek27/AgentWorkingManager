@@ -1,0 +1,95 @@
+import { Link } from 'react-router';
+import type { Activity } from '@awm/shared';
+import { useTick } from '../hooks/useTick';
+import { statusLabel, timeAgo } from '../lib/format';
+import type { Status } from '@awm/shared';
+import { EmptyState } from './EmptyState';
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function statusText(v: unknown): string {
+  const s = str(v);
+  return s ? statusLabel(s as Status) : '?';
+}
+
+function truncate(s: string, n = 120): string {
+  return s.length > n ? `${s.slice(0, n)}...` : s;
+}
+
+export function describeActivity(a: Activity): string {
+  const p = a.payload;
+  switch (a.type) {
+    case 'project.created':
+      return `created project "${str(p.name)}"`;
+    case 'project.updated':
+      return 'updated the project';
+    case 'agent.registered':
+      return `registered as ${str(p.name) || 'an agent'}`;
+    case 'task.created': {
+      const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
+      return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}`;
+    }
+    case 'task.updated':
+      return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'task.status_changed':
+      return `moved task from ${statusText(p.from)} to ${statusText(p.to)}`;
+    case 'task.deleted':
+      return `deleted task "${str(p.title)}"`;
+    case 'subtask.created':
+      return `added subtask "${str(p.title)}"`;
+    case 'subtask.updated':
+      return `updated subtask (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'subtask.status_changed':
+      return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;
+    case 'subtask.deleted':
+      return `deleted subtask "${str(p.title)}"`;
+    case 'note.added':
+      return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
+  }
+}
+
+const LINKABLE_EXCLUDED = new Set<Activity['type']>(['task.deleted']);
+
+export function ActivityTimeline({
+  activity,
+  linkTasks = false,
+}: {
+  activity: Activity[];
+  /** Link entries to their task page (for project-level feeds). */
+  linkTasks?: boolean;
+}) {
+  const now = useTick(30_000);
+  if (activity.length === 0) {
+    return <EmptyState title="No activity yet" />;
+  }
+  return (
+    <ol className="space-y-3">
+      {activity.map((a) => {
+        const text = describeActivity(a);
+        const linkable = linkTasks && a.taskId && !LINKABLE_EXCLUDED.has(a.type);
+        return (
+          <li key={a.id} className="text-sm">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-medium">{a.agentName ?? 'you (UI)'}</span>
+              <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">
+                {timeAgo(a.createdAt, now)}
+              </span>
+            </div>
+            {linkable ? (
+              <Link
+                to={`/projects/${a.projectId}/tasks/${a.taskId}`}
+                className="block break-words text-slate-600 hover:underline dark:text-zinc-300"
+              >
+                {text}
+              </Link>
+            ) : (
+              <p className="break-words text-slate-600 dark:text-zinc-300">{text}</p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
