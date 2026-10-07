@@ -1,0 +1,140 @@
+// Shared helpers for the AWM Claude Code hooks.
+// Plain Node >= 20 ESM, zero dependencies. Hooks must never break the user's session:
+// every entry point goes through `main()`, which swallows errors and exits 0.
+
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
+const API_TIMEOUT_MS = 3000;
+
+/** One-line diagnostics on stderr, only when AWM_DEBUG=1 (Claude Code sends exit-0 stderr to its debug log). */
+export function debug(msg) {
+  if (process.env.AWM_DEBUG === '1') process.stderr.write(`[awm] ${msg}\n`);
+}
+
+/** Reads the hook payload (JSON on stdin). Returns {} on empty/invalid input. */
+export async function readStdin() {
+  if (process.stdin.isTTY) return {};
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** AWM server origin (env AWM_URL, default http://localhost:4000), without a trailing slash or /mcp suffix. */
+export function baseUrl() {
+  const raw = (process.env.AWM_URL || 'http://localhost:4000').trim();
+  return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
+}
+
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** fetch() against the AWM REST API with a 3 s timeout. Returns parsed JSON (null for 204). Throws on network/HTTP errors. */
+export async function api(path, init = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  try {
+    const headers = { accept: 'application/json', ...(init.headers || {}) };
+    if (init.body !== undefined && typeof init.body !== 'string') {
+      init = { ...init, body: JSON.stringify(init.body) };
+      headers['content-type'] = 'application/json';
+    }
+    const res = await fetch(baseUrl() + path, { ...init, headers, signal: ctrl.signal });
+    if (!res.ok) throw new ApiError(res.status, `${init.method || 'GET'} ${path} -> HTTP ${res.status}`);
+    if (res.status === 204) return null;
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Header attributing a REST mutation to an agent (CONTRACT "Agent attribution from REST"). */
+export function agentHeaders(agentId) {
+  return agentId ? { 'x-awm-agent-id': agentId } : {};
+}
+
+/** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
+export function stateDir() {
+  const home = process.env.AWM_HOME || join(homedir(), '.awm');
+  return join(home, 'sessions');
+}
+
+export function statePath(sessionId) {
+  const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
+  return join(stateDir(), `${safe}.json`);
+}
+
+/**
+ * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
+ * lastRemindedAt, tipShown, updatedAt. Missing/corrupt file -> {}.
+ */
+export function loadState(sessionId) {
+  if (!sessionId) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(statePath(sessionId), 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Merges `patch` into the stored state (undefined values are dropped, null clears) and writes atomically. */
+export function saveState(sessionId, patch) {
+  if (!sessionId) return {};
+  const next = { ...loadState(sessionId) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    if (v === null) delete next[k];
+    else next[k] = v;
+  }
+  next.updatedAt = new Date().toISOString();
+  const file = statePath(sessionId);
+  mkdirSync(stateDir(), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2));
+  renameSync(tmp, file);
+  return next;
+}
+
+/** Folder name of the working directory (handles both / and \ separators). */
+export function projectNameFromCwd(cwd) {
+  if (!cwd) return '';
+  return String(cwd).split(/[\\/]+/).filter(Boolean).pop() || '';
+}
+
+/** Normalizes a path for comparison (slashes, trailing separator, case on Windows-like paths). */
+export function normalizePath(p) {
+  if (!p) return '';
+  let s = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
+  if (/^[A-Za-z]:/.test(s) || process.platform === 'win32') s = s.toLowerCase();
+  return s;
+}
+
+export function emit(obj) {
+  process.stdout.write(JSON.stringify(obj));
+}
+
+/** Runs a hook body; any failure is swallowed (optionally logged with AWM_DEBUG=1) and the process exits 0. */
+export async function main(fn) {
+  try {
+    const input = await readStdin();
+    await fn(input);
+  } catch (err) {
+    debug(err && err.message ? err.message : String(err));
+  }
+  process.exitCode = 0;
+}

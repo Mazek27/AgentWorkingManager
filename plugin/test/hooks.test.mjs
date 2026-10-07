@@ -1,0 +1,430 @@
+// Runs each hook script as a child process against a tiny in-process fake AWM server.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
+
+// ---------------------------------------------------------------------------
+// Fake server
+// ---------------------------------------------------------------------------
+
+let server;
+let fakeUrl;
+let routes; // { 'GET /api/projects': (req, body) => [status, json] }
+let requests; // [{ method, url, headers, body }]
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : undefined;
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+      const handler = routes[`${req.method} ${req.url}`];
+      const [status, json] = handler ? handler(body) : [404, { error: 'not found' }];
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(json === undefined ? '' : JSON.stringify(json));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(() => new Promise((r) => server.close(r)));
+
+let awmHome;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  awmHome = mkdtempSync(join(tmpdir(), 'awm-plugin-test-'));
+  return () => rmSync(awmHome, { recursive: true, force: true });
+});
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Spawns a hook script (async, so the in-process fake server can answer). */
+function runHook(name, payload, { url = fakeUrl } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
+      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_DEBUG: '' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr, json: stdout.trim() ? JSON.parse(stdout) : null }));
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+const statePath = (sid) => join(awmHome, 'sessions', `${sid}.json`);
+const readState = (sid) => JSON.parse(readFileSync(statePath(sid), 'utf8'));
+function writeState(sid, state) {
+  mkdirSync(join(awmHome, 'sessions'), { recursive: true });
+  writeFileSync(statePath(sid), JSON.stringify(state));
+}
+
+const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+
+const task = (over = {}) => ({
+  id: 't1',
+  projectId: 'p1',
+  title: 'Build plugin',
+  description: null,
+  status: 'in_progress',
+  assignedAgentId: 'a1',
+  notes: null,
+  position: 0,
+  createdAt: minutesAgo(60),
+  updatedAt: minutesAgo(60),
+  subtaskCounts: { total: 3, todo: 1, in_progress: 1, done: 1, blocked: 0 },
+  assignedAgent: null,
+  subtasks: [],
+  activity: [],
+  ...over,
+});
+
+const mcpResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data });
+
+// ---------------------------------------------------------------------------
+// session-start
+// ---------------------------------------------------------------------------
+
+describe('session-start', () => {
+  const cwd = 'C:\\work\\MyRepo';
+
+  it('lists open tasks of the project matching the cwd folder name', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [
+        task({ id: 't0', title: 'Old', status: 'done' }),
+        task({ id: 't2', title: 'Write docs', status: 'todo', subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 } }),
+        task({ id: 't1', title: 'Build plugin', status: 'in_progress' }),
+        task({ id: 't3', title: 'Waiting on API', status: 'blocked' }),
+      ],
+    ];
+    const { code, json } = await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart', source: 'startup' });
+    expect(code).toBe(0);
+    expect(json.hookSpecificOutput.hookEventName).toBe('SessionStart');
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain(`AWM task board (${fakeUrl})`);
+    expect(ctx).toContain('- [in_progress] Build plugin (1/3 subtasks) #t1');
+    expect(ctx).toContain('- [blocked] Waiting on API (1/3 subtasks) #t3');
+    expect(ctx).toContain('- [todo] Write docs #t2');
+    expect(ctx).not.toContain('#t0');
+    expect(ctx.indexOf('#t1')).toBeLessThan(ctx.indexOf('#t2'));
+    expect(ctx).toContain('register_agent');
+    expect(ctx).not.toContain('You were working on');
+  });
+
+  it('matches by rootPath and mentions the resumed task from session state', async () => {
+    writeState('s1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/projects'] = () => [200, [{ id: 'p9', name: 'other-name', rootPath: 'c:/work/myrepo/' }]];
+    routes['GET /api/projects/p9/tasks'] = () => [200, [task()]];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart', source: 'resume' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('project "other-name"');
+    expect(ctx).toContain("You were working on task #t1 'Build plugin' as agent a1 — continue from there");
+  });
+
+  it('says there are no tasks yet when the project is unknown', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'something-else', rootPath: null }]];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('No tasks yet for project "MyRepo"');
+    expect(ctx).toContain('Protocol');
+    expect(requests.map((r) => r.url)).toEqual(['/api/projects']);
+  });
+
+  it('emits one line when the server is unreachable', async () => {
+    const { code, json } = await runHook('session-start.mjs', { session_id: 's1', cwd }, { url: 'http://127.0.0.1:1' });
+    expect(code).toBe(0);
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toBe('AWM server not reachable at http://127.0.0.1:1 — start it with `pnpm serve` in the AWM repo; MCP tools will fail until then.');
+  });
+
+  it('never fails on garbage stdin', async () => {
+    const child = await new Promise((resolve) => {
+      const c = spawn(process.execPath, [join(SCRIPTS, 'session-start.mjs')], {
+        env: { ...process.env, AWM_URL: 'http://127.0.0.1:1', AWM_HOME: awmHome },
+      });
+      c.on('close', (code) => resolve(code));
+      c.stdin.end('not json');
+    });
+    expect(child).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// capture-state
+// ---------------------------------------------------------------------------
+
+describe('capture-state', () => {
+  it('stores agent/project after register_agent (structuredContent)', async () => {
+    const { code, stdout } = await runHook('capture-state.mjs', {
+      session_id: 's2',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__plugin_awm_awm__register_agent',
+      tool_input: { name: 'claude-code', project: 'MyRepo' },
+      tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', openTasks: [] }),
+    });
+    expect(code).toBe(0);
+    expect(stdout).toBe('');
+    expect(readState('s2')).toMatchObject({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo' });
+  });
+
+  it('stores the current task after create_task (text content only) and clears it when done', async () => {
+    writeState('s2', { agentId: 'a1', projectId: 'p1' });
+    await runHook('capture-state.mjs', {
+      session_id: 's2',
+      tool_name: 'mcp__awm__create_task',
+      tool_input: { projectId: 'p1', title: 'Build plugin', agentId: 'a1' },
+      tool_response: [{ type: 'text', text: JSON.stringify(task({ status: 'todo' })) }],
+    });
+    expect(readState('s2')).toMatchObject({ agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+
+    await runHook('capture-state.mjs', {
+      session_id: 's2',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'done' })),
+    });
+    const s = readState('s2');
+    expect(s.taskId).toBeUndefined();
+    expect(s.agentId).toBe('a1');
+  });
+
+  it('fills agentId from tool_input and ignores errors / foreign tools', async () => {
+    await runHook('capture-state.mjs', {
+      session_id: 's3',
+      tool_name: 'mcp__awm__get_task',
+      tool_input: { taskId: 'zzz', agentId: 'a7' },
+      tool_response: { isError: true, content: [{ type: 'text', text: 'Task zzz not found' }] },
+    });
+    expect(readState('s3')).toMatchObject({ agentId: 'a7' });
+    expect(readState('s3').taskId).toBeUndefined();
+
+    await runHook('capture-state.mjs', {
+      session_id: 's4',
+      tool_name: 'mcp__other__create_task',
+      tool_input: { agentId: 'x' },
+      tool_response: mcpResult(task()),
+    });
+    expect(existsSync(statePath('s4'))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// todo-sync
+// ---------------------------------------------------------------------------
+
+describe('todo-sync', () => {
+  const todos = [
+    { content: 'Write hooks', status: 'completed', activeForm: 'Writing hooks' },
+    { content: 'Write tests', status: 'in_progress', activeForm: 'Writing tests' },
+    { content: 'Update README', status: 'pending', activeForm: 'Updating README' },
+  ];
+
+  it('PUTs mapped items with the agent header', async () => {
+    writeState('s5', { agentId: 'a1', taskId: 't1' });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    const { code, stdout } = await runHook('todo-sync.mjs', { session_id: 's5', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(code).toBe(0);
+    expect(stdout).toBe('');
+    expect(requests).toHaveLength(1);
+    const [r] = requests;
+    expect(r.method).toBe('PUT');
+    expect(r.headers['x-awm-agent-id']).toBe('a1');
+    expect(r.headers['content-type']).toBe('application/json');
+    expect(r.body).toEqual({
+      items: [
+        { title: 'Write hooks', status: 'done' },
+        { title: 'Write tests', status: 'in_progress' },
+        { title: 'Update README', status: 'todo' },
+      ],
+    });
+  });
+
+  it('without a task: shows the tip once, makes no request', async () => {
+    writeState('s6', { agentId: 'a1' });
+    const first = await runHook('todo-sync.mjs', { session_id: 's6', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(first.json.hookSpecificOutput).toEqual({
+      hookEventName: 'PostToolUse',
+      additionalContext: expect.stringContaining('create_task'),
+    });
+    const second = await runHook('todo-sync.mjs', { session_id: 's6', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(second.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('TaskCreate: stores the Claude task title and PUTs a single todo item', async () => {
+    writeState('t1s', { agentId: 'a1', taskId: 't1' });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    const { code, stdout } = await runHook('todo-sync.mjs', {
+      session_id: 't1s',
+      tool_name: 'TaskCreate',
+      tool_input: { subject: 'Write tests', description: 'cover hooks', activeForm: 'Writing tests' },
+      tool_response: 'Task #3 created successfully: Write tests',
+    });
+    expect(code).toBe(0);
+    expect(stdout).toBe('');
+    expect(readState('t1s')).toMatchObject({ claudeTasks: { 3: 'Write tests' }, claudeTaskStatus: { 3: 'pending' } });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('PUT');
+    expect(requests[0].url).toBe('/api/tasks/t1/subtasks/sync');
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[0].body).toEqual({ items: [{ title: 'Write tests', status: 'todo' }] });
+  });
+
+  it('TaskUpdate: resolves the title from state and maps completed -> done; unknown id / deleted -> no request', async () => {
+    writeState('t2s', { agentId: 'a1', taskId: 't1', claudeTasks: { 3: 'Write tests' }, claudeTaskStatus: { 3: 'pending' } });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    await runHook('todo-sync.mjs', { session_id: 't2s', tool_name: 'TaskUpdate', tool_input: { taskId: '3', status: 'completed' }, tool_response: 'Updated task #3 status' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body).toEqual({ items: [{ title: 'Write tests', status: 'done' }] });
+    expect(readState('t2s').claudeTaskStatus).toEqual({ 3: 'completed' });
+
+    await runHook('todo-sync.mjs', { session_id: 't2s', tool_name: 'TaskUpdate', tool_input: { taskId: '99', status: 'in_progress' } });
+    expect(requests).toHaveLength(1);
+
+    await runHook('todo-sync.mjs', { session_id: 't2s', tool_name: 'TaskUpdate', tool_input: { taskId: '3', status: 'deleted' } });
+    expect(requests).toHaveLength(1);
+    expect(readState('t2s').claudeTasks).toEqual({});
+  });
+
+  it('TaskUpdate with a new subject updates the map and syncs that title', async () => {
+    writeState('t3s', { taskId: 't1', claudeTasks: { 4: 'Old name' }, claudeTaskStatus: { 4: 'in_progress' } });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    await runHook('todo-sync.mjs', { session_id: 't3s', tool_name: 'TaskUpdate', tool_input: { taskId: '4', subject: 'New name' } });
+    expect(requests[0].body).toEqual({ items: [{ title: 'New name', status: 'in_progress' }] });
+    expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
+    expect(readState('t3s').claudeTasks).toEqual({ 4: 'New name' });
+  });
+
+  it('forgets a task that no longer exists', async () => {
+    writeState('s7', { agentId: 'a1', taskId: 'gone' });
+    const { code } = await runHook('todo-sync.mjs', { session_id: 's7', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(code).toBe(0);
+    expect(readState('s7').taskId).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// stop-reminder
+// ---------------------------------------------------------------------------
+
+describe('stop-reminder', () => {
+  it('blocks once for a stale in_progress task, then stays quiet', async () => {
+    writeState('s8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(25) }, { createdAt: minutesAgo(40) }] })];
+
+    const first = await runHook('stop-reminder.mjs', { session_id: 's8', hook_event_name: 'Stop', stop_hook_active: false });
+    expect(first.code).toBe(0);
+    expect(first.json.decision).toBe('block');
+    expect(first.json.reason).toMatch(/^AWM: task #t1 'Build plugin' is in_progress with no update for 2[45] min\./);
+    expect(readState('s8').lastRemindedAt).toBeTruthy();
+
+    const second = await runHook('stop-reminder.mjs', { session_id: 's8', hook_event_name: 'Stop', stop_hook_active: false });
+    expect(second.stdout).toBe('');
+  });
+
+  it('does nothing when stop_hook_active, when fresh, or without a task', async () => {
+    writeState('s9', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(30) }] })];
+    const active = await runHook('stop-reminder.mjs', { session_id: 's9', stop_hook_active: true });
+    expect(active.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(2) }] })];
+    const fresh = await runHook('stop-reminder.mjs', { session_id: 's9', stop_hook_active: false });
+    expect(fresh.stdout).toBe('');
+
+    const none = await runHook('stop-reminder.mjs', { session_id: 'no-state', stop_hook_active: false });
+    expect(none.stdout).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// precompact-note
+// ---------------------------------------------------------------------------
+
+describe('precompact-note', () => {
+  it('posts a note with the last TodoWrite snapshot from the transcript', async () => {
+    writeState('s10', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const transcript = join(awmHome, 'transcript.jsonl');
+    const toolUse = (todos) =>
+      JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'tool_use', id: 'x', name: 'TodoWrite', input: { todos } }] },
+      });
+    writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } }),
+        toolUse([{ content: 'Old step', status: 'pending' }]),
+        toolUse([
+          { content: 'Write hooks', status: 'completed' },
+          { content: 'Write tests', status: 'in_progress' },
+          { content: 'Update README', status: 'pending' },
+        ]),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } }),
+        '{broken json',
+      ].join('\n'),
+    );
+
+    const { code, stdout } = await runHook('precompact-note.mjs', {
+      session_id: 's10',
+      transcript_path: transcript,
+      hook_event_name: 'PreCompact',
+      trigger: 'auto',
+      custom_instructions: null,
+    });
+    expect(code).toBe(0);
+    expect(stdout).toBe('');
+    expect(requests).toHaveLength(1);
+    const [r] = requests;
+    expect(r.method).toBe('POST');
+    expect(r.headers['x-awm-agent-id']).toBe('a1');
+    expect(r.body.text).toMatch(/^Context compaction \(auto\) at \d{4}-\d\d-\d\dT[\d:.]+Z\.\nTodo snapshot:\n/);
+    expect(r.body.text).toContain('- [x] Write hooks\n- [~] Write tests\n- [ ] Update README');
+    expect(r.body.text).not.toContain('Old step');
+  });
+
+  it('falls back to TaskCreate/TaskUpdate state when the transcript has no TodoWrite', async () => {
+    writeState('s12', {
+      agentId: 'a1',
+      taskId: 't1',
+      claudeTasks: { 10: 'Ship it', 2: 'Write hooks', 3: 'Write tests' },
+      claudeTaskStatus: { 2: 'completed', 3: 'in_progress', 10: 'pending' },
+    });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const transcript = join(awmHome, 'transcript.jsonl');
+    writeFileSync(transcript, JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } }));
+    await runHook('precompact-note.mjs', { session_id: 's12', transcript_path: transcript, trigger: 'auto' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body.text).toContain('Todo snapshot:\n- [x] Write hooks\n- [~] Write tests\n- [ ] Ship it');
+  });
+
+  it('posts without a list when the transcript has no todos, and skips without a task', async () => {
+    writeState('s11', { taskId: 't1' });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    await runHook('precompact-note.mjs', { session_id: 's11', transcript_path: join(awmHome, 'missing.jsonl'), trigger: 'manual' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body.text).toMatch(/^Context compaction \(manual\) at .+\.$/);
+    expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
+
+    await runHook('precompact-note.mjs', { session_id: 'nobody', trigger: 'manual' });
+    expect(requests).toHaveLength(1);
+  });
+});

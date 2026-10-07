@@ -1,18 +1,23 @@
 import { eq, max } from 'drizzle-orm';
-import type { AddSubtasksInput, Subtask, Task, UpdateSubtaskInput } from '@awm/shared';
+import type { AddSubtasksInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { subtasksOf } from './task-queries.js';
+import type { TasksService } from './tasks.js';
 
 type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position'>>;
 const PATCHABLE = ['title', 'notes', 'position'] as const;
 
 export type SubtasksService = ReturnType<typeof createSubtasksService>;
 
-export function createSubtasksService(ctx: ServiceContext, deps: { activity: ActivityService; agents: AgentsService }) {
+export function createSubtasksService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; agents: AgentsService; tasks: TasksService },
+) {
   const { db } = ctx;
 
   const touch = (actor: Actor) => {
@@ -31,6 +36,24 @@ export function createSubtasksService(ctx: ServiceContext, deps: { activity: Act
     const sub = get(id);
     if (!sub) throw new NotFoundError('Subtask', id);
     return { sub, task: mustGetTask(sub.taskId) };
+  };
+
+  /**
+   * CONTRACT status rule: a subtask status change on a `todo` parent promotes it to `in_progress`.
+   * Must run inside `ctx.mutate`. Returns true when the task was promoted.
+   */
+  const promoteParent = (task: Task, actor: Actor, ts: string): boolean => {
+    if (task.status !== 'todo') return false;
+    db.update(tasks).set({ status: 'in_progress', updatedAt: ts }).where(eq(tasks.id, task.id)).run();
+    deps.activity.record({
+      projectId: task.projectId,
+      taskId: task.id,
+      agentId: actor?.agentId,
+      type: 'task.status_changed',
+      payload: { from: 'todo', to: 'in_progress' },
+    });
+    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    return true;
   };
 
   return {
@@ -91,17 +114,7 @@ export function createSubtasksService(ctx: ServiceContext, deps: { activity: Act
         if (changed.length > 0) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed } });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
-        if (statusChanged && task.status === 'todo') {
-          db.update(tasks).set({ status: 'in_progress', updatedAt: ts }).where(eq(tasks.id, task.id)).run();
-          deps.activity.record({
-            projectId: task.projectId,
-            taskId: task.id,
-            agentId: actor?.agentId,
-            type: 'task.status_changed',
-            payload: { from: 'todo', to: 'in_progress' },
-          });
-          ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
-        }
+        if (statusChanged) promoteParent(task, actor, ts);
         return updated;
       });
       touch(actor);
@@ -123,6 +136,78 @@ export function createSubtasksService(ctx: ServiceContext, deps: { activity: Act
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
       });
       touch(actor);
+    },
+
+    /**
+     * Mirrors a todo list onto the task's subtasks in one transaction (CONTRACT "Subtask sync"):
+     * items match existing subtasks by trimmed, case-sensitive title in order (each subtask matches at most once);
+     * matched rows get their status updated, unmatched items are appended in item order, and unmatched
+     * subtasks are deleted only with `prune`. A no-op sync writes nothing and emits nothing.
+     */
+    sync(taskId: string, input: SyncSubtasksInput, actor?: Actor): TaskDetail {
+      ctx.mutate(() => {
+        const task = mustGetTask(taskId);
+        const base = { projectId: task.projectId, taskId, agentId: actor?.agentId };
+        const emitSub = (subtaskId: string) => ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId });
+        const ts = now();
+        const existing = subtasksOf(db, taskId);
+        const unmatched = new Set(existing);
+        const toCreate: SyncSubtasksInput['items'] = [];
+        let changedRows = 0;
+        let statusChanged = false;
+
+        for (const item of input.items) {
+          const title = item.title.trim();
+          if (!title) continue;
+          const match = existing.find((sub) => unmatched.has(sub) && sub.title.trim() === title);
+          if (!match) {
+            toCreate.push({ title, status: item.status });
+            continue;
+          }
+          unmatched.delete(match);
+          if (match.status === item.status) continue;
+          db.update(subtasks).set({ status: item.status, updatedAt: ts }).where(eq(subtasks.id, match.id)).run();
+          deps.activity.record({
+            ...base,
+            subtaskId: match.id,
+            type: 'subtask.status_changed',
+            payload: { from: match.status, to: item.status },
+          });
+          emitSub(match.id);
+          changedRows++;
+          statusChanged = true;
+        }
+
+        const maxPos = existing.reduce((m, sub) => Math.max(m, sub.position), 0);
+        toCreate.forEach(({ title, status }, i) => {
+          const sub = db
+            .insert(subtasks)
+            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts })
+            .returning()
+            .get();
+          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title } });
+          emitSub(sub.id);
+          changedRows++;
+          // Creating a subtask directly in a non-todo state counts as a status change for the parent rule.
+          if (status !== 'todo') statusChanged = true;
+        });
+
+        if (input.prune) {
+          for (const sub of unmatched) {
+            db.delete(subtasks).where(eq(subtasks.id, sub.id)).run();
+            deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.deleted', payload: { title: sub.title } });
+            emitSub(sub.id);
+            changedRows++;
+          }
+        }
+
+        if (statusChanged) promoteParent(task, actor, ts);
+        if (changedRows > 0) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId });
+      });
+      touch(actor);
+      const detail = deps.tasks.get(taskId);
+      if (!detail) throw new NotFoundError('Task', taskId);
+      return detail;
     },
   };
 }

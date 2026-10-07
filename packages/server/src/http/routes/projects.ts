@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { CreateProjectInput, StatusSchema, UpdateProjectInput } from '@awm/shared';
-import type { Services } from '../../services/index.js';
+import type { Actor, Services } from '../../services/index.js';
+import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 const TasksQuery = z.object({ status: StatusSchema.optional() });
@@ -12,16 +13,27 @@ export function projectRoutes(s: Services) {
 
   app.get('/', (c) => c.json(s.projects.list()));
 
+  // The projects service has no agents dependency, so the acting agent's lastSeenAt is refreshed here.
+  const touch = (actor: Actor) => {
+    if (actor?.agentId) s.agents.touch(actor.agentId);
+  };
+
   app.post('/', async (c) => {
     const input = await parseBody(c, CreateProjectInput);
-    return c.json(s.projects.create(input), 201);
+    const actor = actorFrom(c, s);
+    const project = s.projects.create(input, actor);
+    touch(actor);
+    return c.json(project, 201);
   });
 
   app.get('/:id', (c) => c.json(s.projects.mustGet(c.req.param('id'))));
 
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateProjectInput);
-    return c.json(s.projects.update(c.req.param('id'), input));
+    const actor = actorFrom(c, s);
+    const project = s.projects.update(c.req.param('id'), input, actor);
+    touch(actor);
+    return c.json(project);
   });
 
   app.get('/:id/tasks', (c) => {

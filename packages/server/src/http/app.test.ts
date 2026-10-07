@@ -4,16 +4,17 @@ import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
-import { createServices } from '../services/index.js';
+import { createServices, type Services } from '../services/index.js';
 
 let app: Hono;
 let bus: EventBus;
+let services: Services;
 let close: () => void;
 
 beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   bus = new EventBus();
-  const services = createServices(db, bus);
+  services = createServices(db, bus);
   app = createApp({
     services,
     bus,
@@ -175,6 +176,107 @@ describe('REST', () => {
   it('mounts the MCP handler at /mcp', async () => {
     const res = await app.request('/mcp', { method: 'POST' });
     expect(res.status).toBeGreaterThan(0);
+  });
+});
+
+type Act = { type: string; agentId: string | null; agentName: string | null; payload: Record<string, unknown> };
+type Detail = {
+  id: string;
+  status: string;
+  assignedAgentId: string | null;
+  subtasks: Array<{ id: string; title: string; status: string }>;
+  activity: Act[];
+};
+
+describe('x-awm-agent-id header', () => {
+  const asAgent = (agentId: string, method: string, body?: unknown): RequestInit => {
+    const init = json(method, body);
+    return { ...init, headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agentId } };
+  };
+
+  it('attributes REST mutations to a known agent and assigns tasks it creates', async () => {
+    const { agent, project } = services.agents.register({ name: 'hook-agent', project: 'demo' });
+    const created = await app.request(
+      '/api/tasks',
+      asAgent(agent.id, 'POST', { projectId: project.id, title: 'T', subtasks: ['a'], agentId: 'ignored-body-id' }),
+    );
+    expect(created.status).toBe(201);
+    const task = (await created.json()) as Detail;
+    expect(task.assignedAgentId).toBe(agent.id);
+    expect(task.activity.every((a) => a.agentId === agent.id && a.agentName === 'hook-agent')).toBe(true);
+
+    const sub = await app.request(`/api/subtasks/${task.subtasks[0]!.id}`, asAgent(agent.id, 'PATCH', { status: 'done' }));
+    expect(sub.status).toBe(200);
+    const noted = (await (await app.request(`/api/tasks/${task.id}/notes`, asAgent(agent.id, 'POST', { text: 'hi' }))).json()) as Detail;
+    expect(noted.activity[0]).toMatchObject({ type: 'note.added', agentId: agent.id, agentName: 'hook-agent' });
+    expect(noted.activity.find((a) => a.type === 'subtask.status_changed')?.agentName).toBe('hook-agent');
+
+    const patched = await app.request(`/api/projects/${project.id}`, asAgent(agent.id, 'PATCH', { description: 'x' }));
+    expect(patched.status).toBe(200);
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Act[];
+    expect(acts[0]).toMatchObject({ type: 'project.updated', agentName: 'hook-agent' });
+  });
+
+  it('ignores unknown agent ids (actor = null) and keeps UI tasks unassigned', async () => {
+    const p = await createProject();
+    const res = await app.request('/api/tasks', asAgent('no-such-agent', 'POST', { projectId: p.id, title: 'T' }));
+    expect(res.status).toBe(201);
+    const task = (await res.json()) as Detail;
+    expect(task.assignedAgentId).toBeNull();
+    expect(task.activity[0]).toMatchObject({ type: 'task.created', agentId: null, agentName: null });
+
+    const plain = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'U', agentId: 'x' }))).json()) as Detail;
+    expect(plain.assignedAgentId).toBeNull();
+    expect(plain.activity[0]!.agentId).toBeNull();
+  });
+});
+
+describe('PUT /api/tasks/:id/subtasks/sync', () => {
+  it('mirrors items end-to-end: update, create, prune', async () => {
+    const { agent, project } = services.agents.register({ name: 'hook-agent', project: 'demo' });
+    const task = (await (
+      await app.request('/api/tasks', json('POST', { projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] }))
+    ).json()) as Detail;
+    const url = `/api/tasks/${task.id}/subtasks/sync`;
+
+    const res = await app.request(url, {
+      ...json('PUT', { items: [{ title: 'a', status: 'done' }, { title: 'd', status: 'in_progress' }] }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(res.status).toBe(200);
+    const synced = (await res.json()) as Detail;
+    expect(synced.status).toBe('in_progress');
+    expect(synced.subtasks.map((s) => [s.title, s.status])).toEqual([
+      ['a', 'done'],
+      ['b', 'todo'],
+      ['c', 'todo'],
+      ['d', 'in_progress'],
+    ]);
+    expect(synced.activity[0]!.agentName).toBe('hook-agent');
+
+    const pruned = (await (
+      await app.request(url, json('PUT', { items: [{ title: 'd', status: 'done' }], prune: true }))
+    ).json()) as Detail;
+    expect(pruned.subtasks.map((s) => [s.title, s.status])).toEqual([['d', 'done']]);
+    expect(pruned.activity.filter((a) => a.type === 'subtask.deleted').map((a) => a.payload.title).sort()).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+  });
+
+  it('returns 404 for an unknown task and 400 for an invalid body', async () => {
+    const missing = await app.request('/api/tasks/nope/subtasks/sync', json('PUT', { items: [] }));
+    expect(missing.status).toBe(404);
+
+    const p = await createProject();
+    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as Detail;
+    const url = `/api/tasks/${task.id}/subtasks/sync`;
+    expect((await app.request(url, json('PUT', { items: [{ title: 'x', status: 'bogus' }] }))).status).toBe(400);
+    expect((await app.request(url, json('PUT', { items: [{ title: '', status: 'todo' }] }))).status).toBe(400);
+    expect((await app.request(url, json('PUT', {}))).status).toBe(400);
+    const tooMany = Array.from({ length: 101 }, (_, i) => ({ title: `t${i}`, status: 'todo' }));
+    expect((await app.request(url, json('PUT', { items: tooMany }))).status).toBe(400);
   });
 });
 

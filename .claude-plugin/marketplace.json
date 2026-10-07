@@ -1,0 +1,15 @@
+{
+  "name": "awm",
+  "description": "Local marketplace for the AgentWorkingManager (AWM) Claude Code plugin",
+  "owner": {
+    "name": "Mazek27"
+  },
+  "plugins": [
+    {
+      "name": "awm",
+      "source": "./plugin",
+      "description": "AWM task board integration: MCP server config, task-tracking hooks and the awm-start / awm-plan skills",
+      "version": "0.1.0"
+    }
+  ]
+}

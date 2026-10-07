@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - plugin
 
 # Native/postinstall builds we trust (pnpm >= 10 blocks them by default).
 allowBuilds:

@@ -1,0 +1,85 @@
+// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session.
+// Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
+import { loadState, main, saveState } from './lib.mjs';
+
+const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
+const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks']);
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function parseText(text) {
+  try {
+    const v = JSON.parse(text);
+    return isObj(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function fromContent(blocks) {
+  for (const b of blocks) {
+    if (isObj(b) && b.type === 'text' && typeof b.text === 'string') {
+      const v = parseText(b.text);
+      if (v) return v;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts the tool's JSON result from `tool_response`, which may be a CallToolResult
+ * ({content, structuredContent, isError}), a bare content-block array, a JSON string, or the data itself.
+ */
+function extractResult(resp) {
+  if (typeof resp === 'string') return parseText(resp);
+  if (Array.isArray(resp)) return fromContent(resp);
+  if (!isObj(resp)) return null;
+  if (resp.isError) return null;
+  if (isObj(resp.structuredContent)) return resp.structuredContent;
+  if (Array.isArray(resp.content)) return fromContent(resp.content);
+  if (typeof resp.result === 'string') return parseText(resp.result);
+  return resp;
+}
+
+await main(async (input) => {
+  const m = TOOL_RE.exec(String(input.tool_name || ''));
+  const sessionId = input.session_id;
+  if (!m || !sessionId) return;
+  const tool = m[1];
+  const args = isObj(input.tool_input) ? input.tool_input : {};
+  const result = extractResult(input.tool_response);
+  const state = loadState(sessionId);
+  const patch = {};
+
+  if (args.agentId && !state.agentId) patch.agentId = args.agentId;
+
+  if (tool === 'register_agent' && result && result.agentId) {
+    patch.agentId = result.agentId;
+    patch.projectId = result.projectId;
+    patch.projectName = result.projectName;
+  } else if (TASK_TOOLS.has(tool) && result && result.id && result.title) {
+    if (result.projectId) patch.projectId = result.projectId;
+    const done = result.status === 'done';
+    if (done && (tool === 'update_task' || result.id === state.taskId)) {
+      // Finished (or found finished): no current task any more.
+      patch.taskId = null;
+      patch.taskTitle = null;
+      patch.lastRemindedAt = null;
+    } else if (!done) {
+      if (result.id !== state.taskId) patch.lastRemindedAt = null;
+      patch.taskId = result.id;
+      patch.taskTitle = result.title;
+    }
+  } else if (tool === 'update_subtask' || tool === 'add_subtasks') {
+    // Result is a Subtask (or {subtasks}) carrying taskId: working on a step makes its task current.
+    const sub = tool === 'add_subtasks' ? result && Array.isArray(result.subtasks) && result.subtasks[0] : result;
+    const taskId = (sub && sub.taskId) || args.taskId;
+    if (taskId && taskId !== state.taskId) {
+      patch.taskId = taskId;
+      patch.taskTitle = null;
+      patch.lastRemindedAt = null;
+    }
+  }
+
+  if (Object.keys(patch).length > 0) saveState(sessionId, patch);
+});

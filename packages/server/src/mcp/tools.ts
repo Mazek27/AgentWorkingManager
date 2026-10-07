@@ -7,6 +7,7 @@ import {
   CreateTaskInput,
   ListTasksInput,
   RegisterAgentInput,
+  SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
   type TaskDetail,
@@ -166,6 +167,19 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ subtaskId, agentId, ...rest }) =>
       run(() => subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId))),
+  );
+
+  server.registerTool(
+    'sync_subtasks',
+    {
+      title: 'Sync subtasks',
+      description:
+        "Mirror a todo list onto the task's subtasks (match by title, create missing, optionally prune). " +
+        'Matched subtasks get the item status; prune: true deletes subtasks not in items. Returns the task.',
+      inputSchema: { taskId: Id, ...SyncSubtasksInput.shape, ...agentIdField },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => trim(subtasks.sync(taskId, SyncSubtasksInput.parse(rest), actorOf(agentId)))),
   );
 
   server.registerTool(
