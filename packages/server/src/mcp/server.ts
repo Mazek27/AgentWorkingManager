@@ -15,6 +15,7 @@ Protocol:
 5. If you need a decision or information only a human can give, call ask_human with the taskId (one clear question; add options for a short choice). Then call wait_for_answer (repeat while it returns timedOut: true) or continue with other steps and read the answer later with get_task (questions). Call cancel_question if you no longer need it. Do not use "blocked" for questions.
 6. When finished, call update_task with status "done" and notes summarizing what was done and what remains (follow-ups, known issues). This cancels the task's open questions.
 7. If you stop before finishing, call release_task with a note on where you left off, so another agent can claim the task.
+8. Messages: register_agent returns unreadMessages; if > 0 call read_messages (fromName null = the human; follow those instructions). Re-check read_messages before picking a new task. Use post_message (omit toAgentId to reach everyone; liveAgents lists the others) to announce what you are changing or have finished when it may affect other agents. Keep messages to one or two sentences.
 
 Statuses: todo | in_progress | done | blocked. Open questions are separate from status: a task with openQuestions > 0 needs human input. All IDs (agentId, projectId, taskId, subtaskId) are returned by the tools; never invent them. Keep notes concise: a sentence or two, facts over narration. Use list_tasks / get_task to re-read state if unsure.`;
 

@@ -13,9 +13,11 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `5` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `6` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
+
+   If `unreadMessages` > 0, call `read_messages` (with your `agentId`) and show the messages first, one line each: sender (`fromName`, or "human" when it is null), "to you" for direct ones, and the text. Instructions from the human (`fromName: null`) take precedence; follow them. `liveAgents` lists the other agents working in this project right now.
 
 2. **Show claimable tasks.** Present `claimableTasks` from the result (ready tasks you can take: unassigned, already yours, or held by an agent that went silent), grouped by status: `in_progress` first, then `todo`. One line per task: title, subtask progress (`done/total`) and `#id`; mark the ones already assigned to you, the ones with `orphaned: true` as "(orphaned: previous agent stopped responding)", and the ones with `openQuestions` > 0 as "(needs input: N questions)". If `otherOpenCount` > 0, add one line: "N more open tasks are held by other agents, blocked or waiting on dependencies" (`list_tasks` shows them; a task with `isReady: false` is "waiting on #id" for each id in its `blockedBy`). If there are none, say so.
 
@@ -35,6 +37,7 @@ Connect this session to the AWM task board, show what is open, and start working
 - Need a human decision: `ask_human` with the `taskId` (one clear question; `options` for a short choice), then `wait_for_answer` (repeat while it returns `timedOut: true`) or continue with other steps and read the answer later from `get_task` `questions`. `cancel_question` when no longer needed. Do not use `blocked` for questions.
 - Finished: `update_task` with `status: "done"` and `notes` summarizing what was done, what remains and how to verify.
 - Stopping early (unfinished): `release_task` with a `note` on where you left off, so another agent can claim the task.
+- Coordination: when your change may affect other agents (shared files, schema, a finished prerequisite), `post_message` with your `projectId` and `agentId` in one or two sentences (omit `toAgentId` to reach everyone; use an id from `liveAgents` / `read_messages` for one agent). Call `read_messages` before picking a new task and whenever AWM says you have unread messages.
 
 ## IDs
 

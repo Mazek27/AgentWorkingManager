@@ -111,6 +111,39 @@ export const questions = sqliteTable(
   (t) => [index('questions_task_idx').on(t.taskId), index('questions_project_status_idx').on(t.projectId, t.status)],
 );
 
+/**
+ * Project messages (CONTRACT "Messages"). `seq` (AUTOINCREMENT, never reused) orders messages and is the
+ * read-cursor target; it is never exposed. Null sender = the human (UI); null recipient = everyone.
+ */
+export const messages = sqliteTable(
+  'messages',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull().unique(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id),
+    fromAgentId: text('from_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    fromName: text('from_name'),
+    toAgentId: text('to_agent_id').references(() => agents.id, { onDelete: 'cascade' }),
+    toName: text('to_name'),
+    text: text('text').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('messages_project_seq_idx').on(t.projectId, t.seq),
+    index('messages_project_created_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
+/** Per-agent read cursor: the highest message `seq` the agent has read (missing row = 0). */
+export const messageCursors = sqliteTable('message_cursors', {
+  agentId: text('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  lastReadSeq: integer('last_read_seq').notNull().default(0),
+});
+
 // No FKs on purpose: activity rows outlive deleted tasks/subtasks.
 export const activity = sqliteTable(
   'activity',

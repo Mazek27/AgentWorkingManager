@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 5 as const;
+export const AWM_PROTOCOL_VERSION = 6 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -144,6 +144,7 @@ export const ACTIVITY_TYPES = [
   'question.asked',
   'question.answered',
   'question.cancelled',
+  'message.posted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -199,6 +200,47 @@ export const QuestionSchema = z.object({
   updatedAt: Timestamp,
 });
 export type Question = z.infer<typeof QuestionSchema>;
+
+// ---------------------------------------------------------------------------
+// Messages (project inbox, CONTRACT "Messages")
+// ---------------------------------------------------------------------------
+
+/** Max length of a message text. */
+export const MESSAGE_TEXT_MAX = 2000;
+/** Retention, applied to a project each time a message is posted there. */
+export const MESSAGE_RETENTION = { maxPerProject: 1000, maxAgeDays: 14 } as const;
+/** `read_messages` default / max `limit`. */
+export const READ_MESSAGES_DEFAULT_LIMIT = 20;
+export const READ_MESSAGES_MAX_LIMIT = 100;
+
+export const MessageSchema = z.object({
+  id: Id,
+  projectId: Id,
+  /** Sending agent; null = the human (UI). */
+  fromAgentId: Id.nullable(),
+  fromName: z.string().nullable(),
+  /** Recipient agent; null = everyone in the project (broadcast). */
+  toAgentId: Id.nullable(),
+  toName: z.string().nullable(),
+  text: z.string(),
+  createdAt: Timestamp,
+});
+export type Message = z.infer<typeof MessageSchema>;
+
+/** Message as returned by MCP `read_messages` (the project is implied). */
+export const MessageBriefSchema = MessageSchema.omit({ projectId: true });
+export type MessageBrief = z.infer<typeof MessageBriefSchema>;
+
+/** Small agent reference (`register_agent` liveAgents). */
+export const AgentRefSchema = z.object({ id: Id, name: z.string() });
+export type AgentRef = z.infer<typeof AgentRefSchema>;
+
+/** `GET /api/agents/:id/inbox` (hooks): unread count and newest unread message; never marks read. */
+export const InboxSummarySchema = z.object({
+  unread: z.number().int(),
+  latest: MessageSchema.nullable(),
+});
+export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
@@ -263,6 +305,10 @@ export const RegisterAgentResultSchema = z.object({
   claimableTasks: z.array(TaskWithCountsSchema),
   /** Open tasks not in claimableTasks (blocked, waiting on dependencies, or held by a live other agent). */
   otherOpenCount: z.number().int(),
+  /** Unread project messages for this agent (broadcasts + direct to it); > 0 means call read_messages. */
+  unreadMessages: z.number().int(),
+  /** Other live agents of the project (seen within AGENT_LIVE_WINDOW_MS), for post_message toAgentId. */
+  liveAgents: z.array(AgentRefSchema),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -360,12 +406,46 @@ export const ListQuestionsQuery = z.object({
 });
 export type ListQuestionsQuery = z.infer<typeof ListQuestionsQuery>;
 
+/**
+ * `post_message` / `POST /api/messages`. `toAgentId` omitted = everyone. `agentId` is the sender
+ * (required over MCP; over REST the `x-awm-agent-id` header is the sender and the body field is ignored).
+ */
+export const PostMessageInput = z.object({
+  projectId: Id,
+  text: z.string().trim().min(1).max(MESSAGE_TEXT_MAX),
+  toAgentId: Id.optional(),
+  agentId: Id.optional(),
+});
+export type PostMessageInput = z.infer<typeof PostMessageInput>;
+
+/** `read_messages`: without `since` returns unread and marks them read; with `since` re-reads history. */
+export const ReadMessagesInput = z.object({
+  agentId: Id,
+  since: z.iso.datetime().optional(),
+  limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
+});
+export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
+
+/** `GET /api/projects/:id/messages?limit=`. */
+export const ListMessagesQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
+
 // ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
 export const ServerEventSchema = z.object({
-  type: z.enum(['project.changed', 'task.changed', 'subtask.changed', 'activity.added', 'agent.changed', 'question.changed']),
+  type: z.enum([
+    'project.changed',
+    'task.changed',
+    'subtask.changed',
+    'activity.added',
+    'agent.changed',
+    'question.changed',
+    'message.changed',
+  ]),
   projectId: Id,
   taskId: Id.optional(),
   subtaskId: Id.optional(),

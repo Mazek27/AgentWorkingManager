@@ -9,7 +9,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
 ## Steps
 
-1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `5`. If the result has `protocolNotice`, tell the user in one line.
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `6`. If the result has `protocolNotice`, tell the user in one line. If it reports `unreadMessages` > 0, call `read_messages` and take the messages into account (instructions from the human, `fromName: null`, take precedence).
 
 2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Ask at most one clarifying question if the goal is genuinely ambiguous.
 
@@ -32,6 +32,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 - Scope changes: append new steps with `add_subtasks`; rename a step with `update_subtask` `title` instead of creating duplicates.
 - Blocked by something external: set the subtask (or task) to `blocked` and call `add_note` with the reason and what is needed to unblock. Questions for the human go through `ask_human` instead.
 - Need a human decision: call `ask_human` with the `taskId` (one clear question; `options` for a short choice), then `wait_for_answer` (repeat while it returns `timedOut: true`) or keep working on other steps and read the answer later from `get_task` `questions`. `cancel_question` when no longer needed.
+- Coordination: when starting work that touches shared areas (schema, shared modules, config) or finishing something others wait on, optionally `post_message` one or two sentences (omit `toAgentId` to reach everyone). When AWM says you have unread messages, call `read_messages` and act on them.
 - Notes: keep them short and factual (a sentence or two: decisions, findings, links), not narration.
 - Stopping early (unfinished): call `release_task` with a `note` on where you left off.
 - Finished: call `update_task` with `status: "done"` and `notes` summarizing what was done, what remains (follow-ups, known issues) and how to verify.

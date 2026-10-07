@@ -8,7 +8,9 @@ import {
   baseUrl,
   emit,
   heartbeat,
+  inbox,
   loadState,
+  messagePreview,
   main,
   normalizePath,
   projectNameFromCwd,
@@ -116,6 +118,13 @@ await main(async (input) => {
 
   const resume = resumeLine(state);
   if (resume) lines.push(resume);
+  if (state.agentId) {
+    const box = await inbox(state.agentId).catch(() => null);
+    if (box && box.unread > 0) {
+      const latest = box.latest ? `, latest from ${messagePreview(box.latest)}` : '';
+      lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — call read_messages.`);
+    }
+  }
   const remote = serverProtocol(metaRes);
   const mismatch = remote === null ? '' : protocolMismatchLine(remote);
   if (mismatch) lines.push(mismatch);

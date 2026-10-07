@@ -9,6 +9,11 @@ import {
   ClaimTaskInput,
   CreateTaskInput,
   ListTasksInput,
+  MESSAGE_TEXT_MAX,
+  PostMessageInput,
+  READ_MESSAGES_DEFAULT_LIMIT,
+  READ_MESSAGES_MAX_LIMIT,
+  ReadMessagesInput,
   RegisterAgentInput,
   ReleaseTaskInput,
   SyncSubtasksInput,
@@ -78,7 +83,7 @@ const trim = (detail: TaskDetail): TaskDetail => ({
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions } = services;
+  const { agents, projects, tasks, subtasks, questions, messages } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -91,7 +96,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
         'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
-        '(open tasks held by live others, blocked, or waiting on dependencies) ' +
+        '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
+        'liveAgents ([{id, name}] of other live agents, for post_message toAgentId) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -106,7 +112,8 @@ export function registerTools(server: McpServer, services: Services): void {
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        const { agent, project, claimableTasks, otherOpenCount, protocolVersion, protocolStatus } = agents.register(input);
+        const { agent, project, claimableTasks, otherOpenCount, unreadMessages, liveAgents, protocolVersion, protocolStatus } =
+          agents.register(input);
         const notice = protocolNotice(protocolStatus, input.protocolVersion);
         const result: RegisterAgentResult = {
           agentId: agent.id,
@@ -116,6 +123,8 @@ export function registerTools(server: McpServer, services: Services): void {
           ...(notice ? { protocolNotice: notice } : {}),
           claimableTasks,
           otherOpenCount,
+          unreadMessages,
+          liveAgents,
         };
         return result;
       }),
@@ -354,5 +363,47 @@ export function registerTools(server: McpServer, services: Services): void {
       inputSchema: { questionId: Id, ...agentIdField },
     },
     ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'post_message',
+    {
+      title: 'Post message',
+      description:
+        'Posts a short message to every agent on this project (omit toAgentId) or to one agent (toAgentId from liveAgents / ' +
+        'read_messages). Use for coordination: what you are changing, what you finished, what you need. Returns { id, createdAt }.',
+      inputSchema: {
+        projectId: PostMessageInput.shape.projectId.describe('Your projectId from register_agent.'),
+        text: PostMessageInput.shape.text.describe(`One or two sentences (max ${MESSAGE_TEXT_MAX} chars).`),
+        toAgentId: PostMessageInput.shape.toAgentId.describe('Recipient agentId; omit to reach everyone.'),
+        agentId: Id.describe('Your agentId from register_agent (required: the sender).'),
+      },
+    },
+    (args) =>
+      run(() => {
+        const input = PostMessageInput.extend({ agentId: Id }).parse(args);
+        const m = messages.post(input);
+        return { id: m.id, createdAt: m.createdAt };
+      }),
+  );
+
+  server.registerTool(
+    'read_messages',
+    {
+      title: 'Read messages',
+      description:
+        'Returns your unread project messages (broadcasts and ones sent to you), oldest first, and marks them read. ' +
+        'fromName null = the human (UI). Pass since (ISO) to re-read older messages. Returns { messages, skipped }.',
+      inputSchema: {
+        agentId: ReadMessagesInput.shape.agentId.describe('Your agentId from register_agent (required).'),
+        since: ReadMessagesInput.shape.since.describe(
+          'ISO timestamp: re-read messages created after it (does not mark anything read).',
+        ),
+        limit: ReadMessagesInput.shape.limit.describe(
+          `Max messages (1-${READ_MESSAGES_MAX_LIMIT}, default ${READ_MESSAGES_DEFAULT_LIMIT}); older unread ones are counted in skipped.`,
+        ),
+      },
+    },
+    (args) => run(() => ({ ...messages.read(ReadMessagesInput.parse(args)) })),
   );
 }

@@ -9,5 +9,7 @@ export function agentRoutes(s: Services) {
     s.agents.heartbeat(c.req.param('id'));
     return c.body(null, 204);
   });
+  /** Inbox summary for hooks: unread count and newest unread message. Does not mark anything read. */
+  app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
   return app;
 }

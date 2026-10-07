@@ -594,3 +594,62 @@ describe('questions over REST', () => {
     await reader.cancel().catch(() => {});
   });
 });
+
+describe('messages over REST', () => {
+  type Msg = { id: string; fromAgentId: string | null; fromName: string | null; toAgentId: string | null; toName: string | null; text: string };
+  const setup = () => {
+    const a = services.agents.register({ name: 'alice', project: 'demo' });
+    const b = services.agents.register({ name: 'bob', project: 'demo' });
+    return { projectId: a.project.id, alice: a.agent.id, bob: b.agent.id };
+  };
+
+  it('POST /api/messages as UI and with x-awm-agent-id; GET /api/projects/:id/messages newest first', async () => {
+    const { projectId, alice, bob } = setup();
+    // A body agentId is ignored: without the header the sender is the human.
+    const ui = await app.request('/api/messages', json('POST', { projectId, text: 'hello all', agentId: alice }));
+    expect(ui.status).toBe(201);
+    expect(await ui.json()).toMatchObject({ projectId, fromAgentId: null, fromName: null, toAgentId: null, text: 'hello all' });
+
+    const direct = await app.request('/api/messages', {
+      ...json('POST', { projectId, text: 'hi bob', toAgentId: bob }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': alice },
+    });
+    expect(direct.status).toBe(201);
+    expect(await direct.json()).toMatchObject({ fromAgentId: alice, fromName: 'alice', toAgentId: bob, toName: 'bob' });
+
+    const list = (await (await app.request(`/api/projects/${projectId}/messages`)).json()) as Msg[];
+    expect(list.map((m) => m.text)).toEqual(['hi bob', 'hello all']);
+    const one = (await (await app.request(`/api/projects/${projectId}/messages?limit=1`)).json()) as Msg[];
+    expect(one.map((m) => m.text)).toEqual(['hi bob']);
+    const activity = (await (await app.request(`/api/projects/${projectId}/activity?limit=1`)).json()) as Array<{ type: string }>;
+    expect(activity[0]?.type).toBe('message.posted');
+  });
+
+  it('GET /api/agents/:id/inbox reports unread without marking read', async () => {
+    const { projectId, alice, bob } = setup();
+    expect(await (await app.request(`/api/agents/${bob}/inbox`)).json()).toEqual({ unread: 0, latest: null });
+    services.messages.post({ projectId, text: 'one', agentId: alice });
+    const last = services.messages.post({ projectId, text: 'two' });
+    const inbox = await app.request(`/api/agents/${bob}/inbox`);
+    expect(inbox.status).toBe(200);
+    expect(await inbox.json()).toEqual({ unread: 2, latest: last });
+    expect(((await (await app.request(`/api/agents/${bob}/inbox`)).json()) as { unread: number }).unread).toBe(2);
+    expect((await app.request('/api/agents/ghost/inbox')).status).toBe(404);
+  });
+
+  it('messages endpoints return 400/404/409', async () => {
+    const { projectId, alice } = setup();
+    const other = services.agents.register({ name: 'zed', project: 'other' }).agent.id;
+    const post = (body: unknown, headers: Record<string, string> = {}) =>
+      app.request('/api/messages', { ...json('POST', body), headers: { 'content-type': 'application/json', ...headers } });
+    expect((await post({ projectId, text: '' })).status).toBe(400);
+    expect((await post({ projectId, text: 'x'.repeat(2001) })).status).toBe(400);
+    expect((await post({ projectId: 'nope', text: 'x' })).status).toBe(404);
+    expect((await post({ projectId, text: 'x', toAgentId: 'ghost' })).status).toBe(404);
+    expect((await post({ projectId, text: 'x', toAgentId: other })).status).toBe(409);
+    expect((await post({ projectId, text: 'x', toAgentId: alice }, { 'x-awm-agent-id': alice })).status).toBe(409);
+    expect((await app.request('/api/projects/nope/messages')).status).toBe(404);
+    expect((await app.request(`/api/projects/${projectId}/messages?limit=0`)).status).toBe(400);
+    expect((await app.request(`/api/projects/${projectId}/messages?limit=201`)).status).toBe(400);
+  });
+});

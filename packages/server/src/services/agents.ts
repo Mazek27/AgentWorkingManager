@@ -6,6 +6,7 @@ import {
   isTaskClaimableBy,
   protocolStatus,
   type Agent,
+  type AgentRef,
   type Project,
   type ProtocolStatus,
   type RegisterAgentInput,
@@ -17,6 +18,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { liveAgentsOf, unreadCountFor } from './message-queries.js';
 import { tasksInProject } from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
@@ -28,6 +30,10 @@ export interface RegisterResult {
   claimableTasks: TaskWithCounts[];
   /** Open tasks not in claimableTasks: blocked, or held by a live other agent. */
   otherOpenCount: number;
+  /** Unread project messages for this agent (CONTRACT "Messages"). */
+  unreadMessages: number;
+  /** Other live agents of the project (AGENT_LIVE_WINDOW_MS), newest-seen first. */
+  liveAgents: AgentRef[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -176,6 +182,8 @@ export function createAgentsService(
         project,
         claimableTasks: [...own, ...claimable.filter((task) => task.assignedAgentId !== agent.id)],
         otherOpenCount: open.length - claimable.length,
+        unreadMessages: unreadCountFor(db, agent),
+        liveAgents: liveAgentsOf(db, project.id, agent.id, t),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

@@ -31,6 +31,9 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.activity(ev.projectId));
       break;
+    case 'message.changed':
+      inv(keys.messages(ev.projectId));
+      break;
     case 'agent.changed':
       inv(keys.agents());
       inv(keys.agentsFor(ev.projectId));

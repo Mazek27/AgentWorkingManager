@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -122,6 +122,27 @@ export async function heartbeat(agentId) {
   }
 }
 
+/**
+ * `GET /api/agents/:id/inbox`: `{ unread, latest }` (latest = newest unread message or null). Does not mark
+ * anything read. Throws like `api` (ApiError 404 with "Agent not found" for an unknown agent).
+ */
+export async function inbox(agentId) {
+  return api(`/api/agents/${encodeURIComponent(agentId)}/inbox`);
+}
+
+/** True for the ApiError of an inbox/heartbeat call naming an unknown agent (not an old server's route 404). */
+export function isUnknownAgent(err) {
+  return err instanceof ApiError && err.status === 404 && /Agent not found/.test(err.message);
+}
+
+/** `<name|human>: "<text, at most max chars>"` for a message (one line). */
+export function messagePreview(m, max = 60) {
+  const who = m && m.fromName ? m.fromName : 'human';
+  const flat = String((m && m.text) || '').replace(/\s+/g, ' ').trim();
+  const text = flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return `${who}: "${text}"`;
+}
+
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
 export function stateDir() {
   const home = process.env.AWM_HOME || join(homedir(), '.awm');
@@ -135,7 +156,8 @@ export function statePath(sessionId) {
 
 /**
  * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
- * lastRemindedAt, tipShown, waitWarnedTaskId, updatedAt. Missing/corrupt file -> {}.
+ * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread message the Stop hook
+ * already nudged about), updatedAt. Missing/corrupt file -> {}.
  */
 export function loadState(sessionId) {
   if (!sessionId) return {};
@@ -186,7 +208,8 @@ export function protocolLines(name) {
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
     '6. Finished: update_task status "done" with notes (what was done, what remains).',
     '7. Stopping unfinished: release_task with a note.',
-    '8. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
+    '8. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
+    '9. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
   ];
 }
 

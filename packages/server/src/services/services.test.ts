@@ -1091,3 +1091,188 @@ describe('questions', () => {
     await expect(pending).resolves.toMatchObject({ timedOut: false, question: { status: 'cancelled' } });
   });
 });
+
+describe('messages', () => {
+  const setup = () => {
+    const a = register('alice');
+    const b = register('bob');
+    const c = register('carol');
+    events.length = 0;
+    return { project: a.project, alice: a.agent, bob: b.agent, carol: c.agent };
+  };
+  const texts = (r: { messages: { text: string }[] }) => r.messages.map((m) => m.text);
+
+  it('post stores a broadcast, records message.posted (truncated text) and emits message.changed + activity.added', () => {
+    const { project, alice } = setup();
+    const long = 'x'.repeat(300);
+    const m = svc.messages.post({ projectId: project.id, text: long, agentId: alice.id });
+    expect(m).toMatchObject({ projectId: project.id, fromAgentId: alice.id, fromName: 'alice', toAgentId: null, toName: null, text: long });
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { type: 'message.changed', projectId: project.id },
+        { type: 'activity.added', projectId: project.id },
+      ]),
+    );
+    const act = svc.activity.listForProject(project.id, 1)[0]!;
+    expect(act).toMatchObject({ type: 'message.posted', agentId: alice.id, agentName: 'alice', taskId: null, subtaskId: null });
+    expect(act.payload).toMatchObject({ messageId: m.id, toAgentId: null, toName: null });
+    expect(act.payload.text).toHaveLength(200);
+    expect(String(act.payload.text).endsWith('…')).toBe(true);
+  });
+
+  it('post direct message denormalizes from/to names; UI post has null sender', () => {
+    const { project, alice, bob } = setup();
+    const direct = svc.messages.post({ projectId: project.id, text: 'hi bob', toAgentId: bob.id }, { agentId: alice.id });
+    expect(direct).toMatchObject({ fromName: 'alice', toAgentId: bob.id, toName: 'bob' });
+    const ui = svc.messages.post({ projectId: project.id, text: 'from the human' });
+    expect(ui).toMatchObject({ fromAgentId: null, fromName: null });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'message.posted', agentId: null });
+    expect(svc.messages.listForProject(project.id).map((m) => m.text)).toEqual(['from the human', 'hi bob']);
+  });
+
+  it('post rejects unknown project/agent, cross-project recipient/sender and self-message without emitting', () => {
+    const { project, alice } = setup();
+    const other = register('dave', 'other').agent;
+    events.length = 0;
+    expect(() => svc.messages.post({ projectId: 'nope', text: 'x' })).toThrow(NotFoundError);
+    expect(() => svc.messages.post({ projectId: project.id, text: 'x', agentId: 'ghost' })).toThrow(NotFoundError);
+    expect(() => svc.messages.post({ projectId: project.id, text: 'x', toAgentId: 'ghost' })).toThrow(NotFoundError);
+    expect(() => svc.messages.post({ projectId: project.id, text: 'x', toAgentId: other.id })).toThrow(ConflictError);
+    expect(() => svc.messages.post({ projectId: project.id, text: 'x', agentId: other.id })).toThrow(ConflictError);
+    expect(() => svc.messages.post({ projectId: project.id, text: 'x', agentId: alice.id, toAgentId: alice.id })).toThrow(
+      /Cannot message yourself/,
+    );
+    expect(events).toEqual([]);
+    expect(svc.messages.listForProject(project.id)).toEqual([]);
+  });
+
+  it("read returns broadcasts and own direct messages, excludes own and others' direct messages, oldest first, and marks read", () => {
+    const { project, alice, bob, carol } = setup();
+    svc.messages.post({ projectId: project.id, text: 'b1', agentId: alice.id });
+    svc.messages.post({ projectId: project.id, text: 'to bob', agentId: alice.id, toAgentId: bob.id });
+    svc.messages.post({ projectId: project.id, text: 'to carol', agentId: alice.id, toAgentId: carol.id });
+    svc.messages.post({ projectId: project.id, text: 'own', agentId: bob.id });
+    svc.messages.post({ projectId: project.id, text: 'human' });
+    events.length = 0;
+    const r = svc.messages.read({ agentId: bob.id });
+    expect(texts(r)).toEqual(['b1', 'to bob', 'human']);
+    expect(r.skipped).toBe(0);
+    expect(r.messages[0]).not.toHaveProperty('projectId');
+    expect(r.messages[2]).toMatchObject({ fromAgentId: null, fromName: null });
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+    expect(texts(svc.messages.read({ agentId: alice.id }))).toEqual(['own', 'human']);
+  });
+
+  it('read twice returns nothing new; a later post is unread again', () => {
+    const { project, alice, bob } = setup();
+    svc.messages.post({ projectId: project.id, text: 'one', agentId: alice.id });
+    expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['one']);
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    svc.messages.post({ projectId: project.id, text: 'two', agentId: alice.id });
+    expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['two']);
+  });
+
+  it('read with limit returns the newest N with skipped and moves the cursor to the newest', () => {
+    const { project, alice, bob } = setup();
+    for (let i = 1; i <= 5; i++) svc.messages.post({ projectId: project.id, text: `m${i}`, agentId: alice.id });
+    const r = svc.messages.read({ agentId: bob.id, limit: 2 });
+    expect(texts(r)).toEqual(['m4', 'm5']);
+    expect(r.skipped).toBe(3);
+    expect(svc.messages.unreadCount(bob.id)).toBe(0);
+  });
+
+  it('read with since returns history and does not move the cursor', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const { project, alice, bob } = setup();
+    svc.messages.post({ projectId: project.id, text: 'old', agentId: alice.id });
+    vi.setSystemTime(new Date('2026-01-01T01:00:00Z'));
+    svc.messages.post({ projectId: project.id, text: 'new', agentId: alice.id });
+    const r = svc.messages.read({ agentId: bob.id, since: '2026-01-01T00:30:00Z' });
+    expect(texts(r)).toEqual(['new']);
+    expect(svc.messages.unreadCount(bob.id)).toBe(2);
+    const all = svc.messages.read({ agentId: bob.id, since: '2025-12-31T23:00:00Z', limit: 1 });
+    expect(texts(all)).toEqual(['new']);
+    expect(all.skipped).toBe(1);
+  });
+
+  it('cursor never moves backwards (interleaved reads on one agent)', () => {
+    const { project, alice, bob } = setup();
+    const cursor = () =>
+      (sqlite.prepare('SELECT last_read_seq FROM message_cursors WHERE agent_id = ?').pluck().get(bob.id) as number) ?? 0;
+    const seen: number[] = [];
+    for (const t of ['a', 'b', 'c']) svc.messages.post({ projectId: project.id, text: t, agentId: alice.id });
+    svc.messages.read({ agentId: bob.id, limit: 1 });
+    seen.push(cursor());
+    // History reads (any since) never touch the cursor.
+    expect(texts(svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z' }))).toEqual(['a', 'b', 'c']);
+    seen.push(cursor());
+    svc.messages.post({ projectId: project.id, text: 'd', agentId: alice.id });
+    expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['d']);
+    seen.push(cursor());
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    seen.push(cursor());
+    expect(seen).toEqual([...seen].sort((x, y) => x - y));
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[2]).toBeGreaterThan(seen[1]!);
+    // A cursor already ahead (moved by another session sharing the agent row) is kept by MAX().
+    sqlite.prepare('UPDATE message_cursors SET last_read_seq = ? WHERE agent_id = ?').run(seen[3]! + 100, bob.id);
+    svc.messages.read({ agentId: bob.id });
+    expect(cursor()).toBe(seen[3]! + 100);
+  });
+
+  it('inbox and unreadCount match read without marking', () => {
+    const { project, alice, bob } = setup();
+    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 0, latest: null });
+    svc.messages.post({ projectId: project.id, text: 'first', agentId: alice.id });
+    const last = svc.messages.post({ projectId: project.id, text: 'second', agentId: alice.id, toAgentId: bob.id });
+    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 2, latest: last });
+    expect(svc.messages.unreadCount(bob.id)).toBe(2);
+    expect(svc.messages.read({ agentId: bob.id }).messages).toHaveLength(2);
+    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 0, latest: null });
+    expect(() => svc.messages.inbox('ghost')).toThrow(NotFoundError);
+    expect(() => svc.messages.read({ agentId: 'ghost' })).toThrow(NotFoundError);
+    expect(() => svc.messages.listForProject('nope')).toThrow(NotFoundError);
+  });
+
+  it('retention drops messages beyond maxPerProject and older than maxAgeDays, only in the posting project; seq is not reused', () => {
+    const { project, alice } = setup();
+    const other = register('dave', 'other');
+    const insert = sqlite.prepare('INSERT INTO messages (id, project_id, text, created_at) VALUES (?, ?, ?, ?)');
+    const old = new Date(Date.now() - 15 * 24 * 3600_000).toISOString();
+    const recent = new Date().toISOString();
+    sqlite.transaction(() => {
+      insert.run('old-1', project.id, 'old', old);
+      insert.run('old-other', other.project.id, 'old other', old);
+      for (let i = 0; i < 1005; i++) insert.run(`r${i}`, project.id, `r${i}`, recent);
+    })();
+    const maxSeq = () => sqlite.prepare('SELECT MAX(seq) FROM messages').pluck().get() as number;
+    const seqBefore = maxSeq();
+    const posted = svc.messages.post({ projectId: project.id, text: 'newest', agentId: alice.id });
+    const count = (pid: string) => sqlite.prepare('SELECT COUNT(*) FROM messages WHERE project_id = ?').pluck().get(pid);
+    expect(count(project.id)).toBe(1000);
+    expect(count(other.project.id)).toBe(1);
+    const ids = sqlite.prepare('SELECT id FROM messages WHERE project_id = ?').pluck().all(project.id);
+    expect(ids).toContain(posted.id);
+    expect(ids).not.toContain('old-1');
+    expect(ids).not.toContain('r5'); // r0..r5 are the oldest beyond the newest 1000
+    expect(ids).toContain('r6');
+    sqlite.prepare('DELETE FROM messages').run();
+    svc.messages.post({ projectId: project.id, text: 'after', agentId: alice.id });
+    expect(maxSeq()).toBeGreaterThan(seqBefore + 1);
+  });
+
+  it('register returns unreadMessages and liveAgents (excludes self and stale agents)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    register('stale-sam');
+    vi.setSystemTime(new Date('2026-01-01T00:05:00Z'));
+    const { project, alice } = setup();
+    svc.messages.post({ projectId: project.id, text: 'hello', agentId: alice.id });
+    const carol = register('carol');
+    expect(carol.unreadMessages).toBe(1);
+    expect(carol.liveAgents.map((a) => a.name).sort()).toEqual(['alice', 'bob']);
+    expect(Object.keys(carol.liveAgents[0]!).sort()).toEqual(['id', 'name']);
+    expect(register('alice').unreadMessages).toBe(0);
+  });
+});
