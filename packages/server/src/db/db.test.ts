@@ -24,6 +24,7 @@ describe('openDb / migrations', () => {
         'questions',
         'subtasks',
         'task_dependencies',
+        'task_templates',
         'tasks',
       ]),
     );
@@ -194,6 +195,38 @@ describe('migration 0007_project_notes', () => {
     expect(() => addNotes.run('nope', 'x', 1, ts)).toThrow(/FOREIGN KEY/);
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
     expect(sqlite.prepare('SELECT COUNT(*) FROM project_notes').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0008_task_templates', () => {
+  it('adds task_templates to a DB at 0007, keeps existing rows; NOCASE unique per project; cascades; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0008'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0008 = MIGRATIONS.filter((m) => m.id < '0009');
+    expect(runMigrations(sqlite, upTo0008)).toEqual(['0008_task_templates']);
+    expect(runMigrations(sqlite, upTo0008)).toEqual([]);
+    expect(sqlite.prepare('SELECT title FROM tasks').pluck().all()).toEqual(['Existing']);
+    const add = sqlite.prepare(
+      'INSERT INTO task_templates (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    add.run('a', 'p', 'Feature', ts, ts);
+    expect(sqlite.prepare('SELECT subtasks FROM task_templates WHERE id = ?').pluck().get('a')).toBe('[]');
+    expect(() => add.run('b', 'p', 'feature', ts, ts)).toThrow(/UNIQUE/);
+    add.run('c', 'q', 'feature', ts, ts);
+    expect(() => add.run('d', 'nope', 'x', ts, ts)).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('DELETE FROM tasks').run();
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT id FROM task_templates').pluck().all()).toEqual(['c']);
     sqlite.close();
   });
 });

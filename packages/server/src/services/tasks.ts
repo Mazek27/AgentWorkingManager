@@ -26,6 +26,7 @@ import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
+import type { TemplatesService } from './templates.js';
 import {
   assertReady,
   dependencyHandoffs,
@@ -73,7 +74,13 @@ export type TasksService = ReturnType<typeof createTasksService>;
 
 export function createTasksService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; questions: QuestionsService },
+  deps: {
+    activity: ActivityService;
+    agents: AgentsService;
+    projects: ProjectsService;
+    questions: QuestionsService;
+    templates: TemplatesService;
+  },
 ) {
   const { db } = ctx;
 
@@ -220,6 +227,8 @@ export function createTasksService(
       const id = ctx.mutate(() => {
         deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
+        // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
+        const template = input.template ? deps.templates.mustGetByName(input.projectId, input.template) : null;
         const ts = now();
         const maxPos =
           db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, input.projectId)).get()?.m ?? 0;
@@ -239,9 +248,14 @@ export function createTasksService(
           })
           .returning()
           .get();
-        const titles = input.subtasks ?? [];
+        // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
+        const titles = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])];
         const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
-        deps.activity.record({ ...base, type: 'task.created', payload: { title: task.title, subtaskCount: titles.length } });
+        deps.activity.record({
+          ...base,
+          type: 'task.created',
+          payload: { title: task.title, subtaskCount: titles.length, ...(template ? { template: template.name } : {}) },
+        });
         titles.forEach((title, i) => {
           const sub = db
             .insert(subtasks)

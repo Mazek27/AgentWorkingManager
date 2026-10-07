@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 9 as const;
+export const AWM_PROTOCOL_VERSION = 10 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -184,6 +184,9 @@ export const ACTIVITY_TYPES = [
   'task.handoff',
   'links.changed',
   'project.notes_updated',
+  'template.created',
+  'template.updated',
+  'template.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -342,6 +345,56 @@ export function shortenProjectNotes(text: string, max: number = PROJECT_NOTES_SH
 }
 
 // ---------------------------------------------------------------------------
+// Task templates (named per-project subtask lists, CONTRACT "Task templates")
+// ---------------------------------------------------------------------------
+
+/** Max steps per template. */
+export const TEMPLATE_STEPS_MAX = 50;
+/** Max template names listed by the plugin's SessionStart line. */
+export const TEMPLATE_NAMES_SHOWN_MAX = 10;
+
+/** Template name: free text, trimmed; unique per project case-insensitively. */
+export const TemplateName = z.string().trim().min(1).max(50);
+/** Ordered step titles (copied into subtasks when a task is created from the template). */
+export const TemplateSteps = z.array(z.string().trim().min(1).max(300)).min(1).max(TEMPLATE_STEPS_MAX);
+
+export const TaskTemplateSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  description: z.string().nullable(),
+  subtasks: z.array(z.string()),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type TaskTemplate = z.infer<typeof TaskTemplateSchema>;
+
+/** `POST /api/projects/:id/templates`. */
+export const CreateTemplateInput = z.object({
+  name: TemplateName,
+  description: z.string().max(2000).optional(),
+  subtasks: TemplateSteps,
+});
+export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
+
+/** `PATCH /api/templates/:id`; `description: null` clears it. */
+export const UpdateTemplateInput = z.object({
+  name: TemplateName.optional(),
+  description: z.string().max(2000).nullable().optional(),
+  subtasks: TemplateSteps.optional(),
+});
+export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
+
+/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear. */
+export const SetTemplateInput = z.object({
+  projectId: Id,
+  name: TemplateName,
+  description: z.string().max(2000).nullable().optional(),
+  subtasks: TemplateSteps,
+});
+export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
+
+// ---------------------------------------------------------------------------
 // Handoff summaries (CONTRACT "Handoff summary")
 // ---------------------------------------------------------------------------
 
@@ -474,6 +527,8 @@ export const RegisterAgentResultSchema = z.object({
    * null when there are none. Call get_project_notes when `truncated`.
    */
   projectNotes: ProjectNotesShortSchema.nullable(),
+  /** Names of the project's task templates (sorted); pass one as create_task `template`. */
+  templates: z.array(z.string()),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -503,6 +558,8 @@ export const CreateTaskInput = z.object({
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
+  /** Template name (case-insensitive); its steps are appended after `subtasks`. */
+  template: TemplateName.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -642,6 +699,7 @@ export const ServerEventSchema = z.object({
     'agent.changed',
     'question.changed',
     'message.changed',
+    'template.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),

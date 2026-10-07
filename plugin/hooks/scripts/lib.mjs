@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -213,12 +213,28 @@ export function shortenNotes(text, max = NOTES_SHORT_MAX) {
   return { text: s.slice(0, cut).trimEnd(), truncated: true };
 }
 
+/** Copy of TEMPLATE_NAMES_SHOWN_MAX in @awm/shared (keep in sync): template names listed at session start. */
+export const TEMPLATE_NAMES_MAX = 10;
+
+/**
+ * `Templates: a, b — create_task template: "<name>" appends their steps.` for the project's templates (by
+ * name; at most `max` names, then `…`); '' when there are none or the response is not a list.
+ */
+export function templatesLine(templates, max = TEMPLATE_NAMES_MAX) {
+  const names = (Array.isArray(templates) ? templates : [])
+    .map((t) => (t && typeof t.name === 'string' ? t.name : ''))
+    .filter(Boolean);
+  if (names.length === 0) return '';
+  const shown = names.slice(0, max).join(', ') + (names.length > max ? ', …' : '');
+  return `Templates: ${shown} — create_task template: "<name>" appends their steps.`;
+}
+
 /** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
 export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open.',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',

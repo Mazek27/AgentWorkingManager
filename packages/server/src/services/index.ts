@@ -8,6 +8,7 @@ import { createProjectsService } from './projects.js';
 import { createQuestionsService } from './questions.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
+import { createTemplatesService } from './templates.js';
 
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
@@ -18,6 +19,7 @@ export type { MessagesService, ReadMessagesResult } from './messages.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
+export type { TemplatesService } from './templates.js';
 
 export type ServicesConfig = AgentsConfig;
 
@@ -27,10 +29,11 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const projects = createProjectsService(ctx, { activity });
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects });
-  const tasks = createTasksService(ctx, { activity, agents, projects, questions });
+  const templates = createTemplatesService(ctx, { activity, agents, projects });
+  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks });
   const messages = createMessagesService(ctx, { activity, agents, projects });
-  return { projects, agents, tasks, subtasks, questions, messages, activity };
+  return { projects, agents, tasks, subtasks, questions, messages, templates, activity };
 }
 
 export type Services = ReturnType<typeof createServices>;
