@@ -121,6 +121,7 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 4. If stuck, set the subtask or task to `blocked` and explain why with `add_note`.
 5. When the work is complete, call `update_task` with `status: "done"` and a final summary in the notes.
 6. Always pass `agentId`. Keep notes short and factual.
+7. Use an agent `name` unique to each concurrent session (e.g. `claude-code-3f2a9c`); same-name agents in a project share one `agentId`.
 
 ## MCP tools
 

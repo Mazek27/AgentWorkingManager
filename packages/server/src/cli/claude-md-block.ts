@@ -13,4 +13,5 @@ This project is tracked on the local AWM task board (MCP server \`awm\`). Follow
 4. If you get stuck, set the subtask or task to \`blocked\` and explain why with \`add_note\`.
 5. When the work is complete, call \`update_task\` with \`status: "done"\` and a final summary in the notes.
 6. Always pass \`agentId\`. Keep notes short and factual (what changed, what is left).
+7. Use an agent \`name\` unique to each concurrent session (e.g. suffix a short session id: \`claude-code-3f2a9c\`); agents with the same name in a project share one \`agentId\`.
 ${CLAUDE_MD_END}`;
