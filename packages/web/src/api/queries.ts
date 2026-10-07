@@ -8,8 +8,10 @@ import type {
   Message,
   PostMessageInput,
   Project,
+  ProjectNotes,
   Question,
   QuestionStatus,
+  SetProjectNotesInput,
   Status,
   Subtask,
   SubtaskCounts,
@@ -40,6 +42,14 @@ export function useProject(id: string) {
   return useQuery({
     queryKey: keys.project(id),
     queryFn: () => apiFetch<Project>(`/api/projects/${encodeURIComponent(id)}`),
+  });
+}
+
+/** Full project notes (version 0 / notes null when never written). */
+export function useProjectNotes(projectId: string) {
+  return useQuery({
+    queryKey: keys.projectNotes(projectId),
+    queryFn: () => apiFetch<ProjectNotes>(`/api/projects/${encodeURIComponent(projectId)}/notes`),
   });
 }
 
@@ -343,6 +353,25 @@ export function useUpdateProject() {
     onSettled: (_data, _err, vars) => {
       invalidateForEvent(qc, { type: 'project.changed', projectId: vars.id });
       invalidateForEvent(qc, { type: 'activity.added', projectId: vars.id });
+    },
+  });
+}
+
+/** Saves the project notes as the human (UI); a stale `baseVersion` fails with ApiError 409. */
+export function useSetProjectNotes(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SetProjectNotesInput) =>
+      apiFetch<ProjectNotes>(`/api/projects/${encodeURIComponent(projectId)}/notes`, {
+        method: 'PUT',
+        ...jsonBody(input),
+      }),
+    onSuccess: (notes) => {
+      qc.setQueryData(keys.projectNotes(projectId), notes);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.project(projectId) });
+      void qc.invalidateQueries({ queryKey: keys.activity(projectId) });
     },
   });
 }
