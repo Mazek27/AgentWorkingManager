@@ -1,6 +1,6 @@
 {
   "name": "awm",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "AgentWorkingManager task board for Claude Code: AWM MCP server, hooks that inject open tasks at session start, mirror TodoWrite to subtasks, remind about stale tasks and snapshot progress before compaction, plus awm-start and awm-plan skills.",
   "author": {
     "name": "Mazek27"

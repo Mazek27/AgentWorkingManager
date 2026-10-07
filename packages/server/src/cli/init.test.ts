@@ -37,6 +37,11 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`release_task`');
   });
 
+  it('block mentions the heartbeat and orphaned takeover', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('it is your heartbeat');
+    expect(CLAUDE_MD_BLOCK).toContain('`orphaned: true`');
+  });
+
   it('block mentions isReady and blockedBy', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`isReady: true`');
     expect(CLAUDE_MD_BLOCK).toContain('`blockedBy`');

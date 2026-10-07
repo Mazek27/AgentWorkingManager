@@ -81,4 +81,13 @@ CREATE TABLE IF NOT EXISTS task_dependencies (
 CREATE INDEX IF NOT EXISTS task_dependencies_dep_idx ON task_dependencies(depends_on_task_id);
 `,
   },
+  {
+    // Silent backfill: agents idle for over the default 15 min start stale, without activity rows.
+    id: '0002_agent_stale_at',
+    sql: `
+ALTER TABLE agents ADD COLUMN stale_at TEXT;
+UPDATE agents SET stale_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes');
+`,
+  },
 ];

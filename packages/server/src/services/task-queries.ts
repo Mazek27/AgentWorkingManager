@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import type { Status, Subtask, Task, TaskRef, TaskWithCounts } from '@awm/shared';
+import { isTaskOrphaned, type Status, type Subtask, type Task, type TaskRef, type TaskWithCounts } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { agents, subtasks, taskDependencies, tasks } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
@@ -52,7 +52,7 @@ function dependencyState(db: Db, where: SQL): Map<string, { blockedBy: string[];
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy and isReady) matching `where`,
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady and orphaned) matching `where`,
  * ordered by position, createdAt.
  */
 export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
@@ -73,6 +73,7 @@ export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
     assignedAgent: agent,
     blockedBy: deps.get(task.id)?.blockedBy ?? [],
     isReady: deps.get(task.id)?.isReady ?? true,
+    orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
   }));
 }
 

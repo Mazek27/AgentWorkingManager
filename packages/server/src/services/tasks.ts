@@ -1,7 +1,6 @@
 import { and, eq, inArray, max } from 'drizzle-orm';
 import {
   MAX_DEPENDENCIES,
-  isAgentStale,
   type AddNoteInput,
   type CreateTaskInput,
   type Status,
@@ -77,7 +76,7 @@ export function createTasksService(
   const liveOtherHolder = (task: Task, agentId: string, nowMs: number) => {
     if (!task.assignedAgentId || task.assignedAgentId === agentId) return null;
     const holder = deps.agents.get(task.assignedAgentId);
-    return holder && !isAgentStale(holder, nowMs) ? holder : null;
+    return holder && !deps.agents.isStale(holder, nowMs) ? holder : null;
   };
 
   /** Current prerequisite ids of a task. */

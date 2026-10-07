@@ -12,6 +12,7 @@ import {
   PROTOCOL_VERSION,
   agentName,
   api,
+  heartbeat,
   isStale,
   protocolLines,
   protocolMismatchLine,
@@ -124,6 +125,29 @@ describe('isStale', () => {
     expect(isStale({ lastSeenAt: minutesAgo(16) })).toBe(true);
     expect(isStale({ lastSeenAt: 'garbage' })).toBe(true);
     expect(isStale(null)).toBe(true);
+  });
+
+  it('is true for an agent the server marked stale (staleAt), even when recently seen', () => {
+    expect(isStale({ lastSeenAt: minutesAgo(1), staleAt: minutesAgo(0) })).toBe(true);
+    expect(isStale({ lastSeenAt: minutesAgo(1), staleAt: null })).toBe(false);
+  });
+});
+
+describe('heartbeat', () => {
+  it('POSTs /api/agents/:id/heartbeat and never throws', async () => {
+    process.env.AWM_URL = fakeUrl;
+    try {
+      routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+      expect(await heartbeat('a1')).toBe(true);
+      expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/a1/heartbeat']);
+      expect(await heartbeat('ghost')).toBe(false); // 404
+      expect(await heartbeat(undefined)).toBe(false);
+      expect(requests).toHaveLength(2);
+      process.env.AWM_URL = 'http://127.0.0.1:1';
+      expect(await heartbeat('a1')).toBe(false); // unreachable
+    } finally {
+      delete process.env.AWM_URL;
+    }
   });
 });
 
@@ -250,7 +274,10 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 'abc123ff-0000', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('name "claude-code-abc123"');
-    expect(ctx).toContain('2. claim_task an open task with isReady (fails if a live agent holds it or a blockedBy task is not done: pick another)');
+    expect(ctx).toContain(
+      '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another)',
+    );
+    expect(ctx).toContain('7. agentId is your heartbeat');
     expect(ctx).toContain('6. Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
   });
@@ -274,6 +301,33 @@ describe('session-start', () => {
     expect(ctx).toMatch(/#tStale$/m);
     expect(ctx).toMatch(/#tMine$/m);
     expect(ctx).toMatch(/#tFree$/m);
+  });
+
+  it('heartbeats when state has an agentId and marks orphaned tasks (listed first within a status)', async () => {
+    writeState('s1', { agentId: 'me' });
+    const gone = { id: 'o2', name: 'claude-code-gone', projectId: 'p1', sessionLabel: null, registeredAt: minutesAgo(90), lastSeenAt: minutesAgo(30), staleAt: minutesAgo(10) };
+    routes['POST /api/agents/me/heartbeat'] = () => [204, undefined];
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [
+        task({ id: 'tFree', title: 'Free', status: 'todo', assignedAgentId: null, assignedAgent: null, orphaned: false }),
+        task({ id: 'tOrph', title: 'Orphan', status: 'todo', assignedAgentId: 'o2', assignedAgent: gone, orphaned: true }),
+      ],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('#tOrph (orphaned: its agent stopped responding; claim_task to take over)');
+    expect(ctx).not.toContain('held by claude-code-gone');
+    expect(ctx.indexOf('#tOrph')).toBeLessThan(ctx.indexOf('#tFree'));
+    expect(requests.some((r) => r.method === 'POST' && r.url === '/api/agents/me/heartbeat')).toBe(true);
+    expect(ctx).toContain('agentId is your heartbeat');
+  });
+
+  it('makes no heartbeat request without an agentId in state', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    await runHook('session-start.mjs', { session_id: 'fresh', cwd });
+    expect(requests.some((r) => r.url.includes('/heartbeat'))).toBe(false);
   });
 
   it('falls back to the name "claude-code" without a session id', async () => {
@@ -655,7 +709,8 @@ describe('stop-reminder', () => {
     routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(30) }] })];
     const active = await runHook('stop-reminder.mjs', { session_id: 's9', stop_hook_active: true });
     expect(active.stdout).toBe('');
-    expect(requests).toHaveLength(0);
+    // Only the heartbeat: no task read while a Stop hook is already active.
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/a1/heartbeat']);
 
     routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(2) }] })];
     const fresh = await runHook('stop-reminder.mjs', { session_id: 's9', stop_hook_active: false });
@@ -663,6 +718,37 @@ describe('stop-reminder', () => {
 
     const none = await runHook('stop-reminder.mjs', { session_id: 'no-state', stop_hook_active: false });
     expect(none.stdout).toBe('');
+  });
+
+  it('pings heartbeat with the session agentId', async () => {
+    writeState('s10', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ type: 'note.added', createdAt: minutesAgo(1) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 's10', stop_hook_active: false });
+    expect(res.stdout).toBe('');
+    expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/agents/a1/heartbeat' });
+  });
+
+  it('ignores task.orphaned rows when measuring quiet time', async () => {
+    writeState('s11', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ activity: [{ type: 'task.orphaned', createdAt: minutesAgo(1) }, { type: 'note.added', createdAt: minutesAgo(30) }] }),
+    ];
+    const res = await runHook('stop-reminder.mjs', { session_id: 's11', stop_hook_active: false });
+    expect(res.json.decision).toBe('block');
+    expect(res.json.reason).toMatch(/no update for (29|30|31) min/);
+  });
+
+  it('heartbeat failures never fail the hook', async () => {
+    writeState('s12', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [500, { error: 'boom' }];
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(1) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 's12', stop_hook_active: false });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    const down = await runHook('stop-reminder.mjs', { session_id: 's12', stop_hook_active: true }, { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
   });
 });
 
