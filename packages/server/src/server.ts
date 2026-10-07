@@ -31,7 +31,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const bus = new EventBus();
   const services = createServices(db, bus);
   const mcp = createMcpHandler(services);
-  const app = createApp({ services, bus, mcp, ...(opts.staticDir ? { staticDir: opts.staticDir } : {}) });
+  const app = createApp({ services, bus, mcp, port: opts.port ?? 4000, hostname: host, ...(opts.staticDir ? { staticDir: opts.staticDir } : {}) });
 
   let server: ReturnType<typeof serve>;
   try {

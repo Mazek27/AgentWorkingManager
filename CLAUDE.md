@@ -1,0 +1,27 @@
+# AgentWorkingManager (AWM)
+
+Local task board for Claude Code agents: MCP server + SQLite + live React UI. See README.md for usage.
+
+## Layout
+
+pnpm monorepo (`packages/*`):
+
+- `shared` - zod schemas and TS types; the single source of truth for the server/web contract. Must be built before the others (`pnpm build` handles the order).
+- `server` - Hono app, MCP tools (`src/mcp`), REST routes + SSE (`src/http`), services (`src/services`), Drizzle + better-sqlite3 (`src/db`), CLI (`src/cli.ts`, `src/cli/init.ts`).
+- `web` - React + Vite + Tailwind + TanStack Query UI; SSE events invalidate queries.
+- `docs/CONTRACT.md` - REST/SSE/activity/status-rule contract. Update it together with any API change.
+
+## Commands
+
+- `pnpm install`, `pnpm build`, `pnpm serve` (http://localhost:4000)
+- `pnpm dev` - server (tsx watch, :4000) + Vite (:5173, proxies /api and /mcp)
+- `pnpm test` - run before every commit; `pnpm typecheck`
+- `pnpm awm <cmd>` - run the built CLI (`serve`, `migrate`, `init`)
+
+## Conventions
+
+- ESM everywhere; relative imports in TS use the `.js` suffix (`import { x } from './x.js'`).
+- zod v4 (`z.prettifyError`, etc.). Validate at the boundary using the schemas from `@awm/shared`; JSON is camelCase, timestamps ISO-8601, ids nanoid strings.
+- Every state change goes through the services (which write the activity log and emit bus events); REST and MCP are thin layers over them.
+- Domain errors: `NotFoundError`/`ConflictError` -> 404/409 over REST, `isError` results over MCP.
+- Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.

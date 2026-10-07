@@ -1,0 +1,164 @@
+# AgentWorkingManager (AWM)
+
+AWM is a local task board for Claude Code agents. Agents talk to it over MCP (HTTP) to register themselves, plan work as tasks with subtasks, tick off steps and leave notes; you watch (and edit) everything live in a React web UI. Data lives in a single SQLite file, everything runs on your machine.
+
+```
+ Claude Code agent(s)                          Browser (React UI)
+        |                                            ^
+        |  MCP over HTTP  (POST /mcp)                |  SSE  (GET /api/events)
+        v                                            |  REST (GET/POST/PATCH /api/...)
+ +--------------------------------------------------------------+
+ |  AWM server (Hono, Node)                                     |
+ |    /mcp  -->  MCP tools --+                                  |
+ |    /api  -->  REST routes-+--> services --> SQLite (WAL)     |
+ |                                   |                          |
+ |                                   +--> event bus --> SSE     |
+ +--------------------------------------------------------------+
+```
+
+## Requirements
+
+- Node.js >= 20
+- pnpm 10+ (`npm i -g pnpm`)
+
+## Install & run
+
+```bash
+pnpm install
+pnpm build
+pnpm serve          # same as: node packages/server/dist/cli.js serve
+```
+
+Open http://localhost:4000 (the server serves the built UI, the REST API and the MCP endpoint on one port).
+
+Dev mode:
+
+```bash
+pnpm dev            # server on :4000 (tsx watch) + Vite UI on :5173 (proxies /api and /mcp to :4000)
+```
+
+## CLI reference
+
+```
+awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--open]
+awm migrate  [--db <path>]
+awm init     [targetDir] [--url <url>]
+```
+
+| Command | Description |
+|---|---|
+| `serve` | Start the server (REST API, MCP endpoint, web UI). `-p, --port <n>` port (env `AWM_PORT`, default 4000); `--host <addr>` interface to bind (env `AWM_HOST`, default `127.0.0.1`); `--db <path>` SQLite file (env `AWM_DB_PATH`, default `~/.awm/awm.db`); `--open` open the UI in the default browser. |
+| `migrate` | Open the database, apply pending migrations and print a summary. `--db <path>` as above. (`serve` also migrates on start.) |
+| `init` | Configure a project for AWM: merge `.mcp.json` and add the agent protocol to `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). |
+
+Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, and `AWM_LOG=1` (log every HTTP request). Command-line options take precedence over env vars.
+
+From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/dist/cli.js <command>`.
+
+## Using it from another project
+
+1. Start AWM (`pnpm serve`). **The server must be running before you start Claude Code in the target project**, otherwise the MCP connection fails at startup.
+2. Wire the project up:
+
+   ```bash
+   node <path-to-awm>/packages/server/dist/cli.js init /path/to/repo
+   # or, from the AWM root:  pnpm awm init /path/to/repo
+   # non-default port:       ... init /path/to/repo --url http://localhost:4555/mcp
+   ```
+
+   `init` is idempotent and writes two things:
+
+   - `.mcp.json` (merged; other servers and keys are preserved, only `mcpServers.awm` is set):
+
+     ```json
+     {
+       "mcpServers": {
+         "awm": { "type": "http", "url": "http://localhost:4000/mcp" }
+       }
+     }
+     ```
+
+   - a block in `CLAUDE.md` between `<!-- awm:start -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below.
+
+3. Start Claude Code in that project and approve the project-scoped `awm` MCP server when prompted.
+
+Manual alternative (no files written to the repo):
+
+```bash
+claude mcp add --transport http awm http://localhost:4000/mcp
+```
+
+### Agent protocol (what the CLAUDE.md block tells the agent)
+
+1. At session start call `register_agent` with `project` = the folder name and `rootPath` = the working directory. Keep the returned `agentId` and pass it to every later AWM call.
+2. Before working, pick an open task from the `register_agent` result or call `create_task` with a short `subtasks` plan (one subtask per concrete step).
+3. Set a subtask to `in_progress` before starting it and to `done` right after finishing it (`update_subtask`).
+4. If stuck, set the subtask or task to `blocked` and explain why with `add_note`.
+5. When the work is complete, call `update_task` with `status: "done"` and a final summary in the notes.
+6. Always pass `agentId`. Keep notes short and factual.
+
+## MCP tools
+
+Endpoint: `POST /mcp` (Streamable HTTP, stateless). All tools accept an optional `agentId` (except `register_agent`, `list_projects`) which also refreshes the agent's `last_seen`.
+
+| Tool | Purpose | Key args |
+|---|---|---|
+| `register_agent` | Call once per session. Creates the project by name if needed, registers/refreshes the agent; returns `agentId`, `projectId` and the open tasks. | `name`, `project`, `rootPath?`, `sessionLabel?` |
+| `list_projects` | All projects with task counts per status. | none |
+| `list_tasks` | Tasks of a project with subtask counts. | `projectId`, `status?` |
+| `get_task` | One task with subtasks, notes and the last 20 activity entries. | `taskId` |
+| `create_task` | Create a task (assigned to you), optionally with a plan. | `projectId`, `title`, `description?`, `status?`, `subtasks?` (titles), `agentId?` |
+| `update_task` | Update title, description, status, notes (replaces), assignee, position. | `taskId`, `title?`, `description?`, `status?`, `notes?`, `assignedAgentId?`, `position?` |
+| `add_subtasks` | Append subtasks to a task's plan. | `taskId`, `titles` |
+| `update_subtask` | Update title, status, notes, position. A status change on a `todo` task moves the task to `in_progress`. | `subtaskId`, `title?`, `status?`, `notes?`, `position?` |
+| `add_note` | Append a timestamped note to a task (or to a subtask). | `taskId`, `text`, `subtaskId?` |
+
+Domain errors (not found, invalid input) are returned as tool results with `isError: true`, not as protocol errors.
+
+## REST & SSE API
+
+The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
+
+## Data model
+
+```
+project 1 --- * task 1 --- * subtask
+   |             |
+   |             +-- assigned agent (optional)
+   +-- * agent (name, session label, registered_at, last_seen_at)
+   +-- * activity (append-only log: who changed what, with JSON payload)
+```
+
+- **Project**: identified by name (the repo folder name); `rootPath` is informational.
+- **Task**: title, description, status, notes, position, optional assigned agent.
+- **Subtask**: title, status, notes, position.
+- **Agent**: created by `register_agent`; `last_seen_at` is refreshed on every tool call that passes `agentId`.
+- **Activity**: every change is logged with the acting agent (`agentId` is `null` for changes made from the UI).
+- **Statuses**: `todo`, `in_progress`, `done`, `blocked`. Marking a task `done` with open subtasks is allowed (the UI shows a warning); completing all subtasks does not auto-complete the task.
+
+## Security notes
+
+- The server binds to `127.0.0.1` by default and has **no authentication**. Use `--host` (e.g. `0.0.0.0`) only on networks you trust; anyone who can reach the port can read and change all tasks.
+- `/api` and `/mcp` enforce a `Host` allowlist (localhost, 127.0.0.1, [::1] and the bind host; guards against DNS rebinding) and a CSRF check: state-changing requests that carry an `Origin` header must come from an allowed host or the Vite dev server (`localhost:5173`). Requests without `Origin` (curl, MCP clients) pass.
+- Data is stored unencrypted in the SQLite file (`~/.awm/awm.db` by default); don't put secrets in task notes.
+
+## Development
+
+```bash
+pnpm test        # server tests (vitest)
+pnpm typecheck   # tsc in all packages
+pnpm build       # shared -> server -> web (sequential)
+```
+
+```
+packages/
+  shared/   zod schemas + types shared by server and web (the contract)
+  server/   Hono app, MCP server, services, Drizzle/better-sqlite3 DB, CLI (awm)
+    src/db        schema + migrations
+    src/services  business logic + activity log + event bus emits
+    src/mcp       MCP server and tools
+    src/http      REST routes, SSE, origin/host guards
+    src/cli       `awm init` (and CLAUDE.md block)
+  web/      React + Vite + Tailwind + TanStack Query UI
+docs/CONTRACT.md  REST/SSE/activity contract
+```

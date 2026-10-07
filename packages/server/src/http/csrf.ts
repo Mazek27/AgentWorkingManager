@@ -3,18 +3,36 @@ import type { MiddlewareHandler } from 'hono';
 const UNSAFE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
-/**
- * CSRF / DNS-rebinding guard for state-changing /api requests.
- * Requests without an Origin header (curl, non-browser clients) pass; browsers always send one on
- * cross-site writes, and it must be the server's own origin or the Vite dev server.
- */
-export const csrfGuard: MiddlewareHandler = async (c, next) => {
-  if (!UNSAFE_METHODS.has(c.req.method)) return next();
-  const origin = c.req.header('origin');
-  if (origin === undefined) return next();
+export interface OriginGuardOptions {
+  port: number;
+  /** Additional hostnames (without port) that may be used to reach the server, e.g. a non-loopback bind address. */
+  extraHosts?: string[];
+}
 
-  const host = c.req.header('host') ?? new URL(c.req.url).host;
-  const own = [`http://${host}`, `https://${host}`];
-  if (own.includes(origin) || DEV_ORIGINS.includes(origin)) return next();
-  return c.json({ error: 'Forbidden origin' }, 403);
-};
+/**
+ * DNS-rebinding / CSRF guards built on a static allowlist (never derived from the request itself).
+ * - hostGuard: every request must carry an allowed `Host` header.
+ * - originGuard: state-changing requests with an `Origin` header must come from an allowed host or the Vite dev server.
+ *   Requests without Origin (curl, MCP clients) pass.
+ */
+export function createOriginGuards(opts: OriginGuardOptions): { hostGuard: MiddlewareHandler; originGuard: MiddlewareHandler } {
+  const bare = ['localhost', '127.0.0.1', '[::1]', ...(opts.extraHosts ?? []).map((h) => h.toLowerCase())];
+  const hosts = new Set(bare.flatMap((h) => [h, `${h}:${opts.port}`]));
+  const origins = new Set([...DEV_ORIGINS, ...[...hosts].flatMap((h) => [`http://${h}`, `https://${h}`])]);
+
+  const hostGuard: MiddlewareHandler = async (c, next) => {
+    const host = c.req.header('host')?.toLowerCase();
+    if (host === undefined || !hosts.has(host)) return c.json({ error: 'Forbidden host' }, 403);
+    return next();
+  };
+
+  const originGuard: MiddlewareHandler = async (c, next) => {
+    if (!UNSAFE_METHODS.has(c.req.method)) return next();
+    const origin = c.req.header('origin');
+    if (origin === undefined) return next();
+    if (origins.has(origin.toLowerCase())) return next();
+    return c.json({ error: 'Forbidden origin' }, 403);
+  };
+
+  return { hostGuard, originGuard };
+}
