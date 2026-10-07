@@ -16,8 +16,10 @@ import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ProgressBar } from '../components/ProgressBar';
+import { StaleChip } from '../components/StaleChip';
 import { StatusBadge } from '../components/StatusBadge';
 import { SubtaskRow } from '../components/SubtaskRow';
+import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel } from '../lib/format';
 import { btn, btnDanger, btnPrimary, card, input, label } from '../lib/ui';
 
@@ -159,6 +161,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const del = useDeleteTask();
   const updateSub = useUpdateSubtask();
   const delSub = useDeleteSubtask();
+  const now = useTick();
 
   const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
   const doneWithOpen = task.status === 'done' && openSubtasks > 0;
@@ -201,8 +204,22 @@ function TaskBody({ task }: { task: TaskDetail }) {
                 done with open subtasks
               </span>
             )}
-            <span className="text-sm text-slate-500 dark:text-zinc-400">
+            <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
               {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
+              <StaleChip agent={task.assignedAgent} status={task.status} now={now} />
+              {task.assignedAgentId && (
+                <button
+                  type="button"
+                  className="text-xs text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  disabled={update.isPending}
+                  title="Remove the assignee (status is kept); any agent can then claim the task"
+                  onClick={() =>
+                    update.mutate({ id: task.id, projectId: task.projectId, patch: { assignedAgentId: null } })
+                  }
+                >
+                  Unassign
+                </button>
+              )}
             </span>
           </div>
           {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}

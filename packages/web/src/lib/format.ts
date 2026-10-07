@@ -1,4 +1,6 @@
 import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
+
+export { isAgentStale } from '@awm/shared';
 import type { Agent, Status } from '@awm/shared';
 
 export function timeAgo(iso: string, now: number = Date.now()): string {

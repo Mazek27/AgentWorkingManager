@@ -5,6 +5,7 @@ import { isLive, timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
 import { LiveDot } from './LiveDot';
 import { ProgressBar } from './ProgressBar';
+import { StaleChip } from './StaleChip';
 import { StatusBadge } from './StatusBadge';
 
 export function TaskCard({ task }: { task: TaskWithCounts }) {
@@ -37,6 +38,7 @@ export function TaskCard({ task }: { task: TaskWithCounts }) {
           <span className="inline-flex items-center gap-1.5">
             <LiveDot live={isLive(agent, now)} />
             {agent.name}
+            <StaleChip agent={agent} status={task.status} now={now} />
           </span>
         ) : (
           <span>Unassigned</span>
