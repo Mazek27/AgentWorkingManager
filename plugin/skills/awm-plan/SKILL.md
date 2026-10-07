@@ -9,9 +9,9 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
 ## Steps
 
-1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `6`. If the result has `protocolNotice`, tell the user in one line. If it reports `unreadMessages` > 0, call `read_messages` and take the messages into account (instructions from the human, `fromName: null`, take precedence).
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `7`. If the result has `protocolNotice`, tell the user in one line. If it reports `unreadMessages` > 0, call `read_messages` and take the messages into account (instructions from the human, `fromName: null`, take precedence).
 
-2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Ask at most one clarifying question if the goal is genuinely ambiguous.
+2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Check `recentHandoffs` from `register_agent` for related open follow-ups (`remaining`) and earlier changes to build on. Ask at most one clarifying question if the goal is genuinely ambiguous.
 
 3. **Write the plan: 3–12 subtasks.** Each subtask:
    - starts with a verb (`Add`, `Fix`, `Write`, `Wire`, `Run`, `Update` ...);
@@ -35,7 +35,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 - Coordination: when starting work that touches shared areas (schema, shared modules, config) or finishing something others wait on, optionally `post_message` one or two sentences (omit `toAgentId` to reach everyone). When AWM says you have unread messages, call `read_messages` and act on them.
 - Notes: keep them short and factual (a sentence or two: decisions, findings, links), not narration.
 - Stopping early (unfinished): call `release_task` with a `note` on where you left off.
-- Finished: call `update_task` with `status: "done"` and `notes` summarizing what was done, what remains (follow-ups, known issues) and how to verify.
+- Finished: call `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work.
 
 ## IDs
 

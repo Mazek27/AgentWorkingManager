@@ -19,6 +19,17 @@ import {
 } from './lib.mjs';
 
 const MAX_TASKS = 15;
+const HANDOFF_LIMIT = 3;
+const FOLLOW_UP_MAX = 160;
+
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** `- '<title>' #<taskId>: <remaining>` for recent handoffs that left something open. */
+function followUpLines(handoffs) {
+  return (Array.isArray(handoffs) ? handoffs : [])
+    .filter((h) => h && typeof h.remaining === 'string' && h.remaining.trim() !== '')
+    .map((h) => `- '${h.title}' #${h.taskId}: ${clip(h.remaining.trim().replace(/\s+/g, ' '), FOLLOW_UP_MAX)}`);
+}
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
 /**
@@ -91,7 +102,12 @@ await main(async (input) => {
 
   const lines = [`AWM task board (${url})`];
   if (project) {
-    const tasks = await api(`/api/projects/${encodeURIComponent(project.id)}/tasks`).catch(() => []);
+    const pid = encodeURIComponent(project.id);
+    // /handoffs is missing on older servers (404): ignore it.
+    const [tasks, handoffs] = await Promise.all([
+      api(`/api/projects/${pid}/tasks`).catch(() => []),
+      api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
+    ]);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
@@ -112,6 +128,8 @@ await main(async (input) => {
       for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, state.agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
+    const followUps = followUpLines(handoffs);
+    if (followUps.length > 0) lines.push('Open follow-ups from recent handoffs:', ...followUps);
   } else {
     lines.push(`No tasks yet for project "${folder}" (register_agent creates it).`);
   }

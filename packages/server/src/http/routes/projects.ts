@@ -1,6 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { CreateProjectInput, ListMessagesQuery, ListQuestionsQuery, StatusSchema, UpdateProjectInput } from '@awm/shared';
+import {
+  CreateProjectInput,
+  ListHandoffsQuery,
+  ListMessagesQuery,
+  ListQuestionsQuery,
+  StatusSchema,
+  UpdateProjectInput,
+} from '@awm/shared';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
@@ -52,6 +59,12 @@ export function projectRoutes(s: Services) {
   app.get('/:id/messages', (c) => {
     const { limit } = parseQuery(c, ListMessagesQuery);
     return c.json(s.messages.listForProject(c.req.param('id'), limit));
+  });
+
+  /** Latest task handoffs (HandoffBrief[]), newest first; used by the plugin's SessionStart hook. */
+  app.get('/:id/handoffs', (c) => {
+    const { limit } = parseQuery(c, ListHandoffsQuery);
+    return c.json(s.tasks.recentHandoffs(c.req.param('id'), limit));
   });
 
   app.get('/:id/agents', (c) => {

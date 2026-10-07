@@ -71,6 +71,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('ask_human');
     expect(client.getInstructions()).toContain('read_messages');
     expect(client.getInstructions()).toContain('post_message');
+    expect(client.getInstructions()).toContain('summary {changed, files, remaining}');
+    expect(client.getInstructions()).toContain('recentHandoffs');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -95,7 +97,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     );
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy']),
+      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary']),
     );
   });
 
@@ -368,6 +370,77 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       })) as CallToolResult;
       expect(res.isError).toBe(true);
     }
+  });
+
+  describe('handoff summary', () => {
+    type Brief = { taskId: string; changed: string; remaining: string; agentName: string | null };
+    type WithHint = TaskDetail & { hint?: string };
+
+    it('update_task done with summary returns it; get_task returns it; no hint', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'h1', project: 'handoff-a' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Work' });
+      const done = await call<WithHint>('update_task', {
+        taskId: t.id,
+        agentId,
+        status: 'done',
+        summary: { changed: 'Did the work', files: ['src/a.ts', 'src/a.ts'], remaining: 'docs' },
+      });
+      expect(done.summary).toMatchObject({ changed: 'Did the work', files: ['src/a.ts'], remaining: 'docs', agentId, agentName: 'h1' });
+      expect(done).not.toHaveProperty('hint');
+      expect(done.activity.map((a) => a.type)).toContain('task.handoff');
+      const got = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(got.summary).toEqual(done.summary);
+    });
+
+    it('update_task done without summary succeeds with hint; with an existing summary no hint', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'h2', project: 'handoff-b' });
+      const bare = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Bare' });
+      const done = await call<WithHint>('update_task', { taskId: bare.id, agentId, status: 'done' });
+      expect(done.status).toBe('done');
+      expect(done.summary).toBeNull();
+      expect(done.hint).toContain('summary {changed, files, remaining}');
+
+      const prior = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Prior' });
+      await call('update_task', { taskId: prior.id, agentId, summary: { changed: 'half way' } });
+      const done2 = await call<WithHint>('update_task', { taskId: prior.id, agentId, status: 'done' });
+      expect(done2).not.toHaveProperty('hint');
+      const progress = await call<WithHint>('update_task', { taskId: bare.id, agentId, title: 'Renamed' });
+      expect(progress).not.toHaveProperty('hint');
+    });
+
+    it('register_agent returns recentHandoffs; claim_task returns dependencyHandoffs', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'h3', project: 'handoff-c' });
+      const dep = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Dep' });
+      await call('update_task', {
+        taskId: dep.id,
+        agentId,
+        status: 'done',
+        summary: { changed: 'Built the base', remaining: 'wire the UI' },
+      });
+      const next = await call<TaskDetail>('create_task', { projectId, title: 'Next', blockedBy: [dep.id] });
+
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'h3b', project: 'handoff-c' });
+      expect(RegisterAgentResultSchema.parse(reg)).toEqual(reg);
+      expect(reg.recentHandoffs).toEqual([
+        expect.objectContaining({ taskId: dep.id, title: 'Dep', status: 'done', changed: 'Built the base', remaining: 'wire the UI', agentName: 'h3' }),
+      ]);
+      const claimed = await call<TaskDetail & { dependencyHandoffs: Brief[] }>('claim_task', { taskId: next.id, agentId: reg.agentId });
+      expect(claimed.dependencyHandoffs).toEqual([expect.objectContaining({ taskId: dep.id, remaining: 'wire the UI' })]);
+    });
+
+    it('returns isError for an invalid summary', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'h4', project: 'handoff-d' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'X' });
+      for (const summary of [
+        { changed: '' },
+        { changed: 'x', files: Array.from({ length: 51 }, (_, i) => `f${i}`) },
+        { changed: 'x'.repeat(2001) },
+      ]) {
+        const res = (await client.callTool({ name: 'update_task', arguments: { taskId: t.id, agentId, summary } })) as CallToolResult;
+        expect(res.isError).toBe(true);
+      }
+      expect((await call<TaskDetail>('get_task', { taskId: t.id })).summary).toBeNull();
+    });
   });
 
   describe('messages', () => {

@@ -55,6 +55,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('\n10. Use an agent `name` unique');
   });
 
+  it('block tells the agent to pass summary on done and to read handoffs', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`summary: {changed, files, remaining}`');
+    expect(CLAUDE_MD_BLOCK).toContain('`recentHandoffs`');
+    expect(CLAUDE_MD_BLOCK).toContain('`dependencyHandoffs`');
+  });
+
   it('block mentions ask_human, wait_for_answer and cancel_question', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`ask_human`');
     expect(CLAUDE_MD_BLOCK).toContain('`wait_for_answer`');

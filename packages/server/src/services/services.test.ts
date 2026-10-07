@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, type ServerEvent } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, UpdateTaskInput, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -1274,5 +1274,162 @@ describe('messages', () => {
     expect(carol.liveAgents.map((a) => a.name).sort()).toEqual(['alice', 'bob']);
     expect(Object.keys(carol.liveAgents[0]!).sort()).toEqual(['id', 'name']);
     expect(register('alice').unreadMessages).toBe(0);
+  });
+});
+
+describe('tasks.summary', () => {
+  const setup = () => {
+    const { agent, project } = register();
+    const task = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s1'] });
+    events.length = 0;
+    return { agent, project, task, actor: { agentId: agent.id } };
+  };
+  const handoff = (changed: string, files: string[] = [], remaining = '') => ({ changed, files, remaining });
+  const types = (taskId: string) =>
+    svc.activity
+      .listForTask(taskId, 50)
+      .map((a) => a.type)
+      .reverse();
+
+  it('stores summary with author and timestamp and records task.handoff', () => {
+    const { agent, task, actor } = setup();
+    const d = svc.tasks.update(task.id, { summary: handoff('Did it', ['a.ts'], 'tests') }, actor);
+    expect(d.summary).toMatchObject({ changed: 'Did it', files: ['a.ts'], remaining: 'tests', agentId: agent.id, agentName: 'alice' });
+    expect(Date.parse(d.summary!.createdAt)).not.toBeNaN();
+    expect(d.activity[0]).toMatchObject({
+      type: 'task.handoff',
+      agentId: agent.id,
+      payload: { changed: 'Did it', files: ['a.ts'], remaining: 'tests' },
+    });
+    expect(svc.tasks.get(task.id)!.summary).toEqual(d.summary);
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+  });
+
+  it('normalises files (trim, dedupe) and rejects invalid input (empty changed, >50 files, >2000 chars)', () => {
+    const { task, actor } = setup();
+    const parsed = UpdateTaskInput.parse({ summary: { changed: '  x  ', files: [' a.ts', 'b.ts', 'a.ts '] } });
+    const d = svc.tasks.update(task.id, parsed, actor);
+    expect(d.summary).toMatchObject({ changed: 'x', files: ['a.ts', 'b.ts'], remaining: '' });
+    expect(UpdateTaskInput.safeParse({ summary: { changed: '  ' } }).success).toBe(false);
+    const tooMany = Array.from({ length: 51 }, (_, i) => `f${i}`);
+    expect(UpdateTaskInput.safeParse({ summary: { changed: 'x', files: tooMany } }).success).toBe(false);
+    expect(UpdateTaskInput.safeParse({ summary: { changed: 'x'.repeat(2001) } }).success).toBe(false);
+    expect(UpdateTaskInput.safeParse({ summary: { changed: 'x', remaining: 'y'.repeat(2001) } }).success).toBe(false);
+  });
+
+  it('identical summary is a no-op (no activity, no events)', () => {
+    const { task, actor } = setup();
+    const first = svc.tasks.update(task.id, { summary: handoff('x', ['a']) }, actor);
+    events.length = 0;
+    const n = svc.activity.listForTask(task.id, 50).length;
+    const again = svc.tasks.update(task.id, { summary: handoff('x', ['a']) }, actor);
+    expect(again.summary).toEqual(first.summary);
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(n);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+  });
+
+  it('summary null clears it and records task.updated {changed: [summary]}', () => {
+    const { task, actor } = setup();
+    svc.tasks.update(task.id, { summary: handoff('x') }, actor);
+    const d = svc.tasks.update(task.id, { summary: null }, actor);
+    expect(d.summary).toBeNull();
+    expect(d.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['summary'] } });
+    const n = svc.activity.listForTask(task.id, 50).length;
+    svc.tasks.update(task.id, { summary: null }, actor); // already empty: no-op
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(n);
+  });
+
+  it('status + summary in one call: status_changed then task.handoff, single task.changed', () => {
+    const { task, actor } = setup();
+    svc.tasks.update(task.id, { status: 'done', title: 'T2', summary: handoff('x') }, actor);
+    expect(types(task.id).slice(-3)).toEqual(['task.status_changed', 'task.handoff', 'task.updated']);
+    expect(events.filter((e) => e.type === 'task.changed' && e.taskId === task.id)).toHaveLength(1);
+  });
+
+  it('done without summary is allowed; reopen keeps the summary', () => {
+    const { project, task, actor } = setup();
+    const bare = svc.tasks.create({ projectId: project.id, title: 'bare' });
+    expect(svc.tasks.update(bare.id, { status: 'done' }, actor).summary).toBeNull();
+    const d = svc.tasks.update(task.id, { status: 'done', summary: handoff('x') }, actor);
+    const reopened = svc.tasks.update(task.id, { status: 'in_progress' }, actor);
+    expect(reopened.summary).toEqual(d.summary);
+  });
+
+  it('UI write (no actor) stores agentId/agentName null', () => {
+    const { task } = setup();
+    const d = svc.tasks.update(task.id, { summary: handoff('by hand') });
+    expect(d.summary).toMatchObject({ agentId: null, agentName: null });
+  });
+
+  it('list / tasksInProject / register results carry no summary', () => {
+    const { project, task, actor } = setup();
+    svc.tasks.update(task.id, { summary: handoff('x') }, actor);
+    expect(svc.tasks.list(project.id)[0]).not.toHaveProperty('summary');
+    expect(register('bob').claimableTasks[0]).not.toHaveProperty('summary');
+  });
+
+  it('corrupt stored JSON reads as null and is skipped by recentHandoffs', () => {
+    const { project, task } = setup();
+    sqlite.prepare('UPDATE tasks SET summary = ? WHERE id = ?').run('{not json', task.id);
+    expect(svc.tasks.get(task.id)!.summary).toBeNull();
+    expect(svc.tasks.recentHandoffs(project.id, 5)).toEqual([]);
+  });
+
+  it('recentHandoffs: newest first, limit, truncation to 300, skips deleted tasks', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { project, task, actor } = setup();
+    const t2 = svc.tasks.create({ projectId: project.id, title: 'T2' });
+    const t3 = svc.tasks.create({ projectId: project.id, title: 'T3' });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    svc.tasks.update(t3.id, { summary: handoff('third first') }, actor);
+    vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
+    svc.tasks.update(task.id, { summary: handoff('c'.repeat(400), [], 'r'.repeat(400)) }, actor);
+    vi.setSystemTime(new Date('2026-01-01T00:02:00Z'));
+    svc.tasks.update(t2.id, { summary: handoff('newest') }, actor);
+    const all = svc.tasks.recentHandoffs(project.id, 5);
+    expect(all.map((h) => h.taskId)).toEqual([t2.id, task.id, t3.id]);
+    expect(all[0]).toEqual({
+      taskId: t2.id,
+      title: 'T2',
+      status: 'todo',
+      agentName: 'alice',
+      createdAt: '2026-01-01T00:02:00.000Z',
+      changed: 'newest',
+      remaining: '',
+    });
+    expect(all[1]!.changed).toHaveLength(300);
+    expect(all[1]!.changed.endsWith('…')).toBe(true);
+    expect(all[1]!.remaining).toHaveLength(300);
+    expect(svc.tasks.recentHandoffs(project.id, 1).map((h) => h.taskId)).toEqual([t2.id]);
+    svc.tasks.delete(t2.id);
+    expect(svc.tasks.recentHandoffs(project.id, 5).map((h) => h.taskId)).toEqual([task.id, t3.id]);
+    expect(() => svc.tasks.recentHandoffs('nope', 5)).toThrow(NotFoundError);
+  });
+
+  it('register returns recentHandoffs (max 3)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { project, actor } = setup();
+    expect(register('bob').recentHandoffs).toEqual([]);
+    ['a', 'b', 'c', 'd'].forEach((title, i) => {
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 1, 0, i)));
+      const t = svc.tasks.create({ projectId: project.id, title });
+      svc.tasks.update(t.id, { status: 'done', summary: handoff(`did ${title}`) }, actor);
+    });
+    const { recentHandoffs } = register('bob');
+    expect(recentHandoffs.map((h) => h.changed)).toEqual(['did d', 'did c', 'did b']);
+  });
+
+  it('dependencyHandoffs returns the handoffs of blockedBy tasks that have one, in blockedBy order', () => {
+    const { project, task, actor } = setup();
+    const other = svc.tasks.create({ projectId: project.id, title: 'other' });
+    const plain = svc.tasks.create({ projectId: project.id, title: 'plain' });
+    svc.tasks.update(task.id, { status: 'done', summary: handoff('dep A', [], 'check X') }, actor);
+    svc.tasks.update(other.id, { status: 'done', summary: handoff('dep B') }, actor);
+    const next = svc.tasks.create({ projectId: project.id, title: 'next', blockedBy: [other.id, plain.id, task.id] });
+    expect(svc.tasks.dependencyHandoffs(next.id).map((h) => [h.taskId, h.changed, h.remaining])).toEqual([
+      [other.id, 'dep B', ''],
+      [task.id, 'dep A', 'check X'],
+    ]);
+    expect(svc.tasks.dependencyHandoffs(next.id, 1)).toHaveLength(1);
   });
 });

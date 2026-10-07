@@ -30,6 +30,9 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
 
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
+/** Added to the update_task result when a task is set done without any handoff summary. */
+export const HANDOFF_HINT =
+  'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
 /** get_task returns at most this many questions (newest first, cancelled ones omitted). */
 export const MCP_TASK_QUESTIONS_LIMIT = 10;
 
@@ -97,7 +100,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
         'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
-        'liveAgents ([{id, name}] of other live agents, for post_message toAgentId) ' +
+        'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
+        'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -112,8 +116,17 @@ export function registerTools(server: McpServer, services: Services): void {
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        const { agent, project, claimableTasks, otherOpenCount, unreadMessages, liveAgents, protocolVersion, protocolStatus } =
-          agents.register(input);
+        const {
+          agent,
+          project,
+          claimableTasks,
+          otherOpenCount,
+          unreadMessages,
+          liveAgents,
+          recentHandoffs,
+          protocolVersion,
+          protocolStatus,
+        } = agents.register(input);
         const notice = protocolNotice(protocolStatus, input.protocolVersion);
         const result: RegisterAgentResult = {
           agentId: agent.id,
@@ -125,6 +138,7 @@ export function registerTools(server: McpServer, services: Services): void {
           otherOpenCount,
           unreadMessages,
           liveAgents,
+          recentHandoffs,
         };
         return result;
       }),
@@ -162,7 +176,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Get task',
       description:
-        `Returns one task with its subtasks, notes, the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
+        `Returns one task with its subtasks, notes, summary (the latest handoff {changed, files, remaining}, or null), ` +
+        `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
         `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted).`,
       inputSchema: { taskId: Id, ...agentIdField },
@@ -202,8 +217,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, assignedAgentId, position). "notes" REPLACES the task notes; ' +
-        'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains. ' +
+        'Updates task fields (title, description, status, notes, summary, assignedAgentId, position). "notes" REPLACES the task notes; ' +
+        'use add_note to append. When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads. ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task.',
       inputSchema: {
@@ -211,10 +226,20 @@ export function registerTools(server: McpServer, services: Services): void {
         ...agentIdField,
         ...UpdateTaskInput.shape,
         blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
+        summary: UpdateTaskInput.shape.summary.describe(
+          'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
+            'remaining = follow-ups/known issues ("" if none). null clears.',
+        ),
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trim(tasks.update(taskId, UpdateTaskInput.parse(rest), actorOf(agentId)))),
+      run(() => {
+        const input = UpdateTaskInput.parse(rest);
+        const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
+        // Soft enforcement (CONTRACT "Handoff summary"): done without any handoff succeeds with a hint.
+        const missing = input.status === 'done' && input.summary === undefined && detail.summary === null;
+        return missing ? { ...detail, hint: HANDOFF_HINT } : detail;
+      }),
   );
 
   server.registerTool(
@@ -225,7 +250,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
         'Takes over orphaned tasks (held by a stale agent). ' +
         'Fails if another live agent holds it (then pick another task), if it is done or blocked, or if it is not ready ' +
-        '(a blockedBy task is not done). Returns the task.',
+        '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
+        'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open).',
       inputSchema: {
         taskId: Id,
         agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
@@ -234,7 +260,8 @@ export function registerTools(server: McpServer, services: Services): void {
     ({ taskId, ...rest }) =>
       run(() => {
         const { agentId } = ClaimTaskInput.parse(rest);
-        return trim(tasks.claim(taskId, agentId));
+        const detail = trim(tasks.claim(taskId, agentId));
+        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId) };
       }),
   );
 
