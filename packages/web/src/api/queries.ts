@@ -15,6 +15,7 @@ import type {
   SubtaskCounts,
   TaskDetail,
   TaskWithCounts,
+  UpdateProjectInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
 } from '@awm/shared';
@@ -232,6 +233,8 @@ export function useUpdateSubtask() {
                   ...(vars.patch.title !== undefined ? { title: vars.patch.title } : {}),
                   ...(vars.patch.status !== undefined ? { status: vars.patch.status } : {}),
                   ...(vars.patch.notes !== undefined ? { notes: vars.patch.notes } : {}),
+                  ...(vars.patch.files !== undefined ? { files: vars.patch.files } : {}),
+                  ...(vars.patch.commits !== undefined ? { commits: vars.patch.commits } : {}),
                 }
               : s,
           ),
@@ -290,6 +293,56 @@ export function useAddNote() {
         projectId: vars.projectId,
         taskId: vars.taskId,
       });
+    },
+  });
+}
+
+export interface AddLinksVars {
+  taskId: string;
+  projectId: string;
+  files?: string[];
+  commits?: string[];
+  subtaskId?: string;
+}
+
+/** Appends linked files/commits to a task (or its subtask); the server returns the TaskDetail. */
+export function useAddLinks() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, files, commits, subtaskId }: AddLinksVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
+        method: 'POST',
+        ...jsonBody({
+          ...(subtaskId ? { subtaskId } : {}),
+          ...(files && files.length > 0 ? { files } : {}),
+          ...(commits && commits.length > 0 ? { commits } : {}),
+        }),
+      }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateForEvent(qc, {
+        type: vars.subtaskId ? 'subtask.changed' : 'task.changed',
+        projectId: vars.projectId,
+        taskId: vars.taskId,
+      });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId, taskId: vars.taskId });
+    },
+  });
+}
+
+export function useUpdateProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: UpdateProjectInput }) =>
+      apiFetch<Project>(`/api/projects/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
+    onSuccess: (project) => {
+      qc.setQueryData(keys.project(project.id), project);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateForEvent(qc, { type: 'project.changed', projectId: vars.id });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.id });
     },
   });
 }

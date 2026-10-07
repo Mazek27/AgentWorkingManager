@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { STATUSES } from '@awm/shared';
-import type { Status, TaskDetail } from '@awm/shared';
+import type { Project, Status, TaskDetail } from '@awm/shared';
 import {
+  useAddLinks,
   useAddNote,
   useAddSubtasks,
   useDeleteSubtask,
   useDeleteTask,
+  useProject,
   useTask,
   useTasks,
   useUpdateSubtask,
@@ -18,6 +20,7 @@ import { AgentChip } from '../components/AgentChip';
 import { DependencyChips } from '../components/DependencyChips';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { HandoffCard } from '../components/HandoffCard';
+import { LinkList } from '../components/LinkList';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
 import { QuestionHistory } from '../components/QuestionHistory';
@@ -217,6 +220,36 @@ function DependenciesSection({ task }: { task: TaskDetail }) {
   );
 }
 
+/** Files and commits linked to the task itself (subtasks show theirs in their row details). */
+function LinksSection({ task, project }: { task: TaskDetail; project?: Project }) {
+  const addLinks = useAddLinks();
+  const update = useUpdateTask();
+  const without = (list: string[], value: string) => list.filter((x) => x !== value);
+  return (
+    <section aria-labelledby="links-heading">
+      <h2 id="links-heading" className="mb-2 text-sm font-semibold">
+        Files &amp; commits
+      </h2>
+      <LinkList
+        files={task.files}
+        commits={task.commits}
+        project={project}
+        idPrefix="task-links"
+        removing={update.isPending}
+        onRemove={(kind, value) =>
+          update.mutate({
+            id: task.id,
+            projectId: task.projectId,
+            patch: kind === 'files' ? { files: without(task.files, value) } : { commits: without(task.commits, value) },
+          })
+        }
+        onAdd={(links) => addLinks.mutateAsync({ taskId: task.id, projectId: task.projectId, ...links })}
+      />
+      {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+    </section>
+  );
+}
+
 /**
  * The task's handoff summary. Done tasks without one show "No handoff written."; on a task that is not done
  * (reopened, or a mid-task handoff) the section is titled "Previous handoff".
@@ -263,6 +296,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const del = useDeleteTask();
   const updateSub = useUpdateSubtask();
   const delSub = useDeleteSubtask();
+  const project = useProject(task.projectId);
   const now = useTick();
 
   const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
@@ -395,6 +429,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
                 <SubtaskRow
                   key={s.id}
                   subtask={s}
+                  projectId={task.projectId}
+                  project={project.data}
                   onStatusChange={(status) =>
                     updateSub.mutate({
                       id: s.id,
@@ -415,6 +451,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
           {updateSub.error && <p className="mb-2 text-sm text-red-600">{updateSub.error.message}</p>}
           <AddSubtasksForm task={task} />
         </section>
+
+        <LinksSection task={task} project={project.data} />
 
         <HandoffSection task={task} />
 

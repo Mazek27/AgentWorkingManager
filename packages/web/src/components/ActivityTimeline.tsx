@@ -78,7 +78,29 @@ export function describeActivity(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
+    case 'links.changed':
+      return describeLinks(p);
   }
+}
+
+/** "linked 2 files, 1 commit" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */
+function describeLinks(p: Record<string, unknown>): string {
+  const count = (side: unknown, key: 'files' | 'commits') => {
+    const list = side && typeof side === 'object' ? (side as Record<string, unknown>)[key] : undefined;
+    return Array.isArray(list) ? list.length : 0;
+  };
+  const amount = (side: unknown) =>
+    [
+      count(side, 'files') > 0 ? `${count(side, 'files')} file${count(side, 'files') === 1 ? '' : 's'}` : '',
+      count(side, 'commits') > 0 ? `${count(side, 'commits')} commit${count(side, 'commits') === 1 ? '' : 's'}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  const parts = [
+    amount(p.added) ? `linked ${amount(p.added)}` : '',
+    amount(p.removed) ? `unlinked ${amount(p.removed)}` : '',
+  ].filter(Boolean);
+  return `${parts.length > 0 ? parts.join('; ') : 'changed links'}${p.subtaskId ? ' on a subtask' : ''}`;
 }
 
 /**

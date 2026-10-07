@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import type { Status, Subtask } from '@awm/shared';
+import type { Project, Status, Subtask } from '@awm/shared';
+import { useAddLinks, useUpdateSubtask } from '../api/queries';
 import { statusLabel } from '../lib/format';
+import { LinkList, linkCountText } from './LinkList';
 
 const NEXT: Record<Status, Status> = {
   todo: 'in_progress',
@@ -23,18 +25,58 @@ const MARK_CLASSES: Record<Status, string> = {
   blocked: 'border-amber-500 bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
 };
 
+const without = (list: string[], value: string) => list.filter((x) => x !== value);
+
+/** Notes and linked files/commits of a subtask (add via add-links, unlink via PATCH with the filtered list). */
+function SubtaskDetails({ subtask, projectId, project }: { subtask: Subtask; projectId: string; project?: Project }) {
+  const addLinks = useAddLinks();
+  const update = useUpdateSubtask();
+  return (
+    <div className="mt-1 space-y-2 pl-7">
+      {subtask.notes && (
+        <p className="whitespace-pre-wrap break-words rounded bg-slate-50 p-2 text-xs text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+          {subtask.notes.trim()}
+        </p>
+      )}
+      <LinkList
+        files={subtask.files}
+        commits={subtask.commits}
+        project={project}
+        idPrefix={`sub-${subtask.id}`}
+        removing={update.isPending}
+        onRemove={(kind, value) =>
+          update.mutate({
+            id: subtask.id,
+            taskId: subtask.taskId,
+            projectId,
+            patch: kind === 'files' ? { files: without(subtask.files, value) } : { commits: without(subtask.commits, value) },
+          })
+        }
+        onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
+      />
+      {update.error && <p className="text-xs text-red-600">{update.error.message}</p>}
+    </div>
+  );
+}
+
 export function SubtaskRow({
   subtask,
+  projectId,
+  project,
   onStatusChange,
   onDelete,
 }: {
   subtask: Subtask;
+  projectId: string;
+  /** For file/commit link targets (rootPath, repoUrl). */
+  project?: Project;
   onStatusChange: (status: Status) => void;
   onDelete: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { status } = subtask;
   const blocked = status === 'blocked';
+  const linkCount = linkCountText(subtask);
 
   return (
     <li className="px-3 py-2">
@@ -53,9 +95,26 @@ export function SubtaskRow({
         >
           {subtask.title}
         </span>
+        {linkCount && (
+          <span
+            className="hidden whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 sm:inline dark:bg-zinc-800 dark:text-zinc-400"
+            title="Linked files and commits"
+          >
+            {linkCount}
+          </span>
+        )}
         <span className="hidden text-xs text-slate-400 sm:inline dark:text-zinc-500">
           {statusLabel(status)}
         </span>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className={`rounded border px-1.5 py-0.5 text-xs ${subtask.notes || linkCount ? 'border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300' : 'border-slate-200 text-slate-500 dark:border-zinc-700 dark:text-zinc-400'} hover:bg-slate-100 dark:hover:bg-zinc-800`}
+          title={expanded ? 'Hide notes and links' : 'Show notes and linked files/commits'}
+        >
+          {expanded ? 'Hide' : 'Details'}
+        </button>
         <button
           type="button"
           onClick={() => onStatusChange(blocked ? 'todo' : 'blocked')}
@@ -74,22 +133,7 @@ export function SubtaskRow({
           x
         </button>
       </div>
-      {subtask.notes && (
-        <div className="mt-1 pl-7">
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="text-xs text-blue-600 hover:underline dark:text-blue-400"
-          >
-            {expanded ? 'Hide notes' : 'Show notes'}
-          </button>
-          {expanded && (
-            <p className="mt-1 whitespace-pre-wrap break-words rounded bg-slate-50 p-2 text-xs text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-              {subtask.notes.trim()}
-            </p>
-          )}
-        </div>
-      )}
+      {expanded && <SubtaskDetails subtask={subtask} projectId={projectId} project={project} />}
     </li>
   );
 }
