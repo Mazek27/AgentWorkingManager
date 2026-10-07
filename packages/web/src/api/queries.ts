@@ -5,6 +5,8 @@ import type {
   Agent,
   CreateProjectInput,
   CreateTaskInput,
+  Message,
+  PostMessageInput,
   Project,
   Question,
   QuestionStatus,
@@ -70,6 +72,14 @@ export function useProjectAgents(projectId: string) {
   return useQuery({
     queryKey: keys.agentsFor(projectId),
     queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+  });
+}
+
+/** The project's newest 50 messages (direct ones included), newest first. */
+export function useProjectMessages(projectId: string) {
+  return useQuery({
+    queryKey: keys.messages(projectId),
+    queryFn: () => apiFetch<Message[]>(`/api/projects/${encodeURIComponent(projectId)}/messages?limit=50`),
   });
 }
 
@@ -312,5 +322,18 @@ export function useCancelQuestion() {
         ...jsonBody({}),
       }),
     onSettled: (_data, _err, vars) => invalidateQuestion(qc, vars.question),
+  });
+}
+
+/** Posts a message as the human (UI): no sender header. */
+export function usePostMessage(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Omit<PostMessageInput, 'projectId' | 'agentId'>) =>
+      apiFetch<Message>('/api/messages', { method: 'POST', ...jsonBody({ ...input, projectId }) }),
+    onSettled: () => {
+      invalidateForEvent(qc, { type: 'message.changed', projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId });
+    },
   });
 }

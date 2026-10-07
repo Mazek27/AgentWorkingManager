@@ -11,6 +11,7 @@ import {
   useTasks,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
+import { MessagesPanel } from '../components/MessagesPanel';
 import { AgentChip } from '../components/AgentChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
@@ -20,6 +21,7 @@ import { splitLines, statusLabel } from '../lib/format';
 import { btn, btnPrimary, card, input, label } from '../lib/ui';
 
 type Filter = 'all' | Status | 'orphaned';
+type AsideTab = 'activity' | 'messages';
 const FILTERS: Filter[] = ['all', 'todo', 'in_progress', 'blocked', 'done', 'orphaned'];
 
 const filterLabel = (f: Filter) => (f === 'all' ? 'All' : f === 'orphaned' ? 'Orphaned' : statusLabel(f));
@@ -135,6 +137,7 @@ export function ProjectPage() {
   const questions = useProjectQuestions(projectId, 'open');
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(false);
+  const [asideTab, setAsideTab] = useState<AsideTab>('activity');
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0 };
@@ -255,13 +258,32 @@ export function ProjectPage() {
         </section>
 
         <aside>
-          <h2 className="mb-3 text-sm font-semibold">Recent activity</h2>
-          <div className={`${card} p-3`}>
-            {activity.isPending && <Loading />}
-            {activity.error && (
-              <p className="text-sm text-red-600">{activity.error.message}</p>
+          <div className="mb-3 flex gap-1" role="tablist" aria-label="Project feed">
+            {(['activity', 'messages'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`aside-tab-${t}`}
+                aria-selected={asideTab === t}
+                aria-controls="aside-panel"
+                onClick={() => setAsideTab(t)}
+                className={`rounded-md px-2.5 py-1 text-sm font-semibold ${asideTab === t ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-200 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
+              >
+                {t === 'activity' ? 'Activity' : 'Messages'}
+              </button>
+            ))}
+          </div>
+          <div id="aside-panel" role="tabpanel" aria-labelledby={`aside-tab-${asideTab}`} className={`${card} p-3`}>
+            {asideTab === 'activity' ? (
+              <>
+                {activity.isPending && <Loading />}
+                {activity.error && <p className="text-sm text-red-600">{activity.error.message}</p>}
+                {activity.data && <ActivityTimeline activity={activity.data} linkTasks />}
+              </>
+            ) : (
+              <MessagesPanel projectId={projectId} agents={agents.data ?? []} />
             )}
-            {activity.data && <ActivityTimeline activity={activity.data} linkTasks />}
           </div>
         </aside>
       </div>
