@@ -26,7 +26,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/agents` | — | `Agent[]` (all) |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 500.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"), 500.
 
 ## SSE (`/api/events`)
 
@@ -61,6 +61,8 @@ Web maps events to TanStack Query invalidations:
 - `agent.registered` `{name, clientProtocol: number | null, protocolStatus: 'current' | 'outdated' | 'newer'}` (`clientProtocol` = the `protocolVersion` the agent passed, null if none; rows from before protocol versioning have only `{name}` and get no chip in the UI)
 - `project.created` `{name}`
 - `note.added` `{text, subtaskId}`
+- `task.claimed` `{previousAgentId: string | null, stale: boolean}` (by `claim_task`, only when the assignee changes; `stale: true` = taken over from a stale agent). A claim that also moves the task to `in_progress` additionally records `task.status_changed`.
+- `task.released` `{statusFrom, statusTo}` (by `release_task`; plus `task.status_changed` when `in_progress` -> `todo`, and `note.added` when a note is given)
 
 `agentId` is `null` for changes made from the UI (REST). `agentName` is denormalized into the activity row for display.
 
@@ -69,6 +71,16 @@ Web maps events to TanStack Query invalidations:
 - Setting a task to `done` is allowed even with open subtasks (agent decides), but the UI shows a warning badge.
 - When a subtask changes status and the parent task is `todo`, the server promotes the task to `in_progress` (records a `task.status_changed`).
 - When all subtasks become `done` the task is **not** auto-completed (agent must write final notes and mark done).
+
+### Claiming
+
+- An agent is **stale** when its `lastSeenAt` is more than `AGENT_STALE_AFTER_MS` (15 min, `@awm/shared`, `isAgentStale`; unparseable = stale) in the past. This is separate from the 2-minute `AGENT_LIVE_WINDOW_MS` that drives the UI's live dot.
+- A task is **claimable** by agent X when its status is `todo` or `in_progress` (`CLAIMABLE_STATUSES`) and it is unassigned, assigned to X, or assigned to a stale agent (`isTaskClaimableBy`). `blocked` and `done` tasks are never claimable (unblock with `update_task status` first).
+- `register_agent` returns `claimableTasks` (X's own tasks first, then the rest in `position` order) and `otherOpenCount` = open tasks not in that list (blocked, or held by a live other agent).
+- `claim_task {taskId, agentId}` runs in one IMMEDIATE transaction. Checks, in order: task and agent exist (not found); agent belongs to the task's project (`Agent belongs to another project`); not `done` (`Task is done`); not `blocked` (`Task is blocked; set it to todo or in_progress first`); not held by a live other agent (`Task is held by <name> (last seen <iso>)`). On success it sets `assignedAgentId` = X and status `in_progress`. Repeating a claim that changes nothing records no activity and emits no events. Emits one `task.changed`.
+- `release_task {taskId, agentId, note?}`: only the assignee may release (`Task is not assigned to you`), never a `done` task (`Task is done`). Unassigns; `in_progress` -> `todo`, `todo`/`blocked` stay. Subtasks are left untouched. Emits one `task.changed`.
+- Guard on `update_task` / `PATCH /api/tasks/:id`: when the actor is an agent (MCP `agentId`, or a valid `x-awm-agent-id` header) and the change sets `assignedAgentId` (including `null`) on a task held by a live other agent -> 409 / `isError` `Task is held by <name>; use claim_task`. The UI (no actor) is never guarded; it records a plain `task.updated {changed: ['assignedAgentId']}`.
+- Nothing else checks ownership: any agent may still write subtasks and notes of any task, and a stale holder's later writes succeed (its next `claim_task` conflicts once the new holder is live). There are no REST claim/release endpoints yet; the UI unassigns with `PATCH {assignedAgentId: null}`.
 
 ## Agent attribution from REST (for hooks)
 
@@ -82,16 +94,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **1**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **2**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 1)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 2)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v1.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v2.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -106,7 +118,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 1 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 2 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -125,3 +137,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 |---|---|
 | 0 | Legacy: unversioned CLAUDE.md block, plugin <= 0.2.0. |
 | 1 | `register_agent` takes `protocolVersion`; agents relay `protocolNotice`; per-session unique agent `name`. |
+| 2 | `claim_task` / `release_task`; `register_agent` returns `claimableTasks` + `otherOpenCount` instead of `openTasks`; agents take tasks with `claim_task` (never by setting `assignedAgentId`) and release unfinished ones with a note. Plugin 0.4.0. |
