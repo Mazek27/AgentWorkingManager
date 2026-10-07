@@ -221,6 +221,22 @@ describe('x-awm-agent-id header', () => {
     expect(acts[0]).toMatchObject({ type: 'project.updated', agentName: 'hook-agent' });
   });
 
+  it('PATCH assignedAgentId with x-awm-agent-id of a non-holder returns 409 while the holder is live', async () => {
+    const { agent: holder, project } = services.agents.register({ name: 'holder', project: 'demo' });
+    const { agent: other } = services.agents.register({ name: 'other', project: 'demo' });
+    const task = services.tasks.create({ projectId: project.id, title: 'T' });
+    services.tasks.claim(task.id, holder.id);
+
+    const res = await app.request(`/api/tasks/${task.id}`, asAgent(other.id, 'PATCH', { assignedAgentId: other.id }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Task is held by holder; use claim_task' });
+
+    // the UI (no header) may still reassign or unassign
+    const ui = await app.request(`/api/tasks/${task.id}`, json('PATCH', { assignedAgentId: null }));
+    expect(ui.status).toBe(200);
+    expect(((await ui.json()) as Detail).assignedAgentId).toBeNull();
+  });
+
   it('ignores unknown agent ids (actor = null) and keeps UI tasks unassigned', async () => {
     const p = await createProject();
     const res = await app.request('/api/tasks', asAgent('no-such-agent', 'POST', { projectId: p.id, title: 'T' }));

@@ -4,6 +4,7 @@ import {
   OPEN_STATUSES,
   agentName,
   api,
+  isStale,
   baseUrl,
   emit,
   loadState,
@@ -39,10 +40,13 @@ function resumeLine(state) {
   return '';
 }
 
-function taskLine(t) {
+/** `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it. */
+function taskLine(t, myAgentId) {
   const c = t.subtaskCounts;
   const counts = c && c.total > 0 ? ` (${c.done}/${c.total} subtasks)` : '';
-  return `- [${t.status}] ${t.title}${counts} #${t.id}`;
+  const a = t.assignedAgent;
+  const held = a && a.id !== myAgentId && !isStale(a) ? ` (held by ${a.name})` : '';
+  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}`;
 }
 
 await main(async (input) => {
@@ -83,7 +87,7 @@ await main(async (input) => {
       lines.push('No open tasks. Create one with create_task before starting work.');
     } else {
       lines.push(`Open tasks (${open.length}):`);
-      for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t));
+      for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, state.agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
   } else {

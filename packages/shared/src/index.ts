@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 1 as const;
+export const AWM_PROTOCOL_VERSION = 2 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -119,6 +119,8 @@ export const ACTIVITY_TYPES = [
   'subtask.status_changed',
   'subtask.deleted',
   'note.added',
+  'task.claimed',
+  'task.released',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -178,9 +180,23 @@ export const RegisterAgentResultSchema = z.object({
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
-  openTasks: z.array(TaskWithCountsSchema),
+  /** Open tasks you may claim: todo/in_progress and unassigned, yours, or held by a stale agent. Yours first. */
+  claimableTasks: z.array(TaskWithCountsSchema),
+  /** Open tasks not in claimableTasks (blocked, or held by a live other agent). */
+  otherOpenCount: z.number().int(),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
+
+/** `claim_task`: agentId is required (unlike the optional agentId of other tools). */
+export const ClaimTaskInput = z.object({ agentId: Id });
+export type ClaimTaskInput = z.infer<typeof ClaimTaskInput>;
+
+/** `release_task`: give your task back, optionally with a handoff note. */
+export const ReleaseTaskInput = z.object({
+  agentId: Id,
+  note: z.string().min(1).max(20000).optional(),
+});
+export type ReleaseTaskInput = z.infer<typeof ReleaseTaskInput>;
 
 export const ListTasksInput = z.object({
   projectId: Id,
@@ -248,3 +264,32 @@ export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
 /** Agent is considered "live" if it called the server within this window. */
 export const AGENT_LIVE_WINDOW_MS = 2 * 60 * 1000;
+
+/**
+ * An agent silent for longer than this is "stale": tasks it holds become claimable by others
+ * (CONTRACT "Claiming"). Separate from AGENT_LIVE_WINDOW_MS, which only drives the live dot.
+ */
+export const AGENT_STALE_AFTER_MS = 15 * 60 * 1000;
+
+/** True when the agent was last seen more than AGENT_STALE_AFTER_MS ago (an unparseable timestamp counts as stale). */
+export function isAgentStale(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
+  const t = Date.parse(agent.lastSeenAt);
+  return Number.isNaN(t) || now - t > AGENT_STALE_AFTER_MS;
+}
+
+/** Task statuses `claim_task` accepts. */
+export const CLAIMABLE_STATUSES = ['todo', 'in_progress'] as const satisfies readonly Status[];
+
+/**
+ * Whether `agentId` may claim the task now: status in CLAIMABLE_STATUSES and the task is unassigned,
+ * already held by `agentId`, or held by a stale agent.
+ */
+export function isTaskClaimableBy(
+  task: Pick<TaskWithCounts, 'status' | 'assignedAgentId' | 'assignedAgent'>,
+  agentId: string,
+  now: number = Date.now(),
+): boolean {
+  if (!(CLAIMABLE_STATUSES as readonly Status[]).includes(task.status)) return false;
+  if (!task.assignedAgentId || task.assignedAgentId === agentId) return true;
+  return !task.assignedAgent || isAgentStale(task.assignedAgent, now);
+}

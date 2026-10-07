@@ -5,9 +5,11 @@ import {
   AWM_PROTOCOL_VERSION,
   AddNoteInput,
   AddSubtasksInput,
+  ClaimTaskInput,
   CreateTaskInput,
   ListTasksInput,
   RegisterAgentInput,
+  ReleaseTaskInput,
   SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
@@ -59,7 +61,8 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call), projectId, the open (todo/in_progress/blocked) tasks of the project ' +
+        'Returns agentId (pass it to every later call), projectId, claimableTasks (todo/in_progress tasks that are unassigned, ' +
+        'yours, or held by stale agents; yours first), otherOpenCount (open tasks held by live others or blocked) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -74,7 +77,7 @@ export function registerTools(server: McpServer, services: Services): void {
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        const { agent, project, openTasks, protocolVersion, protocolStatus } = agents.register(input);
+        const { agent, project, claimableTasks, otherOpenCount, protocolVersion, protocolStatus } = agents.register(input);
         const notice = protocolNotice(protocolStatus, input.protocolVersion);
         const result: RegisterAgentResult = {
           agentId: agent.id,
@@ -82,7 +85,8 @@ export function registerTools(server: McpServer, services: Services): void {
           projectName: project.name,
           protocolVersion,
           ...(notice ? { protocolNotice: notice } : {}),
-          openTasks,
+          claimableTasks,
+          otherOpenCount,
         };
         return result;
       }),
@@ -154,11 +158,51 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Update task',
       description:
         'Updates task fields (title, description, status, notes, assignedAgentId, position). "notes" REPLACES the task notes; ' +
-        'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains.',
+        'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains. ' +
+        'To take a task use claim_task, not assignedAgentId.',
       inputSchema: { taskId: Id, ...agentIdField, ...UpdateTaskInput.shape },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.update(taskId, UpdateTaskInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'claim_task',
+    {
+      title: 'Claim task',
+      description:
+        'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
+        'Fails if another live agent holds it (then pick another task), or if it is done or blocked. Returns the task.',
+      inputSchema: {
+        taskId: Id,
+        agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
+      },
+    },
+    ({ taskId, ...rest }) =>
+      run(() => {
+        const { agentId } = ClaimTaskInput.parse(rest);
+        return trim(tasks.claim(taskId, agentId));
+      }),
+  );
+
+  server.registerTool(
+    'release_task',
+    {
+      title: 'Release task',
+      description:
+        'Give a task back (unassign; in_progress -> todo), optionally with a handoff note on where you left off. ' +
+        'Returns { taskId, status }.',
+      inputSchema: {
+        taskId: Id,
+        agentId: ReleaseTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
+        note: ReleaseTaskInput.shape.note.describe('Handoff note: where you left off, what remains.'),
+      },
+    },
+    ({ taskId, ...rest }) =>
+      run(() => {
+        const { agentId, note } = ReleaseTaskInput.parse(rest);
+        return tasks.release(taskId, agentId, note);
+      }),
   );
 
   server.registerTool(

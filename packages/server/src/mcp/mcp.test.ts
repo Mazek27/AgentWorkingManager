@@ -61,7 +61,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 10 tools', async () => {
+  it('exposes the server instructions and 12 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -70,11 +70,13 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       [
         'add_note',
         'add_subtasks',
+        'claim_task',
         'create_task',
         'get_task',
         'list_projects',
         'list_tasks',
         'register_agent',
+        'release_task',
         'sync_subtasks',
         'update_subtask',
         'update_task',
@@ -87,13 +89,20 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   });
 
   it('runs the full agent protocol', async () => {
-    const reg = await call<{ agentId: string; projectId: string; projectName: string; openTasks: unknown[] }>(
-      'register_agent',
-      { name: 'claude-code', project: 'demo', rootPath: '/tmp/demo' },
-    );
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'claude-code', project: 'demo', rootPath: '/tmp/demo' });
     expect(reg.projectName).toBe('demo');
-    expect(reg.openTasks).toEqual([]);
+    expect(reg.claimableTasks).toEqual([]);
+    expect(reg.otherOpenCount).toBe(0);
     const { agentId, projectId } = reg;
+
+    // a task created from the UI shows up as claimable and is taken with claim_task
+    const ui = await call<TaskDetail>('create_task', { projectId, title: 'From the UI' });
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'claude-code', project: 'demo' });
+    expect(again.claimableTasks.map((t) => t.id)).toEqual([ui.id]);
+    const claimed = await call<TaskDetail>('claim_task', { taskId: ui.id, agentId });
+    expect(claimed).toMatchObject({ assignedAgentId: agentId, status: 'in_progress' });
+    expect(claimed.activity.map((a) => a.type)).toContain('task.claimed');
+    await call('update_task', { taskId: ui.id, agentId, status: 'done' });
 
     const created = await call<TaskDetail>('create_task', {
       projectId,
@@ -153,7 +162,53 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: created.id });
 
     const { projects } = await call<{ projects: { name: string; taskCounts: { done: number } }[] }>('list_projects');
-    expect(projects).toEqual([expect.objectContaining({ name: 'demo', taskCounts: expect.objectContaining({ done: 1 }) })]);
+    expect(projects).toEqual([expect.objectContaining({ name: 'demo', taskCounts: expect.objectContaining({ done: 2 }) })]);
+  });
+
+  it('claim_task conflict between two agents returns isError naming the holder', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'agent-a', project: 'claims' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'agent-b', project: 'claims' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Contested' });
+    await call<TaskDetail>('claim_task', { taskId: t.id, agentId: a.agentId });
+    const res = (await client.callTool({ name: 'claim_task', arguments: { taskId: t.id, agentId: b.agentId } })) as CallToolResult;
+    expect(res.isError).toBe(true);
+    expect(res.content[0]).toMatchObject({ type: 'text', text: expect.stringMatching(/^Task is held by agent-a \(last seen /) });
+
+    const viaUpdate = (await client.callTool({
+      name: 'update_task',
+      arguments: { taskId: t.id, agentId: b.agentId, assignedAgentId: b.agentId },
+    })) as CallToolResult;
+    expect(viaUpdate.isError).toBe(true);
+    expect(viaUpdate.content[0]).toMatchObject({ text: 'Task is held by agent-a; use claim_task' });
+
+    const regB = await call<RegisterAgentResult>('register_agent', { name: 'agent-b', project: 'claims' });
+    expect(regB.claimableTasks.map((x) => x.id)).not.toContain(t.id);
+    expect(regB.otherOpenCount).toBe(1);
+
+    const noAgent = (await client.callTool({ name: 'claim_task', arguments: { taskId: t.id } })) as CallToolResult;
+    expect(noAgent.isError).toBe(true);
+  });
+
+  it('release_task returns {taskId, status} and the task becomes claimable again', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'agent-r', project: 'releases' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'agent-s', project: 'releases' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Handoff', agentId: a.agentId });
+    await call<TaskDetail>('claim_task', { taskId: t.id, agentId: a.agentId });
+    const released = await call<{ taskId: string; status: string }>('release_task', {
+      taskId: t.id,
+      agentId: a.agentId,
+      note: 'Left off after step 1.',
+    });
+    expect(released).toEqual({ taskId: t.id, status: 'todo' });
+    const regB = await call<RegisterAgentResult>('register_agent', { name: 'agent-s', project: 'releases' });
+    expect(regB.claimableTasks.map((x) => x.id)).toContain(t.id);
+    const claimed = await call<TaskDetail>('claim_task', { taskId: t.id, agentId: b.agentId });
+    expect(claimed.assignedAgentId).toBe(b.agentId);
+    expect(claimed.notes).toMatch(/Left off after step 1\.$/);
+
+    const notMine = (await client.callTool({ name: 'release_task', arguments: { taskId: t.id, agentId: a.agentId } })) as CallToolResult;
+    expect(notMine.isError).toBe(true);
+    expect(notMine.content[0]).toMatchObject({ text: 'Task is not assigned to you' });
   });
 
   it('returns isError for unknown ids and invalid input', async () => {
@@ -174,11 +229,14 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(invalid.isError).toBe(true);
   });
 
-  it('instructions mention protocol v1 and protocolVersion', () => {
+  it('instructions mention the protocol version, protocolVersion, claim_task and release_task', () => {
     const text = client.getInstructions() ?? '';
     expect(text.startsWith(`AWM agent protocol v${AWM_PROTOCOL_VERSION}.`)).toBe(true);
     expect(text).toContain(`protocolVersion = ${AWM_PROTOCOL_VERSION}`);
     expect(text).toContain('protocolNotice');
+    expect(text).toContain('claim_task');
+    expect(text).toContain('claimableTasks');
+    expect(text).toContain('release_task');
   });
 
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
