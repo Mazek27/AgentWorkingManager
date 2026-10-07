@@ -308,9 +308,16 @@ describe('session-start', () => {
     expect(ctx).toContain(
       '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another)',
     );
-    expect(ctx).toContain('9. agentId is your heartbeat');
-    expect(ctx).toContain('7. Stopping unfinished: release_task with a note.');
+    expect(ctx).toContain('10. agentId is your heartbeat');
+    expect(ctx).toContain('8. Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
+  });
+
+  it('protocol tells the agent to add_links after each commit', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 'abc123ff-0000', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('6. After each commit: add_links (commit SHA + key files, repo-relative)');
   });
 
   it('shows [needs input: N] and the ask_human protocol line', async () => {
@@ -375,7 +382,7 @@ describe('session-start', () => {
     routes['GET /api/agents/me/inbox'] = () => [200, { unread: 3, latest: msg }];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('8. Messages: read_messages when register_agent shows unreadMessages > 0');
+    expect(ctx).toContain('9. Messages: read_messages when register_agent shows unreadMessages > 0');
     expect(ctx).toContain('post_message');
     expect(ctx).toContain('Inbox: 3 unread AWM message(s), latest from human: "Please stop touching db/ and rebase on main before you cont…" — call read_messages.');
 
@@ -546,6 +553,35 @@ describe('capture-state', () => {
       tool_response: mcpResult(task({ status: 'done', summary: null, hint: 'Task done without a handoff.' })),
     });
     expect(readState('s2c').taskId).toBeUndefined();
+  });
+
+  it('add_links makes its task current (result taskId, else args.taskId)', async () => {
+    writeState('l1', { agentId: 'a1', taskId: 'old', taskTitle: 'Old', lastRemindedAt: minutesAgo(5) });
+    await runHook('capture-state.mjs', {
+      session_id: 'l1',
+      tool_name: 'mcp__awm__add_links',
+      tool_input: { taskId: 't7', commits: ['abc1234'], agentId: 'a1' },
+      tool_response: mcpResult({
+        taskId: 't7',
+        subtaskId: null,
+        files: [],
+        commits: ['abc1234'],
+        added: { files: [], commits: ['abc1234'] },
+      }),
+    });
+    const s = readState('l1');
+    expect(s.taskId).toBe('t7');
+    expect(s.taskTitle).toBeUndefined();
+    expect(s.lastRemindedAt).toBeUndefined();
+
+    writeState('l2', { agentId: 'a1' });
+    await runHook('capture-state.mjs', {
+      session_id: 'l2',
+      tool_name: 'mcp__plugin_awm_awm__add_links',
+      tool_input: { taskId: 't8', files: ['a.ts'], agentId: 'a1' },
+      tool_response: [{ type: 'text', text: 'not json' }],
+    });
+    expect(readState('l2').taskId).toBe('t8');
   });
 
   it('claim_task sets the current task', async () => {

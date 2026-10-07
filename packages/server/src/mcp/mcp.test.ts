@@ -64,7 +64,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 17 tools', async () => {
+  it('exposes the server instructions and 18 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -73,9 +73,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('post_message');
     expect(client.getInstructions()).toContain('summary {changed, files, remaining}');
     expect(client.getInstructions()).toContain('recentHandoffs');
+    expect(client.getInstructions()).toContain('After each commit, call add_links');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'add_links',
         'add_note',
         'add_subtasks',
         'ask_human',
@@ -97,7 +99,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     );
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary']),
+      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits']),
+    );
+    const addLinks = tools.find((t) => t.name === 'add_links');
+    expect(Object.keys(addLinks?.inputSchema.properties ?? {}).sort()).toEqual(
+      ['agentId', 'commits', 'files', 'subtaskId', 'taskId'].sort(),
     );
   });
 
@@ -618,6 +624,57 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const res = (await waiting) as CallToolResult;
       expect(res.isError).toBe(true);
       expect(res.content[0]).toMatchObject({ text: 'Question not found: ' + asked.questionId });
+    });
+  });
+
+  describe('links', () => {
+    type LinksRes = { taskId: string; subtaskId: string | null; files: string[]; commits: string[]; added: { files: string[]; commits: string[] } };
+
+    it('add_links links files and commits to a task and a subtask and returns a small result', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l1', project: 'links-a', rootPath: '/repo' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'L', subtasks: ['step'] });
+      const r = await call<LinksRes>('add_links', { taskId: t.id, agentId, files: ['/repo/src/a.ts', 'b.ts'], commits: ['ABC1234'] });
+      expect(r).toEqual({
+        taskId: t.id,
+        subtaskId: null,
+        files: ['src/a.ts', 'b.ts'],
+        commits: ['abc1234'],
+        added: { files: ['src/a.ts', 'b.ts'], commits: ['abc1234'] },
+      });
+      const sub = t.subtasks[0]!;
+      const s = await call<LinksRes>('add_links', { taskId: t.id, subtaskId: sub.id, agentId, commits: ['def5678'] });
+      expect(s).toMatchObject({ subtaskId: sub.id, files: [], commits: ['def5678'] });
+
+      const d = await call<TaskDetail>('get_task', { taskId: t.id });
+      expect(d).toMatchObject({ files: ['src/a.ts', 'b.ts'], commits: ['abc1234'] });
+      expect(d.subtasks[0]).toMatchObject({ files: [], commits: ['def5678'] });
+      expect(d.activity[0]).toMatchObject({ type: 'links.changed', agentName: 'l1' });
+
+      const replaced = await call<TaskDetail>('update_task', { taskId: t.id, agentId, files: ['b.ts'], commits: [] });
+      expect(replaced).toMatchObject({ files: ['b.ts'], commits: [] });
+      const subReplaced = await call<Subtask>('update_subtask', { subtaskId: sub.id, agentId, commits: [] });
+      expect(subReplaced.commits).toEqual([]);
+      const listed = await call<{ tasks: Record<string, unknown>[] }>('list_tasks', { projectId });
+      expect(listed.tasks[0]).not.toHaveProperty('files');
+    });
+
+    it('add_links returns isError for an invalid SHA, empty input and an unknown subtask', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l2', project: 'links-b' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'L' });
+      const cases: [Record<string, unknown>, RegExp][] = [
+        [{ commits: ['not-a-sha'] }, /7-40 char hex SHA/],
+        [{}, /provide files or commits/],
+        [{ files: ['x'.repeat(501)] }, /Input validation|Invalid input/],
+        [{ subtaskId: 'nope', files: ['a.ts'] }, /Subtask not found: nope/],
+      ];
+      for (const [args, message] of cases) {
+        const res = (await client.callTool({ name: 'add_links', arguments: { taskId: t.id, agentId, ...args } })) as CallToolResult;
+        expect(res.isError, JSON.stringify(args)).toBe(true);
+        expect((res.content[0] as { text: string }).text).toMatch(message);
+      }
+      const unknown = (await client.callTool({ name: 'add_links', arguments: { taskId: 'nope', files: ['a'] } })) as CallToolResult;
+      expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
+      expect((await call<TaskDetail>('get_task', { taskId: t.id })).files).toEqual([]);
     });
   });
 

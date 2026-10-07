@@ -1,8 +1,12 @@
 import { and, eq, inArray, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  LINK_LIMITS,
   MAX_DEPENDENCIES,
+  type AddLinksInput,
   type AddNoteInput,
+  type Links,
+  type LinksResult,
   type HandoffBrief,
   type CreateTaskInput,
   type Status,
@@ -19,6 +23,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import {
@@ -33,6 +38,7 @@ import {
   recentHandoffs,
   subtasksOf,
   summaryOf,
+  taskLinksOf,
   tasksInProject,
 } from './task-queries.js';
 
@@ -57,6 +63,9 @@ const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b:
   a.files.length === b.files.length &&
   a.files.every((f, i) => f === b.files[i]);
 
+/** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
+type TaskRow = typeof tasks.$inferSelect;
+
 type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position'>>;
 const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position'] as const;
 
@@ -72,7 +81,7 @@ export function createTasksService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
-  const mustGetTask = (id: string): Task => {
+  const mustGetTask = (id: string): TaskRow => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
     if (!t) throw new NotFoundError('Task', id);
     return t;
@@ -84,6 +93,7 @@ export function createTasksService(
     return {
       ...task,
       summary: summaryOf(db, id),
+      ...taskLinksOf(db, id),
       subtasks: subtasksOf(db, id),
       activity: deps.activity.listForTask(id, TASK_DETAIL_ACTIVITY_LIMIT),
       ...dependencyRefs(db, id),
@@ -311,7 +321,23 @@ export function createTasksService(
             summaryValue = JSON.stringify(stamped);
           }
         }
-        if (changed.length === 0 && !statusChanged && !handoff) return;
+        // Links: files/commits REPLACE the lists; a new handoff's files are merged into the files (up to the cap).
+        const prevLinks: Links = { files: cur.files, commits: cur.commits };
+        let nextLinks = prevLinks;
+        const replacing = input.files !== undefined || input.commits !== undefined;
+        if (replacing || (handoff && handoff.files.length > 0)) {
+          const root = rootPathOf(db, cur.projectId);
+          const replaced = normalizeLinks({ files: input.files, commits: input.commits }, root);
+          nextLinks = { files: replaced.files ?? prevLinks.files, commits: replaced.commits ?? prevLinks.commits };
+          if (handoff && handoff.files.length > 0) {
+            const limit = Math.max(nextLinks.files.length, LINK_LIMITS.filesPerEntity);
+            nextLinks = { ...nextLinks, files: mergeFiles(nextLinks.files, handoff.files, root).next.slice(0, limit) };
+          }
+        }
+        const linkDiff = diffLinks(prevLinks, nextLinks);
+        const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+
+        if (changed.length === 0 && !statusChanged && !handoff && !linksChanged) return;
         if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
 
         db.update(tasks)
@@ -319,6 +345,7 @@ export function createTasksService(
             ...patch,
             ...(statusChanged ? { status: input.status } : {}),
             ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
+            ...(linksChanged ? nextLinks : {}),
             updatedAt: now(),
           })
           .where(eq(tasks.id, id))
@@ -327,6 +354,7 @@ export function createTasksService(
         if (statusChanged) {
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status } });
         }
+        if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
         if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
         if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
@@ -437,6 +465,56 @@ export function createTasksService(
         }
       });
       touch(actor);
+    },
+
+    /**
+     * Appends files/commits (normalised, de-duplicated, SHA prefix rule) to the task, or to its subtask
+     * `subtaskId` (CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
+     * duplicates records no activity and emits no events. Never changes a status.
+     */
+    addLinks(id: string, input: AddLinksInput, actor?: Actor): LinksResult {
+      const result = ctx.mutate((): LinksResult => {
+        const task = mustGetTask(id);
+        let sub: { id: string; files: string[]; commits: string[] } | undefined;
+        if (input.subtaskId) {
+          const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
+          if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
+          sub = found;
+        }
+        const target = sub ?? task;
+        const files = mergeFiles(target.files, input.files ?? [], rootPathOf(db, task.projectId));
+        const commits = mergeCommits(target.commits, input.commits ?? []);
+        if (files.next.length > LINK_LIMITS.filesPerEntity) {
+          throw new ConflictError(`Too many files linked (max ${LINK_LIMITS.filesPerEntity})`);
+        }
+        if (commits.next.length > LINK_LIMITS.commitsPerEntity) {
+          throw new ConflictError(`Too many commits linked (max ${LINK_LIMITS.commitsPerEntity})`);
+        }
+        const added: Links = { files: files.added, commits: commits.added };
+        const out: LinksResult = { taskId: id, subtaskId: sub?.id ?? null, files: files.next, commits: commits.next, added };
+        if (isEmptyLinks(added)) return out;
+
+        const ts = now();
+        if (sub) {
+          db.update(subtasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(subtasks.id, sub.id)).run();
+          db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
+          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
+        } else {
+          db.update(tasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
+        }
+        deps.activity.record({
+          projectId: task.projectId,
+          taskId: id,
+          subtaskId: sub?.id ?? null,
+          agentId: actor?.agentId,
+          type: 'links.changed',
+          payload: { subtaskId: sub?.id ?? null, added, removed: { files: [], commits: [] } },
+        });
+        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+        return out;
+      });
+      touch(actor);
+      return result;
     },
 
     /** Appends to task.notes, or to the subtask's notes when `subtaskId` is given (must belong to the task). */

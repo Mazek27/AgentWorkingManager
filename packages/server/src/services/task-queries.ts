@@ -5,6 +5,7 @@ import {
   TaskSummarySchema,
   isTaskOrphaned,
   type HandoffBrief,
+  type Links,
   type Question,
   type QuestionStatus,
   type Status,
@@ -76,8 +77,18 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
   return new Map(rows.map((r) => [r.taskId, r.n]));
 }
 
-// Task lists never carry the handoff summary (TaskDetail only).
-const { summary: _summary, ...listColumns } = getTableColumns(tasks);
+// Task lists never carry the handoff summary or the linked files/commits (TaskDetail only).
+const { summary: _summary, files: _files, commits: _commits, ...listColumns } = getTableColumns(tasks);
+
+/** The task's own linked files and commits (TaskDetail); empty lists for an unknown task. */
+export function taskLinksOf(db: Db, taskId: string): Links {
+  return (
+    db.select({ files: tasks.files, commits: tasks.commits }).from(tasks).where(eq(tasks.id, taskId)).get() ?? {
+      files: [],
+      commits: [],
+    }
+  );
+}
 
 /**
  * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { AddNoteInput, AddSubtasksInput, CreateTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
+import { AddLinksInput, AddNoteInput, AddSubtasksInput, CreateTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody } from '../validate.js';
@@ -44,6 +44,16 @@ export function taskRoutes(s: Services) {
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
     return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Appends linked files/commits to the task or one of its subtasks; returns the TaskDetail. */
+  app.post('/:id/links', async (c) => {
+    const input = await parseBody(c, AddLinksInput);
+    const id = c.req.param('id');
+    s.tasks.addLinks(id, input, actorFrom(c, s));
+    const task = s.tasks.get(id);
+    if (!task) return c.json({ error: `Task not found: ${id}` }, 404);
+    return c.json(task);
   });
 
   return app;

@@ -143,11 +143,34 @@ describe('migration 0005_task_summary', () => {
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0005_task_summary']);
-    expect(runMigrations(sqlite)).toEqual([]);
+    const upTo0005 = MIGRATIONS.filter((m) => m.id < '0006');
+    expect(runMigrations(sqlite, upTo0005)).toEqual(['0005_task_summary']);
+    expect(runMigrations(sqlite, upTo0005)).toEqual([]);
     expect(sqlite.prepare('SELECT summary FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
     sqlite.prepare('UPDATE tasks SET summary = ? WHERE id = ?').run(JSON.stringify({ changed: 'x' }), 't');
     expect(sqlite.prepare("SELECT json_extract(summary, '$.changed') FROM tasks").pluck().get()).toBe('x');
+    sqlite.close();
+  });
+});
+
+describe('migration 0006_links', () => {
+  it('adds files/commits to tasks and subtasks and projects.repo_url: existing rows get [] and NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0006'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('s', 't', 'S', ts, ts);
+
+    const upTo0006 = MIGRATIONS.filter((m) => m.id < '0007');
+    expect(runMigrations(sqlite, upTo0006)).toEqual(['0006_links']);
+    expect(runMigrations(sqlite, upTo0006)).toEqual([]);
+    expect(sqlite.prepare('SELECT repo_url FROM projects').pluck().get()).toBeNull();
+    expect(sqlite.prepare('SELECT files || commits FROM tasks').pluck().get()).toBe('[][]');
+    expect(sqlite.prepare('SELECT files || commits FROM subtasks').pluck().get()).toBe('[][]');
     sqlite.close();
   });
 });

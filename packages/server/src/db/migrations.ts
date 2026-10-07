@@ -141,4 +141,15 @@ CREATE TABLE IF NOT EXISTS message_cursors (
     id: '0005_task_summary',
     sql: `ALTER TABLE tasks ADD COLUMN summary TEXT;`,
   },
+  {
+    // Linked files / commits as JSON string arrays (CONTRACT "Links"); defaults fill existing rows.
+    id: '0006_links',
+    sql: `
+ALTER TABLE projects ADD COLUMN repo_url TEXT;
+ALTER TABLE tasks ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE tasks ADD COLUMN commits TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE subtasks ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE subtasks ADD COLUMN commits TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];

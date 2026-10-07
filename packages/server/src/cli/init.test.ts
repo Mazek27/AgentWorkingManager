@@ -51,8 +51,13 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`read_messages`');
     expect(CLAUDE_MD_BLOCK).toContain('`post_message`');
     expect(CLAUDE_MD_BLOCK).toContain('`unreadMessages`');
-    expect(CLAUDE_MD_BLOCK).toContain('(see step 10)');
-    expect(CLAUDE_MD_BLOCK).toContain('\n10. Use an agent `name` unique');
+    expect(CLAUDE_MD_BLOCK).toContain('(see step 11)');
+    expect(CLAUDE_MD_BLOCK).toContain('\n11. Use an agent `name` unique');
+  });
+
+  it('block tells the agent to link commits and files with add_links', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('\n6. After each commit, call `add_links`');
+    expect(CLAUDE_MD_BLOCK).toContain('`subtaskId`');
   });
 
   it('block tells the agent to pass summary on done and to read handoffs', () => {
