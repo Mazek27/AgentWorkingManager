@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START } from './claude-md-block.js';
-import { runInit } from './init.js';
+import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START, CLAUDE_MD_START_RE } from './claude-md-block.js';
+import { InitRefusedError, inspectBlock, runCheck, runInit } from './init.js';
 
 let dir: string;
 
@@ -16,9 +18,70 @@ afterEach(async () => {
 
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 
+const V = AWM_PROTOCOL_VERSION;
+const LEGACY_START = '<!-- awm:start -->';
+const md = () => readFile(path.join(dir, 'CLAUDE.md'), 'utf8');
+const writeMd = (text: string) => writeFile(path.join(dir, 'CLAUDE.md'), text);
+/** The canonical block re-tagged with another protocol version (null = legacy unversioned marker). */
+const blockWithVersion = (v: number | null) =>
+  CLAUDE_MD_BLOCK.replace(CLAUDE_MD_START, v === null ? LEGACY_START : `<!-- awm:start protocol=${v} -->`);
+
 describe('CLAUDE_MD_BLOCK', () => {
   it('asks for a unique agent name per concurrent session', () => {
     expect(CLAUDE_MD_BLOCK).toContain('unique to each concurrent session');
+  });
+
+  it('writes the versioned start marker', () => {
+    expect(CLAUDE_MD_START).toBe(`<!-- awm:start protocol=${V} -->`);
+    expect(CLAUDE_MD_BLOCK.startsWith(`${CLAUDE_MD_START}\n`)).toBe(true);
+    expect(CLAUDE_MD_BLOCK).toContain(`\`protocolVersion\` = \`${V}\``);
+    expect(CLAUDE_MD_BLOCK).toContain(`AWM protocol v${V}`);
+  });
+
+  it('start regex recognises legacy and versioned markers', () => {
+    expect(LEGACY_START.match(CLAUDE_MD_START_RE)?.[1]).toBeUndefined();
+    expect(LEGACY_START.match(CLAUDE_MD_START_RE)).not.toBeNull();
+    expect('<!-- awm:start protocol=7 -->'.match(CLAUDE_MD_START_RE)?.[1]).toBe('7');
+  });
+});
+
+describe('inspectBlock / runCheck', () => {
+  it('reports missing/current/outdated(legacy v0)/outdated/modified/newer/corrupt', () => {
+    expect(inspectBlock(null).state).toBe('missing');
+    expect(inspectBlock('# Project\n').state).toBe('missing');
+    expect(inspectBlock(`x\n\n${CLAUDE_MD_BLOCK}\n`)).toMatchObject({ state: 'current', version: V });
+    expect(inspectBlock(blockWithVersion(null))).toMatchObject({ state: 'outdated', version: 0 });
+    expect(inspectBlock(blockWithVersion(V - 1))).toMatchObject({ state: 'outdated', version: V - 1 });
+    expect(inspectBlock(CLAUDE_MD_BLOCK.replace('## AWM task board', '## My board'))).toMatchObject({
+      state: 'modified',
+      version: V,
+    });
+    expect(inspectBlock(blockWithVersion(V + 1))).toMatchObject({ state: 'newer', version: V + 1 });
+    expect(inspectBlock(`${CLAUDE_MD_START}\nno end`).state).toBe('corrupt');
+    expect(inspectBlock(`${CLAUDE_MD_BLOCK}\n${CLAUDE_MD_BLOCK}\n`).state).toBe('corrupt');
+  });
+
+  it('check maps states to exit codes and writes nothing', async () => {
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'missing', exitCode: 1 });
+    expect(existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
+
+    await writeMd(`${CLAUDE_MD_BLOCK}\n`);
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'current', exitCode: 0 });
+
+    const legacy = `before\n\n${blockWithVersion(null)}\n`;
+    await writeMd(legacy);
+    const outdated = await runCheck({ targetDir: dir });
+    expect(outdated).toMatchObject({ state: 'outdated', exitCode: 1 });
+    expect(outdated.message).toContain(`v0 → v${V}`);
+    expect(await md()).toBe(legacy);
+
+    await writeMd(CLAUDE_MD_BLOCK.replace('## AWM task board', '## Mine'));
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'modified', exitCode: 1 });
+    await writeMd(blockWithVersion(V + 1));
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'newer', exitCode: 2 });
+    await writeMd(`${CLAUDE_MD_START}\n`);
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'corrupt', exitCode: 2 });
+    expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
   });
 });
 
@@ -73,5 +136,58 @@ describe('runInit', () => {
     expect(md.startsWith('before\n\n')).toBe(true);
     expect(md.endsWith('\n\nafter\n')).toBe(true);
     expect(count(md, CLAUDE_MD_START)).toBe(1);
+  });
+
+  it('upgrades a legacy unversioned block in place keeping surrounding text', async () => {
+    await writeMd(`# Title\n\n${blockWithVersion(null).replace('Follow this protocol', 'Old text')}\n\n## After\n`);
+    const result = await runInit({ targetDir: dir });
+    expect(result).toMatchObject({ claudeMdAction: 'updated', previous: { state: 'outdated', version: 0 } });
+    expect(await md()).toBe(`# Title\n\n${CLAUDE_MD_BLOCK}\n\n## After\n`);
+    expect((await runCheck({ targetDir: dir })).exitCode).toBe(0);
+  });
+
+  it('replaces a locally modified current block and reports it', async () => {
+    await writeMd(CLAUDE_MD_BLOCK.replace('## AWM task board', '## Mine'));
+    const result = await runInit({ targetDir: dir });
+    expect(result).toMatchObject({ claudeMdAction: 'updated', previous: { state: 'modified' } });
+    expect(await md()).toBe(CLAUDE_MD_BLOCK);
+  });
+
+  it('refuses a newer block unless force', async () => {
+    const newer = `a\n\n${blockWithVersion(V + 1)}\n`;
+    await writeMd(newer);
+    await expect(runInit({ targetDir: dir })).rejects.toBeInstanceOf(InitRefusedError);
+    expect(await md()).toBe(newer);
+    expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
+    const forced = await runInit({ targetDir: dir, force: true });
+    expect(forced.claudeMdAction).toBe('updated');
+    expect(await md()).toBe(`a\n\n${CLAUDE_MD_BLOCK}\n`);
+  });
+
+  it('refuses a corrupt block (start without end, duplicate start)', async () => {
+    for (const text of [`x\n${CLAUDE_MD_START}\nhalf a block\n`, `${CLAUDE_MD_BLOCK}\n\n${blockWithVersion(null)}\n`]) {
+      await writeMd(text);
+      const err = await runInit({ targetDir: dir }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(InitRefusedError);
+      expect((err as InitRefusedError).message).toContain('corrupt');
+      // --force does not repair a corrupt block either: it must be fixed by hand.
+      await expect(runInit({ targetDir: dir, force: true })).rejects.toBeInstanceOf(InitRefusedError);
+      expect(await md()).toBe(text);
+    }
+  });
+
+  it('CRLF file is current and keeps CRLF on rewrite', async () => {
+    const crlf = (t: string) => t.replace(/\n/g, '\r\n');
+    await writeMd(crlf(`# T\n\n${CLAUDE_MD_BLOCK}\n`));
+    expect(await runCheck({ targetDir: dir })).toMatchObject({ state: 'current', exitCode: 0 });
+    expect((await runInit({ targetDir: dir })).claudeMdAction).toBe('unchanged');
+
+    await writeMd(crlf(`# T\n\n${blockWithVersion(null)}\n\nend\n`));
+    expect((await runInit({ targetDir: dir })).claudeMdAction).toBe('updated');
+    expect(await md()).toBe(crlf(`# T\n\n${CLAUDE_MD_BLOCK}\n\nend\n`));
+
+    await writeMd('# Only CRLF\r\n');
+    expect((await runInit({ targetDir: dir })).claudeMdAction).toBe('appended');
+    expect(await md()).toBe(crlf(`# Only CRLF\n\n${CLAUDE_MD_BLOCK}\n`));
   });
 });

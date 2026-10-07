@@ -3,10 +3,12 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { Command, InvalidArgumentError } from 'commander';
-import { runInit, DEFAULT_MCP_URL } from './cli/init.js';
+import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { MIGRATIONS } from './db/migrations.js';
 import { startServer } from './server.js';
+import { serverVersion } from './util.js';
 
 function parsePort(value: string): number {
   const n = Number(value);
@@ -43,7 +45,7 @@ function appliedMigrationIds(dbPath: string): Set<string> {
 }
 
 const program = new Command();
-program.name('awm').description('AgentWorkingManager: a local task board for Claude Code agents').version('0.1.0');
+program.name('awm').description('AgentWorkingManager: a local task board for Claude Code agents').version(`${serverVersion()} (protocol ${AWM_PROTOCOL_VERSION})`);
 
 program
   .command('serve')
@@ -79,13 +81,33 @@ program
 
 program
   .command('init')
-  .description('Configure a project for AWM: merge .mcp.json and add the agent protocol to CLAUDE.md')
+  .description('Configure a project for AWM: merge .mcp.json and add/upgrade the agent protocol block in CLAUDE.md')
   .argument('[targetDir]', 'project directory', '.')
   .option('--url <url>', 'MCP endpoint URL', DEFAULT_MCP_URL)
-  .action(async (targetDir: string, opts: { url: string }) => {
-    const result = await runInit({ targetDir, url: opts.url });
+  .option('--check', 'only report the CLAUDE.md block state (exit 0 current, 1 missing/outdated/modified, 2 newer/corrupt)')
+  .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
+  .action(async (targetDir: string, opts: { url: string; check?: boolean; force?: boolean }) => {
+    if (opts.check) {
+      const check = await runCheck({ targetDir });
+      console.log(`${check.claudeMdPath}: ${check.message}`);
+      process.exitCode = check.exitCode;
+      return;
+    }
+    let result;
+    try {
+      result = await runInit({ targetDir, url: opts.url, force: opts.force });
+    } catch (err) {
+      if (!(err instanceof InitRefusedError)) throw err;
+      console.error(err.message);
+      process.exitCode = err.exitCode;
+      return;
+    }
+    const { previous } = result;
     console.log(`Wrote ${result.mcpJsonPath} (mcpServers.awm -> ${opts.url})`);
     console.log(`${result.claudeMdAction === 'unchanged' ? 'Unchanged' : `Wrote (${result.claudeMdAction})`} ${result.claudeMdPath}`);
+    if (previous.state === 'outdated') console.log(`Upgraded AWM block: protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
+    if (previous.state === 'modified') console.log('replaced locally modified block');
+    if (previous.state === 'newer') console.log(`Downgraded AWM block (--force): protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
   });
 
 program.parseAsync(process.argv).catch((err: unknown) => {
