@@ -1,0 +1,86 @@
+# AWM feature plans
+
+One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLANNING_PROMPT.md`
+(12 sections each). Nothing here is implemented yet. Tags: `[MCP]` changes MCP tools and the plugin,
+`[MCP-cfg]` changes transport/config only, `-` is server/UI/CLI only.
+
+## Index
+
+| Slug | Group | Tag | Summary (from Problem) |
+|---|---|---|---|
+| [claim-task](claim-task.md) | Multi-agent | [MCP] | `update_task` assignment is unchecked, so two agents can take the same task. |
+| [task-dependencies](task-dependencies.md) | Multi-agent | [MCP] | "B only after A" cannot be expressed; agents start tasks with open prerequisites. |
+| [heartbeat-auto-release](heartbeat-auto-release.md) | Multi-agent | [MCP] | Dead sessions keep tasks `in_progress` and assigned forever; `lastSeenAt` goes unused. |
+| [needs-input](needs-input.md) | Multi-agent | [MCP] | Agents needing a human decision can only set `blocked` plus a free-text note. |
+| [agent-messages](agent-messages.md) | Multi-agent | [MCP] | Agents cannot talk to each other or the human; only task-bound notes exist. |
+| [handoff-summary](handoff-summary.md) | Agent context | [MCP] | Final summary is unstructured free text in notes, easily overwritten. |
+| [linked-files-commits](linked-files-commits.md) | Agent context | [MCP] | Touched files and commits are buried in notes, not structured or clickable. |
+| [project-memory](project-memory.md) | Agent context | [MCP] | Durable project conventions and decisions have nowhere to live; sessions start blind. |
+| [task-templates](task-templates.md) | Agent context | [MCP] | Every `create_task` spells out its plan from scratch; plans are inconsistent. |
+| [definition-of-done](definition-of-done.md) | Agent context | [MCP] | No place for completion criteria; `done` records nothing about checks passed. |
+| [kanban-view](kanban-view.md) | UI | - | Tasks show only as a status-tab list; no board, no atomic status-plus-position move. |
+| [global-overview](global-overview.md) | UI | - | UI is per-project; no cross-project view of live agents and stuck tasks. |
+| [filters-search](filters-search.md) | UI | - | No text/agent/date filtering; status tab is client-side and lost on reload. |
+| [ui-editing](ui-editing.md) | UI | - | UI covers only part of task/subtask CRUD; no reordering or insert-between. |
+| [markdown-notes](markdown-notes.md) | UI | - | Notes and descriptions are Markdown but render as plain pre-wrapped text. |
+| [desktop-notifications](desktop-notifications.md) | UI | - | Users in another window never learn an agent got blocked or finished. |
+| [notes-history](notes-history.md) | UI | - | Updating `notes` overwrites in place; earlier progress notes are destroyed. |
+| [ui-polish](ui-polish.md) | UI | - | No manual dark mode override and no keyboard navigation. |
+| [metrics](metrics.md) | Metrics & history | - | Time-in-status and per-agent throughput exist only as raw activity rows. |
+| [session-timeline](session-timeline.md) | Metrics & history | - | Only a flat 50-row feed; cannot see when each agent worked. |
+| [archiving](archiving.md) | Metrics & history | [MCP] | Done tasks pile up forever; only destructive delete shrinks the board. |
+| [export-changelog](export-changelog.md) | Metrics & history | - | No way to hand a human release notes for finished work. |
+| [cli-task-commands](cli-task-commands.md) | Integrations | - | CLI cannot list, take, finish or annotate tasks; needs browser or MCP. |
+| [claude-code-hooks](claude-code-hooks.md) | Integrations | - | `awm init` installs no hooks, so protocol discipline depends on agent memory. |
+| [outgoing-webhooks](outgoing-webhooks.md) | Integrations | - | Changes reach humans only via the open browser tab. |
+| [github-issues](github-issues.md) | Integrations | - | GitHub issues are retyped by hand; tasks cannot be pushed back as issues. |
+| [mcp-resources](mcp-resources.md) | Integrations | [MCP-cfg] | Board state is readable only via tools; no `@`-mentionable MCP resources. |
+| [auth-token](auth-token.md) | Infrastructure | [MCP-cfg] | With `--host`, the whole board and `/mcp` are open to anyone reaching the port. |
+| [db-backup-vacuum](db-backup-vacuum.md) | Infrastructure | - | No supported backup or restore; copying a live WAL database is unsafe. |
+| [protocol-versioning](protocol-versioning.md) | Infrastructure | [MCP] | Five hand-synced protocol copies are unversioned; installed CLAUDE.md blocks go stale silently. |
+| [soft-delete](soft-delete.md) | Infrastructure | [MCP] | Deleting a task or pruning subtasks permanently loses notes and subtasks. |
+| [rate-and-payload-limits](rate-and-payload-limits.md) | Infrastructure | [MCP-cfg] | Nothing bounds request body size or rate on `/api` and `/mcp`. |
+
+## Cross-cutting notes
+
+Checked against the plan files; resolve these before implementation starts.
+
+1. **Shared agent identity.** The plugin registers every session as agent `"claude-code"` and
+   `register` dedupes by `(projectId, name)`, so parallel sessions in one project share one `agentId`.
+   - claim-task: all plugin sessions register as `"claude-code"`, giving **one** agent row, so
+     "parallel sessions can't be told apart"; it proposes plugin name `claude-code-<sid6>` (its Q2).
+   - heartbeat-auto-release: "Per-session agent identity (all sessions named `claude-code` in a project
+     share one agent row)" is out of scope; a `SessionEnd` hook is deferred because shared rows make
+     "this session ended" differ from "agent gone".
+   - agent-messages: two sessions with the same name "share one agent row -> one inbox and one cursor";
+     per-session identity is a non-goal ("No, out of scope; document it").
+   - The plans disagree (claim-task fixes it, the other two defer it). Decide one per-session identity
+     scheme before landing any of the three.
+2. **Migration numbering.** Most plans name their migration `0001_*` (agent-messages, archiving,
+   definition-of-done, github-issues, handoff-summary, heartbeat-auto-release, linked-files-commits,
+   needs-input, notes-history, outgoing-webhooks, project-memory, session-timeline, soft-delete,
+   task-dependencies, task-templates). github-issues and outgoing-webhooks already say to take the next
+   free `000N_` id. Assign real numbers in landing order; ids only need to sort after `0000_init`.
+3. **`POST /api/tasks/:id/move`.** kanban-view proposes `MoveTaskInput {status, beforeTaskId?}` (atomic
+   status plus position); ui-editing proposes `MoveItemInput {beforeId}` (reorder within a project, plus
+   `POST /api/subtasks/:id/move`). Unify into one endpoint and one `tasks.move` service taking
+   `{status?, beforeId}`; ui-editing's subtask move stays separate. The two plans also differ on a
+   stale `beforeId`: kanban degrades to append, ui-editing returns 409.
+4. **Plugin version bumps.** Most plans propose `0.1.0 -> 0.2.0`; archiving and mcp-resources propose
+   `0.1.1`. protocol-versioning, linked-files-commits and claude-code-hooks also bump
+   `plugin/package.json`; the others touch only `plugin.json` and `marketplace.json`. Settle at merge
+   time (mcp-resources and soft-delete already say "next free version") and keep all files equal.
+5. **Suggested landing order.**
+   - protocol-versioning first: its Q10 says "land this first and have each later plan bump the
+     protocol" for the [MCP] plans that edit the CLAUDE.md block (project-memory, claim-task, ...).
+   - claim-task before cli-task-commands (hard dependency: needs `tasks.claim/release` and
+     `agents.isStale`; claim-task defers the REST claim/release endpoints to it).
+   - filters-search before archiving (archiving: "Merge into `TaskFilterSchema` if `filters-search`
+     lands first"; filters-search defines `TaskFilterSchema`).
+   - handoff-summary before export-changelog (soft dependency: export-changelog's `pickSummary` uses
+     the last note until the handoff `summary` field exists).
+6. **`needs_input` status does not exist.** global-overview ("Ship overview without it"; extend
+   `OVERVIEW_STATUSES` later) and desktop-notifications ("Ship now without it") reference it
+   conditionally. Note that the needs-input plan itself rejects a new status in favour of a `questions`
+   table plus a derived flag, so those hooks should become "react to the derived flag / question
+   events" once needs-input lands.
