@@ -1,13 +1,25 @@
-export const CLAUDE_MD_START = '<!-- awm:start -->';
+import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+
+/** Start marker written by this awm; carries the protocol version the block implements. */
+export const CLAUDE_MD_START = `<!-- awm:start protocol=${AWM_PROTOCOL_VERSION} -->`;
 export const CLAUDE_MD_END = '<!-- awm:end -->';
 
-/** Agent protocol block inserted into a project's CLAUDE.md by `awm init` (markers included). */
+/**
+ * Matches any AWM start marker. Group 1 is the protocol version; absent for the legacy
+ * unversioned marker `<!-- awm:start -->` (= protocol 0).
+ */
+export const CLAUDE_MD_START_RE = /<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/;
+
+/**
+ * Agent protocol block inserted into a project's CLAUDE.md by `awm init` (markers included).
+ * Changing agent behaviour here means bumping AWM_PROTOCOL_VERSION (see CONTRACT "Protocol versioning").
+ */
 export const CLAUDE_MD_BLOCK = `${CLAUDE_MD_START}
 ## AWM task board
 
-This project is tracked on the local AWM task board (MCP server \`awm\`). Follow this protocol:
+This project is tracked on the local AWM task board (MCP server \`awm\`). Follow this protocol (AWM protocol v${AWM_PROTOCOL_VERSION}):
 
-1. At session start call \`register_agent\` with \`project\` = this folder's name and \`rootPath\` = the current working directory. Keep the returned \`agentId\` and pass it to every later AWM call.
+1. At session start call \`register_agent\` with \`name\` = an agent name unique to this session (see step 7), \`project\` = this folder's name, \`rootPath\` = the current working directory and \`protocolVersion\` = \`${AWM_PROTOCOL_VERSION}\`. Keep the returned \`agentId\` and pass it to every later AWM call. If the result contains \`protocolNotice\`, tell the user once (this block may be outdated; \`awm init\` refreshes it).
 2. Before working, either pick an open task from the \`register_agent\` result or call \`create_task\` with a short \`subtasks\` plan (one subtask per concrete step).
 3. Set a subtask to \`in_progress\` before you start it and to \`done\` right after you finish it (\`update_subtask\`).
 4. If you get stuck, set the subtask or task to \`blocked\` and explain why with \`add_note\`.
