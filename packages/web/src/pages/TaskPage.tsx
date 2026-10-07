@@ -17,6 +17,7 @@ import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
 import { DependencyChips } from '../components/DependencyChips';
 import { EmptyState, Loading } from '../components/EmptyState';
+import { HandoffCard } from '../components/HandoffCard';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
 import { QuestionHistory } from '../components/QuestionHistory';
@@ -216,6 +217,26 @@ function DependenciesSection({ task }: { task: TaskDetail }) {
   );
 }
 
+/**
+ * The task's handoff summary. Done tasks without one show "No handoff written."; on a task that is not done
+ * (reopened, or a mid-task handoff) the section is titled "Previous handoff".
+ */
+function HandoffSection({ task }: { task: TaskDetail }) {
+  if (!task.summary && task.status !== 'done') return null;
+  return (
+    <section aria-labelledby="handoff-heading">
+      <h2 id="handoff-heading" className="mb-2 text-sm font-semibold">
+        {task.status === 'done' ? 'Handoff' : 'Previous handoff'}
+      </h2>
+      {task.summary ? (
+        <HandoffCard summary={task.summary} />
+      ) : (
+        <p className="text-sm text-slate-500 dark:text-zinc-400">No handoff written.</p>
+      )}
+    </section>
+  );
+}
+
 /** Open questions (answer boxes), oldest first so they read in the order they were asked. */
 function QuestionsSection({ task, focus }: { task: TaskDetail; focus: boolean }) {
   const open = task.questions.filter((q) => q.status === 'open').reverse();
@@ -297,6 +318,14 @@ function TaskBody({ task }: { task: TaskDetail }) {
             {doneWithOpen && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
                 done with open subtasks
+              </span>
+            )}
+            {task.status === 'done' && !task.summary && (
+              <span
+                className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
+                title="The task was finished without a handoff summary (changed / files / remaining)"
+              >
+                no handoff
               </span>
             )}
             <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
@@ -386,6 +415,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
           {updateSub.error && <p className="mb-2 text-sm text-red-600">{updateSub.error.message}</p>}
           <AddSubtasksForm task={task} />
         </section>
+
+        <HandoffSection task={task} />
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">Notes</h2>
