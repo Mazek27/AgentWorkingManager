@@ -1,12 +1,13 @@
 // Stop: heartbeat the session's agent; if the current AWM task is in_progress but has gone quiet, ask Claude
-// (once per 30 min) to update it.
+// (once per 30 min) to update it. No reminder while the task has open questions (waiting on a human).
 import { ApiError, api, emit, heartbeat, loadState, main, saveState } from './lib.mjs';
 
 const STALE_MS = 10 * 60 * 1000;
 const REMIND_EVERY_MS = 30 * 60 * 1000;
 
-// Rows the server writes on its own (not progress by an agent); they must not reset the quiet timer.
-const SERVER_ROWS = new Set(['task.orphaned']);
+// Rows not written by the working agent (server sweep, the human answering its question); they must not
+// reset the quiet timer.
+const SERVER_ROWS = new Set(['task.orphaned', 'question.answered']);
 
 const age = (iso, now) => {
   const t = Date.parse(iso || '');
@@ -34,6 +35,7 @@ await main(async (input) => {
     return;
   }
   if (task.status !== 'in_progress') return;
+  if (task.openQuestions > 0) return; // legitimately waiting on a human answer
 
   const now = Date.now();
   const rows = Array.isArray(task.activity) ? task.activity.filter((a) => a && !SERVER_ROWS.has(a.type)) : [];

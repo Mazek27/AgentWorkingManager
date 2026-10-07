@@ -68,6 +68,12 @@ export function describeActivity(a: Activity): string {
       return 'is back';
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
+    case 'question.asked':
+      return `asked: "${truncate(str(p.question))}"`;
+    case 'question.answered':
+      return `answered: "${truncate(str(p.answer))}"`;
+    case 'question.cancelled':
+      return p.reason === 'task_done' ? 'question closed (task done)' : 'cancelled a question';
   }
 }
 

@@ -1,12 +1,16 @@
 import { asc, count, eq } from 'drizzle-orm';
 import type { CreateProjectInput, Project, UpdateProjectInput } from '@awm/shared';
-import { projects, tasks } from '../db/schema.js';
+import { projects, questions, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { emptyCounts, newId, now, type StatusCounts } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
 
-export type ProjectWithTaskCounts = Project & { taskCounts: StatusCounts };
+export type ProjectWithTaskCounts = Project & {
+  taskCounts: StatusCounts;
+  /** Open questions to the human across the project's tasks. */
+  openQuestions: number;
+};
 
 export type ProjectsService = ReturnType<typeof createProjectsService>;
 
@@ -92,7 +96,16 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         c.total += g.n;
         byProject.set(g.projectId, c);
       }
-      return rows.map((p) => ({ ...p, taskCounts: byProject.get(p.id) ?? emptyCounts() }));
+      const open = new Map(
+        db
+          .select({ projectId: questions.projectId, n: count() })
+          .from(questions)
+          .where(eq(questions.status, 'open'))
+          .groupBy(questions.projectId)
+          .all()
+          .map((r) => [r.projectId, r.n]),
+      );
+      return rows.map((p) => ({ ...p, taskCounts: byProject.get(p.id) ?? emptyCounts(), openQuestions: open.get(p.id) ?? 0 }));
     },
     get,
     getByName,

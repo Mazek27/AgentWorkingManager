@@ -893,3 +893,201 @@ describe('stale threshold config', () => {
     expect(() => svc.tasks.claim(t.id, b.id)).toThrow(/held by alice/);
   });
 });
+
+describe('questions', () => {
+  const setup = () => {
+    const { agent, project } = register();
+    const task = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s1'], agentId: agent.id, status: 'in_progress' });
+    events.length = 0;
+    return { agent, project, task, actor: { agentId: agent.id } };
+  };
+
+  it('ask creates an open question, records question.asked, emits question.changed + task.changed', () => {
+    const { agent, project, task, actor } = setup();
+    const subtaskId = task.subtasks[0]!.id;
+    const q = svc.questions.ask(task.id, { question: 'Which DB?', options: ['sqlite', 'pg'], subtaskId }, actor);
+    expect(q).toMatchObject({
+      projectId: project.id,
+      taskId: task.id,
+      subtaskId,
+      askedByAgentId: agent.id,
+      askedByName: 'alice',
+      question: 'Which DB?',
+      options: ['sqlite', 'pg'],
+      status: 'open',
+      answer: null,
+      answeredByAgentId: null,
+      answeredAt: null,
+    });
+    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    const detail = svc.tasks.get(task.id)!;
+    expect(detail.status).toBe('in_progress');
+    expect(detail.activity[0]).toMatchObject({
+      type: 'question.asked',
+      agentId: agent.id,
+      subtaskId,
+      payload: { questionId: q.id, question: 'Which DB?', options: ['sqlite', 'pg'] },
+    });
+  });
+
+  it('ask validates task, subtask ownership, done task (409) and the open-question cap', () => {
+    const { project, task, actor } = setup();
+    expect(() => svc.questions.ask('nope', { question: 'q' }, actor)).toThrow(NotFoundError);
+    const other = svc.tasks.create({ projectId: project.id, title: 'O', subtasks: ['x'] });
+    expect(() => svc.questions.ask(task.id, { question: 'q', subtaskId: other.subtasks[0]!.id }, actor)).toThrow(
+      /Subtask not found/,
+    );
+    const done = svc.tasks.create({ projectId: project.id, title: 'D', status: 'done' });
+    expect(() => svc.questions.ask(done.id, { question: 'q' }, actor)).toThrow(ConflictError);
+    for (let i = 0; i < 5; i++) svc.questions.ask(task.id, { question: 'q' + i }, actor);
+    expect(() => svc.questions.ask(task.id, { question: 'one too many' }, actor)).toThrow(/5 open questions/);
+  });
+
+  it('answer stores answer/answeredAt/answeredBy (null for UI) and rejects a second answer', () => {
+    const { project, task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'Go?' }, actor);
+    events.length = 0;
+    const a = svc.questions.answer(q.id, { answer: 'yes' });
+    expect(a).toMatchObject({ status: 'answered', answer: 'yes', answeredByAgentId: null });
+    expect(a.answeredAt).toBeTruthy();
+    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+    expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({
+      type: 'question.answered',
+      agentId: null,
+      payload: { questionId: q.id, answer: 'yes' },
+    });
+    expect(() => svc.questions.answer(q.id, { answer: 'again' })).toThrow(/already answered/);
+    const q2 = svc.questions.ask(task.id, { question: 'Other?' }, actor);
+    expect(svc.questions.answer(q2.id, { answer: 'by agent' }, actor).answeredByAgentId).toBe(actor.agentId);
+    expect(() => svc.questions.answer('nope', { answer: 'x' })).toThrow(NotFoundError);
+  });
+
+  it('cancel marks cancelled; cancel after answer -> ConflictError', () => {
+    const { task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'Go?' }, actor);
+    const c = svc.questions.cancel(q.id, actor);
+    expect(c).toMatchObject({ status: 'cancelled', answer: null });
+    expect(c.answeredAt).toBeTruthy();
+    expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({ type: 'question.cancelled', payload: { reason: 'cancelled' } });
+    const q2 = svc.questions.ask(task.id, { question: 'Again?' }, actor);
+    svc.questions.answer(q2.id, { answer: 'ok' });
+    expect(() => svc.questions.cancel(q2.id)).toThrow(/already answered/);
+  });
+
+  it('openQuestions appears in tasks.list, tasks.get, projects.list and register claimableTasks', () => {
+    const { agent, project, task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    svc.questions.ask(task.id, { question: 'b' }, actor);
+    svc.questions.answer(q.id, { answer: 'x' });
+    expect(svc.tasks.list(project.id).find((t) => t.id === task.id)?.openQuestions).toBe(1);
+    const detail = svc.tasks.get(task.id)!;
+    expect(detail.openQuestions).toBe(1);
+    expect(detail.questions.map((x) => x.question)).toEqual(['b', 'a']);
+    expect(svc.projects.list().find((p) => p.id === project.id)?.openQuestions).toBe(1);
+    const reg = svc.agents.register({ name: agent.name, project: project.name });
+    expect(reg.claimableTasks.find((t) => t.id === task.id)?.openQuestions).toBe(1);
+    expect(svc.questions.listForProject(project.id, 'open').map((x) => x.question)).toEqual(['b']);
+    expect(svc.questions.listForProject(project.id).map((x) => x.question)).toEqual(['b', 'a']);
+    expect(() => svc.questions.listForProject('nope')).toThrow(NotFoundError);
+  });
+
+  it('setting the task to done cancels open questions with reason task_done in one transaction', () => {
+    const { project, task, actor } = setup();
+    const q1 = svc.questions.ask(task.id, { question: 'a' }, actor);
+    const q2 = svc.questions.ask(task.id, { question: 'b' }, actor);
+    svc.questions.answer(q1.id, { answer: 'x' });
+    events.length = 0;
+    const inTx: boolean[] = [];
+    bus.subscribe(() => inTx.push(sqlite.inTransaction));
+    const done = svc.tasks.update(task.id, { status: 'done' }, actor);
+    expect(done.openQuestions).toBe(0);
+    expect(svc.questions.get(q1.id)!.status).toBe('answered');
+    expect(svc.questions.get(q2.id)!.status).toBe('cancelled');
+    expect(done.activity.find((a) => a.type === 'question.cancelled')).toMatchObject({
+      payload: { questionId: q2.id, reason: 'task_done' },
+    });
+    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q2.id });
+    expect(inTx.every((v) => !v)).toBe(true);
+    // Re-opening keeps cancelled questions cancelled.
+    svc.tasks.update(task.id, { status: 'in_progress' });
+    expect(svc.questions.get(q2.id)!.status).toBe('cancelled');
+  });
+
+  it('deleting the task cascades questions and emits question.changed for open ones', () => {
+    const { project, task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    events.length = 0;
+    svc.tasks.delete(task.id);
+    expect(svc.questions.get(q.id)).toBeNull();
+    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+  });
+
+  it('a deleted subtask leaves the question with subtaskId null', () => {
+    const { task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'a', subtaskId: task.subtasks[0]!.id }, actor);
+    svc.subtasks.delete(task.subtasks[0]!.id);
+    expect(svc.questions.get(q.id)).toMatchObject({ status: 'open', subtaskId: null });
+  });
+
+  it('waitForAnswer resolves immediately for answered/cancelled questions and polls with timeout 0', async () => {
+    const { task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    await expect(svc.questions.waitForAnswer(q.id, 0)).resolves.toMatchObject({ timedOut: true, question: { status: 'open' } });
+    svc.questions.answer(q.id, { answer: 'x' });
+    await expect(svc.questions.waitForAnswer(q.id, 60_000)).resolves.toMatchObject({
+      timedOut: false,
+      question: { status: 'answered', answer: 'x' },
+    });
+    const q2 = svc.questions.ask(task.id, { question: 'b' }, actor);
+    svc.questions.cancel(q2.id);
+    await expect(svc.questions.waitForAnswer(q2.id, 60_000)).resolves.toMatchObject({ question: { status: 'cancelled' } });
+    await expect(svc.questions.waitForAnswer('nope', 1000)).rejects.toThrow(NotFoundError);
+  });
+
+  it('waitForAnswer resolves on answer, times out with timedOut=true and unsubscribes', async () => {
+    const { task, actor } = setup();
+    const baseline = bus.listenerCount;
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    const pending = svc.questions.waitForAnswer(q.id, 10_000);
+    expect(bus.listenerCount).toBe(baseline + 1);
+    expect(sqlite.inTransaction).toBe(false);
+    svc.questions.answer(q.id, { answer: 'go' });
+    await expect(pending).resolves.toMatchObject({ timedOut: false, question: { status: 'answered', answer: 'go' } });
+    expect(bus.listenerCount).toBe(baseline);
+
+    const q2 = svc.questions.ask(task.id, { question: 'b' }, actor);
+    vi.useFakeTimers();
+    const slow = svc.questions.waitForAnswer(q2.id, 5_000);
+    // Events for other questions do not resolve the wait.
+    svc.questions.cancel(svc.questions.ask(task.id, { question: 'c' }, actor).id);
+    vi.advanceTimersByTime(5_000);
+    await expect(slow).resolves.toMatchObject({ timedOut: true, question: { id: q2.id, status: 'open' } });
+    expect(bus.listenerCount).toBe(baseline);
+    vi.useRealTimers();
+
+    const ac = new AbortController();
+    const aborted = svc.questions.waitForAnswer(q2.id, 60_000, ac.signal);
+    ac.abort();
+    await expect(aborted).resolves.toMatchObject({ timedOut: true });
+    expect(bus.listenerCount).toBe(baseline);
+  });
+
+  it('waitForAnswer rejects with NotFoundError when the task is deleted while waiting', async () => {
+    const { task, actor } = setup();
+    const baseline = bus.listenerCount;
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    const pending = svc.questions.waitForAnswer(q.id, 10_000);
+    svc.tasks.delete(task.id);
+    await expect(pending).rejects.toThrow(/Question not found/);
+    expect(bus.listenerCount).toBe(baseline);
+  });
+
+  it('waitForAnswer wakes with cancelled when the task is set to done', async () => {
+    const { task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    const pending = svc.questions.waitForAnswer(q.id, 10_000);
+    svc.tasks.update(task.id, { status: 'done' });
+    await expect(pending).resolves.toMatchObject({ timedOut: false, question: { status: 'cancelled' } });
+  });
+});

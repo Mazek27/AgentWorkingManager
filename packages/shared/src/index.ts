@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 4 as const;
+export const AWM_PROTOCOL_VERSION = 5 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -117,6 +117,8 @@ export const TaskWithCountsSchema = TaskSchema.extend({
   isReady: z.boolean(),
   /** Not done and assigned to an agent the server has marked stale (`assignedAgent.staleAt` set). */
   orphaned: z.boolean(),
+  /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
+  openQuestions: z.number().int(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -139,6 +141,9 @@ export const ACTIVITY_TYPES = [
   'agent.stale',
   'agent.resumed',
   'task.orphaned',
+  'question.asked',
+  'question.answered',
+  'question.cancelled',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -156,6 +161,45 @@ export const ActivitySchema = z.object({
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
+// ---------------------------------------------------------------------------
+// Questions (human-in-the-loop, CONTRACT "Questions")
+// ---------------------------------------------------------------------------
+
+export const QUESTION_STATUSES = ['open', 'answered', 'cancelled'] as const;
+export const QuestionStatusSchema = z.enum(QUESTION_STATUSES);
+export type QuestionStatus = z.infer<typeof QuestionStatusSchema>;
+
+/** Max `open` questions per task; asking more is a conflict. */
+export const MAX_OPEN_QUESTIONS_PER_TASK = 5;
+/** Upper bound (and default) of `wait_for_answer`'s `timeoutSec`. */
+export const WAIT_FOR_ANSWER_MAX_SEC = 120;
+export const WAIT_FOR_ANSWER_DEFAULT_SEC = 60;
+/** Max choices in `options` and max length of each. */
+export const MAX_QUESTION_OPTIONS = 6;
+export const MAX_QUESTION_OPTION_LENGTH = 80;
+
+export const QuestionSchema = z.object({
+  id: Id,
+  projectId: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  askedByAgentId: Id.nullable(),
+  /** Name of the asking agent (joined), null if unknown. */
+  askedByName: z.string().nullable(),
+  question: z.string(),
+  /** Suggested one-click answers, or null for free text only. */
+  options: z.array(z.string()).nullable(),
+  status: QuestionStatusSchema,
+  answer: z.string().nullable(),
+  /** Agent that answered via REST with `x-awm-agent-id`; null = the human (UI) or not answered. */
+  answeredByAgentId: Id.nullable(),
+  /** When the question was answered or cancelled (resolvedAt). */
+  answeredAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Question = z.infer<typeof QuestionSchema>;
+
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
   id: Id,
@@ -171,6 +215,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   blockedByTasks: z.array(TaskRefSchema),
   /** Dependents: tasks that wait on this one. */
   blocks: z.array(TaskRefSchema),
+  /** Questions to the human about this task, newest first. */
+  questions: z.array(QuestionSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -287,15 +333,44 @@ export const AddNoteInput = z.object({
 });
 export type AddNoteInput = z.infer<typeof AddNoteInput>;
 
+/** `ask_human`: a question to the human about a task (status is not changed). */
+export const AskHumanInput = z.object({
+  question: z.string().min(1).max(2000),
+  subtaskId: Id.optional(),
+  options: z.array(z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH)).min(1).max(MAX_QUESTION_OPTIONS).optional(),
+});
+export type AskHumanInput = z.infer<typeof AskHumanInput>;
+
+/** `POST /api/questions/:id/answer`. */
+export const AnswerQuestionInput = z.object({
+  answer: z.string().min(1).max(10000),
+});
+export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInput>;
+
+/** `wait_for_answer`: `timeoutSec` 0 = just check. */
+export const WaitForAnswerInput = z.object({
+  questionId: Id,
+  timeoutSec: z.number().int().min(0).max(WAIT_FOR_ANSWER_MAX_SEC).optional(),
+});
+export type WaitForAnswerInput = z.infer<typeof WaitForAnswerInput>;
+
+/** `GET /api/projects/:id/questions?status=`. */
+export const ListQuestionsQuery = z.object({
+  status: QuestionStatusSchema.optional(),
+});
+export type ListQuestionsQuery = z.infer<typeof ListQuestionsQuery>;
+
 // ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
 export const ServerEventSchema = z.object({
-  type: z.enum(['project.changed', 'task.changed', 'subtask.changed', 'activity.added', 'agent.changed']),
+  type: z.enum(['project.changed', 'task.changed', 'subtask.changed', 'activity.added', 'agent.changed', 'question.changed']),
   projectId: Id,
   taskId: Id.optional(),
   subtaskId: Id.optional(),
+  /** Set on `question.changed`. */
+  questionId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

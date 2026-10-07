@@ -11,6 +11,7 @@ import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { metaRoutes } from './http/routes/meta.js';
 import { projectRoutes } from './http/routes/projects.js';
+import { questionRoutes } from './http/routes/questions.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { sseRoutes } from './http/sse.js';
@@ -78,6 +79,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/agents', agentRoutes(services));
+  api.route('/questions', questionRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
   app.route('/api', api);
 

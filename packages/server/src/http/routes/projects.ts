@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { CreateProjectInput, StatusSchema, UpdateProjectInput } from '@awm/shared';
+import { CreateProjectInput, ListQuestionsQuery, StatusSchema, UpdateProjectInput } from '@awm/shared';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
@@ -41,6 +41,11 @@ export function projectRoutes(s: Services) {
     const id = c.req.param('id');
     s.projects.mustGet(id);
     return c.json(s.tasks.list(id, status));
+  });
+
+  app.get('/:id/questions', (c) => {
+    const { status } = parseQuery(c, ListQuestionsQuery);
+    return c.json(s.questions.listForProject(c.req.param('id'), status));
   });
 
   app.get('/:id/agents', (c) => {
