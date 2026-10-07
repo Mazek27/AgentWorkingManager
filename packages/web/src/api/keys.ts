@@ -7,4 +7,5 @@ export const keys = {
   agents: () => ['agents'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
+  messages: (projectId: string) => ['messages', projectId] as const,
 };

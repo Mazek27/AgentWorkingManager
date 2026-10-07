@@ -64,11 +64,13 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 15 tools', async () => {
+  it('exposes the server instructions and 17 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
     expect(client.getInstructions()).toContain('ask_human');
+    expect(client.getInstructions()).toContain('read_messages');
+    expect(client.getInstructions()).toContain('post_message');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -81,6 +83,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_task',
         'list_projects',
         'list_tasks',
+        'post_message',
+        'read_messages',
         'register_agent',
         'release_task',
         'sync_subtasks',
@@ -364,6 +368,61 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       })) as CallToolResult;
       expect(res.isError).toBe(true);
     }
+  });
+
+  describe('messages', () => {
+    type Brief = { id: string; fromAgentId: string | null; fromName: string | null; toAgentId: string | null; text: string };
+    type ReadResult = { messages: Brief[]; skipped: number };
+
+    it('post_message / read_messages round trip between two agents (broadcast + direct)', async () => {
+      const a = await call<RegisterAgentResult>('register_agent', { name: 'msg-a', project: 'm-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      const b = await call<RegisterAgentResult>('register_agent', { name: 'msg-b', project: 'm-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      expect(RegisterAgentResultSchema.parse(b)).toBeTruthy();
+      expect(b.unreadMessages).toBe(0);
+      expect(b.liveAgents).toEqual([{ id: a.agentId, name: 'msg-a' }]);
+
+      const posted = await call<{ id: string; createdAt: string }>('post_message', {
+        projectId: a.projectId,
+        text: '  refactoring db/  ',
+        agentId: a.agentId,
+      });
+      expect(Object.keys(posted).sort()).toEqual(['createdAt', 'id']);
+      await call('post_message', { projectId: a.projectId, text: 'just for you', toAgentId: b.agentId, agentId: a.agentId });
+      services.messages.post({ projectId: a.projectId, text: 'from the human' });
+
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'msg-b', project: 'm-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      expect(again.unreadMessages).toBe(3);
+      const read = await call<ReadResult>('read_messages', { agentId: b.agentId });
+      expect(read.skipped).toBe(0);
+      expect(read.messages.map((m) => [m.text, m.fromName, m.toAgentId])).toEqual([
+        ['refactoring db/', 'msg-a', null],
+        ['just for you', 'msg-a', b.agentId],
+        ['from the human', null, null],
+      ]);
+      expect(read.messages[0]?.id).toBe(posted.id);
+      expect((await call<ReadResult>('read_messages', { agentId: b.agentId })).messages).toEqual([]);
+      const history = await call<ReadResult>('read_messages', { agentId: b.agentId, since: '2000-01-01T00:00:00Z', limit: 1 });
+      expect(history).toMatchObject({ messages: [{ text: 'from the human' }], skipped: 2 });
+      // The sender does not get its own messages back, but sees the human's.
+      expect((await call<ReadResult>('read_messages', { agentId: a.agentId })).messages.map((m) => m.text)).toEqual([
+        'from the human',
+      ]);
+    });
+
+    it('post_message without agentId, unknown agent, self-message and invalid since return isError', async () => {
+      const a = await call<RegisterAgentResult>('register_agent', { name: 'msg-c', project: 'm-proj2' });
+      const tool = async (name: string, args: Record<string, unknown>) =>
+        (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect((await tool('post_message', { projectId: a.projectId, text: 'anon' })).isError).toBe(true);
+      const ghost = await tool('post_message', { projectId: a.projectId, text: 'x', agentId: 'ghost' });
+      expect(ghost).toMatchObject({ isError: true, content: [{ text: 'Agent not found: ghost' }] });
+      const self = await tool('post_message', { projectId: a.projectId, text: 'x', agentId: a.agentId, toAgentId: a.agentId });
+      expect(self).toMatchObject({ isError: true, content: [{ text: 'Cannot message yourself' }] });
+      expect((await tool('post_message', { projectId: a.projectId, text: '   ', agentId: a.agentId })).isError).toBe(true);
+      expect((await tool('read_messages', { agentId: 'ghost' })).isError).toBe(true);
+      expect((await tool('read_messages', { agentId: a.agentId, since: 'yesterday' })).isError).toBe(true);
+      expect(services.messages.listForProject(a.projectId)).toEqual([]);
+    });
   });
 
   describe('questions', () => {

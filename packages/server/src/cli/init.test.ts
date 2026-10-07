@@ -47,6 +47,14 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`blockedBy`');
   });
 
+  it('block mentions read_messages, post_message and unreadMessages', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`read_messages`');
+    expect(CLAUDE_MD_BLOCK).toContain('`post_message`');
+    expect(CLAUDE_MD_BLOCK).toContain('`unreadMessages`');
+    expect(CLAUDE_MD_BLOCK).toContain('(see step 10)');
+    expect(CLAUDE_MD_BLOCK).toContain('\n10. Use an agent `name` unique');
+  });
+
   it('block mentions ask_human, wait_for_answer and cancel_question', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`ask_human`');
     expect(CLAUDE_MD_BLOCK).toContain('`wait_for_answer`');

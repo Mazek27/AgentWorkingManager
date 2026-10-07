@@ -74,6 +74,8 @@ export function describeActivity(a: Activity): string {
       return `answered: "${truncate(str(p.answer))}"`;
     case 'question.cancelled':
       return p.reason === 'task_done' ? 'question closed (task done)' : 'cancelled a question';
+    case 'message.posted':
+      return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
   }
 }
 

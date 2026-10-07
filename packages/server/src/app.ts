@@ -9,6 +9,7 @@ import type { EventBus } from './events.js';
 import { createOriginGuards } from './http/csrf.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
+import { messageRoutes } from './http/routes/messages.js';
 import { metaRoutes } from './http/routes/meta.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { questionRoutes } from './http/routes/questions.js';
@@ -80,6 +81,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/agents', agentRoutes(services));
   api.route('/questions', questionRoutes(services));
+  api.route('/messages', messageRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
   app.route('/api', api);
 

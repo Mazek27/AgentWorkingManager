@@ -278,7 +278,7 @@ describe('session-start', () => {
     expect(ctx).toContain(
       '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another)',
     );
-    expect(ctx).toContain('8. agentId is your heartbeat');
+    expect(ctx).toContain('9. agentId is your heartbeat');
     expect(ctx).toContain('7. Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
   });
@@ -338,10 +338,27 @@ describe('session-start', () => {
     expect(ctx).toContain('agentId is your heartbeat');
   });
 
+  it('protocol mentions read_messages and post_message; adds an inbox line when the resumed agent has unread messages', async () => {
+    writeState('s1', { agentId: 'me' });
+    routes['GET /api/projects'] = () => [200, []];
+    const msg = { id: 'm2', projectId: 'p1', fromAgentId: null, fromName: null, toAgentId: null, toName: null, text: 'Please stop touching db/ and   rebase on main before you continue with the migration work', createdAt: minutesAgo(1) };
+    routes['GET /api/agents/me/inbox'] = () => [200, { unread: 3, latest: msg }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('8. Messages: read_messages when register_agent shows unreadMessages > 0');
+    expect(ctx).toContain('post_message');
+    expect(ctx).toContain('Inbox: 3 unread AWM message(s), latest from human: "Please stop touching db/ and rebase on main before you cont…" — call read_messages.');
+
+    routes['GET /api/agents/me/inbox'] = () => [200, { unread: 0, latest: null }];
+    const quiet = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    expect(quiet.json.hookSpecificOutput.additionalContext).not.toContain('Inbox:');
+  });
+
   it('makes no heartbeat request without an agentId in state', async () => {
     routes['GET /api/projects'] = () => [200, []];
     await runHook('session-start.mjs', { session_id: 'fresh', cwd });
     expect(requests.some((r) => r.url.includes('/heartbeat'))).toBe(false);
+    expect(requests.some((r) => r.url.includes('/inbox'))).toBe(false);
   });
 
   it('falls back to the name "claude-code" without a session id', async () => {
@@ -491,6 +508,23 @@ describe('capture-state', () => {
     const s = readState('c1');
     expect(s).toMatchObject({ taskId: 't1', taskTitle: 'Claimed one' });
     expect(s.lastRemindedAt).toBeUndefined();
+  });
+
+  it('post_message / read_messages do not change the current task', async () => {
+    writeState('c9', { agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+    await runHook('capture-state.mjs', {
+      session_id: 'c9',
+      tool_name: 'mcp__awm__post_message',
+      tool_input: { projectId: 'p1', text: 'hi', agentId: 'a1' },
+      tool_response: mcpResult({ id: 'm1', createdAt: minutesAgo(0) }),
+    });
+    await runHook('capture-state.mjs', {
+      session_id: 'c9',
+      tool_name: 'mcp__plugin_awm_awm__read_messages',
+      tool_input: { agentId: 'a1' },
+      tool_response: mcpResult({ messages: [{ id: 'm1', fromAgentId: 'a2', fromName: 'x', toAgentId: null, toName: null, text: 'hi', createdAt: minutesAgo(0) }], skipped: 0 }),
+    });
+    expect(readState('c9')).toMatchObject({ agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
   });
 
   it('a failed claim_task does not change the current task', async () => {
@@ -801,6 +835,58 @@ describe('stop-reminder', () => {
     ];
     const res = await runHook('stop-reminder.mjs', { session_id: 's14', stop_hook_active: false });
     expect(res.json.decision).toBe('block');
+  });
+
+  const inboxMsg = (id, over = {}) => ({ id, projectId: 'p1', fromAgentId: 'a2', fromName: 'claude-code-b', toAgentId: null, toName: null, text: 'I am refactoring db/', createdAt: minutesAgo(1), ...over });
+
+  it('blocks once for unread messages and stays quiet for the same latest id; a newer message nudges again', async () => {
+    writeState('m1', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 2, latest: inboxMsg('x1') }];
+    const first = await runHook('stop-reminder.mjs', { session_id: 'm1', stop_hook_active: false });
+    expect(first.json).toEqual({
+      decision: 'block',
+      reason: 'AWM: 2 unread message(s) (latest from claude-code-b: "I am refactoring db/"). Call read_messages and act on them, then stop.',
+    });
+    expect(readState('m1').inboxNotifiedId).toBe('x1');
+    const second = await runHook('stop-reminder.mjs', { session_id: 'm1', stop_hook_active: false });
+    expect(second.stdout).toBe('');
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 3, latest: inboxMsg('x2', { fromName: null, text: 'stop' }) }];
+    const third = await runHook('stop-reminder.mjs', { session_id: 'm1', stop_hook_active: false });
+    expect(third.json.reason).toContain('latest from human: "stop"');
+    // Nothing unread: quiet.
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 0, latest: null }];
+    expect((await runHook('stop-reminder.mjs', { session_id: 'm1', stop_hook_active: false })).stdout).toBe('');
+  });
+
+  it('combines the inbox nudge with the stale-task reason in one block; stop_hook_active skips the inbox', async () => {
+    writeState('m2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(25) }] })];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 1, latest: inboxMsg('x1') }];
+    const active = await runHook('stop-reminder.mjs', { session_id: 'm2', stop_hook_active: true });
+    expect(active.stdout).toBe('');
+    expect(requests.some((r) => r.url.includes('/inbox'))).toBe(false);
+    const res = await runHook('stop-reminder.mjs', { session_id: 'm2', stop_hook_active: false });
+    expect(res.json.decision).toBe('block');
+    expect(res.json.reason).toMatch(/^AWM: task #t1 'Build plugin' is in_progress .* then stop\. AWM: 1 unread message\(s\) /);
+  });
+
+  it('makes no inbox request without agentId; forgets an agentId the server does not know', async () => {
+    writeState('m3', { taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(1) }] })];
+    await runHook('stop-reminder.mjs', { session_id: 'm3', stop_hook_active: false });
+    expect(requests.some((r) => r.url.includes('/inbox'))).toBe(false);
+
+    writeState('m4', { agentId: 'gone', inboxNotifiedId: 'x' });
+    routes['GET /api/agents/gone/inbox'] = () => [404, { error: 'Agent not found: gone' }];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'm4', stop_hook_active: false });
+    expect(res.stdout).toBe('');
+    expect(readState('m4').agentId).toBeUndefined();
+    expect(readState('m4').inboxNotifiedId).toBeUndefined();
+
+    // An old server without the inbox route (generic 404) keeps the agentId.
+    writeState('m5', { agentId: 'a1' });
+    await runHook('stop-reminder.mjs', { session_id: 'm5', stop_hook_active: false });
+    expect(readState('m5').agentId).toBe('a1');
   });
 
   it('heartbeat failures never fail the hook', async () => {

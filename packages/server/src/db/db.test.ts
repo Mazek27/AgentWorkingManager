@@ -17,6 +17,8 @@ describe('openDb / migrations', () => {
         '_migrations',
         'activity',
         'agents',
+        'message_cursors',
+        'messages',
         'projects',
         'questions',
         'subtasks',
@@ -89,7 +91,7 @@ describe('migration 0003_questions', () => {
       .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('s', 't', 'S', ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0003_questions']);
+    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0004'))).toEqual(['0003_questions']);
     const addQ = sqlite.prepare(
       'INSERT INTO questions (id, project_id, task_id, subtask_id, question, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
@@ -99,6 +101,34 @@ describe('migration 0003_questions', () => {
     expect(sqlite.prepare('SELECT subtask_id FROM questions WHERE id = ?').pluck().get('q1')).toBeNull();
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
     expect(sqlite.prepare('SELECT COUNT(*) FROM questions').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0004_messages', () => {
+  it('adds messages + message_cursors to a DB at 0003 with existing agents; seq is never reused; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0004'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addAgent = sqlite.prepare(
+      'INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    addAgent.run('a', 'alice', 'p', ts, ts);
+    addAgent.run('b', 'bob', 'p', ts, ts);
+
+    expect(runMigrations(sqlite)).toEqual(['0004_messages']);
+    expect(runMigrations(sqlite)).toEqual([]);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM message_cursors').pluck().get()).toBe(0);
+    const addMsg = sqlite.prepare(
+      'INSERT INTO messages (id, project_id, from_agent_id, to_agent_id, text, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const first = addMsg.run('m1', 'p', 'a', 'b', 'hi', ts).lastInsertRowid;
+    sqlite.prepare('DELETE FROM messages').run();
+    const second = addMsg.run('m2', 'p', null, null, 'all', ts).lastInsertRowid;
+    expect(Number(second)).toBeGreaterThan(Number(first));
+    expect(() => addMsg.run('m2', 'p', null, null, 'dup', ts)).toThrow(/UNIQUE/);
     sqlite.close();
   });
 });
