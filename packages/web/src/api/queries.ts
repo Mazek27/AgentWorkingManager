@@ -6,6 +6,8 @@ import type {
   CreateProjectInput,
   CreateTaskInput,
   Project,
+  Question,
+  QuestionStatus,
   Status,
   Subtask,
   SubtaskCounts,
@@ -18,7 +20,7 @@ import { apiFetch, jsonBody } from './client';
 import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 
-export type ProjectWithCounts = Project & { taskCounts: SubtaskCounts };
+export type ProjectWithCounts = Project & { taskCounts: SubtaskCounts; openQuestions: number };
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -68,6 +70,17 @@ export function useProjectAgents(projectId: string) {
   return useQuery({
     queryKey: keys.agentsFor(projectId),
     queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+  });
+}
+
+export function useProjectQuestions(projectId: string, status?: QuestionStatus) {
+  return useQuery({
+    // keys.questions(projectId) is a prefix of this key, so invalidation still matches.
+    queryKey: status ? [...keys.questions(projectId), status] : keys.questions(projectId),
+    queryFn: () => {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      return apiFetch<Question[]>(`/api/projects/${encodeURIComponent(projectId)}/questions${qs}`);
+    },
   });
 }
 
@@ -268,5 +281,36 @@ export function useAddNote() {
         taskId: vars.taskId,
       });
     },
+  });
+}
+
+// Questions: the server's question.changed event drives the refresh; invalidate here too so the
+// answering tab updates even without SSE.
+function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'projectId' | 'taskId'>) {
+  invalidateForEvent(qc, { type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
+  invalidateForEvent(qc, { type: 'activity.added', projectId: q.projectId, taskId: q.taskId });
+}
+
+export function useAnswerQuestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ question, answer }: { question: Question; answer: string }) =>
+      apiFetch<Question>(`/api/questions/${encodeURIComponent(question.id)}/answer`, {
+        method: 'POST',
+        ...jsonBody({ answer }),
+      }),
+    onSettled: (_data, _err, vars) => invalidateQuestion(qc, vars.question),
+  });
+}
+
+export function useCancelQuestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ question }: { question: Question }) =>
+      apiFetch<Question>(`/api/questions/${encodeURIComponent(question.id)}/cancel`, {
+        method: 'POST',
+        ...jsonBody({}),
+      }),
+    onSettled: (_data, _err, vars) => invalidateQuestion(qc, vars.question),
   });
 }

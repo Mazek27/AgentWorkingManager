@@ -21,6 +21,19 @@ function waitingOn(task: TaskWithCounts, index?: Map<string, TaskRef>) {
 }
 
 /** `taskIndex` (the project's tasks by id) names the prerequisites in the "waiting on" chip. */
+/** Violet "needs input" badge: the task has open questions to the human. */
+export function NeedsInputBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={`${chip} bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200`}
+      title={`${count} open question${count === 1 ? '' : 's'} waiting for your answer`}
+    >
+      needs input{count > 1 ? ` (${count})` : ''}
+    </span>
+  );
+}
+
 export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?: Map<string, TaskRef> }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
@@ -28,7 +41,7 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
   return (
     <Link
-      to={`/projects/${task.projectId}/tasks/${task.id}`}
+      to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
       className={`${card} block p-3 transition-shadow hover:shadow-md`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -56,6 +69,7 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
             </span>
           )}
           <OrphanedPill task={task} />
+          <NeedsInputBadge count={task.openQuestions} />
           <StatusBadge status={task.status} />
         </div>
       </div>
