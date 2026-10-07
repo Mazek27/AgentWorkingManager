@@ -11,6 +11,8 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | POST | `/api/projects` | `CreateProjectInput` (optional `repoUrl`, see "Links") | `Project` (201; every `Project` has `repoUrl: string \| null`) |
 | GET | `/api/projects/:id` | — | `Project` |
 | PATCH | `/api/projects/:id` | `UpdateProjectInput` (`repoUrl` http(s) URL, `null` clears; other schemes 400) | `Project` |
+| GET | `/api/projects/:id/notes` | — | `ProjectNotes` `{projectId, notes: string \| null, version, updatedAt, updatedByName}` (see "Project notes"); never written = `version` 0, `notes` null; 404 unknown project |
+| PUT | `/api/projects/:id/notes` | `SetProjectNotesInput` `{text (max 10000), mode?: 'replace' \| 'append' (default replace), baseVersion?}` | `ProjectNotes`; 400 invalid, 404 unknown project, 409 stale `baseVersion` or an append past 10000 chars |
 | GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
@@ -35,7 +37,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
 
 ## SSE (`/api/events`)
 
@@ -50,7 +52,7 @@ data: {"type":"task.changed","projectId":"...","taskId":"..."}
 
 Web maps events to TanStack Query invalidations:
 
-- `project.changed` → `['projects']`, `['project', projectId]`
+- `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it)
 - `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]` (a deleted or finished task drops its open questions)
 - `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`
 - `activity.added` → `['task', taskId]`, `['activity', projectId]`
@@ -83,6 +85,7 @@ Web maps events to TanStack Query invalidations:
 - `message.posted` `{messageId, toAgentId: string | null, toName: string | null, text}` (`text` truncated to 200 chars with a `…` suffix; `agentId` = the sender, null for the UI; `taskId` / `subtaskId` null)
 - `task.handoff` `{changed, files: string[], remaining}` (full, normalised; written when `update_task` / `PATCH` stores a new handoff summary, after `task.status_changed` of the same call; history of handoffs lives in these rows)
 - `links.changed` `{subtaskId: string | null, added: {files, commits}, removed: {files, commits}}` (`subtaskId` row id set when the target is a subtask; `removed` is empty for appends; written by `add_links` / `POST .../links`, and by `update_task` / `update_subtask` / PATCH `files` / `commits` or a handoff's `files`, only when a list changes; never listed in `task.updated` / `subtask.updated` `changed`)
+- `project.notes_updated` `{mode: 'replace' | 'append', version, length, prevLength, excerpt?}` (`taskId` null; `length` / `prevLength` = chars after / before; `excerpt` = first 120 chars of the appended text, append only; the full text is never copied into activity)
 - `task.dependencies_changed` `{added: string[], removed: string[], reason?: 'deleted'}` on the dependent task (`taskId` = the task that waits). Written by `create_task` / `update_task` with `blockedBy` (only when the set changes), and with `{added: [], removed: [id], reason: 'deleted'}` on each dependent when prerequisite `id` is deleted.
 
 `agentId` is `null` for changes made from the UI (REST). `agentName` is denormalized into the activity row for display. The server-initiated rows `agent.stale` and `task.orphaned` are attributed to the agent they are about (not `null`).
@@ -168,6 +171,21 @@ Web maps events to TanStack Query invalidations:
 - **Retention** (`MESSAGE_RETENTION` = `{maxPerProject: 1000, maxAgeDays: 14}`): applied to the posting project on every post, in the same transaction: delete messages older than 14 days, then all but the newest 1000. No activity per deleted row; `message.posted` activity rows (truncated text) remain. No timer sweep, not configurable.
 - Each Claude Code session is its own agent (protocol 1), so each session has its own inbox and cursor. Messages never change task status; they are not linked to tasks (mention the task id in the text).
 
+### Project notes
+
+- One free-text notes document per project for durable decisions and conventions (migration `0007_project_notes`): table `project_notes` (`project_id` PK, FK `projects(id) ON DELETE CASCADE`; `text` NOT NULL, `''` = cleared, the row is kept so `version` stays monotonic; `version` 1 on the first write, +1 per effective write; `updated_by_agent_id` (no FK) and denormalised `updated_by_name`, null = the UI; `updated_at`). No row = `version` 0, `notes` null. Notes are not part of `Project` / `list_projects` / `GET /api/projects`.
+- **`ProjectNotes`** `{projectId, notes: string | null, version, updatedAt: string | null, updatedByName: string | null}` (`get_project_notes`, `GET /api/projects/:id/notes`); `''` reads as `notes: null`.
+- **Write** (`set_project_notes {projectId, text, mode?, baseVersion?, agentId?}`, `PUT /api/projects/:id/notes`; `SetProjectNotesInput`, `text` max `PROJECT_NOTES_MAX` = 10000). One IMMEDIATE transaction, so the version check and the append's read-modify-write are atomic:
+  1. unknown project → 404 / `isError` `Project not found: <id>`;
+  2. `baseVersion` given and ≠ the current version → 409 / `isError` `Project notes changed (now vN, you sent baseVersion M); re-read with get_project_notes`, nothing written;
+  3. `replace` (default): the new text is `text` with trailing whitespace trimmed (`''` / whitespace clears); `append`: `text.trim()`, added after the current text with a blank line (`\n\n`), or as the whole text when empty; an empty append is a no-op;
+  4. result longer than 10000 chars (only possible with `append`; a longer `replace` is a 400 / zod `isError`) → 409 / `isError` `Project notes would be N chars (max 10000); condense them with mode "replace"`;
+  5. result equal to the current text → no-op (same version, no activity, no event);
+  6. otherwise upsert, `version + 1`, author from the actor (MCP `agentId`, REST `x-awm-agent-id`; `updatedByName` null for the UI), activity `project.notes_updated`, events `project.changed` + `activity.added` (after commit).
+  `replace` without `baseVersion` is last-writer-wins; the UI always sends `baseVersion` and offers "Load latest" / "Overwrite" on 409. MCP `set_project_notes` returns `{projectId, version, length, truncatedInRegister}` (no text echo; `truncatedInRegister` = longer than the short form).
+- **Short form** (`ProjectNotesShort` `{text, truncated, version}`, `shortenProjectNotes` in shared): notes up to `PROJECT_NOTES_SHORT_MAX` = 1500 chars as-is; longer ones are cut at the last line break before 1500 when it lies at or after 1000 (2/3), otherwise hard-cut at 1500, trailing whitespace trimmed, `truncated: true`. `register_agent` returns it as `projectNotes` (null when there are no notes); the plugin's SessionStart hook builds the same short form from `GET /api/projects/:id/notes` (`shortenNotes` in `lib.mjs`, a copy) and shows it before the task list.
+- **Events.** No new SSE type. Notes are keyed by `project_id`, so they survive project renames.
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
@@ -180,16 +198,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **8**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **9**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 8)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 9)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v8.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v9.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -204,7 +222,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 8 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 9 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -230,3 +248,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 6 | Messages: `post_message` / `read_messages`; `register_agent` returns `unreadMessages` + `liveAgents`; agents read their messages when `unreadMessages` > 0 and before picking a new task, follow the human's (`fromName: null`), and announce changes that affect others with `post_message`. Plugin adds an inbox line at session start and a Stop-hook nudge once per newest unread message. Plugin 0.8.0. |
 | 7 | Handoff summary: agents finish with `update_task` `status: "done"` + `summary {changed, files, remaining}` (also when handing off unfinished work) and read `recentHandoffs` (`register_agent`), `summary` (`get_task` / `claim_task`) and `dependencyHandoffs` (`claim_task`) before working; MCP `update_task` returns a `hint` when done without one. Plugin lists open follow-ups from recent handoffs at session start (`GET /api/projects/:id/handoffs`) and asks for the summary in its Stop reminder. Plugin 0.9.0. |
 | 8 | Linked files and commits: after each commit agents call `add_links` (SHA + key files, repo-relative) on the task or a subtask (`subtaskId`); `get_task` returns `files` / `commits` on the task and each subtask; `update_task` / `update_subtask` `files` / `commits` replace; a handoff's `files` are linked to the task. Plugin 0.10.0 (protocol step 6; `capture-state` makes the `add_links` task current). |
+| 9 | Project notes: `register_agent` returns `projectNotes` (short form, first ≤1500 chars; `get_project_notes` when `truncated`), which agents read and follow; agents record project-wide decisions and conventions with `set_project_notes` `mode: "append"` (`replace` with `baseVersion` only to condense or correct). Plugin 0.11.0 (protocol line 11; SessionStart shows the notes' short form before the task list). |
