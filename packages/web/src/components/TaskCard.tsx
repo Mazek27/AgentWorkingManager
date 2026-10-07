@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
 import { isLive, timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
@@ -8,10 +8,24 @@ import { ProgressBar } from './ProgressBar';
 import { StaleChip } from './StaleChip';
 import { StatusBadge } from './StatusBadge';
 
-export function TaskCard({ task }: { task: TaskWithCounts }) {
+const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium';
+
+/** "waiting on N" chip text and tooltip: unfinished prerequisites, named via `index` when known. */
+function waitingOn(task: TaskWithCounts, index?: Map<string, TaskRef>) {
+  const open = task.blockedBy.filter((id) => index?.get(id)?.status !== 'done');
+  const ids = open.length > 0 ? open : task.blockedBy;
+  const names = ids.map((id) => index?.get(id)?.title ?? `#${id}`);
+  const shown = names.slice(0, 2).join(', ');
+  const more = names.length > 2 ? ` +${names.length - 2}` : '';
+  return { text: `waiting on ${ids.length}: ${shown}${more}`, title: `Waiting on: ${names.join(', ')}` };
+}
+
+/** `taskIndex` (the project's tasks by id) names the prerequisites in the "waiting on" chip. */
+export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?: Map<string, TaskRef> }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
+  const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
   return (
     <Link
       to={`/projects/${task.projectId}/tasks/${task.id}`}
@@ -20,6 +34,22 @@ export function TaskCard({ task }: { task: TaskWithCounts }) {
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-sm font-medium">{task.title}</h3>
         <div className="flex shrink-0 items-center gap-1.5">
+          {waiting && (
+            <span
+              className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
+              title={waiting.title}
+            >
+              {waiting.text}
+            </span>
+          )}
+          {waiting && task.status === 'in_progress' && (
+            <span
+              className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
+              title="Started before all of its dependencies were done"
+            >
+              started early
+            </span>
+          )}
           {task.status === 'done' && openSubtasks > 0 && (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               open subtasks

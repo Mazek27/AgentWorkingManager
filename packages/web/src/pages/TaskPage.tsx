@@ -9,11 +9,13 @@ import {
   useDeleteSubtask,
   useDeleteTask,
   useTask,
+  useTasks,
   useUpdateSubtask,
   useUpdateTask,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
+import { DependencyChips } from '../components/DependencyChips';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ProgressBar } from '../components/ProgressBar';
 import { StaleChip } from '../components/StaleChip';
@@ -155,6 +157,62 @@ function AddNoteForm({ task }: { task: TaskDetail }) {
   );
 }
 
+/** "Blocked by" (editable) and "Blocks" (read-only) lists; the UI may also start a task that is not ready. */
+function DependenciesSection({ task }: { task: TaskDetail }) {
+  const update = useUpdateTask();
+  const tasks = useTasks(task.projectId);
+  const candidates = (tasks.data ?? []).filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id));
+  const setDeps = (blockedBy: string[]) => update.mutate({ id: task.id, projectId: task.projectId, patch: { blockedBy } });
+
+  return (
+    <section aria-labelledby="deps-heading">
+      <h2 id="deps-heading" className="mb-2 text-sm font-semibold">
+        Dependencies
+      </h2>
+      <div className="space-y-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">Blocked by</span>
+          {task.blockedByTasks.length === 0 ? (
+            <span className="text-slate-500 dark:text-zinc-400">nothing</span>
+          ) : (
+            <DependencyChips
+              tasks={task.blockedByTasks}
+              projectId={task.projectId}
+              disabled={update.isPending}
+              onRemove={(id) => setDeps(task.blockedBy.filter((x) => x !== id))}
+            />
+          )}
+          {candidates.length > 0 && (
+            <select
+              aria-label="Add dependency"
+              className={`${input} w-auto max-w-[16rem]`}
+              value=""
+              disabled={update.isPending}
+              onChange={(e) => {
+                if (e.target.value) setDeps([...task.blockedBy, e.target.value]);
+              }}
+            >
+              <option value="">Add dependency...</option>
+              {candidates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({statusLabel(t.status)})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {task.blocks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">Blocks</span>
+            <DependencyChips tasks={task.blocks} projectId={task.projectId} />
+          </div>
+        )}
+        {update.error && <p className="text-sm text-red-600">{update.error.message}</p>}
+      </div>
+    </section>
+  );
+}
+
 function TaskBody({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
   const update = useUpdateTask();
@@ -199,6 +257,18 @@ function TaskBody({ task }: { task: TaskDetail }) {
                 </option>
               ))}
             </select>
+            {!task.isReady && task.status !== 'done' && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                  task.status === 'in_progress'
+                    ? 'bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800'
+                    : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700'
+                }`}
+                title="Agents cannot start this task until every task it is blocked by is done; you can."
+              >
+                {task.status === 'in_progress' ? 'started early' : 'waiting on dependencies'}
+              </span>
+            )}
             {doneWithOpen && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
                 done with open subtasks
@@ -229,6 +299,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
             </p>
           )}
         </section>
+
+        <DependenciesSection task={task} />
 
         <section>
           <div className="mb-2 flex items-center justify-between gap-4">
