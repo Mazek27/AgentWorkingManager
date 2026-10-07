@@ -5,6 +5,7 @@ import type {
   Agent,
   CreateProjectInput,
   CreateTaskInput,
+  CreateTemplateInput,
   Message,
   PostMessageInput,
   Project,
@@ -16,10 +17,12 @@ import type {
   Subtask,
   SubtaskCounts,
   TaskDetail,
+  TaskTemplate,
   TaskWithCounts,
   UpdateProjectInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
+  UpdateTemplateInput,
 } from '@awm/shared';
 import { apiFetch, jsonBody } from './client';
 import { invalidateForEvent } from './invalidate';
@@ -102,6 +105,14 @@ export function useProjectQuestions(projectId: string, status?: QuestionStatus) 
       const qs = status ? `?status=${encodeURIComponent(status)}` : '';
       return apiFetch<Question[]>(`/api/projects/${encodeURIComponent(projectId)}/questions${qs}`);
     },
+  });
+}
+
+/** Task templates of the project, by name. */
+export function useTemplates(projectId: string) {
+  return useQuery({
+    queryKey: keys.templates(projectId),
+    queryFn: () => apiFetch<TaskTemplate[]>('/api/projects/' + encodeURIComponent(projectId) + '/templates'),
   });
 }
 
@@ -354,6 +365,43 @@ export function useUpdateProject() {
       invalidateForEvent(qc, { type: 'project.changed', projectId: vars.id });
       invalidateForEvent(qc, { type: 'activity.added', projectId: vars.id });
     },
+  });
+}
+
+function invalidateTemplates(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'template.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+/** Creates a template as the human (UI); a duplicate name fails with ApiError 409. */
+export function useCreateTemplate(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateTemplateInput) =>
+      apiFetch<TaskTemplate>('/api/projects/' + encodeURIComponent(projectId) + '/templates', {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
+    onSettled: () => invalidateTemplates(qc, projectId),
+  });
+}
+
+/** Edits a template; renaming to a taken name fails with ApiError 409. */
+export function useUpdateTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateTemplateInput }) =>
+      apiFetch<TaskTemplate>('/api/templates/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+    onSettled: (_data, _err, vars) => invalidateTemplates(qc, vars.projectId),
+  });
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<void>('/api/templates/' + encodeURIComponent(id), { method: 'DELETE' }),
+    onSettled: (_data, _err, vars) => invalidateTemplates(qc, vars.projectId),
   });
 }
 

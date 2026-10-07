@@ -29,7 +29,8 @@ export function describeActivity(a: Activity): string {
       return `registered as ${str(p.name) || 'an agent'}`;
     case 'task.created': {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
-      return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}`;
+      const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
+      return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}${from}`;
     }
     case 'task.updated':
       return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
@@ -83,6 +84,12 @@ export function describeActivity(a: Activity): string {
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
+    case 'template.created':
+      return `created template "${str(p.name)}"`;
+    case 'template.updated':
+      return `updated template "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'template.deleted':
+      return `deleted template "${str(p.name)}"`;
   }
 }
 

@@ -9,6 +9,7 @@ import {
   useProjectAgents,
   useProjectQuestions,
   useTasks,
+  useTemplates,
   useUpdateProject,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
@@ -19,8 +20,9 @@ import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
 import { TaskCard } from '../components/TaskCard';
+import { TemplatesModal } from '../components/TemplatesModal';
 import { splitLines, statusLabel } from '../lib/format';
-import { btn, btnPrimary, card, input, label } from '../lib/ui';
+import { btn, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
 type Filter = 'all' | Status | 'orphaned';
 type AsideTab = 'activity' | 'messages';
@@ -112,6 +114,9 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
   const [description, setDescription] = useState('');
   const [subtasks, setSubtasks] = useState('');
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
+  const templates = useTemplates(projectId);
+  const [templateName, setTemplateName] = useState('');
+  const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
   const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
@@ -125,6 +130,7 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
+        ...(template ? { template: template.name } : {}),
       },
       { onSuccess: onDone },
     );
@@ -158,6 +164,26 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
           onChange={(e) => setDescription(e.target.value)}
         />
       </div>
+      {templates.data && templates.data.length > 0 && (
+        <div>
+          <label className={label} htmlFor="t-template">
+            Template
+          </label>
+          <select
+            id="t-template"
+            className={input}
+            value={templateName}
+            onChange={(e) => setTemplateName(e.target.value)}
+          >
+            <option value="">None</option>
+            {templates.data.map((t) => (
+              <option key={t.id} value={t.name}>
+                {t.name} ({t.subtasks.length} step{t.subtasks.length === 1 ? '' : 's'})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div>
         <label className={label} htmlFor="t-sub">
           Subtasks (one per line)
@@ -169,6 +195,18 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
           value={subtasks}
           onChange={(e) => setSubtasks(e.target.value)}
         />
+        {template && (
+          <div className={`mt-1 text-xs ${mutedText}`}>
+            <p>
+              + {template.subtasks.length} template step{template.subtasks.length === 1 ? '' : 's'} after these:
+            </p>
+            <ol className="ml-4 list-decimal">
+              {template.subtasks.map((step, i) => (
+                <li key={i}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
       {openTasks.length > 0 && (
         <div>
@@ -213,6 +251,7 @@ export function ProjectPage() {
   const questions = useProjectQuestions(projectId, 'open');
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [asideTab, setAsideTab] = useState<AsideTab>('activity');
 
   const counts = useMemo(() => {
@@ -266,9 +305,14 @@ export function ProjectPage() {
             </p>
           )}
         </div>
-        <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
-          New task
-        </button>
+        <div className="flex gap-2">
+          <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
+            Templates
+          </button>
+          <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+            New task
+          </button>
+        </div>
       </div>
 
       <div className={`${card} mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2`}>
@@ -369,6 +413,7 @@ export function ProjectPage() {
       <Modal open={open} onClose={() => setOpen(false)} title="New task">
         <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
       </Modal>
+      <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
     </div>
   );
 }
