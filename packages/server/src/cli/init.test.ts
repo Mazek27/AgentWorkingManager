@@ -16,6 +16,12 @@ afterEach(async () => {
 
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 
+describe('CLAUDE_MD_BLOCK', () => {
+  it('asks for a unique agent name per concurrent session', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('unique to each concurrent session');
+  });
+});
+
 describe('runInit', () => {
   it('merges .mcp.json and upserts a single CLAUDE.md block, idempotently', async () => {
     await writeFile(

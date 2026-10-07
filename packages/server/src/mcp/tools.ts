@@ -60,7 +60,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'Returns agentId (pass it to every later call), projectId and the open (todo/in_progress/blocked) tasks of the project.',
       inputSchema: {
         ...RegisterAgentInput.shape,
-        name: RegisterAgentInput.shape.name.describe('Short agent name, e.g. "claude-code".'),
+        name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
         project: RegisterAgentInput.shape.project.describe('Project name: the repository folder name.'),
         rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
       },

@@ -57,6 +57,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   it('exposes the server instructions and 10 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
+    expect(client.getInstructions()).toContain('agent name unique to this session');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
