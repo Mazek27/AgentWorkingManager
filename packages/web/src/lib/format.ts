@@ -1,0 +1,54 @@
+import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
+import type { Agent, Status } from '@awm/shared';
+
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 10) return 'just now';
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}d ago`;
+  return new Date(t).toLocaleDateString();
+}
+
+export function isLive(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
+  const t = Date.parse(agent.lastSeenAt);
+  return !Number.isNaN(t) && now - t < AGENT_LIVE_WINDOW_MS;
+}
+
+const LABELS: Record<Status, string> = {
+  todo: 'To do',
+  in_progress: 'In progress',
+  done: 'Done',
+  blocked: 'Blocked',
+};
+
+export function statusLabel(status: Status): string {
+  return LABELS[status];
+}
+
+const CLASSES: Record<Status, string> = {
+  todo: 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-600',
+  in_progress:
+    'bg-blue-100 text-blue-800 ring-blue-300 dark:bg-blue-950 dark:text-blue-200 dark:ring-blue-800',
+  done: 'bg-emerald-100 text-emerald-800 ring-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-800',
+  blocked:
+    'bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800',
+};
+
+export function statusClasses(status: Status): string {
+  return CLASSES[status];
+}
+
+/** Splits textarea input into trimmed, non-empty lines. */
+export function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+}

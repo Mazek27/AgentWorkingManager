@@ -1,0 +1,51 @@
+import { Link, Outlet } from 'react-router';
+import type { LiveStatus } from '../hooks/useLiveUpdates';
+import { useLiveStatus } from '../hooks/useLiveUpdates';
+
+const STATUS_UI: Record<LiveStatus, { dot: string; label: string }> = {
+  open: { dot: 'bg-emerald-500', label: 'Live' },
+  connecting: { dot: 'bg-amber-400 animate-pulse', label: 'Connecting' },
+  closed: { dot: 'bg-red-500', label: 'Offline' },
+};
+
+function ConnectionIndicator() {
+  const { status } = useLiveStatus();
+  const ui = STATUS_UI[status];
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400"
+      title={`Live updates: ${ui.label}`}
+    >
+      <span className={`inline-block size-2 rounded-full ${ui.dot}`} />
+      {ui.label}
+    </span>
+  );
+}
+
+export function Layout() {
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <header className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+          <div className="flex items-center gap-4">
+            <Link to="/" className="text-sm font-semibold tracking-tight">
+              Agent Working Manager
+            </Link>
+            <nav className="text-sm">
+              <Link
+                to="/"
+                className="text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              >
+                Projects
+              </Link>
+            </nav>
+          </div>
+          <ConnectionIndicator />
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

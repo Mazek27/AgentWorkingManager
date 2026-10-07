@@ -1,0 +1,272 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import type {
+  Activity,
+  Agent,
+  CreateProjectInput,
+  CreateTaskInput,
+  Project,
+  Status,
+  Subtask,
+  SubtaskCounts,
+  TaskDetail,
+  TaskWithCounts,
+  UpdateSubtaskInput,
+  UpdateTaskInput,
+} from '@awm/shared';
+import { apiFetch, jsonBody } from './client';
+import { invalidateForEvent } from './invalidate';
+import { keys } from './keys';
+
+export type ProjectWithCounts = Project & { taskCounts: SubtaskCounts };
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+export function useProjects() {
+  return useQuery({
+    queryKey: keys.projects(),
+    queryFn: () => apiFetch<ProjectWithCounts[]>('/api/projects'),
+  });
+}
+
+export function useProject(id: string) {
+  return useQuery({
+    queryKey: keys.project(id),
+    queryFn: () => apiFetch<Project>(`/api/projects/${encodeURIComponent(id)}`),
+  });
+}
+
+export function useTasks(projectId: string, status?: Status) {
+  return useQuery({
+    // keys.tasks(projectId) is a prefix of this key, so invalidation still matches.
+    queryKey: status ? [...keys.tasks(projectId), status] : keys.tasks(projectId),
+    queryFn: () => {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      return apiFetch<TaskWithCounts[]>(`/api/projects/${encodeURIComponent(projectId)}/tasks${qs}`);
+    },
+  });
+}
+
+export function useTask(id: string) {
+  return useQuery({
+    queryKey: keys.task(id),
+    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`),
+  });
+}
+
+export function useProjectActivity(projectId: string) {
+  return useQuery({
+    queryKey: keys.activity(projectId),
+    queryFn: () =>
+      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity?limit=50`),
+  });
+}
+
+export function useProjectAgents(projectId: string) {
+  return useQuery({
+    queryKey: keys.agentsFor(projectId),
+    queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Invalidation helpers (SSE will also invalidate; double invalidation is fine)
+// ---------------------------------------------------------------------------
+
+function invalidateTask(qc: QueryClient, projectId: string, taskId: string) {
+  invalidateForEvent(qc, { type: 'task.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId, taskId });
+}
+
+function invalidateSubtask(qc: QueryClient, projectId: string, taskId: string) {
+  // A subtask change may also promote the parent task, which changes counts/status.
+  invalidateForEvent(qc, { type: 'subtask.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'task.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId, taskId });
+}
+
+// ---------------------------------------------------------------------------
+// Mutations
+// ---------------------------------------------------------------------------
+
+export function useCreateProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateProjectInput) =>
+      apiFetch<Project>('/api/projects', { method: 'POST', ...jsonBody(input) }),
+    onSettled: (project) => {
+      void qc.invalidateQueries({ queryKey: keys.projects() });
+      if (project) {
+        invalidateForEvent(qc, { type: 'project.changed', projectId: project.id });
+        invalidateForEvent(qc, { type: 'activity.added', projectId: project.id });
+      }
+    },
+  });
+}
+
+export function useCreateTask(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Omit<CreateTaskInput, 'projectId'>) =>
+      apiFetch<TaskDetail>('/api/tasks', {
+        method: 'POST',
+        ...jsonBody({ ...input, projectId }),
+      }),
+    onSettled: (task) => {
+      if (task) invalidateTask(qc, projectId, task.id);
+      void qc.invalidateQueries({ queryKey: keys.tasks(projectId) });
+      void qc.invalidateQueries({ queryKey: keys.projects() });
+      void qc.invalidateQueries({ queryKey: keys.activity(projectId) });
+    },
+  });
+}
+
+export interface UpdateTaskVars {
+  id: string;
+  projectId: string;
+  patch: UpdateTaskInput;
+}
+
+export function useUpdateTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: UpdateTaskVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        ...jsonBody(patch),
+      }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.id),
+  });
+}
+
+export interface DeleteTaskVars {
+  id: string;
+  projectId: string;
+}
+
+export function useDeleteTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: DeleteTaskVars) =>
+      apiFetch<void>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSettled: (_data, _err, vars) => {
+      qc.removeQueries({ queryKey: keys.task(vars.id) });
+      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId });
+    },
+  });
+}
+
+export interface AddSubtasksVars {
+  taskId: string;
+  projectId: string;
+  titles: string[];
+}
+
+export function useAddSubtasks() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, titles }: AddSubtasksVars) =>
+      apiFetch<Subtask[]>(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+        method: 'POST',
+        ...jsonBody({ titles }),
+      }),
+    onSettled: (_data, _err, vars) => invalidateSubtask(qc, vars.projectId, vars.taskId),
+  });
+}
+
+export interface UpdateSubtaskVars {
+  id: string;
+  taskId: string;
+  projectId: string;
+  patch: UpdateSubtaskInput;
+}
+
+export function useUpdateSubtask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: UpdateSubtaskVars) =>
+      apiFetch<Subtask>(`/api/subtasks/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        ...jsonBody(patch),
+      }),
+    onMutate: async (vars) => {
+      const key = keys.task(vars.taskId);
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TaskDetail>(key);
+      if (previous) {
+        qc.setQueryData<TaskDetail>(key, {
+          ...previous,
+          subtasks: previous.subtasks.map((s) =>
+            s.id === vars.id
+              ? {
+                  ...s,
+                  ...(vars.patch.title !== undefined ? { title: vars.patch.title } : {}),
+                  ...(vars.patch.status !== undefined ? { status: vars.patch.status } : {}),
+                  ...(vars.patch.notes !== undefined ? { notes: vars.patch.notes } : {}),
+                }
+              : s,
+          ),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.task(vars.taskId), ctx.previous);
+    },
+    onSettled: (_data, _err, vars) => invalidateSubtask(qc, vars.projectId, vars.taskId),
+  });
+}
+
+export interface DeleteSubtaskVars {
+  id: string;
+  taskId: string;
+  projectId: string;
+}
+
+export function useDeleteSubtask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: DeleteSubtaskVars) =>
+      apiFetch<void>(`/api/subtasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSettled: (_data, _err, vars) => invalidateSubtask(qc, vars.projectId, vars.taskId),
+  });
+}
+
+export interface AddNoteVars {
+  taskId: string;
+  projectId: string;
+  text: string;
+  subtaskId?: string;
+}
+
+export function useAddNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, text, subtaskId }: AddNoteVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/notes`, {
+        method: 'POST',
+        ...jsonBody(subtaskId ? { text, subtaskId } : { text }),
+      }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateForEvent(qc, {
+        type: vars.subtaskId ? 'subtask.changed' : 'task.changed',
+        projectId: vars.projectId,
+        taskId: vars.taskId,
+      });
+      invalidateForEvent(qc, {
+        type: 'activity.added',
+        projectId: vars.projectId,
+        taskId: vars.taskId,
+      });
+    },
+  });
+}

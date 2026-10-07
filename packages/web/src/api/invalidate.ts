@@ -1,0 +1,32 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { ServerEvent } from '@awm/shared';
+import { keys } from './keys';
+
+/** Maps a server event to query invalidations (see docs/CONTRACT.md). */
+export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
+  const inv = (queryKey: readonly unknown[]) => void qc.invalidateQueries({ queryKey });
+  switch (ev.type) {
+    case 'project.changed':
+      inv(keys.projects());
+      inv(keys.project(ev.projectId));
+      break;
+    case 'task.changed':
+      inv(keys.projects());
+      inv(keys.tasks(ev.projectId));
+      if (ev.taskId) inv(keys.task(ev.taskId));
+      break;
+    case 'subtask.changed':
+      inv(keys.tasks(ev.projectId));
+      if (ev.taskId) inv(keys.task(ev.taskId));
+      break;
+    case 'activity.added':
+      if (ev.taskId) inv(keys.task(ev.taskId));
+      inv(keys.activity(ev.projectId));
+      break;
+    case 'agent.changed':
+      inv(keys.agents());
+      inv(keys.agentsFor(ev.projectId));
+      inv(keys.tasks(ev.projectId));
+      break;
+  }
+}
