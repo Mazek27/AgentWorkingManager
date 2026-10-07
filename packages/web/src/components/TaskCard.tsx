@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
-import { isLive, timeAgo } from '../lib/format';
+import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
 import { LiveDot } from './LiveDot';
+import { OrphanedPill } from './OrphanedPill';
 import { ProgressBar } from './ProgressBar';
-import { StaleChip } from './StaleChip';
 import { StatusBadge } from './StatusBadge';
 
 const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium';
@@ -55,6 +55,7 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
               open subtasks
             </span>
           )}
+          <OrphanedPill task={task} />
           <StatusBadge status={task.status} />
         </div>
       </div>
@@ -66,9 +67,8 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
       <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
         {agent ? (
           <span className="inline-flex items-center gap-1.5">
-            <LiveDot live={isLive(agent, now)} />
+            <LiveDot state={agentState(agent, now)} title={agentStateTitle(agent, now)} />
             {agent.name}
-            <StaleChip agent={agent} status={task.status} now={now} />
           </span>
         ) : (
           <span>Unassigned</span>

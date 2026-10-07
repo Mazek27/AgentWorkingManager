@@ -60,6 +60,14 @@ export function describeActivity(a: Activity): string {
       ].filter(Boolean);
       return parts.length > 0 ? parts.join(', ') : 'changed dependencies';
     }
+    case 'agent.stale': {
+      const n = typeof p.orphanedTaskCount === 'number' ? p.orphanedTaskCount : 0;
+      return `stopped responding${n > 0 ? ` (${n} open task${n === 1 ? '' : 's'} orphaned)` : ''}`;
+    }
+    case 'agent.resumed':
+      return 'is back';
+    case 'task.orphaned':
+      return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
   }
 }
 
