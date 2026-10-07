@@ -51,7 +51,7 @@ awm --version
 | `serve` | Start the server (REST API, MCP endpoint, web UI). `-p, --port <n>` port (env `AWM_PORT`, default 4000); `--host <addr>` interface to bind (env `AWM_HOST`, default `127.0.0.1`); `--db <path>` SQLite file (env `AWM_DB_PATH`, default `~/.awm/awm.db`); `--stale-after <min>` minutes without a call before an agent is marked stale and its open tasks orphaned (env `AWM_STALE_AFTER_MIN`, default 15; `0` disables staleness; otherwise at least 2); `--open` open the UI in the default browser. |
 | `migrate` | Open the database, apply pending migrations and print a summary. `--db <path>` as above. (`serve` also migrates on start.) |
 | `init` | Configure a project for AWM: merge `.mcp.json` and add or upgrade the agent protocol block in `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). `--check` only reports the block state (`missing`, `current`, `outdated`, `modified`, `newer`, `corrupt`; exit 0 = current, 1 = `awm init` would fix it, 2 = needs attention) and writes nothing. `--force` replaces a block written by a newer awm. A corrupt block (start marker without end, or two start markers) is never touched. |
-| `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 4)`. |
+| `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 5)`. |
 
 Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, and `AWM_LOG=1` (log every HTTP request). Command-line options take precedence over env vars.
 
@@ -72,10 +72,10 @@ claude plugin install awm@awm
 
 What the hooks do:
 
-- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project's open tasks (matched by folder name / `rootPath`; orphaned ones are marked), a short protocol reminder and, on resume, the task you were working on; a one-line warning if the server is down, and a version line if the server and the plugin speak different protocol versions (`GET /api/meta`).
+- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project's open tasks (matched by folder name / `rootPath`; orphaned ones and ones waiting on your answer, `[needs input: N]`, are marked), a short protocol reminder and, on resume, the task you were working on; a one-line warning if the server is down, and a version line if the server and the plugin speak different protocol versions (`GET /api/meta`).
 - **PostToolUse (AWM tools)**: remembers the session's `agentId`, project and current task in `~/.awm/sessions/<session_id>.json`.
 - **PostToolUse (TodoWrite / TaskCreate / TaskUpdate)**: mirrors Claude's own task list onto the current task's subtasks (`PUT /api/tasks/:id/subtasks/sync`, attributed via `x-awm-agent-id`).
-- **Stop**: sends a heartbeat for the session's agent (keeps it from being marked stale); if the current task is `in_progress` with no activity for 10 min (server-written `task.orphaned` rows do not count), asks Claude once (at most every 30 min) to record progress before stopping.
+- **Stop**: sends a heartbeat for the session's agent (keeps it from being marked stale); if the current task is `in_progress`, has no open questions and no activity for 10 min (server-written `task.orphaned` and human `question.answered` rows do not count), asks Claude once (at most every 30 min) to record progress before stopping.
 - **PreCompact**: appends a note with the latest todo snapshot to the current task before the context is compacted.
 
 Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask) and `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
@@ -105,7 +105,7 @@ The manual alternative to the plugin writes a project-scoped `.mcp.json` and a p
      }
      ```
 
-   - a block in `CLAUDE.md` between `<!-- awm:start protocol=4 -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below. The marker records the [protocol version](#protocol-versions) the block implements; older blocks (including the unversioned `<!-- awm:start -->`) are upgraded in place.
+   - a block in `CLAUDE.md` between `<!-- awm:start protocol=5 -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below. The marker records the [protocol version](#protocol-versions) the block implements; older blocks (including the unversioned `<!-- awm:start -->`) are upgraded in place.
 
 3. Start Claude Code in that project and approve the project-scoped `awm` MCP server when prompted.
 
@@ -117,18 +117,19 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 ### Agent protocol (what the CLAUDE.md block tells the agent)
 
-1. At session start call `register_agent` with `name` = an agent name unique to the session (step 8), `project` = the folder name, `rootPath` = the working directory and `protocolVersion` = `4`. Keep the returned `agentId` and pass it to every later AWM call. If the result contains `protocolNotice`, tell the user once.
+1. At session start call `register_agent` with `name` = an agent name unique to the session (step 9), `project` = the folder name, `rootPath` = the working directory and `protocolVersion` = `5`. Keep the returned `agentId` and pass it to every later AWM call. If the result contains `protocolNotice`, tell the user once.
 2. Before working, call `claim_task` on a task from the `register_agent` result (`claimableTasks`, which lists only tasks with `isReady: true`, including `orphaned: true` tasks whose agent stopped responding), or call `create_task` with a short `subtasks` plan (one subtask per concrete step). If `claim_task` fails, the task is taken or not ready: pick another. Never take a task by setting `assignedAgentId`. A task with `isReady: false` waits on the tasks listed in its `blockedBy`; do not start it until they are done. If a new task must wait for another task, pass that task's id in `blockedBy`.
 3. Set a subtask to `in_progress` before starting it and to `done` right after finishing it (`update_subtask`).
 4. If stuck, set the subtask or task to `blocked` and explain why with `add_note`.
-5. When the work is complete, call `update_task` with `status: "done"` and a final summary in the notes.
-6. If you stop without finishing, call `release_task` with a short `note` on where you left off.
-7. Always pass `agentId`: it is your heartbeat. After ~15 min without an AWM call you are marked stale and your open tasks show `orphaned: true`, so other agents may claim them; your next call clears it. After a long pause, check with `get_task` that your task is still assigned to you. Keep notes short and factual.
-8. Use an agent `name` unique to each concurrent session (e.g. `claude-code-3f2a9c`); same-name agents in a project share one `agentId`.
+5. If you need a decision or information only a human can give, call `ask_human` with the `taskId` (one clear question; add `options` for a short choice). Then call `wait_for_answer` (repeat while it times out) or continue with other steps and read the answer later with `get_task`. Call `cancel_question` if you no longer need it. Do not use `blocked` for questions.
+6. When the work is complete, call `update_task` with `status: "done"` and a final summary in the notes.
+7. If you stop without finishing, call `release_task` with a short `note` on where you left off.
+8. Always pass `agentId`: it is your heartbeat. After ~15 min without an AWM call you are marked stale and your open tasks show `orphaned: true`, so other agents may claim them; your next call clears it. After a long pause, check with `get_task` that your task is still assigned to you. Keep notes short and factual.
+9. Use an agent `name` unique to each concurrent session (e.g. `claude-code-3f2a9c`); same-name agents in a project share one `agentId`.
 
 ### Protocol versions
 
-The protocol above is **AWM protocol v4** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=4 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+The protocol above is **AWM protocol v5** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=5 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
 Rolling out a new protocol: rebuild and restart AWM, update the plugin (`/plugin` → awm → update, then `/reload-plugins`), and refresh repos set up with `awm init` (`awm init --check <repo>` shows whether a repo's block is outdated; `awm init <repo>` upgrades it in place). Details and the bump rule: [docs/CONTRACT.md](docs/CONTRACT.md#protocol-versioning).
 
@@ -140,22 +141,25 @@ Endpoint: `POST /mcp` (Streamable HTTP, stateless). All tools accept an optional
 |---|---|---|
 | `register_agent` | Call once per session. Creates the project by name if needed, registers/refreshes the agent; returns `agentId`, `projectId`, `claimableTasks` (ready `todo`/`in_progress` tasks that are unassigned, yours, or held by a stale agent, i.e. `orphaned: true`; yours first), `otherOpenCount` (open tasks held by live others, blocked, or waiting on dependencies), the server `protocolVersion` and, only on a protocol mismatch, `protocolNotice`. | `name`, `project`, `rootPath?`, `sessionLabel?`, `protocolVersion?` |
 | `list_projects` | All projects with task counts per status. | none |
-| `list_tasks` | Tasks of a project with subtask counts, `blockedBy` (ids of tasks it waits on), `isReady` (all of them done) and `orphaned` (its agent was marked stale). | `projectId`, `status?` |
-| `get_task` | One task with subtasks, notes, the last 20 activity entries, `blockedByTasks` (prerequisites) and `blocks` (tasks waiting on it). | `taskId` |
+| `list_tasks` | Tasks of a project with subtask counts, `blockedBy` (ids of tasks it waits on), `isReady` (all of them done), `orphaned` (its agent was marked stale) and `openQuestions` (questions waiting for the human). | `projectId`, `status?` |
+| `get_task` | One task with subtasks, notes, the last 20 activity entries, `blockedByTasks` (prerequisites), `blocks` (tasks waiting on it), `openQuestions` and `questions` (up to 10 newest, with answers; cancelled ones omitted). | `taskId` |
 | `create_task` | Create a task (assigned to you), optionally with a plan and prerequisites. | `projectId`, `title`, `description?`, `status?`, `subtasks?` (titles), `blockedBy?` (task ids), `agentId?` |
 | `claim_task` | Atomically take a task before working on it: assigns it to you and sets `in_progress`. Takes over orphaned tasks. Fails (`isError`) if another live agent holds it, if it is `done` or `blocked`, or if it is not ready (a `blockedBy` task is not `done`). Returns the task. | `taskId`, `agentId` (required) |
 | `release_task` | Give your task back: unassign it, `in_progress` -> `todo`, optional handoff note. Returns `{ taskId, status }`. | `taskId`, `agentId` (required), `note?` |
-| `update_task` | Update title, description, status, notes (replaces), assignee, position. Use `claim_task` to take a task: an agent cannot reassign a task that a live other agent holds, nor set a not-ready task to `in_progress`. `blockedBy` replaces the dependencies (`[]` clears; self, other-project and cyclic dependencies are rejected). | `taskId`, `title?`, `description?`, `status?`, `notes?`, `assignedAgentId?`, `position?`, `blockedBy?` |
+| `update_task` | Update title, description, status, notes (replaces), assignee, position. Use `claim_task` to take a task: an agent cannot reassign a task that a live other agent holds, nor set a not-ready task to `in_progress`. `blockedBy` replaces the dependencies (`[]` clears; self, other-project and cyclic dependencies are rejected). Setting `done` cancels open questions. | `taskId`, `title?`, `description?`, `status?`, `notes?`, `assignedAgentId?`, `position?`, `blockedBy?` |
 | `add_subtasks` | Append subtasks to a task's plan. | `taskId`, `titles` |
 | `update_subtask` | Update title, status, notes, position. A status change on a `todo` task moves the task to `in_progress` (rejected for an agent while the task is not ready). | `subtaskId`, `title?`, `status?`, `notes?`, `position?` |
 | `add_note` | Append a timestamped note to a task (or to a subtask). | `taskId`, `text`, `subtaskId?` |
+| `ask_human` | Ask the human watching the board a question about a task (shown in the UI with an answer box and optional one-click options). Does not change the task status. Fails if the task is `done` or already has 5 open questions. Returns `{ questionId, taskId, status: "open" }`. | `taskId`, `question`, `subtaskId?`, `options?` (up to 6 short choices), `agentId?` |
+| `wait_for_answer` | Waits up to `timeoutSec` (default 60, max 120; 0 = just check) for an answer. Returns `{ questionId, taskId, status, answer, timedOut }`: `open` with `timedOut: true`, `answered` with the answer, or `cancelled`. Call again to keep waiting. | `questionId`, `timeoutSec?`, `agentId?` |
+| `cancel_question` | Withdraw an open question you no longer need answered. | `questionId`, `agentId?` |
 | `sync_subtasks` | Mirror a todo list onto the task's subtasks (match by title, create missing, optionally prune). Status changes follow the normal rules (a `todo` task moves to `in_progress`). | `taskId`, `items` (`[{title, status}]`), `prune?` |
 
 Domain errors (not found, conflicts such as a task held by another agent, invalid input) are returned as tool results with `isError: true`, not as protocol errors.
 
 ## REST & SSE API
 
-The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
+The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
 
 ## Data model
 
@@ -164,6 +168,7 @@ project 1 --- * task 1 --- * subtask
    |             |
    |             +-- assigned agent (optional)
    |             +-- * blocked by (task_dependencies: prerequisite tasks, same project)
+   |             +-- * question (to the human: open -> answered | cancelled)
    +-- * agent (name, session label, registered_at, last_seen_at, stale_at)
    +-- * activity (append-only log: who changed what, with JSON payload)
 ```
@@ -171,6 +176,7 @@ project 1 --- * task 1 --- * subtask
 - **Project**: identified by name (the repo folder name); `rootPath` is informational.
 - **Task**: title, description, status, notes, position, optional assigned agent, optional prerequisites (`blockedBy`, up to 20 tasks of the same project, no cycles). `isReady` is true when every prerequisite is `done`; agents cannot start a task that is not ready, the UI can (see [docs/CONTRACT.md](docs/CONTRACT.md#dependencies)).
 - **Subtask**: title, status, notes, position.
+- **Question**: an agent's question to the human about a task (`ask_human`), optionally about one subtask and with up to 6 suggested answers; `open` until answered in the UI (`answered`), withdrawn, or closed because the task became `done` (`cancelled`). A task with `openQuestions > 0` shows **needs input** (its status is unchanged); the project page lists every open question with an answer box. See [docs/CONTRACT.md](docs/CONTRACT.md#questions).
 - **Agent**: created by `register_agent`; `last_seen_at` is refreshed on every tool call that passes `agentId` (and by `POST /api/agents/:id/heartbeat`, which the plugin sends at every turn end). An agent shows as live for 2 minutes after that and counts as **stale** after 15 minutes (`AGENT_STALE_AFTER_MS`, configurable with `--stale-after`): other agents may claim the tasks a stale agent holds (see [docs/CONTRACT.md](docs/CONTRACT.md#claiming)). A sweep every 60 s sets `staleAt` on such agents and logs `agent.stale` + `task.orphaned`; their open tasks show as **orphaned** (status and assignee unchanged) until the agent's next call clears the mark (`agent.resumed`) or someone claims or unassigns the task (see [docs/CONTRACT.md](docs/CONTRACT.md#agent-staleness)).
 - **Activity**: every change is logged with the acting agent (`agentId` is `null` for changes made from the UI).
 - **Statuses**: `todo`, `in_progress`, `done`, `blocked`. Marking a task `done` with open subtasks is allowed (the UI shows a warning); completing all subtasks does not auto-complete the task.
