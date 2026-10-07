@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  AWM_PROTOCOL_VERSION,
   AddNoteInput,
   AddSubtasksInput,
   CreateTaskInput,
@@ -10,10 +11,11 @@ import {
   SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
+  type RegisterAgentResult,
   type TaskDetail,
 } from '@awm/shared';
 import { ConflictError, NotFoundError } from '../errors.js';
-import type { Services } from '../services/index.js';
+import { protocolNotice, type Services } from '../services/index.js';
 
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
 
@@ -57,18 +59,32 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call), projectId and the open (todo/in_progress/blocked) tasks of the project.',
+        'Returns agentId (pass it to every later call), projectId, the open (todo/in_progress/blocked) tasks of the project ' +
+        'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
         name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
         project: RegisterAgentInput.shape.project.describe('Project name: the repository folder name.'),
         rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
+        protocolVersion: RegisterAgentInput.shape.protocolVersion.describe(
+          `Protocol version your AWM instructions declare (e.g. ${AWM_PROTOCOL_VERSION}).`,
+        ),
       },
     },
     (args) =>
       run(() => {
-        const { agent, project, openTasks } = agents.register(RegisterAgentInput.parse(args));
-        return { agentId: agent.id, projectId: project.id, projectName: project.name, openTasks };
+        const input = RegisterAgentInput.parse(args);
+        const { agent, project, openTasks, protocolVersion, protocolStatus } = agents.register(input);
+        const notice = protocolNotice(protocolStatus, input.protocolVersion);
+        const result: RegisterAgentResult = {
+          agentId: agent.id,
+          projectId: project.id,
+          projectName: project.name,
+          protocolVersion,
+          ...(notice ? { protocolNotice: notice } : {}),
+          openTasks,
+        };
+        return result;
       }),
   );
 

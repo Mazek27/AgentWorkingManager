@@ -5,7 +5,14 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ServerEvent, Subtask, TaskDetail } from '@awm/shared';
+import {
+  AWM_PROTOCOL_VERSION,
+  RegisterAgentResultSchema,
+  type RegisterAgentResult,
+  type ServerEvent,
+  type Subtask,
+  type TaskDetail,
+} from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
@@ -165,6 +172,51 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       arguments: { taskId: 'x', status: 'finished' },
     })) as CallToolResult;
     expect(invalid.isError).toBe(true);
+  });
+
+  it('instructions mention protocol v1 and protocolVersion', () => {
+    const text = client.getInstructions() ?? '';
+    expect(text.startsWith(`AWM agent protocol v${AWM_PROTOCOL_VERSION}.`)).toBe(true);
+    expect(text).toContain(`protocolVersion = ${AWM_PROTOCOL_VERSION}`);
+    expect(text).toContain('protocolNotice');
+  });
+
+  it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', {
+      name: 'v-current',
+      project: 'proto',
+      protocolVersion: AWM_PROTOCOL_VERSION,
+    });
+    expect(reg.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
+    expect(reg).not.toHaveProperty('protocolNotice');
+    expect(RegisterAgentResultSchema.parse(reg)).toEqual(reg);
+  });
+
+  it('register_agent without protocolVersion returns protocolNotice mentioning awm init', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'v-legacy', project: 'proto' });
+    expect(reg.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
+    expect(reg.protocolNotice).toContain('unversioned (protocol 0)');
+    expect(reg.protocolNotice).toContain('awm init');
+  });
+
+  it('register_agent with newer protocolVersion returns rebuild notice', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', {
+      name: 'v-newer',
+      project: 'proto',
+      protocolVersion: AWM_PROTOCOL_VERSION + 1,
+    });
+    expect(reg.protocolNotice).toContain(`protocol ${AWM_PROTOCOL_VERSION + 1}`);
+    expect(reg.protocolNotice).toContain('rebuild and restart AWM');
+  });
+
+  it('register_agent rejects non-integer protocolVersion with isError', async () => {
+    for (const protocolVersion of [1.5, -1, 'one']) {
+      const res = (await client.callTool({
+        name: 'register_agent',
+        arguments: { name: 'v-bad', project: 'proto', protocolVersion },
+      })) as CallToolResult;
+      expect(res.isError).toBe(true);
+    }
   });
 
   it('answers GET with 405 (no standalone SSE stream in stateless mode)', async () => {

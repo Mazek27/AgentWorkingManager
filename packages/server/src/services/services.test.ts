@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ServerEvent } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -82,6 +82,27 @@ describe('agents', () => {
     expect(second.agent.registeredAt).toBe('2026-01-01T00:00:00.000Z');
     expect(second.openTasks.map((t) => t.title)).toEqual(['open']);
     expect(svc.agents.list(first.project.id)).toHaveLength(1);
+  });
+
+  it('register returns protocolVersion and status current when client matches', () => {
+    const r = svc.agents.register({ name: 'alice', project: 'demo', protocolVersion: AWM_PROTOCOL_VERSION });
+    expect(r.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
+    expect(r.protocolStatus).toBe('current');
+    const act = svc.activity.listForProject(r.project.id, 10).find((a) => a.type === 'agent.registered');
+    expect(act?.payload).toEqual({ name: 'alice', clientProtocol: AWM_PROTOCOL_VERSION, protocolStatus: 'current' });
+  });
+
+  it('register without protocolVersion -> outdated, activity payload {name, clientProtocol:null, protocolStatus:outdated}', () => {
+    const r = register();
+    expect(r.protocolStatus).toBe('outdated');
+    const act = svc.activity.listForProject(r.project.id, 10).find((a) => a.type === 'agent.registered');
+    expect(act?.payload).toEqual({ name: 'alice', clientProtocol: null, protocolStatus: 'outdated' });
+  });
+
+  it('register with higher protocolVersion -> newer', () => {
+    const r = svc.agents.register({ name: 'alice', project: 'demo', protocolVersion: AWM_PROTOCOL_VERSION + 1 });
+    expect(r.protocolStatus).toBe('newer');
+    expect(r.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
   });
 
   it('touch throttles agent.changed events to one per 10s', () => {
