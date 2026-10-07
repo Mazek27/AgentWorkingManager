@@ -45,7 +45,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 
 Checked against the plan files; resolve these before implementation starts.
 
-1. **Shared agent identity.** The plugin registers every session as agent `"claude-code"` and
+1. **Shared agent identity. (Resolved by 0.1 per-session-agent-identity.)** The plugin registers every session as agent `"claude-code"` and
    `register` dedupes by `(projectId, name)`, so parallel sessions in one project share one `agentId`.
    - claim-task: all plugin sessions register as `"claude-code"`, giving **one** agent row, so
      "parallel sessions can't be told apart"; it proposes plugin name `claude-code-<sid6>` (its Q2).
@@ -56,6 +56,12 @@ Checked against the plan files; resolve these before implementation starts.
      per-session identity is a non-goal ("No, out of scope; document it").
    - The plans disagree (claim-task fixes it, the other two defer it). Decide one per-session identity
      scheme before landing any of the three.
+   - **Resolved by 0.1 per-session-agent-identity:** the plugin registers each session as
+     `claude-code-<first 6 chars of session_id>` (fallback `claude-code`, `agentName()` in
+     `plugin/hooks/scripts/lib.mjs`); the CLAUDE.md block (step 7) and `MCP_INSTRUCTIONS` ask for a
+     unique name per concurrent session. The server still dedupes by `(projectId, name)`. Plugin is at
+     `0.2.0`; claim-task, heartbeat-auto-release and agent-messages should drop their own name/version
+     changes for this and bump from `0.2.0`.
 2. **Migration numbering.** Most plans name their migration `0001_*` (agent-messages, archiving,
    definition-of-done, github-issues, handoff-summary, heartbeat-auto-release, linked-files-commits,
    needs-input, notes-history, outgoing-webhooks, project-memory, session-timeline, soft-delete,

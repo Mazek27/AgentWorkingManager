@@ -18,7 +18,7 @@ Agents pick work by reading `openTasks` from `register_agent` (`services/agents.
 - Guard in `tasks.update`: an **agent** actor can't reassign a task that a live other agent holds. UI (actor = null) still can.
 - New activity types `task.claimed` and `task.released`.
 - Protocol text: `MCP_INSTRUCTIONS`, the CLAUDE.md block, plugin hooks/skills/README, README and CONTRACT.
-- Plugin: a distinct agent name per session (`claude-code-<sid6>`) so that parallel sessions are separate agents.
+- Plugin: a distinct agent name per session (`claude-code-<sid6>`) so that parallel sessions are separate agents. Resolved by 0.1 per-session-agent-identity: the plugin now registers each session as `claude-code-<sid6>` (fallback `claude-code`) and the CLAUDE.md block / `MCP_INSTRUCTIONS` ask for a unique name per concurrent session; the server is unchanged.
 - Small UI changes: activity labels, a "stale" chip, and an "Unassign" button.
 
 **Out (non-goals)**

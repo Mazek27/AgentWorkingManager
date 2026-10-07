@@ -33,7 +33,7 @@
 **Out (non-goals)**
 - Atomic claiming / `claim_task` / `release_task` tools, conflict on takeover (→ **claim-task**).
 - Changing task `status` on orphaning (no auto-revert to `todo`).
-- Per-session agent identity (all sessions named `claude-code` in a project share one agent row; see §9).
+- Per-session agent identity (all sessions named `claude-code` in a project share one agent row; see §9). Resolved by 0.1 per-session-agent-identity: the plugin now registers each session as `claude-code-<sid6>` (fallback `claude-code`) and the CLAUDE.md block / `MCP_INSTRUCTIONS` ask for a unique name per concurrent session; the server is unchanged.
 - `SessionEnd` hook that marks the agent stale immediately (Open question 4).
 - Orphaned counts on the projects overview / cross-project view (→ **global-overview**).
 - Deleting or hiding long-stale agents; agent retention.
