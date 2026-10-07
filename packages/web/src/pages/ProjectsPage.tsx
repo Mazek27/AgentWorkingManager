@@ -123,6 +123,14 @@ function ProjectCard({ project }: { project: ProjectWithCounts }) {
               {n} {name}
             </span>
           ))}
+        {project.openQuestions > 0 && (
+          <span
+            className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-200"
+            title="Open questions from agents waiting for your answer"
+          >
+            {project.openQuestions} waiting
+          </span>
+        )}
       </div>
     </Link>
   );

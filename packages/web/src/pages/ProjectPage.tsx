@@ -7,12 +7,14 @@ import {
   useProject,
   useProjectActivity,
   useProjectAgents,
+  useProjectQuestions,
   useTasks,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
+import { QuestionPrompt } from '../components/QuestionPrompt';
 import { TaskCard } from '../components/TaskCard';
 import { splitLines, statusLabel } from '../lib/format';
 import { btn, btnPrimary, card, input, label } from '../lib/ui';
@@ -130,6 +132,7 @@ export function ProjectPage() {
   const tasks = useTasks(projectId);
   const agents = useProjectAgents(projectId);
   const activity = useProjectActivity(projectId);
+  const questions = useProjectQuestions(projectId, 'open');
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(false);
 
@@ -197,6 +200,26 @@ export function ProjectPage() {
         )}
         {agents.data && staleLast(agents.data).map((a) => <AgentChip key={a.id} agent={a} />)}
       </div>
+
+      {questions.data && questions.data.length > 0 && (
+        <section
+          aria-labelledby="questions-heading"
+          className="mb-4 rounded-lg border border-violet-200 p-3 dark:border-violet-900"
+        >
+          <h2 id="questions-heading" className="mb-2 text-sm font-semibold text-violet-800 dark:text-violet-200">
+            {questions.data.length} question{questions.data.length === 1 ? '' : 's'} waiting for you
+          </h2>
+          <div className="space-y-2">
+            {questions.data.map((q) => (
+              <QuestionPrompt
+                key={q.id}
+                question={q}
+                task={{ id: q.taskId, title: taskIndex.get(q.taskId)?.title ?? `#${q.taskId}` }}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
         <section>

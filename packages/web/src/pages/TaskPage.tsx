@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { STATUSES } from '@awm/shared';
 import type { Status, TaskDetail } from '@awm/shared';
 import {
@@ -19,8 +19,11 @@ import { DependencyChips } from '../components/DependencyChips';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
+import { QuestionHistory } from '../components/QuestionHistory';
+import { QuestionPrompt } from '../components/QuestionPrompt';
 import { StatusBadge } from '../components/StatusBadge';
 import { SubtaskRow } from '../components/SubtaskRow';
+import { NeedsInputBadge } from '../components/TaskCard';
 import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel, timeAgo } from '../lib/format';
 import { btn, btnDanger, btnPrimary, card, input, label } from '../lib/ui';
@@ -213,8 +216,28 @@ function DependenciesSection({ task }: { task: TaskDetail }) {
   );
 }
 
+/** Open questions (answer boxes), oldest first so they read in the order they were asked. */
+function QuestionsSection({ task, focus }: { task: TaskDetail; focus: boolean }) {
+  const open = task.questions.filter((q) => q.status === 'open').reverse();
+  if (open.length === 0) return null;
+  const subtaskTitle = (id: string | null) => (id ? task.subtasks.find((s) => s.id === id)?.title : undefined);
+  return (
+    <section aria-labelledby="questions-heading">
+      <h2 id="questions-heading" className="mb-2 text-sm font-semibold text-violet-800 dark:text-violet-200">
+        Questions waiting for you
+      </h2>
+      <div className="space-y-2">
+        {open.map((q, i) => (
+          <QuestionPrompt key={q.id} question={q} subtaskTitle={subtaskTitle(q.subtaskId)} autoFocus={focus && i === 0} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function TaskBody({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const update = useUpdateTask();
   const del = useDeleteTask();
   const updateSub = useUpdateSubtask();
@@ -240,6 +263,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <StatusBadge status={task.status} />
             <OrphanedPill task={task} />
+            <NeedsInputBadge count={task.openQuestions} />
             <select
               aria-label="Change status"
               className={`${input} w-auto`}
@@ -321,6 +345,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
           )}
         </section>
 
+        <QuestionsSection task={task} focus={search.get('focus') === 'question'} />
+
         <DependenciesSection task={task} />
 
         <section>
@@ -372,6 +398,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
           )}
           <AddNoteForm task={task} />
         </section>
+
+        <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
 
         <section>
           <button type="button" className={btnDanger} onClick={onDelete} disabled={del.isPending}>
