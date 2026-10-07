@@ -13,11 +13,11 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `4` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `5` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
 
-2. **Show claimable tasks.** Present `claimableTasks` from the result (ready tasks you can take: unassigned, already yours, or held by an agent that went silent), grouped by status: `in_progress` first, then `todo`. One line per task: title, subtask progress (`done/total`) and `#id`; mark the ones already assigned to you, and the ones with `orphaned: true` as "(orphaned: previous agent stopped responding)". If `otherOpenCount` > 0, add one line: "N more open tasks are held by other agents, blocked or waiting on dependencies" (`list_tasks` shows them; a task with `isReady: false` is "waiting on #id" for each id in its `blockedBy`). If there are none, say so.
+2. **Show claimable tasks.** Present `claimableTasks` from the result (ready tasks you can take: unassigned, already yours, or held by an agent that went silent), grouped by status: `in_progress` first, then `todo`. One line per task: title, subtask progress (`done/total`) and `#id`; mark the ones already assigned to you, the ones with `orphaned: true` as "(orphaned: previous agent stopped responding)", and the ones with `openQuestions` > 0 as "(needs input: N questions)". If `otherOpenCount` > 0, add one line: "N more open tasks are held by other agents, blocked or waiting on dependencies" (`list_tasks` shows them; a task with `isReady: false` is "waiting on #id" for each id in its `blockedBy`). If there are none, say so.
 
 3. **Ask.** Ask the user to pick a task (by number or title) or to describe new work. Keep the question short; do not start work before the answer.
 
@@ -25,12 +25,14 @@ Connect this session to the AWM task board, show what is open, and start working
    - **Existing task** (unassigned, yours or orphaned): call `claim_task` with its `taskId` and your `agentId` (it assigns the task to you and sets `in_progress`, taking over an orphaned one; never set `assignedAgentId` with `update_task`). Before continuing an orphaned task, read its notes with `get_task` to see where the previous agent left off. If it fails because another live agent holds the task, tell the user who holds it and offer another task. On success, find the first subtask that is not `done` (prefer an existing `in_progress` one), set it to `in_progress` with `update_subtask`, summarize the plan in two or three lines, and begin. If the task has no subtasks, add a plan with `add_subtasks` first.
    - **New work:** hand off to the `awm-plan` skill (`/awm:awm-plan`) with the user's description.
    - **Waiting task** (`isReady: false`, from `list_tasks`): do not start it. Call `get_task` and show its `blockedByTasks` (title, status, `#id`), then ask the user whether to pick another task or work on one of the blockers first. `claim_task` rejects it until every `blockedBy` task is `done`.
+   - **Task with questions** (`openQuestions` > 0, or answered questions in `get_task`): after claiming, read `questions` from `get_task`; act on the answered ones and continue; show the still-open ones to the user (they can answer in the AWM UI or tell you directly; then `cancel_question` the open one).
    - **Blocked task** (from `list_tasks`; blocked tasks are not claimable): read its notes with `get_task`, tell the user what blocked it, and ask whether the blocker is resolved. If so, set it to `todo` with `update_task` `status`, then `claim_task` it.
 
 ## While working
 
 - `update_subtask` → `in_progress` right before each step, → `done` right after it. One step at a time.
-- Blocked: set the subtask (or task) to `blocked` and `add_note` with the reason and what is needed.
+- Blocked by something external: set the subtask (or task) to `blocked` and `add_note` with the reason and what is needed.
+- Need a human decision: `ask_human` with the `taskId` (one clear question; `options` for a short choice), then `wait_for_answer` (repeat while it returns `timedOut: true`) or continue with other steps and read the answer later from `get_task` `questions`. `cancel_question` when no longer needed. Do not use `blocked` for questions.
 - Finished: `update_task` with `status: "done"` and `notes` summarizing what was done, what remains and how to verify.
 - Stopping early (unfinished): `release_task` with a `note` on where you left off, so another agent can claim the task.
 

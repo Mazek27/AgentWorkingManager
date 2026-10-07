@@ -45,10 +45,15 @@ export function createMcpHandler(services: Services): McpHandler {
       });
       const entry = { server, transport };
       inFlight.add(entry);
+      // A client that disconnects mid-call (e.g. during wait_for_answer) closes the server, which aborts the
+      // in-flight handlers' `extra.signal`.
+      const onAbort = () => void server.close().catch(() => {});
+      request.signal.addEventListener('abort', onAbort, { once: true });
       try {
         await server.connect(transport);
         return await transport.handleRequest(request);
       } finally {
+        request.signal.removeEventListener('abort', onAbort);
         inFlight.delete(entry);
         // McpServer.close() also closes its transport.
         await server.close().catch(() => {});

@@ -99,6 +99,7 @@ const task = (over = {}) => ({
   updatedAt: minutesAgo(60),
   subtaskCounts: { total: 3, todo: 1, in_progress: 1, done: 1, blocked: 0 },
   assignedAgent: null,
+  openQuestions: 0,
   subtasks: [],
   activity: [],
   ...over,
@@ -277,9 +278,22 @@ describe('session-start', () => {
     expect(ctx).toContain(
       '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another)',
     );
-    expect(ctx).toContain('7. agentId is your heartbeat');
-    expect(ctx).toContain('6. Stopping unfinished: release_task with a note.');
+    expect(ctx).toContain('8. agentId is your heartbeat');
+    expect(ctx).toContain('7. Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
+  });
+
+  it('shows [needs input: N] and the ask_human protocol line', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [task({ id: 'q1', title: 'Pick DB', openQuestions: 2 }), task({ id: 'q2', title: 'Plain', status: 'todo' })],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('- [in_progress] Pick DB (1/3 subtasks) #q1 [needs input: 2]');
+    expect(ctx).toMatch(/- \[todo\] Plain \(1\/3 subtasks\) #q2$/m);
+    expect(ctx).toContain('5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer');
   });
 
   it('marks tasks held by a live other agent', async () => {
@@ -488,6 +502,36 @@ describe('capture-state', () => {
       tool_response: { isError: true, content: [{ type: 'text', text: 'Task is held by bob (last seen ...)' }] },
     });
     expect(readState('c2')).toMatchObject({ taskId: 'mine', taskTitle: 'Mine' });
+  });
+
+  it('ask_human / wait_for_answer result taskId becomes the current task; a failed ask does not', async () => {
+    writeState('c5', { agentId: 'a1', taskId: 'old', taskTitle: 'Old', lastRemindedAt: minutesAgo(5) });
+    await runHook('capture-state.mjs', {
+      session_id: 'c5',
+      tool_name: 'mcp__plugin_awm_awm__ask_human',
+      tool_input: { taskId: 't7', question: 'Which?', agentId: 'a1' },
+      tool_response: mcpResult({ questionId: 'q1', taskId: 't7', status: 'open' }),
+    });
+    let s = readState('c5');
+    expect(s).toMatchObject({ taskId: 't7' });
+    expect(s.taskTitle).toBeUndefined();
+    expect(s.lastRemindedAt).toBeUndefined();
+
+    await runHook('capture-state.mjs', {
+      session_id: 'c5',
+      tool_name: 'mcp__awm__wait_for_answer',
+      tool_input: { questionId: 'q9', agentId: 'a1' },
+      tool_response: mcpResult({ questionId: 'q9', taskId: 't8', status: 'answered', answer: 'yes', timedOut: false }),
+    });
+    expect(readState('c5')).toMatchObject({ taskId: 't8' });
+
+    await runHook('capture-state.mjs', {
+      session_id: 'c5',
+      tool_name: 'mcp__awm__ask_human',
+      tool_input: { taskId: 'done1', question: 'Late?', agentId: 'a1' },
+      tool_response: { isError: true, content: [{ type: 'text', text: 'Task is done' }] },
+    });
+    expect(readState('c5')).toMatchObject({ taskId: 't8' });
   });
 
   it('release_task clears the current task only when it is the current one', async () => {
@@ -738,6 +782,25 @@ describe('stop-reminder', () => {
     const res = await runHook('stop-reminder.mjs', { session_id: 's11', stop_hook_active: false });
     expect(res.json.decision).toBe('block');
     expect(res.json.reason).toMatch(/no update for (29|30|31) min/);
+  });
+
+  it('no reminder while the current task has open questions', async () => {
+    writeState('s13', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ openQuestions: 1, activity: [{ type: 'question.asked', createdAt: minutesAgo(40) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 's13', stop_hook_active: false });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(readState('s13').lastRemindedAt).toBeUndefined();
+  });
+
+  it('ignores question.answered rows (written by the human) when measuring quiet time', async () => {
+    writeState('s14', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ activity: [{ type: 'question.answered', createdAt: minutesAgo(1) }, { type: 'question.asked', createdAt: minutesAgo(30) }] }),
+    ];
+    const res = await runHook('stop-reminder.mjs', { session_id: 's14', stop_hook_active: false });
+    expect(res.json.decision).toBe('block');
   });
 
   it('heartbeat failures never fail the hook', async () => {

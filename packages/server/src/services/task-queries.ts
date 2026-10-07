@@ -1,8 +1,17 @@
-import { and, asc, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { isTaskOrphaned, type Status, type Subtask, type Task, type TaskRef, type TaskWithCounts } from '@awm/shared';
+import {
+  isTaskOrphaned,
+  type Question,
+  type QuestionStatus,
+  type Status,
+  type Subtask,
+  type Task,
+  type TaskRef,
+  type TaskWithCounts,
+} from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, subtasks, taskDependencies, tasks } from '../db/schema.js';
+import { agents, questions, subtasks, taskDependencies, tasks } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
@@ -51,8 +60,20 @@ function dependencyState(db: Db, where: SQL): Map<string, { blockedBy: string[];
   return map;
 }
 
+/** Number of `open` questions per task matching `where` (a condition on `tasks`). */
+function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
+  const rows = db
+    .select({ taskId: questions.taskId, n: count() })
+    .from(questions)
+    .innerJoin(tasks, eq(tasks.id, questions.taskId))
+    .where(and(where, eq(questions.status, 'open')))
+    .groupBy(questions.taskId)
+    .all();
+  return new Map(rows.map((r) => [r.taskId, r.n]));
+}
+
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady and orphaned) matching `where`,
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,
  * ordered by position, createdAt.
  */
 export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
@@ -67,6 +88,7 @@ export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
   const scope = where ?? inArray(tasks.id, rows.map((r) => r.task.id));
   const counts = subtaskCounts(db, scope);
   const deps = dependencyState(db, scope);
+  const open = openQuestionCounts(db, scope);
   return rows.map(({ task, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
@@ -74,7 +96,25 @@ export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
     blockedBy: deps.get(task.id)?.blockedBy ?? [],
     isReady: deps.get(task.id)?.isReady ?? true,
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
+    openQuestions: open.get(task.id) ?? 0,
   }));
+}
+
+/** Questions matching `where` (a condition on `questions`), newest first, with the asker's name. */
+export function queryQuestions(db: Db, where: SQL | undefined, limit?: number): Question[] {
+  const q = db
+    .select({ question: questions, askedByName: agents.name })
+    .from(questions)
+    .leftJoin(agents, eq(agents.id, questions.askedByAgentId))
+    .where(where)
+    .orderBy(desc(questions.createdAt), desc(sql`${questions}.rowid`));
+  const rows = limit === undefined ? q.all() : q.limit(limit).all();
+  return rows.map(({ question, askedByName }) => ({ ...question, askedByName: askedByName ?? null }));
+}
+
+/** The task's questions, newest first (TaskDetail.questions). */
+export function questionsOf(db: Db, taskId: string, status?: QuestionStatus): Question[] {
+  return queryQuestions(db, and(eq(questions.taskId, taskId), status ? eq(questions.status, status) : undefined));
 }
 
 const refColumns = { id: tasks.id, title: tasks.title, status: tasks.status };

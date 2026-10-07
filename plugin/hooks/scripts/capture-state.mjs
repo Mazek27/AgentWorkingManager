@@ -4,6 +4,8 @@ import { loadState, main, saveState } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task']);
+// Results carry { questionId, taskId, status }: asking about / waiting on a task makes it current.
+const QUESTION_TOOLS = new Set(['ask_human', 'wait_for_answer', 'cancel_question']);
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -77,10 +79,11 @@ await main(async (input) => {
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
     }
-  } else if (tool === 'update_subtask' || tool === 'add_subtasks') {
-    // Result is a Subtask (or {subtasks}) carrying taskId: working on a step makes its task current.
+  } else if (tool === 'update_subtask' || tool === 'add_subtasks' || QUESTION_TOOLS.has(tool)) {
+    // Result is a Subtask (or {subtasks}, or a question result) carrying taskId: its task becomes current.
     const sub = tool === 'add_subtasks' ? result && Array.isArray(result.subtasks) && result.subtasks[0] : result;
-    const taskId = (sub && sub.taskId) || args.taskId;
+    // A failed question call (no result) must not switch tasks, e.g. ask_human on a done task.
+    const taskId = (sub && sub.taskId) || (QUESTION_TOOLS.has(tool) ? null : args.taskId);
     if (taskId && taskId !== state.taskId) {
       patch.taskId = taskId;
       patch.taskTitle = null;

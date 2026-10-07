@@ -46,8 +46,8 @@ const orphaned = (t) => t.orphaned === true;
 
 /**
  * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it,
- * ` (orphaned: ...)` when its agent stopped responding, and ` waiting on #a, #b` when a prerequisite
- * (blockedBy) is not done.
+ * ` (orphaned: ...)` when its agent stopped responding, ` waiting on #a, #b` when a prerequisite
+ * (blockedBy) is not done, and ` [needs input: N]` when it has open questions to the human.
  */
 function taskLine(t, myAgentId) {
   const c = t.subtaskCounts;
@@ -57,7 +57,8 @@ function taskLine(t, myAgentId) {
   const orphan = orphaned(t) && (!a || a.id !== myAgentId) ? ' (orphaned: its agent stopped responding; claim_task to take over)' : '';
   const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
   const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
-  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${orphan}${waiting}`;
+  const input = t.openQuestions > 0 ? ` [needs input: ${t.openQuestions}]` : '';
+  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${orphan}${waiting}${input}`;
 }
 
 await main(async (input) => {

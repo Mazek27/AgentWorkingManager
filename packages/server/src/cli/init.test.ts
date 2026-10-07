@@ -47,6 +47,13 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`blockedBy`');
   });
 
+  it('block mentions ask_human, wait_for_answer and cancel_question', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`ask_human`');
+    expect(CLAUDE_MD_BLOCK).toContain('`wait_for_answer`');
+    expect(CLAUDE_MD_BLOCK).toContain('`cancel_question`');
+    expect(CLAUDE_MD_BLOCK).toContain('Do not use `blocked` for questions');
+  });
+
   it('writes the versioned start marker', () => {
     expect(CLAUDE_MD_START).toBe(`<!-- awm:start protocol=${V} -->`);
     expect(CLAUDE_MD_BLOCK.startsWith(`${CLAUDE_MD_START}\n`)).toBe(true);

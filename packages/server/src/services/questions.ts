@@ -1,0 +1,256 @@
+import { and, count, eq } from 'drizzle-orm';
+import {
+  MAX_OPEN_QUESTIONS_PER_TASK,
+  type AnswerQuestionInput,
+  type AskHumanInput,
+  type Question,
+  type QuestionStatus,
+  type Task,
+} from '@awm/shared';
+import { questions, subtasks, tasks } from '../db/schema.js';
+import { ConflictError, NotFoundError } from '../errors.js';
+import { newId, now } from '../util.js';
+import type { ActivityService } from './activity.js';
+import type { AgentsService } from './agents.js';
+import type { Actor, ServiceContext } from './context.js';
+import type { ProjectsService } from './projects.js';
+import { queryQuestions, questionsOf } from './task-queries.js';
+
+/** Max rows returned by `listForProject`. */
+export const PROJECT_QUESTIONS_LIMIT = 100;
+
+/** Why a question was cancelled: withdrawn by an agent/the human, or closed because its task became done. */
+export type CancelReason = 'cancelled' | 'task_done';
+
+export interface WaitResult {
+  question: Question;
+  /** True when the wait ended (timeout or abort) while the question was still open. */
+  timedOut: boolean;
+}
+
+export type QuestionsService = ReturnType<typeof createQuestionsService>;
+
+/**
+ * Human-in-the-loop questions (CONTRACT "Questions"). Asking never changes the task's status; a task with
+ * `openQuestions > 0` needs human input. Writes record `question.*` activity and emit `question.changed`
+ * (with `questionId`) plus `task.changed` (the task's openQuestions count changed).
+ */
+export function createQuestionsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+) {
+  const { db } = ctx;
+
+  const touch = (actor: Actor) => {
+    if (actor?.agentId) deps.agents.touch(actor.agentId);
+  };
+
+  const get = (id: string): Question | null => queryQuestions(db, eq(questions.id, id))[0] ?? null;
+
+  const mustGet = (id: string): Question => {
+    const q = get(id);
+    if (!q) throw new NotFoundError('Question', id);
+    return q;
+  };
+
+  const emitChanged = (q: Pick<Question, 'id' | 'projectId' | 'taskId'>) => {
+    ctx.emit({ type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
+    ctx.emit({ type: 'task.changed', projectId: q.projectId, taskId: q.taskId });
+  };
+
+  /**
+   * Moves an open question to `answered` / `cancelled` (must run inside `ctx.mutate`).
+   * ConflictError when it is not open.
+   */
+  const resolve = (
+    cur: Question,
+    patch: { status: QuestionStatus; answer?: string; answeredByAgentId?: string | null },
+    actor: Actor,
+    activity: { type: 'question.answered' | 'question.cancelled'; payload: Record<string, unknown> },
+  ) => {
+    if (cur.status !== 'open') throw new ConflictError(`Question already ${cur.status}`);
+    const ts = now();
+    db.update(questions)
+      .set({ ...patch, answeredAt: ts, updatedAt: ts })
+      .where(eq(questions.id, cur.id))
+      .run();
+    db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, cur.taskId)).run();
+    deps.activity.record({
+      projectId: cur.projectId,
+      taskId: cur.taskId,
+      subtaskId: cur.subtaskId,
+      agentId: actor?.agentId,
+      ...activity,
+    });
+    emitChanged(cur);
+  };
+
+  const cancelInTx = (cur: Question, actor: Actor, reason: CancelReason) =>
+    resolve(cur, { status: 'cancelled' }, actor, {
+      type: 'question.cancelled',
+      payload: { questionId: cur.id, reason },
+    });
+
+  return {
+    get,
+    mustGet,
+
+    /**
+     * Asks the human a question about a task. Task must exist and not be done; `subtaskId` must belong to
+     * it; at most MAX_OPEN_QUESTIONS_PER_TASK open questions per task. The task status is not changed.
+     */
+    ask(taskId: string, input: AskHumanInput, actor?: Actor): Question {
+      const id = ctx.mutate(() => {
+        const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+        if (!task) throw new NotFoundError('Task', taskId);
+        if (input.subtaskId) {
+          const sub = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
+          if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', input.subtaskId);
+        }
+        if (task.status === 'done') throw new ConflictError('Task is done');
+        const open =
+          db
+            .select({ n: count() })
+            .from(questions)
+            .where(and(eq(questions.taskId, taskId), eq(questions.status, 'open')))
+            .get()?.n ?? 0;
+        if (open >= MAX_OPEN_QUESTIONS_PER_TASK) {
+          throw new ConflictError(
+            `Task already has ${MAX_OPEN_QUESTIONS_PER_TASK} open questions; wait for answers or cancel one`,
+          );
+        }
+        const askedBy = actor?.agentId && deps.agents.get(actor.agentId) ? actor.agentId : null;
+        const ts = now();
+        const row = db
+          .insert(questions)
+          .values({
+            id: newId(),
+            projectId: task.projectId,
+            taskId,
+            subtaskId: input.subtaskId ?? null,
+            askedByAgentId: askedBy,
+            question: input.question,
+            options: input.options ?? null,
+            status: 'open',
+            answer: null,
+            answeredByAgentId: null,
+            answeredAt: null,
+            createdAt: ts,
+            updatedAt: ts,
+          })
+          .returning()
+          .get();
+        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, taskId)).run();
+        deps.activity.record({
+          projectId: task.projectId,
+          taskId,
+          subtaskId: row.subtaskId,
+          agentId: askedBy,
+          type: 'question.asked',
+          payload: { questionId: row.id, question: row.question, options: row.options },
+        });
+        emitChanged(row);
+        return row.id;
+      });
+      touch(actor);
+      return mustGet(id);
+    },
+
+    /** Answers an open question (`answeredByAgentId` = the agent actor, null for the UI). 409 when not open. */
+    answer(id: string, input: AnswerQuestionInput, actor?: Actor): Question {
+      ctx.mutate(() => {
+        const cur = mustGet(id);
+        resolve(cur, { status: 'answered', answer: input.answer, answeredByAgentId: actor?.agentId ?? null }, actor, {
+          type: 'question.answered',
+          payload: { questionId: id, answer: input.answer },
+        });
+      });
+      touch(actor);
+      return mustGet(id);
+    },
+
+    /** Withdraws an open question. 409 when not open. */
+    cancel(id: string, actor?: Actor, reason: CancelReason = 'cancelled'): Question {
+      ctx.mutate(() => cancelInTx(mustGet(id), actor, reason));
+      touch(actor);
+      return mustGet(id);
+    },
+
+    /**
+     * Cancels every open question of the task with `reason` (used when the task becomes done).
+     * Must run inside the caller's `ctx.mutate`.
+     */
+    cancelOpenForTask(task: Pick<Task, 'id'>, actor: Actor, reason: CancelReason): void {
+      for (const q of questionsOf(db, task.id, 'open')) cancelInTx(q, actor, reason);
+    },
+
+    /**
+     * Queues `question.changed` for every open question of the task (wakes waiters before the task is
+     * deleted; the rows go by CASCADE). Must run inside the caller's `ctx.mutate`.
+     */
+    emitOpenForTask(task: Pick<Task, 'id' | 'projectId'>): void {
+      for (const q of questionsOf(db, task.id, 'open')) {
+        ctx.emit({ type: 'question.changed', projectId: task.projectId, taskId: task.id, questionId: q.id });
+      }
+    },
+
+    /** Newest first. */
+    listForTask(taskId: string): Question[] {
+      return questionsOf(db, taskId);
+    },
+
+    /** Newest first, at most PROJECT_QUESTIONS_LIMIT. Throws NotFoundError for an unknown project. */
+    listForProject(projectId: string, status?: QuestionStatus): Question[] {
+      deps.projects.mustGet(projectId);
+      return queryQuestions(
+        db,
+        and(eq(questions.projectId, projectId), status ? eq(questions.status, status) : undefined),
+        PROJECT_QUESTIONS_LIMIT,
+      );
+    },
+
+    /**
+     * Waits until the question is no longer open, `timeoutMs` passes or `signal` aborts. Never holds a
+     * transaction: the first read and the bus subscription happen in the same tick (no event can be
+     * missed), then it sleeps until a committed `question.changed` for this question arrives and re-reads
+     * the row. Resolves `{question, timedOut}`; rejects NotFoundError if the question (or its task) is gone.
+     */
+    waitForAnswer(id: string, timeoutMs: number, signal?: AbortSignal): Promise<WaitResult> {
+      let first: Question;
+      try {
+        first = mustGet(id);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      if (first.status !== 'open' || timeoutMs <= 0 || signal?.aborted) {
+        return Promise.resolve({ question: first, timedOut: first.status === 'open' });
+      }
+      return new Promise<WaitResult>((resolvePromise, reject) => {
+        let settled = false;
+        const finish = (outcome: { result: WaitResult } | { error: unknown }) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          unsubscribe();
+          signal?.removeEventListener('abort', onAbort);
+          if ('error' in outcome) reject(outcome.error);
+          else resolvePromise(outcome.result);
+        };
+        // Re-reads the row; `final` settles even when it is still open (timeout / abort).
+        const check = (final: boolean) => {
+          const q = get(id);
+          if (!q) return finish({ error: new NotFoundError('Question', id) });
+          if (q.status !== 'open') return finish({ result: { question: q, timedOut: false } });
+          if (final) finish({ result: { question: q, timedOut: true } });
+        };
+        const onAbort = () => check(true);
+        const unsubscribe = ctx.subscribe((e) => {
+          if (e.type === 'question.changed' && e.questionId === id) check(false);
+        });
+        const timer = setTimeout(() => check(true), timeoutMs);
+        timer.unref?.();
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    },
+  };
+}

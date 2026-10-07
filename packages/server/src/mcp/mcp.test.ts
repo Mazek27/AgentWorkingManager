@@ -25,11 +25,12 @@ let httpServer: ServerType;
 let client: Client;
 let url: URL;
 const events: ServerEvent[] = [];
+let bus: EventBus;
 
 beforeAll(async () => {
   const opened = openDb(':memory:');
   sqlite = opened.sqlite;
-  const bus = new EventBus();
+  bus = new EventBus();
   bus.subscribe((e) => events.push(e));
   services = createServices(opened.db, bus);
   handler = createMcpHandler(services);
@@ -63,15 +64,18 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 12 tools', async () => {
+  it('exposes the server instructions and 15 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
+    expect(client.getInstructions()).toContain('ask_human');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         'add_note',
         'add_subtasks',
+        'ask_human',
+        'cancel_question',
         'claim_task',
         'create_task',
         'get_task',
@@ -82,6 +86,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'sync_subtasks',
         'update_subtask',
         'update_task',
+        'wait_for_answer',
       ].sort(),
     );
     const update = tools.find((t) => t.name === 'update_task');
@@ -359,6 +364,129 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       })) as CallToolResult;
       expect(res.isError).toBe(true);
     }
+  });
+
+  describe('questions', () => {
+    const setup = async (name: string) => {
+      const reg = await call<RegisterAgentResult>('register_agent', { name, project: 'q-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      const task = await call<TaskDetail>('create_task', {
+        projectId: reg.projectId,
+        title: 'Q task ' + name,
+        subtasks: ['step'],
+        agentId: reg.agentId,
+      });
+      return { agentId: reg.agentId, task };
+    };
+    type QResult = { questionId: string; taskId: string; status: string; answer?: string | null; timedOut?: boolean };
+
+    it('ask_human -> wait_for_answer returns the answer given via services.questions.answer during the wait', async () => {
+      const { agentId, task } = await setup('q-agent-1');
+      const asked = await call<QResult>('ask_human', {
+        taskId: task.id,
+        question: 'Which DB?',
+        options: ['sqlite', 'pg'],
+        agentId,
+      });
+      expect(asked).toEqual({ questionId: expect.any(String), taskId: task.id, status: 'open' });
+      const waiting = call<QResult>('wait_for_answer', { questionId: asked.questionId, timeoutSec: 10, agentId });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sqlite.inTransaction).toBe(false);
+      services.questions.answer(asked.questionId, { answer: 'sqlite' });
+      await expect(waiting).resolves.toEqual({
+        questionId: asked.questionId,
+        taskId: task.id,
+        status: 'answered',
+        answer: 'sqlite',
+        timedOut: false,
+      });
+    });
+
+    it('wait_for_answer with timeoutSec 0 returns open + timedOut; cancel_question cancels', async () => {
+      const { agentId, task } = await setup('q-agent-2');
+      const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Proceed?', agentId });
+      const polled = await call<QResult>('wait_for_answer', { questionId: asked.questionId, timeoutSec: 0, agentId });
+      expect(polled).toMatchObject({ status: 'open', answer: null, timedOut: true });
+      const cancelled = await call<QResult>('cancel_question', { questionId: asked.questionId, agentId });
+      expect(cancelled).toEqual({ questionId: asked.questionId, taskId: task.id, status: 'cancelled' });
+      const again = (await client.callTool({ name: 'cancel_question', arguments: { questionId: asked.questionId } })) as CallToolResult;
+      expect(again.isError).toBe(true);
+      const tooLong = (await client.callTool({
+        name: 'wait_for_answer',
+        arguments: { questionId: asked.questionId, timeoutSec: 121 },
+      })) as CallToolResult;
+      expect(tooLong.isError).toBe(true);
+      const missing = (await client.callTool({ name: 'wait_for_answer', arguments: { questionId: 'nope' } })) as CallToolResult;
+      expect(missing.isError).toBe(true);
+      expect(missing.content[0]).toMatchObject({ text: 'Question not found: nope' });
+    });
+
+    it('ask_human on a done task / unknown subtask returns isError', async () => {
+      const { agentId, task } = await setup('q-agent-3');
+      const badSub = (await client.callTool({
+        name: 'ask_human',
+        arguments: { taskId: task.id, question: 'x', subtaskId: 'nope', agentId },
+      })) as CallToolResult;
+      expect(badSub.isError).toBe(true);
+      await call<TaskDetail>('update_task', { taskId: task.id, status: 'done', agentId });
+      const done = (await client.callTool({
+        name: 'ask_human',
+        arguments: { taskId: task.id, question: 'x', agentId },
+      })) as CallToolResult;
+      expect(done.isError).toBe(true);
+      expect(done.content[0]).toMatchObject({ text: 'Task is done' });
+    });
+
+    it('get_task includes questions (no cancelled, max 10) and openQuestions', async () => {
+      const { agentId, task } = await setup('q-agent-4');
+      const ask = (question: string) => call<QResult>('ask_human', { taskId: task.id, question, agentId });
+      const cancelled = await ask('withdrawn');
+      await call<QResult>('cancel_question', { questionId: cancelled.questionId, agentId });
+      for (let i = 0; i < 12; i++) {
+        const q = await ask('q' + i);
+        if (i < 10) services.questions.answer(q.questionId, { answer: 'a' + i });
+      }
+      const detail = await call<TaskDetail>('get_task', { taskId: task.id, agentId });
+      expect(detail.openQuestions).toBe(2);
+      expect(detail.questions).toHaveLength(10);
+      expect(detail.questions[0]).toMatchObject({ question: 'q11', status: 'open' });
+      expect(detail.questions.some((q) => q.status === 'cancelled')).toBe(false);
+    });
+
+    it('a client disconnecting mid wait_for_answer releases the waiter', async () => {
+      const { agentId, task } = await setup('q-agent-6');
+      const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Anyone?', agentId });
+      const baseline = bus.listenerCount;
+      const ac = new AbortController();
+      const req = fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'wait_for_answer', arguments: { questionId: asked.questionId, timeoutSec: 60 } },
+        }),
+        signal: ac.signal,
+      }).catch(() => null);
+      for (let i = 0; i < 50 && bus.listenerCount === baseline; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(bus.listenerCount).toBe(baseline + 1);
+      ac.abort();
+      await req;
+      for (let i = 0; i < 100 && bus.listenerCount !== baseline; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(bus.listenerCount).toBe(baseline);
+      expect(services.questions.get(asked.questionId)?.status).toBe('open');
+    });
+
+    it('wait_for_answer reports a task deleted while waiting as isError', async () => {
+      const { agentId, task } = await setup('q-agent-5');
+      const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Still there?', agentId });
+      const waiting = client.callTool({ name: 'wait_for_answer', arguments: { questionId: asked.questionId, timeoutSec: 10 } });
+      await new Promise((r) => setTimeout(r, 50));
+      services.tasks.delete(task.id);
+      const res = (await waiting) as CallToolResult;
+      expect(res.isError).toBe(true);
+      expect(res.content[0]).toMatchObject({ text: 'Question not found: ' + asked.questionId });
+    });
   });
 
   it('answers GET with 405 (no standalone SSE stream in stateless mode)', async () => {

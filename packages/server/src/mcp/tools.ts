@@ -4,6 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   AWM_PROTOCOL_VERSION,
   AddNoteInput,
+  AskHumanInput,
   AddSubtasksInput,
   ClaimTaskInput,
   CreateTaskInput,
@@ -13,6 +14,10 @@ import {
   SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
+  WAIT_FOR_ANSWER_DEFAULT_SEC,
+  WAIT_FOR_ANSWER_MAX_SEC,
+  WaitForAnswerInput,
+  type Question,
   type RegisterAgentResult,
   type TaskDetail,
 } from '@awm/shared';
@@ -20,6 +25,8 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
 
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
+/** get_task returns at most this many questions (newest first, cancelled ones omitted). */
+export const MCP_TASK_QUESTIONS_LIMIT = 10;
 
 const Id = z.string().min(1);
 const agentIdField = {
@@ -33,24 +40,45 @@ const ok = (data: Record<string, unknown>): CallToolResult => ({
 
 const fail = (message: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: message }] });
 
+/** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
+const toFailure = (err: unknown): CallToolResult => {
+  if (err instanceof NotFoundError || err instanceof ConflictError) return fail(err.message);
+  if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
+  throw err;
+};
+
 /** Runs a tool body, turning domain/validation errors into `isError` results instead of JSON-RPC errors. */
 function run(fn: () => Record<string, unknown>): CallToolResult {
   try {
     return ok(fn());
   } catch (err) {
-    if (err instanceof NotFoundError || err instanceof ConflictError) return fail(err.message);
-    if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
-    throw err;
+    return toFailure(err);
+  }
+}
+
+/** Async twin of `run`, for long-polling tools (wait_for_answer). */
+async function runAsync(fn: () => Promise<Record<string, unknown>>): Promise<CallToolResult> {
+  try {
+    return ok(await fn());
+  } catch (err) {
+    return toFailure(err);
   }
 }
 
 const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefined);
 
-// structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity trimmed.
-const trim = (detail: TaskDetail): TaskDetail => ({ ...detail, activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT) });
+// structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity and
+// questions trimmed (cancelled questions are noise for agents).
+const trim = (detail: TaskDetail): TaskDetail => ({
+  ...detail,
+  activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT),
+  questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
+});
+
+const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks } = services;
+  const { agents, projects, tasks, subtasks, questions } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -126,7 +154,8 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Get task',
       description:
         `Returns one task with its subtasks, notes, the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
-        'blockedByTasks (prerequisites) and blocks (tasks waiting on it).',
+        'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
+        `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted).`,
       inputSchema: { taskId: Id, ...agentIdField },
     },
     ({ taskId, agentId }) =>
@@ -166,7 +195,8 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Updates task fields (title, description, status, notes, assignedAgentId, position). "notes" REPLACES the task notes; ' +
         'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains. ' +
-        'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress.',
+        'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
+        'Setting status "done" cancels the open questions of the task.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -267,5 +297,62 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'ask_human',
+    {
+      title: 'Ask human',
+      description:
+        'Ask the human watching the board a question about a task (shown in the UI). Does not change the task status. ' +
+        'Returns { questionId, taskId, status: "open" }; then call wait_for_answer, or keep working on other steps and ' +
+        'check get_task later. Fails if the task is done or already has 5 open questions.',
+      inputSchema: {
+        taskId: Id,
+        question: AskHumanInput.shape.question.describe('One clear question.'),
+        subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask the question is about (optional).'),
+        options: AskHumanInput.shape.options.describe('Up to 6 short choices the human can pick with one click (optional).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => questionResult(questions.ask(taskId, AskHumanInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'wait_for_answer',
+    {
+      title: 'Wait for answer',
+      description:
+        `Waits up to timeoutSec (default ${WAIT_FOR_ANSWER_DEFAULT_SEC}, max ${WAIT_FOR_ANSWER_MAX_SEC}) for an answer. ` +
+        'Returns { questionId, taskId, status, answer, timedOut }: status open (timedOut: true) | answered (with answer) | ' +
+        'cancelled. Call again to keep waiting.',
+      inputSchema: {
+        questionId: WaitForAnswerInput.shape.questionId,
+        timeoutSec: WaitForAnswerInput.shape.timeoutSec.describe(
+          `Seconds to wait (0-${WAIT_FOR_ANSWER_MAX_SEC}, default ${WAIT_FOR_ANSWER_DEFAULT_SEC}; 0 = just check).`,
+        ),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }, extra) =>
+      runAsync(async () => {
+        const input = WaitForAnswerInput.parse(rest);
+        touch(agentId);
+        const timeoutMs = (input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC) * 1000;
+        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, extra.signal);
+        touch(agentId);
+        return { ...questionResult(question), answer: question.answer, timedOut };
+      }),
+  );
+
+  server.registerTool(
+    'cancel_question',
+    {
+      title: 'Cancel question',
+      description: 'Withdraws an open question you no longer need answered. Returns { questionId, taskId, status: "cancelled" }.',
+      inputSchema: { questionId: Id, ...agentIdField },
+    },
+    ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
   );
 }

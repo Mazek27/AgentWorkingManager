@@ -14,6 +14,14 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.projects());
       inv(keys.tasks(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
+      // A deleted or finished task removes its open questions.
+      inv(keys.questions(ev.projectId));
+      break;
+    case 'question.changed':
+      inv(keys.projects());
+      inv(keys.tasks(ev.projectId));
+      if (ev.taskId) inv(keys.task(ev.taskId));
+      inv(keys.questions(ev.projectId));
       break;
     case 'subtask.changed':
       inv(keys.tasks(ev.projectId));

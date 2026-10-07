@@ -1,6 +1,6 @@
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import { ACTIVITY_TYPES, STATUSES } from '@awm/shared';
+import { ACTIVITY_TYPES, QUESTION_STATUSES, STATUSES } from '@awm/shared';
 
 // Runtime DDL lives in ./migrations.ts; keep both in sync.
 // Note: projects.name is UNIQUE COLLATE NOCASE in the DDL (not expressible here).
@@ -84,6 +84,31 @@ export const taskDependencies = sqliteTable(
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
   ],
+);
+
+/** Questions to the human about a task (CONTRACT "Questions"). Removed with their task (CASCADE). */
+export const questions = sqliteTable(
+  'questions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    subtaskId: text('subtask_id').references(() => subtasks.id, { onDelete: 'set null' }),
+    askedByAgentId: text('asked_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    question: text('question').notNull(),
+    options: text('options', { mode: 'json' }).$type<string[]>(),
+    status: text('status', { enum: QUESTION_STATUSES }).notNull().default('open'),
+    answer: text('answer'),
+    answeredByAgentId: text('answered_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    answeredAt: text('answered_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('questions_task_idx').on(t.taskId), index('questions_project_status_idx').on(t.projectId, t.status)],
 );
 
 // No FKs on purpose: activity rows outlive deleted tasks/subtasks.

@@ -1,6 +1,6 @@
 import type { ServerEvent } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import type { EventBus } from '../events.js';
+import type { EventBus, EventListener } from '../events.js';
 
 /** Who performed a mutation. `undefined` / no agentId means the UI (REST). */
 export type Actor = { agentId?: string } | undefined;
@@ -15,9 +15,12 @@ export interface ServiceContext {
   mutate<T>(fn: () => T): T;
   /** Queues the event inside `mutate`, otherwise publishes immediately. */
   emit(event: ServerEvent): void;
+  /** Listens to published (committed) events; returns the unsubscribe function. */
+  subscribe(listener: EventListener): () => void;
 }
 
-const eventKey = (e: ServerEvent) => `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}`;
+const eventKey = (e: ServerEvent) =>
+  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}`;
 
 export function createContext(db: Db, bus: EventBus): ServiceContext {
   let depth = 0;
@@ -53,6 +56,9 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
     emit(event) {
       if (depth > 0) pending.push(event);
       else bus.emit(event);
+    },
+    subscribe(listener) {
+      return bus.subscribe(listener);
     },
   };
 }

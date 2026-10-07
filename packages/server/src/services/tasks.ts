@@ -16,11 +16,13 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import type { QuestionsService } from './questions.js';
 import {
   assertReady,
   dependencyRefs,
   dependentIds,
   queryTasks,
+  questionsOf,
   subtasksOf,
   tasksInProject,
 } from './task-queries.js';
@@ -41,7 +43,7 @@ export type TasksService = ReturnType<typeof createTasksService>;
 
 export function createTasksService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; questions: QuestionsService },
 ) {
   const { db } = ctx;
 
@@ -63,6 +65,7 @@ export function createTasksService(
       subtasks: subtasksOf(db, id),
       activity: deps.activity.listForTask(id, TASK_DETAIL_ACTIVITY_LIMIT),
       ...dependencyRefs(db, id),
+      questions: questionsOf(db, id),
     };
   }
 
@@ -228,7 +231,8 @@ export function createTasksService(
     /**
      * Records `task.status_changed` for a status change and `task.updated {changed}` for other fields.
      * `blockedBy` replaces the prerequisites (`task.dependencies_changed`). An agent actor cannot move a
-     * not-ready task to `in_progress` (ConflictError); the UI can.
+     * not-ready task to `in_progress` (ConflictError); the UI can. Moving to `done` cancels the task's open
+     * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -260,6 +264,7 @@ export function createTasksService(
         }
         if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
         // Crossing the done boundary changes the readiness of the tasks waiting on this one.
         if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
       });
@@ -336,13 +341,15 @@ export function createTasksService(
     },
 
     /**
-     * Subtasks and dependency edges are removed by ON DELETE CASCADE; activity rows are kept. Each task
-     * that waited on the deleted one records `task.dependencies_changed {removed: [id], reason: 'deleted'}`.
+     * Subtasks, questions and dependency edges are removed by ON DELETE CASCADE; activity rows are kept.
+     * Each task that waited on the deleted one records `task.dependencies_changed {removed: [id], reason: 'deleted'}`.
+     * Open questions emit `question.changed` (no activity) so waiters wake and see them gone.
      */
     delete(id: string, actor?: Actor): void {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
         const dependents = dependentIds(db, id);
+        deps.questions.emitOpenForTask(cur);
         db.delete(tasks).where(eq(tasks.id, id)).run();
         deps.activity.record({
           projectId: cur.projectId,

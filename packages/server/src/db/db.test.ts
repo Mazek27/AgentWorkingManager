@@ -13,7 +13,16 @@ describe('openDb / migrations', () => {
       .pluck()
       .all();
     expect(tables).toEqual(
-      expect.arrayContaining(['_migrations', 'activity', 'agents', 'projects', 'subtasks', 'task_dependencies', 'tasks']),
+      expect.arrayContaining([
+        '_migrations',
+        'activity',
+        'agents',
+        'projects',
+        'questions',
+        'subtasks',
+        'task_dependencies',
+        'tasks',
+      ]),
     );
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(runMigrations(sqlite)).toEqual([]);
@@ -57,13 +66,39 @@ describe('migration 0002_agent_stale_at', () => {
     addAgent.run('old', 'old', 'p', ts, new Date(Date.now() - 60 * 60_000).toISOString());
     addAgent.run('fresh', 'fresh', 'p', ts, new Date(Date.now() - 60_000).toISOString());
 
-    expect(runMigrations(sqlite)).toEqual(['0002_agent_stale_at']);
+    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0003'))).toEqual(['0002_agent_stale_at']);
     const rows = sqlite.prepare('SELECT id, stale_at FROM agents ORDER BY id').all() as { id: string; stale_at: string | null }[];
     expect(rows.find((r) => r.id === 'fresh')?.stale_at).toBeNull();
     const staleAt = rows.find((r) => r.id === 'old')?.stale_at;
     expect(staleAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(Math.abs(Date.parse(staleAt!) - Date.now())).toBeLessThan(60_000);
     expect(sqlite.prepare('SELECT COUNT(*) FROM activity').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0003_questions', () => {
+  it('adds questions to a DB at 0002; cascades on task delete, sets subtask null, checks status', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0003'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('s', 't', 'S', ts, ts);
+
+    expect(runMigrations(sqlite)).toEqual(['0003_questions']);
+    const addQ = sqlite.prepare(
+      'INSERT INTO questions (id, project_id, task_id, subtask_id, question, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    addQ.run('q1', 'p', 't', 's', 'Which?', 'open', ts, ts);
+    expect(() => addQ.run('q2', 'p', 't', null, 'Bad', 'waiting', ts, ts)).toThrow(/CHECK/);
+    sqlite.prepare('DELETE FROM subtasks WHERE id = ?').run('s');
+    expect(sqlite.prepare('SELECT subtask_id FROM questions WHERE id = ?').pluck().get('q1')).toBeNull();
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM questions').pluck().get()).toBe(0);
     sqlite.close();
   });
 });

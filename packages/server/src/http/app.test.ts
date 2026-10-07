@@ -505,3 +505,92 @@ describe('agent staleness over REST', () => {
     expect(detail.activity[0]).toMatchObject({ type: 'task.orphaned', agentName: 'gone' });
   });
 });
+
+describe('questions over REST', () => {
+  type Q = { id: string; status: string; answer: string | null; answeredByAgentId: string | null; askedByName: string | null };
+  const setup = async () => {
+    const reg = services.agents.register({ name: 'asker', project: 'qp' });
+    const task = services.tasks.create({ projectId: reg.project.id, title: 'T', agentId: reg.agent.id });
+    const actor = { agentId: reg.agent.id };
+    return { projectId: reg.project.id, agentId: reg.agent.id, task, actor };
+  };
+
+  it('GET /api/projects/:id/questions filters by status; 404 unknown project; 400 bad status', async () => {
+    const { projectId, task, actor } = await setup();
+    const q1 = services.questions.ask(task.id, { question: 'a' }, actor);
+    services.questions.ask(task.id, { question: 'b' }, actor);
+    services.questions.answer(q1.id, { answer: 'x' });
+
+    const all = (await (await app.request(`/api/projects/${projectId}/questions`)).json()) as Q[];
+    expect(all.map((q) => q.status)).toEqual(['open', 'answered']);
+    expect(all[0]!.askedByName).toBe('asker');
+    const open = (await (await app.request(`/api/projects/${projectId}/questions?status=open`)).json()) as Q[];
+    expect(open).toHaveLength(1);
+    expect((await app.request('/api/projects/nope/questions')).status).toBe(404);
+    expect((await app.request(`/api/projects/${projectId}/questions?status=waiting`)).status).toBe(400);
+
+    const projects = (await (await app.request('/api/projects')).json()) as Array<{ id: string; openQuestions: number }>;
+    expect(projects.find((p) => p.id === projectId)?.openQuestions).toBe(1);
+    const tasks = (await (await app.request(`/api/projects/${projectId}/tasks`)).json()) as Array<{ openQuestions: number }>;
+    expect(tasks[0]!.openQuestions).toBe(1);
+    const detail = (await (await app.request(`/api/tasks/${task.id}`)).json()) as { openQuestions: number; questions: Q[] };
+    expect(detail.openQuestions).toBe(1);
+    expect(detail.questions).toHaveLength(2);
+  });
+
+  it('POST /api/questions/:id/answer -> 200 then 409; attributed via x-awm-agent-id; 400 empty answer', async () => {
+    const { task, actor, agentId } = await setup();
+    const q = services.questions.ask(task.id, { question: 'Go?' }, actor);
+    expect((await app.request(`/api/questions/${q.id}/answer`, json('POST', { answer: '' }))).status).toBe(400);
+    const ok = await app.request(`/api/questions/${q.id}/answer`, json('POST', { answer: 'yes' }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ id: q.id, status: 'answered', answer: 'yes', answeredByAgentId: null });
+    const again = await app.request(`/api/questions/${q.id}/answer`, json('POST', { answer: 'no' }));
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'Question already answered' });
+
+    const q2 = services.questions.ask(task.id, { question: 'Other?' }, actor);
+    const init = json('POST', { answer: 'from agent' });
+    const byAgent = await app.request(`/api/questions/${q2.id}/answer`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agentId },
+    });
+    expect(((await byAgent.json()) as Q).answeredByAgentId).toBe(agentId);
+    expect((await app.request('/api/questions/nope/answer', json('POST', { answer: 'x' }))).status).toBe(404);
+  });
+
+  it('POST /api/questions/:id/cancel -> 200 (with or without body); 409 when not open; 404 unknown', async () => {
+    const { task, actor } = await setup();
+    const q = services.questions.ask(task.id, { question: 'Go?' }, actor);
+    const res = await app.request(`/api/questions/${q.id}/cancel`, json('POST', {}));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Q).status).toBe('cancelled');
+    expect((await app.request(`/api/questions/${q.id}/cancel`, { method: 'POST' })).status).toBe(409);
+    const q2 = services.questions.ask(task.id, { question: 'Again?' }, actor);
+    expect((await app.request(`/api/questions/${q2.id}/cancel`, { method: 'POST' })).status).toBe(200);
+    expect((await app.request('/api/questions/nope/cancel', json('POST', {}))).status).toBe(404);
+  });
+
+  it('SSE forwards question.changed with questionId', async () => {
+    const { task, actor } = await setup();
+    const ac = new AbortController();
+    const res = await app.request('/api/events', { signal: ac.signal });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    const readUntil = async (needle: string) => {
+      const deadline = Date.now() + 3000;
+      while (!buf.includes(needle)) {
+        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`stream ended; got: ${buf}`);
+        buf += decoder.decode(value, { stream: true });
+      }
+    };
+    await readUntil('event: hello');
+    const q = services.questions.ask(task.id, { question: 'Live?' }, actor);
+    await readUntil(`"type":"question.changed","projectId":"${task.projectId}","taskId":"${task.id}","questionId":"${q.id}"`);
+    ac.abort();
+    await reader.cancel().catch(() => {});
+  });
+});
