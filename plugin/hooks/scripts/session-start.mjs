@@ -1,4 +1,5 @@
-// SessionStart (startup/resume/clear/compact): inject the project's open AWM tasks + the agent protocol.
+// SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks
+// + the agent protocol.
 import {
   ApiError,
   OPEN_STATUSES,
@@ -16,6 +17,7 @@ import {
   projectNameFromCwd,
   protocolLines,
   protocolMismatchLine,
+  shortenNotes,
 } from './lib.mjs';
 
 const MAX_TASKS = 15;
@@ -30,6 +32,15 @@ function followUpLines(handoffs) {
     .filter((h) => h && typeof h.remaining === 'string' && h.remaining.trim() !== '')
     .map((h) => `- '${h.title}' #${h.taskId}: ${clip(h.remaining.trim().replace(/\s+/g, ' '), FOLLOW_UP_MAX)}`);
 }
+/** `Project notes (v<n>):` + the short form (+ a truncation hint); [] when there are none. */
+function notesLines(notes) {
+  if (!notes || typeof notes.notes !== 'string' || notes.notes.trim() === '') return [];
+  const short = shortenNotes(notes.notes);
+  const lines = [`Project notes (v${notes.version}):`, short.text];
+  if (short.truncated) lines.push('… (truncated; get_project_notes for the rest)');
+  return lines;
+}
+
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
 /**
@@ -103,10 +114,11 @@ await main(async (input) => {
   const lines = [`AWM task board (${url})`];
   if (project) {
     const pid = encodeURIComponent(project.id);
-    // /handoffs is missing on older servers (404): ignore it.
-    const [tasks, handoffs] = await Promise.all([
+    // /handoffs and /notes are missing on older servers (404): ignore them.
+    const [tasks, handoffs, notes] = await Promise.all([
       api(`/api/projects/${pid}/tasks`).catch(() => []),
       api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
+      api(`/api/projects/${pid}/notes`).catch(() => null),
     ]);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
@@ -121,6 +133,7 @@ await main(async (input) => {
       )
       .map(({ t }) => t);
     lines[0] += ` — project "${project.name}" (projectId ${project.id})`;
+    lines.push(...notesLines(notes));
     if (open.length === 0) {
       lines.push('No open tasks. Create one with create_task before starting work.');
     } else {

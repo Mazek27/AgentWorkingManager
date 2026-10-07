@@ -795,3 +795,45 @@ describe('links over REST', () => {
     expect(await created.json()).toMatchObject({ repoUrl: 'http://git.local/r' });
   });
 });
+
+describe('project notes over REST', () => {
+  type Notes = { projectId: string; notes: string | null; version: number; updatedAt: string | null; updatedByName: string | null };
+
+  it('GET/PUT /api/projects/:id/notes: round-trip, 404 unknown project, 400 invalid body, 409 stale baseVersion', async () => {
+    const p = await createProject();
+    const empty = await app.request(`/api/projects/${p.id}/notes`);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
+
+    const put = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'Use pnpm.', baseVersion: 0 }));
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ projectId: p.id, notes: 'Use pnpm.', version: 1, updatedByName: null });
+    const appended = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'ESM only.', mode: 'append' }));
+    expect(((await appended.json()) as Notes).version).toBe(2);
+    const got = (await (await app.request(`/api/projects/${p.id}/notes`)).json()) as Notes;
+    expect(got).toMatchObject({ version: 2 });
+    expect(got.notes?.split('\n')).toEqual(['Use pnpm.', '', 'ESM only.']);
+
+    const stale = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x', baseVersion: 1 }));
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { error: string }).error).toContain('now v2');
+    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x'.repeat(10001) }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { mode: 'append' }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x', baseVersion: -1 }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/notes')).status).toBe(404);
+    expect((await app.request('/api/projects/nope/notes', json('PUT', { text: 'x' }))).status).toBe(404);
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=1`)).json()) as Array<{ type: string; taskId: string | null }>;
+    expect(acts[0]).toMatchObject({ type: 'project.notes_updated', taskId: null });
+  });
+
+  it('attributes notes edits to the agent (updatedByName, activity agentName)', async () => {
+    const { agent, project } = services.agents.register({ name: 'scribe', project: 'demo' });
+    const res = await app.request(`/api/projects/${project.id}/notes`, {
+      ...json('PUT', { text: 'Rule.', mode: 'append' }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(await res.json()).toMatchObject({ notes: 'Rule.', updatedByName: 'scribe' });
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
+    expect(acts[0]).toMatchObject({ type: 'project.notes_updated', agentId: agent.id, agentName: 'scribe' });
+  });
+});

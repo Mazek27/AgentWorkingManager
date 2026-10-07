@@ -16,6 +16,21 @@ export const projects = sqliteTable('projects', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/**
+ * Per-project notes (CONTRACT "Project notes"), 1:1 with the project. `text` '' = cleared (the row is kept so
+ * `version` stays monotonic). No FK on the author: notes outlive agents (name denormalised, like activity).
+ */
+export const projectNotes = sqliteTable('project_notes', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  version: integer('version').notNull(),
+  updatedByAgentId: text('updated_by_agent_id'),
+  updatedByName: text('updated_by_name'),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const agents = sqliteTable(
   'agents',
   {

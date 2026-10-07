@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -197,6 +197,22 @@ export function agentName(sessionId) {
   return short ? `${DEFAULT_AGENT_NAME}-${short}` : DEFAULT_AGENT_NAME;
 }
 
+/** Copy of PROJECT_NOTES_SHORT_MAX in @awm/shared (keep in sync): size of the notes' short form. */
+export const NOTES_SHORT_MAX = 1500;
+
+/**
+ * Mirror of shortenProjectNotes in @awm/shared (the plugin is dependency-free): text up to `max` chars as-is;
+ * longer text cut at the last line break before `max` when it lies in the last third, else hard-cut at
+ * `max`, with trailing whitespace trimmed. Returns { text, truncated }.
+ */
+export function shortenNotes(text, max = NOTES_SHORT_MAX) {
+  const s = String(text ?? '');
+  if (s.length <= max) return { text: s, truncated: false };
+  const nl = s.lastIndexOf('\n', max - 1);
+  const cut = nl >= (max * 2) / 3 ? nl : max;
+  return { text: s.slice(0, cut).trimEnd(), truncated: true };
+}
+
 /** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
 export function protocolLines(name) {
   return [
@@ -211,6 +227,7 @@ export function protocolLines(name) {
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
+    '11. Project notes hold durable decisions/conventions: follow them (projectNotes in register_agent; get_project_notes when truncated); record new ones with set_project_notes mode "append" (one or two sentences; not task progress).',
   ];
 }
 

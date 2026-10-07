@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 8 as const;
+export const AWM_PROTOCOL_VERSION = 9 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -183,6 +183,7 @@ export const ACTIVITY_TYPES = [
   'message.posted',
   'task.handoff',
   'links.changed',
+  'project.notes_updated',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -287,6 +288,58 @@ export const TaskRefSchema = z.object({
   status: StatusSchema,
 });
 export type TaskRef = z.infer<typeof TaskRefSchema>;
+
+// ---------------------------------------------------------------------------
+// Project notes (durable project memory, CONTRACT "Project notes")
+// ---------------------------------------------------------------------------
+
+/** Max length of a project's notes. */
+export const PROJECT_NOTES_MAX = 10_000;
+/** Max length of the short form returned by `register_agent` / injected by the plugin's SessionStart. */
+export const PROJECT_NOTES_SHORT_MAX = 1_500;
+
+/** `get_project_notes` / `GET /api/projects/:id/notes`. Missing or cleared notes: `notes: null`. */
+export const ProjectNotesSchema = z.object({
+  projectId: Id,
+  notes: z.string().nullable(),
+  /** 0 = never written; +1 per effective write (pass it as `baseVersion` to detect concurrent edits). */
+  version: z.number().int().min(0),
+  updatedAt: Timestamp.nullable(),
+  /** Name of the agent that wrote last; null = the human (UI) or never written. */
+  updatedByName: z.string().nullable(),
+});
+export type ProjectNotes = z.infer<typeof ProjectNotesSchema>;
+
+/** Short form of the notes (`register_agent` projectNotes). */
+export const ProjectNotesShortSchema = z.object({
+  text: z.string(),
+  /** True when `text` is only the start of the notes: call get_project_notes for the rest. */
+  truncated: z.boolean(),
+  version: z.number().int(),
+});
+export type ProjectNotesShort = z.infer<typeof ProjectNotesShortSchema>;
+
+/** `set_project_notes` / `PUT /api/projects/:id/notes`. */
+export const SetProjectNotesInput = z.object({
+  text: z.string().max(PROJECT_NOTES_MAX),
+  /** `replace` (default) rewrites the notes; `append` adds a paragraph. */
+  mode: z.enum(['replace', 'append']).optional(),
+  /** Optimistic concurrency: the write fails (409) when the notes' current version differs. */
+  baseVersion: z.number().int().min(0).optional(),
+});
+export type SetProjectNotesInput = z.infer<typeof SetProjectNotesInput>;
+
+/**
+ * Short form of project notes: text up to `max` chars is returned as-is; longer text is cut at the last
+ * line break before `max` when that break lies in the last third, else hard-cut at `max`; the cut text's
+ * trailing whitespace is trimmed.
+ */
+export function shortenProjectNotes(text: string, max: number = PROJECT_NOTES_SHORT_MAX): { text: string; truncated: boolean } {
+  if (text.length <= max) return { text, truncated: false };
+  const nl = text.lastIndexOf('\n', max - 1);
+  const cut = nl >= (max * 2) / 3 ? nl : max;
+  return { text: text.slice(0, cut).trimEnd(), truncated: true };
+}
 
 // ---------------------------------------------------------------------------
 // Handoff summaries (CONTRACT "Handoff summary")
@@ -416,6 +469,11 @@ export const RegisterAgentResultSchema = z.object({
   liveAgents: z.array(AgentRefSchema),
   /** Latest handoffs in the project (newest first, at most REGISTER_HANDOFF_LIMIT, texts truncated). */
   recentHandoffs: z.array(HandoffBriefSchema),
+  /**
+   * Short form of the project's notes (durable decisions/conventions; first PROJECT_NOTES_SHORT_MAX chars),
+   * null when there are none. Call get_project_notes when `truncated`.
+   */
+  projectNotes: ProjectNotesShortSchema.nullable(),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 

@@ -1,6 +1,15 @@
 import { asc, count, eq } from 'drizzle-orm';
-import type { CreateProjectInput, Project, UpdateProjectInput } from '@awm/shared';
-import { projects, questions, tasks } from '../db/schema.js';
+import {
+  PROJECT_NOTES_MAX,
+  shortenProjectNotes,
+  type CreateProjectInput,
+  type Project,
+  type ProjectNotes,
+  type ProjectNotesShort,
+  type SetProjectNotesInput,
+  type UpdateProjectInput,
+} from '@awm/shared';
+import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { emptyCounts, newId, now, type StatusCounts } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -14,6 +23,9 @@ export type ProjectWithTaskCounts = Project & {
 };
 
 export type ProjectsService = ReturnType<typeof createProjectsService>;
+
+/** Length of the appended text kept as `excerpt` in the `project.notes_updated` payload. */
+export const NOTES_EXCERPT_MAX = 120;
 
 export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService }) {
   const { db } = ctx;
@@ -87,6 +99,92 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     });
   }
 
+  const notesRow = (projectId: string) =>
+    db.select().from(projectNotes).where(eq(projectNotes.projectId, projectId)).get() ?? null;
+
+  /** Throws NotFoundError for an unknown project. No row or cleared text: version 0 / notes null. */
+  function getNotes(projectId: string): ProjectNotes {
+    mustGet(projectId);
+    const row = notesRow(projectId);
+    return {
+      projectId,
+      notes: row && row.text !== '' ? row.text : null,
+      version: row?.version ?? 0,
+      updatedAt: row?.updatedAt ?? null,
+      updatedByName: row?.updatedByName ?? null,
+    };
+  }
+
+  /** register_agent's short form (PROJECT_NOTES_SHORT_MAX); null when the project has no notes. */
+  function getNotesShort(projectId: string): ProjectNotesShort | null {
+    const row = notesRow(projectId);
+    if (!row || row.text === '') return null;
+    return { ...shortenProjectNotes(row.text), version: row.version };
+  }
+
+  /**
+   * Replaces or appends to the project's notes (CONTRACT "Project notes"). A stale `baseVersion` or an append
+   * past PROJECT_NOTES_MAX throws ConflictError; an identical replace or an empty append is a no-op (no
+   * activity, no event). Records `project.notes_updated` and emits `project.changed`.
+   */
+  function setNotes(projectId: string, input: SetProjectNotesInput, actor?: Actor): ProjectNotes {
+    return ctx.mutate(() => {
+      const current = getNotes(projectId);
+      if (input.baseVersion !== undefined && input.baseVersion !== current.version) {
+        throw new ConflictError(
+          `Project notes changed (now v${current.version}, you sent baseVersion ${input.baseVersion}); re-read with get_project_notes`,
+        );
+      }
+      const mode = input.mode ?? 'replace';
+      const cur = current.notes ?? '';
+      let next: string;
+      let excerpt: string | undefined;
+      if (mode === 'replace') {
+        next = input.text.trimEnd();
+      } else {
+        const added = input.text.trim();
+        if (added === '') return current;
+        next = cur ? `${cur}\n\n${added}` : added;
+        excerpt = added.slice(0, NOTES_EXCERPT_MAX);
+      }
+      if (next.length > PROJECT_NOTES_MAX) {
+        throw new ConflictError(
+          `Project notes would be ${next.length} chars (max ${PROJECT_NOTES_MAX}); condense them with mode "replace"`,
+        );
+      }
+      if (next === cur) return current;
+      const agent = actor?.agentId
+        ? (db.select({ id: agents.id, name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get() ?? null)
+        : null;
+      const version = current.version + 1;
+      const values = {
+        text: next,
+        version,
+        updatedByAgentId: agent?.id ?? null,
+        updatedByName: agent?.name ?? null,
+        updatedAt: now(),
+      };
+      db.insert(projectNotes)
+        .values({ projectId, ...values })
+        .onConflictDoUpdate({ target: projectNotes.projectId, set: values })
+        .run();
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'project.notes_updated',
+        payload: { mode, version, length: next.length, prevLength: cur.length, ...(excerpt !== undefined ? { excerpt } : {}) },
+      });
+      ctx.emit({ type: 'project.changed', projectId });
+      return {
+        projectId,
+        notes: next === '' ? null : next,
+        version,
+        updatedAt: values.updatedAt,
+        updatedByName: values.updatedByName,
+      };
+    });
+  }
+
   return {
     list(): ProjectWithTaskCounts[] {
       const rows = db.select().from(projects).orderBy(asc(projects.name)).all();
@@ -119,6 +217,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     mustGet,
     create,
     update,
+    getNotes,
+    getNotesShort,
+    setNotes,
     /** Fills in rootPath on an existing project that has none. */
     getOrCreateByName(name: string, rootPath?: string): Project {
       return ctx.mutate(() => {

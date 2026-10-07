@@ -5,6 +5,7 @@ import {
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
+  SetProjectNotesInput,
   StatusSchema,
   UpdateProjectInput,
 } from '@awm/shared';
@@ -41,6 +42,18 @@ export function projectRoutes(s: Services) {
     const project = s.projects.update(c.req.param('id'), input, actor);
     touch(actor);
     return c.json(project);
+  });
+
+  /** Full project notes (ProjectNotes); version 0 / notes null when never written. */
+  app.get('/:id/notes', (c) => c.json(s.projects.getNotes(c.req.param('id'))));
+
+  /** Replace (default) or append; a stale baseVersion or an append past the cap is a 409. */
+  app.put('/:id/notes', async (c) => {
+    const input = await parseBody(c, SetProjectNotesInput);
+    const actor = actorFrom(c, s);
+    const notes = s.projects.setNotes(c.req.param('id'), input, actor);
+    touch(actor);
+    return c.json(notes);
   });
 
   app.get('/:id/tasks', (c) => {

@@ -19,6 +19,7 @@ describe('openDb / migrations', () => {
         'agents',
         'message_cursors',
         'messages',
+        'project_notes',
         'projects',
         'questions',
         'subtasks',
@@ -171,6 +172,28 @@ describe('migration 0006_links', () => {
     expect(sqlite.prepare('SELECT repo_url FROM projects').pluck().get()).toBeNull();
     expect(sqlite.prepare('SELECT files || commits FROM tasks').pluck().get()).toBe('[][]');
     expect(sqlite.prepare('SELECT files || commits FROM subtasks').pluck().get()).toBe('[][]');
+    sqlite.close();
+  });
+});
+
+describe('migration 0007_project_notes', () => {
+  it('adds project_notes to a DB at 0006 without backfill; cascades on project delete; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0007'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+
+    const upTo0007 = MIGRATIONS.filter((m) => m.id < '0008');
+    expect(runMigrations(sqlite, upTo0007)).toEqual(['0007_project_notes']);
+    expect(runMigrations(sqlite, upTo0007)).toEqual([]);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM project_notes').pluck().get()).toBe(0);
+    const addNotes = sqlite.prepare('INSERT INTO project_notes (project_id, text, version, updated_at) VALUES (?, ?, ?, ?)');
+    addNotes.run('p', 'Use pnpm.', 1, ts);
+    expect(() => addNotes.run('p', 'again', 2, ts)).toThrow(/UNIQUE|PRIMARY/);
+    expect(() => addNotes.run('nope', 'x', 1, ts)).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM project_notes').pluck().get()).toBe(0);
     sqlite.close();
   });
 });

@@ -80,6 +80,9 @@ export function describeActivity(a: Activity): string {
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
       return describeLinks(p);
+    case 'project.notes_updated':
+      if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
+      return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
   }
 }
 
