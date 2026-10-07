@@ -64,7 +64,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 18 tools', async () => {
+  it('exposes the server instructions and 20 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -74,6 +74,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('summary {changed, files, remaining}');
     expect(client.getInstructions()).toContain('recentHandoffs');
     expect(client.getInstructions()).toContain('After each commit, call add_links');
+    expect(client.getInstructions()).toContain('Read projectNotes');
+    expect(client.getInstructions()).toContain('set_project_notes mode "append"');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -84,6 +86,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'cancel_question',
         'claim_task',
         'create_task',
+        'get_project_notes',
         'get_task',
         'list_projects',
         'list_tasks',
@@ -91,6 +94,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'read_messages',
         'register_agent',
         'release_task',
+        'set_project_notes',
         'sync_subtasks',
         'update_subtask',
         'update_task',
@@ -675,6 +679,63 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const unknown = (await client.callTool({ name: 'add_links', arguments: { taskId: 'nope', files: ['a'] } })) as CallToolResult;
       expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
       expect((await call<TaskDetail>('get_task', { taskId: t.id })).files).toEqual([]);
+    });
+  });
+
+  describe('project notes', () => {
+    type SetResult = { projectId: string; version: number; length: number; truncatedInRegister: boolean };
+    const isErrorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, `${name} ${JSON.stringify(args).slice(0, 80)}`).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('project notes round-trip: set replace, append, get, register_agent shows short form', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 'n1', project: 'notes-a' });
+      expect(first.projectNotes).toBeNull();
+      const { agentId, projectId } = first;
+      expect(await call<SetResult>('set_project_notes', { projectId, agentId, text: 'Use pnpm.' })).toEqual({
+        projectId,
+        version: 1,
+        length: 9,
+        truncatedInRegister: false,
+      });
+      const appended = await call<SetResult>('set_project_notes', { projectId, agentId, text: 'No default exports.', mode: 'append' });
+      expect(appended).toMatchObject({ version: 2, length: 'Use pnpm.\n\nNo default exports.'.length });
+      expect(await call('get_project_notes', { projectId, agentId })).toMatchObject({
+        projectId,
+        notes: 'Use pnpm.\n\nNo default exports.',
+        version: 2,
+        updatedByName: 'n1',
+      });
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'n2', project: 'notes-a' });
+      expect(RegisterAgentResultSchema.parse(again).projectNotes).toEqual({
+        text: 'Use pnpm.\n\nNo default exports.',
+        truncated: false,
+        version: 2,
+      });
+      const long = await call<SetResult>('set_project_notes', { projectId, agentId, text: 'x'.repeat(2000), baseVersion: 2 });
+      expect(long).toMatchObject({ version: 3, length: 2000, truncatedInRegister: true });
+      const third = await call<RegisterAgentResult>('register_agent', { name: 'n3', project: 'notes-a' });
+      expect(third.projectNotes).toEqual({ text: 'x'.repeat(1500), truncated: true, version: 3 });
+      const activity = services.activity.listForProject(projectId, 5);
+      expect(activity.find((a) => a.type === 'project.notes_updated')).toMatchObject({ agentName: 'n1', taskId: null });
+    });
+
+    it('set_project_notes returns isError for unknown project, stale baseVersion and over-cap append', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'n4', project: 'notes-b' });
+      expect(await isErrorText('set_project_notes', { projectId: 'nope', agentId, text: 'x' })).toBe('Project not found: nope');
+      expect(await isErrorText('get_project_notes', { projectId: 'nope' })).toBe('Project not found: nope');
+      await call('set_project_notes', { projectId, agentId, text: 'a'.repeat(9990) });
+      expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'b', baseVersion: 0 })).toMatch(
+        /changed \(now v1.*get_project_notes/,
+      );
+      expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'b'.repeat(20), mode: 'append' })).toMatch(
+        /max 10000.*replace/,
+      );
+      expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'c'.repeat(10001) })).toMatch(/Invalid input|validation/);
+      expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'c', mode: 'merge' })).toMatch(/Invalid input|validation/);
+      expect((await call<{ version: number }>('get_project_notes', { projectId })).version).toBe(1);
     });
   });
 

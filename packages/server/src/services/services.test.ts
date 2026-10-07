@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, UpdateTaskInput, type ServerEvent } from '@awm/shared';
+import {
+  AWM_PROTOCOL_VERSION,
+  PROJECT_NOTES_MAX,
+  PROJECT_NOTES_SHORT_MAX,
+  UpdateTaskInput,
+  shortenProjectNotes,
+  type ServerEvent,
+} from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -1623,5 +1630,133 @@ describe('links', () => {
     expect(events).toEqual([]);
     expect(svc.projects.update(p.id, { repoUrl: null }).repoUrl).toBeNull();
     expect(svc.activity.listForProject(p.id, 5)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['repoUrl'] } });
+  });
+});
+
+describe('project notes', () => {
+  const notesActivity = (projectId: string) =>
+    svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'project.notes_updated');
+
+  it('getNotes returns version 0 and null notes for a project without notes; NotFoundError for unknown id', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    expect(svc.projects.getNotes(p.id)).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
+    expect(svc.projects.getNotesShort(p.id)).toBeNull();
+    expect(() => svc.projects.getNotes('nope')).toThrow(NotFoundError);
+    expect(() => svc.projects.setNotes('nope', { text: 'x' })).toThrow(NotFoundError);
+  });
+
+  it('setNotes replace stores trimmed text, bumps version, records project.notes_updated and emits project.changed after commit', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    events.length = 0;
+    const n = svc.projects.setNotes(p.id, { text: '  Use pnpm.\n\n' });
+    expect(n).toMatchObject({ projectId: p.id, notes: '  Use pnpm.', version: 1, updatedByName: null });
+    expect(n.updatedAt).toEqual(expect.any(String));
+    expect(svc.projects.getNotes(p.id)).toEqual(n);
+    expect(notesActivity(p.id)[0]).toMatchObject({
+      taskId: null,
+      agentId: null,
+      payload: { mode: 'replace', version: 1, length: 11, prevLength: 0 },
+    });
+    expect(notesActivity(p.id)[0]!.payload).not.toHaveProperty('excerpt');
+    expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+    expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });
+    expect(svc.projects.setNotes(p.id, { text: 'Second', mode: 'replace' })).toMatchObject({ notes: 'Second', version: 2 });
+  });
+
+  it('a rejected write emits nothing', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.projects.setNotes(p.id, { text: 'a' });
+    events.length = 0;
+    expect(() => svc.projects.setNotes(p.id, { text: 'b', baseVersion: 0 })).toThrow(ConflictError);
+    expect(events).toEqual([]);
+  });
+
+  it('append adds a paragraph separated by a blank line; first append has no leading separator', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    expect(svc.projects.setNotes(p.id, { text: '  First rule. ', mode: 'append' }).notes).toBe('First rule.');
+    const n = svc.projects.setNotes(p.id, { text: 'Second rule.\n', mode: 'append' });
+    expect(n).toMatchObject({ notes: 'First rule.\n\nSecond rule.', version: 2 });
+    expect(notesActivity(p.id)[0]!.payload).toEqual({
+      mode: 'append',
+      version: 2,
+      length: 'First rule.\n\nSecond rule.'.length,
+      prevLength: 'First rule.'.length,
+      excerpt: 'Second rule.',
+    });
+    svc.projects.setNotes(p.id, { text: 'x'.repeat(300), mode: 'append' });
+    expect(notesActivity(p.id)[0]!.payload.excerpt).toBe('x'.repeat(120));
+  });
+
+  it('identical replace and empty append are no-ops (no activity, no event, same version)', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.projects.setNotes(p.id, { text: 'Rule.' });
+    events.length = 0;
+    expect(svc.projects.setNotes(p.id, { text: 'Rule.  ' }).version).toBe(1);
+    expect(svc.projects.setNotes(p.id, { text: '  \n ', mode: 'append' }).version).toBe(1);
+    expect(events).toEqual([]);
+    expect(notesActivity(p.id)).toHaveLength(1);
+    // Clearing notes that are already empty is a no-op too.
+    const q = svc.projects.create({ name: 'other' });
+    events.length = 0;
+    expect(svc.projects.setNotes(q.id, { text: '' }).version).toBe(0);
+    expect(events).toEqual([]);
+  });
+
+  it('stale baseVersion throws ConflictError and writes nothing; a matching one writes', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.projects.setNotes(p.id, { text: 'v1' });
+    expect(() => svc.projects.setNotes(p.id, { text: 'v2', baseVersion: 0 })).toThrow(/now v1/);
+    expect(() => svc.projects.setNotes(p.id, { text: 'more', mode: 'append', baseVersion: 5 })).toThrow(ConflictError);
+    expect(svc.projects.getNotes(p.id)).toMatchObject({ notes: 'v1', version: 1 });
+    expect(svc.projects.setNotes(p.id, { text: 'v2', baseVersion: 1 })).toMatchObject({ notes: 'v2', version: 2 });
+  });
+
+  it('append beyond PROJECT_NOTES_MAX throws ConflictError', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.projects.setNotes(p.id, { text: 'a'.repeat(PROJECT_NOTES_MAX - 5) });
+    expect(() => svc.projects.setNotes(p.id, { text: 'bbbb', mode: 'append' })).toThrow(/max 10000.*replace/);
+    expect(svc.projects.getNotes(p.id).version).toBe(1);
+    expect(svc.projects.setNotes(p.id, { text: 'bbb', mode: 'append' }).notes).toHaveLength(PROJECT_NOTES_MAX);
+  });
+
+  it('clearing keeps the row and increments version; getNotes returns notes null', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.projects.setNotes(p.id, { text: 'Rule.' });
+    const n = svc.projects.setNotes(p.id, { text: '   ' });
+    expect(n).toMatchObject({ notes: null, version: 2 });
+    expect(svc.projects.getNotes(p.id)).toMatchObject({ notes: null, version: 2 });
+    expect(svc.projects.getNotesShort(p.id)).toBeNull();
+    expect(notesActivity(p.id)[0]!.payload).toMatchObject({ mode: 'replace', version: 2, length: 0, prevLength: 5 });
+    expect(svc.projects.setNotes(p.id, { text: 'Again', mode: 'append' })).toMatchObject({ notes: 'Again', version: 3 });
+  });
+
+  it('records updatedByName from the actor and null for UI writes', () => {
+    const { agent, project } = register('alice');
+    const n = svc.projects.setNotes(project.id, { text: 'By alice', mode: 'append' }, { agentId: agent.id });
+    expect(n.updatedByName).toBe('alice');
+    expect(notesActivity(project.id)[0]).toMatchObject({ agentId: agent.id, agentName: 'alice' });
+    expect(svc.projects.setNotes(project.id, { text: 'By UI' }).updatedByName).toBeNull();
+    expect(svc.projects.getNotes(project.id).updatedByName).toBeNull();
+  });
+
+  it('shortenProjectNotes: short text unchanged; long text cut at a line break; hard cut when no break in the last third', () => {
+    expect(shortenProjectNotes('abc\n', 10)).toEqual({ text: 'abc\n', truncated: false });
+    expect(shortenProjectNotes('x'.repeat(10), 10)).toEqual({ text: 'x'.repeat(10), truncated: false });
+    // Break at index 8 (>= 2/3 of 10): cut there, trailing whitespace trimmed.
+    expect(shortenProjectNotes('aaaaaaa \nbbbbbb', 10)).toEqual({ text: 'aaaaaaa', truncated: true });
+    // Only break at index 2 (< 2/3 of 10): hard cut at 10.
+    expect(shortenProjectNotes('aa\nbbbbbbbbbbbb', 10)).toEqual({ text: 'aa\nbbbbbbb', truncated: true });
+    const long = `${'r'.repeat(1200)}\n${'s'.repeat(1000)}`;
+    expect(shortenProjectNotes(long)).toEqual({ text: 'r'.repeat(1200), truncated: true });
+    expect(PROJECT_NOTES_SHORT_MAX).toBe(1500);
+  });
+
+  it('agents.register returns projectNotes null / full / truncated short form', () => {
+    const first = register('alice');
+    expect(first.projectNotes).toBeNull();
+    svc.projects.setNotes(first.project.id, { text: 'Use pnpm.' });
+    expect(register('alice').projectNotes).toEqual({ text: 'Use pnpm.', truncated: false, version: 1 });
+    svc.projects.setNotes(first.project.id, { text: `${'a'.repeat(1400)}\n${'b'.repeat(2000)}` });
+    expect(register('alice').projectNotes).toEqual({ text: 'a'.repeat(1400), truncated: true, version: 2 });
   });
 });

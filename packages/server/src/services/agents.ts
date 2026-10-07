@@ -10,6 +10,7 @@ import {
   type AgentRef,
   type HandoffBrief,
   type Project,
+  type ProjectNotesShort,
   type ProtocolStatus,
   type RegisterAgentInput,
   type TaskWithCounts,
@@ -38,6 +39,8 @@ export interface RegisterResult {
   liveAgents: AgentRef[];
   /** Latest handoffs in the project (REGISTER_HANDOFF_LIMIT, newest first, truncated). */
   recentHandoffs: HandoffBrief[];
+  /** Short form of the project's notes (PROJECT_NOTES_SHORT_MAX); null when there are none. */
+  projectNotes: ProjectNotesShort | null;
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -189,6 +192,7 @@ export function createAgentsService(
         unreadMessages: unreadCountFor(db, agent),
         liveAgents: liveAgentsOf(db, project.id, agent.id, t),
         recentHandoffs: recentHandoffs(db, project.id, REGISTER_HANDOFF_LIMIT),
+        projectNotes: deps.projects.getNotesShort(project.id),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

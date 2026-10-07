@@ -11,12 +11,15 @@ import {
   CreateTaskInput,
   ListTasksInput,
   MESSAGE_TEXT_MAX,
+  PROJECT_NOTES_MAX,
+  PROJECT_NOTES_SHORT_MAX,
   PostMessageInput,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseTaskInput,
+  SetProjectNotesInput,
   SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
@@ -102,7 +105,9 @@ export function registerTools(server: McpServer, services: Services): void {
         'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
-        'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open) ' +
+        'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
+        'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
+        'call get_project_notes when truncated; follow them; null = none) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -125,6 +130,7 @@ export function registerTools(server: McpServer, services: Services): void {
           unreadMessages,
           liveAgents,
           recentHandoffs,
+          projectNotes,
           protocolVersion,
           protocolStatus,
         } = agents.register(input);
@@ -140,6 +146,7 @@ export function registerTools(server: McpServer, services: Services): void {
           unreadMessages,
           liveAgents,
           recentHandoffs,
+          projectNotes,
         };
         return result;
       }),
@@ -415,6 +422,53 @@ export function registerTools(server: McpServer, services: Services): void {
       inputSchema: { questionId: Id, ...agentIdField },
     },
     ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'get_project_notes',
+    {
+      title: 'Get project notes',
+      description:
+        "Returns the project's full notes (durable decisions/conventions) and their version: " +
+        '{ projectId, notes (null = none), version, updatedAt, updatedByName }.',
+      inputSchema: { projectId: Id.describe('Your projectId from register_agent.'), ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return projects.getNotes(projectId);
+      }),
+  );
+
+  server.registerTool(
+    'set_project_notes',
+    {
+      title: 'Set project notes',
+      description:
+        'Saves project notes: durable decisions and conventions for all future agents (not task progress). ' +
+        'mode "append" adds a paragraph (preferred); "replace" rewrites all (pass baseVersion from get_project_notes). ' +
+        `Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} at register_agent, so keep key rules at the top. ` +
+        'Returns { projectId, version, length, truncatedInRegister }.',
+      inputSchema: {
+        projectId: Id.describe('Your projectId from register_agent.'),
+        text: SetProjectNotesInput.shape.text.describe(
+          'append: the paragraph to add (one or two sentences); replace: the complete new notes ("" clears them).',
+        ),
+        mode: SetProjectNotesInput.shape.mode.describe('"append" (preferred) or "replace" (default).'),
+        baseVersion: SetProjectNotesInput.shape.baseVersion.describe(
+          'The version you read (get_project_notes / register_agent); the call fails if the notes changed since.',
+        ),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, agentId, ...rest }) =>
+      run(() => {
+        const input = SetProjectNotesInput.parse(rest);
+        touch(agentId);
+        const n = projects.setNotes(projectId, input, actorOf(agentId));
+        const length = n.notes?.length ?? 0;
+        return { projectId, version: n.version, length, truncatedInRegister: length > PROJECT_NOTES_SHORT_MAX };
+      }),
   );
 
   server.registerTool(

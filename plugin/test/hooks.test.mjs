@@ -13,9 +13,11 @@ import {
   agentName,
   api,
   heartbeat,
+  NOTES_SHORT_MAX,
   isStale,
   protocolLines,
   protocolMismatchLine,
+  shortenNotes,
 } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
@@ -116,6 +118,16 @@ describe('protocolMismatchLine', () => {
     expect(protocolMismatchLine(PROTOCOL_VERSION)).toBe('');
     expect(protocolMismatchLine(3, 2)).toContain('update the plugin');
     expect(protocolMismatchLine(0, 1)).toContain('protocol 0 < 1');
+  });
+});
+
+describe('shortenNotes', () => {
+  it('mirrors shortenProjectNotes: as-is up to max, cut at a late line break, else hard cut', () => {
+    expect(NOTES_SHORT_MAX).toBe(1500);
+    expect(shortenNotes('abc\n', 10)).toEqual({ text: 'abc\n', truncated: false });
+    expect(shortenNotes('aaaaaaa \nbbbbbb', 10)).toEqual({ text: 'aaaaaaa', truncated: true });
+    expect(shortenNotes('aa\nbbbbbbbbbbbb', 10)).toEqual({ text: 'aa\nbbbbbbb', truncated: true });
+    expect(shortenNotes('x'.repeat(1600))).toEqual({ text: 'x'.repeat(1500), truncated: true });
   });
 });
 
@@ -250,6 +262,49 @@ describe('session-start', () => {
     expect(ctx).toContain('- [todo] Build plugin (1/3 subtasks) #t1');
     expect(ctx).not.toContain('Open follow-ups');
     expect(requests.some((r) => r.url === '/api/projects/p1/handoffs?limit=3')).toBe(true);
+  });
+
+  it('includes shortened project notes before the task list', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/notes'] = () => [
+      200,
+      { projectId: 'p1', notes: 'Use pnpm.\nNo default exports.', version: 4, updatedAt: minutesAgo(5), updatedByName: 'x' },
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    expect(lines.slice(1, 4)).toEqual(['Project notes (v4):', 'Use pnpm.', 'No default exports.']);
+    expect(lines.indexOf('Project notes (v4):')).toBeLessThan(lines.findIndex((l) => l.includes('#t1')));
+    expect(lines.join('\n')).not.toContain('truncated; get_project_notes');
+
+    const long = `${'a'.repeat(1200)}\n${'b'.repeat(2000)}`;
+    routes['GET /api/projects/p1/notes'] = () => [200, { projectId: 'p1', notes: long, version: 5, updatedAt: null, updatedByName: null }];
+    const cut = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    const block = cut.slice(cut.indexOf('Project notes (v5):'), cut.indexOf('… (truncated; get_project_notes for the rest)'));
+    expect(block).toBe(`Project notes (v5):\n${'a'.repeat(1200)}\n`);
+    expect(cut).not.toContain('bbb');
+  });
+
+  it('omits notes when empty or when the notes request fails', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/notes'] = () => [200, { projectId: 'p1', notes: null, version: 2, updatedAt: null, updatedByName: null }];
+    const empty = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(empty).not.toContain('Project notes (v');
+    expect(empty).toContain('#t1');
+    routes['GET /api/projects/p1/notes'] = () => [500, { error: 'boom' }];
+    const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(failed).not.toContain('Project notes (v');
+    expect(failed).toContain('#t1');
+  });
+
+  it('protocol tells the agent to follow project notes and record decisions with set_project_notes', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('11. Project notes hold durable decisions/conventions: follow them');
+    expect(ctx).toContain('set_project_notes mode "append"');
+    expect(ctx).toContain('get_project_notes when truncated');
   });
 
   it('marks not-ready tasks "waiting on #id" and lists ready ones first within a status', async () => {
@@ -612,6 +667,23 @@ describe('capture-state', () => {
       tool_response: mcpResult({ messages: [{ id: 'm1', fromAgentId: 'a2', fromName: 'x', toAgentId: null, toName: null, text: 'hi', createdAt: minutesAgo(0) }], skipped: 0 }),
     });
     expect(readState('c9')).toMatchObject({ agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+  });
+
+  it('ignores get_project_notes / set_project_notes results (current task unchanged)', async () => {
+    writeState('c10', { agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+    await runHook('capture-state.mjs', {
+      session_id: 'c10',
+      tool_name: 'mcp__plugin_awm_awm__get_project_notes',
+      tool_input: { projectId: 'p1', agentId: 'a1' },
+      tool_response: mcpResult({ projectId: 'p1', notes: 'Use pnpm.', version: 1, updatedAt: minutesAgo(1), updatedByName: 'x' }),
+    });
+    await runHook('capture-state.mjs', {
+      session_id: 'c10',
+      tool_name: 'mcp__awm__set_project_notes',
+      tool_input: { projectId: 'p1', agentId: 'a1', text: 'More.', mode: 'append' },
+      tool_response: mcpResult({ projectId: 'p1', version: 2, length: 16, truncatedInRegister: false }),
+    });
+    expect(readState('c10')).toMatchObject({ agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
   });
 
   it('a failed claim_task does not change the current task', async () => {

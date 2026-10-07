@@ -66,6 +66,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`dependencyHandoffs`');
   });
 
+  it('block mentions get_project_notes and set_project_notes', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)');
+    expect(CLAUDE_MD_BLOCK).toContain('\n12. When you make a project-wide decision');
+    expect(CLAUDE_MD_BLOCK).toContain('`set_project_notes` and `mode: "append"`');
+  });
+
   it('block mentions ask_human, wait_for_answer and cancel_question', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`ask_human`');
     expect(CLAUDE_MD_BLOCK).toContain('`wait_for_answer`');
