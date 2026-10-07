@@ -223,3 +223,121 @@ describe('subtasks', () => {
     expect(() => svc.subtasks.delete(added[0]!.id)).toThrow(NotFoundError);
   });
 });
+
+describe('subtasks.sync', () => {
+  const setup = (status: 'todo' | 'in_progress' = 'in_progress') => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', status, subtasks: ['a', 'b', 'c'] });
+    events.length = 0;
+    return { project, agent, t };
+  };
+  const activityCount = (taskId: string) => svc.tasks.get(taskId)!.activity.length;
+
+  it('matches by trimmed, case-sensitive title and updates only changed statuses', () => {
+    const { agent, t } = setup();
+    const before = activityCount(t.id);
+    const d = svc.subtasks.sync(
+      t.id,
+      {
+        items: [
+          { title: '  a ', status: 'done' },
+          { title: 'b', status: 'todo' },
+          { title: 'C', status: 'todo' },
+        ],
+      },
+      { agentId: agent.id },
+    );
+    // 'C' does not match 'c' (case-sensitive) -> created; 'c' left untouched without prune.
+    expect(d.subtasks.map((s) => [s.title, s.status, s.position])).toEqual([
+      ['a', 'done', 1],
+      ['b', 'todo', 2],
+      ['c', 'todo', 3],
+      ['C', 'todo', 4],
+    ]);
+    const fresh = d.activity.slice(0, d.activity.length - before);
+    expect(fresh.map((a) => a.type).sort()).toEqual(['subtask.created', 'subtask.status_changed']);
+    expect(fresh.find((a) => a.type === 'subtask.status_changed')).toMatchObject({
+      subtaskId: t.subtasks[0]!.id,
+      agentName: 'alice',
+      payload: { from: 'todo', to: 'done' },
+    });
+    const subEvents = events.filter((e) => e.type === 'subtask.changed').map((e) => e.subtaskId);
+    expect(subEvents).toHaveLength(2);
+    expect(subEvents).toContain(t.subtasks[0]!.id);
+    expect(events.filter((e) => e.type === 'task.changed')).toHaveLength(1);
+  });
+
+  it('creates unmatched items at the end in item order, with their status; duplicates match once', () => {
+    const { t } = setup();
+    const d = svc.subtasks.sync(t.id, {
+      items: [
+        { title: 'x', status: 'in_progress' },
+        { title: 'a', status: 'todo' },
+        { title: 'a', status: 'blocked' },
+        { title: 'y', status: 'todo' },
+      ],
+    });
+    expect(d.subtasks.map((s) => [s.title, s.status, s.position])).toEqual([
+      ['a', 'todo', 1],
+      ['b', 'todo', 2],
+      ['c', 'todo', 3],
+      ['x', 'in_progress', 4],
+      ['a', 'blocked', 5],
+      ['y', 'todo', 6],
+    ]);
+    expect(d.activity.filter((a) => a.type === 'subtask.created').map((a) => a.payload.title)).toEqual(
+      expect.arrayContaining(['x', 'a', 'y']),
+    );
+  });
+
+  it('prune deletes subtasks not in items; without prune they are kept', () => {
+    const { t } = setup();
+    const kept = svc.subtasks.sync(t.id, { items: [{ title: 'b', status: 'todo' }] });
+    expect(kept.subtasks.map((s) => s.title)).toEqual(['a', 'b', 'c']);
+    const pruned = svc.subtasks.sync(t.id, { items: [{ title: 'b', status: 'done' }], prune: true });
+    expect(pruned.subtasks.map((s) => [s.title, s.status])).toEqual([['b', 'done']]);
+    const deleted = pruned.activity.filter((a) => a.type === 'subtask.deleted').map((a) => a.payload.title);
+    expect(deleted.sort()).toEqual(['a', 'c']);
+    expect(events.filter((e) => e.type === 'subtask.changed')).toHaveLength(3);
+  });
+
+  it('a no-op sync writes no activity and emits no events', () => {
+    const { agent, t } = setup();
+    const before = activityCount(t.id);
+    const d = svc.subtasks.sync(
+      t.id,
+      { items: [{ title: 'a', status: 'todo' }, { title: 'b', status: 'todo' }] },
+      { agentId: agent.id },
+    );
+    expect(d.activity).toHaveLength(before);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+    expect(svc.subtasks.sync(t.id, { items: [] }).activity).toHaveLength(before);
+  });
+
+  it('promotes a todo parent to in_progress once; creating todo items alone does not', () => {
+    const { t } = setup('todo');
+    const onlyNew = svc.subtasks.sync(t.id, { items: [{ title: 'd', status: 'todo' }] });
+    expect(onlyNew.status).toBe('todo');
+
+    const d = svc.subtasks.sync(t.id, {
+      items: [
+        { title: 'a', status: 'done' },
+        { title: 'b', status: 'in_progress' },
+      ],
+    });
+    expect(d.status).toBe('in_progress');
+    const promotions = d.activity.filter((a) => a.type === 'task.status_changed');
+    expect(promotions).toHaveLength(1);
+    expect(promotions[0]!.payload).toEqual({ from: 'todo', to: 'in_progress' });
+  });
+
+  it('a new non-todo item also promotes a todo parent', () => {
+    const { t } = setup('todo');
+    expect(svc.subtasks.sync(t.id, { items: [{ title: 'z', status: 'in_progress' }] }).status).toBe('in_progress');
+  });
+
+  it('throws NotFoundError for an unknown task without emitting', () => {
+    expect(() => svc.subtasks.sync('nope', { items: [{ title: 'a', status: 'done' }] })).toThrow(NotFoundError);
+    expect(events).toEqual([]);
+  });
+});

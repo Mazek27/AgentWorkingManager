@@ -1,15 +1,17 @@
 import { Hono } from 'hono';
-import { AddNoteInput, AddSubtasksInput, CreateTaskInput, UpdateTaskInput } from '@awm/shared';
+import { AddNoteInput, AddSubtasksInput, CreateTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
+import { actorFrom } from '../actor.js';
 import { parseBody } from '../validate.js';
 
 export function taskRoutes(s: Services) {
   const app = new Hono();
 
   app.post('/', async (c) => {
-    // The UI never acts as an agent: drop any agentId so activity stays unattributed (null).
+    // The body may not assign an agent (UI); only a verified x-awm-agent-id header assigns the task to that agent.
     const { agentId: _ignored, ...input } = await parseBody(c, CreateTaskInput);
-    return c.json(s.tasks.create(input), 201);
+    const actor = actorFrom(c, s);
+    return c.json(s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor), 201);
   });
 
   app.get('/:id', (c) => {
@@ -21,22 +23,27 @@ export function taskRoutes(s: Services) {
 
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateTaskInput);
-    return c.json(s.tasks.update(c.req.param('id'), input));
+    return c.json(s.tasks.update(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   app.delete('/:id', (c) => {
-    s.tasks.delete(c.req.param('id'));
+    s.tasks.delete(c.req.param('id'), actorFrom(c, s));
     return c.body(null, 204);
   });
 
   app.post('/:id/subtasks', async (c) => {
     const input = await parseBody(c, AddSubtasksInput);
-    return c.json(s.subtasks.add(c.req.param('id'), input), 201);
+    return c.json(s.subtasks.add(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  app.put('/:id/subtasks/sync', async (c) => {
+    const input = await parseBody(c, SyncSubtasksInput);
+    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
-    return c.json(s.tasks.addNote(c.req.param('id'), input));
+    return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   return app;

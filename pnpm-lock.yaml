@@ -269,6 +269,12 @@ importers:
         specifier: ^7.1.0
         version: 7.3.7(@types/node@24.19.1)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
 
+  plugin:
+    devDependencies:
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.11(@types/node@24.19.1)(vite@7.3.7(@types/node@24.19.1)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))
+
 packages:
 
   '@babel/code-frame@7.29.7':

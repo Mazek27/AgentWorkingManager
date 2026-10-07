@@ -20,7 +20,7 @@ export function createServices(db: Db, bus: EventBus) {
   const projects = createProjectsService(ctx, { activity });
   const agents = createAgentsService(ctx, { activity, projects });
   const tasks = createTasksService(ctx, { activity, agents, projects });
-  const subtasks = createSubtasksService(ctx, { activity, agents });
+  const subtasks = createSubtasksService(ctx, { activity, agents, tasks });
   return { projects, agents, tasks, subtasks, activity };
 }
 

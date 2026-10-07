@@ -177,6 +177,13 @@ export const UpdateSubtaskInput = z.object({
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
+/** Mirrors a todo list onto a task's subtasks (see CONTRACT "Subtask sync"). */
+export const SyncSubtasksInput = z.object({
+  items: z.array(z.object({ title: z.string().min(1).max(300), status: StatusSchema })).max(100),
+  prune: z.boolean().optional(),
+});
+export type SyncSubtasksInput = z.infer<typeof SyncSubtasksInput>;
+
 export const AddNoteInput = z.object({
   text: z.string().min(1).max(20000),
   subtaskId: Id.optional(),

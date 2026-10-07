@@ -1,0 +1,76 @@
+# awm — Claude Code plugin for the AWM task board
+
+Connects Claude Code to a running [AgentWorkingManager](../README.md) server and keeps the board in sync with what the agent is doing, without relying on the agent remembering the protocol:
+
+- registers the AWM **MCP server** (`http://localhost:4000/mcp`) via the plugin's `.mcp.json`;
+- **hooks** inject the project's open tasks at session start, remember the agent/task IDs, mirror `TodoWrite` lists to subtasks, nudge the agent when its task goes quiet, and snapshot progress before context compaction;
+- two **skills**: `awm-start` (register + pick a task) and `awm-plan` (turn a description into a task with a subtask plan).
+
+## Install
+
+Requirements: Node.js >= 20 on `PATH` (hooks run `node`), and the AWM server running (`pnpm serve` in the AWM repo).
+
+```bash
+# register the AWM repo as a local marketplace (the directory containing .claude-plugin/marketplace.json)
+claude plugin marketplace add C:\path\to\AgentWorkingManager
+# install the plugin (id = <plugin>@<marketplace>)
+claude plugin install awm@awm
+```
+
+Inside a session the equivalents are `/plugin marketplace add C:\path\to\AgentWorkingManager` and `/plugin install awm@awm`. Check with `claude plugin list`. Because the marketplace is a local directory, Claude Code loads the plugin in place: edits take effect on the next session or after `/reload-plugins`.
+
+For development without installing: `claude --plugin-dir C:\path\to\AgentWorkingManager\plugin`.
+
+The plugin's MCP tools appear as `mcp__plugin_awm_awm__<tool>`. If the project was also set up with `awm init` (project `.mcp.json`, tools `mcp__awm__<tool>`), both work; the hooks recognise either prefix. Using one of the two is enough.
+
+## Hooks
+
+| Event | Script | Behaviour |
+|---|---|---|
+| `SessionStart` (startup, resume, clear, compact) | `session-start.mjs` | Finds the project whose name equals the cwd folder name (case-insensitive) or whose `rootPath` equals the cwd, and adds context: up to 15 open tasks (`- [status] title (done/total subtasks) #id`), a 5-line protocol reminder and, if this session already had a task, "You were working on task #id ... — continue from there". Unknown project → "no tasks yet" + protocol. Server down → one line telling you to start it. |
+| `PostToolUse` on `^mcp__(plugin_awm_)?awm__` | `capture-state.mjs` | Reads the tool result and stores `agentId`/`projectId`/`projectName` (`register_agent`) and the current task (`create_task`, `get_task`, `update_task`, `add_note`, `sync_subtasks`, `update_subtask`, `add_subtasks`; last touched wins). `update_task` to `done` clears the current task. No output. |
+| `PostToolUse` on `TodoWrite` / `TaskCreate` / `TaskUpdate` | `todo-sync.mjs` | Mirrors Claude's own task list to the current AWM task via `PUT /api/tasks/:taskId/subtasks/sync` (no prune, `x-awm-agent-id`), mapping `pending/in_progress/completed` → `todo/in_progress/done`. `TodoWrite` (older Claude Code) syncs the whole list. `TaskCreate` (current Claude Code) records Claude's task number (`Task #N created ...`) → subject in the session state and syncs one `todo` item. `TaskUpdate` resolves the title from that map (or its `subject`) and syncs one item; unknown ids and `deleted` cause no request. Without a current AWM task it shows, once per session, a tip to create one. |
+| `Stop` | `stop-reminder.mjs` | If the current task is `in_progress`, its newest activity is older than 10 min and no reminder was given in the last 30 min, blocks the stop once with: "AWM: task #id 'title' is in_progress with no update for N min. Call update_subtask / add_note ...". Never blocks when `stop_hook_active` is true. |
+| `PreCompact` (manual, auto) | `precompact-note.mjs` | Appends a note to the current task: `Context compaction (<trigger>) at <ISO>.` plus a todo snapshot (`- [x]` done, `- [~]` in progress, `- [ ]` pending): the last `TodoWrite` list in the transcript or, if there is none, the `TaskCreate`/`TaskUpdate` titles and statuses tracked in the session state. |
+
+All hook scripts are dependency-free Node ESM, use a 3 s HTTP timeout and **never fail the session**: any error (server down, unexpected payload) ends with exit code 0 and no output.
+
+## Skills
+
+- **`/awm:awm-start`** — triggers on "start working", "what should I do", "awm start", "pick a task". Calls `register_agent`, shows open tasks grouped by status, asks which to take (or what new work to plan), then loads the task with `get_task` and sets its first open subtask `in_progress`, or hands off to `awm-plan`.
+- **`/awm:awm-plan`** — triggers on "plan this", "awm plan", "create a task for ...". Writes a 3–12 step plan (verb-first, independently checkable subtasks), calls `create_task` with `subtasks`, confirms briefly and starts the first subtask. Includes guidance for scope changes (`add_subtasks`), blockers (`blocked` + `add_note`) and finishing (`update_task` done + summary notes).
+
+## Configuration
+
+| Env var | Default | Effect |
+|---|---|---|
+| `AWM_URL` | `http://localhost:4000` | Base URL the **hooks** use for the REST API (a trailing `/mcp` is stripped). |
+| `AWM_DEBUG` | unset | `1` → hooks print a one-line reason to stderr when something fails (visible in `claude --debug`). |
+| `AWM_HOME` | `~/.awm` | Where hook state is kept (mainly for tests). |
+
+`AWM_URL` does **not** change the MCP endpoint: that lives in `plugin/.mcp.json` (`http://localhost:4000/mcp`). For another port, edit that file, or skip the plugin's MCP entry and run `awm init <repo> --url http://localhost:<port>/mcp` for a project-scoped server, and set `AWM_URL` for the hooks.
+
+## State
+
+Per-session state is stored in `~/.awm/sessions/<session_id>.json`:
+
+```json
+{ "agentId": "...", "projectId": "...", "projectName": "...", "taskId": "...", "taskTitle": "...",
+  "lastRemindedAt": "...", "tipShown": true, "updatedAt": "...",
+  "claudeTasks": { "3": "Write tests" }, "claudeTaskStatus": { "3": "in_progress" } }
+```
+
+Files are small; delete the directory at any time to reset.
+
+## Troubleshooting
+
+- **Session starts with "AWM server not reachable"** — start the server (`pnpm serve` in the AWM repo), then restart Claude Code (the MCP connection is made at startup).
+- **MCP tools missing / failing** — check `/mcp`; the `plugin:awm:awm` server must be connected. If AWM runs on another port, edit `plugin/.mcp.json` (or use `awm init --url ...`) and set `AWM_URL` for the hooks.
+- **Todos not mirrored** — there must be a current task: create or open one with `create_task` / `get_task` first. Check `~/.awm/sessions/<session_id>.json` for `taskId`.
+- **Hooks silent** — run `claude --debug` with `AWM_DEBUG=1`, or use `/hooks` to confirm the plugin hooks are loaded. Hooks need `node` on `PATH`.
+
+## Tests
+
+```bash
+pnpm --filter @awm/plugin test   # spawns each hook against a fake in-process AWM server
+```

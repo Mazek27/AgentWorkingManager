@@ -65,8 +65,7 @@ export function createApp(opts: CreateAppOptions): Hono {
     '/api/*',
     cors({
       origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
-      allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    }),
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],    }),
   );
 
   app.use('/api/*', originGuard);

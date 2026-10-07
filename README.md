@@ -57,6 +57,31 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/
 
 ## Using it from another project
 
+### Claude Code plugin (recommended)
+
+The `awm` plugin (in [`plugin/`](plugin/README.md)) provides the MCP server config, tracking hooks and two skills, for every project, with no files written to your repos. The AWM repo root is a local plugin marketplace:
+
+```bash
+claude plugin marketplace add C:\path\to\AgentWorkingManager
+claude plugin install awm@awm
+```
+
+(In a session: `/plugin marketplace add C:\path\to\AgentWorkingManager`, then `/plugin install awm@awm`.) Start the server (`pnpm serve`) before starting Claude Code. The plugin's MCP server points at `http://localhost:4000/mcp`; for another port edit `plugin/.mcp.json` (the `AWM_URL` env var only affects the hooks) or use `awm init --url ...` below.
+
+What the hooks do:
+
+- **SessionStart**: injects the project's open tasks (matched by folder name / `rootPath`), a short protocol reminder and, on resume, the task you were working on; a one-line warning if the server is down.
+- **PostToolUse (AWM tools)**: remembers the session's `agentId`, project and current task in `~/.awm/sessions/<session_id>.json`.
+- **PostToolUse (TodoWrite / TaskCreate / TaskUpdate)**: mirrors Claude's own task list onto the current task's subtasks (`PUT /api/tasks/:id/subtasks/sync`, attributed via `x-awm-agent-id`).
+- **Stop**: if the current task is `in_progress` with no activity for 10 min, asks Claude once (at most every 30 min) to record progress before stopping.
+- **PreCompact**: appends a note with the latest todo snapshot to the current task before the context is compacted.
+
+Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask) and `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
+
+### Manual setup with `awm init`
+
+The manual alternative to the plugin writes a project-scoped `.mcp.json` and a protocol block into the project's `CLAUDE.md` (no hooks or skills):
+
 1. Start AWM (`pnpm serve`). **The server must be running before you start Claude Code in the target project**, otherwise the MCP connection fails at startup.
 2. Wire the project up:
 
@@ -112,6 +137,7 @@ Endpoint: `POST /mcp` (Streamable HTTP, stateless). All tools accept an optional
 | `add_subtasks` | Append subtasks to a task's plan. | `taskId`, `titles` |
 | `update_subtask` | Update title, status, notes, position. A status change on a `todo` task moves the task to `in_progress`. | `subtaskId`, `title?`, `status?`, `notes?`, `position?` |
 | `add_note` | Append a timestamped note to a task (or to a subtask). | `taskId`, `text`, `subtaskId?` |
+| `sync_subtasks` | Mirror a todo list onto the task's subtasks (match by title, create missing, optionally prune). Status changes follow the normal rules (a `todo` task moves to `in_progress`). | `taskId`, `items` (`[{title, status}]`), `prune?` |
 
 Domain errors (not found, invalid input) are returned as tool results with `isError: true`, not as protocol errors.
 
@@ -145,7 +171,7 @@ project 1 --- * task 1 --- * subtask
 ## Development
 
 ```bash
-pnpm test        # server tests (vitest)
+pnpm test        # server + plugin tests (vitest)
 pnpm typecheck   # tsc in all packages
 pnpm build       # shared -> server -> web (sequential)
 ```
@@ -161,4 +187,5 @@ packages/
     src/cli       `awm init` (and CLAUDE.md block)
   web/      React + Vite + Tailwind + TanStack Query UI
 docs/CONTRACT.md  REST/SSE/activity contract
+plugin/           Claude Code plugin (MCP config, hooks, skills); .claude-plugin/marketplace.json lists it
 ```

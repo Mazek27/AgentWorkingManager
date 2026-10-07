@@ -1,0 +1,39 @@
+---
+name: awm-plan
+description: This skill should be used when the user asks to "plan this", "awm plan", "create a task for", "break this down into steps", "track this work on the board" or describes new work (a spec, feature or bug) that should be tracked on the AWM (AgentWorkingManager) task board. Turns a description into an AWM task with a subtask plan and starts the first step.
+---
+
+# AWM plan: turn a description into a tracked task
+
+Create an AWM task with a concrete subtask plan from the user's spec or description, then start executing it. Use the AWM MCP tools (server `awm`) by their bare names.
+
+## Steps
+
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name: "claude-code"`, `project` = basename of the current working directory, `rootPath` = the current working directory.
+
+2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Ask at most one clarifying question if the goal is genuinely ambiguous.
+
+3. **Write the plan: 3–12 subtasks.** Each subtask:
+   - starts with a verb (`Add`, `Fix`, `Write`, `Wire`, `Run`, `Update` ...);
+   - is concrete and independently checkable (someone can tell whether it is done);
+   - is ordered by execution; include a final verification step (tests, typecheck, manual check) when relevant.
+
+   Prefer "Add sync endpoint to tasks router" over "Backend work". Fewer, meaningful steps beat many trivial ones.
+
+4. **Create the task.** Call `create_task` with `projectId`, `agentId`, a short `title` (imperative, under ~70 chars), an optional one-paragraph `description`, and `subtasks` = the plan titles in order. Keep the returned task `id` and subtask ids.
+
+5. **Confirm briefly.** Show the plan as a numbered list with the task `#id` in two to five lines. Unless the user asked to wait, proceed immediately; adjust the plan if the user objects.
+
+6. **Begin.** Call `update_subtask` on the first subtask with `status: "in_progress"` and start working on it.
+
+## Executing the plan
+
+- Set each subtask `in_progress` right before starting it and `done` right after finishing it (`update_subtask`). Work on one subtask at a time.
+- Scope changes: append new steps with `add_subtasks`; rename a step with `update_subtask` `title` instead of creating duplicates.
+- Blocked: set the subtask (or task) to `blocked` and call `add_note` with the reason and what is needed to unblock.
+- Notes: keep them short and factual (a sentence or two: decisions, findings, links), not narration.
+- Finished: call `update_task` with `status: "done"` and `notes` summarizing what was done, what remains (follow-ups, known issues) and how to verify.
+
+## IDs
+
+Pass `agentId` to EVERY AWM call. Use only IDs returned by the tools; never invent them.

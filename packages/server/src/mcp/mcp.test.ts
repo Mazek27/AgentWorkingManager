@@ -54,7 +54,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 9 tools', async () => {
+  it('exposes the server instructions and 10 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     const { tools } = await client.listTools();
@@ -67,6 +67,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_projects',
         'list_tasks',
         'register_agent',
+        'sync_subtasks',
         'update_subtask',
         'update_task',
       ].sort(),
@@ -111,6 +112,23 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
     const added = await call<{ subtasks: Subtask[] }>('add_subtasks', { taskId: created.id, agentId, titles: ['docs'] });
     expect(added.subtasks).toHaveLength(1);
+
+    const synced = await call<TaskDetail>('sync_subtasks', {
+      taskId: created.id,
+      agentId,
+      items: [
+        { title: 'server', status: 'done' },
+        { title: 'review', status: 'todo' },
+      ],
+    });
+    expect(synced.subtasks.map((s) => [s.title, s.status])).toEqual([
+      ['server', 'done'],
+      ['tools', 'todo'],
+      ['tests', 'todo'],
+      ['docs', 'todo'],
+      ['review', 'todo'],
+    ]);
+    expect(synced.activity[0]?.agentName).toBe('claude-code');
 
     const { tasks } = await call<{ tasks: unknown[] }>('list_tasks', { projectId, status: 'in_progress', agentId });
     expect(tasks).toHaveLength(1);

@@ -18,6 +18,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | PATCH | `/api/tasks/:id` | `UpdateTaskInput` | `TaskDetail` |
 | DELETE | `/api/tasks/:id` | — | 204 |
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
+| PUT | `/api/tasks/:id/subtasks/sync` | `SyncSubtasksInput` | `TaskDetail` (see "Subtask sync") |
 | POST | `/api/tasks/:id/notes` | `AddNoteInput` | `TaskDetail` |
 | PATCH | `/api/subtasks/:id` | `UpdateSubtaskInput` | `Subtask` |
 | DELETE | `/api/subtasks/:id` | — | 204 |
@@ -67,3 +68,13 @@ Web maps events to TanStack Query invalidations:
 - Setting a task to `done` is allowed even with open subtasks (agent decides), but the UI shows a warning badge.
 - When a subtask changes status and the parent task is `todo`, the server promotes the task to `in_progress` (records a `task.status_changed`).
 - When all subtasks become `done` the task is **not** auto-completed (agent must write final notes and mark done).
+
+## Agent attribution from REST (for hooks)
+
+Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
+
+## Subtask sync (used by the TodoWrite hook)
+
+`PUT /api/tasks/:id/subtasks/sync` body `{ items: [{ title: string, status: Status }], prune?: boolean }` → `TaskDetail`.
+
+Algorithm (one transaction): match items to existing subtasks by exact title (case-sensitive, trimmed) in order; matched → update status if different (records `subtask.status_changed`); unmatched items → create (`subtask.created`) at the end preserving item order; existing subtasks not in items → left untouched unless `prune: true`, then deleted (`subtask.deleted`). Normal status rules apply (promotes `todo` parent to `in_progress`). Emits one `task.changed` + `subtask.changed` per changed row. Max 100 items. Each existing subtask matches at most one item (duplicate titles match in position order); items whose title is empty after trimming are skipped; a new item created with a non-`todo` status counts as a status change for the promotion rule. A sync that changes nothing records no activity and emits no events. Also exposed as MCP tool `sync_subtasks`. Input schema `SyncSubtasksInput` lives in `@awm/shared`.
