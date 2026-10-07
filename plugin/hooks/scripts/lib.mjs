@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 const API_TIMEOUT_MS = 3000;
 
 /** Copy of AGENT_STALE_AFTER_MS in @awm/shared (keep in sync): an agent silent this long no longer holds its tasks. */
@@ -59,7 +59,20 @@ export class ApiError extends Error {
   }
 }
 
-/** fetch() against the AWM REST API with a 3 s timeout. Returns parsed JSON (null for 204). Throws on network/HTTP errors. */
+/** The `error` field of an AWM JSON error body, or '' when absent/unparseable. */
+async function errorText(res) {
+  try {
+    const body = JSON.parse(await res.text());
+    return body && typeof body.error === 'string' ? body.error : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * fetch() against the AWM REST API with a 3 s timeout. Returns parsed JSON (null for 204).
+ * Throws on network errors, and ApiError (with the server's `error` text in the message) on HTTP errors.
+ */
 export async function api(path, init = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
@@ -70,7 +83,10 @@ export async function api(path, init = {}) {
       headers['content-type'] = 'application/json';
     }
     const res = await fetch(baseUrl() + path, { ...init, headers, signal: ctrl.signal });
-    if (!res.ok) throw new ApiError(res.status, `${init.method || 'GET'} ${path} -> HTTP ${res.status}`);
+    if (!res.ok) {
+      const detail = await errorText(res);
+      throw new ApiError(res.status, `${init.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
     if (res.status === 204) return null;
     const text = await res.text();
     return text ? JSON.parse(text) : null;
@@ -97,7 +113,7 @@ export function statePath(sessionId) {
 
 /**
  * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
- * lastRemindedAt, tipShown, updatedAt. Missing/corrupt file -> {}.
+ * lastRemindedAt, tipShown, waitWarnedTaskId, updatedAt. Missing/corrupt file -> {}.
  */
 export function loadState(sessionId) {
   if (!sessionId) return {};
@@ -142,7 +158,7 @@ export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task (fails if a live agent holds it: pick another) or create_task with a short "subtasks" plan.',
+    '2. claim_task an open task with isReady (fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on).',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck: set the subtask/task to blocked and add_note why.',
     '5. Finished: update_task status "done" with notes (what was done, what remains).',

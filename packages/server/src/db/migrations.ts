@@ -68,4 +68,17 @@ CREATE INDEX IF NOT EXISTS activity_task_idx ON activity(task_id);
 CREATE INDEX IF NOT EXISTS activity_project_idx ON activity(project_id);
 `,
   },
+  {
+    id: '0001_task_dependencies',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_dependencies (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  depends_on_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, depends_on_task_id),
+  CHECK (task_id <> depends_on_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_dependencies_dep_idx ON task_dependencies(depends_on_task_id);
+`,
+  },
 ];

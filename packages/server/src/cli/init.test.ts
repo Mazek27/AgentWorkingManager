@@ -37,6 +37,11 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`release_task`');
   });
 
+  it('block mentions isReady and blockedBy', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`isReady: true`');
+    expect(CLAUDE_MD_BLOCK).toContain('`blockedBy`');
+  });
+
   it('writes the versioned start marker', () => {
     expect(CLAUDE_MD_START).toBe(`<!-- awm:start protocol=${V} -->`);
     expect(CLAUDE_MD_BLOCK.startsWith(`${CLAUDE_MD_START}\n`)).toBe(true);

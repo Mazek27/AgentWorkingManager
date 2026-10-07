@@ -61,8 +61,9 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call), projectId, claimableTasks (todo/in_progress tasks that are unassigned, ' +
-        'yours, or held by stale agents; yours first), otherOpenCount (open tasks held by live others or blocked) ' +
+        'Returns agentId (pass it to every later call), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
+        'unassigned, yours, or held by stale agents; yours first; each has blockedBy and isReady), otherOpenCount ' +
+        '(open tasks held by live others, blocked, or waiting on dependencies) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -105,7 +106,9 @@ export function registerTools(server: McpServer, services: Services): void {
     'list_tasks',
     {
       title: 'List tasks',
-      description: 'Lists tasks of a project (optionally filtered by status) with subtask counts. Returns { tasks }.',
+      description:
+        'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on) ' +
+        'and isReady (all of them done). Only start tasks with isReady: true. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
@@ -120,7 +123,9 @@ export function registerTools(server: McpServer, services: Services): void {
     'get_task',
     {
       title: 'Get task',
-      description: `Returns one task with its subtasks, notes and the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries.`,
+      description:
+        `Returns one task with its subtasks, notes, the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
+        'blockedByTasks (prerequisites) and blocks (tasks waiting on it).',
       inputSchema: { taskId: Id, ...agentIdField },
     },
     ({ taskId, agentId }) =>
@@ -137,11 +142,12 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Create task',
       description:
-        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles). ' +
-        'Returns the task with subtask ids.',
+        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
+        'and prerequisites as "blockedBy". Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
         subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
+        blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
       },
     },
@@ -159,8 +165,13 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Updates task fields (title, description, status, notes, assignedAgentId, position). "notes" REPLACES the task notes; ' +
         'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains. ' +
-        'To take a task use claim_task, not assignedAgentId.',
-      inputSchema: { taskId: Id, ...agentIdField, ...UpdateTaskInput.shape },
+        'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress.',
+      inputSchema: {
+        taskId: Id,
+        ...agentIdField,
+        ...UpdateTaskInput.shape,
+        blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
+      },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.update(taskId, UpdateTaskInput.parse(rest), actorOf(agentId)))),
@@ -172,7 +183,8 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Claim task',
       description:
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
-        'Fails if another live agent holds it (then pick another task), or if it is done or blocked. Returns the task.',
+        'Fails if another live agent holds it (then pick another task), if it is done or blocked, or if it is not ready ' +
+        '(a blockedBy task is not done). Returns the task.',
       inputSchema: {
         taskId: Id,
         agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
@@ -222,7 +234,7 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Update subtask',
       description:
         'Updates a subtask (title, status, notes, position). Set status "in_progress" before working on it and "done" right after. ' +
-        'A status change on a "todo" task moves the task to "in_progress". Returns the subtask.',
+        'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). Returns the subtask.',
       inputSchema: { subtaskId: Id, ...agentIdField, ...UpdateSubtaskInput.shape },
     },
     ({ subtaskId, agentId, ...rest }) =>

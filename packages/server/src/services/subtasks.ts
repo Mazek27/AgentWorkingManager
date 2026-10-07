@@ -6,7 +6,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { subtasksOf } from './task-queries.js';
+import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
 type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position'>>;
@@ -40,10 +40,12 @@ export function createSubtasksService(
 
   /**
    * CONTRACT status rule: a subtask status change on a `todo` parent promotes it to `in_progress`.
+   * An agent actor on a not-ready task gets ConflictError, rolling back the caller's transaction.
    * Must run inside `ctx.mutate`. Returns true when the task was promoted.
    */
   const promoteParent = (task: Task, actor: Actor, ts: string): boolean => {
     if (task.status !== 'todo') return false;
+    assertReady(db, task, actor);
     db.update(tasks).set({ status: 'in_progress', updatedAt: ts }).where(eq(tasks.id, task.id)).run();
     deps.activity.record({
       projectId: task.projectId,

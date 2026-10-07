@@ -51,6 +51,15 @@ export function describeActivity(a: Activity): string {
       return `claimed the task${p.stale === true ? ' from a stale agent' : ''}`;
     case 'task.released':
       return 'released the task';
+    case 'task.dependencies_changed': {
+      const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+      if (p.reason === 'deleted') return 'lost a dependency (the prerequisite task was deleted)';
+      const parts = [
+        n(p.added) > 0 ? `added ${n(p.added)} dependenc${n(p.added) === 1 ? 'y' : 'ies'}` : '',
+        n(p.removed) > 0 ? `removed ${n(p.removed)} dependenc${n(p.removed) === 1 ? 'y' : 'ies'}` : '',
+      ].filter(Boolean);
+      return parts.length > 0 ? parts.join(', ') : 'changed dependencies';
+    }
   }
 }
 

@@ -9,7 +9,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
 ## Steps
 
-1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `2`. If the result has `protocolNotice`, tell the user in one line.
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `3`. If the result has `protocolNotice`, tell the user in one line.
 
 2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Ask at most one clarifying question if the goal is genuinely ambiguous.
 
@@ -20,11 +20,11 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
    Prefer "Add sync endpoint to tasks router" over "Backend work". Fewer, meaningful steps beat many trivial ones.
 
-4. **Create the task.** Call `create_task` with `projectId`, `agentId`, a short `title` (imperative, under ~70 chars), an optional one-paragraph `description`, and `subtasks` = the plan titles in order. Keep the returned task `id` and subtask ids.
+4. **Create the task.** Call `create_task` with `projectId`, `agentId`, a short `title` (imperative, under ~70 chars), an optional one-paragraph `description`, and `subtasks` = the plan titles in order. If the work can only start after an existing open task is done, pass that task's id in `blockedBy` (then do not start it until the result has `isReady: true`). When asked for several tasks, create them in execution order and link each later one to the tasks it waits on with `blockedBy`. Keep the returned task `id` and subtask ids.
 
 5. **Confirm briefly.** Show the plan as a numbered list with the task `#id` in two to five lines. Unless the user asked to wait, proceed immediately; adjust the plan if the user objects.
 
-6. **Begin.** Call `update_subtask` on the first subtask with `status: "in_progress"` and start working on it.
+6. **Begin.** Call `update_subtask` on the first subtask with `status: "in_progress"` and start working on it. If the task has `isReady: false`, do not start it: tell the user which `blockedBy` tasks it waits on and offer to work on one of those instead.
 
 ## Executing the plan
 

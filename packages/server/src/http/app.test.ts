@@ -251,6 +251,63 @@ describe('x-awm-agent-id header', () => {
   });
 });
 
+describe('task dependencies over REST', () => {
+  const asAgent = (agentId: string, method: string, body?: unknown): RequestInit => {
+    const init = json(method, body);
+    return { ...init, headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agentId } };
+  };
+  type Row = { id: string; blockedBy: string[]; isReady: boolean };
+
+  it('PATCH blockedBy: 404 unknown, 409 self/cycle; GET tasks returns blockedBy and isReady', async () => {
+    const p = await createProject();
+    const post = async (body: Record<string, unknown>) =>
+      (await (await app.request('/api/tasks', json('POST', { projectId: p.id, ...body }))).json()) as Row;
+    const a = await post({ title: 'A' });
+    const b = await post({ title: 'B', blockedBy: [a.id] });
+    expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
+
+    const unknown = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: ['nope'] }));
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'Task not found: nope' });
+    const self = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: [a.id] }));
+    expect(self.status).toBe(409);
+    const cycle = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: [b.id] }));
+    expect(cycle.status).toBe(409);
+    expect(await cycle.json()).toEqual({ error: `Dependency cycle: #${a.id} -> #${b.id} -> #${a.id}` });
+    const tooMany = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: Array.from({ length: 21 }, (_, i) => `t${i}`) }));
+    expect(tooMany.status).toBe(400);
+
+    const rows = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as Row[];
+    expect(rows.map((r) => [r.id, r.blockedBy, r.isReady])).toEqual([
+      [a.id, [], true],
+      [b.id, [a.id], false],
+    ]);
+    const detail = (await (await app.request(`/api/tasks/${a.id}`)).json()) as { blocks: Array<{ id: string }> };
+    expect(detail.blocks.map((t) => t.id)).toEqual([b.id]);
+  });
+
+  it('x-awm-agent-id gates not-ready in_progress with 409; a UI request is allowed', async () => {
+    const { agent, project } = services.agents.register({ name: 'gated', project: 'demo' });
+    const a = services.tasks.create({ projectId: project.id, title: 'A' });
+    const b = services.tasks.create({ projectId: project.id, title: 'B', subtasks: ['s'], blockedBy: [a.id] });
+
+    const patch = await app.request(`/api/tasks/${b.id}`, asAgent(agent.id, 'PATCH', { status: 'in_progress' }));
+    expect(patch.status).toBe(409);
+    expect(((await patch.json()) as { error: string }).error).toMatch(/is waiting on: #/);
+    const sub = await app.request(`/api/subtasks/${b.subtasks[0]!.id}`, asAgent(agent.id, 'PATCH', { status: 'done' }));
+    expect(sub.status).toBe(409);
+    const sync = await app.request(
+      `/api/tasks/${b.id}/subtasks/sync`,
+      asAgent(agent.id, 'PUT', { items: [{ title: 's', status: 'in_progress' }] }),
+    );
+    expect(sync.status).toBe(409);
+
+    const ui = await app.request(`/api/tasks/${b.id}`, json('PATCH', { status: 'in_progress' }));
+    expect(ui.status).toBe(200);
+    expect(await ui.json()).toMatchObject({ status: 'in_progress', isReady: false });
+  });
+});
+
 describe('PUT /api/tasks/:id/subtasks/sync', () => {
   it('mirrors items end-to-end: update, create, prune', async () => {
     const { agent, project } = services.agents.register({ name: 'hook-agent', project: 'demo' });
