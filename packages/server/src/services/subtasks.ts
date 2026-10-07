@@ -6,6 +6,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
@@ -89,7 +90,10 @@ export function createSubtasksService(
       return created;
     },
 
-    /** A status change promotes a `todo` parent task to `in_progress` (CONTRACT status rules). */
+    /**
+     * A status change promotes a `todo` parent task to `in_progress` (CONTRACT status rules).
+     * `files` / `commits` REPLACE the subtask's links (`links.changed`; bumps the task, never promotes it).
+     */
     update(id: string, input: UpdateSubtaskInput, actor?: Actor): Subtask {
       const result = ctx.mutate(() => {
         const { sub, task } = mustGetWithTask(id);
@@ -100,18 +104,36 @@ export function createSubtasksService(
         }
         const changed = Object.keys(patch);
         const statusChanged = input.status !== undefined && input.status !== sub.status;
-        if (changed.length === 0 && !statusChanged) return sub;
+        const prevLinks = { files: sub.files, commits: sub.commits };
+        let nextLinks = prevLinks;
+        if (input.files !== undefined || input.commits !== undefined) {
+          const replaced = normalizeLinks({ files: input.files, commits: input.commits }, rootPathOf(db, task.projectId));
+          nextLinks = { files: replaced.files ?? sub.files, commits: replaced.commits ?? sub.commits };
+        }
+        const linkDiff = diffLinks(prevLinks, nextLinks);
+        const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+        if (changed.length === 0 && !statusChanged && !linksChanged) return sub;
 
         const ts = now();
         const updated = db
           .update(subtasks)
-          .set({ ...patch, ...(statusChanged ? { status: input.status } : {}), updatedAt: ts })
+          .set({
+            ...patch,
+            ...(statusChanged ? { status: input.status } : {}),
+            ...(linksChanged ? nextLinks : {}),
+            updatedAt: ts,
+          })
           .where(eq(subtasks.id, id))
           .returning()
           .get();
         const base = { projectId: task.projectId, taskId: task.id, subtaskId: id, agentId: actor?.agentId };
         if (statusChanged) {
           deps.activity.record({ ...base, type: 'subtask.status_changed', payload: { from: sub.status, to: input.status } });
+        }
+        if (linksChanged) {
+          deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff } });
+          db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
+          ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
         }
         if (changed.length > 0) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed } });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });

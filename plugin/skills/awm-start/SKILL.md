@@ -13,7 +13,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `7` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `8` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
 
@@ -33,9 +33,10 @@ Connect this session to the AWM task board, show what is open, and start working
 ## While working
 
 - `update_subtask` → `in_progress` right before each step, → `done` right after it. One step at a time.
+- After each commit: `add_links` with the commit SHA and the key files you changed (repo-relative paths) on the task, or on the step with `subtaskId`. Links append and are de-duplicated.
 - Blocked by something external: set the subtask (or task) to `blocked` and `add_note` with the reason and what is needed.
 - Need a human decision: `ask_human` with the `taskId` (one clear question; `options` for a short choice), then `wait_for_answer` (repeat while it returns `timedOut: true`) or continue with other steps and read the answer later from `get_task` `questions`. `cancel_question` when no longer needed. Do not use `blocked` for questions.
-- Finished: `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work.
+- Finished: `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative, also linked to the task; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work.
 - Stopping early (unfinished): `release_task` with a `note` on where you left off, so another agent can claim the task.
 - Coordination: when your change may affect other agents (shared files, schema, a finished prerequisite), `post_message` with your `projectId` and `agentId` in one or two sentences (omit `toAgentId` to reach everyone; use an id from `liveAgents` / `read_messages` for one agent). Call `read_messages` before picking a new task and whenever AWM says you have unread messages.
 

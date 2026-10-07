@@ -81,8 +81,8 @@ await main(async (input) => {
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
     }
-  } else if (tool === 'update_subtask' || tool === 'add_subtasks' || QUESTION_TOOLS.has(tool)) {
-    // Result is a Subtask (or {subtasks}, or a question result) carrying taskId: its task becomes current.
+  } else if (tool === 'update_subtask' || tool === 'add_subtasks' || tool === 'add_links' || QUESTION_TOOLS.has(tool)) {
+    // Result is a Subtask (or {subtasks}, a links result or a question result) carrying taskId: its task becomes current.
     const sub = tool === 'add_subtasks' ? result && Array.isArray(result.subtasks) && result.subtasks[0] : result;
     // A failed question call (no result) must not switch tasks, e.g. ask_human on a done task.
     const taskId = (sub && sub.taskId) || (QUESTION_TOOLS.has(tool) ? null : args.taskId);

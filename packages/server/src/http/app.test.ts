@@ -711,3 +711,87 @@ describe('handoff summary over REST', () => {
     }
   });
 });
+
+describe('links over REST', () => {
+  type Detail = {
+    id: string;
+    files: string[];
+    commits: string[];
+    subtasks: Array<{ id: string; files: string[]; commits: string[] }>;
+    activity: Array<{ type: string; agentId: string | null; agentName: string | null }>;
+  };
+  const createTask = async (projectId: string) => {
+    const res = await app.request('/api/tasks', json('POST', { projectId, title: 'T', subtasks: ['s1'] }));
+    return (await res.json()) as Detail;
+  };
+
+  it('POST /api/tasks/:id/links appends and returns TaskDetail; 400 invalid SHA / empty; 404 unknown task or subtask', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', { files: ['a.ts'], commits: ['ABC1234'] }));
+    expect(res.status).toBe(200);
+    const d = (await res.json()) as Detail;
+    expect(d).toMatchObject({ id: t.id, files: ['a.ts'], commits: ['abc1234'] });
+    expect(d.activity[0]).toMatchObject({ type: 'links.changed', agentId: null });
+
+    const sub = await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: t.subtasks[0]!.id, files: ['b.ts'] }));
+    expect(((await sub.json()) as Detail).subtasks[0]).toMatchObject({ files: ['b.ts'], commits: [] });
+
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { commits: ['xyz'] }))).status).toBe(400);
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', {}))).status).toBe(400);
+    expect((await app.request('/api/tasks/nope/links', json('POST', { files: ['a'] }))).status).toBe(404);
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: 'nope', files: ['a'] }))).status).toBe(404);
+  });
+
+  it('POST /api/tasks/:id/links returns 409 over the per-task cap', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const batch = (from: number) => Array.from({ length: 100 }, (_, i) => `f${from + i}`);
+    await app.request(`/api/tasks/${t.id}/links`, json('POST', { files: batch(0) }));
+    await app.request(`/api/tasks/${t.id}/links`, json('POST', { files: batch(100) }));
+    const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', { files: ['extra'] }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'Too many files linked (max 200)' });
+  });
+
+  it('PATCH /api/tasks/:id and /api/subtasks/:id replace files/commits', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    await app.request(`/api/tasks/${t.id}/links`, json('POST', { files: ['a.ts', 'b.ts'], commits: ['abc1234'] }));
+    const patched = await app.request(`/api/tasks/${t.id}`, json('PATCH', { files: ['b.ts'] }));
+    expect((await patched.json()) as Detail).toMatchObject({ files: ['b.ts'], commits: ['abc1234'] });
+    const subId = t.subtasks[0]!.id;
+    const subRes = await app.request(`/api/subtasks/${subId}`, json('PATCH', { commits: ['def5678'] }));
+    expect(subRes.status).toBe(200);
+    expect(await subRes.json()).toMatchObject({ id: subId, commits: ['def5678'], files: [] });
+    expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { commits: ['nope'] }))).status).toBe(400);
+  });
+
+  it('links via x-awm-agent-id are attributed to the agent', async () => {
+    const { agent } = services.agents.register({ name: 'linker', project: 'demo' });
+    const t = await createTask(agent.projectId);
+    const res = await app.request(`/api/tasks/${t.id}/links`, {
+      ...json('POST', { commits: ['abc1234'] }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(((await res.json()) as Detail).activity[0]).toMatchObject({
+      type: 'links.changed',
+      agentId: agent.id,
+      agentName: 'linker',
+    });
+  });
+
+  it('projects accept an http(s) repoUrl (normalised) and reject others with 400', async () => {
+    const p = await createProject();
+    const ok = await app.request(`/api/projects/${p.id}`, json('PATCH', { repoUrl: 'https://github.com/me/demo.git' }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ repoUrl: 'https://github.com/me/demo' });
+    for (const repoUrl of ['javascript:alert(1)', 'ftp://example.com/x', 'not a url']) {
+      expect((await app.request(`/api/projects/${p.id}`, json('PATCH', { repoUrl }))).status, repoUrl).toBe(400);
+    }
+    const cleared = await app.request(`/api/projects/${p.id}`, json('PATCH', { repoUrl: null }));
+    expect(await cleared.json()).toMatchObject({ repoUrl: null });
+    const created = await app.request('/api/projects', json('POST', { name: 'withrepo', repoUrl: 'http://git.local/r/' }));
+    expect(await created.json()).toMatchObject({ repoUrl: 'http://git.local/r' });
+  });
+});

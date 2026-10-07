@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   AWM_PROTOCOL_VERSION,
+  AddLinksInput,
   AddNoteInput,
   AskHumanInput,
   AddSubtasksInput,
@@ -177,6 +178,7 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Get task',
       description:
         `Returns one task with its subtasks, notes, summary (the latest handoff {changed, files, remaining}, or null), ` +
+        'files and commits (linked to the task; each subtask carries its own), ' +
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
         `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted).`,
@@ -217,8 +219,9 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, assignedAgentId, position). "notes" REPLACES the task notes; ' +
-        'use add_note to append. When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads. ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position). "notes" REPLACES the task notes; ' +
+        'use add_note to append. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
+        'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task.',
       inputSchema: {
@@ -230,6 +233,8 @@ export function registerTools(server: McpServer, services: Services): void {
           'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
             'remaining = follow-ups/known issues ("" if none). null clears.',
         ),
+        files: UpdateTaskInput.shape.files.describe('REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.'),
+        commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked commit SHAs ([] clears). Use add_links to append.'),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -301,12 +306,32 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update subtask',
       description:
-        'Updates a subtask (title, status, notes, position). Set status "in_progress" before working on it and "done" right after. ' +
-        'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). Returns the subtask.',
+        'Updates a subtask (title, status, notes, position, files, commits). Set status "in_progress" before working on it and "done" right after. ' +
+        'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
+        '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
       inputSchema: { subtaskId: Id, ...agentIdField, ...UpdateSubtaskInput.shape },
     },
     ({ subtaskId, agentId, ...rest }) =>
       run(() => subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId))),
+  );
+
+  server.registerTool(
+    'add_links',
+    {
+      title: 'Add links',
+      description:
+        'Link files you changed (repo-relative paths) and commits you made (SHAs) to a task, or to a subtask with subtaskId. ' +
+        'Appends, de-duplicated. Returns { taskId, subtaskId, files, commits, added } (the current lists).',
+      inputSchema: {
+        taskId: Id,
+        subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask of the task instead of the task itself.'),
+        files: AddLinksInput.shape.files.describe('Paths you changed, repo-relative (absolute paths under rootPath are made relative).'),
+        commits: AddLinksInput.shape.commits.describe('Commit SHAs (7-40 hex chars).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId))),
   );
 
   server.registerTool(

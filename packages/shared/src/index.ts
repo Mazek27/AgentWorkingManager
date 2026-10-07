@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 7 as const;
+export const AWM_PROTOCOL_VERSION = 8 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -45,10 +45,42 @@ export type Status = z.infer<typeof StatusSchema>;
 const Id = z.string().min(1);
 const Timestamp = z.string(); // ISO 8601
 
+// ---------------------------------------------------------------------------
+// Linked files and commits (CONTRACT "Links")
+// ---------------------------------------------------------------------------
+
+/** Limits of linked files / commits: path length, per call (add_links) and per task or subtask. */
+export const LINK_LIMITS = {
+  pathMax: 500,
+  filesPerCall: 100,
+  commitsPerCall: 50,
+  filesPerEntity: 200,
+  commitsPerEntity: 100,
+} as const;
+
+/** A file path (repo-relative preferred); normalised server-side (slashes, `./`, rootPath prefix). */
+export const FilePathSchema = z.string().trim().min(1).max(LINK_LIMITS.pathMax);
+/** A commit SHA (7-40 hex chars); lowercased server-side. */
+export const CommitShaSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-fA-F]{7,40}$/, 'commit must be a 7-40 char hex SHA');
+
+export const LinksSchema = z.object({
+  files: z.array(z.string()),
+  commits: z.array(z.string()),
+});
+export type Links = z.infer<typeof LinksSchema>;
+
+/** http(s) only, so it is safe as an `href`. Trailing `/` and `.git` are stripped server-side. */
+const RepoUrl = z.url({ protocol: /^https?$/ }).max(500);
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
   rootPath: z.string().nullable(),
+  /** Web URL of the repository (GitHub/GitLab style), used by the UI to link files and commits. */
+  repoUrl: z.string().nullable(),
   description: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -79,6 +111,10 @@ export const SubtaskSchema = z.object({
   position: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /** Linked files (normalised paths), in link order. */
+  files: z.array(z.string()),
+  /** Linked commit SHAs (lowercase), in link order. */
+  commits: z.array(z.string()),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -146,6 +182,7 @@ export const ACTIVITY_TYPES = [
   'question.cancelled',
   'message.posted',
   'task.handoff',
+  'links.changed',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -312,6 +349,10 @@ export type ListHandoffsQuery = z.infer<typeof ListHandoffsQuery>;
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** The latest handoff (null = none written). Only on the detail, never on list items. */
   summary: TaskSummarySchema.nullable(),
+  /** Files linked to the task itself (subtasks carry their own); only on the detail. */
+  files: z.array(z.string()),
+  /** Commit SHAs linked to the task itself; only on the detail. */
+  commits: z.array(z.string()),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -330,6 +371,7 @@ export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
   rootPath: z.string().max(1000).optional(),
+  repoUrl: RepoUrl.optional(),
   description: z.string().max(5000).optional(),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
@@ -337,6 +379,8 @@ export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(200).optional(),
   rootPath: z.string().max(1000).nullable().optional(),
+  /** null clears it. */
+  repoUrl: RepoUrl.nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
@@ -413,8 +457,12 @@ export const UpdateTaskInput = z.object({
   position: z.number().int().optional(),
   /** Replaces the task's prerequisites; `[]` clears them. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
-  /** Handoff {changed, files, remaining}; null clears it. */
+  /** Handoff {changed, files, remaining}; null clears it. Its `files` are also merged into the task's linked files. */
   summary: SummaryInput.nullable().optional(),
+  /** REPLACES the task's linked files (`[]` clears); use add_links to append. */
+  files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
+  /** REPLACES the task's linked commits (`[]` clears); use add_links to append. */
+  commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -428,8 +476,34 @@ export const UpdateSubtaskInput = z.object({
   status: StatusSchema.optional(),
   notes: z.string().max(20000).nullable().optional(),
   position: z.number().int().optional(),
+  /** REPLACES the subtask's linked files (`[]` clears). */
+  files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
+  /** REPLACES the subtask's linked commits (`[]` clears). */
+  commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
+
+/** `add_links` / `POST /api/tasks/:id/links`: APPENDS (de-duplicated) to the task, or to `subtaskId`. */
+export const AddLinksInput = z
+  .object({
+    subtaskId: Id.optional(),
+    files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerCall).optional(),
+    commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
+  })
+  .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) > 0, {
+    message: 'provide files or commits',
+  });
+export type AddLinksInput = z.infer<typeof AddLinksInput>;
+
+/** Result of `add_links`: the target's full current lists plus what this call added. */
+export const LinksResultSchema = z.object({
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  files: z.array(z.string()),
+  commits: z.array(z.string()),
+  added: LinksSchema,
+});
+export type LinksResult = z.infer<typeof LinksResultSchema>;
 
 /** Mirrors a todo list onto a task's subtasks (see CONTRACT "Subtask sync"). */
 export const SyncSubtasksInput = z.object({

@@ -9,6 +9,8 @@ export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
   rootPath: text('root_path'),
+  /** Web URL of the repository (http/https, no trailing `/` or `.git`); null = unknown. */
+  repoUrl: text('repo_url'),
   description: text('description'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -51,6 +53,9 @@ export const tasks = sqliteTable(
      * value is skipped by the services' safeParse instead of failing the read. Never selected for task lists.
      */
     summary: text('summary'),
+    /** Linked files / commits (JSON arrays, CONTRACT "Links"). Never selected for task lists. */
+    files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
   },
   (t) => [index('tasks_project_idx').on(t.projectId)],
 );
@@ -68,6 +73,8 @@ export const subtasks = sqliteTable(
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );

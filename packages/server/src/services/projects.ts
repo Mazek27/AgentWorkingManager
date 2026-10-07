@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { emptyCounts, newId, now, type StatusCounts } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
+import { normalizeRepoUrl } from './links.js';
 
 export type ProjectWithTaskCounts = Project & {
   taskCounts: StatusCounts;
@@ -39,6 +40,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           id: newId(),
           name: input.name,
           rootPath: input.rootPath ?? null,
+          repoUrl: input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null,
           description: input.description ?? null,
           createdAt: ts,
           updatedAt: ts,
@@ -59,13 +61,17 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
-      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'description'>> = {};
+      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description'>> = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
         patch.name = input.name;
       }
       if (input.rootPath !== undefined && input.rootPath !== cur.rootPath) patch.rootPath = input.rootPath;
+      if (input.repoUrl !== undefined) {
+        const repoUrl = input.repoUrl === null ? null : normalizeRepoUrl(input.repoUrl);
+        if (repoUrl !== cur.repoUrl) patch.repoUrl = repoUrl;
+      }
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;

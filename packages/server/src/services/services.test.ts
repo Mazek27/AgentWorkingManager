@@ -1433,3 +1433,195 @@ describe('tasks.summary', () => {
     expect(svc.tasks.dependencyHandoffs(next.id, 1)).toHaveLength(1);
   });
 });
+
+describe('links', () => {
+  const setup = (rootPath?: string) => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo', ...(rootPath ? { rootPath } : {}) });
+    const task = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s1', 's2'] });
+    events.length = 0;
+    return { agent, project, task, sub: task.subtasks[0]!, actor: { agentId: agent.id } };
+  };
+  const linkActivity = (taskId: string) => svc.activity.listForTask(taskId, 50).filter((a) => a.type === 'links.changed');
+
+  it('add appends de-duplicated files and commits to a task and records links.changed', () => {
+    const { agent, task, actor } = setup();
+    const r = svc.tasks.addLinks(task.id, { files: ['a.ts', 'b.ts', 'a.ts'], commits: ['abc1234'] }, actor);
+    expect(r).toEqual({
+      taskId: task.id,
+      subtaskId: null,
+      files: ['a.ts', 'b.ts'],
+      commits: ['abc1234'],
+      added: { files: ['a.ts', 'b.ts'], commits: ['abc1234'] },
+    });
+    const again = svc.tasks.addLinks(task.id, { files: ['b.ts', 'c.ts'] }, actor);
+    expect(again.files).toEqual(['a.ts', 'b.ts', 'c.ts']);
+    expect(again.added).toEqual({ files: ['c.ts'], commits: [] });
+    const d = svc.tasks.get(task.id)!;
+    expect(d).toMatchObject({ files: ['a.ts', 'b.ts', 'c.ts'], commits: ['abc1234'], status: 'todo' });
+    expect(linkActivity(task.id)[0]).toMatchObject({
+      agentId: agent.id,
+      subtaskId: null,
+      payload: { subtaskId: null, added: { files: ['c.ts'], commits: [] }, removed: { files: [], commits: [] } },
+    });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+  });
+
+  it('add on a subtask updates the subtask, bumps the task and emits subtask.changed + task.changed', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const { task, sub, actor } = setup();
+    vi.setSystemTime(new Date('2026-01-01T01:00:00Z'));
+    const r = svc.tasks.addLinks(task.id, { subtaskId: sub.id, files: ['x.ts'], commits: ['DEADBEEF'] }, actor);
+    expect(r).toMatchObject({ subtaskId: sub.id, files: ['x.ts'], commits: ['deadbeef'] });
+    const d = svc.tasks.get(task.id)!;
+    expect(d.files).toEqual([]);
+    expect(d.subtasks.find((s) => s.id === sub.id)).toMatchObject({ files: ['x.ts'], commits: ['deadbeef'], status: 'todo' });
+    expect(d.updatedAt).toBe('2026-01-01T01:00:00.000Z');
+    expect(d.status).toBe('todo');
+    expect(linkActivity(task.id)[0]).toMatchObject({ subtaskId: sub.id, payload: { subtaskId: sub.id } });
+    expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+  });
+
+  it('normalises paths: backslashes, ./ prefix, absolute paths under rootPath become relative (case-insensitive drive)', () => {
+    const { task } = setup('C:\\Users\\me\\repo\\');
+    const r = svc.tasks.addLinks(task.id, {
+      files: ['.\\src\\a.ts', 'c:/users/ME/repo/src/b.ts', 'C:\\Users\\me\\repo\\docs\\', 'src//c.ts', './src/a.ts'],
+    });
+    expect(r.files).toEqual(['src/a.ts', 'src/b.ts', 'docs', 'src/c.ts']);
+  });
+
+  it('keeps absolute paths outside rootPath and when rootPath is null', () => {
+    const { task } = setup('/home/me/repo');
+    expect(svc.tasks.addLinks(task.id, { files: ['/home/me/other/x.ts', '/home/me/repo/y.ts', '/HOME/me/repo/z.ts'] }).files).toEqual([
+      '/home/me/other/x.ts',
+      'y.ts',
+      '/HOME/me/repo/z.ts',
+    ]);
+    const p2 = svc.projects.create({ name: 'noroot' });
+    const t2 = svc.tasks.create({ projectId: p2.id, title: 't' });
+    expect(svc.tasks.addLinks(t2.id, { files: ['/abs/a.ts', 'C:\\x\\y.ts'] }).files).toEqual(['/abs/a.ts', 'C:/x/y.ts']);
+  });
+
+  it('lowercases commits and keeps the longer of prefix-matching SHAs', () => {
+    const { task } = setup();
+    const full = 'ABCDEF0123456789abcdef0123456789abcdef01';
+    expect(svc.tasks.addLinks(task.id, { commits: ['abcdef0'] }).commits).toEqual(['abcdef0']);
+    const r = svc.tasks.addLinks(task.id, { commits: [full, '1234567'] });
+    expect(r.commits).toEqual([full.toLowerCase(), '1234567']);
+    expect(r.added.commits).toEqual([full.toLowerCase(), '1234567']);
+    const short = svc.tasks.addLinks(task.id, { commits: ['ABCDEF01'] });
+    expect(short.commits).toEqual([full.toLowerCase(), '1234567']);
+    expect(short.added.commits).toEqual([]);
+  });
+
+  it('a no-op add (all duplicates) records no activity and emits no events', () => {
+    const { task, actor } = setup();
+    svc.tasks.addLinks(task.id, { files: ['a.ts'], commits: ['abc1234'] }, actor);
+    events.length = 0;
+    const n = svc.activity.listForTask(task.id, 50).length;
+    const r = svc.tasks.addLinks(task.id, { files: ['./a.ts'], commits: ['ABC1234'] }, actor);
+    expect(r.added).toEqual({ files: [], commits: [] });
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(n);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+  });
+
+  it('throws NotFoundError for an unknown task and for a subtask of another task', () => {
+    const { project, sub } = setup();
+    const other = svc.tasks.create({ projectId: project.id, title: 'other' });
+    expect(() => svc.tasks.addLinks('nope', { files: ['a'] })).toThrow(NotFoundError);
+    expect(() => svc.tasks.addLinks(other.id, { subtaskId: sub.id, files: ['a'] })).toThrow(NotFoundError);
+  });
+
+  it('throws ConflictError when the per-entity cap is exceeded, without writing', () => {
+    const { task } = setup();
+    const batch = (from: number) => Array.from({ length: 100 }, (_, i) => `f${from + i}.ts`);
+    svc.tasks.addLinks(task.id, { files: batch(0) });
+    svc.tasks.addLinks(task.id, { files: batch(100) });
+    expect(() => svc.tasks.addLinks(task.id, { files: ['one-more.ts'] })).toThrow(ConflictError);
+    expect(svc.tasks.get(task.id)!.files).toHaveLength(200);
+    const shas = (from: number) => Array.from({ length: 50 }, (_, i) => (from + i).toString(16).padStart(7, '0'));
+    svc.tasks.addLinks(task.id, { commits: shas(0) });
+    svc.tasks.addLinks(task.id, { commits: shas(50) });
+    expect(() => svc.tasks.addLinks(task.id, { commits: ['fffffff'] })).toThrow(/Too many commits/);
+    expect(svc.tasks.get(task.id)!.commits).toHaveLength(100);
+  });
+
+  it('tasks.update with files/commits replaces the lists and records links.changed added/removed (not task.updated)', () => {
+    const { task, actor } = setup('/repo');
+    svc.tasks.addLinks(task.id, { files: ['a.ts', 'b.ts'], commits: ['abc1234'] }, actor);
+    const d = svc.tasks.update(task.id, { files: ['b.ts', '/repo/c.ts'], commits: [] }, actor);
+    expect(d).toMatchObject({ files: ['b.ts', 'c.ts'], commits: [] });
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: null,
+      added: { files: ['c.ts'], commits: [] },
+      removed: { files: ['a.ts'], commits: ['abc1234'] },
+    });
+    expect(svc.activity.listForTask(task.id, 50).some((a) => a.type === 'task.updated')).toBe(false);
+    events.length = 0;
+    const n = svc.activity.listForTask(task.id, 50).length;
+    svc.tasks.update(task.id, { files: ['c.ts', 'b.ts'] }, actor);
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(n);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+  });
+
+  it('a new handoff merges its files into the task links (one source of truth), up to the cap', () => {
+    const { task, actor } = setup('/repo');
+    svc.tasks.addLinks(task.id, { files: ['a.ts'] }, actor);
+    const d = svc.tasks.update(
+      task.id,
+      { status: 'done', summary: { changed: 'x', files: ['/repo/a.ts', 'b.ts'], remaining: '' } },
+      actor,
+    );
+    expect(d.files).toEqual(['a.ts', 'b.ts']);
+    expect(d.summary!.files).toEqual(['/repo/a.ts', 'b.ts']);
+    const types = svc.activity
+      .listForTask(task.id, 50)
+      .map((a) => a.type)
+      .reverse();
+    expect(types.slice(-3)).toEqual(['task.status_changed', 'links.changed', 'task.handoff']);
+    // Full list: handoff files beyond the cap are dropped instead of failing the handoff.
+    svc.tasks.update(task.id, { files: Array.from({ length: 200 }, (_, i) => `f${i}`) }, actor);
+    const full = svc.tasks.update(task.id, { summary: { changed: 'y', files: ['extra.ts'], remaining: '' } }, actor);
+    expect(full.files).toHaveLength(200);
+    expect(full.files).not.toContain('extra.ts');
+    expect(full.summary!.changed).toBe('y');
+  });
+
+  it('subtasks.update with commits replaces the lists and does not promote a todo parent', () => {
+    const { task, sub, actor } = setup();
+    svc.tasks.addLinks(task.id, { subtaskId: sub.id, commits: ['abc1234', 'def5678'] }, actor);
+    events.length = 0;
+    const updated = svc.subtasks.update(sub.id, { commits: ['def5678'] }, actor);
+    expect(updated).toMatchObject({ commits: ['def5678'], files: [], status: 'todo' });
+    expect(svc.tasks.get(task.id)!.status).toBe('todo');
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: sub.id,
+      added: { files: [], commits: [] },
+      removed: { files: [], commits: ['abc1234'] },
+    });
+    expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+  });
+
+  it('list results (tasks.list, register claimableTasks) omit files and commits', () => {
+    const { project, task, actor } = setup();
+    svc.tasks.addLinks(task.id, { files: ['a.ts'], commits: ['abc1234'] }, actor);
+    const [listed] = svc.tasks.list(project.id);
+    expect(listed).not.toHaveProperty('files');
+    expect(listed).not.toHaveProperty('commits');
+    const { claimableTasks } = register('bob');
+    expect(claimableTasks[0]).not.toHaveProperty('files');
+  });
+
+  it('projects.update normalises repoUrl (trailing slash, .git) and null clears it', () => {
+    const p = svc.projects.create({ name: 'r', repoUrl: 'https://github.com/me/r.git' });
+    expect(p.repoUrl).toBe('https://github.com/me/r');
+    expect(svc.projects.update(p.id, { repoUrl: 'https://gitlab.com/me/r/' }).repoUrl).toBe('https://gitlab.com/me/r');
+    events.length = 0;
+    svc.projects.update(p.id, { repoUrl: 'https://gitlab.com/me/r.git/' });
+    expect(events).toEqual([]);
+    expect(svc.projects.update(p.id, { repoUrl: null }).repoUrl).toBeNull();
+    expect(svc.activity.listForProject(p.id, 5)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['repoUrl'] } });
+  });
+});
