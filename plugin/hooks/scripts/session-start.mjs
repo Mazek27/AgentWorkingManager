@@ -1,12 +1,13 @@
 // SessionStart (startup/resume/clear/compact): inject the project's open AWM tasks + the agent protocol.
-import { OPEN_STATUSES, api, baseUrl, emit, loadState, main, normalizePath, projectNameFromCwd } from './lib.mjs';
+import { OPEN_STATUSES, agentName, api, baseUrl, emit, loadState, main, normalizePath, projectNameFromCwd } from './lib.mjs';
 
 const MAX_TASKS = 15;
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
-const PROTOCOL = [
+/** Agent protocol; `name` is this session's agent name (unique per session, see agentName in lib.mjs). */
+const protocol = (name) => [
   'Protocol (AWM MCP tools):',
-  '1. register_agent (name "claude-code", project = folder name, rootPath = cwd); keep agentId and pass it to EVERY AWM call.',
+  `1. register_agent (name "${name}", project = folder name, rootPath = cwd); keep agentId and pass it to EVERY AWM call.`,
   '2. Pick an open task (update_task assignedAgentId) or create_task with a short "subtasks" plan.',
   '3. update_subtask -> in_progress before each step, -> done right after it.',
   '4. Stuck: set the subtask/task to blocked and add_note why.',
@@ -77,7 +78,7 @@ await main(async (input) => {
 
   const resume = resumeLine(state);
   if (resume) lines.push(resume);
-  lines.push(PROTOCOL);
+  lines.push(protocol(agentName(input.session_id)));
 
   emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });
 });
