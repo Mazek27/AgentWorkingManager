@@ -50,6 +50,19 @@ export function describeActivity(a: Activity): string {
   }
 }
 
+/**
+ * Amber chip text for an `agent.registered` entry whose client spoke another protocol
+ * (CONTRACT "Protocol versioning"); null when current or for rows recorded before versioning.
+ */
+export function protocolChip(a: Activity): string | null {
+  if (a.type !== 'agent.registered') return null;
+  const { protocolStatus, clientProtocol } = a.payload;
+  const n = typeof clientProtocol === 'number' ? clientProtocol : 0;
+  if (protocolStatus === 'outdated') return `outdated instructions (protocol ${n})`;
+  if (protocolStatus === 'newer') return `newer client (protocol ${n})`;
+  return null;
+}
+
 const LINKABLE_EXCLUDED = new Set<Activity['type']>(['task.deleted']);
 
 export function ActivityTimeline({
@@ -67,7 +80,18 @@ export function ActivityTimeline({
   return (
     <ol className="space-y-3">
       {activity.map((a) => {
-        const text = describeActivity(a);
+        const description = describeActivity(a);
+        const chip = protocolChip(a);
+        const text = chip ? (
+          <>
+            {description}{' '}
+            <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+              {chip}
+            </span>
+          </>
+        ) : (
+          description
+        );
         const linkable = linkTasks && a.taskId && !LINKABLE_EXCLUDED.has(a.type);
         return (
           <li key={a.id} className="text-sm">
