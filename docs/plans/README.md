@@ -100,3 +100,4 @@ Checked against the plan files; resolve these before implementation starts.
 ## Status
 
 - protocol-versioning: implemented 2026-10-07, commits 1a5fe5d 23dae60 b8ac1ef fea20a1 867ef38 2d40946 fa00ed2 (+ this status commit); protocol v1, plugin 0.3.0.
+- claim-task: implemented 2026-10-08, commits 1647cc5 31b7d74 6d76b23 (+ this status commit); protocol v2, plugin 0.4.0. Shared helpers for later plans: `AGENT_STALE_AFTER_MS` (15 min), `isAgentStale`, `isTaskClaimableBy`, `CLAIMABLE_STATUSES` in `@awm/shared`; plugin `isStale` in lib.mjs.
