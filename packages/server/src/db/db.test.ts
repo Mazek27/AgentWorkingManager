@@ -1,6 +1,8 @@
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from './index.js';
 import { runMigrations } from './migrate.js';
+import { MIGRATIONS } from './migrations.js';
 import { EventBus } from '../events.js';
 
 describe('openDb / migrations', () => {
@@ -10,9 +12,35 @@ describe('openDb / migrations', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .pluck()
       .all();
-    expect(tables).toEqual(expect.arrayContaining(['_migrations', 'activity', 'agents', 'projects', 'subtasks', 'tasks']));
+    expect(tables).toEqual(
+      expect.arrayContaining(['_migrations', 'activity', 'agents', 'projects', 'subtasks', 'task_dependencies', 'tasks']),
+    );
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(runMigrations(sqlite)).toEqual([]);
+  });
+});
+
+describe('migration 0001_task_dependencies', () => {
+  it('adds task_dependencies to a DB at 0000 and cascades on task delete', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id === '0000_init'))).toEqual(['0000_init']);
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    addTask.run('a', 'p', 'A', ts, ts);
+    addTask.run('b', 'p', 'B', ts, ts);
+
+    expect(runMigrations(sqlite)).toEqual(['0001_task_dependencies']);
+    const addEdge = sqlite.prepare('INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES (?, ?, ?)');
+    addEdge.run('b', 'a', ts);
+    expect(() => addEdge.run('a', 'a', ts)).toThrow(/CHECK/);
+    expect(() => addEdge.run('b', 'a', ts)).toThrow(/UNIQUE|PRIMARY/);
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('a');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM task_dependencies').pluck().get()).toBe(0);
+    sqlite.close();
   });
 });
 

@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
 import { ACTIVITY_TYPES, STATUSES } from '@awm/shared';
 
 // Runtime DDL lives in ./migrations.ts; keep both in sync.
@@ -62,6 +63,25 @@ export const subtasks = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
+);
+
+/** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */
+export const taskDependencies = sqliteTable(
+  'task_dependencies',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    dependsOnTaskId: text('depends_on_task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.dependsOnTaskId] }),
+    check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
+    index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
+  ],
 );
 
 // No FKs on purpose: activity rows outlive deleted tasks/subtasks.

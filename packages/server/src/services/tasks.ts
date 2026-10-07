@@ -1,5 +1,6 @@
-import { eq, max } from 'drizzle-orm';
+import { and, eq, inArray, max } from 'drizzle-orm';
 import {
+  MAX_DEPENDENCIES,
   isAgentStale,
   type AddNoteInput,
   type CreateTaskInput,
@@ -9,14 +10,21 @@ import {
   type TaskWithCounts,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { subtasks, tasks } from '../db/schema.js';
+import { subtasks, taskDependencies, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
-import { queryTasks, subtasksOf, tasksInProject } from './task-queries.js';
+import {
+  assertReady,
+  dependencyRefs,
+  dependentIds,
+  queryTasks,
+  subtasksOf,
+  tasksInProject,
+} from './task-queries.js';
 
 export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
 
@@ -55,6 +63,7 @@ export function createTasksService(
       ...task,
       subtasks: subtasksOf(db, id),
       activity: deps.activity.listForTask(id, TASK_DETAIL_ACTIVITY_LIMIT),
+      ...dependencyRefs(db, id),
     };
   }
 
@@ -69,6 +78,98 @@ export function createTasksService(
     if (!task.assignedAgentId || task.assignedAgentId === agentId) return null;
     const holder = deps.agents.get(task.assignedAgentId);
     return holder && !isAgentStale(holder, nowMs) ? holder : null;
+  };
+
+  /** Current prerequisite ids of a task. */
+  const prerequisiteIds = (taskId: string): string[] =>
+    db
+      .select({ id: taskDependencies.dependsOnTaskId })
+      .from(taskDependencies)
+      .where(eq(taskDependencies.taskId, taskId))
+      .all()
+      .map((r) => r.id);
+
+  /**
+   * First cycle the edges `task -> ids` would close, as a path starting and ending at `task.id`, or null.
+   * Walks every edge in the task's project, with the task's own edges replaced by `ids`.
+   */
+  const findCycle = (task: Task, ids: string[]): string[] | null => {
+    const edges = new Map<string, string[]>();
+    const rows = db
+      .select({ from: taskDependencies.taskId, to: taskDependencies.dependsOnTaskId })
+      .from(taskDependencies)
+      .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
+      .where(eq(tasks.projectId, task.projectId))
+      .all();
+    for (const { from, to } of rows) edges.set(from, [...(edges.get(from) ?? []), to]);
+    edges.set(task.id, ids);
+    const visited = new Set<string>();
+    const walk = (node: string, path: string[]): string[] | null => {
+      if (node === task.id) return path;
+      if (visited.has(node)) return null;
+      visited.add(node);
+      for (const next of edges.get(node) ?? []) {
+        const found = walk(next, [...path, next]);
+        if (found) return found;
+      }
+      return null;
+    };
+    for (const id of ids) {
+      const found = walk(id, [task.id, id]);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  /**
+   * Replaces the task's prerequisites with `ids` (deduped). Must run inside `ctx.mutate`.
+   * Unknown id -> NotFoundError; self, other project, too many, cycle -> ConflictError (nothing written).
+   * Records `task.dependencies_changed {added, removed}`; an unchanged set writes nothing.
+   */
+  const setDependencies = (task: Task, ids: string[], actor: Actor): void => {
+    const wanted = [...new Set(ids)];
+    if (wanted.includes(task.id)) throw new ConflictError(`Task #${task.id} cannot depend on itself`);
+    if (wanted.length > MAX_DEPENDENCIES) {
+      throw new ConflictError(`A task can have at most ${MAX_DEPENDENCIES} dependencies`);
+    }
+    const found = wanted.length > 0 ? db.select().from(tasks).where(inArray(tasks.id, wanted)).all() : [];
+    for (const id of wanted) {
+      const dep = found.find((t) => t.id === id);
+      if (!dep) throw new NotFoundError('Task', id);
+      if (dep.projectId !== task.projectId) throw new ConflictError(`Task #${id} belongs to another project`);
+    }
+    const current = prerequisiteIds(task.id);
+    const added = wanted.filter((id) => !current.includes(id));
+    const removed = current.filter((id) => !wanted.includes(id));
+    if (added.length === 0 && removed.length === 0) return;
+    const cycle = added.length > 0 ? findCycle(task, wanted) : null;
+    if (cycle) throw new ConflictError(`Dependency cycle: ${cycle.map((id) => `#${id}`).join(' -> ')}`);
+
+    const ts = now();
+    if (removed.length > 0) {
+      db.delete(taskDependencies)
+        .where(and(eq(taskDependencies.taskId, task.id), inArray(taskDependencies.dependsOnTaskId, removed)))
+        .run();
+    }
+    for (const id of added) {
+      db.insert(taskDependencies).values({ taskId: task.id, dependsOnTaskId: id, createdAt: ts }).run();
+    }
+    db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
+    deps.activity.record({
+      projectId: task.projectId,
+      taskId: task.id,
+      agentId: actor?.agentId,
+      type: 'task.dependencies_changed',
+      payload: { added, removed },
+    });
+    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+  };
+
+  /** Queues `task.changed` for every task waiting on `task` (their readiness may have changed). */
+  const emitDependents = (task: Task) => {
+    for (const depId of dependentIds(db, task.id)) {
+      ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: depId });
+    }
   };
 
   return {
@@ -115,6 +216,9 @@ export function createTasksService(
             .get();
           deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title } });
         });
+        const creator = actorId ? { agentId: actorId } : undefined;
+        if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
+        if (task.status === 'in_progress') assertReady(db, task, creator);
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
         return task.id;
       });
@@ -122,10 +226,15 @@ export function createTasksService(
       return mustGetDetail(id);
     },
 
-    /** Records `task.status_changed` for a status change and `task.updated {changed}` for other fields. */
+    /**
+     * Records `task.status_changed` for a status change and `task.updated {changed}` for other fields.
+     * `blockedBy` replaces the prerequisites (`task.dependencies_changed`). An agent actor cannot move a
+     * not-ready task to `in_progress` (ConflictError); the UI can.
+     */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
+        if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
         const patch: TaskPatch = {};
         for (const key of PATCHABLE) {
           const value = input[key];
@@ -140,6 +249,7 @@ export function createTasksService(
         const changed = Object.keys(patch);
         const statusChanged = input.status !== undefined && input.status !== cur.status;
         if (changed.length === 0 && !statusChanged) return;
+        if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
 
         db.update(tasks)
           .set({ ...patch, ...(statusChanged ? { status: input.status } : {}), updatedAt: now() })
@@ -151,6 +261,8 @@ export function createTasksService(
         }
         if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        // Crossing the done boundary changes the readiness of the tasks waiting on this one.
+        if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
       });
       touch(actor);
       return mustGetDetail(id);
@@ -168,6 +280,7 @@ export function createTasksService(
         if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
         if (cur.status === 'done') throw new ConflictError('Task is done');
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');
+        assertReady(db, cur, { agentId });
         const holder = liveOtherHolder(cur, agentId, Date.now());
         if (holder) throw new ConflictError(`Task is held by ${holder.name} (last seen ${holder.lastSeenAt})`);
 
@@ -223,10 +336,14 @@ export function createTasksService(
       return { taskId: id, status };
     },
 
-    /** Subtasks are removed by ON DELETE CASCADE; activity rows are kept. */
+    /**
+     * Subtasks and dependency edges are removed by ON DELETE CASCADE; activity rows are kept. Each task
+     * that waited on the deleted one records `task.dependencies_changed {removed: [id], reason: 'deleted'}`.
+     */
     delete(id: string, actor?: Actor): void {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
+        const dependents = dependentIds(db, id);
         db.delete(tasks).where(eq(tasks.id, id)).run();
         deps.activity.record({
           projectId: cur.projectId,
@@ -236,6 +353,16 @@ export function createTasksService(
           payload: { title: cur.title },
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        for (const depId of dependents) {
+          deps.activity.record({
+            projectId: cur.projectId,
+            taskId: depId,
+            agentId: actor?.agentId,
+            type: 'task.dependencies_changed',
+            payload: { added: [], removed: [id], reason: 'deleted' },
+          });
+          ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: depId });
+        }
       });
       touch(actor);
     },

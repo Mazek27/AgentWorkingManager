@@ -540,3 +540,163 @@ describe('tasks.claim/release', () => {
     expect(r.otherOpenCount).toBe(2); // blocked + live-held
   });
 });
+
+describe('task dependencies', () => {
+  const setup = () => {
+    const { agent, project } = register();
+    const a = svc.tasks.create({ projectId: project.id, title: 'A' });
+    const b = svc.tasks.create({ projectId: project.id, title: 'B' });
+    events.length = 0;
+    return { agent, project, a, b, actor: { agentId: agent.id } };
+  };
+  const depActs = (taskId: string) =>
+    svc.activity.listForTask(taskId, 50).filter((x) => x.type === 'task.dependencies_changed');
+  const edgeCount = () => sqlite.prepare('SELECT COUNT(*) FROM task_dependencies').pluck().get();
+
+  it('create with blockedBy stores edges and returns blockedBy / isReady', () => {
+    const { project, a, b } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [b.id, a.id, b.id] });
+    expect(c).toMatchObject({ blockedBy: [b.id, a.id], isReady: false });
+    expect(c.blockedByTasks).toEqual([
+      { id: b.id, title: 'B', status: 'todo' },
+      { id: a.id, title: 'A', status: 'todo' },
+    ]);
+    expect(depActs(c.id).map((x) => x.payload)).toEqual([{ added: [b.id, a.id], removed: [] }]);
+    const listed = svc.tasks.list(project.id);
+    expect(listed.find((t) => t.id === a.id)).toMatchObject({ blockedBy: [], isReady: true });
+    expect(listed.find((t) => t.id === c.id)).toMatchObject({ blockedBy: [b.id, a.id], isReady: false });
+  });
+
+  it('update blockedBy replaces the set and records task.dependencies_changed {added, removed}; same set is a no-op', () => {
+    const { project, a, b } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    const d = svc.tasks.update(c.id, { blockedBy: [b.id] });
+    expect(d.blockedBy).toEqual([b.id]);
+    expect(depActs(c.id)[0]?.payload).toEqual({ added: [b.id], removed: [a.id] });
+    events.length = 0;
+    svc.tasks.update(c.id, { blockedBy: [b.id, b.id] });
+    expect(depActs(c.id)).toHaveLength(2);
+    expect(events).toEqual([]);
+    expect(svc.tasks.update(c.id, { blockedBy: [] })).toMatchObject({ blockedBy: [], isReady: true });
+  });
+
+  it('rejects self, cross-project and unknown ids without writing', () => {
+    const { a, b } = setup();
+    const other = svc.tasks.create({ projectId: svc.projects.create({ name: 'other' }).id, title: 'X' });
+    events.length = 0;
+    expect(() => svc.tasks.update(a.id, { blockedBy: [a.id] })).toThrow(/cannot depend on itself/);
+    expect(() => svc.tasks.update(a.id, { blockedBy: [b.id, other.id] })).toThrow(ConflictError);
+    expect(() => svc.tasks.update(a.id, { blockedBy: [b.id, 'nope'] })).toThrow(NotFoundError);
+    expect(() => svc.tasks.create({ projectId: a.projectId, title: 'Z', blockedBy: ['nope'] })).toThrow(NotFoundError);
+    expect(svc.tasks.list(a.projectId).map((t) => t.title)).toEqual(['A', 'B']);
+    expect(edgeCount()).toBe(0);
+    expect(events).toEqual([]);
+  });
+
+  it('rejects a cycle A -> B -> C -> A with the path in the message', () => {
+    const { project, a, b } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C' });
+    svc.tasks.update(a.id, { blockedBy: [b.id] });
+    svc.tasks.update(b.id, { blockedBy: [c.id] });
+    expect(() => svc.tasks.update(c.id, { blockedBy: [a.id] })).toThrow(
+      `Dependency cycle: #${c.id} -> #${a.id} -> #${b.id} -> #${c.id}`,
+    );
+    expect(svc.tasks.get(c.id)?.blockedBy).toEqual([]);
+  });
+
+  it('isReady flips when a prerequisite becomes done or is reopened; emits task.changed for dependents', () => {
+    const { project, a } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    const dependentChanged = { type: 'task.changed', projectId: project.id, taskId: c.id };
+    events.length = 0;
+    svc.tasks.update(a.id, { status: 'done' });
+    expect(svc.tasks.get(c.id)?.isReady).toBe(true);
+    expect(events).toContainEqual(dependentChanged);
+    events.length = 0;
+    svc.tasks.update(a.id, { status: 'todo' });
+    expect(svc.tasks.get(c.id)?.isReady).toBe(false);
+    expect(events).toContainEqual(dependentChanged);
+    events.length = 0;
+    svc.tasks.update(a.id, { status: 'in_progress' });
+    expect(events).not.toContainEqual(dependentChanged);
+  });
+
+  it('agent cannot move a not-ready task to in_progress (update, create with status, claim); UI actor can', () => {
+    const { project, a, b, actor, agent } = setup();
+    svc.tasks.update(b.id, { blockedBy: [a.id] });
+    expect(() => svc.tasks.update(b.id, { status: 'in_progress' }, actor)).toThrow(
+      `Task #${b.id} is waiting on: #${a.id} 'A' (todo); finish those first or pick a task with isReady: true`,
+    );
+    expect(() => svc.tasks.claim(b.id, agent.id)).toThrow(/waiting on/);
+    expect(() =>
+      svc.tasks.create(
+        { projectId: project.id, title: 'D', status: 'in_progress', blockedBy: [a.id], agentId: agent.id },
+        actor,
+      ),
+    ).toThrow(ConflictError);
+    expect(svc.tasks.list(project.id).map((t) => t.title)).toEqual(['A', 'B']);
+    expect(svc.tasks.get(b.id)?.status).toBe('todo');
+    // Not gated: other statuses, assignment, and the UI.
+    expect(svc.tasks.update(b.id, { status: 'blocked' }, actor).status).toBe('blocked');
+    expect(svc.tasks.update(b.id, { assignedAgentId: agent.id }, actor).assignedAgentId).toBe(agent.id);
+    expect(svc.tasks.update(b.id, { status: 'in_progress' })).toMatchObject({ status: 'in_progress', isReady: false });
+    svc.tasks.update(a.id, { status: 'done' });
+    svc.tasks.update(b.id, { status: 'todo' });
+    expect(svc.tasks.claim(b.id, agent.id).status).toBe('in_progress');
+  });
+
+  it('subtask status change / sync by an agent on a not-ready todo task throws ConflictError and rolls back', () => {
+    const { project, a, actor } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', subtasks: ['s1'], blockedBy: [a.id] });
+    const s1 = c.subtasks[0]!;
+    events.length = 0;
+    expect(() => svc.subtasks.update(s1.id, { status: 'in_progress' }, actor)).toThrow(ConflictError);
+    const items = [
+      { title: 's1', status: 'done' as const },
+      { title: 'new', status: 'todo' as const },
+    ];
+    expect(() => svc.subtasks.sync(c.id, { items }, actor)).toThrow(ConflictError);
+    const after = svc.tasks.get(c.id)!;
+    expect(after.status).toBe('todo');
+    expect(after.subtasks.map((s) => [s.title, s.status])).toEqual([['s1', 'todo']]);
+    expect(events).toEqual([]);
+    // Non-status edits and the UI are not gated.
+    expect(svc.subtasks.update(s1.id, { title: 'renamed' }, actor).title).toBe('renamed');
+    svc.subtasks.update(s1.id, { status: 'in_progress' });
+    expect(svc.tasks.get(c.id)?.status).toBe('in_progress');
+  });
+
+  it('deleting a prerequisite cascades edges, records activity on dependents and makes them ready', () => {
+    const { project, a } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    events.length = 0;
+    svc.tasks.delete(a.id);
+    expect(svc.tasks.get(c.id)).toMatchObject({ blockedBy: [], isReady: true, blockedByTasks: [] });
+    expect(depActs(c.id)[0]?.payload).toEqual({ added: [], removed: [a.id], reason: 'deleted' });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: c.id });
+    expect(edgeCount()).toBe(0);
+  });
+
+  it('register lists only ready tasks in claimableTasks and counts the rest in otherOpenCount', () => {
+    const { project, a } = setup();
+    svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    const r = register();
+    expect(r.claimableTasks.map((t) => [t.title, t.isReady, t.blockedBy])).toEqual([
+      ['A', true, []],
+      ['B', true, []],
+    ]);
+    expect(r.otherOpenCount).toBe(1);
+  });
+
+  it('get returns blockedByTasks and blocks', () => {
+    const { project, a, b } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    svc.tasks.update(b.id, { blockedBy: [a.id] });
+    svc.tasks.update(a.id, { status: 'done' });
+    expect(svc.tasks.get(a.id)?.blocks).toEqual([
+      { id: b.id, title: 'B', status: 'todo' },
+      { id: c.id, title: 'C', status: 'todo' },
+    ]);
+    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, title: 'A', status: 'done' }]);
+  });
+});

@@ -84,7 +84,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     );
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes']),
+      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy']),
     );
   });
 
@@ -211,6 +211,59 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(notMine.content[0]).toMatchObject({ text: 'Task is not assigned to you' });
   });
 
+  it('blockedBy round-trip via create_task / update_task; register_agent and list_tasks expose isReady', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'dep-agent', project: 'deps' });
+    const { agentId, projectId } = reg;
+    const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Schema' });
+    const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'API', blockedBy: [a.id] });
+    expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
+    expect(b.blockedByTasks).toEqual([{ id: a.id, title: 'Schema', status: 'todo' }]);
+    const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'UI' });
+    const updated = await call<TaskDetail>('update_task', { taskId: c.id, agentId, blockedBy: [b.id] });
+    expect(updated.blockedBy).toEqual([b.id]);
+    expect((await call<TaskDetail>('get_task', { taskId: a.id })).blocks.map((t) => t.id)).toEqual([b.id]);
+
+    const { tasks } = await call<{ tasks: Array<{ id: string; isReady: boolean; blockedBy: string[] }> }>('list_tasks', {
+      projectId,
+    });
+    expect(tasks.map((t) => [t.id, t.isReady])).toEqual([
+      [a.id, true],
+      [b.id, false],
+      [c.id, false],
+    ]);
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'dep-agent', project: 'deps' });
+    expect(again.claimableTasks.map((t) => t.id)).toEqual([a.id]);
+    expect(again.otherOpenCount).toBe(2);
+    expect(RegisterAgentResultSchema.parse(again)).toEqual(again);
+  });
+
+  it('cycle and not-ready in_progress return isError', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'cyc', project: 'cycles' });
+    const a = await call<TaskDetail>('create_task', { projectId, title: 'A' });
+    const b = await call<TaskDetail>('create_task', { projectId, title: 'B', blockedBy: [a.id] });
+    const cycle = (await client.callTool({
+      name: 'update_task',
+      arguments: { taskId: a.id, agentId, blockedBy: [b.id] },
+    })) as CallToolResult;
+    expect(cycle.isError).toBe(true);
+    expect(cycle.content[0]).toMatchObject({ text: `Dependency cycle: #${a.id} -> #${b.id} -> #${a.id}` });
+
+    for (const [name, args] of [
+      ['update_task', { taskId: b.id, agentId, status: 'in_progress' }],
+      ['claim_task', { taskId: b.id, agentId }],
+      ['create_task', { projectId, agentId, title: 'C', status: 'in_progress', blockedBy: [a.id] }],
+    ] as const) {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      expect(res.content[0], name).toMatchObject({ text: expect.stringContaining('is waiting on: #' + a.id + " 'A' (todo)") });
+    }
+    const unknown = (await client.callTool({
+      name: 'create_task',
+      arguments: { projectId, title: 'D', blockedBy: ['nope'] },
+    })) as CallToolResult;
+    expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
+  });
+
   it('returns isError for unknown ids and invalid input', async () => {
     const missing = (await client.callTool({ name: 'get_task', arguments: { taskId: 'nope' } })) as CallToolResult;
     expect(missing.isError).toBe(true);
@@ -237,6 +290,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('claim_task');
     expect(text).toContain('claimableTasks');
     expect(text).toContain('release_task');
+    expect(text).toContain('isReady: true');
+    expect(text).toContain('blockedBy');
   });
 
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {

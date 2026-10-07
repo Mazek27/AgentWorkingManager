@@ -98,6 +98,19 @@ await main(async (input) => {
   } catch (err) {
     // Task deleted on the board: forget it so we stop syncing into the void.
     if (err instanceof ApiError && err.status === 404) saveState(sessionId, { taskId: null, taskTitle: null });
+    // Task not ready (a blockedBy task is not done): tell the agent once per task; keep the task.
+    if (err instanceof ApiError && err.status === 409) {
+      if (state.waitWarnedTaskId !== state.taskId) {
+        saveState(sessionId, { waitWarnedTaskId: state.taskId });
+        emit({
+          hookSpecificOutput: {
+            hookEventName: 'PostToolUse',
+            additionalContext: `AWM: task #${state.taskId} is waiting on unfinished dependencies; subtasks were not synced. Finish the blocking tasks or pick a ready one.`,
+          },
+        });
+      }
+      return;
+    }
     throw err;
   }
 });

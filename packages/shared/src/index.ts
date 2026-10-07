@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 2 as const;
+export const AWM_PROTOCOL_VERSION = 3 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -100,9 +100,16 @@ export const TaskSchema = z.object({
 });
 export type Task = z.infer<typeof TaskSchema>;
 
+/** Max prerequisites (`blockedBy`) per task. */
+export const MAX_DEPENDENCIES = 20;
+
 export const TaskWithCountsSchema = TaskSchema.extend({
   subtaskCounts: SubtaskCountsSchema,
   assignedAgent: AgentSchema.nullable(),
+  /** Ids of the tasks this task waits on (its prerequisites), in insertion order. */
+  blockedBy: z.array(Id),
+  /** True when every prerequisite is `done` (true when there are none). Independent of the task's own status. */
+  isReady: z.boolean(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -121,6 +128,7 @@ export const ACTIVITY_TYPES = [
   'note.added',
   'task.claimed',
   'task.released',
+  'task.dependencies_changed',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -138,9 +146,21 @@ export const ActivitySchema = z.object({
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
+/** Small task reference used for dependency lists. */
+export const TaskRefSchema = z.object({
+  id: Id,
+  title: z.string(),
+  status: StatusSchema,
+});
+export type TaskRef = z.infer<typeof TaskRefSchema>;
+
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
+  /** Prerequisites (same order as blockedBy). */
+  blockedByTasks: z.array(TaskRefSchema),
+  /** Dependents: tasks that wait on this one. */
+  blocks: z.array(TaskRefSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -180,9 +200,12 @@ export const RegisterAgentResultSchema = z.object({
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
-  /** Open tasks you may claim: todo/in_progress and unassigned, yours, or held by a stale agent. Yours first. */
+  /**
+   * Open tasks you may claim: todo/in_progress, ready (all blockedBy done) and unassigned, yours, or held
+   * by a stale agent. Yours first.
+   */
   claimableTasks: z.array(TaskWithCountsSchema),
-  /** Open tasks not in claimableTasks (blocked, or held by a live other agent). */
+  /** Open tasks not in claimableTasks (blocked, waiting on dependencies, or held by a live other agent). */
   otherOpenCount: z.number().int(),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
@@ -211,6 +234,8 @@ export const CreateTaskInput = z.object({
   status: StatusSchema.optional(),
   subtasks: z.array(z.string().min(1).max(300)).max(100).optional(),
   agentId: Id.optional(),
+  /** Ids of tasks (same project) that must be done before this task can start. */
+  blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -221,6 +246,8 @@ export const UpdateTaskInput = z.object({
   notes: z.string().max(20000).nullable().optional(),
   assignedAgentId: Id.nullable().optional(),
   position: z.number().int().optional(),
+  /** Replaces the task's prerequisites; `[]` clears them. */
+  blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -281,15 +308,16 @@ export function isAgentStale(agent: Pick<Agent, 'lastSeenAt'>, now: number = Dat
 export const CLAIMABLE_STATUSES = ['todo', 'in_progress'] as const satisfies readonly Status[];
 
 /**
- * Whether `agentId` may claim the task now: status in CLAIMABLE_STATUSES and the task is unassigned,
- * already held by `agentId`, or held by a stale agent.
+ * Whether `agentId` may claim the task now: status in CLAIMABLE_STATUSES, ready (every `blockedBy`
+ * task done), and the task is unassigned, already held by `agentId`, or held by a stale agent.
  */
 export function isTaskClaimableBy(
-  task: Pick<TaskWithCounts, 'status' | 'assignedAgentId' | 'assignedAgent'>,
+  task: Pick<TaskWithCounts, 'status' | 'assignedAgentId' | 'assignedAgent' | 'isReady'>,
   agentId: string,
   now: number = Date.now(),
 ): boolean {
   if (!(CLAIMABLE_STATUSES as readonly Status[]).includes(task.status)) return false;
+  if (!task.isReady) return false;
   if (!task.assignedAgentId || task.assignedAgentId === agentId) return true;
   return !task.assignedAgent || isAgentStale(task.assignedAgent, now);
 }

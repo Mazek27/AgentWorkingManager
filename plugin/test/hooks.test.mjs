@@ -6,7 +6,16 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_STALE_AFTER_MS, PROTOCOL_VERSION, agentName, isStale, protocolLines, protocolMismatchLine } from '../hooks/scripts/lib.mjs';
+import {
+  AGENT_STALE_AFTER_MS,
+  ApiError,
+  PROTOCOL_VERSION,
+  agentName,
+  api,
+  isStale,
+  protocolLines,
+  protocolMismatchLine,
+} from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -140,6 +149,23 @@ describe('agentName', () => {
 // session-start
 // ---------------------------------------------------------------------------
 
+describe('api', () => {
+  it('ApiError carries the status and the server error text', async () => {
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [409, { error: 'Task #t1 is waiting on: #t0' }];
+    const prev = process.env.AWM_URL;
+    process.env.AWM_URL = fakeUrl;
+    try {
+      const err = await api('/api/tasks/t1/subtasks/sync', { method: 'PUT', body: { items: [] } }).catch((e) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.status).toBe(409);
+      expect(err.message).toBe('PUT /api/tasks/t1/subtasks/sync -> HTTP 409: Task #t1 is waiting on: #t0');
+    } finally {
+      if (prev === undefined) delete process.env.AWM_URL;
+      else process.env.AWM_URL = prev;
+    }
+  });
+});
+
 describe('session-start', () => {
   const cwd = 'C:\\work\\MyRepo';
   const meta = (protocolVersion) => () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion }];
@@ -169,6 +195,28 @@ describe('session-start', () => {
     expect(ctx.indexOf('#t1')).toBeLessThan(ctx.indexOf('#t2'));
     expect(ctx).toContain('register_agent');
     expect(ctx).not.toContain('You were working on');
+  });
+
+  it('marks not-ready tasks "waiting on #id" and lists ready ones first within a status', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    const none = { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 };
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [
+        task({ id: 'w1', title: 'UI', status: 'todo', subtaskCounts: none, blockedBy: ['r1', 'x9'], isReady: false }),
+        task({ id: 'r1', title: 'API', status: 'todo', subtaskCounts: none, blockedBy: [], isReady: true }),
+        task({ id: 'r2', title: 'Docs', status: 'todo', subtaskCounts: none, blockedBy: ['d0'], isReady: true }),
+      ],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('- [todo] UI #w1 waiting on #r1, #x9');
+    const lines = ctx.split('\n');
+    expect(lines).toContain('- [todo] API #r1');
+    expect(lines).toContain('- [todo] Docs #r2');
+    expect(ctx.indexOf('#r1')).toBeLessThan(ctx.indexOf('#w1'));
+    expect(ctx.indexOf('#r2')).toBeLessThan(ctx.indexOf('#w1'));
+    expect(ctx).toContain('isReady');
   });
 
   it('matches by rootPath and mentions the resumed task from session state', async () => {
@@ -202,7 +250,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 'abc123ff-0000', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('name "claude-code-abc123"');
-    expect(ctx).toContain('2. claim_task an open task (fails if a live agent holds it: pick another)');
+    expect(ctx).toContain('2. claim_task an open task with isReady (fails if a live agent holds it or a blockedBy task is not done: pick another)');
     expect(ctx).toContain('6. Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
   });
@@ -558,6 +606,21 @@ describe('todo-sync', () => {
     expect(requests[0].body).toEqual({ items: [{ title: 'New name', status: 'in_progress' }] });
     expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
     expect(readState('t3s').claudeTasks).toEqual({ 4: 'New name' });
+  });
+
+  it('shows a one-time notice on 409 (task not ready) and keeps the current task', async () => {
+    writeState('s8', { agentId: 'a1', taskId: 't1' });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [409, { error: "Task #t1 is waiting on: #t0 'A' (todo)" }];
+    const first = await runHook('todo-sync.mjs', { session_id: 's8', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(first.code).toBe(0);
+    expect(first.json.hookSpecificOutput).toEqual({
+      hookEventName: 'PostToolUse',
+      additionalContext: expect.stringContaining('task #t1 is waiting on unfinished dependencies; subtasks were not synced'),
+    });
+    const second = await runHook('todo-sync.mjs', { session_id: 's8', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(second.stdout).toBe('');
+    expect(requests).toHaveLength(2);
+    expect(readState('s8')).toMatchObject({ taskId: 't1', waitWarnedTaskId: 't1' });
   });
 
   it('forgets a task that no longer exists', async () => {

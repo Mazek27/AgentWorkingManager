@@ -40,13 +40,20 @@ function resumeLine(state) {
   return '';
 }
 
-/** `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it. */
+const notReady = (t) => t.isReady === false;
+
+/**
+ * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it
+ * and ` waiting on #a, #b` when a prerequisite (blockedBy) is not done.
+ */
 function taskLine(t, myAgentId) {
   const c = t.subtaskCounts;
   const counts = c && c.total > 0 ? ` (${c.done}/${c.total} subtasks)` : '';
   const a = t.assignedAgent;
   const held = a && a.id !== myAgentId && !isStale(a) ? ` (held by ${a.name})` : '';
-  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}`;
+  const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
+  const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
+  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${waiting}`;
 }
 
 await main(async (input) => {
@@ -80,7 +87,11 @@ await main(async (input) => {
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
-      .sort((a, b) => STATUS_ORDER[a.t.status] - STATUS_ORDER[b.t.status] || a.i - b.i)
+      // By status, then ready before waiting, then board order.
+      .sort(
+        (a, b) =>
+          STATUS_ORDER[a.t.status] - STATUS_ORDER[b.t.status] || Number(notReady(a.t)) - Number(notReady(b.t)) || a.i - b.i,
+      )
       .map(({ t }) => t);
     lines[0] += ` — project "${project.name}" (projectId ${project.id})`;
     if (open.length === 0) {
