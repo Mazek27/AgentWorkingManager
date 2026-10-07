@@ -1,0 +1,199 @@
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// Statuses
+// ---------------------------------------------------------------------------
+
+export const STATUSES = ['todo', 'in_progress', 'done', 'blocked'] as const;
+export const StatusSchema = z.enum(STATUSES);
+export type Status = z.infer<typeof StatusSchema>;
+
+// ---------------------------------------------------------------------------
+// Entities (as returned by the API / MCP tools)
+// ---------------------------------------------------------------------------
+
+const Id = z.string().min(1);
+const Timestamp = z.string(); // ISO 8601
+
+export const ProjectSchema = z.object({
+  id: Id,
+  name: z.string().min(1),
+  rootPath: z.string().nullable(),
+  description: z.string().nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Project = z.infer<typeof ProjectSchema>;
+
+export const AgentSchema = z.object({
+  id: Id,
+  name: z.string().min(1),
+  projectId: Id,
+  sessionLabel: z.string().nullable(),
+  registeredAt: Timestamp,
+  lastSeenAt: Timestamp,
+});
+export type Agent = z.infer<typeof AgentSchema>;
+
+export const SubtaskSchema = z.object({
+  id: Id,
+  taskId: Id,
+  title: z.string().min(1),
+  status: StatusSchema,
+  notes: z.string().nullable(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Subtask = z.infer<typeof SubtaskSchema>;
+
+export const SubtaskCountsSchema = z.object({
+  total: z.number().int(),
+  todo: z.number().int(),
+  in_progress: z.number().int(),
+  done: z.number().int(),
+  blocked: z.number().int(),
+});
+export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
+
+export const TaskSchema = z.object({
+  id: Id,
+  projectId: Id,
+  title: z.string().min(1),
+  description: z.string().nullable(),
+  status: StatusSchema,
+  assignedAgentId: Id.nullable(),
+  notes: z.string().nullable(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+export const TaskWithCountsSchema = TaskSchema.extend({
+  subtaskCounts: SubtaskCountsSchema,
+  assignedAgent: AgentSchema.nullable(),
+});
+export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
+
+export const ACTIVITY_TYPES = [
+  'project.created',
+  'project.updated',
+  'agent.registered',
+  'task.created',
+  'task.updated',
+  'task.status_changed',
+  'task.deleted',
+  'subtask.created',
+  'subtask.updated',
+  'subtask.status_changed',
+  'subtask.deleted',
+  'note.added',
+] as const;
+export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
+export type ActivityType = z.infer<typeof ActivityTypeSchema>;
+
+export const ActivitySchema = z.object({
+  id: Id,
+  projectId: Id,
+  taskId: Id.nullable(),
+  subtaskId: Id.nullable(),
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  type: ActivityTypeSchema,
+  payload: z.record(z.string(), z.unknown()),
+  createdAt: Timestamp,
+});
+export type Activity = z.infer<typeof ActivitySchema>;
+
+export const TaskDetailSchema = TaskWithCountsSchema.extend({
+  subtasks: z.array(SubtaskSchema),
+  activity: z.array(ActivitySchema),
+});
+export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Inputs (shared by MCP tools and REST)
+// ---------------------------------------------------------------------------
+
+export const CreateProjectInput = z.object({
+  name: z.string().min(1).max(200),
+  rootPath: z.string().max(1000).optional(),
+  description: z.string().max(5000).optional(),
+});
+export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
+
+export const UpdateProjectInput = z.object({
+  name: z.string().min(1).max(200).optional(),
+  rootPath: z.string().max(1000).nullable().optional(),
+  description: z.string().max(5000).nullable().optional(),
+});
+export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
+
+export const RegisterAgentInput = z.object({
+  name: z.string().min(1).max(200),
+  project: z.string().min(1).max(200),
+  rootPath: z.string().max(1000).optional(),
+  sessionLabel: z.string().max(200).optional(),
+});
+export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
+
+export const ListTasksInput = z.object({
+  projectId: Id,
+  status: StatusSchema.optional(),
+});
+export type ListTasksInput = z.infer<typeof ListTasksInput>;
+
+export const CreateTaskInput = z.object({
+  projectId: Id,
+  title: z.string().min(1).max(300),
+  description: z.string().max(10000).optional(),
+  status: StatusSchema.optional(),
+  subtasks: z.array(z.string().min(1).max(300)).max(100).optional(),
+  agentId: Id.optional(),
+});
+export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+export const UpdateTaskInput = z.object({
+  title: z.string().min(1).max(300).optional(),
+  description: z.string().max(10000).nullable().optional(),
+  status: StatusSchema.optional(),
+  notes: z.string().max(20000).nullable().optional(),
+  assignedAgentId: Id.nullable().optional(),
+  position: z.number().int().optional(),
+});
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
+
+export const AddSubtasksInput = z.object({
+  titles: z.array(z.string().min(1).max(300)).min(1).max(100),
+});
+export type AddSubtasksInput = z.infer<typeof AddSubtasksInput>;
+
+export const UpdateSubtaskInput = z.object({
+  title: z.string().min(1).max(300).optional(),
+  status: StatusSchema.optional(),
+  notes: z.string().max(20000).nullable().optional(),
+  position: z.number().int().optional(),
+});
+export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
+
+export const AddNoteInput = z.object({
+  text: z.string().min(1).max(20000),
+  subtaskId: Id.optional(),
+});
+export type AddNoteInput = z.infer<typeof AddNoteInput>;
+
+// ---------------------------------------------------------------------------
+// Server-sent events (server -> browser)
+// ---------------------------------------------------------------------------
+
+export const ServerEventSchema = z.object({
+  type: z.enum(['project.changed', 'task.changed', 'subtask.changed', 'activity.added', 'agent.changed']),
+  projectId: Id,
+  taskId: Id.optional(),
+  subtaskId: Id.optional(),
+});
+export type ServerEvent = z.infer<typeof ServerEventSchema>;
+
+/** Agent is considered "live" if it called the server within this window. */
+export const AGENT_LIVE_WINDOW_MS = 2 * 60 * 1000;
