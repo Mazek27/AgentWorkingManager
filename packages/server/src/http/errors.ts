@@ -1,0 +1,32 @@
+import type { ErrorHandler, NotFoundHandler } from 'hono';
+import { ConflictError, NotFoundError } from '../errors.js';
+
+/** Request body/query failed validation; rendered as 400 `{ error: 'Validation failed', details }`. */
+export class ValidationError extends Error {
+  readonly status = 400;
+  constructor(readonly details: unknown) {
+    super('Validation failed');
+    this.name = 'ValidationError';
+  }
+}
+
+/** Request body is not JSON; rendered as 415. */
+export class UnsupportedMediaTypeError extends Error {
+  readonly status = 415;
+  constructor() {
+    super('Expected application/json');
+    this.name = 'UnsupportedMediaTypeError';
+  }
+}
+
+/** Hono `onError` handler: maps domain errors to `{ error, details? }` JSON responses. */
+export const onError: ErrorHandler = (err, c) => {
+  if (err instanceof UnsupportedMediaTypeError) return c.json({ error: err.message }, 415);
+  if (err instanceof ValidationError) return c.json({ error: err.message, details: err.details }, 400);
+  if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
+  if (err instanceof ConflictError) return c.json({ error: err.message }, 409);
+  console.error('[awm] unhandled error', err);
+  return c.json({ error: 'Internal server error' }, 500);
+};
+
+export const apiNotFound: NotFoundHandler = (c) => c.json({ error: 'Not found' }, 404);

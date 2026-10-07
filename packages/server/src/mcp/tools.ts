@@ -1,0 +1,183 @@
+import { z } from 'zod';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  AddNoteInput,
+  AddSubtasksInput,
+  CreateTaskInput,
+  ListTasksInput,
+  RegisterAgentInput,
+  UpdateSubtaskInput,
+  UpdateTaskInput,
+  type TaskDetail,
+} from '@awm/shared';
+import { ConflictError, NotFoundError } from '../errors.js';
+import type { Services } from '../services/index.js';
+
+export const MCP_TASK_ACTIVITY_LIMIT = 20;
+
+const Id = z.string().min(1);
+const agentIdField = {
+  agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
+};
+
+const ok = (data: Record<string, unknown>): CallToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+  structuredContent: data,
+});
+
+const fail = (message: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: message }] });
+
+/** Runs a tool body, turning domain/validation errors into `isError` results instead of JSON-RPC errors. */
+function run(fn: () => Record<string, unknown>): CallToolResult {
+  try {
+    return ok(fn());
+  } catch (err) {
+    if (err instanceof NotFoundError || err instanceof ConflictError) return fail(err.message);
+    if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
+    throw err;
+  }
+}
+
+const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefined);
+
+// structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity trimmed.
+const trim = (detail: TaskDetail): TaskDetail => ({ ...detail, activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT) });
+
+export function registerTools(server: McpServer, services: Services): void {
+  const { agents, projects, tasks, subtasks } = services;
+  const touch = (agentId: string | undefined) => {
+    if (agentId) agents.touch(agentId);
+  };
+
+  server.registerTool(
+    'register_agent',
+    {
+      title: 'Register agent',
+      description:
+        'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
+        'Returns agentId (pass it to every later call), projectId and the open (todo/in_progress/blocked) tasks of the project.',
+      inputSchema: {
+        ...RegisterAgentInput.shape,
+        name: RegisterAgentInput.shape.name.describe('Short agent name, e.g. "claude-code".'),
+        project: RegisterAgentInput.shape.project.describe('Project name: the repository folder name.'),
+        rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
+      },
+    },
+    (args) =>
+      run(() => {
+        const { agent, project, openTasks } = agents.register(RegisterAgentInput.parse(args));
+        return { agentId: agent.id, projectId: project.id, projectName: project.name, openTasks };
+      }),
+  );
+
+  server.registerTool(
+    'list_projects',
+    {
+      title: 'List projects',
+      description: 'Lists all projects with task counts per status. Returns { projects }.',
+    },
+    () => run(() => ({ projects: projects.list() })),
+  );
+
+  server.registerTool(
+    'list_tasks',
+    {
+      title: 'List tasks',
+      description: 'Lists tasks of a project (optionally filtered by status) with subtask counts. Returns { tasks }.',
+      inputSchema: { ...ListTasksInput.shape, ...agentIdField },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = ListTasksInput.parse(rest);
+        touch(agentId);
+        return { tasks: tasks.list(input.projectId, input.status) };
+      }),
+  );
+
+  server.registerTool(
+    'get_task',
+    {
+      title: 'Get task',
+      description: `Returns one task with its subtasks, notes and the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries.`,
+      inputSchema: { taskId: Id, ...agentIdField },
+    },
+    ({ taskId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const detail = tasks.get(taskId);
+        if (!detail) throw new NotFoundError('Task', taskId);
+        return trim(detail);
+      }),
+  );
+
+  server.registerTool(
+    'create_task',
+    {
+      title: 'Create task',
+      description:
+        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles). ' +
+        'Returns the task with subtask ids.',
+      inputSchema: {
+        ...CreateTaskInput.shape,
+        subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
+        agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
+      },
+    },
+    (args) =>
+      run(() => {
+        const input = CreateTaskInput.parse(args);
+        return trim(tasks.create(input, actorOf(input.agentId)));
+      }),
+  );
+
+  server.registerTool(
+    'update_task',
+    {
+      title: 'Update task',
+      description:
+        'Updates task fields (title, description, status, notes, assignedAgentId, position). "notes" REPLACES the task notes; ' +
+        'use add_note to append. When finishing, set status "done" with notes summarizing what was done and what remains.',
+      inputSchema: { taskId: Id, ...agentIdField, ...UpdateTaskInput.shape },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => trim(tasks.update(taskId, UpdateTaskInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'add_subtasks',
+    {
+      title: 'Add subtasks',
+      description: 'Appends subtasks (by title) to the end of a task\'s plan. Returns { subtasks } (the created ones).',
+      inputSchema: { taskId: Id, ...AddSubtasksInput.shape, ...agentIdField },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => ({ subtasks: subtasks.add(taskId, AddSubtasksInput.parse(rest), actorOf(agentId)) })),
+  );
+
+  server.registerTool(
+    'update_subtask',
+    {
+      title: 'Update subtask',
+      description:
+        'Updates a subtask (title, status, notes, position). Set status "in_progress" before working on it and "done" right after. ' +
+        'A status change on a "todo" task moves the task to "in_progress". Returns the subtask.',
+      inputSchema: { subtaskId: Id, ...agentIdField, ...UpdateSubtaskInput.shape },
+    },
+    ({ subtaskId, agentId, ...rest }) =>
+      run(() => subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId))),
+  );
+
+  server.registerTool(
+    'add_note',
+    {
+      title: 'Add note',
+      description:
+        'Appends a timestamped note to a task (or to one of its subtasks when subtaskId is given). ' +
+        'Use for blockers, decisions and progress worth recording. Keep it concise. Returns the task.',
+      inputSchema: { taskId: Id, ...AddNoteInput.shape, ...agentIdField },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+}

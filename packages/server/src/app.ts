@@ -1,0 +1,86 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+import type { EventBus } from './events.js';
+import { csrfGuard } from './http/csrf.js';
+import { apiNotFound, onError } from './http/errors.js';
+import { agentRoutes } from './http/routes/agents.js';
+import { projectRoutes } from './http/routes/projects.js';
+import { subtaskRoutes } from './http/routes/subtasks.js';
+import { taskRoutes } from './http/routes/tasks.js';
+import { sseRoutes } from './http/sse.js';
+import type { McpHandler } from './mcp/index.js';
+import type { Services } from './services/index.js';
+
+export interface CreateAppOptions {
+  services: Services;
+  bus: EventBus;
+  mcp: McpHandler;
+  /** Directory with the built web UI. Defaults to `<server pkg>/../web/dist`. */
+  staticDir?: string;
+  /** SSE heartbeat interval (default 25 s); injectable for tests. */
+  heartbeatMs?: number;
+}
+
+/** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
+export function defaultStaticDir(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(here, '..', '..', 'web', 'dist');
+}
+
+const UI_MISSING_HTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AWM</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem">
+<h1>AWM server is running</h1>
+<p>The web UI has not been built yet. Run <code>pnpm build</code> and reload this page.</p>
+<p>The REST API is available under <code>/api</code> and the MCP endpoint at <code>/mcp</code>.</p>
+</body></html>`;
+
+export function createApp(opts: CreateAppOptions): Hono {
+  const { services, bus, mcp } = opts;
+  const app = new Hono();
+
+  if (process.env.AWM_LOG === '1') app.use('*', logger());
+
+  app.onError(onError);
+
+  app.use(
+    '/api/*',
+    cors({
+      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    }),
+  );
+
+  app.use('/api/*', csrfGuard);
+
+  const api = new Hono();
+  api.route('/projects', projectRoutes(services));
+  api.route('/tasks', taskRoutes(services));
+  api.route('/subtasks', subtaskRoutes(services));
+  api.route('/agents', agentRoutes(services));
+  api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
+  app.route('/api', api);
+
+  app.all('/mcp', (c) => mcp.handle(c.req.raw));
+
+  const staticDir = opts.staticDir ?? defaultStaticDir();
+  const isReserved = (p: string) => p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/');
+
+  if (existsSync(path.join(staticDir, 'index.html'))) {
+    const files = serveStatic({ root: staticDir });
+    const spa = serveStatic({ root: staticDir, path: 'index.html' });
+    app.use('*', async (c, next) => (isReserved(c.req.path) ? next() : files(c, next)));
+    app.get('*', async (c, next) => (isReserved(c.req.path) ? next() : spa(c, next)));
+  } else {
+    app.get('/', (c) => c.html(UI_MISSING_HTML));
+  }
+
+  app.notFound(apiNotFound);
+
+  return app;
+}
