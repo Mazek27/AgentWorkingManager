@@ -9,6 +9,7 @@ import type { EventBus } from './events.js';
 import { createOriginGuards } from './http/csrf.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
+import { metaRoutes } from './http/routes/meta.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
@@ -72,6 +73,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   app.use('/mcp', originGuard);
 
   const api = new Hono();
+  api.route('/meta', metaRoutes());
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));

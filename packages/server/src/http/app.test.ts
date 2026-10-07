@@ -1,10 +1,14 @@
+import { readFileSync } from 'node:fs';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AWM_PROTOCOL_VERSION, MetaSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
+
+const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 let app: Hono;
 let bus: EventBus;
@@ -321,6 +325,18 @@ describe('CSRF guard', () => {
     expect(ok.status).not.toBe(403);
     const bad = await app.request('/mcp', { method: 'POST', headers: { origin: 'http://evil.example' } });
     expect(bad.status).toBe(403);
+  });
+
+  it('GET /api/meta returns name, serverVersion and protocolVersion', async () => {
+    const res = await app.request('/api/meta');
+    expect(res.status).toBe(200);
+    const body = MetaSchema.parse(await res.json());
+    expect(body).toEqual({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION });
+  });
+
+  it('GET /api/meta rejects foreign Host', async () => {
+    const res = await app.request('/api/meta', { headers: { host: 'evil.example' } });
+    expect(res.status).toBe(403);
   });
 
   it('rejects unknown or missing Host (DNS rebinding) on every route', async () => {
