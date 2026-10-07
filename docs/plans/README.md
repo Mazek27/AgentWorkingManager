@@ -67,11 +67,17 @@ Checked against the plan files; resolve these before implementation starts.
    needs-input, notes-history, outgoing-webhooks, project-memory, session-timeline, soft-delete,
    task-dependencies, task-templates). github-issues and outgoing-webhooks already say to take the next
    free `000N_` id. Assign real numbers in landing order; ids only need to sort after `0000_init`.
-3. **`POST /api/tasks/:id/move`.** kanban-view proposes `MoveTaskInput {status, beforeTaskId?}` (atomic
-   status plus position); ui-editing proposes `MoveItemInput {beforeId}` (reorder within a project, plus
-   `POST /api/subtasks/:id/move`). Unify into one endpoint and one `tasks.move` service taking
-   `{status?, beforeId}`; ui-editing's subtask move stays separate. The two plans also differ on a
-   stale `beforeId`: kanban degrades to append, ui-editing returns 409.
+3. **`POST /api/tasks/:id/move`. (Resolved by 0.2 unify-move-endpoint.)** kanban-view proposed
+   `{status, beforeTaskId?}` and ui-editing `{beforeId}` (plus `POST /api/subtasks/:id/move`), with
+   differing stale-id behaviour (append vs 409).
+   - **Resolved by 0.2 unify-move-endpoint:** one shared schema `MoveTaskInput = { status?, beforeId?: id|null }`
+     for `POST /api/tasks/:id/move` (status omitted = reorder; `beforeId` null/omitted = append at end) and
+     `MoveSubtaskInput = { beforeId?: id|null }` for `POST /api/subtasks/:id/move`. A stale `beforeId`
+     (unknown, self, foreign) appends at end, never 409. Project-wide `position` is renumbered 1..N in one
+     IMMEDIATE transaction; a cross-status move logs one `task.status_changed` with position folded in,
+     a same-status move logs `task.updated {changed:['position'],from,to}`.
+   - Whichever of kanban-view / ui-editing lands first implements the task endpoint (spec in kanban-view
+     section 4); the other skips those steps and reuses it. `subtasks.move` belongs to ui-editing.
 4. **Plugin version bumps.** Most plans propose `0.1.0 -> 0.2.0`; archiving and mcp-resources propose
    `0.1.1`. protocol-versioning, linked-files-commits and claude-code-hooks also bump
    `plugin/package.json`; the others touch only `plugin.json` and `marketplace.json`. Settle at merge
