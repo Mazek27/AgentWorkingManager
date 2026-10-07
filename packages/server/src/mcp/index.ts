@@ -1,6 +1,10 @@
 // Contract between the HTTP layer and the MCP layer.
-// The MCP implementation replaces this stub; the signature must stay the same.
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
+import { createMcpServer } from './server.js';
+
+export { createMcpServer } from './server.js';
 
 export interface McpHandler {
   /** Handle one HTTP request addressed to the MCP endpoint (any method). */
@@ -9,14 +13,52 @@ export interface McpHandler {
   close(): Promise<void>;
 }
 
-export function createMcpHandler(_services: Services): McpHandler {
+const methodNotAllowed = (): Response =>
+  new Response(
+    JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed (stateless server: use POST).' }, id: null }),
+    { status: 405, headers: { 'content-type': 'application/json', allow: 'POST' } },
+  );
+
+/**
+ * Streamable HTTP in STATELESS mode (`sessionIdGenerator: undefined`).
+ *
+ * Every POST gets a fresh McpServer + transport, closed as soon as the response is produced. Tools are pure
+ * request/response over the DB and need no server-initiated messages, so nothing is lost; in exchange the
+ * endpoint survives server restarts (no stale `mcp-session-id` -> 404) and serves any number of Claude sessions.
+ *
+ * - `enableJsonResponse: true`: `handleRequest` resolves only once the JSON-RPC reply is ready, so closing right
+ *   after it is safe (with SSE responses the body would still be streaming).
+ * - GET (standalone SSE stream) and DELETE (session termination) are meaningless without sessions; per the spec
+ *   the server answers 405, which the SDK client (and Claude Code) treat as "no SSE stream offered".
+ */
+export function createMcpHandler(services: Services): McpHandler {
+  const inFlight = new Set<{ server: McpServer; transport: WebStandardStreamableHTTPServerTransport }>();
+
   return {
-    async handle() {
-      return new Response(JSON.stringify({ error: 'MCP not implemented yet' }), {
-        status: 501,
-        headers: { 'content-type': 'application/json' },
+    async handle(request) {
+      if (request.method !== 'POST') return methodNotAllowed();
+
+      const server = createMcpServer(services);
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
       });
+      const entry = { server, transport };
+      inFlight.add(entry);
+      try {
+        await server.connect(transport);
+        return await transport.handleRequest(request);
+      } finally {
+        inFlight.delete(entry);
+        // McpServer.close() also closes its transport.
+        await server.close().catch(() => {});
+      }
     },
-    async close() {},
+
+    async close() {
+      const entries = [...inFlight];
+      inFlight.clear();
+      await Promise.all(entries.map((e) => e.server.close().catch(() => {})));
+    },
   };
 }

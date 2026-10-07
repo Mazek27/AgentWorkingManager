@@ -1,0 +1,48 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { CreateProjectInput, StatusSchema, UpdateProjectInput } from '@awm/shared';
+import type { Services } from '../../services/index.js';
+import { parseBody, parseQuery } from '../validate.js';
+
+const TasksQuery = z.object({ status: StatusSchema.optional() });
+const ActivityQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) });
+
+export function projectRoutes(s: Services) {
+  const app = new Hono();
+
+  app.get('/', (c) => c.json(s.projects.list()));
+
+  app.post('/', async (c) => {
+    const input = await parseBody(c, CreateProjectInput);
+    return c.json(s.projects.create(input), 201);
+  });
+
+  app.get('/:id', (c) => c.json(s.projects.mustGet(c.req.param('id'))));
+
+  app.patch('/:id', async (c) => {
+    const input = await parseBody(c, UpdateProjectInput);
+    return c.json(s.projects.update(c.req.param('id'), input));
+  });
+
+  app.get('/:id/tasks', (c) => {
+    const { status } = parseQuery(c, TasksQuery);
+    const id = c.req.param('id');
+    s.projects.mustGet(id);
+    return c.json(s.tasks.list(id, status));
+  });
+
+  app.get('/:id/agents', (c) => {
+    const id = c.req.param('id');
+    s.projects.mustGet(id);
+    return c.json(s.agents.list(id));
+  });
+
+  app.get('/:id/activity', (c) => {
+    const { limit } = parseQuery(c, ActivityQuery);
+    const id = c.req.param('id');
+    s.projects.mustGet(id);
+    return c.json(s.activity.listForProject(id, limit));
+  });
+
+  return app;
+}
