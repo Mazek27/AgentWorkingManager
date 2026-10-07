@@ -18,11 +18,11 @@ import { AgentChip } from '../components/AgentChip';
 import { DependencyChips } from '../components/DependencyChips';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ProgressBar } from '../components/ProgressBar';
-import { StaleChip } from '../components/StaleChip';
+import { OrphanedPill } from '../components/OrphanedPill';
 import { StatusBadge } from '../components/StatusBadge';
 import { SubtaskRow } from '../components/SubtaskRow';
 import { useTick } from '../hooks/useTick';
-import { splitLines, statusLabel } from '../lib/format';
+import { splitLines, statusLabel, timeAgo } from '../lib/format';
 import { btn, btnDanger, btnPrimary, card, input, label } from '../lib/ui';
 
 function EditableTitle({ task }: { task: TaskDetail }) {
@@ -239,6 +239,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
           <EditableTitle key={task.id + task.title} task={task} />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <StatusBadge status={task.status} />
+            <OrphanedPill task={task} />
             <select
               aria-label="Change status"
               className={`${input} w-auto`}
@@ -276,7 +277,6 @@ function TaskBody({ task }: { task: TaskDetail }) {
             )}
             <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
               {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
-              <StaleChip agent={task.assignedAgent} status={task.status} now={now} />
               {task.assignedAgentId && (
                 <button
                   type="button"
@@ -292,6 +292,27 @@ function TaskBody({ task }: { task: TaskDetail }) {
               )}
             </span>
           </div>
+          {task.orphaned && task.assignedAgent && (
+            <div
+              role="status"
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+            >
+              <span>
+                Orphaned: {task.assignedAgent.name} stopped responding{' '}
+                {timeAgo(task.assignedAgent.staleAt ?? task.assignedAgent.lastSeenAt, now)}. Another agent can take it over.
+              </span>
+              <button
+                type="button"
+                className={btn}
+                disabled={update.isPending}
+                onClick={() =>
+                  update.mutate({ id: task.id, projectId: task.projectId, patch: { assignedAgentId: null } })
+                }
+              >
+                Unassign
+              </button>
+            </div>
+          )}
           {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
           {task.description && (
             <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-300">
