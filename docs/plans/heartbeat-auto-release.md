@@ -163,7 +163,7 @@ No new queries, keys or stores. No keyboard changes.
 | Agent returns (any call with `agentId`, heartbeat, re-register) | `staleAt` → null, `agent.resumed`, tasks lose `orphaned`. If another agent took a task over meanwhile, the returning agent is not told (claim-task will add the conflict). |
 | Takeover | `update_task assignedAgentId = me` (existing `task.updated {changed:['assignedAgentId']}`) → `orphaned: false` if the new agent is live. Assigning to another stale agent keeps `orphaned: true`. |
 | UI (`agentId = null`) | Unassign / set `done` clears orphaned; UI changes never touch agents. |
-| Same agent name across sessions | `register` reuses the `(projectId, name)` row, so all `claude-code` sessions in a project share one agent: any live session keeps all of them non-stale. Documented limitation. |
+| Same agent name across sessions | No longer applies: since 0.1 per-session-agent-identity every session registers its own name (`claude-code-<sid6>`), so each session has its own agent row and goes stale on its own. |
 | Server down for > threshold | No sweep while down; first sweep after restart (+60 s) marks agents stale; they resume on their next call. Acceptable noise. |
 | Task deleted | Activity rows kept (no FK); nothing to un-orphan. |
 | Agent row deleted | No delete path exists; FK `ON DELETE SET NULL` → task unassigned, not orphaned. |
