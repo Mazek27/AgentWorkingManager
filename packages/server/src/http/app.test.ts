@@ -18,9 +18,17 @@ beforeEach(() => {
     services,
     bus,
     mcp: createMcpHandler(services),
+    port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
     heartbeatMs: 30,
   });
+  // Hono's app.request() sets no Host header; default to the allowed one unless a test overrides it.
+  const rawRequest = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;
+  app.request = ((input: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    if (!headers.has('host')) headers.set('host', 'localhost:4000');
+    return rawRequest(input, { ...init, headers });
+  }) as typeof app.request;
   close = () => sqlite.close();
 });
 
@@ -206,9 +214,22 @@ describe('CSRF guard', () => {
     expect(await res.json()).toEqual({ error: 'Expected application/json' });
   });
 
-  it('does not apply to /mcp', async () => {
-    const res = await app.request('/mcp', { method: 'POST', headers: { origin: 'http://evil.example' } });
-    expect(res.status).not.toBe(403);
+  it('allows requests without Origin to /mcp but rejects foreign Origin', async () => {
+    const ok = await app.request('/mcp', { method: 'POST' });
+    expect(ok.status).not.toBe(403);
+    const bad = await app.request('/mcp', { method: 'POST', headers: { origin: 'http://evil.example' } });
+    expect(bad.status).toBe(403);
+  });
+
+  it('rejects unknown or missing Host (DNS rebinding) on every route', async () => {
+    const get = await app.request('/api/projects', { headers: { host: 'evil.example' } });
+    expect(get.status).toBe(403);
+    expect(await get.json()).toEqual({ error: 'Forbidden host' });
+    const rebind = await post({ origin: 'http://evil.example', host: 'evil.example' });
+    expect(rebind.status).toBe(403);
+    expect((await app.request('/mcp', { method: 'POST', headers: { host: 'evil.example' } })).status).toBe(403);
+    expect((await app.request('/', { headers: { host: 'evil.example' } })).status).toBe(403);
+    expect((await app.request('/api/projects', { headers: { host: 'localhost:9999' } })).status).toBe(403);
   });
 });
 

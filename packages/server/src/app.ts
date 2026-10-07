@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import type { EventBus } from './events.js';
-import { csrfGuard } from './http/csrf.js';
+import { createOriginGuards } from './http/csrf.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { projectRoutes } from './http/routes/projects.js';
@@ -20,6 +20,10 @@ export interface CreateAppOptions {
   services: Services;
   bus: EventBus;
   mcp: McpHandler;
+  /** Port the server listens on (part of the Host allowlist). */
+  port: number;
+  /** Bind address; a non-loopback value is added to the Host allowlist. */
+  hostname?: string;
   /** Directory with the built web UI. Defaults to `<server pkg>/../web/dist`. */
   staticDir?: string;
   /** SSE heartbeat interval (default 25 s); injectable for tests. */
@@ -48,6 +52,15 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   app.onError(onError);
 
+  const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'];
+  const bindHost = opts.hostname?.toLowerCase();
+  const extraHosts =
+    bindHost && !loopback.includes(bindHost) && bindHost !== '0.0.0.0' && bindHost !== '::'
+      ? [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost]
+      : [];
+  const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
+  app.use('*', hostGuard);
+
   app.use(
     '/api/*',
     cors({
@@ -56,7 +69,8 @@ export function createApp(opts: CreateAppOptions): Hono {
     }),
   );
 
-  app.use('/api/*', csrfGuard);
+  app.use('/api/*', originGuard);
+  app.use('/mcp', originGuard);
 
   const api = new Hono();
   api.route('/projects', projectRoutes(services));
