@@ -10,6 +10,7 @@ import { createTasksService } from './tasks.js';
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsService, RegisterResult } from './agents.js';
+export { protocolNotice } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';

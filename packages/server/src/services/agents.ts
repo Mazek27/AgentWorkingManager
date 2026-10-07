@@ -1,5 +1,13 @@
 import { and, desc, eq } from 'drizzle-orm';
-import type { Agent, Project, RegisterAgentInput, TaskWithCounts } from '@awm/shared';
+import {
+  AWM_PROTOCOL_VERSION,
+  protocolStatus,
+  type Agent,
+  type Project,
+  type ProtocolStatus,
+  type RegisterAgentInput,
+  type TaskWithCounts,
+} from '@awm/shared';
 import { agents } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -14,6 +22,10 @@ export interface RegisterResult {
   agent: Agent;
   project: Project;
   openTasks: TaskWithCounts[];
+  /** The server's protocol version (AWM_PROTOCOL_VERSION). */
+  protocolVersion: number;
+  /** How the client's declared protocol compares to the server's. */
+  protocolStatus: ProtocolStatus;
 }
 
 export type AgentsService = ReturnType<typeof createAgentsService>;
@@ -26,6 +38,7 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
 
   return {
     register(input: RegisterAgentInput): RegisterResult {
+      const status = protocolStatus(input.protocolVersion);
       const { agent, project } = ctx.mutate(() => {
         const project = deps.projects.getOrCreateByName(input.project, input.rootPath);
         const ts = now();
@@ -57,7 +70,7 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
           projectId: project.id,
           agentId: agent.id,
           type: 'agent.registered',
-          payload: { name: agent.name },
+          payload: { name: agent.name, clientProtocol: input.protocolVersion ?? null, protocolStatus: status },
         });
         ctx.emit({ type: 'agent.changed', projectId: project.id });
         return { agent, project };
@@ -67,6 +80,8 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
         agent,
         project,
         openTasks: tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']),
+        protocolVersion: AWM_PROTOCOL_VERSION,
+        protocolStatus: status,
       };
     },
 
