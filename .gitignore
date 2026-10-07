@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.venv/
+.remember/
+.claude/worktrees/
+*.db
+*.db-wal
+*.db-shm
+.env
+.DS_Store
+coverage/

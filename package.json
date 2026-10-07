@@ -1,0 +1,22 @@
+{
+  "name": "agent-working-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Task board for Claude Code agents: MCP server + SQLite + live React UI",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "dev": "pnpm --filter @awm/shared build && pnpm -r --parallel dev",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "serve": "pnpm --filter @awm/server start",
+    "awm": "node packages/server/dist/cli.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@12.10.1"
+}
