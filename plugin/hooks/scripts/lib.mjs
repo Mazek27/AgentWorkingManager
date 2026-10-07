@@ -14,8 +14,17 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 const API_TIMEOUT_MS = 3000;
+
+/** Copy of AGENT_STALE_AFTER_MS in @awm/shared (keep in sync): an agent silent this long no longer holds its tasks. */
+export const AGENT_STALE_AFTER_MS = 15 * 60 * 1000;
+
+/** True when the agent's lastSeenAt is older than AGENT_STALE_AFTER_MS (missing/unparseable = stale), like isAgentStale. */
+export function isStale(agent, now = Date.now()) {
+  const t = Date.parse(agent && agent.lastSeenAt);
+  return Number.isNaN(t) || now - t > AGENT_STALE_AFTER_MS;
+}
 
 /** One-line diagnostics on stderr, only when AWM_DEBUG=1 (Claude Code sends exit-0 stderr to its debug log). */
 export function debug(msg) {
@@ -133,10 +142,11 @@ export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. Pick an open task (update_task assignedAgentId) or create_task with a short "subtasks" plan.',
+    '2. claim_task an open task (fails if a live agent holds it: pick another) or create_task with a short "subtasks" plan.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck: set the subtask/task to blocked and add_note why.',
     '5. Finished: update_task status "done" with notes (what was done, what remains).',
+    '6. Stopping unfinished: release_task with a note.',
   ];
 }
 

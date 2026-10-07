@@ -47,6 +47,10 @@ export function describeActivity(a: Activity): string {
       return `deleted subtask "${str(p.title)}"`;
     case 'note.added':
       return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
+    case 'task.claimed':
+      return `claimed the task${p.stale === true ? ' from a stale agent' : ''}`;
+    case 'task.released':
+      return 'released the task';
   }
 }
 

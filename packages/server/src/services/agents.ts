@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import {
   AWM_PROTOCOL_VERSION,
+  isTaskClaimableBy,
   protocolStatus,
   type Agent,
   type Project,
@@ -21,7 +22,10 @@ export const AGENT_EVENT_THROTTLE_MS = 10_000;
 export interface RegisterResult {
   agent: Agent;
   project: Project;
-  openTasks: TaskWithCounts[];
+  /** Open tasks this agent may claim (see isTaskClaimableBy); its own tasks first, then by position. */
+  claimableTasks: TaskWithCounts[];
+  /** Open tasks not in claimableTasks: blocked, or held by a live other agent. */
+  otherOpenCount: number;
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -76,10 +80,15 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
         return { agent, project };
       });
       lastEmitAt.set(agent.id, Date.now());
+      const open = tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']);
+      const t = Date.now();
+      const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t));
+      const own = claimable.filter((task) => task.assignedAgentId === agent.id);
       return {
         agent,
         project,
-        openTasks: tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']),
+        claimableTasks: [...own, ...claimable.filter((task) => task.assignedAgentId !== agent.id)],
+        otherOpenCount: open.length - claimable.length,
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

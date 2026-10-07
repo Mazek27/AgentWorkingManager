@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION, agentName, protocolLines, protocolMismatchLine } from '../hooks/scripts/lib.mjs';
+import { AGENT_STALE_AFTER_MS, PROTOCOL_VERSION, agentName, isStale, protocolLines, protocolMismatchLine } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -108,6 +108,16 @@ describe('protocolMismatchLine', () => {
   });
 });
 
+describe('isStale', () => {
+  it('is true beyond AGENT_STALE_AFTER_MS (15 min) and for missing timestamps', () => {
+    expect(AGENT_STALE_AFTER_MS).toBe(15 * 60 * 1000);
+    expect(isStale({ lastSeenAt: minutesAgo(1) })).toBe(false);
+    expect(isStale({ lastSeenAt: minutesAgo(16) })).toBe(true);
+    expect(isStale({ lastSeenAt: 'garbage' })).toBe(true);
+    expect(isStale(null)).toBe(true);
+  });
+});
+
 describe('agentName', () => {
   it('is claude-code-<first 6 chars of the session id>', () => {
     expect(agentName('3f2a9c1e-7b4d-4e2a-9f00-123456789abc')).toBe('claude-code-3f2a9c');
@@ -185,6 +195,37 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd, protocolVersion');
+  });
+
+  it('protocol uses a per-session agent name and mentions claim_task and release_task', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 'abc123ff-0000', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('name "claude-code-abc123"');
+    expect(ctx).toContain('2. claim_task an open task (fails if a live agent holds it: pick another)');
+    expect(ctx).toContain('6. Stopping unfinished: release_task with a note.');
+    expect(ctx).not.toContain('assignedAgentId');
+  });
+
+  it('marks tasks held by a live other agent', async () => {
+    writeState('s1', { agentId: 'me' });
+    const agent = (id, name, seen) => ({ id, name, projectId: 'p1', sessionLabel: null, registeredAt: seen, lastSeenAt: seen });
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [
+        task({ id: 'tLive', title: 'Live', assignedAgentId: 'o1', assignedAgent: agent('o1', 'claude-code-other', minutesAgo(1)) }),
+        task({ id: 'tStale', title: 'Stale', assignedAgentId: 'o2', assignedAgent: agent('o2', 'claude-code-gone', minutesAgo(30)) }),
+        task({ id: 'tMine', title: 'Mine', assignedAgentId: 'me', assignedAgent: agent('me', 'claude-code-s1', minutesAgo(1)) }),
+        task({ id: 'tFree', title: 'Free', status: 'todo', assignedAgentId: null, assignedAgent: null }),
+      ],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('#tLive (held by claude-code-other)');
+    expect(ctx).toMatch(/#tStale$/m);
+    expect(ctx).toMatch(/#tMine$/m);
+    expect(ctx).toMatch(/#tFree$/m);
   });
 
   it('falls back to the name "claude-code" without a session id', async () => {
@@ -277,7 +318,7 @@ describe('capture-state', () => {
       hook_event_name: 'PostToolUse',
       tool_name: 'mcp__plugin_awm_awm__register_agent',
       tool_input: { name: 'claude-code-s2', project: 'MyRepo' },
-      tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', openTasks: [] }),
+      tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', claimableTasks: [], otherOpenCount: 0 }),
     });
     expect(code).toBe(0);
     expect(stdout).toBe('');
@@ -295,7 +336,8 @@ describe('capture-state', () => {
         projectName: 'MyRepo',
         protocolVersion: 2,
         protocolNotice: 'Your AWM instructions are protocol 1; this server speaks protocol 2.',
-        openTasks: [],
+        claimableTasks: [],
+        otherOpenCount: 0,
       }),
     });
     expect(readState('s2')).toMatchObject({ agentId: 'a7', projectId: 'p7', projectName: 'MyRepo' });
@@ -319,6 +361,53 @@ describe('capture-state', () => {
     });
     const s = readState('s2');
     expect(s.taskId).toBeUndefined();
+    expect(s.agentId).toBe('a1');
+  });
+
+  it('claim_task sets the current task', async () => {
+    writeState('c1', { agentId: 'a1', taskId: 'old', taskTitle: 'Old', lastRemindedAt: minutesAgo(5) });
+    await runHook('capture-state.mjs', {
+      session_id: 'c1',
+      tool_name: 'mcp__plugin_awm_awm__claim_task',
+      tool_input: { taskId: 't1', agentId: 'a1' },
+      tool_response: mcpResult(task({ id: 't1', title: 'Claimed one', status: 'in_progress' })),
+    });
+    const s = readState('c1');
+    expect(s).toMatchObject({ taskId: 't1', taskTitle: 'Claimed one' });
+    expect(s.lastRemindedAt).toBeUndefined();
+  });
+
+  it('a failed claim_task does not change the current task', async () => {
+    writeState('c2', { agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+    await runHook('capture-state.mjs', {
+      session_id: 'c2',
+      tool_name: 'mcp__awm__claim_task',
+      tool_input: { taskId: 't9', agentId: 'a1' },
+      tool_response: { isError: true, content: [{ type: 'text', text: 'Task is held by bob (last seen ...)' }] },
+    });
+    expect(readState('c2')).toMatchObject({ taskId: 'mine', taskTitle: 'Mine' });
+  });
+
+  it('release_task clears the current task only when it is the current one', async () => {
+    writeState('c3', { agentId: 'a1', taskId: 't1', taskTitle: 'Current', lastRemindedAt: minutesAgo(5) });
+    await runHook('capture-state.mjs', {
+      session_id: 'c3',
+      tool_name: 'mcp__awm__release_task',
+      tool_input: { taskId: 'other', agentId: 'a1' },
+      tool_response: mcpResult({ taskId: 'other', status: 'todo' }),
+    });
+    expect(readState('c3')).toMatchObject({ taskId: 't1', taskTitle: 'Current' });
+
+    await runHook('capture-state.mjs', {
+      session_id: 'c3',
+      tool_name: 'mcp__awm__release_task',
+      tool_input: { taskId: 't1', agentId: 'a1', note: 'stopping' },
+      tool_response: mcpResult({ taskId: 't1', status: 'todo' }),
+    });
+    const s = readState('c3');
+    expect(s.taskId).toBeUndefined();
+    expect(s.taskTitle).toBeUndefined();
+    expect(s.lastRemindedAt).toBeUndefined();
     expect(s.agentId).toBe('a1');
   });
 
@@ -359,7 +448,7 @@ describe('per-session agent identity', () => {
         session_id: sid,
         tool_name: 'mcp__plugin_awm_awm__register_agent',
         tool_input: { name: agentName(sid), project: 'MyRepo' },
-        tool_response: mcpResult({ agentId, projectId: 'p1', projectName: 'MyRepo', openTasks: [] }),
+        tool_response: mcpResult({ agentId, projectId: 'p1', projectName: 'MyRepo', claimableTasks: [], otherOpenCount: 0 }),
       });
       await runHook('capture-state.mjs', {
         session_id: sid,

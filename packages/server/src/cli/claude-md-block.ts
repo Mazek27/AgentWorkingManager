@@ -19,11 +19,12 @@ export const CLAUDE_MD_BLOCK = `${CLAUDE_MD_START}
 
 This project is tracked on the local AWM task board (MCP server \`awm\`). Follow this protocol (AWM protocol v${AWM_PROTOCOL_VERSION}):
 
-1. At session start call \`register_agent\` with \`name\` = an agent name unique to this session (see step 7), \`project\` = this folder's name, \`rootPath\` = the current working directory and \`protocolVersion\` = \`${AWM_PROTOCOL_VERSION}\`. Keep the returned \`agentId\` and pass it to every later AWM call. If the result contains \`protocolNotice\`, tell the user once (this block may be outdated; \`awm init\` refreshes it).
-2. Before working, either pick an open task from the \`register_agent\` result or call \`create_task\` with a short \`subtasks\` plan (one subtask per concrete step).
+1. At session start call \`register_agent\` with \`name\` = an agent name unique to this session (see step 8), \`project\` = this folder's name, \`rootPath\` = the current working directory and \`protocolVersion\` = \`${AWM_PROTOCOL_VERSION}\`. Keep the returned \`agentId\` and pass it to every later AWM call. If the result contains \`protocolNotice\`, tell the user once (this block may be outdated; \`awm init\` refreshes it).
+2. Before working, call \`claim_task\` on a task from the \`register_agent\` result (\`claimableTasks\`), or call \`create_task\` with a short \`subtasks\` plan (one subtask per concrete step). If \`claim_task\` fails, the task is taken: pick another. Never take a task by setting \`assignedAgentId\`.
 3. Set a subtask to \`in_progress\` before you start it and to \`done\` right after you finish it (\`update_subtask\`).
 4. If you get stuck, set the subtask or task to \`blocked\` and explain why with \`add_note\`.
 5. When the work is complete, call \`update_task\` with \`status: "done"\` and a final summary in the notes.
-6. Always pass \`agentId\`. Keep notes short and factual (what changed, what is left).
-7. Use an agent \`name\` unique to each concurrent session (e.g. suffix a short session id: \`claude-code-3f2a9c\`); agents with the same name in a project share one \`agentId\`.
+6. If you stop without finishing, call \`release_task\` with a short \`note\` on where you left off.
+7. Always pass \`agentId\`. Keep notes short and factual (what changed, what is left).
+8. Use an agent \`name\` unique to each concurrent session (e.g. suffix a short session id: \`claude-code-3f2a9c\`); agents with the same name in a project share one \`agentId\`.
 ${CLAUDE_MD_END}`;

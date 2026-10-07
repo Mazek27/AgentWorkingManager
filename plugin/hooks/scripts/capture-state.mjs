@@ -3,7 +3,7 @@
 import { loadState, main, saveState } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
-const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks']);
+const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task']);
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -69,6 +69,13 @@ await main(async (input) => {
       if (result.id !== state.taskId) patch.lastRemindedAt = null;
       patch.taskId = result.id;
       patch.taskTitle = result.title;
+    }
+  } else if (tool === 'release_task') {
+    // Handed back: it is no longer this session's current task (only if it was the current one).
+    if (result && args.taskId && args.taskId === state.taskId) {
+      patch.taskId = null;
+      patch.taskTitle = null;
+      patch.lastRemindedAt = null;
     }
   } else if (tool === 'update_subtask' || tool === 'add_subtasks') {
     // Result is a Subtask (or {subtasks}) carrying taskId: working on a step makes its task current.

@@ -31,6 +31,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('unique to each concurrent session');
   });
 
+  it('block mentions claim_task and release_task', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`claim_task`');
+    expect(CLAUDE_MD_BLOCK).toContain('`claimableTasks`');
+    expect(CLAUDE_MD_BLOCK).toContain('`release_task`');
+  });
+
   it('writes the versioned start marker', () => {
     expect(CLAUDE_MD_START).toBe(`<!-- awm:start protocol=${V} -->`);
     expect(CLAUDE_MD_BLOCK.startsWith(`${CLAUDE_MD_START}\n`)).toBe(true);
