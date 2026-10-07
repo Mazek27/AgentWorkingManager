@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { agentName } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -96,6 +97,28 @@ const task = (over = {}) => ({
 const mcpResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data });
 
 // ---------------------------------------------------------------------------
+// lib: agentName
+// ---------------------------------------------------------------------------
+
+describe('agentName', () => {
+  it('is claude-code-<first 6 chars of the session id>', () => {
+    expect(agentName('3f2a9c1e-7b4d-4e2a-9f00-123456789abc')).toBe('claude-code-3f2a9c');
+    expect(agentName('  ab12  ')).toBe('claude-code-ab12');
+  });
+
+  it('falls back to claude-code without a session id', () => {
+    expect(agentName(undefined)).toBe('claude-code');
+    expect(agentName(null)).toBe('claude-code');
+    expect(agentName('')).toBe('claude-code');
+    expect(agentName('   ')).toBe('claude-code');
+  });
+
+  it('gives parallel sessions different names', () => {
+    expect(agentName('aaaaaa-1')).not.toBe(agentName('bbbbbb-1'));
+  });
+});
+
+// ---------------------------------------------------------------------------
 // session-start
 // ---------------------------------------------------------------------------
 
@@ -146,6 +169,20 @@ describe('session-start', () => {
     expect(requests.map((r) => r.url)).toEqual(['/api/projects']);
   });
 
+  it('tells the agent to register with a per-session name', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd)');
+  });
+
+  it('falls back to the name "claude-code" without a session id', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('1. register_agent (name "claude-code", project');
+  });
+
   it('emits one line when the server is unreachable', async () => {
     const { code, json } = await runHook('session-start.mjs', { session_id: 's1', cwd }, { url: 'http://127.0.0.1:1' });
     expect(code).toBe(0);
@@ -175,7 +212,7 @@ describe('capture-state', () => {
       session_id: 's2',
       hook_event_name: 'PostToolUse',
       tool_name: 'mcp__plugin_awm_awm__register_agent',
-      tool_input: { name: 'claude-code', project: 'MyRepo' },
+      tool_input: { name: 'claude-code-s2', project: 'MyRepo' },
       tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', openTasks: [] }),
     });
     expect(code).toBe(0);
@@ -221,6 +258,48 @@ describe('capture-state', () => {
       tool_response: mcpResult(task()),
     });
     expect(existsSync(statePath('s4'))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// per-session identity across hooks
+// ---------------------------------------------------------------------------
+
+describe('per-session agent identity', () => {
+  it('two parallel sessions keep their own agentId and attribute their writes to it', async () => {
+    const sessions = [
+      { sid: 'aaaaaa11-0000', agentId: 'agentA' },
+      { sid: 'bbbbbb22-0000', agentId: 'agentB' },
+    ];
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    for (const { sid, agentId } of sessions) {
+      await runHook('capture-state.mjs', {
+        session_id: sid,
+        tool_name: 'mcp__plugin_awm_awm__register_agent',
+        tool_input: { name: agentName(sid), project: 'MyRepo' },
+        tool_response: mcpResult({ agentId, projectId: 'p1', projectName: 'MyRepo', openTasks: [] }),
+      });
+      await runHook('capture-state.mjs', {
+        session_id: sid,
+        tool_name: 'mcp__plugin_awm_awm__get_task',
+        tool_input: { taskId: 't1', agentId },
+        tool_response: mcpResult(task()),
+      });
+    }
+    expect(readState('aaaaaa11-0000')).toMatchObject({ agentId: 'agentA', taskId: 't1' });
+    expect(readState('bbbbbb22-0000')).toMatchObject({ agentId: 'agentB', taskId: 't1' });
+
+    for (const { sid } of sessions) {
+      await runHook('todo-sync.mjs', { session_id: sid, tool_name: 'TodoWrite', tool_input: { todos: [{ content: 'Step', status: 'pending' }] } });
+      await runHook('precompact-note.mjs', { session_id: sid, trigger: 'manual' });
+    }
+    expect(requests.map((r) => `${r.method} ${r.headers['x-awm-agent-id']}`)).toEqual([
+      'PUT agentA',
+      'POST agentA',
+      'PUT agentB',
+      'POST agentB',
+    ]);
   });
 });
 

@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
+export const DEFAULT_AGENT_NAME = 'claude-code';
 const API_TIMEOUT_MS = 3000;
 
 /** One-line diagnostics on stderr, only when AWM_DEBUG=1 (Claude Code sends exit-0 stderr to its debug log). */
@@ -108,6 +109,16 @@ export function saveState(sessionId, patch) {
   writeFileSync(tmp, JSON.stringify(next, null, 2));
   renameSync(tmp, file);
   return next;
+}
+
+/**
+ * Per-session agent name for register_agent: `claude-code-<first 6 chars of session_id>`.
+ * The server merges agents with the same name per project, so a distinct name per session keeps
+ * parallel sessions apart. Falls back to `claude-code` when there is no session id.
+ */
+export function agentName(sessionId) {
+  const short = String(sessionId ?? '').trim().slice(0, 6);
+  return short ? `${DEFAULT_AGENT_NAME}-${short}` : DEFAULT_AGENT_NAME;
 }
 
 /** Folder name of the working directory (handles both / and \ separators). */

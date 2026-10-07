@@ -10,7 +10,7 @@ Connect this session to the AWM task board, show what is open, and start working
 ## Steps
 
 1. **Register.** Call `register_agent` with:
-   - `name`: `"claude-code"`
+   - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
 
