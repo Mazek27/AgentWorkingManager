@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { Command, InvalidArgumentError } from 'commander';
-import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { MIGRATIONS } from './db/migrations.js';
@@ -14,6 +14,20 @@ function parsePort(value: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0 || n > 65535) throw new InvalidArgumentError('Port must be an integer 0-65535.');
   return n;
+}
+
+/**
+ * Stale threshold in minutes -> ms. `0` disables staleness; anything else must be at least the
+ * 2-minute live window (AGENT_LIVE_WINDOW_MS), otherwise healthy agents would be orphaned.
+ */
+function parseStaleAfter(value: string): number {
+  const min = Number(value);
+  if (!Number.isFinite(min) || min < 0) throw new InvalidArgumentError('Stale threshold must be a number of minutes >= 0.');
+  const ms = Math.round(min * 60_000);
+  if (ms !== 0 && ms < AGENT_LIVE_WINDOW_MS) {
+    throw new InvalidArgumentError(`Stale threshold must be 0 (off) or at least ${AGENT_LIVE_WINDOW_MS / 60_000} minutes.`);
+  }
+  return ms;
 }
 
 function openBrowser(url: string): void {
@@ -53,12 +67,19 @@ program
   .option('-p, --port <n>', 'port to listen on (env AWM_PORT, default 4000)', parsePort)
   .option('--host <addr>', 'interface to bind (env AWM_HOST, default 127.0.0.1)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .option(
+    '--stale-after <min>',
+    `mark agents stale after this many silent minutes; 0 disables (env AWM_STALE_AFTER_MIN, default ${AGENT_STALE_AFTER_MS / 60_000})`,
+    parseStaleAfter,
+  )
   .option('--open', 'open the UI in the default browser')
-  .action(async (opts: { port?: number; host?: string; db?: string; open?: boolean }) => {
+  .action(async (opts: { port?: number; host?: string; db?: string; staleAfter?: number; open?: boolean }) => {
     const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
     const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
     const dbPath = opts.db ?? defaultDbPath();
-    const server = await startServer({ port, hostname, dbPath });
+    const staleAfterMs =
+      opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
+    const server = await startServer({ port, hostname, dbPath, ...(staleAfterMs === undefined ? {} : { staleAfterMs }) });
     if (opts.open) openBrowser(server.url);
   });
 

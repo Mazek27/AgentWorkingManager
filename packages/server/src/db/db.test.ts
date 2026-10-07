@@ -33,13 +33,37 @@ describe('migration 0001_task_dependencies', () => {
     addTask.run('a', 'p', 'A', ts, ts);
     addTask.run('b', 'p', 'B', ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0001_task_dependencies']);
+    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0002'))).toEqual(['0001_task_dependencies']);
     const addEdge = sqlite.prepare('INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES (?, ?, ?)');
     addEdge.run('b', 'a', ts);
     expect(() => addEdge.run('a', 'a', ts)).toThrow(/CHECK/);
     expect(() => addEdge.run('b', 'a', ts)).toThrow(/UNIQUE|PRIMARY/);
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('a');
     expect(sqlite.prepare('SELECT COUNT(*) FROM task_dependencies').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0002_agent_stale_at', () => {
+  it('adds agents.stale_at and silently backfills long-idle agents', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0002'));
+    const ts = new Date().toISOString();
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addAgent = sqlite.prepare(
+      'INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    addAgent.run('old', 'old', 'p', ts, new Date(Date.now() - 60 * 60_000).toISOString());
+    addAgent.run('fresh', 'fresh', 'p', ts, new Date(Date.now() - 60_000).toISOString());
+
+    expect(runMigrations(sqlite)).toEqual(['0002_agent_stale_at']);
+    const rows = sqlite.prepare('SELECT id, stale_at FROM agents ORDER BY id').all() as { id: string; stale_at: string | null }[];
+    expect(rows.find((r) => r.id === 'fresh')?.stale_at).toBeNull();
+    const staleAt = rows.find((r) => r.id === 'old')?.stale_at;
+    expect(staleAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(Math.abs(Date.parse(staleAt!) - Date.now())).toBeLessThan(60_000);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM activity').pluck().get()).toBe(0);
     sqlite.close();
   });
 });

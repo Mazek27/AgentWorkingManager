@@ -462,3 +462,46 @@ describe('SSE', () => {
     expect(bus.listenerCount).toBe(0);
   });
 });
+
+describe('agent staleness over REST', () => {
+  const markStale = (agentId: string) => {
+    services.agents.sweepStale(1, Date.now() + 60_000);
+    return services.agents.get(agentId)?.staleAt;
+  };
+
+  it('POST /api/agents/:id/heartbeat returns 204, resumes a stale agent; 404 for unknown', async () => {
+    const { agent } = services.agents.register({ name: 'hb', project: 'demo' });
+    expect(markStale(agent.id)).toEqual(expect.any(String));
+    const res = await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect(services.agents.get(agent.id)?.staleAt).toBeNull();
+    const acts = (await (await app.request(`/api/projects/${agent.projectId}/activity?limit=1`)).json()) as Act[];
+    expect(acts[0]).toMatchObject({ type: 'agent.resumed', agentName: 'hb' });
+
+    const missing = await app.request('/api/agents/ghost/heartbeat', { method: 'POST' });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: expect.stringContaining('ghost') });
+  });
+
+  it('task and agent JSON carry orphaned and staleAt', async () => {
+    const { agent, project } = services.agents.register({ name: 'gone', project: 'demo' });
+    const task = services.tasks.create({ projectId: project.id, title: 'T', agentId: agent.id });
+    const fresh = (await (await app.request(`/api/tasks/${task.id}`)).json()) as Detail & { orphaned: boolean };
+    expect(fresh.orphaned).toBe(false);
+    markStale(agent.id);
+
+    const agents = (await (await app.request(`/api/projects/${project.id}/agents`)).json()) as Array<{ staleAt: string | null }>;
+    expect(agents[0]?.staleAt).toEqual(expect.any(String));
+    const list = (await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as Array<{ orphaned: boolean }>;
+    expect(list[0]?.orphaned).toBe(true);
+    const detail = (await (await app.request(`/api/tasks/${task.id}`)).json()) as {
+      orphaned: boolean;
+      assignedAgent: { staleAt: string | null };
+      activity: Act[];
+    };
+    expect(detail.orphaned).toBe(true);
+    expect(detail.assignedAgent.staleAt).toEqual(expect.any(String));
+    expect(detail.activity[0]).toMatchObject({ type: 'task.orphaned', agentName: 'gone' });
+  });
+});

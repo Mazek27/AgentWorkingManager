@@ -25,6 +25,8 @@ export const agents = sqliteTable(
     sessionLabel: text('session_label'),
     registeredAt: text('registered_at').notNull(),
     lastSeenAt: text('last_seen_at').notNull(),
+    /** ISO time the stale sweep marked the agent stale; null = not stale. */
+    staleAt: text('stale_at'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );

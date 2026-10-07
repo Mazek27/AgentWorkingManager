@@ -15,11 +15,12 @@ import {
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices } from '../services/index.js';
+import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
 let handler: McpHandler;
+let services: Services;
 let httpServer: ServerType;
 let client: Client;
 let url: URL;
@@ -30,7 +31,8 @@ beforeAll(async () => {
   sqlite = opened.sqlite;
   const bus = new EventBus();
   bus.subscribe((e) => events.push(e));
-  handler = createMcpHandler(createServices(opened.db, bus));
+  services = createServices(opened.db, bus);
+  handler = createMcpHandler(services);
 
   const app = new Hono();
   app.all('/mcp', (c) => handler.handle(c.req.raw));
@@ -189,6 +191,27 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(noAgent.isError).toBe(true);
   });
 
+  it('register_agent returns orphaned tasks of a stale agent and a tool call with agentId resumes it', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'agent-gone', project: 'stale' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Abandoned', agentId: a.agentId });
+    await call<TaskDetail>('claim_task', { taskId: t.id, agentId: a.agentId });
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 20 * 60_000).toISOString(), a.agentId);
+    expect(services.agents.sweepStale().agentIds).toEqual([a.agentId]);
+
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'agent-next', project: 'stale' });
+    const orphan = b.claimableTasks.find((x) => x.id === t.id);
+    expect(orphan).toMatchObject({ orphaned: true, assignedAgentId: a.agentId });
+    expect(orphan?.assignedAgent?.staleAt).toEqual(expect.any(String));
+
+    // Any call that passes agentId is a heartbeat: the agent is back and the task is no longer orphaned.
+    const back = await call<TaskDetail>('get_task', { taskId: t.id, agentId: a.agentId });
+    expect(back.activity.map((x) => x.type)).toContain('task.orphaned');
+    const { tasks } = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId: a.projectId });
+    expect(tasks.find((x) => x.id === t.id)).toMatchObject({ orphaned: false, assignedAgent: { staleAt: null } });
+  });
+
   it('release_task returns {taskId, status} and the task becomes claimable again', async () => {
     const a = await call<RegisterAgentResult>('register_agent', { name: 'agent-r', project: 'releases' });
     const b = await call<RegisterAgentResult>('register_agent', { name: 'agent-s', project: 'releases' });
@@ -280,6 +303,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       arguments: { taskId: 'x', status: 'finished' },
     })) as CallToolResult;
     expect(invalid.isError).toBe(true);
+  });
+
+  it('instructions explain the heartbeat and orphaned takeover', () => {
+    const text = client.getInstructions() ?? '';
+    expect(text).toContain('it is your heartbeat');
+    expect(text).toContain('orphaned: true');
   });
 
   it('instructions mention the protocol version, protocolVersion, claim_task and release_task', () => {

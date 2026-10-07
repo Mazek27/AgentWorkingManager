@@ -1,8 +1,12 @@
-// Stop: if the current AWM task is in_progress but has gone quiet, ask Claude (once per 30 min) to update it.
-import { ApiError, api, emit, loadState, main, saveState } from './lib.mjs';
+// Stop: heartbeat the session's agent; if the current AWM task is in_progress but has gone quiet, ask Claude
+// (once per 30 min) to update it.
+import { ApiError, api, emit, heartbeat, loadState, main, saveState } from './lib.mjs';
 
 const STALE_MS = 10 * 60 * 1000;
 const REMIND_EVERY_MS = 30 * 60 * 1000;
+
+// Rows the server writes on its own (not progress by an agent); they must not reset the quiet timer.
+const SERVER_ROWS = new Set(['task.orphaned']);
 
 const age = (iso, now) => {
   const t = Date.parse(iso || '');
@@ -10,9 +14,11 @@ const age = (iso, now) => {
 };
 
 await main(async (input) => {
-  if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   const sessionId = input.session_id;
   const state = loadState(sessionId);
+  // Every turn end keeps this session's agent live (AWM marks silent agents stale). Side effect only.
+  await heartbeat(state.agentId);
+  if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   if (!sessionId || !state.taskId) return;
 
   let task;
@@ -30,7 +36,8 @@ await main(async (input) => {
   if (task.status !== 'in_progress') return;
 
   const now = Date.now();
-  const lastActivity = (Array.isArray(task.activity) && task.activity[0] && task.activity[0].createdAt) || task.updatedAt;
+  const rows = Array.isArray(task.activity) ? task.activity.filter((a) => a && !SERVER_ROWS.has(a.type)) : [];
+  const lastActivity = (rows[0] && rows[0].createdAt) || task.updatedAt;
   const quietMs = age(lastActivity, now);
   if (quietMs < STALE_MS) return;
   if (age(state.lastRemindedAt, now) < REMIND_EVERY_MS) return;

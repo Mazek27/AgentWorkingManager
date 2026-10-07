@@ -5,6 +5,7 @@ import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
 import { createMcpHandler } from './mcp/index.js';
 import { createServices } from './services/index.js';
+import { startStaleSweeper } from './stale-sweeper.js';
 
 export interface StartServerOptions {
   port?: number;
@@ -16,6 +17,11 @@ export interface StartServerOptions {
   handleSignals?: boolean;
   /** Suppress the startup log line. */
   quiet?: boolean;
+  /**
+   * Agent stale threshold in ms (default AGENT_STALE_AFTER_MS, 15 min); `0` turns staleness off.
+   * Drives the 60 s stale sweep and the claim rule (CONTRACT "Agent staleness").
+   */
+  staleAfterMs?: number;
 }
 
 export interface RunningServer {
@@ -29,7 +35,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const host = opts.hostname ?? '127.0.0.1';
   const { sqlite, db } = openDb(dbPath);
   const bus = new EventBus();
-  const services = createServices(db, bus);
+  const services = createServices(db, bus, opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs });
   const mcp = createMcpHandler(services);
   const app = createApp({ services, bus, mcp, port: opts.port ?? 4000, hostname: host, ...(opts.staticDir ? { staticDir: opts.staticDir } : {}) });
 
@@ -45,6 +51,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     throw err;
   }
 
+  const sweeper = startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs });
   const port = (server.address() as AddressInfo).port;
   const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
@@ -61,6 +68,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
       });
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
+      sweeper.stop();
       sqlite.close();
     })();
     return closing;

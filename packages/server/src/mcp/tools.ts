@@ -61,8 +61,8 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
-        'unassigned, yours, or held by stale agents; yours first; each has blockedBy and isReady), otherOpenCount ' +
+        'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
+        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
@@ -107,8 +107,9 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'List tasks',
       description:
-        'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on) ' +
-        'and isReady (all of them done). Only start tasks with isReady: true. Returns { tasks }.',
+        'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on), ' +
+        'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
+        'Only start tasks with isReady: true. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
@@ -183,6 +184,7 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Claim task',
       description:
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
+        'Takes over orphaned tasks (held by a stale agent). ' +
         'Fails if another live agent holds it (then pick another task), if it is done or blocked, or if it is not ready ' +
         '(a blockedBy task is not done). Returns the task.',
       inputSchema: {

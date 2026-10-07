@@ -7,6 +7,7 @@ import {
   isStale,
   baseUrl,
   emit,
+  heartbeat,
   loadState,
   main,
   normalizePath,
@@ -41,19 +42,22 @@ function resumeLine(state) {
 }
 
 const notReady = (t) => t.isReady === false;
+const orphaned = (t) => t.orphaned === true;
 
 /**
- * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it
- * and ` waiting on #a, #b` when a prerequisite (blockedBy) is not done.
+ * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it,
+ * ` (orphaned: ...)` when its agent stopped responding, and ` waiting on #a, #b` when a prerequisite
+ * (blockedBy) is not done.
  */
 function taskLine(t, myAgentId) {
   const c = t.subtaskCounts;
   const counts = c && c.total > 0 ? ` (${c.done}/${c.total} subtasks)` : '';
   const a = t.assignedAgent;
   const held = a && a.id !== myAgentId && !isStale(a) ? ` (held by ${a.name})` : '';
+  const orphan = orphaned(t) && (!a || a.id !== myAgentId) ? ' (orphaned: its agent stopped responding; claim_task to take over)' : '';
   const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
   const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
-  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${waiting}`;
+  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${orphan}${waiting}`;
 }
 
 await main(async (input) => {
@@ -62,7 +66,8 @@ await main(async (input) => {
   const state = loadState(input.session_id);
   const folder = projectNameFromCwd(cwd);
 
-  const [projectsRes, metaRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta')]);
+  // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
+  const [projectsRes, metaRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta'), heartbeat(state.agentId)]);
   if (projectsRes.status === 'rejected') {
     emit({
       hookSpecificOutput: {
@@ -87,10 +92,13 @@ await main(async (input) => {
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
-      // By status, then ready before waiting, then board order.
+      // By status, then ready before waiting, then orphaned first, then board order.
       .sort(
         (a, b) =>
-          STATUS_ORDER[a.t.status] - STATUS_ORDER[b.t.status] || Number(notReady(a.t)) - Number(notReady(b.t)) || a.i - b.i,
+          STATUS_ORDER[a.t.status] - STATUS_ORDER[b.t.status] ||
+          Number(notReady(a.t)) - Number(notReady(b.t)) ||
+          Number(orphaned(b.t)) - Number(orphaned(a.t)) ||
+          a.i - b.i,
       )
       .map(({ t }) => t);
     lines[0] += ` — project "${project.name}" (projectId ${project.id})`;

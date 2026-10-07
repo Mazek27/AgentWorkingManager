@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 3 as const;
+export const AWM_PROTOCOL_VERSION = 4 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -62,6 +62,11 @@ export const AgentSchema = z.object({
   sessionLabel: z.string().nullable(),
   registeredAt: Timestamp,
   lastSeenAt: Timestamp,
+  /**
+   * When the server's stale sweep marked this agent stale (no call for the stale threshold), else null.
+   * Cleared by the agent's next call (CONTRACT "Agent staleness").
+   */
+  staleAt: Timestamp.nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
@@ -110,6 +115,8 @@ export const TaskWithCountsSchema = TaskSchema.extend({
   blockedBy: z.array(Id),
   /** True when every prerequisite is `done` (true when there are none). Independent of the task's own status. */
   isReady: z.boolean(),
+  /** Not done and assigned to an agent the server has marked stale (`assignedAgent.staleAt` set). */
+  orphaned: z.boolean(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -129,6 +136,9 @@ export const ACTIVITY_TYPES = [
   'task.claimed',
   'task.released',
   'task.dependencies_changed',
+  'agent.stale',
+  'agent.resumed',
+  'task.orphaned',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -293,15 +303,31 @@ export type ServerEvent = z.infer<typeof ServerEventSchema>;
 export const AGENT_LIVE_WINDOW_MS = 2 * 60 * 1000;
 
 /**
- * An agent silent for longer than this is "stale": tasks it holds become claimable by others
- * (CONTRACT "Claiming"). Separate from AGENT_LIVE_WINDOW_MS, which only drives the live dot.
+ * Default stale threshold: an agent silent for longer than this is "stale" and tasks it holds become
+ * claimable by others (CONTRACT "Claiming", "Agent staleness"). The server's `--stale-after` /
+ * `AWM_STALE_AFTER_MIN` overrides it (0 disables time-based staleness). Must be >= AGENT_LIVE_WINDOW_MS,
+ * which only drives the live dot.
  */
 export const AGENT_STALE_AFTER_MS = 15 * 60 * 1000;
 
-/** True when the agent was last seen more than AGENT_STALE_AFTER_MS ago (an unparseable timestamp counts as stale). */
-export function isAgentStale(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
+/**
+ * True when the agent is stale: the server marked it (`staleAt` set), or it was last seen more than
+ * `staleAfterMs` ago (an unparseable timestamp counts as stale). `staleAfterMs <= 0` disables the time rule.
+ */
+export function isAgentStale(
+  agent: Pick<Agent, 'lastSeenAt'> & { staleAt?: string | null },
+  now: number = Date.now(),
+  staleAfterMs: number = AGENT_STALE_AFTER_MS,
+): boolean {
+  if (agent.staleAt) return true;
+  if (staleAfterMs <= 0) return false;
   const t = Date.parse(agent.lastSeenAt);
-  return Number.isNaN(t) || now - t > AGENT_STALE_AFTER_MS;
+  return Number.isNaN(t) || now - t > staleAfterMs;
+}
+
+/** `orphaned` of a task: not done and its assignee has been marked stale by the server. */
+export function isTaskOrphaned(task: { status: Status; assignedAgent: { staleAt?: string | null } | null }): boolean {
+  return task.status !== 'done' && !!task.assignedAgent?.staleAt;
 }
 
 /** Task statuses `claim_task` accepts. */
@@ -309,15 +335,17 @@ export const CLAIMABLE_STATUSES = ['todo', 'in_progress'] as const satisfies rea
 
 /**
  * Whether `agentId` may claim the task now: status in CLAIMABLE_STATUSES, ready (every `blockedBy`
- * task done), and the task is unassigned, already held by `agentId`, or held by a stale agent.
+ * task done), and the task is unassigned, already held by `agentId`, or held by a stale agent
+ * (see isAgentStale; `staleAfterMs` is the server's configured threshold).
  */
 export function isTaskClaimableBy(
   task: Pick<TaskWithCounts, 'status' | 'assignedAgentId' | 'assignedAgent' | 'isReady'>,
   agentId: string,
   now: number = Date.now(),
+  staleAfterMs: number = AGENT_STALE_AFTER_MS,
 ): boolean {
   if (!(CLAIMABLE_STATUSES as readonly Status[]).includes(task.status)) return false;
   if (!task.isReady) return false;
   if (!task.assignedAgentId || task.assignedAgentId === agentId) return true;
-  return !task.assignedAgent || isAgentStale(task.assignedAgent, now);
+  return !task.assignedAgent || isAgentStale(task.assignedAgent, now, staleAfterMs);
 }

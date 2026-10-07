@@ -1,6 +1,8 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm';
 import {
+  AGENT_STALE_AFTER_MS,
   AWM_PROTOCOL_VERSION,
+  isAgentStale,
   isTaskClaimableBy,
   protocolStatus,
   type Agent,
@@ -9,7 +11,7 @@ import {
   type RegisterAgentInput,
   type TaskWithCounts,
 } from '@awm/shared';
-import { agents } from '../db/schema.js';
+import { agents, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -32,13 +34,96 @@ export interface RegisterResult {
   protocolStatus: ProtocolStatus;
 }
 
+/** Result of one stale sweep: the agents marked stale and their open tasks that became orphaned. */
+export interface SweepResult {
+  agentIds: string[];
+  taskIds: string[];
+}
+
+export interface AgentsConfig {
+  /**
+   * Stale threshold in ms (default AGENT_STALE_AFTER_MS), used by the sweep and by the claim rule.
+   * `<= 0` disables time-based staleness: the sweep does nothing; agents already marked stay stale
+   * until their next call.
+   */
+  staleAfterMs?: number;
+}
+
 export type AgentsService = ReturnType<typeof createAgentsService>;
 
-export function createAgentsService(ctx: ServiceContext, deps: { activity: ActivityService; projects: ProjectsService }) {
+export function createAgentsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; projects: ProjectsService },
+  config: AgentsConfig = {},
+) {
   const { db } = ctx;
   const lastEmitAt = new Map<string, number>();
+  const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
+
+  /** Ids of the agent's open (not done) tasks; read directly to avoid a dependency on the tasks service. */
+  const openTaskIds = (agentId: string): string[] =>
+    db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.assignedAgentId, agentId), ne(tasks.status, 'done')))
+      .all()
+      .map((r) => r.id);
+
+  /** Queues `task.changed` for each open task of the agent (their `orphaned` flag flipped). */
+  const emitOpenTasks = (agent: Agent) => {
+    for (const taskId of openTaskIds(agent.id)) ctx.emit({ type: 'task.changed', projectId: agent.projectId, taskId });
+  };
+
+  /**
+   * Slow path of touch, for an agent that is marked stale (or unknown): clears `staleAt`, records
+   * `agent.resumed` and emits `agent.changed` + `task.changed` for its open tasks. Null for unknown ids.
+   */
+  const resume = (agentId: string): Agent | null =>
+    ctx.mutate(() => {
+      const cur = get(agentId);
+      if (!cur) return null;
+      const agent = db
+        .update(agents)
+        .set({ lastSeenAt: now(), staleAt: null })
+        .where(eq(agents.id, agentId))
+        .returning()
+        .get();
+      if (cur.staleAt) {
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: agent.id,
+          type: 'agent.resumed',
+          payload: { name: agent.name, staleSince: cur.staleAt },
+        });
+        emitOpenTasks(agent);
+      }
+      lastEmitAt.set(agent.id, Date.now());
+      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+      return agent;
+    });
+
+  /**
+   * Bumps lastSeenAt (the agent's heartbeat). Emits `agent.changed` at most once per
+   * AGENT_EVENT_THROTTLE_MS per agent. A stale agent is resumed (see `resume`; not throttled).
+   * Returns null (does not throw) for unknown ids so a stale actor never fails a mutation.
+   */
+  const touch = (agentId: string): Agent | null => {
+    const agent = db
+      .update(agents)
+      .set({ lastSeenAt: now() })
+      .where(and(eq(agents.id, agentId), isNull(agents.staleAt)))
+      .returning()
+      .get();
+    if (!agent) return resume(agentId);
+    const t = Date.now();
+    if (t - (lastEmitAt.get(agentId) ?? -Infinity) >= AGENT_EVENT_THROTTLE_MS) {
+      lastEmitAt.set(agentId, t);
+      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+    }
+    return agent;
+  };
 
   return {
     register(input: RegisterAgentInput): RegisterResult {
@@ -54,7 +139,7 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
         const agent = existing
           ? db
               .update(agents)
-              .set({ lastSeenAt: ts, sessionLabel: input.sessionLabel ?? existing.sessionLabel })
+              .set({ lastSeenAt: ts, staleAt: null, sessionLabel: input.sessionLabel ?? existing.sessionLabel })
               .where(eq(agents.id, existing.id))
               .returning()
               .get()
@@ -77,12 +162,14 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
           payload: { name: agent.name, clientProtocol: input.protocolVersion ?? null, protocolStatus: status },
         });
         ctx.emit({ type: 'agent.changed', projectId: project.id });
+        // Re-registering un-marks a stale agent: its open tasks are no longer orphaned.
+        if (existing?.staleAt) emitOpenTasks(agent);
         return { agent, project };
       });
       lastEmitAt.set(agent.id, Date.now());
       const open = tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']);
       const t = Date.now();
-      const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t));
+      const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t, staleAfterMs));
       const own = claimable.filter((task) => task.assignedAgentId === agent.id);
       return {
         agent,
@@ -94,19 +181,65 @@ export function createAgentsService(ctx: ServiceContext, deps: { activity: Activ
       };
     },
 
-    /**
-     * Bumps lastSeenAt. Emits `agent.changed` at most once per AGENT_EVENT_THROTTLE_MS per agent.
-     * Returns null (does not throw) for unknown ids so a stale actor never fails a mutation.
-     */
-    touch(agentId: string): Agent | null {
-      const agent = db.update(agents).set({ lastSeenAt: now() }).where(eq(agents.id, agentId)).returning().get();
-      if (!agent) return null;
-      const t = Date.now();
-      if (t - (lastEmitAt.get(agentId) ?? -Infinity) >= AGENT_EVENT_THROTTLE_MS) {
-        lastEmitAt.set(agentId, t);
-        ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
-      }
+    touch,
+
+    /** `POST /api/agents/:id/heartbeat`: touch, but NotFoundError for an unknown agent. */
+    heartbeat(agentId: string): Agent {
+      const agent = touch(agentId);
+      if (!agent) throw new NotFoundError('Agent', agentId);
       return agent;
+    },
+
+    /**
+     * Marks every agent silent for longer than `threshold` stale, once (agents already marked are
+     * skipped), and records `agent.stale` plus one `task.orphaned` per open task of that agent, all
+     * attributed to it. Emits `agent.changed` and `task.changed` after commit. Never changes a task's
+     * status, assignee or `updatedAt`. Nothing to mark, or `threshold <= 0`: no writes, no events.
+     */
+    sweepStale(threshold: number = staleAfterMs, nowMs: number = Date.now()): SweepResult {
+      const result: SweepResult = { agentIds: [], taskIds: [] };
+      if (threshold <= 0) return result;
+      const cutoff = new Date(nowMs - threshold).toISOString();
+      const staleAt = new Date(nowMs).toISOString();
+      return ctx.mutate(() => {
+        const marked = db
+          .update(agents)
+          .set({ staleAt })
+          .where(and(isNull(agents.staleAt), lt(agents.lastSeenAt, cutoff)))
+          .returning()
+          .all();
+        for (const agent of marked) {
+          const taskIds = openTaskIds(agent.id);
+          deps.activity.record({
+            projectId: agent.projectId,
+            agentId: agent.id,
+            type: 'agent.stale',
+            payload: { name: agent.name, lastSeenAt: agent.lastSeenAt, orphanedTaskCount: taskIds.length },
+          });
+          for (const taskId of taskIds) {
+            deps.activity.record({
+              projectId: agent.projectId,
+              taskId,
+              agentId: agent.id,
+              type: 'task.orphaned',
+              payload: { agentName: agent.name, lastSeenAt: agent.lastSeenAt },
+            });
+            ctx.emit({ type: 'task.changed', projectId: agent.projectId, taskId });
+          }
+          ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+          result.agentIds.push(agent.id);
+          result.taskIds.push(...taskIds);
+        }
+        return result;
+      });
+    },
+
+    /** The configured stale threshold in ms (`<= 0` = time-based staleness off). */
+    staleAfterMs,
+
+    /** isAgentStale with the configured threshold: marked stale, or silent for longer than it. */
+    isStale(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, nowMs: number = Date.now()): boolean {
+      return isAgentStale(agent, nowMs, staleAfterMs);
     },
 
     /** Newest-seen first. */

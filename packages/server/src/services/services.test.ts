@@ -700,3 +700,196 @@ describe('task dependencies', () => {
     expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, title: 'A', status: 'done' }]);
   });
 });
+
+describe('stale agents', () => {
+  const MIN = 60_000;
+  /** Moves an agent's lastSeenAt `minutesAgo` into the past. */
+  const lastSeen = (agentId: string, minutesAgo: number) =>
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - minutesAgo * MIN).toISOString(), agentId);
+  const setup = () => {
+    const a = register('alice');
+    const b = register('bob');
+    const project = a.project;
+    const t1 = svc.tasks.claim(svc.tasks.create({ projectId: project.id, title: 'T1' }).id, a.agent.id);
+    const t2 = svc.tasks.create({ projectId: project.id, title: 'T2', agentId: a.agent.id, status: 'blocked' });
+    const done = svc.tasks.create({ projectId: project.id, title: 'D', agentId: a.agent.id, status: 'done' });
+    events.length = 0;
+    return { a: a.agent, b: b.agent, project, t1, t2, done };
+  };
+  const projectTypes = (projectId: string) => svc.activity.listForProject(projectId, 100).map((x) => x.type);
+
+  it('sweepStale marks agents past the threshold stale once and records agent.stale + task.orphaned', () => {
+    const { a, project, t1, t2 } = setup();
+    lastSeen(a.id, 16);
+    const nowMs = Date.now();
+    const r = svc.agents.sweepStale(15 * MIN, nowMs);
+    expect(r).toEqual({ agentIds: [a.id], taskIds: expect.arrayContaining([t1.id, t2.id]) });
+    expect(r.taskIds).toHaveLength(2);
+    expect(svc.agents.get(a.id)?.staleAt).toBe(new Date(nowMs).toISOString());
+
+    const acts = svc.activity.listForProject(project.id, 100);
+    const stale = acts.find((x) => x.type === 'agent.stale');
+    expect(stale).toMatchObject({ agentId: a.id, agentName: 'alice', taskId: null });
+    expect(stale?.payload).toMatchObject({ name: 'alice', orphanedTaskCount: 2 });
+    const orphaned = acts.filter((x) => x.type === 'task.orphaned');
+    expect(orphaned.map((x) => x.taskId).sort()).toEqual([t1.id, t2.id].sort());
+    expect(orphaned[0]).toMatchObject({ agentId: a.id, payload: { agentName: 'alice' } });
+
+    // Idempotent: a second sweep finds nothing new.
+    const before = projectTypes(project.id);
+    events.length = 0;
+    expect(svc.agents.sweepStale(15 * MIN)).toEqual({ agentIds: [], taskIds: [] });
+    expect(projectTypes(project.id)).toEqual(before);
+    expect(events).toEqual([]);
+  });
+
+  it('sweepStale skips fresh agents, already-stale agents and done tasks; no-op emits nothing', () => {
+    const { a, project, done } = setup();
+    expect(svc.agents.sweepStale(15 * MIN)).toEqual({ agentIds: [], taskIds: [] });
+    expect(events).toEqual([]);
+    lastSeen(a.id, 16);
+    const r = svc.agents.sweepStale(15 * MIN);
+    expect(r.taskIds).not.toContain(done.id);
+    expect(svc.activity.listForTask(done.id, 10).map((x) => x.type)).not.toContain('task.orphaned');
+    expect(svc.agents.sweepStale(0)).toEqual({ agentIds: [], taskIds: [] });
+    expect(projectTypes(project.id).filter((t) => t === 'agent.stale')).toHaveLength(1);
+  });
+
+  it('sweepStale emits agent.changed and task.changed after commit, without touching tasks', () => {
+    const { a, project, t1, t2 } = setup();
+    const updatedAt = svc.tasks.get(t1.id)?.updatedAt;
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { type: 'agent.changed', projectId: project.id },
+        { type: 'task.changed', projectId: project.id, taskId: t1.id },
+        { type: 'task.changed', projectId: project.id, taskId: t2.id },
+      ]),
+    );
+    expect(svc.tasks.get(t1.id)).toMatchObject({ status: 'in_progress', assignedAgentId: a.id, updatedAt });
+  });
+
+  it('orphaned is true only for non-done tasks assigned to a stale agent', () => {
+    const { a, project, t1, t2, done } = setup();
+    const free = svc.tasks.create({ projectId: project.id, title: 'free' });
+    expect(svc.tasks.list(project.id).every((t) => t.orphaned === false)).toBe(true);
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    const byId = new Map(svc.tasks.list(project.id).map((t) => [t.id, t]));
+    expect(byId.get(t1.id)?.orphaned).toBe(true);
+    expect(byId.get(t2.id)?.orphaned).toBe(true);
+    expect(byId.get(done.id)?.orphaned).toBe(false);
+    expect(byId.get(free.id)?.orphaned).toBe(false);
+    expect(byId.get(t1.id)?.assignedAgent?.staleAt).toEqual(expect.any(String));
+    expect(svc.tasks.get(t1.id)?.orphaned).toBe(true);
+  });
+
+  it('touch on a stale agent clears staleAt, records agent.resumed and emits task.changed for its open tasks', () => {
+    const { a, project, t1, t2 } = setup();
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    const staleSince = svc.agents.get(a.id)?.staleAt;
+    events.length = 0;
+    const agent = svc.agents.touch(a.id);
+    expect(agent?.staleAt).toBeNull();
+    expect(Date.now() - Date.parse(agent!.lastSeenAt)).toBeLessThan(5000);
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.resumed',
+      agentId: a.id,
+      payload: { name: 'alice', staleSince },
+    });
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { type: 'agent.changed', projectId: project.id },
+        { type: 'task.changed', projectId: project.id, taskId: t1.id },
+        { type: 'task.changed', projectId: project.id, taskId: t2.id },
+      ]),
+    );
+    expect(svc.tasks.get(t1.id)?.orphaned).toBe(false);
+  });
+
+  it('touch on a non-stale agent records no activity; unknown ids return null', () => {
+    const { a, project } = setup();
+    const before = projectTypes(project.id);
+    expect(svc.agents.touch(a.id)?.staleAt).toBeNull();
+    expect(projectTypes(project.id)).toEqual(before);
+    expect(svc.agents.touch('ghost')).toBeNull();
+    expect(() => svc.agents.heartbeat('ghost')).toThrow(NotFoundError);
+  });
+
+  it('any agent call (update_task with agentId) resumes a stale agent', () => {
+    const { a, t1 } = setup();
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    svc.tasks.addNote(t1.id, { text: 'still here' }, { agentId: a.id });
+    expect(svc.agents.get(a.id)?.staleAt).toBeNull();
+    expect(svc.tasks.get(t1.id)?.orphaned).toBe(false);
+  });
+
+  it('register clears staleAt of an existing agent and emits task.changed for its tasks', () => {
+    const { a, project, t1 } = setup();
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    events.length = 0;
+    const r = register('alice');
+    expect(r.agent.staleAt).toBeNull();
+    expect(r.claimableTasks.find((t) => t.id === t1.id)?.orphaned).toBe(false);
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t1.id });
+    expect(projectTypes(project.id)[0]).toBe('agent.registered');
+  });
+
+  it('a stale holder makes its task claimable; claiming or unassigning clears orphaned', () => {
+    const { a, b, project, t1, t2 } = setup();
+    lastSeen(a.id, 16);
+    svc.agents.sweepStale(15 * MIN);
+    const r = register('bob');
+    expect(r.claimableTasks.find((t) => t.id === t1.id)).toMatchObject({ orphaned: true });
+    expect(svc.tasks.claim(t1.id, b.id)).toMatchObject({ assignedAgentId: b.id, orphaned: false });
+    expect(svc.tasks.update(t2.id, { assignedAgentId: null }).orphaned).toBe(false);
+    expect(svc.tasks.list(project.id).some((t) => t.orphaned)).toBe(false);
+  });
+
+  it('a staleAt mark counts as stale for claiming even when lastSeenAt is recent', () => {
+    const { a, b, t1 } = setup();
+    sqlite.prepare('UPDATE agents SET stale_at = ? WHERE id = ?').run(new Date().toISOString(), a.id);
+    expect(svc.tasks.claim(t1.id, b.id).assignedAgentId).toBe(b.id);
+  });
+});
+
+describe('stale threshold config', () => {
+  const lastSeen = (agentId: string, minutesAgo: number) =>
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - minutesAgo * 60_000).toISOString(), agentId);
+  const withThreshold = (staleAfterMs: number) => {
+    const opened = openDb(':memory:');
+    sqlite.close();
+    sqlite = opened.sqlite;
+    svc = createServices(opened.db, bus, { staleAfterMs });
+  };
+
+  it('staleAfterMs drives the default sweep and the claim rule consistently', () => {
+    withThreshold(5 * 60_000);
+    expect(svc.agents.staleAfterMs).toBe(5 * 60_000);
+    const a = svc.agents.register({ name: 'alice', project: 'demo' }).agent;
+    const b = svc.agents.register({ name: 'bob', project: 'demo' }).agent;
+    const t = svc.tasks.create({ projectId: a.projectId, title: 'T', agentId: a.id, status: 'in_progress' });
+    lastSeen(a.id, 6);
+    expect(svc.agents.register({ name: 'bob', project: 'demo' }).claimableTasks.map((x) => x.id)).toContain(t.id);
+    expect(svc.agents.sweepStale().agentIds).toEqual([a.id]);
+    expect(svc.tasks.claim(t.id, b.id).assignedAgentId).toBe(b.id);
+  });
+
+  it('staleAfterMs 0 turns time-based staleness off', () => {
+    withThreshold(0);
+    const a = svc.agents.register({ name: 'alice', project: 'demo' }).agent;
+    const b = svc.agents.register({ name: 'bob', project: 'demo' }).agent;
+    const t = svc.tasks.create({ projectId: a.projectId, title: 'T', agentId: a.id, status: 'in_progress' });
+    lastSeen(a.id, 600);
+    expect(svc.agents.sweepStale()).toEqual({ agentIds: [], taskIds: [] });
+    expect(() => svc.tasks.claim(t.id, b.id)).toThrow(/held by alice/);
+  });
+});

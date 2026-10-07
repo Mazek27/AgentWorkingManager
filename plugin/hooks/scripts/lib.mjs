@@ -14,14 +14,21 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 const API_TIMEOUT_MS = 3000;
 
-/** Copy of AGENT_STALE_AFTER_MS in @awm/shared (keep in sync): an agent silent this long no longer holds its tasks. */
+/**
+ * Copy of AGENT_STALE_AFTER_MS in @awm/shared (keep in sync): the server's default stale threshold. An agent
+ * silent this long no longer holds its tasks.
+ */
 export const AGENT_STALE_AFTER_MS = 15 * 60 * 1000;
 
-/** True when the agent's lastSeenAt is older than AGENT_STALE_AFTER_MS (missing/unparseable = stale), like isAgentStale. */
+/**
+ * True when the server marked the agent stale (staleAt) or its lastSeenAt is older than AGENT_STALE_AFTER_MS
+ * (missing/unparseable = stale), like isAgentStale.
+ */
 export function isStale(agent, now = Date.now()) {
+  if (agent && agent.staleAt) return true;
   const t = Date.parse(agent && agent.lastSeenAt);
   return Number.isNaN(t) || now - t > AGENT_STALE_AFTER_MS;
 }
@@ -100,6 +107,21 @@ export function agentHeaders(agentId) {
   return agentId ? { 'x-awm-agent-id': agentId } : {};
 }
 
+/**
+ * `POST /api/agents/:id/heartbeat`: keeps the agent live (and un-marks it when the server marked it stale).
+ * Never throws: true on success, false for a missing agentId, an unknown agent (404) or any failure.
+ */
+export async function heartbeat(agentId) {
+  if (!agentId) return false;
+  try {
+    await api(`/api/agents/${encodeURIComponent(agentId)}/heartbeat`, { method: 'POST' });
+    return true;
+  } catch (err) {
+    debug(`heartbeat failed: ${err && err.message ? err.message : String(err)}`);
+    return false;
+  }
+}
+
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
 export function stateDir() {
   const home = process.env.AWM_HOME || join(homedir(), '.awm');
@@ -158,11 +180,12 @@ export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on).',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on).',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck: set the subtask/task to blocked and add_note why.',
     '5. Finished: update_task status "done" with notes (what was done, what remains).',
     '6. Stopping unfinished: release_task with a note.',
+    '7. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
   ];
 }
 
