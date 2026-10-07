@@ -22,7 +22,7 @@ import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
-import { recentHandoffs, tasksInProject } from './task-queries.js';
+import { recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
@@ -41,6 +41,8 @@ export interface RegisterResult {
   recentHandoffs: HandoffBrief[];
   /** Short form of the project's notes (PROJECT_NOTES_SHORT_MAX); null when there are none. */
   projectNotes: ProjectNotesShort | null;
+  /** Names of the project's task templates, sorted (pass one as create_task `template`). */
+  templates: string[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -193,6 +195,7 @@ export function createAgentsService(
         liveAgents: liveAgentsOf(db, project.id, agent.id, t),
         recentHandoffs: recentHandoffs(db, project.id, REGISTER_HANDOFF_LIMIT),
         projectNotes: deps.projects.getNotesShort(project.id),
+        templates: templateNamesOf(db, project.id),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

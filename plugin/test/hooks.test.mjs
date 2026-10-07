@@ -18,6 +18,7 @@ import {
   protocolLines,
   protocolMismatchLine,
   shortenNotes,
+  templatesLine,
 } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
@@ -128,6 +129,19 @@ describe('shortenNotes', () => {
     expect(shortenNotes('aaaaaaa \nbbbbbb', 10)).toEqual({ text: 'aaaaaaa', truncated: true });
     expect(shortenNotes('aa\nbbbbbbbbbbbb', 10)).toEqual({ text: 'aa\nbbbbbbb', truncated: true });
     expect(shortenNotes('x'.repeat(1600))).toEqual({ text: 'x'.repeat(1500), truncated: true });
+  });
+});
+
+describe('templatesLine', () => {
+  it('lists names (max 10, then …) and is empty without templates', () => {
+    expect(templatesLine([{ name: 'feature' }, { name: 'bugfix' }])).toBe(
+      'Templates: feature, bugfix — create_task template: "<name>" appends their steps.',
+    );
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: `t${i}` }));
+    expect(templatesLine(many)).toContain('t8, t9, … —');
+    expect(templatesLine(many)).not.toContain('t10');
+    expect(templatesLine([])).toBe('');
+    expect(templatesLine({ error: 'not found' })).toBe('');
   });
 });
 
@@ -295,6 +309,38 @@ describe('session-start', () => {
     routes['GET /api/projects/p1/notes'] = () => [500, { error: 'boom' }];
     const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
     expect(failed).not.toContain('Project notes (v');
+    expect(failed).toContain('#t1');
+  });
+
+  it('session-start lists template names when the project has templates', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/templates'] = () => [
+      200,
+      [
+        { id: 'x', projectId: 'p1', name: 'bugfix', description: null, subtasks: ['a'] },
+        { id: 'y', projectId: 'p1', name: 'feature', description: null, subtasks: ['b'] },
+      ],
+    ];
+    const ctx = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    const lines = ctx.split('\n');
+    const line = 'Templates: bugfix, feature — create_task template: "<name>" appends their steps.';
+    expect(lines).toContain(line);
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.findIndex((l) => l.includes('#t1')));
+    expect(lines.indexOf(line)).toBeLessThan(lines.findIndex((l) => l.startsWith('Protocol v')));
+    expect(ctx).toContain('(+ template: "<name>" when a project template fits');
+  });
+
+  it('session-start omits the templates line when there are none or the request fails', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/templates'] = () => [200, []];
+    const empty = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(empty).not.toContain('Templates:');
+    expect(empty).toContain('#t1');
+    routes['GET /api/projects/p1/templates'] = () => [500, { error: 'boom' }];
+    const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(failed).not.toContain('Templates:');
     expect(failed).toContain('#t1');
   });
 
@@ -684,6 +730,29 @@ describe('capture-state', () => {
       tool_response: mcpResult({ projectId: 'p1', version: 2, length: 16, truncatedInRegister: false }),
     });
     expect(readState('c10')).toMatchObject({ agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+  });
+
+  it('capture-state ignores set_template / list_templates / delete_template results (current task unchanged)', async () => {
+    writeState('c11', { agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
+    await runHook('capture-state.mjs', {
+      session_id: 'c11',
+      tool_name: 'mcp__plugin_awm_awm__set_template',
+      tool_input: { projectId: 'p1', agentId: 'a1', name: 'feature', subtasks: ['a'] },
+      tool_response: mcpResult({ name: 'feature', subtasks: ['a'], created: true }),
+    });
+    await runHook('capture-state.mjs', {
+      session_id: 'c11',
+      tool_name: 'mcp__awm__list_templates',
+      tool_input: { projectId: 'p1', agentId: 'a1' },
+      tool_response: mcpResult({ templates: [{ name: 'feature', description: null, subtasks: ['a'] }] }),
+    });
+    await runHook('capture-state.mjs', {
+      session_id: 'c11',
+      tool_name: 'mcp__awm__delete_template',
+      tool_input: { projectId: 'p1', agentId: 'a1', name: 'feature' },
+      tool_response: mcpResult({ deleted: 'feature' }),
+    });
+    expect(readState('c11')).toMatchObject({ agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
   });
 
   it('a failed claim_task does not change the current task', async () => {

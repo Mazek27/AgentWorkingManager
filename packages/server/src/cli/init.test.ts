@@ -66,6 +66,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`dependencyHandoffs`');
   });
 
+  it('block mentions task templates (create_task template, list_templates)', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('If `register_agent` lists `templates`, add `template: "<name>"` to `create_task`');
+    expect(CLAUDE_MD_BLOCK).toContain('template:');
+    expect(CLAUDE_MD_BLOCK).toContain('`list_templates`');
+  });
+
   it('block mentions get_project_notes and set_project_notes', () => {
     expect(CLAUDE_MD_BLOCK).toContain('Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)');
     expect(CLAUDE_MD_BLOCK).toContain('\n12. When you make a project-wide decision');

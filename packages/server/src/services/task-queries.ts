@@ -16,12 +16,23 @@ import {
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, questions, subtasks, taskDependencies, tasks } from '../db/schema.js';
+import { agents, questions, subtasks, taskDependencies, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
+
+/** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */
+export function templateNamesOf(db: Db, projectId: string): string[] {
+  return db
+    .select({ name: taskTemplates.name })
+    .from(taskTemplates)
+    .where(eq(taskTemplates.projectId, projectId))
+    .orderBy(asc(taskTemplates.name))
+    .all()
+    .map((r) => r.name);
+}
 
 function subtaskCounts(db: Db, where: SQL): Map<string, StatusCounts> {
   const rows = db

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   CreateProjectInput,
+  CreateTemplateInput,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
@@ -54,6 +55,14 @@ export function projectRoutes(s: Services) {
     const notes = s.projects.setNotes(c.req.param('id'), input, actor);
     touch(actor);
     return c.json(notes);
+  });
+
+  /** Task templates of the project, by name (CONTRACT "Task templates"). */
+  app.get('/:id/templates', (c) => c.json(s.templates.list(c.req.param('id'))));
+
+  app.post('/:id/templates', async (c) => {
+    const input = await parseBody(c, CreateTemplateInput);
+    return c.json(s.templates.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   app.get('/:id/tasks', (c) => {

@@ -5,7 +5,7 @@ import { loadState, main, saveState } from './lib.mjs';
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task']);
 // Deliberately ignored (no task in their result; must not change the current task): list_projects, list_tasks,
-// post_message, read_messages, get_project_notes, set_project_notes.
+// post_message, read_messages, get_project_notes, set_project_notes, list_templates, set_template, delete_template.
 // Results carry { questionId, taskId, status }: asking about / waiting on a task makes it current.
 const QUESTION_TOOLS = new Set(['ask_human', 'wait_for_answer', 'cancel_question']);
 

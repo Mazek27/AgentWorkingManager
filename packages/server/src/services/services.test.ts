@@ -1760,3 +1760,161 @@ describe('project notes', () => {
     expect(register('alice').projectNotes).toEqual({ text: 'a'.repeat(1400), truncated: true, version: 2 });
   });
 });
+
+describe('templates', () => {
+  const templateActivity = (projectId: string) =>
+    svc.activity.listForProject(projectId, 50).filter((a) => a.type.startsWith('template.'));
+  const steps = ['Run tests', 'Update docs', 'Typecheck'];
+
+  it('create/list/update/delete record template.* activity and emit template.changed after commit', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    events.length = 0;
+    const t = svc.templates.create(p.id, { name: 'feature', description: 'Feature work', subtasks: steps });
+    expect(t).toMatchObject({ projectId: p.id, name: 'feature', description: 'Feature work', subtasks: steps });
+    svc.templates.create(p.id, { name: 'Bugfix', subtasks: ['Add a failing test'] });
+    expect(svc.templates.list(p.id).map((x) => x.name)).toEqual(['Bugfix', 'feature']);
+    expect(events).toContainEqual({ type: 'template.changed', projectId: p.id });
+    expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });
+
+    const u = svc.templates.update(t.id, { name: 'Feature', description: null, subtasks: ['Implement', ...steps] });
+    expect(u).toMatchObject({ name: 'Feature', description: null, subtasks: ['Implement', ...steps] });
+    expect(svc.templates.get(t.id)).toEqual(u);
+    svc.templates.delete(t.id);
+    expect(svc.templates.get(t.id)).toBeNull();
+    expect(() => svc.templates.delete(t.id)).toThrow(NotFoundError);
+    expect(() => svc.templates.list('nope')).toThrow(NotFoundError);
+
+    expect(
+      templateActivity(p.id)
+        .reverse()
+        .map((a) => [a.type, a.payload, a.taskId]),
+    ).toEqual([
+      ['template.created', { name: 'feature', stepCount: 3 }, null],
+      ['template.created', { name: 'Bugfix', stepCount: 1 }, null],
+      ['template.updated', { name: 'Feature', changed: ['name', 'description', 'subtasks'] }, null],
+      ['template.deleted', { name: 'Feature' }, null],
+    ]);
+  });
+
+  it('a failed mutation emits nothing; activity is credited to the agent', () => {
+    const { agent, project } = register();
+    const t = svc.templates.create(project.id, { name: 'feature', subtasks: steps }, { agentId: agent.id });
+    expect(templateActivity(project.id)[0]).toMatchObject({ agentId: agent.id, agentName: 'alice' });
+    events.length = 0;
+    expect(() => svc.templates.create(project.id, { name: 'FEATURE', subtasks: steps })).toThrow(ConflictError);
+    expect(() => svc.templates.update('nope', { name: 'x' })).toThrow(NotFoundError);
+    expect(events).toEqual([]);
+    expect(svc.templates.mustGet(t.id).name).toBe('feature');
+  });
+
+  it('names are unique per project case-insensitively (ConflictError); same name allowed in another project', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const q = svc.projects.create({ name: 'other' });
+    svc.templates.create(p.id, { name: 'Feature', subtasks: steps });
+    const b = svc.templates.create(p.id, { name: 'bugfix', subtasks: steps });
+    expect(() => svc.templates.create(p.id, { name: 'feature', subtasks: steps })).toThrow(/already exists: feature/);
+    expect(() => svc.templates.update(b.id, { name: 'FEATURE' })).toThrow(ConflictError);
+    expect(svc.templates.create(q.id, { name: 'feature', subtasks: steps }).projectId).toBe(q.id);
+    expect(svc.templates.getByName(p.id, 'FEATURE')?.name).toBe('Feature');
+    // Changing only the case of its own name is a rename, not a conflict.
+    expect(svc.templates.update(b.id, { name: 'Bugfix' }).name).toBe('Bugfix');
+  });
+
+  it('update with no changes writes no activity and emits nothing', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.templates.create(p.id, { name: 'feature', description: 'd', subtasks: steps });
+    events.length = 0;
+    const before = templateActivity(p.id).length;
+    expect(svc.templates.update(t.id, { name: 'feature', description: 'd', subtasks: [...steps] })).toEqual(t);
+    expect(svc.templates.update(t.id, {})).toEqual(t);
+    expect(templateActivity(p.id)).toHaveLength(before);
+    expect(events).toEqual([]);
+  });
+
+  it('upsertByName creates, then replaces steps/description and reports created=false', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const first = svc.templates.upsertByName({ projectId: p.id, name: 'Feature', description: 'v1', subtasks: steps });
+    expect(first).toMatchObject({ created: true, template: { name: 'Feature', description: 'v1', subtasks: steps } });
+    const kept = svc.templates.upsertByName({ projectId: p.id, name: 'feature', subtasks: ['Only step'] });
+    expect(kept).toMatchObject({
+      created: false,
+      template: { id: first.template.id, name: 'Feature', description: 'v1', subtasks: ['Only step'] },
+    });
+    const cleared = svc.templates.upsertByName({ projectId: p.id, name: 'FEATURE', description: null, subtasks: ['Only step'] });
+    expect(cleared.template.description).toBeNull();
+    expect(svc.templates.list(p.id)).toHaveLength(1);
+    expect(templateActivity(p.id).map((a) => a.payload)).toEqual([
+      { name: 'Feature', changed: ['description'] },
+      { name: 'Feature', changed: ['subtasks'] },
+      { name: 'Feature', stepCount: 3 },
+    ]);
+    expect(() => svc.templates.upsertByName({ projectId: 'nope', name: 'x', subtasks: ['a'] })).toThrow(NotFoundError);
+  });
+
+  it('deleteByName removes by case-insensitive name; unknown name lists the available ones', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    expect(() => svc.templates.deleteByName(p.id, 'feature')).toThrow('Template not found: feature (none defined)');
+    svc.templates.create(p.id, { name: 'feature', subtasks: steps });
+    svc.templates.create(p.id, { name: 'bugfix', subtasks: steps });
+    expect(() => svc.templates.deleteByName(p.id, 'chore')).toThrow('Template not found: chore (available: bugfix, feature)');
+    expect(svc.templates.deleteByName(p.id, 'BUGFIX').name).toBe('bugfix');
+    expect(svc.templates.list(p.id).map((t) => t.name)).toEqual(['feature']);
+  });
+
+  it('tasks.create with template: explicit subtasks first, then template steps, positions 1..n, all todo', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.templates.create(p.id, { name: 'feature', subtasks: steps });
+    const task = svc.tasks.create({ projectId: p.id, title: 'Add X', subtasks: ['Implement X', 'Run tests'], template: 'Feature' });
+    expect(task.subtasks.map((s) => [s.position, s.title, s.status])).toEqual([
+      [1, 'Implement X', 'todo'],
+      [2, 'Run tests', 'todo'],
+      [3, 'Run tests', 'todo'],
+      [4, 'Update docs', 'todo'],
+      [5, 'Typecheck', 'todo'],
+    ]);
+    const only = svc.tasks.create({ projectId: p.id, title: 'Y', template: 'feature', status: 'done' });
+    expect(only.subtasks.map((s) => s.title)).toEqual(steps);
+    expect(only.status).toBe('done');
+  });
+
+  it('tasks.create with unknown template throws NotFoundError listing available names, writes and emits nothing', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.templates.create(p.id, { name: 'feature', subtasks: steps });
+    events.length = 0;
+    const acts = svc.activity.listForProject(p.id, 50).length;
+    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', subtasks: ['a'], template: 'feat' })).toThrow(
+      'Template not found: feat (available: feature)',
+    );
+    expect(svc.tasks.list(p.id)).toEqual([]);
+    expect(svc.activity.listForProject(p.id, 50)).toHaveLength(acts);
+    expect(events).toEqual([]);
+  });
+
+  it('task.created payload carries the canonical template name (only when used)', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.templates.create(p.id, { name: 'Feature', subtasks: steps });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
+    const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
+    const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
+    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, template: 'Feature' });
+    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1 });
+  });
+
+  it('editing or deleting a template leaves tasks created from it unchanged', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.templates.create(p.id, { name: 'feature', subtasks: steps });
+    const task = svc.tasks.create({ projectId: p.id, title: 'A', template: 'feature' });
+    svc.templates.update(t.id, { subtasks: ['Something else'] });
+    expect(svc.tasks.get(task.id)!.subtasks.map((s) => s.title)).toEqual(steps);
+    svc.templates.delete(t.id);
+    expect(svc.tasks.get(task.id)!.subtasks.map((s) => s.title)).toEqual(steps);
+  });
+
+  it('register returns template names sorted', () => {
+    expect(register().templates).toEqual([]);
+    const { project } = register();
+    svc.templates.create(project.id, { name: 'feature', subtasks: steps });
+    svc.templates.create(project.id, { name: 'Bugfix', subtasks: steps });
+    expect(register('bob').templates).toEqual(['Bugfix', 'feature']);
+  });
+});

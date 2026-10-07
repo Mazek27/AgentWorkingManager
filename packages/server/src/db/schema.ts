@@ -31,6 +31,26 @@ export const projectNotes = sqliteTable('project_notes', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/**
+ * Named per-project subtask templates (CONTRACT "Task templates"). `name` is COLLATE NOCASE in the DDL, so the
+ * unique index makes names unique per project case-insensitively. `subtasks` is a JSON string[] of step titles.
+ */
+export const taskTemplates = sqliteTable(
+  'task_templates',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('task_templates_project_name_uq').on(t.projectId, t.name)],
+);
+
 export const agents = sqliteTable(
   'agents',
   {

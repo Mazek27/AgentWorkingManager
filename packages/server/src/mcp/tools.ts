@@ -20,6 +20,9 @@ import {
   RegisterAgentInput,
   ReleaseTaskInput,
   SetProjectNotesInput,
+  SetTemplateInput,
+  TEMPLATE_STEPS_MAX,
+  TemplateName,
   SyncSubtasksInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
@@ -89,8 +92,10 @@ const trim = (detail: TaskDetail): TaskDetail => ({
 
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
+const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
+
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -107,7 +112,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
         'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
-        'call get_project_notes when truncated; follow them; null = none) ' +
+        'call get_project_notes when truncated; follow them; null = none), ' +
+        "templates (names of the project's task templates; pass one as create_task template to append its standard steps) " +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -131,6 +137,7 @@ export function registerTools(server: McpServer, services: Services): void {
           liveAgents,
           recentHandoffs,
           projectNotes,
+          templates: templateNames,
           protocolVersion,
           protocolStatus,
         } = agents.register(input);
@@ -147,6 +154,7 @@ export function registerTools(server: McpServer, services: Services): void {
           liveAgents,
           recentHandoffs,
           projectNotes,
+          templates: templateNames,
         };
         return result;
       }),
@@ -206,11 +214,13 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Create task',
       description:
         'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
-        'and prerequisites as "blockedBy". Returns the task with subtask ids.',
+        'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
+        '(names: register_agent templates / list_templates). Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
         subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
+        template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
       },
     },
@@ -469,6 +479,59 @@ export function registerTools(server: McpServer, services: Services): void {
         const length = n.notes?.length ?? 0;
         return { projectId, version: n.version, length, truncatedInRegister: length > PROJECT_NOTES_SHORT_MAX };
       }),
+  );
+
+  server.registerTool(
+    'list_templates',
+    {
+      title: 'List templates',
+      description:
+        "Shows the project's task templates (named standard step lists, by name). Pass a name as create_task template " +
+        'to append its steps after your own subtasks. Returns { templates: [{ name, description, subtasks }] }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          templates: templates.list(projectId).map((t) => ({ name: t.name, description: t.description, subtasks: t.subtasks })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'set_template',
+    {
+      title: 'Set template',
+      description:
+        'Creates or replaces a project task template by name (case-insensitive): its ordered step titles, and the ' +
+        'description unless omitted. Only when the user asks to define one. Tasks already created from it are unchanged. ' +
+        'Returns { name, subtasks, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: TemplateName.describe('Template name, e.g. "feature" (unique per project, case-insensitive).'),
+        subtasks: SetTemplateInput.shape.subtasks.describe(`Step titles in order (1-${TEMPLATE_STEPS_MAX}).`),
+        description: SetTemplateInput.shape.description.describe('What the template is for; null clears it, omitted keeps it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetTemplateInput.parse(rest);
+        const { template, created } = templates.upsertByName(input, actorOf(agentId));
+        return { name: template.name, subtasks: template.subtasks, created };
+      }),
+  );
+
+  server.registerTool(
+    'delete_template',
+    {
+      title: 'Delete template',
+      description: 'Deletes a project task template by name (case-insensitive). Existing tasks are unchanged. Returns { deleted: name }.',
+      inputSchema: { ...projectIdField, name: TemplateName.describe('Template name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: templates.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   server.registerTool(

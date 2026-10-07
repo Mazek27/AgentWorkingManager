@@ -64,7 +64,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 20 tools', async () => {
+  it('exposes the server instructions and 23 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -76,6 +76,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('After each commit, call add_links');
     expect(client.getInstructions()).toContain('Read projectNotes');
     expect(client.getInstructions()).toContain('set_project_notes mode "append"');
+    expect(client.getInstructions()).toContain('pass template: "<name>" to create_task');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -86,15 +87,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'cancel_question',
         'claim_task',
         'create_task',
+        'delete_template',
         'get_project_notes',
         'get_task',
         'list_projects',
         'list_tasks',
+        'list_templates',
         'post_message',
         'read_messages',
         'register_agent',
         'release_task',
         'set_project_notes',
+        'set_template',
         'sync_subtasks',
         'update_subtask',
         'update_task',
@@ -679,6 +683,70 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const unknown = (await client.callTool({ name: 'add_links', arguments: { taskId: 'nope', files: ['a'] } })) as CallToolResult;
       expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
       expect((await call<TaskDetail>('get_task', { taskId: t.id })).files).toEqual([]);
+    });
+  });
+
+  describe('templates', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Listed = { templates: Array<{ name: string; description: string | null; subtasks: string[] }> };
+
+    it('set_template upserts, list_templates shows steps, create_task expands, delete_template removes', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 't1', project: 'tpl-a' });
+      expect(await call('set_template', { projectId, agentId, name: 'Feature', subtasks: ['Run tests', 'Update docs'] })).toEqual({
+        name: 'Feature',
+        subtasks: ['Run tests', 'Update docs'],
+        created: true,
+      });
+      expect(
+        await call('set_template', { projectId, agentId, name: 'feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] }),
+      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], created: false });
+      await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Add a failing test'] });
+      expect(await call<Listed>('list_templates', { projectId, agentId })).toEqual({
+        templates: [
+          { name: 'bugfix', description: null, subtasks: ['Add a failing test'] },
+          { name: 'Feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] },
+        ],
+      });
+      const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
+      expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, template: 'Feature' });
+      expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
+      expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
+      const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
+      expect(acts.map((a) => [a.type, a.agentName])).toEqual([
+        ['template.deleted', 't1'],
+        ['template.created', 't1'],
+        ['template.updated', 't1'],
+        ['template.created', 't1'],
+      ]);
+      expect(events).toContainEqual({ type: 'template.changed', projectId });
+    });
+
+    it('register_agent returns templates', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 't2', project: 'tpl-b' });
+      expect(first.templates).toEqual([]);
+      await call('set_template', { projectId: first.projectId, name: 'zeta', subtasks: ['a'] });
+      await call('set_template', { projectId: first.projectId, name: 'Alpha', subtasks: ['b'] });
+      const again = await call<RegisterAgentResult>('register_agent', { name: 't2', project: 'tpl-b' });
+      expect(RegisterAgentResultSchema.parse(again).templates).toEqual(['Alpha', 'zeta']);
+    });
+
+    it('create_task / delete_template with unknown template return isError', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 't3', project: 'tpl-c' });
+      expect(await errorText('create_task', { projectId, agentId, title: 'X', template: 'nope' })).toBe(
+        'Template not found: nope (none defined)',
+      );
+      await call('set_template', { projectId, agentId, name: 'feature', subtasks: ['a'] });
+      expect(await errorText('delete_template', { projectId, agentId, name: 'nope' })).toBe(
+        'Template not found: nope (available: feature)',
+      );
+      expect(await errorText('set_template', { projectId, agentId, name: 'x', subtasks: [] })).toMatch(/Invalid input|validation/);
+      expect(await errorText('list_templates', { projectId: 'nope' })).toBe('Project not found: nope');
+      expect((await call<{ tasks: unknown[] }>('list_tasks', { projectId })).tasks).toEqual([]);
     });
   });
 

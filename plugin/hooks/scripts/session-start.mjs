@@ -1,5 +1,5 @@
-// SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks
-// + the agent protocol.
+// SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks,
+// its task template names + the agent protocol.
 import {
   ApiError,
   OPEN_STATUSES,
@@ -18,6 +18,7 @@ import {
   protocolLines,
   protocolMismatchLine,
   shortenNotes,
+  templatesLine,
 } from './lib.mjs';
 
 const MAX_TASKS = 15;
@@ -112,14 +113,17 @@ await main(async (input) => {
     list.find((p) => p.rootPath && normalizePath(p.rootPath) === wantedPath);
 
   const lines = [`AWM task board (${url})`];
+  let templates = '';
   if (project) {
     const pid = encodeURIComponent(project.id);
-    // /handoffs and /notes are missing on older servers (404): ignore them.
-    const [tasks, handoffs, notes] = await Promise.all([
+    // /handoffs, /notes and /templates are missing on older servers (404): ignore them.
+    const [tasks, handoffs, notes, tpls] = await Promise.all([
       api(`/api/projects/${pid}/tasks`).catch(() => []),
       api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
       api(`/api/projects/${pid}/notes`).catch(() => null),
+      api(`/api/projects/${pid}/templates`).catch(() => []),
     ]);
+    templates = templatesLine(tpls);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
@@ -159,6 +163,7 @@ await main(async (input) => {
   const remote = serverProtocol(metaRes);
   const mismatch = remote === null ? '' : protocolMismatchLine(remote);
   if (mismatch) lines.push(mismatch);
+  if (templates) lines.push(templates);
   lines.push(...protocolLines(agentName(input.session_id)));
 
   emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });

@@ -837,3 +837,71 @@ describe('project notes over REST', () => {
     expect(acts[0]).toMatchObject({ type: 'project.notes_updated', agentId: agent.id, agentName: 'scribe' });
   });
 });
+
+describe('task templates over REST', () => {
+  type Tpl = { id: string; projectId: string; name: string; description: string | null; subtasks: string[] };
+
+  it('templates CRUD: 201, 409 duplicate, PATCH rename conflict 409, DELETE 204, 404 unknown', async () => {
+    const p = await createProject();
+    expect(await (await app.request(`/api/projects/${p.id}/templates`)).json()).toEqual([]);
+    const created = await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', { name: ' feature ', description: 'Feature work', subtasks: ['Run tests', 'Update docs'] }),
+    );
+    expect(created.status).toBe(201);
+    const feature = (await created.json()) as Tpl;
+    expect(feature).toMatchObject({ projectId: p.id, name: 'feature', description: 'Feature work', subtasks: ['Run tests', 'Update docs'] });
+    const bugfix = (await (
+      await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'Bugfix', subtasks: ['Add a failing test'] }))
+    ).json()) as Tpl;
+    const listed = (await (await app.request(`/api/projects/${p.id}/templates`)).json()) as Tpl[];
+    expect(listed.map((t) => t.name)).toEqual(['Bugfix', 'feature']);
+
+    const dup = await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'FEATURE', subtasks: ['x'] }));
+    expect(dup.status).toBe(409);
+    expect(((await dup.json()) as { error: string }).error).toBe('Template name already exists: FEATURE');
+    expect((await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'x', subtasks: [] }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: '', subtasks: ['a'] }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/templates', json('POST', { name: 'x', subtasks: ['a'] }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/templates')).status).toBe(404);
+
+    const patched = await app.request(`/api/templates/${feature.id}`, json('PATCH', { description: null, subtasks: ['Implement', 'Run tests'] }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ name: 'feature', description: null, subtasks: ['Implement', 'Run tests'] });
+    expect((await app.request(`/api/templates/${bugfix.id}`, json('PATCH', { name: 'Feature' }))).status).toBe(409);
+    expect((await app.request('/api/templates/nope', json('PATCH', { name: 'y' }))).status).toBe(404);
+
+    expect((await app.request(`/api/templates/${bugfix.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`/api/templates/${bugfix.id}`, { method: 'DELETE' })).status).toBe(404);
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=10`)).json()) as Array<{ type: string; taskId: string | null }>;
+    expect(acts.filter((a) => a.type.startsWith('template.')).map((a) => a.type)).toEqual([
+      'template.deleted',
+      'template.updated',
+      'template.created',
+      'template.created',
+    ]);
+  });
+
+  it('POST /api/tasks with template expands steps; unknown template 404', async () => {
+    const p = await createProject();
+    await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'feature', subtasks: ['Run tests', 'Update docs'] }));
+    const res = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Add X', subtasks: ['Implement X'], template: 'Feature' }));
+    expect(res.status).toBe(201);
+    const task = (await res.json()) as { subtasks: Array<{ title: string }> };
+    expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Update docs']);
+    const missing = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Y', template: 'nope' }));
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: string }).error).toBe('Template not found: nope (available: feature)');
+  });
+
+  it('attributes template changes to the agent from x-awm-agent-id', async () => {
+    const { agent, project } = services.agents.register({ name: 'tpl', project: 'demo' });
+    const res = await app.request(`/api/projects/${project.id}/templates`, {
+      ...json('POST', { name: 'feature', subtasks: ['a'] }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(res.status).toBe(201);
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
+    expect(acts[0]).toMatchObject({ type: 'template.created', agentId: agent.id, agentName: 'tpl', payload: { name: 'feature', stepCount: 1 } });
+  });
+});

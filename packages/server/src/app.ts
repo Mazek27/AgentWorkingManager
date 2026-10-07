@@ -15,6 +15,7 @@ import { projectRoutes } from './http/routes/projects.js';
 import { questionRoutes } from './http/routes/questions.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
+import { templateRoutes } from './http/routes/templates.js';
 import { sseRoutes } from './http/sse.js';
 import type { McpHandler } from './mcp/index.js';
 import type { Services } from './services/index.js';
@@ -82,6 +83,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/agents', agentRoutes(services));
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));
+  api.route('/templates', templateRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
   app.route('/api', api);
 
