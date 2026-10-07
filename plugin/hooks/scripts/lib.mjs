@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -202,11 +202,11 @@ export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on).',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
-    '6. Finished: update_task status "done" with notes (what was done, what remains).',
+    '6. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; also when handing off unfinished work).',
     '7. Stopping unfinished: release_task with a note.',
     '8. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '9. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',

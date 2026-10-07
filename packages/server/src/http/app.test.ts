@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AWM_PROTOCOL_VERSION, MetaSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
@@ -651,5 +651,63 @@ describe('messages over REST', () => {
     expect((await app.request('/api/projects/nope/messages')).status).toBe(404);
     expect((await app.request(`/api/projects/${projectId}/messages?limit=0`)).status).toBe(400);
     expect((await app.request(`/api/projects/${projectId}/messages?limit=201`)).status).toBe(400);
+  });
+});
+
+describe('handoff summary over REST', () => {
+  const setup = async () => {
+    const p = await createProject('handoffs');
+    const agent = services.agents.register({ name: 'bot', project: 'handoffs' }).agent;
+    const create = async (title: string) => {
+      const res = await app.request('/api/tasks', json('POST', { projectId: p.id, title }));
+      return (await res.json()) as { id: string };
+    };
+    return { p, agent, create };
+  };
+
+  it('PATCH summary with x-awm-agent-id attributes the handoff; GET returns it; 400 on invalid summary', async () => {
+    const { agent, create } = await setup();
+    const t = await create('T');
+    const res = await app.request(`/api/tasks/${t.id}`, {
+      ...json('PATCH', { status: 'done', summary: { changed: 'Did X', files: ['a.ts'] } }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.summary).toMatchObject({ changed: 'Did X', files: ['a.ts'], remaining: '', agentId: agent.id, agentName: 'bot' });
+    expect(body).not.toHaveProperty('hint');
+    const got = (await (await app.request(`/api/tasks/${t.id}`)).json()) as { summary: unknown };
+    expect(got.summary).toEqual(body.summary);
+    const bad = await app.request(`/api/tasks/${t.id}`, json('PATCH', { summary: { changed: '' } }));
+    expect(bad.status).toBe(400);
+    const cleared = await app.request(`/api/tasks/${t.id}`, json('PATCH', { summary: null }));
+    expect(((await cleared.json()) as { summary: unknown }).summary).toBeNull();
+    const list = (await (await app.request(`/api/projects/${(body as { projectId: string }).projectId}/tasks`)).json()) as object[];
+    expect(list[0]).not.toHaveProperty('summary');
+  });
+
+  it('GET /api/projects/:id/handoffs: newest first, limit, 404 unknown project, 400 bad limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { p, create } = await setup();
+      const a = await create('A');
+      const b = await create('B');
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      await app.request(`/api/tasks/${a.id}`, json('PATCH', { summary: { changed: 'first', remaining: 'todo' } }));
+      vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
+      await app.request(`/api/tasks/${b.id}`, json('PATCH', { summary: { changed: 'second' } }));
+      const res = await app.request(`/api/projects/${p.id}/handoffs`);
+      expect(res.status).toBe(200);
+      const list = (await res.json()) as Array<{ taskId: string; agentName: string | null; remaining: string }>;
+      expect(list.map((h) => h.taskId)).toEqual([b.id, a.id]);
+      expect(list[1]).toMatchObject({ agentName: null, remaining: 'todo' });
+      const one = (await (await app.request(`/api/projects/${p.id}/handoffs?limit=1`)).json()) as unknown[];
+      expect(one).toHaveLength(1);
+      expect((await app.request('/api/projects/nope/handoffs')).status).toBe(404);
+      expect((await app.request(`/api/projects/${p.id}/handoffs?limit=0`)).status).toBe(400);
+      expect((await app.request(`/api/projects/${p.id}/handoffs?limit=21`)).status).toBe(400);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

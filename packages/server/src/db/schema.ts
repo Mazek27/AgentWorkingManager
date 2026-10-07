@@ -46,6 +46,11 @@ export const tasks = sqliteTable(
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /**
+     * Latest handoff as JSON TaskSummary text; null = none. Kept as plain text (not mode 'json') so a corrupt
+     * value is skipped by the services' safeParse instead of failing the read. Never selected for task lists.
+     */
+    summary: text('summary'),
   },
   (t) => [index('tasks_project_idx').on(t.projectId)],
 );

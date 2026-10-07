@@ -1,10 +1,14 @@
 import { and, eq, inArray, max } from 'drizzle-orm';
 import {
+  CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   MAX_DEPENDENCIES,
   type AddNoteInput,
+  type HandoffBrief,
   type CreateTaskInput,
   type Status,
+  type SummaryInput,
   type Task,
+  type TaskSummary,
   type TaskDetail,
   type TaskWithCounts,
   type UpdateTaskInput,
@@ -19,11 +23,16 @@ import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import {
   assertReady,
+  dependencyHandoffs,
   dependencyRefs,
   dependentIds,
+  parseSummary,
   queryTasks,
   questionsOf,
+  rawSummaryOf,
+  recentHandoffs,
   subtasksOf,
+  summaryOf,
   tasksInProject,
 } from './task-queries.js';
 
@@ -35,6 +44,18 @@ export function appendNote(existing: string | null, text: string): string {
   const entry = `[${stamp}] ${text}`;
   return existing ? `${existing}\n\n${entry}` : entry;
 }
+
+/** Trims and de-duplicates `files` (order kept), trims the texts. */
+export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
+  const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
+  return { changed: input.changed.trim(), files, remaining: (input.remaining ?? '').trim() };
+}
+
+const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b: typeof a) =>
+  a.changed === b.changed &&
+  a.remaining === b.remaining &&
+  a.files.length === b.files.length &&
+  a.files.every((f, i) => f === b.files[i]);
 
 type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position'>>;
 const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position'] as const;
@@ -62,6 +83,7 @@ export function createTasksService(
     if (!task) return null;
     return {
       ...task,
+      summary: summaryOf(db, id),
       subtasks: subtasksOf(db, id),
       activity: deps.activity.listForTask(id, TASK_DETAIL_ACTIVITY_LIMIT),
       ...dependencyRefs(db, id),
@@ -228,11 +250,25 @@ export function createTasksService(
       return mustGetDetail(id);
     },
 
+    /** Latest handoffs of the project, newest first (`GET /api/projects/:id/handoffs`). NotFoundError for an unknown project. */
+    recentHandoffs(projectId: string, limit: number): HandoffBrief[] {
+      deps.projects.mustGet(projectId);
+      return recentHandoffs(db, projectId, limit);
+    },
+
+    /** Handoffs of the task's prerequisites (blockedBy) that have one, for `claim_task`. */
+    dependencyHandoffs(taskId: string, limit: number = CLAIM_DEPENDENCY_HANDOFF_LIMIT): HandoffBrief[] {
+      return dependencyHandoffs(db, taskId, limit);
+    },
+
     /**
      * Records `task.status_changed` for a status change and `task.updated {changed}` for other fields.
      * `blockedBy` replaces the prerequisites (`task.dependencies_changed`). An agent actor cannot move a
      * not-ready task to `in_progress` (ConflictError); the UI can. Moving to `done` cancels the task's open
      * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction.
+     * `summary` (any status) stores the handoff with author + time and records `task.handoff {changed, files,
+     * remaining}` after `task.status_changed`; an identical summary is a no-op; `null` clears it
+     * (`task.updated {changed: ['summary']}`). Status changes never touch the summary.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -249,19 +285,49 @@ export function createTasksService(
           const holder = liveOtherHolder(cur, actor.agentId, Date.now());
           if (holder) throw new ConflictError(`Task is held by ${holder.name}; use claim_task`);
         }
-        const changed = Object.keys(patch);
+        const changed: string[] = Object.keys(patch);
         const statusChanged = input.status !== undefined && input.status !== cur.status;
-        if (changed.length === 0 && !statusChanged) return;
+        // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
+        // it equals the stored one (task.handoff).
+        let summaryValue: string | null | undefined;
+        let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+        if (input.summary === null) {
+          if (rawSummaryOf(db, id) !== null) {
+            summaryValue = null;
+            changed.push('summary');
+          }
+        } else if (input.summary !== undefined) {
+          const next = normaliseSummary(input.summary);
+          const stored = parseSummary(rawSummaryOf(db, id));
+          if (!stored || !sameHandoff(stored, next)) {
+            handoff = next;
+            const agentId = actor?.agentId ?? null;
+            const stamped: TaskSummary = {
+              ...next,
+              agentId,
+              agentName: agentId ? (deps.agents.get(agentId)?.name ?? null) : null,
+              createdAt: now(),
+            };
+            summaryValue = JSON.stringify(stamped);
+          }
+        }
+        if (changed.length === 0 && !statusChanged && !handoff) return;
         if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
 
         db.update(tasks)
-          .set({ ...patch, ...(statusChanged ? { status: input.status } : {}), updatedAt: now() })
+          .set({
+            ...patch,
+            ...(statusChanged ? { status: input.status } : {}),
+            ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
+            updatedAt: now(),
+          })
           .where(eq(tasks.id, id))
           .run();
         const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
         if (statusChanged) {
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status } });
         }
+        if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
         if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
         if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');

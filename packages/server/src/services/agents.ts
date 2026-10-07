@@ -2,11 +2,13 @@ import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm';
 import {
   AGENT_STALE_AFTER_MS,
   AWM_PROTOCOL_VERSION,
+  REGISTER_HANDOFF_LIMIT,
   isAgentStale,
   isTaskClaimableBy,
   protocolStatus,
   type Agent,
   type AgentRef,
+  type HandoffBrief,
   type Project,
   type ProtocolStatus,
   type RegisterAgentInput,
@@ -19,7 +21,7 @@ import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
-import { tasksInProject } from './task-queries.js';
+import { recentHandoffs, tasksInProject } from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
@@ -34,6 +36,8 @@ export interface RegisterResult {
   unreadMessages: number;
   /** Other live agents of the project (AGENT_LIVE_WINDOW_MS), newest-seen first. */
   liveAgents: AgentRef[];
+  /** Latest handoffs in the project (REGISTER_HANDOFF_LIMIT, newest first, truncated). */
+  recentHandoffs: HandoffBrief[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -184,6 +188,7 @@ export function createAgentsService(
         otherOpenCount: open.length - claimable.length,
         unreadMessages: unreadCountFor(db, agent),
         liveAgents: liveAgentsOf(db, project.id, agent.id, t),
+        recentHandoffs: recentHandoffs(db, project.id, REGISTER_HANDOFF_LIMIT),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

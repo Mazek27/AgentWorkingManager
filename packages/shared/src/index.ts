@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 6 as const;
+export const AWM_PROTOCOL_VERSION = 7 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -145,6 +145,7 @@ export const ACTIVITY_TYPES = [
   'question.answered',
   'question.cancelled',
   'message.posted',
+  'task.handoff',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -250,7 +251,67 @@ export const TaskRefSchema = z.object({
 });
 export type TaskRef = z.infer<typeof TaskRefSchema>;
 
+// ---------------------------------------------------------------------------
+// Handoff summaries (CONTRACT "Handoff summary")
+// ---------------------------------------------------------------------------
+
+/** Limits of a handoff summary. */
+export const SUMMARY_TEXT_MAX = 2000;
+export const SUMMARY_MAX_FILES = 50;
+export const SUMMARY_FILE_MAX = 500;
+/** `changed` / `remaining` of a HandoffBrief are truncated to this many chars (with "…"). */
+export const HANDOFF_BRIEF_TEXT_MAX = 300;
+/** `register_agent` recentHandoffs size. */
+export const REGISTER_HANDOFF_LIMIT = 3;
+/** `claim_task` dependencyHandoffs size (handoffs of the claimed task's blockedBy tasks). */
+export const CLAIM_DEPENDENCY_HANDOFF_LIMIT = 5;
+
+/** Handoff written by an agent (update_task / PATCH `summary`). */
+export const SummaryInput = z.object({
+  /** What was done (1-3 sentences). */
+  changed: z.string().trim().min(1).max(SUMMARY_TEXT_MAX),
+  /** Paths touched, repo-relative; trimmed and de-duplicated on write. */
+  files: z.array(z.string().trim().min(1).max(SUMMARY_FILE_MAX)).max(SUMMARY_MAX_FILES).default([]),
+  /** Follow-ups / known issues; '' = none. */
+  remaining: z.string().trim().max(SUMMARY_TEXT_MAX).default(''),
+});
+export type SummaryInput = z.infer<typeof SummaryInput>;
+
+/** Stored handoff: the input plus author and time (set by the server). */
+export const TaskSummarySchema = z.object({
+  changed: z.string(),
+  files: z.array(z.string()),
+  remaining: z.string(),
+  /** Author agent; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+});
+export type TaskSummary = z.infer<typeof TaskSummarySchema>;
+
+/** Compact, token-cheap handoff of a task (register_agent recentHandoffs, claim_task, `/handoffs`). */
+export const HandoffBriefSchema = z.object({
+  taskId: Id,
+  title: z.string(),
+  status: StatusSchema,
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+  /** Truncated to HANDOFF_BRIEF_TEXT_MAX chars. */
+  changed: z.string(),
+  /** Truncated to HANDOFF_BRIEF_TEXT_MAX chars; '' = nothing left open. */
+  remaining: z.string(),
+});
+export type HandoffBrief = z.infer<typeof HandoffBriefSchema>;
+
+/** `GET /api/projects/:id/handoffs?limit=`. */
+export const ListHandoffsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(20).default(5),
+});
+export type ListHandoffsQuery = z.infer<typeof ListHandoffsQuery>;
+
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
+  /** The latest handoff (null = none written). Only on the detail, never on list items. */
+  summary: TaskSummarySchema.nullable(),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -309,6 +370,8 @@ export const RegisterAgentResultSchema = z.object({
   unreadMessages: z.number().int(),
   /** Other live agents of the project (seen within AGENT_LIVE_WINDOW_MS), for post_message toAgentId. */
   liveAgents: z.array(AgentRefSchema),
+  /** Latest handoffs in the project (newest first, at most REGISTER_HANDOFF_LIMIT, texts truncated). */
+  recentHandoffs: z.array(HandoffBriefSchema),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -350,6 +413,8 @@ export const UpdateTaskInput = z.object({
   position: z.number().int().optional(),
   /** Replaces the task's prerequisites; `[]` clears them. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
+  /** Handoff {changed, files, remaining}; null clears it. */
+  summary: SummaryInput.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 

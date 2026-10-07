@@ -118,8 +118,9 @@ describe('migration 0004_messages', () => {
     addAgent.run('a', 'alice', 'p', ts, ts);
     addAgent.run('b', 'bob', 'p', ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0004_messages']);
-    expect(runMigrations(sqlite)).toEqual([]);
+    const upTo0004 = MIGRATIONS.filter((m) => m.id < '0005');
+    expect(runMigrations(sqlite, upTo0004)).toEqual(['0004_messages']);
+    expect(runMigrations(sqlite, upTo0004)).toEqual([]);
     expect(sqlite.prepare('SELECT COUNT(*) FROM message_cursors').pluck().get()).toBe(0);
     const addMsg = sqlite.prepare(
       'INSERT INTO messages (id, project_id, from_agent_id, to_agent_id, text, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -129,6 +130,24 @@ describe('migration 0004_messages', () => {
     const second = addMsg.run('m2', 'p', null, null, 'all', ts).lastInsertRowid;
     expect(Number(second)).toBeGreaterThan(Number(first));
     expect(() => addMsg.run('m2', 'p', null, null, 'dup', ts)).toThrow(/UNIQUE/);
+    sqlite.close();
+  });
+});
+
+describe('migration 0005_task_summary', () => {
+  it('adds tasks.summary to a DB at 0004: existing rows NULL, JSON round-trips, idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0005'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+
+    expect(runMigrations(sqlite)).toEqual(['0005_task_summary']);
+    expect(runMigrations(sqlite)).toEqual([]);
+    expect(sqlite.prepare('SELECT summary FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
+    sqlite.prepare('UPDATE tasks SET summary = ? WHERE id = ?').run(JSON.stringify({ changed: 'x' }), 't');
+    expect(sqlite.prepare("SELECT json_extract(summary, '$.changed') FROM tasks").pluck().get()).toBe('x');
     sqlite.close();
   });
 });

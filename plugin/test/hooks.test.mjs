@@ -219,7 +219,37 @@ describe('session-start', () => {
     expect(ctx).not.toContain('#t0');
     expect(ctx.indexOf('#t1')).toBeLessThan(ctx.indexOf('#t2'));
     expect(ctx).toContain('register_agent');
+    expect(ctx).toContain('summary {changed, files, remaining}');
     expect(ctx).not.toContain('You were working on');
+    expect(ctx).not.toContain('Open follow-ups');
+  });
+
+  it('lists follow-ups from recent handoffs with non-empty remaining', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    const brief = (taskId, title, remaining) => ({ taskId, title, status: 'done', agentName: 'x', createdAt: minutesAgo(5), changed: 'c', remaining });
+    routes['GET /api/projects/p1/handoffs?limit=3'] = () => [
+      200,
+      [brief('t7', 'API', 'wire   the UI'), brief('t8', 'Docs', ''), brief('t9', 'Long', 'y'.repeat(300))],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart', source: 'startup' });
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    const at = lines.indexOf('Open follow-ups from recent handoffs:');
+    expect(at).toBeGreaterThan(lines.findIndex((l) => l.includes('#t1')));
+    expect(lines[at + 1]).toBe("- 'API' #t7: wire the UI");
+    expect(lines[at + 2]).toMatch(/^- 'Long' #t9: y+…$/);
+    expect(lines[at + 2]).toHaveLength("- 'Long' #t9: ".length + 160);
+    expect(lines.join('\n')).not.toContain('#t8');
+  });
+
+  it('still lists tasks when /handoffs returns 404 (older server)', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart', source: 'startup' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('- [todo] Build plugin (1/3 subtasks) #t1');
+    expect(ctx).not.toContain('Open follow-ups');
+    expect(requests.some((r) => r.url === '/api/projects/p1/handoffs?limit=3')).toBe(true);
   });
 
   it('marks not-ready tasks "waiting on #id" and lists ready ones first within a status', async () => {
@@ -495,6 +525,27 @@ describe('capture-state', () => {
     const s = readState('s2');
     expect(s.taskId).toBeUndefined();
     expect(s.agentId).toBe('a1');
+  });
+
+  it('update_task done with summary/hint still clears the current task', async () => {
+    writeState('s2b', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    const summary = { changed: 'x', files: ['a.ts'], remaining: '', agentId: 'a1', agentName: 'n', createdAt: minutesAgo(0) };
+    await runHook('capture-state.mjs', {
+      session_id: 's2b',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1', summary: { changed: 'x', files: ['a.ts'] } },
+      tool_response: mcpResult(task({ status: 'done', summary })),
+    });
+    expect(readState('s2b').taskId).toBeUndefined();
+
+    writeState('s2c', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    await runHook('capture-state.mjs', {
+      session_id: 's2c',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'done', summary: null, hint: 'Task done without a handoff.' })),
+    });
+    expect(readState('s2c').taskId).toBeUndefined();
   });
 
   it('claim_task sets the current task', async () => {
@@ -776,6 +827,7 @@ describe('stop-reminder', () => {
     expect(first.code).toBe(0);
     expect(first.json.decision).toBe('block');
     expect(first.json.reason).toMatch(/^AWM: task #t1 'Build plugin' is in_progress with no update for 2[45] min\./);
+    expect(first.json.reason).toContain('summary {changed, files, remaining}');
     expect(readState('s8').lastRemindedAt).toBeTruthy();
 
     const second = await runHook('stop-reminder.mjs', { session_id: 's8', hook_event_name: 'Stop', stop_hook_active: false });

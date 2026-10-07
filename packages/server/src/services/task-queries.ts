@@ -1,13 +1,17 @@
-import { and, asc, count, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import {
+  HANDOFF_BRIEF_TEXT_MAX,
+  TaskSummarySchema,
   isTaskOrphaned,
+  type HandoffBrief,
   type Question,
   type QuestionStatus,
   type Status,
   type Subtask,
   type Task,
   type TaskRef,
+  type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
@@ -72,13 +76,16 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
   return new Map(rows.map((r) => [r.taskId, r.n]));
 }
 
+// Task lists never carry the handoff summary (TaskDetail only).
+const { summary: _summary, ...listColumns } = getTableColumns(tasks);
+
 /**
  * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,
  * ordered by position, createdAt.
  */
 export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
   const rows = db
-    .select({ task: tasks, agent: agents })
+    .select({ task: listColumns, agent: agents })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
     .where(where)
@@ -187,4 +194,79 @@ export function subtasksOf(db: Db, taskId: string): Subtask[] {
     .where(eq(subtasks.taskId, taskId))
     .orderBy(asc(subtasks.position), asc(subtasks.createdAt))
     .all();
+}
+
+// ---------------------------------------------------------------------------
+// Handoff summaries
+// ---------------------------------------------------------------------------
+
+/** Parses a stored summary (JSON text); null for none or a corrupt value (never throws). */
+export function parseSummary(raw: string | null | undefined): TaskSummary | null {
+  if (!raw) return null;
+  try {
+    const parsed = TaskSummarySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The task's stored summary column (raw JSON text or null); undefined for an unknown task. */
+export function rawSummaryOf(db: Db, taskId: string): string | null | undefined {
+  return db.select({ summary: tasks.summary }).from(tasks).where(eq(tasks.id, taskId)).get()?.summary;
+}
+
+/** The task's handoff summary (TaskDetail.summary). */
+export function summaryOf(db: Db, taskId: string): TaskSummary | null {
+  return parseSummary(rawSummaryOf(db, taskId));
+}
+
+const truncate = (text: string, max = HANDOFF_BRIEF_TEXT_MAX) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+const toBrief = (t: { id: string; title: string; status: Status }, s: TaskSummary): HandoffBrief => ({
+  taskId: t.id,
+  title: t.title,
+  status: t.status,
+  agentName: s.agentName,
+  createdAt: s.createdAt,
+  changed: truncate(s.changed),
+  remaining: truncate(s.remaining),
+});
+
+const briefColumns = { id: tasks.id, title: tasks.title, status: tasks.status, summary: tasks.summary };
+
+/**
+ * Latest handoffs of a project's tasks, newest first (by summary createdAt, then rowid), texts truncated.
+ * Invalid stored values are skipped. Lives here (not in the tasks service) so agents.register can use it.
+ */
+export function recentHandoffs(db: Db, projectId: string, limit: number): HandoffBrief[] {
+  const rows = db
+    .select(briefColumns)
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.summary), sql`json_valid(${tasks.summary})`))
+    .orderBy(desc(sql`json_extract(${tasks.summary}, '$.createdAt')`), desc(sql`${tasks}.rowid`))
+    .limit(limit)
+    .all();
+  return rows.flatMap((r) => {
+    const s = parseSummary(r.summary);
+    return s ? [toBrief(r, s)] : [];
+  });
+}
+
+/** Handoffs of the task's prerequisites (blockedBy order) that have one, at most `limit`, texts truncated. */
+export function dependencyHandoffs(db: Db, taskId: string, limit: number): HandoffBrief[] {
+  const rows = db
+    .select(briefColumns)
+    .from(taskDependencies)
+    .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
+    .where(and(eq(taskDependencies.taskId, taskId), isNotNull(tasks.summary)))
+    .orderBy(...edgeOrder)
+    .all();
+  return rows
+    .flatMap((r) => {
+      const s = parseSummary(r.summary);
+      return s ? [toBrief(r, s)] : [];
+    })
+    .slice(0, limit);
 }

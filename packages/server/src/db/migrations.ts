@@ -136,4 +136,9 @@ CREATE TABLE IF NOT EXISTS message_cursors (
 );
 `,
   },
+  {
+    // JSON {changed, files, remaining, agentId, agentName, createdAt}; existing rows stay NULL (no backfill).
+    id: '0005_task_summary',
+    sql: `ALTER TABLE tasks ADD COLUMN summary TEXT;`,
+  },
 ];
