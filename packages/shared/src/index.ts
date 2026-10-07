@@ -1,6 +1,36 @@
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
+// Protocol versioning (see CONTRACT "Protocol versioning")
+// ---------------------------------------------------------------------------
+
+/**
+ * Version of the agent-facing protocol (MCP instructions, CLAUDE.md block, plugin text, skills).
+ * Bump only when agent behaviour must change (call order, tool names/args/statuses the instructions
+ * mention, result fields agents must act on), never for wording fixes or optional new tools.
+ * Unversioned (legacy) clients count as protocol 0.
+ */
+export const AWM_PROTOCOL_VERSION = 1 as const;
+
+export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
+export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
+export type ProtocolStatus = z.infer<typeof ProtocolStatusSchema>;
+
+/** Compares a client's declared protocol with the server's: missing or lower = outdated. */
+export function protocolStatus(client?: number | null, server: number = AWM_PROTOCOL_VERSION): ProtocolStatus {
+  if (client === undefined || client === null || client < server) return 'outdated';
+  return client === server ? 'current' : 'newer';
+}
+
+/** `GET /api/meta`. */
+export const MetaSchema = z.object({
+  name: z.literal('awm'),
+  serverVersion: z.string(),
+  protocolVersion: z.number().int(),
+});
+export type Meta = z.infer<typeof MetaSchema>;
+
+// ---------------------------------------------------------------------------
 // Statuses
 // ---------------------------------------------------------------------------
 
@@ -135,8 +165,22 @@ export const RegisterAgentInput = z.object({
   project: z.string().min(1).max(200),
   rootPath: z.string().max(1000).optional(),
   sessionLabel: z.string().max(200).optional(),
+  /** Protocol version the client's AWM instructions declare (absent = unversioned, treated as 0). */
+  protocolVersion: z.number().int().min(0).max(1000).optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
+
+/** Result of the `register_agent` MCP tool. */
+export const RegisterAgentResultSchema = z.object({
+  agentId: Id,
+  projectId: Id,
+  projectName: z.string(),
+  protocolVersion: z.number().int(),
+  /** Present only when the client's protocol differs from the server's; relay it to the user once. */
+  protocolNotice: z.string().optional(),
+  openTasks: z.array(TaskWithCountsSchema),
+});
+export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
 export const ListTasksInput = z.object({
   projectId: Id,
