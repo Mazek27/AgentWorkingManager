@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { agentName } from '../hooks/scripts/lib.mjs';
+import { PROTOCOL_VERSION, agentName, protocolLines, protocolMismatchLine } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -100,6 +100,14 @@ const mcpResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(da
 // lib: agentName
 // ---------------------------------------------------------------------------
 
+describe('protocolMismatchLine', () => {
+  it('is empty when equal and names the fix otherwise', () => {
+    expect(protocolMismatchLine(PROTOCOL_VERSION)).toBe('');
+    expect(protocolMismatchLine(3, 2)).toContain('update the plugin');
+    expect(protocolMismatchLine(0, 1)).toContain('protocol 0 < 1');
+  });
+});
+
 describe('agentName', () => {
   it('is claude-code-<first 6 chars of the session id>', () => {
     expect(agentName('3f2a9c1e-7b4d-4e2a-9f00-123456789abc')).toBe('claude-code-3f2a9c');
@@ -124,6 +132,9 @@ describe('agentName', () => {
 
 describe('session-start', () => {
   const cwd = 'C:\\work\\MyRepo';
+  const meta = (protocolVersion) => () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion }];
+  const UPDATE_PLUGIN = 'update the plugin (/plugin → awm → update, then /reload-plugins)';
+  const REBUILD = 'rebuild and restart AWM (pnpm build && pnpm serve)';
 
   it('lists open tasks of the project matching the cwd folder name', async () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
@@ -166,14 +177,14 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('No tasks yet for project "MyRepo"');
     expect(ctx).toContain('Protocol');
-    expect(requests.map((r) => r.url)).toEqual(['/api/projects']);
+    expect(requests.map((r) => r.url).sort()).toEqual(['/api/meta', '/api/projects']);
   });
 
   it('tells the agent to register with a per-session name', async () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd)');
+    expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd, protocolVersion');
   });
 
   it('falls back to the name "claude-code" without a session id', async () => {
@@ -188,6 +199,59 @@ describe('session-start', () => {
     expect(code).toBe(0);
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toBe('AWM server not reachable at http://127.0.0.1:1 — start it with `pnpm serve` in the AWM repo; MCP tools will fail until then.');
+  });
+
+  it('no version line when /api/meta matches', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).not.toContain('AWM server speaks protocol');
+    expect(ctx).not.toContain('older than the plugin');
+  });
+
+  it('update-plugin line when server protocol is newer', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION + 1);
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain(`AWM server speaks protocol ${PROTOCOL_VERSION + 1}, this plugin ${PROTOCOL_VERSION}: ${UPDATE_PLUGIN}`);
+    expect(ctx.indexOf('AWM server speaks')).toBeLessThan(ctx.indexOf('Protocol v'));
+  });
+
+  it('rebuild line when /api/meta is 404 or older', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    let { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(json.hookSpecificOutput.additionalContext).toContain(`(protocol 0 < ${PROTOCOL_VERSION}): ${REBUILD}`);
+
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION - 1);
+    ({ json } = await runHook('session-start.mjs', { session_id: 's1', cwd }));
+    expect(json.hookSpecificOutput.additionalContext).toContain(
+      `AWM server is older than the plugin (protocol ${PROTOCOL_VERSION - 1} < ${PROTOCOL_VERSION}): ${REBUILD}`,
+    );
+  });
+
+  it('no version line when /api/meta fails for another reason', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['GET /api/meta'] = () => [500, { error: 'boom' }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(json.hookSpecificOutput.additionalContext).not.toMatch(/older than the plugin|AWM server speaks/);
+  });
+
+  it('protocol reminder passes protocolVersion', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain(`Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`);
+    expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION})`);
+    expect(ctx).toContain('relay protocolNotice to the user once');
+    expect(ctx.endsWith(protocolLines('claude-code-s1').join('\n'))).toBe(true);
+  });
+
+  it('unreachable server still emits the single line (no meta line)', async () => {
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd }, { url: 'http://127.0.0.1:1' });
+    expect(json.hookSpecificOutput.additionalContext.split('\n')).toHaveLength(1);
   });
 
   it('never fails on garbage stdin', async () => {
@@ -218,6 +282,23 @@ describe('capture-state', () => {
     expect(code).toBe(0);
     expect(stdout).toBe('');
     expect(readState('s2')).toMatchObject({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo' });
+  });
+
+  it('register_agent result with protocolNotice still stores agent/project', async () => {
+    await runHook('capture-state.mjs', {
+      session_id: 's2',
+      tool_name: 'mcp__awm__register_agent',
+      tool_input: { name: 'claude-code-s2', project: 'MyRepo' },
+      tool_response: mcpResult({
+        agentId: 'a7',
+        projectId: 'p7',
+        projectName: 'MyRepo',
+        protocolVersion: 2,
+        protocolNotice: 'Your AWM instructions are protocol 1; this server speaks protocol 2.',
+        openTasks: [],
+      }),
+    });
+    expect(readState('s2')).toMatchObject({ agentId: 'a7', projectId: 'p7', projectName: 'MyRepo' });
   });
 
   it('stores the current task after create_task (text content only) and clears it when done', async () => {

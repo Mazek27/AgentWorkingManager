@@ -1,18 +1,33 @@
 // SessionStart (startup/resume/clear/compact): inject the project's open AWM tasks + the agent protocol.
-import { OPEN_STATUSES, agentName, api, baseUrl, emit, loadState, main, normalizePath, projectNameFromCwd } from './lib.mjs';
+import {
+  ApiError,
+  OPEN_STATUSES,
+  agentName,
+  api,
+  baseUrl,
+  emit,
+  loadState,
+  main,
+  normalizePath,
+  projectNameFromCwd,
+  protocolLines,
+  protocolMismatchLine,
+} from './lib.mjs';
 
 const MAX_TASKS = 15;
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
-/** Agent protocol; `name` is this session's agent name (unique per session, see agentName in lib.mjs). */
-const protocol = (name) => [
-  'Protocol (AWM MCP tools):',
-  `1. register_agent (name "${name}", project = folder name, rootPath = cwd); keep agentId and pass it to EVERY AWM call.`,
-  '2. Pick an open task (update_task assignedAgentId) or create_task with a short "subtasks" plan.',
-  '3. update_subtask -> in_progress before each step, -> done right after it.',
-  '4. Stuck: set the subtask/task to blocked and add_note why.',
-  '5. Finished: update_task status "done" with notes (what was done, what remains).',
-].join('\n');
+/**
+ * Server protocol from a settled `GET /api/meta`: its protocolVersion, 0 for a pre-versioning server
+ * (404), or null when unknown (network error, odd payload) so no mismatch line is shown.
+ */
+function serverProtocol(settled) {
+  if (settled.status === 'fulfilled') {
+    const v = settled.value && settled.value.protocolVersion;
+    return Number.isInteger(v) ? v : null;
+  }
+  return settled.reason instanceof ApiError && settled.reason.status === 404 ? 0 : null;
+}
 
 function resumeLine(state) {
   if (state.taskId) {
@@ -36,10 +51,8 @@ await main(async (input) => {
   const state = loadState(input.session_id);
   const folder = projectNameFromCwd(cwd);
 
-  let projects;
-  try {
-    projects = await api('/api/projects');
-  } catch {
+  const [projectsRes, metaRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta')]);
+  if (projectsRes.status === 'rejected') {
     emit({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
@@ -48,6 +61,7 @@ await main(async (input) => {
     });
     return;
   }
+  const projects = projectsRes.value;
 
   const wantedName = folder.toLowerCase();
   const wantedPath = normalizePath(cwd);
@@ -78,7 +92,10 @@ await main(async (input) => {
 
   const resume = resumeLine(state);
   if (resume) lines.push(resume);
-  lines.push(protocol(agentName(input.session_id)));
+  const remote = serverProtocol(metaRes);
+  const mismatch = remote === null ? '' : protocolMismatchLine(remote);
+  if (mismatch) lines.push(mismatch);
+  lines.push(...protocolLines(agentName(input.session_id)));
 
   emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });
 });
