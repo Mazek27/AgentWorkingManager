@@ -8,6 +8,13 @@ import { join } from 'node:path';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 export const DEFAULT_AGENT_NAME = 'claude-code';
+
+/**
+ * AWM agent protocol version this plugin implements. Must equal AWM_PROTOCOL_VERSION in @awm/shared
+ * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
+ * Bump together with the plugin's minor version.
+ */
+export const PROTOCOL_VERSION = 1;
 const API_TIMEOUT_MS = 3000;
 
 /** One-line diagnostics on stderr, only when AWM_DEBUG=1 (Claude Code sends exit-0 stderr to its debug log). */
@@ -119,6 +126,30 @@ export function saveState(sessionId, patch) {
 export function agentName(sessionId) {
   const short = String(sessionId ?? '').trim().slice(0, 6);
   return short ? `${DEFAULT_AGENT_NAME}-${short}` : DEFAULT_AGENT_NAME;
+}
+
+/** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
+export function protocolLines(name) {
+  return [
+    `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
+    `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
+    '2. Pick an open task (update_task assignedAgentId) or create_task with a short "subtasks" plan.',
+    '3. update_subtask -> in_progress before each step, -> done right after it.',
+    '4. Stuck: set the subtask/task to blocked and add_note why.',
+    '5. Finished: update_task status "done" with notes (what was done, what remains).',
+  ];
+}
+
+/**
+ * Line warning about a protocol mismatch between the AWM server (`serverProtocol`, 0 for a server
+ * without /api/meta) and this plugin; empty string when they match.
+ */
+export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_VERSION) {
+  if (serverProtocol === pluginProtocol) return '';
+  if (serverProtocol > pluginProtocol) {
+    return `AWM server speaks protocol ${serverProtocol}, this plugin ${pluginProtocol}: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.`;
+  }
+  return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): rebuild and restart AWM (pnpm build && pnpm serve).`;
 }
 
 /** Folder name of the working directory (handles both / and \ separators). */

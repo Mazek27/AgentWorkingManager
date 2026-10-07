@@ -13,8 +13,9 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
+   - `protocolVersion`: `1` (the AWM protocol version these instructions implement)
 
-   Keep the returned `agentId` and `projectId`. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
+   Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
 
 2. **Show open tasks.** Present `openTasks` from the result grouped by status, in this order: `in_progress`, `blocked`, `todo`. One line per task: title, subtask progress (`done/total`) and `#id`. Mark tasks assigned to another agent. If there are none, say so.
 

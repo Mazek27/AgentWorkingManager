@@ -9,7 +9,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
 ## Steps
 
-1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory.
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `1`. If the result has `protocolNotice`, tell the user in one line.
 
 2. **Understand the work.** Read the spec/description and, when needed, the relevant code. Ask at most one clarifying question if the goal is genuinely ambiguous.
 

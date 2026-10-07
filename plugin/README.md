@@ -27,7 +27,7 @@ The plugin's MCP tools appear as `mcp__plugin_awm_awm__<tool>`. If the project w
 
 | Event | Script | Behaviour |
 |---|---|---|
-| `SessionStart` (startup, resume, clear, compact) | `session-start.mjs` | Finds the project whose name equals the cwd folder name (case-insensitive) or whose `rootPath` equals the cwd, and adds context: up to 15 open tasks (`- [status] title (done/total subtasks) #id`), a 5-line protocol reminder (step 1 names this session's agent: `claude-code-<first 6 chars of session_id>`, or `claude-code` without a session id; see [Agent identity](#agent-identity)) and, if this session already had a task, "You were working on task #id ... — continue from there". Unknown project → "no tasks yet" + protocol. Server down → one line telling you to start it. |
+| `SessionStart` (startup, resume, clear, compact) | `session-start.mjs` | Finds the project whose name equals the cwd folder name (case-insensitive) or whose `rootPath` equals the cwd, and adds context: up to 15 open tasks (`- [status] title (done/total subtasks) #id`), a protocol reminder tagged `Protocol v1` (step 1 names this session's agent: `claude-code-<first 6 chars of session_id>`, or `claude-code` without a session id, see [Agent identity](#agent-identity); and passes `protocolVersion 1`), a version-check line when `GET /api/meta` reports a different protocol than the plugin's (see [Versions](#versions)) and, if this session already had a task, "You were working on task #id ... — continue from there". Unknown project → "no tasks yet" + protocol. Server down → one line telling you to start it. |
 | `PostToolUse` on `^mcp__(plugin_awm_)?awm__` | `capture-state.mjs` | Reads the tool result and stores `agentId`/`projectId`/`projectName` (`register_agent`) and the current task (`create_task`, `get_task`, `update_task`, `add_note`, `sync_subtasks`, `update_subtask`, `add_subtasks`; last touched wins). `update_task` to `done` clears the current task. No output. |
 | `PostToolUse` on `TodoWrite` / `TaskCreate` / `TaskUpdate` | `todo-sync.mjs` | Mirrors Claude's own task list to the current AWM task via `PUT /api/tasks/:taskId/subtasks/sync` (no prune, `x-awm-agent-id`), mapping `pending/in_progress/completed` → `todo/in_progress/done`. `TodoWrite` (older Claude Code) syncs the whole list. `TaskCreate` (current Claude Code) records Claude's task number (`Task #N created ...`) → subject in the session state and syncs one `todo` item. `TaskUpdate` resolves the title from that map (or its `subject`) and syncs one item; unknown ids and `deleted` cause no request. Without a current AWM task it shows, once per session, a tip to create one. |
 | `Stop` | `stop-reminder.mjs` | If the current task is `in_progress`, its newest activity is older than 10 min and no reminder was given in the last 30 min, blocks the stop once with: "AWM: task #id 'title' is in_progress with no update for N min. Call update_subtask / add_note ...". Never blocks when `stop_hook_active` is true. |
@@ -43,6 +43,22 @@ All hook scripts are dependency-free Node ESM, use a 3 s HTTP timeout and **neve
 ## Agent identity
 
 The server dedupes agents by `(project, name)`, so sessions that register with the same name share one `agentId` (one live marker, one activity trail). The plugin therefore gives every Claude Code session its own name, `claude-code-<first 6 chars of session_id>` (`agentName()` in `hooks/scripts/lib.mjs`), which the session-start protocol and both skills tell the agent to use. The resulting `agentId` is stored per session in the state file, and `todo-sync` / `precompact-note` send it as `x-awm-agent-id`, so parallel sessions are attributed separately. Each new session adds one agent row; old rows are not cleaned up.
+
+## Versions
+
+Two independent numbers:
+
+| Version | Where | Meaning |
+|---|---|---|
+| Plugin semver (`0.3.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
+| AWM protocol (`1`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
+
+At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
+
+- server protocol newer → `AWM server speaks protocol N, this plugin P: update the plugin (/plugin → awm → update, then /reload-plugins). ...`
+- server protocol older, or no `/api/meta` (a server built before protocol versioning) → `AWM server is older than the plugin (protocol N < P): rebuild and restart AWM (pnpm build && pnpm serve).`
+
+`register_agent` also returns `protocolNotice` on a mismatch; the protocol and skills tell the agent to relay it to the user once.
 
 ## Configuration
 
@@ -71,6 +87,7 @@ Files are small; delete the directory at any time to reset.
 - **Session starts with "AWM server not reachable"** — start the server (`pnpm serve` in the AWM repo), then restart Claude Code (the MCP connection is made at startup).
 - **MCP tools missing / failing** — check `/mcp`; the `plugin:awm:awm` server must be connected. If AWM runs on another port, edit `plugin/.mcp.json` (or use `awm init --url ...`) and set `AWM_URL` for the hooks.
 - **Todos not mirrored** — there must be a current task: create or open one with `create_task` / `get_task` first. Check `~/.awm/sessions/<session_id>.json` for `taskId`.
+- **Protocol mismatch line at session start / `protocolNotice`** — the plugin and the AWM server implement different protocol versions: update the plugin (`/plugin` → awm → update, `/reload-plugins`) or rebuild and restart AWM, whichever is older. See [Versions](#versions).
 - **Hooks silent** — run `claude --debug` with `AWM_DEBUG=1`, or use `/hooks` to confirm the plugin hooks are loaded. Hooks need `node` on `PATH`.
 
 ## Tests

@@ -1,0 +1,76 @@
+// Drift guard for the agent protocol. The protocol exists in several cached copies (MCP instructions,
+// the CLAUDE.md block written by `awm init`, the plugin's session-start text and its skills); each
+// declares the AWM_PROTOCOL_VERSION it implements. See CONTRACT "Protocol versioning".
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { AWM_PROTOCOL_VERSION, protocolStatus } from '@awm/shared';
+import { CLAUDE_MD_BLOCK } from './cli/claude-md-block.js';
+import { MCP_INSTRUCTIONS } from './mcp/server.js';
+
+const repoFile = (rel: string) => new URL(`../../../${rel}`, import.meta.url);
+
+interface PluginLib {
+  PROTOCOL_VERSION: number;
+  protocolLines: (name: string) => string[];
+}
+const plugin = (await import(repoFile('plugin/hooks/scripts/lib.mjs').href)) as PluginLib;
+
+const sha256 = (text: string) => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
+
+const texts = (): Record<string, string> => ({
+  claudeMdBlock: CLAUDE_MD_BLOCK,
+  mcpInstructions: MCP_INSTRUCTIONS,
+  pluginProtocolLines: plugin.protocolLines('claude-code').join('\n'),
+});
+
+/**
+ * sha256 of every protocol text, recorded per protocol version. When a text changes, decide first:
+ * does agent behaviour change? Then bump AWM_PROTOCOL_VERSION (and the plugin's PROTOCOL_VERSION +
+ * minor version) and add a new entry; otherwise just update the hashes of the current entry.
+ */
+const FINGERPRINTS: Record<number, Record<string, string>> = {
+  1: {
+    claudeMdBlock: 'e1074df87ef256a2a631e7a3df34e46ae7cce95e33b0379765ccafd5866220ba',
+    mcpInstructions: '47a5c2b1415fdcdb0e5bc3df3cc0f1eebe5f7bb80c17af564bcb4f2577c0b8be',
+    pluginProtocolLines: '050448601685118b1e508691ad0d8f782aa85367cd09a5a51cac581b813706e0',
+  },
+};
+
+describe('protocol versioning', () => {
+  it('protocolStatus maps undefined/lower/equal/higher', () => {
+    expect(protocolStatus(undefined)).toBe('outdated');
+    expect(protocolStatus(null)).toBe('outdated');
+    expect(protocolStatus(AWM_PROTOCOL_VERSION - 1)).toBe('outdated');
+    expect(protocolStatus(AWM_PROTOCOL_VERSION)).toBe('current');
+    expect(protocolStatus(AWM_PROTOCOL_VERSION + 1)).toBe('newer');
+    expect(protocolStatus(2, 3)).toBe('outdated');
+  });
+
+  it('protocol texts match recorded fingerprints for AWM_PROTOCOL_VERSION', () => {
+    const actual = Object.fromEntries(Object.entries(texts()).map(([k, v]) => [k, sha256(v)]));
+    expect(
+      actual,
+      'protocol text changed: bump AWM_PROTOCOL_VERSION if agent behaviour changes, then update fingerprints',
+    ).toEqual(FINGERPRINTS[AWM_PROTOCOL_VERSION]);
+  });
+
+  it('plugin PROTOCOL_VERSION equals AWM_PROTOCOL_VERSION', () => {
+    expect(plugin.PROTOCOL_VERSION).toBe(AWM_PROTOCOL_VERSION);
+  });
+
+  it('every protocol text names protocolVersion and the current version', () => {
+    const v = AWM_PROTOCOL_VERSION;
+    const all = {
+      ...texts(),
+      awmStartSkill: readFileSync(repoFile('plugin/skills/awm-start/SKILL.md'), 'utf8'),
+      awmPlanSkill: readFileSync(repoFile('plugin/skills/awm-plan/SKILL.md'), 'utf8'),
+    };
+    for (const [name, text] of Object.entries(all)) {
+      expect(text, name).toContain('protocolVersion');
+      expect(text, name).toMatch(new RegExp(`protocolVersion\\W+(= )?\`?${v}\\b`));
+    }
+    expect(CLAUDE_MD_BLOCK).toContain(`<!-- awm:start protocol=${v} -->`);
+    expect(MCP_INSTRUCTIONS.startsWith(`AWM agent protocol v${v}.`)).toBe(true);
+  });
+});
