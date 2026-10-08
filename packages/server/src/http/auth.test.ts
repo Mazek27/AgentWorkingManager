@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_COOKIE } from '@awm/shared';
+import { AUTH_COOKIE, AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { createApp } from '../app.js';
 import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
@@ -78,6 +78,19 @@ describe('authGuard', () => {
     }
     // an empty Bearer (the plugin's `Bearer ${AWM_TOKEN:-}` without AWM_TOKEN) is no token
     expect((await app.request('/api/projects', { headers: { authorization: 'Bearer ' } })).status).toBe(401);
+  });
+
+  it('GET /api/health is public (a probe without token); /api/meta stays protected; the Host guard still applies', async () => {
+    const { app } = makeApp(token());
+    expect((await app.request('/api/meta')).status).toBe(401);
+    const res = await app.request('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION });
+    expect((await app.request('/api/health', { method: 'POST' })).status).not.toBe(200);
+    expect((await app.request('/api/health', { headers: { host: 'evil.example' } })).status).toBe(403);
+    // also without a token configured
+    expect((await makeApp(AUTH_OFF).app.request('/api/health')).status).toBe(200);
   });
 
   it('remote peer with Bearer token -> 200 on /api/projects', async () => {

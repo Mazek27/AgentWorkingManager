@@ -194,6 +194,19 @@ describe('rate limit (REST)', () => {
     expect([b.headers.get('ratelimit-remaining'), b.headers.get('ratelimit-reset')]).toEqual(['3', '30']);
   });
 
+  it('GET /api/health is not counted and still answers when the budget is spent', async () => {
+    const { app } = makeApp({ rateLimit: 2 });
+    for (let i = 0; i < 5; i++) {
+      const res = await app.request('/api/health');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('ratelimit-limit')).toBeNull();
+    }
+    expect((await app.request('/api/projects')).headers.get('ratelimit-remaining')).toBe('1'); // health used none
+    expect((await app.request('/api/projects')).status).toBe(200);
+    expect((await app.request('/api/projects')).status).toBe(429);
+    expect((await app.request('/api/health')).status).toBe(200);
+  });
+
   it('counts /api and /mcp separately', async () => {
     const { app } = makeApp({ rateLimit: 2 });
     for (let i = 0; i < 2; i++) expect((await app.request('/mcp')).status).toBe(405); // 405 counts too
