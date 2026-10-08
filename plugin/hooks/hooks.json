@@ -1,5 +1,5 @@
 {
-  "description": "AWM task board: session context, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, stale-task / handoff reminder, pre-compaction snapshot",
+  "description": "AWM task board: agent self-registration + session context, per-prompt agent/task line, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, stale-task / handoff reminder, pre-compaction snapshot",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,17 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-start.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/prompt-context.mjs\"",
             "timeout": 10
           }
         ]
