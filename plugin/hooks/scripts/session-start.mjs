@@ -18,6 +18,7 @@ import {
   projectNameFromCwd,
   protocolLines,
   protocolMismatchLine,
+  pruneLocks,
   shortenNotes,
   templatesLine,
 } from './lib.mjs';
@@ -88,6 +89,7 @@ function taskLine(t, myAgentId) {
 }
 
 await main(async (input) => {
+  pruneLocks();
   const cwd = input.cwd || process.cwd();
   const url = baseUrl();
   const state = loadState(input.session_id);

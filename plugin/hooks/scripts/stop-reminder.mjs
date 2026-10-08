@@ -1,7 +1,20 @@
 // Stop: heartbeat the session's agent; nudge (once per newest unread message) when the agent has unread AWM
-// messages; if the current AWM task is in_progress but has gone quiet, ask Claude (once per 30 min) to update
-// it. No task reminder while the task has open questions (waiting on a human). Both reasons share one block.
-import { ApiError, api, emit, heartbeat, inbox, isUnknownAgent, loadState, main, messagePreview, saveState } from './lib.mjs';
+// messages; if every subtask of the current in_progress task is done, ask once per task for the handoff
+// (update_task done + summary); otherwise, if the task has gone quiet, ask Claude (once per 30 min) to update
+// it. No task reminder while the task has open questions (waiting on a human). Reasons share one block.
+import {
+  ApiError,
+  api,
+  emit,
+  heartbeat,
+  inbox,
+  isUnknownAgent,
+  loadState,
+  main,
+  messagePreview,
+  pruneLocks,
+  saveState,
+} from './lib.mjs';
 
 const STALE_MS = 10 * 60 * 1000;
 const REMIND_EVERY_MS = 30 * 60 * 1000;
@@ -30,24 +43,44 @@ async function inboxReason(sessionId, state) {
   return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). Call read_messages and act on them, then stop.`;
 }
 
-/** Sentence about the quiet in_progress task, or ''. */
-async function taskReason(sessionId, state) {
-  if (!state.taskId) return '';
+/**
+ * The current task when it is in_progress and not waiting on a human, else null. Forgets a deleted task and
+ * clears the current task once it is done.
+ */
+async function currentTask(sessionId, state) {
+  if (!state.taskId) return null;
   let task;
   try {
     task = await api(`/api/tasks/${encodeURIComponent(state.taskId)}`);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) saveState(sessionId, { taskId: null, taskTitle: null });
-    return '';
+    return null;
   }
-  if (!task) return '';
+  if (!task) return null;
   if (task.status === 'done') {
     saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
-    return '';
+    return null;
   }
-  if (task.status !== 'in_progress') return '';
-  if (task.openQuestions > 0) return ''; // legitimately waiting on a human answer
+  if (task.status !== 'in_progress') return null;
+  if (task.openQuestions > 0) return null; // legitimately waiting on a human answer
+  return task;
+}
 
+/** Sentence asking for the handoff when every subtask is done but the task is still open (once per task), or ''. */
+function handoffReason(sessionId, state, task) {
+  const c = task.subtaskCounts;
+  if (!c || !(c.total > 0) || c.done !== c.total) return '';
+  if (state.handoffRemindedTaskId === task.id) return '';
+  saveState(sessionId, { handoffRemindedTaskId: task.id, taskTitle: task.title });
+  return (
+    `AWM: all ${c.total} subtasks of task #${task.id} '${task.title}' are done but the task is still in_progress. ` +
+    'If it is finished, call update_task status "done" with summary {changed, files, remaining} (and dodConfirmed for the ' +
+    'Definition-of-Done items you verified); otherwise add_subtasks for the remaining work. Then stop.'
+  );
+}
+
+/** Sentence about the quiet in_progress task, or ''. */
+function staleReason(sessionId, state, task) {
   const now = Date.now();
   const rows = Array.isArray(task.activity) ? task.activity.filter((a) => a && !SERVER_ROWS.has(a.type)) : [];
   const lastActivity = (rows[0] && rows[0].createdAt) || task.updatedAt;
@@ -63,6 +96,13 @@ async function taskReason(sessionId, state) {
   );
 }
 
+/** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
+async function taskReason(sessionId, state) {
+  const task = await currentTask(sessionId, state);
+  if (!task) return '';
+  return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task);
+}
+
 await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
@@ -70,6 +110,7 @@ await main(async (input) => {
   await heartbeat(state.agentId);
   if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   if (!sessionId) return;
+  pruneLocks();
 
   const reasons = [await taskReason(sessionId, state), await inboxReason(sessionId, state)].filter(Boolean);
   if (reasons.length > 0) emit({ decision: 'block', reason: reasons.join(' ') });

@@ -2,9 +2,10 @@
 // Plain Node >= 20 ESM, zero dependencies. Hooks must never break the user's session:
 // every entry point goes through `main()`, which swallows errors and exits 0.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 export const DEFAULT_AGENT_NAME = 'claude-code';
@@ -53,9 +54,19 @@ export async function readStdin() {
   }
 }
 
-/** AWM server origin (env AWM_URL, default http://localhost:4000), without a trailing slash or /mcp suffix. */
+/** Value of a `--<name>=<value>` argument of this hook process (`awm init --hooks` passes some), or ''. */
+export function argValue(name, argv = process.argv) {
+  const prefix = `--${name}=`;
+  const arg = argv.slice(2).find((a) => typeof a === 'string' && a.startsWith(prefix));
+  return arg ? arg.slice(prefix.length) : '';
+}
+
+/**
+ * AWM server origin, without a trailing slash or /mcp suffix: `--awm-url=<url>` argument (written by
+ * `awm init --hooks --url ...`) > env AWM_URL > http://localhost:4000.
+ */
 export function baseUrl() {
-  const raw = (process.env.AWM_URL || 'http://localhost:4000').trim();
+  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://localhost:4000').trim();
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
@@ -143,10 +154,88 @@ export function messagePreview(m, max = 60) {
   return `${who}: "${text}"`;
 }
 
+const awmHome = () => process.env.AWM_HOME || join(homedir(), '.awm');
+
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
 export function stateDir() {
-  const home = process.env.AWM_HOME || join(homedir(), '.awm');
-  return join(home, 'sessions');
+  return join(awmHome(), 'sessions');
+}
+
+/** Directory holding the dedupe locks of `acquireOnce`: $AWM_HOME/locks or ~/.awm/locks. */
+export function lockDir() {
+  return join(awmHome(), 'locks');
+}
+
+/** Default dedupe window: a second copy of the same hook invocation within it is skipped. */
+export const DEDUPE_MS = 5000;
+const LOCK_MAX_AGE_MS = 60 * 60 * 1000;
+
+function dedupeWindowMs() {
+  const raw = process.env.AWM_DEDUPE_MS;
+  if (raw === undefined || raw.trim() === '') return DEDUPE_MS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEDUPE_MS;
+}
+
+/**
+ * "First runner wins" for one hook invocation. When the same script is installed twice (the plugin's hooks
+ * and project hooks written by `awm init --hooks`), Claude Code runs both copies with the same payload at the
+ * same time; the copy that creates the lock file first runs, the other skips. Key = script name + session +
+ * event + the payload fields that tell invocations apart (tool_use_id, source, trigger, stop_hook_active).
+ * A lock older than the window (AWM_DEDUPE_MS, default 5 s; 0 disables) is taken over. Fails open: any fs
+ * error, or no session_id, means "run".
+ */
+export function acquireOnce(input, argv = process.argv) {
+  const windowMs = dedupeWindowMs();
+  if (windowMs === 0 || !input || !input.session_id) return true;
+  const key = createHash('sha1')
+    .update(
+      JSON.stringify([
+        basename(String(argv[1] || '')),
+        input.session_id,
+        input.hook_event_name ?? '',
+        input.tool_use_id ?? '',
+        input.source ?? '',
+        input.trigger ?? '',
+        input.stop_hook_active ?? '',
+      ]),
+    )
+    .digest('hex');
+  const file = join(lockDir(), `${key}.lock`);
+  try {
+    mkdirSync(lockDir(), { recursive: true });
+    closeSync(openSync(file, 'wx'));
+    return true;
+  } catch (err) {
+    if (!err || err.code !== 'EEXIST') return true;
+  }
+  try {
+    if (Date.now() - statSync(file).mtimeMs < windowMs) return false;
+    const now = new Date();
+    utimesSync(file, now, now);
+  } catch {
+    // fail open
+  }
+  return true;
+}
+
+/** Deletes dedupe locks older than an hour (called from SessionStart and Stop). Never throws. */
+export function pruneLocks(now = Date.now()) {
+  let names;
+  try {
+    names = readdirSync(lockDir());
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.endsWith('.lock')) continue;
+    const file = join(lockDir(), name);
+    try {
+      if (now - statSync(file).mtimeMs > LOCK_MAX_AGE_MS) unlinkSync(file);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function statePath(sessionId) {
@@ -157,7 +246,8 @@ export function statePath(sessionId) {
 /**
  * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
  * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread message the Stop hook
- * already nudged about), updatedAt. Missing/corrupt file -> {}.
+ * already nudged about), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
+ * lastCommitRemindedAt (PreToolUse commit reminder), updatedAt. Missing/corrupt file -> {}.
  */
 export function loadState(sessionId) {
   if (!sessionId) return {};
@@ -285,15 +375,41 @@ export function normalizePath(p) {
   return s;
 }
 
+/**
+ * True when a shell command runs `git commit` (also `git -C <dir> commit`, `git -c k=v commit`, after `&&`,
+ * `;` or `cd x &&`); not `git commit-tree` or `git log --grep commit`.
+ */
+export const GIT_COMMIT_RE = /(?:^|[\s;&|({`])git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+commit(?![\w-])/;
+
+export function isGitCommit(command) {
+  return typeof command === 'string' && GIT_COMMIT_RE.test(command);
+}
+
+/** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
+export function commitMarker(message) {
+  const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(String(message ?? ''));
+  return m ? m[1] : '';
+}
+
+/** SHA from git's commit summary line `[branch (root-commit) abc1234] message`, or ''. */
+export function commitShaFrom(text) {
+  const m = /^\[(?:[^\]\n]*\s)?([0-9a-f]{7,40})\]/m.exec(String(text ?? ''));
+  return m ? m[1] : '';
+}
+
 export function emit(obj) {
   process.stdout.write(JSON.stringify(obj));
 }
 
-/** Runs a hook body; any failure is swallowed (optionally logged with AWM_DEBUG=1) and the process exits 0. */
+/**
+ * Runs a hook body; any failure is swallowed (optionally logged with AWM_DEBUG=1) and the process exits 0.
+ * A second copy of the same invocation (plugin + `awm init` hooks) is skipped by `acquireOnce`.
+ */
 export async function main(fn) {
   try {
     const input = await readStdin();
-    await fn(input);
+    if (acquireOnce(input)) await fn(input);
+    else debug('duplicate hook invocation skipped');
   } catch (err) {
     debug(err && err.message ? err.message : String(err));
   }

@@ -1,5 +1,5 @@
 {
-  "description": "AWM task board: session context, state capture, TodoWrite -> subtasks sync, stale-task reminder, pre-compaction snapshot",
+  "description": "AWM task board: session context, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, stale-task / handoff reminder, pre-compaction snapshot",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,18 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/session-start.mjs\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pretool-reminder.mjs\"",
+            "timeout": 5
           }
         ]
       }
@@ -29,6 +41,16 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/todo-sync.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/posttool-links.mjs\"",
             "timeout": 10
           }
         ]
