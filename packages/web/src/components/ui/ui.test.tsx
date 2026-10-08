@@ -9,7 +9,7 @@ import { Chip } from './Chip';
 import { Dot } from './Dot';
 import { Keycap } from './Keycap';
 import { OutlinePill } from './OutlinePill';
-import { SegmentedControl } from './SegmentedControl';
+import { SegmentedControl, segmentedNextIndex } from './SegmentedControl';
 import { StatTile } from './StatTile';
 import { StatusStackBar, stackWidths } from './StatusStackBar';
 
@@ -34,6 +34,18 @@ describe('SegmentedControl', () => {
     expect(tabs[1]).toContain('aria-selected="true"');
     expect(tabs[1]).toContain('tabindex="0"');
     expect(tabs[1]).toContain('role="tab"');
+  });
+
+  it('arrow keys move to the neighbour tab (wrapping), Home / End to the ends, other keys do nothing', () => {
+    expect(segmentedNextIndex(0, 3, 'ArrowRight')).toBe(1);
+    expect(segmentedNextIndex(2, 3, 'ArrowRight')).toBe(0);
+    expect(segmentedNextIndex(0, 3, 'ArrowLeft')).toBe(2);
+    expect(segmentedNextIndex(1, 3, 'ArrowDown')).toBe(2);
+    expect(segmentedNextIndex(1, 3, 'ArrowUp')).toBe(0);
+    expect(segmentedNextIndex(1, 3, 'Home')).toBe(0);
+    expect(segmentedNextIndex(1, 3, 'End')).toBe(2);
+    expect(segmentedNextIndex(1, 3, 'Enter')).toBeNull();
+    expect(segmentedNextIndex(0, 0, 'ArrowRight')).toBeNull();
   });
 
   it('styles the active tab as a white surface with weight 600 and the rest as plain text', () => {
