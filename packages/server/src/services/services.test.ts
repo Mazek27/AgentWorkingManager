@@ -3,6 +3,7 @@ import {
   AWM_PROTOCOL_VERSION,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
+  OverviewSchema,
   UpdateTaskInput,
   shortenProjectNotes,
   type ServerEvent,
@@ -2616,5 +2617,113 @@ describe('subtasks.move', () => {
     svc.subtasks.add(t.id, { titles: ['s4'] });
     expect(order(t.id).at(-1)).toBe('s4');
     expect(positions(t.id)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('overview', () => {
+  const MIN = 60_000;
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  const lastSeen = (agentId: string, minutesAgo: number) =>
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - minutesAgo * MIN).toISOString(), agentId);
+
+  /** Two projects with one agent each and tasks in every status. */
+  const setup = () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-01-01T00:00:00Z');
+    const a = register('alice', 'alpha');
+    const b = register('bob', 'beta');
+    const pa = a.project.id;
+    const pb = b.project.id;
+    at('2026-01-01T00:00:01Z');
+    const ip1 = svc.tasks.create({ projectId: pa, title: 'ip1', status: 'in_progress', agentId: a.agent.id, description: 'd', subtasks: ['s'] });
+    at('2026-01-01T00:00:02Z');
+    const blocked = svc.tasks.create({ projectId: pb, title: 'blocked', status: 'blocked' });
+    at('2026-01-01T00:00:03Z');
+    const ip2 = svc.tasks.create({ projectId: pb, title: 'ip2', status: 'in_progress', agentId: b.agent.id });
+    const todo = svc.tasks.create({ projectId: pa, title: 'todo' });
+    const done = svc.tasks.create({ projectId: pa, title: 'done', status: 'done' });
+    const archived = svc.tasks.create({ projectId: pa, title: 'archived', status: 'done' });
+    svc.tasks.update(archived.id, { archived: true });
+    at('2026-01-01T00:00:04Z');
+    svc.tasks.addNote(ip1.id, { text: 'note' });
+    at('2026-01-01T00:00:30Z');
+    events.length = 0;
+    return { a: a.agent, b: b.agent, pa, pb, ip1, ip2, blocked, todo, done, archived };
+  };
+
+  it('returns in_progress, blocked and open-question tasks across projects, needs-input first, then blocked', () => {
+    const { pa, ip1, ip2, blocked, todo } = setup();
+    const q = svc.questions.ask(todo.id, { question: 'Which?' });
+    const o = svc.overview.get();
+    expect(OverviewSchema.parse(o)).toEqual(o);
+    expect(o.tasks.map((t) => t.title)).toEqual(['todo', 'blocked', 'ip1', 'ip2']);
+    // Inside a group: updatedAt desc (ip1 got a note later than ip2 was created).
+    expect(o.tasks.map((t) => t.id)).toEqual([todo.id, blocked.id, ip1.id, ip2.id]);
+    expect(o.tasks[0]).toMatchObject({ projectId: pa, projectName: 'alpha', status: 'todo', openQuestions: 1 });
+    svc.questions.cancel(q.id);
+    expect(svc.overview.get().tasks.map((t) => t.title)).toEqual(['blocked', 'ip1', 'ip2']);
+  });
+
+  it('includes projectName, assignedAgent, counts and orphaned; omits description and notes', () => {
+    const { a, ip1 } = setup();
+    const t = svc.overview.get().tasks.find((x) => x.id === ip1.id)!;
+    expect(t).toMatchObject({
+      projectName: 'alpha',
+      assignedAgentId: a.id,
+      assignedAgent: { id: a.id, name: 'alice' },
+      subtaskCounts: { total: 1, todo: 1 },
+      orphaned: false,
+      openQuestions: 0,
+    });
+    expect(t).not.toHaveProperty('description');
+    expect(t).not.toHaveProperty('notes');
+    expect(t).not.toHaveProperty('summary');
+    expect(t).not.toHaveProperty('files');
+  });
+
+  it('lists live agents plus the (idle or stale) assignees of overview tasks, newest-seen first', () => {
+    const { a, b, ip2 } = setup();
+    register('carol', 'alpha');
+    const live = svc.overview.get().agents;
+    expect(live[0]).toMatchObject({ name: 'carol', projectName: 'alpha' });
+    expect(live.map((x) => [x.name, x.projectName]).slice(1).sort()).toEqual([
+      ['alice', 'alpha'],
+      ['bob', 'beta'],
+    ]);
+    expect(live.map((x) => x.lastSeenAt)).toEqual(live.map((x) => x.lastSeenAt).sort().reverse());
+    // Past the live window: carol holds nothing and drops out; alice and bob stay as assignees.
+    vi.setSystemTime(Date.now() + 3 * MIN);
+    expect(svc.overview.get().agents.map((x) => x.name).sort()).toEqual(['alice', 'bob']);
+    // Stale sweep: bob's task is orphaned and bob carries staleAt.
+    lastSeen(b.id, 20);
+    svc.agents.sweepStale(15 * MIN);
+    const o = svc.overview.get();
+    expect(o.agents.find((x) => x.id === b.id)?.staleAt).not.toBeNull();
+    expect(o.tasks.find((x) => x.id === ip2.id)?.orphaned).toBe(true);
+    // Unassigning alice's task drops her too.
+    svc.tasks.update(o.tasks.find((x) => x.assignedAgentId === a.id)!.id, { assignedAgentId: null });
+    expect(svc.overview.get().agents.map((x) => x.name)).toEqual(['bob']);
+  });
+
+  it('reflects status changes and deletes', () => {
+    const { ip1, blocked, todo } = setup();
+    svc.tasks.update(ip1.id, { status: 'done' });
+    svc.tasks.delete(blocked.id);
+    svc.tasks.update(todo.id, { status: 'blocked' });
+    expect(svc.overview.get().tasks.map((t) => t.title)).toEqual(['todo', 'ip2']);
+  });
+
+  it('get() writes no activity and emits no events', () => {
+    const { pa, pb } = setup();
+    const before = [svc.activity.listForProject(pa, 100).length, svc.activity.listForProject(pb, 100).length];
+    svc.overview.get();
+    expect([svc.activity.listForProject(pa, 100).length, svc.activity.listForProject(pb, 100).length]).toEqual(before);
+    expect(events).toEqual([]);
+  });
+
+  it('is empty for an empty database', () => {
+    expect(svc.overview.get()).toEqual({ agents: [], tasks: [] });
   });
 });

@@ -853,6 +853,44 @@ export const ListMessagesQuery = z.object({
 export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
 
 // ---------------------------------------------------------------------------
+// Global overview (CONTRACT "Global overview")
+// ---------------------------------------------------------------------------
+
+/** Task statuses that put a task on the global overview (besides open questions). */
+export const OVERVIEW_STATUSES = ['blocked', 'in_progress'] as const satisfies readonly Status[];
+
+/** Overview sections in display order: open questions first, then blocked, then in progress. */
+export const OVERVIEW_GROUPS = ['needs_input', 'blocked', 'in_progress'] as const;
+export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
+
+/** Agent on the overview: live, or holding an overview task (state is derived from lastSeenAt / staleAt). */
+export const OverviewAgentSchema = AgentSchema.extend({ projectName: z.string() });
+export type OverviewAgent = z.infer<typeof OverviewAgentSchema>;
+
+/** Overview task: a task list item without description / notes (kept small), plus the project name. */
+export const OverviewTaskSchema = TaskWithCountsSchema.omit({ description: true, notes: true }).extend({
+  projectName: z.string(),
+});
+export type OverviewTask = z.infer<typeof OverviewTaskSchema>;
+
+/** `GET /api/overview`: cross-project attention list (archived tasks excluded). */
+export const OverviewSchema = z.object({
+  /** Live agents plus the assignees of `tasks`, newest-seen first. */
+  agents: z.array(OverviewAgentSchema),
+  /** Open-question tasks and tasks in OVERVIEW_STATUSES, ordered by overviewGroupOf rank, then updatedAt desc. */
+  tasks: z.array(OverviewTaskSchema),
+});
+export type Overview = z.infer<typeof OverviewSchema>;
+
+/** Section of an overview task: `needs_input` when it has open questions, else its status. */
+export function overviewGroupOf(task: Pick<TaskWithCounts, 'status' | 'openQuestions'>): OverviewGroup | null {
+  if (task.openQuestions > 0) return 'needs_input';
+  return (OVERVIEW_STATUSES as readonly Status[]).includes(task.status)
+    ? (task.status as (typeof OVERVIEW_STATUSES)[number])
+    : null;
+}
+
+// ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
