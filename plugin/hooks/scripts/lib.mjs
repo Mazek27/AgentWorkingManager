@@ -2,6 +2,7 @@
 // Plain Node >= 20 ESM, zero dependencies. Hooks must never break the user's session:
 // every entry point goes through `main()`, which swallows errors and exits 0.
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,7 +17,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -143,13 +144,23 @@ export function agentHeaders(agentId) {
  * Never throws: true on success, false for a missing agentId, an unknown agent (404) or any failure.
  */
 export async function heartbeat(agentId) {
-  if (!agentId) return false;
+  return (await agentLiveness(agentId)) === 'live';
+}
+
+/**
+ * Heartbeat with its outcome: 'live' (ok), 'none' (no agentId), 'unknown' (the server does not know the agent),
+ * 'error' (another HTTP error, e.g. a server without the route) or 'unreachable' (network error / timeout).
+ * Never throws.
+ */
+export async function agentLiveness(agentId) {
+  if (!agentId) return 'none';
   try {
     await api(`/api/agents/${encodeURIComponent(agentId)}/heartbeat`, { method: 'POST' });
-    return true;
+    return 'live';
   } catch (err) {
     debug(`heartbeat failed: ${err && err.message ? err.message : String(err)}`);
-    return false;
+    if (isUnknownAgent(err)) return 'unknown';
+    return err instanceof ApiError ? 'error' : 'unreachable';
   }
 }
 
@@ -199,7 +210,7 @@ function dedupeWindowMs() {
  * "First runner wins" for one hook invocation. When the same script is installed twice (the plugin's hooks
  * and project hooks written by `awm init --hooks`), Claude Code runs both copies with the same payload at the
  * same time; the copy that creates the lock file first runs, the other skips. Key = script name + session +
- * event + the payload fields that tell invocations apart (tool_use_id, source, trigger, stop_hook_active).
+ * event + the payload fields that tell invocations apart (tool_use_id, source, trigger, stop_hook_active, prompt).
  * A lock older than the window (AWM_DEDUPE_MS, default 5 s; 0 disables) is taken over. Fails open: any fs
  * error, or no session_id, means "run".
  */
@@ -216,6 +227,7 @@ export function acquireOnce(input, argv = process.argv) {
         input.source ?? '',
         input.trigger ?? '',
         input.stop_hook_active ?? '',
+        input.prompt ?? '',
       ]),
     )
     .digest('hex');
@@ -262,7 +274,8 @@ export function statePath(sessionId) {
 }
 
 /**
- * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
+ * Per-session state. Fields: agentId, projectId, projectName, agentName (set when a hook registered the
+ * agent), taskId, taskTitle,
  * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread message the Stop hook
  * already nudged about), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
@@ -328,12 +341,13 @@ export function shortenNotes(text, max = NOTES_SHORT_MAX) {
 export const TEMPLATE_NAMES_MAX = 10;
 
 /**
- * `Templates: a, b — create_task template: "<name>" appends their steps.` for the project's templates (by
- * name; at most `max` names, then `…`); '' when there are none or the response is not a list.
+ * `Templates: a, b — create_task template: "<name>" appends their steps.` for the project's templates (objects
+ * with a name, or plain names as in the register_agent result; at most `max` names, then `…`); '' when there
+ * are none or the response is not a list.
  */
 export function templatesLine(templates, max = TEMPLATE_NAMES_MAX) {
   const names = (Array.isArray(templates) ? templates : [])
-    .map((t) => (t && typeof t.name === 'string' ? t.name : ''))
+    .map((t) => (typeof t === 'string' ? t : t && typeof t.name === 'string' ? t.name : ''))
     .filter(Boolean);
   if (names.length === 0) return '';
   const shown = names.slice(0, max).join(', ') + (names.length > max ? ', …' : '');
@@ -356,7 +370,7 @@ export function dodLines(items) {
 export function protocolLines(name) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
-    `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
+    `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
     '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
@@ -499,6 +513,140 @@ export function normalizePath(p) {
   let s = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
   if (/^[A-Za-z]:/.test(s) || process.platform === 'win32') s = s.toLowerCase();
   return s;
+}
+
+const GIT_TIMEOUT_MS = 1500;
+const isAbsolutePath = (p) => /^(?:[A-Za-z]:)?[\\/]/.test(p);
+const trimSeparators = (p) => p.replace(/[\\/]+$/, '');
+
+/**
+ * Project identity from the output of `git rev-parse --path-format=absolute --git-common-dir --show-toplevel`:
+ * the repository's main checkout, so linked worktrees (`<repo>/.claude/worktrees/x`) share its project. Common
+ * dir `<root>/.git` -> { name: basename(root), rootPath: root }; a bare repository `foo.git` -> { name: 'foo',
+ * rootPath: <its path> }; any other common dir (e.g. a submodule's) -> the top level of the work tree. Null when
+ * the output is not absolute paths (git older than 2.31 echoes `--path-format=absolute` instead).
+ */
+export function identityFromGit(output) {
+  const [common = '', top = ''] = String(output ?? '')
+    .split(/\r?\n/)
+    .map((l) => trimSeparators(l.trim()))
+    .filter(Boolean);
+  if (!isAbsolutePath(common)) return null;
+  const last = projectNameFromCwd(common);
+  if (last === '.git') {
+    const root = trimSeparators(common.slice(0, -last.length));
+    const name = projectNameFromCwd(root);
+    return name ? { name, rootPath: root } : null;
+  }
+  if (/^.+\.git$/i.test(last)) return { name: last.slice(0, -4), rootPath: common };
+  const name = isAbsolutePath(top) ? projectNameFromCwd(top) : '';
+  return name ? { name, rootPath: top } : null;
+}
+
+/** Runs the rev-parse of `identityFromGit` in `cwd` (1.5 s timeout, no window); '' on any failure. */
+export function gitRevParse(cwd) {
+  if (!cwd) return '';
+  try {
+    return execFileSync('git', ['-C', String(cwd), 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'], {
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return '';
+  }
+}
+
+const identityCache = new Map();
+
+/**
+ * The AWM project of a working directory: `{ name, rootPath }` of its git repository's main checkout (see
+ * identityFromGit; a worktree resolves to its repository), else `{ name: projectNameFromCwd(cwd), rootPath: cwd }`
+ * (no git, not a repository, old git). `run` (the rev-parse runner) is injectable for tests; results of the
+ * default runner are cached per process.
+ */
+export function projectIdentity(cwd, run = gitRevParse) {
+  const key = String(cwd ?? '');
+  const cached = run === gitRevParse ? identityCache.get(key) : undefined;
+  if (cached) return cached;
+  const identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  if (run === gitRevParse) identityCache.set(key, identity);
+  return identity;
+}
+
+/**
+ * The project of `projects` (GET /api/projects) a session works in: the one named like the identity
+ * (case-insensitive), else the one whose rootPath is the identity's rootPath or `cwd`; undefined when none.
+ */
+export function findProject(projects, identity, cwd) {
+  const list = Array.isArray(projects) ? projects : [];
+  const name = String(identity.name || '').toLowerCase();
+  const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
+  return (
+    (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
+    list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath)))
+  );
+}
+
+/**
+ * `POST /api/agents/register` for this session (name = agentName(sessionId); same input and result as the MCP
+ * register_agent) and stores agentId / projectId / projectName / agentName in the session state. Returns
+ * `{ status: 'registered', result }`, or `{ status }` = 'unsupported' (404: a server without the route),
+ * 'failed' (another HTTP error, odd payload) or 'unreachable'. Never throws.
+ */
+export async function registerSession(sessionId, projectName, identity) {
+  const name = agentName(sessionId);
+  let result;
+  try {
+    result = await api('/api/agents/register', {
+      method: 'POST',
+      body: { name, project: projectName, rootPath: identity.rootPath || undefined, protocolVersion: PROTOCOL_VERSION },
+    });
+  } catch (err) {
+    debug(`register failed: ${err && err.message ? err.message : String(err)}`);
+    if (!(err instanceof ApiError)) return { status: 'unreachable' };
+    return { status: err.status === 404 ? 'unsupported' : 'failed' };
+  }
+  if (!result || typeof result.agentId !== 'string' || typeof result.projectId !== 'string') return { status: 'failed' };
+  saveState(sessionId, { agentId: result.agentId, projectId: result.projectId, projectName: result.projectName, agentName: name });
+  return { status: 'registered', result };
+}
+
+/**
+ * Makes sure this session has a live AWM agent: the hooks register it themselves instead of waiting for the
+ * model to call register_agent. Keeps the stored agent when its heartbeat succeeds (or fails for another reason
+ * than "unknown agent") and, when `projects` (GET /api/projects) is given, it belongs to the cwd's project.
+ * Otherwise (no agent, unknown to the server, another project) registers via registerSession under the name of
+ * the matching project (findProject; fetches /api/projects when `projects` is not given), else the identity's.
+ * `liveness` = agentLiveness(state.agentId) when already fetched. Returns { status, identity, project, agentId,
+ * projectId, agentName, result }: status 'kept' | 'registered' | 'unsupported' | 'failed' | 'unreachable' |
+ * 'skipped' (no session id); agentId is undefined when the session has no usable agent.
+ */
+export async function ensureRegistered(input, state, { projects, liveness } = {}) {
+  const sessionId = input.session_id;
+  const cwd = input.cwd || process.cwd();
+  const identity = projectIdentity(cwd);
+  const live = liveness ?? (await agentLiveness(state.agentId));
+  if (live === 'unreachable') return { status: 'unreachable', identity };
+  const kept = { status: 'kept', identity, agentId: state.agentId, projectId: state.projectId, agentName: state.agentName };
+  if (live === 'live' || live === 'error') {
+    if (projects === undefined) return kept;
+    const project = findProject(projects, identity, cwd);
+    if (!state.projectId || (project && project.id === state.projectId)) return { ...kept, project };
+  }
+  const fallback = live === 'live' || live === 'error' ? kept : { identity };
+  if (!sessionId) return { ...fallback, status: 'skipped' };
+  const list = projects !== undefined ? projects : await api('/api/projects').catch(() => null);
+  const project = findProject(list, identity, cwd);
+  const reg = await registerSession(sessionId, project ? project.name : identity.name, identity);
+  if (reg.status === 'registered') {
+    const r = reg.result;
+    return { status: 'registered', identity, project, agentId: r.agentId, projectId: r.projectId, agentName: agentName(sessionId), result: r };
+  }
+  // The server no longer knows the stored agent: forget it so later hooks stop heartbeating a dead id.
+  if (live === 'unknown') saveState(sessionId, { agentId: null, projectId: null, agentName: null });
+  return { ...fallback, project, status: reg.status };
 }
 
 /**

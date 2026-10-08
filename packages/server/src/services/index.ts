@@ -25,7 +25,7 @@ export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { GithubService } from './github.js';
-export { protocolNotice } from './protocol.js';
+export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
 export type { NoteTarget, NoteVersionsService } from './note-versions.js';
