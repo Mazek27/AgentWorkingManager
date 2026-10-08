@@ -97,6 +97,10 @@ export function describeActivity(a: Activity): string {
       return `updated template "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'template.deleted':
       return `deleted template "${str(p.name)}"`;
+    case 'task.archived':
+      return p.auto === true ? 'auto-archived task' : 'archived task';
+    case 'task.unarchived':
+      return p.reason === 'reopened' ? 'reopened task (unarchived)' : 'unarchived task';
   }
 }
 
@@ -133,6 +137,12 @@ export function protocolChip(a: Activity): string | null {
   return null;
 }
 
+/** Who did it: the agent name, "AWM" for the server's own sweeps, else the human in the UI. */
+export function actorLabel(a: Activity): string {
+  if (a.agentName) return a.agentName;
+  return a.type === 'task.archived' && a.payload.auto === true ? 'AWM' : 'you (UI)';
+}
+
 const LINKABLE_EXCLUDED = new Set<Activity['type']>(['task.deleted']);
 
 export function ActivityTimeline({
@@ -166,7 +176,7 @@ export function ActivityTimeline({
         return (
           <li key={a.id} className="text-sm">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium">{a.agentName ?? 'you (UI)'}</span>
+              <span className="font-medium">{actorLabel(a)}</span>
               <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">
                 {timeAgo(a.createdAt, now)}
               </span>

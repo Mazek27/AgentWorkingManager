@@ -10,11 +10,11 @@ import type {
   PostMessageInput,
   Project,
   ProjectNotes,
+  ProjectWithCounts,
   Question,
   QuestionStatus,
   SetProjectNotesInput,
   Subtask,
-  SubtaskCounts,
   TaskDetail,
   TaskFilter,
   TaskTemplate,
@@ -29,7 +29,7 @@ import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
 
-export type ProjectWithCounts = Project & { taskCounts: SubtaskCounts; openQuestions: number };
+export type { ProjectWithCounts };
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -192,6 +192,24 @@ export function useUpdateTask() {
       qc.setQueryData(keys.task(task.id), task);
     },
     onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.id),
+  });
+}
+
+/** Archives the project's done tasks untouched for `olderThanDays` days (0 = all of them). */
+export function useArchiveDone(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (olderThanDays: number) =>
+      apiFetch<{ archived: number }>(`/api/projects/${encodeURIComponent(projectId)}/archive-done`, {
+        method: 'POST',
+        ...jsonBody({ olderThanDays }),
+      }),
+    onSettled: () => {
+      invalidateForEvent(qc, { type: 'task.changed', projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId });
+      // The server emits project-level events only; refresh any open task detail too.
+      void qc.invalidateQueries({ queryKey: ['task'] });
+    },
   });
 }
 

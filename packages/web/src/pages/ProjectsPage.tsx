@@ -123,6 +123,14 @@ function ProjectCard({ project }: { project: ProjectWithCounts }) {
               {n} {name}
             </span>
           ))}
+        {project.archivedCount > 0 && (
+          <span
+            className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"
+            title="Archived done tasks (not counted above)"
+          >
+            {project.archivedCount} archived
+          </span>
+        )}
         {project.openQuestions > 0 && (
           <span
             className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-200"
