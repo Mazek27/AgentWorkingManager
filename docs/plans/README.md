@@ -27,6 +27,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [desktop-notifications](desktop-notifications.md) | UI | - | Users in another window never learn an agent got blocked or finished. |
 | [notes-history](notes-history.md) | UI | - | Updating `notes` overwrites in place; earlier progress notes are destroyed. |
 | [ui-polish](ui-polish.md) | UI | - | No manual dark mode override and no keyboard navigation. |
+| [ui-redesign-a](ui-redesign-a.md) | UI | - | Direction-A redesign spec: design tokens, sidebar shell + project tabs, Inbox and Agents pages, 13-task breakdown (T1-T13). |
 | [metrics](metrics.md) | Metrics & history | - | Time-in-status and per-agent throughput exist only as raw activity rows. |
 | [session-timeline](session-timeline.md) | Metrics & history | - | Only a flat 50-row feed; cannot see when each agent worked. |
 | [archiving](archiving.md) | Metrics & history | [MCP] | Done tasks pile up forever; only destructive delete shrinks the board. |
