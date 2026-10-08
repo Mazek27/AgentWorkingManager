@@ -3,6 +3,7 @@ import { useMoveTask, useProjectActivity, useProjectQuestions } from '../../api/
 import { ActivityTimeline } from '../../components/ActivityTimeline';
 import { ArchiveDoneDialog } from '../../components/ArchiveDoneDialog';
 import { EmptyState, Loading } from '../../components/EmptyState';
+import { LoadMore } from '../../components/LoadMore';
 import { QuestionsBanner } from '../../components/QuestionsBanner';
 import { useProjectLayout } from '../../components/shell/ProjectLayout';
 import { SortableList } from '../../components/SortableList';
@@ -12,7 +13,7 @@ import { TaskRow } from '../../components/TaskRow';
 import { TrashList } from '../../components/TrashList';
 import { Keycap } from '../../components/ui/Keycap';
 import { useProjectTasks } from '../../hooks/useProjectTasks';
-import { ACTIVITY_PAGE, hasEarlierActivity, nextActivityLimit } from '../../lib/activityFeed';
+import { flattenActivity } from '../../lib/activityFeed';
 import { btn, btnLink, card, divided, mutedText } from '../../lib/ui';
 
 /** Footer shortcut: keycap(s) + what they do. */
@@ -31,7 +32,8 @@ function Shortcut({ keys, children }: { keys: string[]; children: string }) {
 }
 
 /**
- * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (drag to reorder when unfiltered),
+ * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (paged, infinite scroll; drag to
+ * reorder when unfiltered),
  * the shortcut footer with "Archive done (N)" and the Activity aside. Hotkeys, URL filters, the trash view and
  * the keyboard selection come from `useProjectTasks`; the "New task" modal from the project layout. The open
  * questions show as the board's single-line banner (answers live on the task page and in the Inbox). The project
@@ -42,12 +44,13 @@ export function ListPage() {
   const { project, agents, openNewTask } = useProjectLayout();
   const projectId = project.id;
   const pt = useProjectTasks({ projectId, view: 'list', openNewTask });
-  const { filtered, visible, counts, filtersActive, reorderable, trash } = pt;
+  const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE);
-  const activity = useProjectActivity(projectId, activityLimit);
+  // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
+  const [moveNotice, setMoveNotice] = useState('');
+  const activity = useProjectActivity(projectId);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -72,14 +75,14 @@ export function ListPage() {
             </>
           ) : (
             <>
-              {filtered.isPending && <Loading />}
-              {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-              {filtered.data && filtersActive && (
+              {feed.isPending && <Loading />}
+              {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
+              {feed.loaded && filtersActive && (
                 <p className={`text-xs ${mutedText}`} aria-live="polite">
-                  {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
+                  {feed.total} of {counts.all} task{counts.all === 1 ? '' : 's'}
                 </p>
               )}
-              {filtered.data && visible.length === 0 && (
+              {feed.loaded && feed.total === 0 && (
                 filtersActive ? (
                   <EmptyState title="No tasks match these filters">
                     <button type="button" className={btn} onClick={pt.clearFilters}>
@@ -93,6 +96,11 @@ export function ListPage() {
               {moveTask.error && (
                 <p className="text-sm text-red-text">Could not reorder: {moveTask.error.message}</p>
               )}
+              {moveNotice && (
+                <p className={`text-sm ${mutedText}`} role="status">
+                  {moveNotice}
+                </p>
+              )}
               {visible.length > 0 && (
                 <SortableList
                   items={visible}
@@ -100,8 +108,16 @@ export function ListPage() {
                   disabled={!reorderable}
                   as="ol"
                   itemAs="li"
-                  className={`${card} ${divided} overflow-hidden ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
-                  onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
+                  className={`${card} ${divided} overflow-hidden ${feed.isPlaceholderData ? 'opacity-60' : ''}`}
+                  complete={!list.hasNextPage}
+                  onNeedMore={() => {
+                    list.fetchNextPage();
+                    setMoveNotice('Loading more tasks; drop the row again once they appear.');
+                  }}
+                  onMove={(id, beforeId) => {
+                    setMoveNotice('');
+                    moveTask.mutate({ id, beforeId });
+                  }}
                 >
                   {(t) => (
                     <TaskRow
@@ -113,6 +129,13 @@ export function ListPage() {
                   )}
                 </SortableList>
               )}
+              <LoadMore
+                hasNextPage={list.hasNextPage}
+                isFetchingNextPage={list.isFetchingNextPage}
+                isFetching={list.isFetching}
+                isError={list.isFetchNextPageError}
+                onLoadMore={list.fetchNextPage}
+              />
 
               <footer className={`flex flex-wrap items-center justify-between gap-3 text-xs ${mutedText}`}>
                 <ul className="flex flex-wrap items-center gap-4" aria-label="Keyboard shortcuts">
@@ -151,15 +174,17 @@ export function ListPage() {
           <div className={`${card} flex flex-col gap-3.5 p-4`}>
             {activity.isPending && <Loading />}
             {activity.error && <p className="text-sm text-red-text">{activity.error.message}</p>}
-            {activity.data && <ActivityTimeline activity={activity.data} linkTasks taskTitles={pt.taskIndex} />}
-            {activity.data && hasEarlierActivity(activity.data.length, activityLimit) && (
+            {activity.data && (
+              <ActivityTimeline activity={flattenActivity(activity.data.pages)} linkTasks taskTitles={pt.taskIndex} />
+            )}
+            {activity.hasNextPage && (
               <button
                 type="button"
                 className={`${btnLink} self-start`}
-                disabled={activity.isPlaceholderData}
-                onClick={() => setActivityLimit((l) => nextActivityLimit(l))}
+                disabled={activity.isFetchingNextPage}
+                onClick={() => void activity.fetchNextPage({ cancelRefetch: false })}
               >
-                {activity.isPlaceholderData ? 'Loading...' : 'Earlier activity'}
+                {activity.isFetchingNextPage ? 'Loading...' : 'Earlier activity'}
               </button>
             )}
           </div>

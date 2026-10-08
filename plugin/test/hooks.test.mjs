@@ -16,7 +16,12 @@ import {
   authToken,
   commitMarker,
   commitShaFrom,
+  compareVersions,
   dodLines,
+  installedPluginVersion,
+  pluginVersion,
+  versionChanges,
+  versionsLine,
   isGitCommit,
   heartbeat,
   NOTES_SHORT_MAX,
@@ -76,7 +81,18 @@ beforeEach(() => {
 function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
-      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_TOKEN: '', AWM_DEBUG: '', AWM_DEDUPE_MS: '0', ...env },
+      env: {
+        ...process.env,
+        AWM_URL: url,
+        AWM_HOME: awmHome,
+        AWM_TOKEN: '',
+        AWM_DEBUG: '',
+        AWM_DEDUPE_MS: '0',
+        // Never the real Claude Code config / plugin: the running plugin is this checkout's plugin/.
+        CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
+        CLAUDE_PLUGIN_ROOT: '',
+        ...env,
+      },
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -1721,5 +1737,176 @@ describe('posttool-links', () => {
     const down = await runHook('posttool-links.mjs', payload('l6'), { url: 'http://127.0.0.1:1' });
     expect(down.code).toBe(0);
     expect(down.stdout).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// awm-update: version check after a finished task
+// ---------------------------------------------------------------------------
+
+describe('version helpers', () => {
+  it('compareVersions compares dotted numbers and treats non-versions as equal', () => {
+    expect(compareVersions('0.19.0', '0.18.9')).toBe(1);
+    expect(compareVersions('0.18.0', '0.18')).toBe(0);
+    expect(compareVersions('v1.2.0', '1.10.0')).toBe(-1);
+    expect(compareVersions('1.0.0-beta', '1.0.0')).toBe(0);
+    expect(compareVersions('315c4e48967d', '0.18.0')).toBe(0);
+    expect(compareVersions('', '0.18.0')).toBe(0);
+  });
+
+  it('pluginVersion reads this checkout plugin.json (equal to package.json)', () => {
+    const pkg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', 'package.json'), 'utf8'));
+    expect(pluginVersion()).toBe(pkg.version);
+    expect(pluginVersion(join(awmHome, 'nowhere'))).toBe('');
+  });
+
+  it('installedPluginVersion picks the highest awm@* entry for user scope or this project', () => {
+    const prev = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = join(awmHome, 'claude');
+    try {
+      expect(installedPluginVersion('C:\\work\\MyRepo')).toBe('');
+      mkdirSync(join(awmHome, 'claude', 'plugins'), { recursive: true });
+      writeFileSync(
+        join(awmHome, 'claude', 'plugins', 'installed_plugins.json'),
+        JSON.stringify({
+          version: 2,
+          plugins: {
+            'awm@awm': [
+              { scope: 'user', version: '0.18.0' },
+              { scope: 'project', projectPath: 'C:\\work\\MyRepo', version: '0.19.1' },
+              { scope: 'project', projectPath: 'C:\\work\\Other', version: '0.25.0' },
+            ],
+            'other@x': [{ scope: 'user', version: '9.9.9' }],
+          },
+        }),
+      );
+      expect(installedPluginVersion('c:/work/myrepo/')).toBe('0.19.1');
+      expect(installedPluginVersion('C:\\work\\Elsewhere')).toBe('0.18.0');
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = prev;
+    }
+  });
+
+  it('versionsLine shows plugin and server versions', () => {
+    expect(versionsLine('0.19.0', { serverVersion: '0.1.0', protocolVersion: 13 }, 13)).toBe(
+      'AWM plugin v0.19.0 (protocol 13); server v0.1.0 (protocol 13).',
+    );
+    expect(versionsLine('', null, 13)).toBe('AWM plugin (protocol 13).');
+    expect(versionsLine('0.19.0', { serverVersion: '', protocolVersion: 0 }, 13)).toBe('AWM plugin v0.19.0 (protocol 13); server (protocol 0).');
+  });
+
+  it('versionChanges lists installed > running, protocol drift and a redeployed server', () => {
+    const meta = { serverVersion: '0.1.0', protocolVersion: 13 };
+    const baseline = { pluginVersion: '0.19.0', serverVersion: '0.1.0', serverProtocol: 13 };
+    expect(versionChanges({ running: '0.19.0', installed: '0.19.0', meta, baseline, pluginProtocol: 13 })).toEqual([]);
+    expect(versionChanges({ running: '0.19.0', installed: '0.18.0', meta, baseline, pluginProtocol: 13 })).toEqual([]);
+    expect(versionChanges({ running: '0.19.0', installed: '0.20.0', meta, baseline, pluginProtocol: 13 })).toEqual([
+      'plugin 0.20.0 is installed but this session runs 0.19.0',
+    ]);
+    expect(versionChanges({ running: '0.19.0', meta: { serverVersion: '0.2.0', protocolVersion: 14 }, baseline, pluginProtocol: 13 })).toEqual([
+      'server speaks protocol 14, plugin 13',
+      'server changed 0.1.0 -> 0.2.0',
+    ]);
+    expect(versionChanges({ meta, baseline: { ...baseline, serverProtocol: 12 }, pluginProtocol: 13 })).toEqual(['server protocol changed 12 -> 13']);
+    // Unknown server (null meta) and no baseline: only the plugin comparison counts.
+    expect(versionChanges({ running: '0.19.0', installed: '', meta: null, pluginProtocol: 13 })).toEqual([]);
+  });
+});
+
+describe('awm-update hooks', () => {
+  const cwd = 'C:\\work\\MyRepo';
+  const meta = (protocolVersion, serverVersion = '0.1.0') => () => [200, { name: 'awm', serverVersion, protocolVersion }];
+  const running = pluginVersion();
+  const installPlugin = (version) => {
+    mkdirSync(join(awmHome, 'claude', 'plugins'), { recursive: true });
+    writeFileSync(
+      join(awmHome, 'claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ version: 2, plugins: { 'awm@awm': [{ scope: 'user', version }] } }),
+    );
+  };
+  const bump = (v) => v.replace(/^(\d+)\.(\d+)\..*$/, (_, a, b) => `${a}.${Number(b) + 1}.0`);
+
+  it('session-start shows the versions line and records the baseline once', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    const { json } = await runHook('session-start.mjs', { session_id: 'v1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain(`AWM plugin v${running} (protocol ${PROTOCOL_VERSION}); server v0.1.0 (protocol ${PROTOCOL_VERSION}).`);
+    expect(ctx.indexOf('AWM plugin v')).toBeLessThan(ctx.indexOf('Protocol v'));
+    expect(readState('v1').versionBaseline).toEqual({ pluginVersion: running, serverVersion: '0.1.0', serverProtocol: PROTOCOL_VERSION });
+
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION, '0.2.0');
+    await runHook('session-start.mjs', { session_id: 'v1', cwd, source: 'compact' });
+    expect(readState('v1').versionBaseline.serverVersion).toBe('0.1.0');
+  });
+
+  it('capture-state flags a version check when update_task finishes a task, not when a done task is read', async () => {
+    writeState('v2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    await runHook('capture-state.mjs', {
+      session_id: 'v2',
+      tool_name: 'mcp__plugin_awm_awm__get_task',
+      tool_input: { taskId: 't1', agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'done' })),
+    });
+    expect(readState('v2').versionCheckDue).toBeUndefined();
+
+    await runHook('capture-state.mjs', {
+      session_id: 'v2',
+      tool_name: 'mcp__plugin_awm_awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'done' })),
+    });
+    expect(readState('v2').versionCheckDue).toBe(true);
+  });
+
+  it('stop-reminder asks for awm-update once per change after a finished task', async () => {
+    installPlugin(bump(running));
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    writeState('v3', { agentId: 'a1', versionCheckDue: true, versionBaseline: { pluginVersion: running, serverVersion: '0.1.0', serverProtocol: PROTOCOL_VERSION } });
+
+    const first = await runHook('stop-reminder.mjs', { session_id: 'v3', stop_hook_active: false, cwd });
+    expect(first.json.decision).toBe('block');
+    expect(first.json.reason).toBe(
+      `AWM: versions changed (plugin ${bump(running)} is installed but this session runs ${running}). Run the awm-update skill ` +
+        '(/awm:awm-update): tell the user what changed and what to do, and refresh how you use AWM. Then stop.',
+    );
+    const s = readState('v3');
+    expect(s.versionCheckDue).toBeUndefined();
+    expect(s.versionNotifiedKey).toBe(`plugin ${bump(running)} is installed but this session runs ${running}`);
+
+    // The next finished task with the same drift: quiet. A new drift (server protocol) reports again.
+    writeState('v3', { ...readState('v3'), versionCheckDue: true });
+    expect((await runHook('stop-reminder.mjs', { session_id: 'v3', stop_hook_active: false, cwd })).stdout).toBe('');
+    writeState('v3', { ...readState('v3'), versionCheckDue: true });
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION + 1);
+    const third = await runHook('stop-reminder.mjs', { session_id: 'v3', stop_hook_active: false, cwd });
+    expect(third.json.reason).toContain(`server speaks protocol ${PROTOCOL_VERSION + 1}, plugin ${PROTOCOL_VERSION}`);
+  });
+
+  it('stop-reminder: no meta request without a finished task; nothing changed clears the flag quietly', async () => {
+    installPlugin(running);
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    writeState('v4', { agentId: 'a1' });
+    await runHook('stop-reminder.mjs', { session_id: 'v4', stop_hook_active: false, cwd });
+    expect(requests.some((r) => r.url === '/api/meta')).toBe(false);
+
+    writeState('v4', { agentId: 'a1', versionCheckDue: true });
+    const res = await runHook('stop-reminder.mjs', { session_id: 'v4', stop_hook_active: false, cwd });
+    expect(res.stdout).toBe('');
+    expect(requests.some((r) => r.url === '/api/meta')).toBe(true);
+    expect(readState('v4').versionCheckDue).toBeUndefined();
+
+    // stop_hook_active keeps the flag for the next real Stop.
+    writeState('v4', { agentId: 'a1', versionCheckDue: true });
+    await runHook('stop-reminder.mjs', { session_id: 'v4', stop_hook_active: true, cwd });
+    expect(readState('v4').versionCheckDue).toBe(true);
+  });
+
+  it('the awm-update skill exists with matching frontmatter', () => {
+    const skill = readFileSync(join(SCRIPTS, '..', '..', 'skills', 'awm-update', 'SKILL.md'), 'utf8');
+    expect(skill).toMatch(/^---\nname: awm-update\ndescription: .+\n---\n/);
+    expect(skill).toContain('/api/meta');
+    expect(skill).toContain('installed_plugins.json');
   });
 });

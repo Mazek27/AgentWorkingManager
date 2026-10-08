@@ -1,7 +1,8 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, or, sql, type SQL } from 'drizzle-orm';
 import { ACTIVITY_HINT_TEXT_MAX, HINTED_ACTIVITY_TYPES, StatusSchema } from '@awm/shared';
 import type { Activity, ActivityHint, ActivityType, HintedActivityType } from '@awm/shared';
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
+import { InvalidInputError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ServiceContext } from './context.js';
 
@@ -32,11 +33,26 @@ export type ActivityService = ReturnType<typeof createActivityService>;
 export type ActivityRecordedHook = (row: Activity) => void;
 
 // rowid breaks ties between rows written in the same millisecond.
-const newestFirst = [desc(activity.createdAt), desc(sql`rowid`)];
+const rowid = sql<number>`${activity}.rowid`;
+const newestFirst = [desc(activity.createdAt), desc(rowid)];
 
 export function createActivityService(ctx: ServiceContext) {
   const { db } = ctx;
   const hooks: ActivityRecordedHook[] = [];
+
+  /**
+   * Keyset for the `before` cursor (CONTRACT "Pagination"): rows strictly older than activity `before` in newestFirst
+   * order. InvalidInputError (400) when `before` is not an activity row within `scope`.
+   */
+  function olderThan(scope: SQL, before: string): SQL {
+    const ref = db
+      .select({ createdAt: activity.createdAt, rowid: rowid })
+      .from(activity)
+      .where(and(scope, eq(activity.id, before)))
+      .get();
+    if (!ref) throw new InvalidInputError(`Unknown activity id for before: ${before}`);
+    return or(lt(activity.createdAt, ref.createdAt), and(eq(activity.createdAt, ref.createdAt), lt(rowid, ref.rowid)))!;
+  }
 
   /** The `activity` hint of an `activity.added` event (HINTED_ACTIVITY_TYPES only; 1-2 indexed selects). */
   function hintFor(row: Activity, opts: RecordActivityOptions): ActivityHint | undefined {
@@ -106,21 +122,25 @@ export function createActivityService(ctx: ServiceContext) {
       return row;
     },
 
-    listForTask(taskId: string, limit = 50): Activity[] {
+    /** The task's activity (its subtasks' rows carry the taskId too), newest first; `before`: only older rows (olderThan). */
+    listForTask(taskId: string, limit = 50, before?: string): Activity[] {
+      const scope = eq(activity.taskId, taskId);
       return db
         .select()
         .from(activity)
-        .where(eq(activity.taskId, taskId))
+        .where(and(scope, before === undefined ? undefined : olderThan(scope, before)))
         .orderBy(...newestFirst)
         .limit(limit)
         .all();
     },
 
-    listForProject(projectId: string, limit = 50): Activity[] {
+    /** The project's activity, newest first; `before`: only older rows (olderThan). */
+    listForProject(projectId: string, limit = 50, before?: string): Activity[] {
+      const scope = eq(activity.projectId, projectId);
       return db
         .select()
         .from(activity)
-        .where(eq(activity.projectId, projectId))
+        .where(and(scope, before === undefined ? undefined : olderThan(scope, before)))
         .orderBy(...newestFirst)
         .limit(limit)
         .all();

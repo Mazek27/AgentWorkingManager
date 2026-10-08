@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type {
@@ -15,6 +15,8 @@ import type {
   Message,
   Milestone,
   MilestoneWithCounts,
+  MilestonesPage,
+  TaskPage,
   NoteVersion,
   Overview,
   ProjectMetrics,
@@ -31,6 +33,7 @@ import type {
   Subtask,
   TaskDetail,
   TaskFilter,
+  TaskIndex,
   TaskTemplate,
   TaskWithCounts,
   Trash,
@@ -51,10 +54,21 @@ import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
 import { moveBefore } from '../lib/reorder';
+import {
+  applyTaskMove,
+  findCachedTask,
+  flattenTaskPages,
+  milestoneTaskPageParams,
+  nextTaskPageParam,
+  taskPageQueryString,
+  taskPagesTotal,
+  type TaskPageParams,
+} from '../lib/taskPages';
 import { metricsSearch, type MetricsRange } from '../lib/metrics';
 import { timelineSearch, type TimelineRange } from '../lib/timeline';
 import { changelogSearch, type ChangelogParams } from '../lib/changelog';
 import { sortQuestions } from '../lib/inbox';
+import { ACTIVITY_PAGE, activityPageQuery, nextActivityCursor } from '../lib/activityFeed';
 
 export type { ProjectWithCounts };
 
@@ -100,11 +114,84 @@ export function useTasks(projectId: string, filter?: TaskFilter) {
   });
 }
 
+/**
+ * Titles, statuses and counts of the project's tasks (`GET /tasks/index`; archived ones only with
+ * `includeArchived`): the filter-bar counts, "Archive done" and dependency / question titles without the full list.
+ */
+export function useTaskIndex(projectId: string, includeArchived: boolean) {
+  return useQuery({
+    queryKey: keys.taskIndex(projectId, includeArchived),
+    queryFn: () =>
+      apiFetch<TaskIndex>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/index${includeArchived ? '?includeArchived=true' : ''}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One paged task list as `useTaskPages` returns it: the loaded rows plus what infinite scroll needs. */
+export interface PagedTasks {
+  /** Loaded rows (every page, deduplicated by id). */
+  items: TaskWithCounts[];
+  /** Tasks matching the filters over all pages. */
+  total: number;
+  /** At least the first page is there (possibly the previous filters' rows, see `isPlaceholderData`). */
+  loaded: boolean;
+  isPending: boolean;
+  error: Error | null;
+  /** The previous filters' rows are on screen while the new ones load. */
+  isPlaceholderData: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  /** Any fetch of the list runs (a refetch of the loaded pages too). */
+  isFetching: boolean;
+  /** The last next-page fetch failed (infinite scroll pauses; "Load more" retries). */
+  isFetchNextPageError: boolean;
+  fetchNextPage: () => void;
+}
+
+/**
+ * A task list a page at a time (`GET /tasks/page`, CONTRACT "Pagination"); `fetchNextPage` appends the next one.
+ * The key is a child of keys.tasks(projectId), so every task / subtask / question / agent event refetches the loaded
+ * pages. New filters start from the first page; the previous rows stay on screen meanwhile.
+ */
+export function useTaskPages(projectId: string, params: TaskPageParams, { enabled = true }: { enabled?: boolean } = {}): PagedTasks {
+  const q = useInfiniteQuery({
+    queryKey: keys.taskPages(projectId, params),
+    queryFn: ({ pageParam }) =>
+      apiFetch<TaskPage>(`/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: nextTaskPageParam,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = q;
+  const items = useMemo(() => flattenTaskPages(data?.pages), [data]);
+  // cancelRefetch: false, so a page appended while an event refetches the loaded pages never cancels that refetch.
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  return {
+    items,
+    total: taskPagesTotal(data?.pages),
+    loaded: data !== undefined,
+    isPending: q.isPending,
+    error: q.error,
+    isPlaceholderData: q.isPlaceholderData,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetching: q.isFetching,
+    isFetchNextPageError: q.isFetchNextPageError,
+    fetchNextPage: loadMore,
+  };
+}
+
 /** One task; a task in the trash is returned too (with `deletedAt`), so its page can offer Restore. */
 export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true`),
+    // The activity feed has its own paged query (useTaskActivity), so the detail skips it.
+    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true&activityLimit=0`),
   });
 }
 
@@ -133,16 +220,33 @@ export function useNoteVersions(taskId: string, subtaskId: string | undefined, e
 }
 
 /**
- * The project's activity feed, newest first (`GET /api/projects/:id/activity`, `limit` max 500). `limit` is part
- * of the key (the List tab's "Earlier activity" grows it) under the `keys.activity(projectId)` prefix that
- * `activity.added` invalidates; the previous page stays on screen while a larger one loads.
+ * The project's activity feed, newest first, `ACTIVITY_PAGE` entries per page (`GET /api/projects/:id/activity`,
+ * `before` = id of the last entry loaded). Lives under the `keys.activity(projectId)` prefix that `activity.added`
+ * invalidates (a refetch reloads the loaded pages).
  */
-export function useProjectActivity(projectId: string, limit = 50) {
-  return useQuery({
-    queryKey: [...keys.activity(projectId), limit] as const,
-    queryFn: () =>
-      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity?limit=${limit}`),
-    placeholderData: keepPreviousData,
+export function useProjectActivity(projectId: string) {
+  return useInfiniteQuery({
+    queryKey: [...keys.activity(projectId), 'pages'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity${activityPageQuery(pageParam)}`),
+    getNextPageParam: (last) => nextActivityCursor(last),
+  });
+}
+
+/**
+ * Activity of one task, newest first, paged like the project feed (`GET /api/tasks/:id/activity`; a task in the
+ * trash needs `includeDeleted`). Child of `keys.task(id)`, so task / activity events refetch it.
+ */
+export function useTaskActivity(taskId: string, includeDeleted = false) {
+  return useInfiniteQuery({
+    queryKey: keys.taskActivity(taskId, includeDeleted),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<Activity[]>(
+        `/api/tasks/${encodeURIComponent(taskId)}/activity${activityPageQuery(pageParam, ACTIVITY_PAGE, includeDeleted ? '&includeDeleted=true' : '')}`,
+      ),
+    getNextPageParam: (last) => nextActivityCursor(last),
   });
 }
 
@@ -290,6 +394,41 @@ export function useQuestionsAcross(status: 'open' | 'answered'): QuestionsAcross
   };
 }
 
+/** Milestones per page of the Milestones tab. */
+export const MILESTONES_PAGE = 10;
+
+/** One page (1-based) of the Milestones tab; the previous page stays on screen while the next loads. */
+export function useMilestonesPage(projectId: string, page: number) {
+  return useQuery({
+    queryKey: keys.milestonesPage(projectId, page),
+    queryFn: () =>
+      apiFetch<MilestonesPage>(
+        `/api/projects/${encodeURIComponent(projectId)}/milestones/page?limit=${MILESTONES_PAGE}&offset=${(page - 1) * MILESTONES_PAGE}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Tasks per page of an expanded milestone row. */
+export const MILESTONE_TASKS_PAGE = 10;
+
+/**
+ * Tasks of one milestone, a page at a time, archived ones included (the row's "Tasks (N)" counts them too); lazy:
+ * fetches only while `enabled` (the row is expanded).
+ */
+export function useMilestoneTasks(projectId: string, milestoneId: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: keys.milestoneTasks(projectId, milestoneId),
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<TaskPage>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(milestoneTaskPageParams(milestoneId, MILESTONE_TASKS_PAGE), pageParam)}`,
+      ),
+    getNextPageParam: nextTaskPageParam,
+  });
+}
+
 /** Milestones of the project, by name, with task counts. */
 export function useMilestones(projectId: string) {
   return useQuery({
@@ -385,7 +524,8 @@ export interface MoveTaskVars extends MoveTaskInput {
 
 /**
  * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): optimistic reorder of every cached task list of the project
- * (filtered ones too), rolled back on error; the refetch after settling (and SSE) brings the server order.
+ * (filtered and paged ones and the task index too, see applyTaskMove), rolled back on error; the refetch after
+ * settling (and SSE) brings the server order.
  */
 export function useMoveTask(projectId: string) {
   const qc = useQueryClient();
@@ -395,14 +535,15 @@ export function useMoveTask(projectId: string) {
     onMutate: async (vars) => {
       const prefix = keys.tasks(projectId);
       await qc.cancelQueries({ queryKey: prefix });
-      const previous = qc.getQueriesData<TaskWithCounts[]>({ queryKey: prefix });
-      qc.setQueriesData<TaskWithCounts[]>({ queryKey: prefix }, (list) =>
-        list
-          ? moveBefore(list, vars.id, vars.beforeId ?? null).map((t) =>
-              t.id === vars.id && vars.status ? { ...t, status: vars.status } : t,
-            )
-          : list,
+      const previous = qc.getQueriesData<unknown>({ queryKey: prefix });
+      const task = findCachedTask(
+        previous.map(([, data]) => data),
+        vars.id,
       );
+      for (const [key, data] of previous) {
+        const next = applyTaskMove(key, data, vars, task);
+        if (next !== data) qc.setQueryData(key, next);
+      }
       return { previous };
     },
     onError: (_err, _vars, ctx) => {

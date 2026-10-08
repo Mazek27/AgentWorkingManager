@@ -1,19 +1,25 @@
 // Stop: heartbeat the session's agent; nudge (once per newest unread message) when the agent has unread AWM
 // messages; if every subtask of the current in_progress task is done, ask once per task for the handoff
 // (update_task done + summary); otherwise, if the task has gone quiet, ask Claude (once per 30 min) to update
-// it. No task reminder while the task has open questions (waiting on a human). Reasons share one block.
+// it. No task reminder while the task has open questions (waiting on a human). After a finished task
+// (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
+// ask for the awm-update skill. Reasons share one block.
 import {
   ApiError,
   api,
   emit,
   heartbeat,
   inbox,
+  installedPluginVersion,
   isUnknownAgent,
   loadState,
   main,
   messagePreview,
+  metaFromSettled,
+  pluginVersion,
   pruneLocks,
   saveState,
+  versionChanges,
 } from './lib.mjs';
 
 const STALE_MS = 10 * 60 * 1000;
@@ -96,6 +102,30 @@ function staleReason(sessionId, state, task) {
   );
 }
 
+/**
+ * Sentence asking for the awm-update skill when a task was finished since the last Stop and the versions
+ * drifted (newer installed plugin, protocol mismatch, server redeployed), once per distinct drift; else ''.
+ */
+async function versionReason(sessionId, state, cwd) {
+  if (!state.versionCheckDue) return '';
+  saveState(sessionId, { versionCheckDue: null });
+  const [metaRes] = await Promise.allSettled([api('/api/meta')]);
+  const changes = versionChanges({
+    running: pluginVersion(),
+    installed: installedPluginVersion(cwd),
+    meta: metaFromSettled(metaRes),
+    baseline: state.versionBaseline || null,
+  });
+  if (changes.length === 0) return '';
+  const key = changes.join('; ');
+  if (key === state.versionNotifiedKey) return '';
+  saveState(sessionId, { versionNotifiedKey: key });
+  return (
+    `AWM: versions changed (${key}). Run the awm-update skill (/awm:awm-update): tell the user what changed and ` +
+    'what to do, and refresh how you use AWM. Then stop.'
+  );
+}
+
 /** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
 async function taskReason(sessionId, state) {
   const task = await currentTask(sessionId, state);
@@ -112,6 +142,10 @@ await main(async (input) => {
   if (!sessionId) return;
   pruneLocks();
 
-  const reasons = [await taskReason(sessionId, state), await inboxReason(sessionId, state)].filter(Boolean);
+  const reasons = [
+    await taskReason(sessionId, state),
+    await versionReason(sessionId, state, input.cwd || process.cwd()),
+    await inboxReason(sessionId, state),
+  ].filter(Boolean);
   if (reasons.length > 0) emit({ decision: 'block', reason: reasons.join(' ') });
 });

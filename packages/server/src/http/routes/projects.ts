@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import {
   ArchiveDoneInput,
   CreateProjectInput,
@@ -12,9 +11,13 @@ import {
   ListMessagesQuery,
   ListQuestionsQuery,
   MetricsQuery,
+  MilestonesPageQuerySchema,
+  ProjectActivityQuerySchema,
   SESSION_GAP_MS,
   SetProjectNotesInput,
   TaskFilterSchema,
+  TaskIndexQuerySchema,
+  TaskPageQuerySchema,
   TimelineQuery,
   UpdateProjectInput,
   resolveMetricsWindow,
@@ -25,8 +28,6 @@ import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
-
-const ActivityQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) });
 
 export function projectRoutes(s: Services) {
   const app = new Hono();
@@ -79,6 +80,12 @@ export function projectRoutes(s: Services) {
   /** Milestones of the project, by name, with task counts (CONTRACT "Milestones"). */
   app.get('/:id/milestones', (c) => c.json(s.milestones.list(c.req.param('id'))));
 
+  /** One page of the milestones (MilestonesPage, CONTRACT "Pagination"); 404 unknown project. */
+  app.get('/:id/milestones/page', (c) => {
+    const query = parseQuery(c, MilestonesPageQuerySchema);
+    return c.json(s.milestones.page(c.req.param('id'), query));
+  });
+
   app.post('/:id/milestones', async (c) => {
     const input = await parseBody(c, CreateMilestoneInput);
     return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
@@ -95,6 +102,18 @@ export function projectRoutes(s: Services) {
   app.get('/:id/tasks', (c) => {
     const filter = parseQuery(c, TaskFilterSchema);
     return c.json(s.tasks.list(c.req.param('id'), filter));
+  });
+
+  /** One page of the filtered list (TaskPage, CONTRACT "Pagination"); 400 bad query / cursor, 404 unknown project. */
+  app.get('/:id/tasks/page', (c) => {
+    const query = parseQuery(c, TaskPageQuerySchema);
+    return c.json(s.tasks.page(c.req.param('id'), query));
+  });
+
+  /** Ids / titles / statuses and counts of the project's tasks (TaskIndex, CONTRACT "Pagination"). */
+  app.get('/:id/tasks/index', (c) => {
+    const { includeArchived } = parseQuery(c, TaskIndexQuerySchema);
+    return c.json(s.tasks.index(c.req.param('id'), includeArchived));
   });
 
   /**
@@ -174,11 +193,12 @@ export function projectRoutes(s: Services) {
     return c.json(changelog);
   });
 
+  /** Newest first; `before` = an activity id of the project (400 when it is not one): only older entries. */
   app.get('/:id/activity', (c) => {
-    const { limit } = parseQuery(c, ActivityQuery);
+    const { limit, before } = parseQuery(c, ProjectActivityQuerySchema);
     const id = c.req.param('id');
     s.projects.mustGet(id);
-    return c.json(s.activity.listForProject(id, limit));
+    return c.json(s.activity.listForProject(id, limit, before));
   });
 
   return app;

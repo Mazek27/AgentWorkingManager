@@ -4,6 +4,8 @@ import type {
   Milestone,
   MilestoneTaskCounts,
   MilestoneWithCounts,
+  MilestonesPage,
+  MilestonesPageQuery,
   SetMilestoneInput,
   UpdateMilestoneInput,
 } from '@awm/shared';
@@ -201,6 +203,22 @@ export function createMilestonesService(
   return {
     /** Milestones of the project ordered by name, with live task counts; NotFoundError for an unknown project. */
     list,
+
+    /** One page of `list` (same order) and the project's milestone `total` (CONTRACT "Pagination"). */
+    page(projectId: string, query: MilestonesPageQuery): MilestonesPage {
+      deps.projects.mustGet(projectId);
+      const total = db.select({ n: count() }).from(milestones).where(eq(milestones.projectId, projectId)).get()?.n ?? 0;
+      const rows = db
+        .select()
+        .from(milestones)
+        .where(eq(milestones.projectId, projectId))
+        .orderBy(asc(milestones.name), asc(milestones.id))
+        .limit(query.limit)
+        .offset(query.offset)
+        .all();
+      const counts = rows.length > 0 ? countsOf(projectId) : new Map<string, MilestoneTaskCounts>();
+      return { items: rows.map((m) => ({ ...m, taskCounts: counts.get(m.id) ?? emptyCounts() })), total };
+    },
     get,
     mustGet,
     getByName,

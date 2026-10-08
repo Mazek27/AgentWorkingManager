@@ -12,6 +12,7 @@ import {
   MoveTaskInput,
   ReleaseTaskBody,
   SyncSubtasksInput,
+  TaskActivityQuerySchema,
   UpdateTaskInput,
 } from '@awm/shared';
 import type { Services } from '../../services/index.js';
@@ -28,10 +29,19 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor), 201);
   });
 
-  /** A deleted task is a 404 (with the restore hint) unless `?includeDeleted=true` (the UI's trash view). */
+  /**
+   * A deleted task is a 404 (with the restore hint) unless `?includeDeleted=true` (the UI's trash view).
+   * `?activityLimit=0..50` caps `activity` (default 50).
+   */
   app.get('/:id', (c) => {
-    const { includeDeleted } = parseQuery(c, GetTaskQuery);
-    return c.json(s.tasks.mustGet(c.req.param('id'), { includeDeleted }));
+    const { includeDeleted, activityLimit } = parseQuery(c, GetTaskQuery);
+    return c.json(s.tasks.mustGet(c.req.param('id'), { includeDeleted, activityLimit }));
+  });
+
+  /** The task's activity, newest first, paged with `before` (CONTRACT "Pagination"); 404 unknown task. */
+  app.get('/:id/activity', (c) => {
+    const query = parseQuery(c, TaskActivityQuerySchema);
+    return c.json(s.tasks.activity(c.req.param('id'), query));
   });
 
   app.patch('/:id', async (c) => {
