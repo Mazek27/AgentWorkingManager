@@ -1,12 +1,12 @@
 import type { Agent, OverviewGroup, OverviewTask, Question } from '@awm/shared';
 import { Link } from 'react-router';
-import { agentState, agentStateTitle } from '../../lib/format';
-import { shortAgo } from '../../lib/overview';
 import { btnGhostPurple } from '../../lib/ui';
 import { LiveDot } from '../LiveDot';
 import { ProgressBar } from '../ProgressBar';
-import { taskHref } from '../TaskCard';
 import { Chip } from '../ui/Chip';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { shortAgo } from '@/lib/format';
+import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
 
 /** The newest open question of a needs-input row: its text, the Answer link target, the asker and the age. */
 export type RowQuestion = Pick<Question, 'id' | 'question' | 'askedByName' | 'createdAt'>;
@@ -103,7 +103,7 @@ export function TaskRow({
         <AgentMeta agent={rowAgent} name={rowAgent?.name} at={rowAgent?.lastSeenAt} now={now} />
       )}
       {needsInput && question && (
-        <Link to={`/inbox?question=${encodeURIComponent(question.id)}`} className={btnGhostPurple}>
+        <Link to={inboxQuestionHref(question.id)} className={btnGhostPurple}>
           Answer
         </Link>
       )}

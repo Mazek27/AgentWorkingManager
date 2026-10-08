@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useCreateTask, useMilestones, useTasks, useTemplates } from '../api/queries';
-import { splitLines } from '../lib/format';
 import { btn, btnPrimary, input, label, mutedText } from '../lib/ui';
+import { splitLines } from '@/lib/format';
 
 /** The "New task" form (title, description, template, milestone, subtasks, blocked by); shown in a Modal. */
 export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {

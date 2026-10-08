@@ -3,10 +3,10 @@ import type { NoteVersion } from '@awm/shared';
 import { useNoteVersions, useUpdateSubtask, useUpdateTask } from '../api/queries';
 import { useTick } from '../hooks/useTick';
 import { copyText } from '../lib/clipboard';
-import { timeAgo } from '../lib/format';
 import { isSameAsCurrent, notePreview, replacedByLabel } from '../lib/noteHistory';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MarkdownText, MarkdownToggle } from './MarkdownText';
+import { timeAgo } from '@/lib/format';
 
 const smallBtn =
   'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50';

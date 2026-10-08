@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { DeliveryStatus, Webhook, WebhookDelivery } from '@awm/shared';
 import { useDeleteWebhook, useTestWebhook, useUpdateWebhook, useWebhookDeliveries } from '../../api/queries';
 import { useTick } from '../../hooks/useTick';
-import { timeAgo } from '../../lib/format';
 import { btn, btnDanger, mutedText } from '../../lib/ui';
 import { FORMAT_LABELS, WEBHOOK_STATUS_TONES, deliveryOutcome, webhookMetaLine, webhookStatus, webhookStatusLabel } from '../../lib/webhooks';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { DeliveryLog } from '../DeliveryLog';
 import { Chip, Eyebrow } from '../ui';
+import { timeAgo } from '@/lib/format';
 
 function testResultText(d: WebhookDelivery): string {
   if (d.status === 'success') return `Test delivered (HTTP ${d.responseStatus ?? '?'}, ${d.durationMs ?? 0} ms).`;

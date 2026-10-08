@@ -864,6 +864,28 @@ WCR-5 and run in parallel.
   defined exactly once (`rg "export function <name>" src`); new lib modules each have a test; `lib/utils.test.ts` (2.4) and `lib/overlay.test.ts`
   pass; no `.tsx` markup changed except import lines and identifier renames.
 - **Model:** opus.
+- **As implemented (deviations / notes for later WPs):**
+  - `ChipTone` and `chipTone()` stay in `lib/ui.ts` as transitional aliases of `BadgeTone` / `BADGE_TONE_CLASSES`
+    (`lib/tones.ts`); `CHIP_TONES` is gone. Deleted with `lib/ui.ts` in WCR-11. `ui/Chip` still uses them.
+  - `ui/Dot` no longer exports `DotTone` / `DOT_TONES` (now `lib/tones.ts` `DotTone` / `DOT_TONE_CLASSES`);
+    `STACK_PALETTES` is gone (`StatusStackBar` reads `STATUS_STYLE[s].bar[palette]`); `COLUMN_TONES`,
+    `BOARD_STATUSES`, `METRICS_STATUS_ORDER`, `METRICS_BAR_CLASSES`, `STATUS_TONES` are gone. `statusClasses(status)`
+    lives in `lib/status.ts`.
+  - The hand-built task / inbox paths (dedupe #17) are already replaced by `taskPath` / `taskHref` /
+    `inboxQuestionHref` (also in `lib/notify.ts`, which uses `projectHref`), except in the dead `DependencyChips`
+    (deleted by WCR-3).
+  - `lib/format/text.ts`: `plural(n, singular, pluralForm?)` returns the word, `countLabel` the `"3 tasks"` form.
+    `lib/links.ts` also exports the `LinkRow` type and `removeLinkPatch` (not adopted yet: WCR-6).
+  - `editorKeyDown`'s `KeyLike` also accepts a top-level `isComposing` (DOM events), besides `nativeEvent.isComposing`.
+  - `activityTone` keeps returning `neutral` for a move to `todo` (same colour as `STATUS_STYLE.todo.dot`; no test change).
+  - Not done here, left to the domain WPs (files not frozen): `barTitle` → `lib/metrics.ts` and `laneKey` /
+    `ActiveSession` → `lib/timeline.ts` (WCR-9); `QuestionPrompt`'s `errorText` → `errorMessage(err, { conflict:
+    QUESTION_CONFLICT_TEXT })` (WCR-7). Created but not adopted yet: `editorKeyDown`, `errorMessage` / `isConflict` /
+    `isUnavailable`, `absoluteTime` / `localClockTime`, `truncate`, `countLabel` / `plural`, `removeLinkPatch`.
+  - Changed import lines use `@/…`; untouched import lines are still relative (WCR-3 rewrites them all).
+  - Bundle (R-13), `pnpm --filter @awm/web build`: main `index` chunk 476.96 kB / 145.78 kB gzip before →
+    479.77 kB / 146.58 kB after; CSS unchanged (65.47 kB / 24.64 kB gzip, same hash); TaskPage 48.42 → 47.90 kB,
+    SettingsPage 46.86 → 46.89 kB, TaskChips 55.02 kB and Markdown 161.08 kB unchanged.
 
 #### WCR-3 — Restructure: folder per component, `@/` imports, test splits, dead code
 

@@ -1,15 +1,7 @@
-import type { Status, TaskDetail } from '@awm/shared';
-import { statusLabel } from '../../lib/format';
+import type { TaskDetail } from '@awm/shared';
 import { latestNoteParagraph } from '../../lib/inbox';
 import { card, eyebrow } from '../../lib/ui';
-
-/** Glyph per subtask status: ✓ green done, ● accent in progress (row 600), ● amber blocked, ○ grey to do. */
-const GLYPHS: Record<Status, { glyph: string; className: string }> = {
-  done: { glyph: '✓', className: 'font-bold text-green' },
-  in_progress: { glyph: '●', className: 'text-accent' },
-  blocked: { glyph: '●', className: 'text-amber' },
-  todo: { glyph: '○', className: 'text-col-todo' },
-};
+import { STATUS_STYLE, statusLabel } from '@/lib/status';
 
 const MAX_SUBTASKS = 8;
 
@@ -31,7 +23,7 @@ export function TaskSummaryCards({ task }: { task: TaskDetail | undefined }) {
         </div>
         {subtasks.length === 0 && <p className="text-sm text-muted">No subtasks.</p>}
         {subtasks.slice(0, MAX_SUBTASKS).map((s) => {
-          const g = GLYPHS[s.status];
+          const g = STATUS_STYLE[s.status].glyph;
           return (
             <div
               key={s.id}

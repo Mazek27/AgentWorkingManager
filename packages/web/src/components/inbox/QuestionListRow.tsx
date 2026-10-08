@@ -1,10 +1,10 @@
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '../../api/queries';
 import { useScrollIntoViewWhen } from '../../hooks/useScrollIntoViewWhen';
-import type { AgentState } from '../../lib/format';
-import { compactAgo } from '../../lib/inbox';
 import { selectedInset } from '../../lib/ui';
 import { Chip } from '../ui/Chip';
+import type { AgentState } from '@/lib/agents';
+import { compactAgo } from '@/lib/format';
 
 /**
  * One Inbox row (a `Link` to its `?question=` deep link): `project · agent` + compact age, the question (600),

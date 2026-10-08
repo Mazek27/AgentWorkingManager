@@ -1,15 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { chordKey, shortcutKey } from '../lib/shortcuts';
+import { isOverlayOpen } from '@/lib/overlay';
+import { chordKey, shortcutKey } from '@/lib/shortcuts';
 
 /** A handler returns `false` when it did not act (the key then keeps its default behaviour). */
 export type HotkeyHandler = (e: KeyboardEvent, ctx: { dialogOpen: boolean }) => void | false;
 
-export const isDialogOpen = () => document.querySelector('dialog[open]') !== null;
+/** Whether a dialog / overlay is open (`isOverlayOpen`, lib/overlay.ts). Alias kept until WCR-11. */
+export const isDialogOpen = () => isOverlayOpen();
 
 /**
  * Single-key shortcuts on `window` (see `shortcutKey` for what is ignored: typing in a field, Ctrl / Cmd / Alt).
- * While a `<dialog>` is open only the keys listed in `inDialog` fire (the dialog handles Esc natively). The
- * latest `bindings` are used on every key press, so they may be an inline object.
+ * While an overlay is open (a dialog, alert dialog or open Select / menu; see `isOverlayOpen`) only the keys listed
+ * in `inDialog` fire (the overlay handles Esc itself). The latest `bindings` are used on every key press, so they
+ * may be an inline object.
  *
  * `chords` are Ctrl / Cmd combinations keyed like `chordKey` (`'Ctrl+Enter'`); unlike plain keys they also fire
  * while typing in a field (Ctrl+Enter sends the Inbox answer from its textarea).

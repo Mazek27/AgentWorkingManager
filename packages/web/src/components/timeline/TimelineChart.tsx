@@ -1,16 +1,16 @@
 import { Link } from 'react-router';
 import type { Timeline, TimelineLane, TimelineMarker } from '@awm/shared';
 import { useHotkeys } from '../../hooks/useHotkeys';
-import { MARKER_CLASSES, MARKER_LABELS, axisTicks, barLayout, formatClock, sessionLabel, toPercent } from '../../lib/timeline';
+import { MARKER_CLASSES, MARKER_LABELS, axisTicks, barLayout, sessionLabel, toPercent } from '../../lib/timeline';
 import { LaneLabel } from './LaneLabel';
+import { formatClock } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 type Win = { fromMs: number; toMs: number; nowMs: number };
 /** Selected bar: lane key (agent id, `ui`) + session start, so a refetch that reorders lanes keeps it. */
 export type ActiveSession = { lane: string; session: string; pinned: boolean };
 
 export const laneKey = (lane: TimelineLane) => lane.agentId ?? 'ui';
-
-const taskHref = (projectId: string, taskId: string) => `/projects/${projectId}/tasks/${taskId}`;
 
 /** Marker: 9px square rotated 45° at the top of the lane (done green, blocked amber, question purple). */
 function Marker({ marker, win, projectId, titles }: { marker: TimelineMarker; win: Win; projectId: string; titles: Map<string, string> }) {
@@ -20,7 +20,7 @@ function Marker({ marker, win, projectId, titles }: { marker: TimelineMarker; wi
   const className = `absolute top-[10px] block size-[9px] -translate-x-1/2 rotate-45 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${MARKER_CLASSES[marker.kind]}`;
   const style = { left: `${toPercent(at, win.fromMs, win.toMs)}%` };
   return title && marker.taskId ? (
-    <Link to={taskHref(projectId, marker.taskId)} className={className} style={style} title={label} aria-label={label} />
+    <Link to={taskPath(projectId, marker.taskId)} className={className} style={style} title={label} aria-label={label} />
   ) : (
     <span tabIndex={0} className={className} style={style} title={label} aria-label={label} />
   );

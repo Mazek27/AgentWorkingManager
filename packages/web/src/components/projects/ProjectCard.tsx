@@ -3,12 +3,13 @@ import { Link } from 'react-router';
 import type { ProjectWithCounts } from '../../api/queries';
 import { useScrollIntoViewWhen } from '../../hooks/useScrollIntoViewWhen';
 import { agentsSummary, lastActiveAt } from '../../lib/agents';
-import { timeAgo } from '../../lib/format';
 import { taskCountsRow } from '../../lib/projects';
 import { card, selectedRing } from '../../lib/ui';
 import { Chip } from '../ui/Chip';
-import { Dot, type DotTone } from '../ui/Dot';
+import { Dot } from '../ui/Dot';
 import { StatusStackBar } from '../ui/StatusStackBar';
+import { timeAgo } from '@/lib/format';
+import type { DotTone } from '@/lib/tones';
 
 /** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
 const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'idle-attention' };

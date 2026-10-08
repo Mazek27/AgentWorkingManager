@@ -14,7 +14,7 @@ import {
   useUnlinkExternalRef,
   useUpdateTask,
 } from '../api/queries';
-import { Breadcrumb, shortId } from '../components/Breadcrumb';
+import { Breadcrumb } from '../components/Breadcrumb';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DodChip } from '../components/DodChip';
 import { EmptyState, Loading } from '../components/EmptyState';
@@ -33,10 +33,10 @@ import { SubtaskList } from '../components/task/SubtaskList';
 import { TaskEditForm } from '../components/task/TaskEditForm';
 import { Chip } from '../components/ui/Chip';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '../lib/github';
 import { deletedBannerText } from '../lib/trash';
 import { btn, btnLink } from '../lib/ui';
+import { shortId, timeAgo } from '@/lib/format';
 
 /** Title and description, read-only; edited through the form that the top "Edit" button opens. */
 function TaskHeading({ task, editing, onClose }: { task: TaskDetail; editing: boolean; onClose: () => void }) {

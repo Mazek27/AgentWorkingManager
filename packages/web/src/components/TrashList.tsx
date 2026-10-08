@@ -2,10 +2,11 @@ import { Link } from 'react-router';
 import type { DeletedSubtask, TaskWithCounts, Trash } from '@awm/shared';
 import { useRestoreSubtask, useRestoreTask } from '../api/queries';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { btn, card, divided, mutedText } from '../lib/ui';
 import { EmptyState } from './EmptyState';
 import { StatusBadge } from './StatusBadge';
+import { timeAgo } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 function TaskRow({ task, now }: { task: TaskWithCounts; now: number }) {
   const restore = useRestoreTask();
@@ -13,7 +14,7 @@ function TaskRow({ task, now }: { task: TaskWithCounts; now: number }) {
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={`/projects/${task.projectId}/tasks/${task.id}`} className="min-w-0 flex-1 break-words text-sm font-semibold hover:text-accent">
+        <Link to={taskPath(task.projectId, task.id)} className="min-w-0 flex-1 break-words text-sm font-semibold hover:text-accent">
           {task.title}
         </Link>
         <StatusBadge status={task.status} />
@@ -46,7 +47,7 @@ function SubtaskRow({ subtask, projectId, now }: { subtask: DeletedSubtask; proj
           {subtask.title}{' '}
           <span className={`text-xs ${mutedText}`}>
             in{' '}
-            <Link to={`/projects/${projectId}/tasks/${subtask.taskId}`} className="text-accent-text hover:underline">
+            <Link to={taskPath(projectId, subtask.taskId)} className="text-accent-text hover:underline">
               {subtask.taskTitle}
             </Link>
           </span>

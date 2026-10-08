@@ -4,7 +4,8 @@ import type { LiveStatus } from '../../hooks/useLiveUpdates';
 import { isNavActive, projectIdFromPath } from '../../lib/nav';
 import { eyebrow } from '../../lib/ui';
 import { Chip } from '../ui/Chip';
-import { Dot, type DotTone } from '../ui/Dot';
+import { Dot } from '../ui/Dot';
+import type { DotTone } from '@/lib/tones';
 
 /** A project row of the sidebar: the name and whether it has open questions (purple dot). */
 export interface SidebarProject {

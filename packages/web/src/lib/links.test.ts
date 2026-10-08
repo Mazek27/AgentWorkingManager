@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { commitHref, fileHref, linkCountText, linkRows, removeLinkPatch } from './links';
+
+const project = { rootPath: null, repoUrl: 'https://github.com/o/r' };
+
+describe('commitHref / fileHref', () => {
+  it('links to the repo when known', () => {
+    expect(commitHref('abc1234', project.repoUrl)).toBe('https://github.com/o/r/commit/abc1234');
+    expect(commitHref('abc1234', null)).toBeNull();
+    expect(fileHref('src/a b.ts', project)).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
+    expect(fileHref('src/a.ts', { rootPath: 'C:\\repo', repoUrl: null })).toBe('vscode://file/C:/repo/src/a.ts');
+    expect(fileHref('src/a.ts', undefined)).toBeNull();
+  });
+});
+
+describe('linkRows', () => {
+  it('lists files first, then commits with short SHAs', () => {
+    expect(linkRows({ files: ['a.ts'], commits: ['abcdef1234'] }, project)).toEqual([
+      { kind: 'files', value: 'a.ts', text: 'a.ts', href: 'https://github.com/o/r/blob/HEAD/a.ts' },
+      { kind: 'commits', value: 'abcdef1234', text: 'abcdef1', href: 'https://github.com/o/r/commit/abcdef1234' },
+    ]);
+    expect(linkRows({ files: [], commits: [] }, undefined)).toEqual([]);
+  });
+});
+
+describe('linkCountText', () => {
+  it('counts files and commits', () => {
+    expect(linkCountText({ files: ['a', 'b'], commits: ['c'] })).toBe('2 files · 1 commit');
+    expect(linkCountText({ files: ['a'], commits: [] })).toBe('1 file');
+    expect(linkCountText({ files: [], commits: ['c', 'd'] })).toBe('2 commits');
+    expect(linkCountText({ files: [], commits: [] })).toBe('');
+  });
+});
+
+describe('removeLinkPatch', () => {
+  it('drops one value from its list', () => {
+    const links = { files: ['a', 'b'], commits: ['c'] };
+    expect(removeLinkPatch(links, 'files', 'a')).toEqual({ files: ['b'] });
+    expect(removeLinkPatch(links, 'commits', 'c')).toEqual({ commits: [] });
+    expect(removeLinkPatch(links, 'files', 'zzz')).toEqual({ files: ['a', 'b'] });
+  });
+});

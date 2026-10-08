@@ -2,13 +2,8 @@ import { Link } from 'react-router';
 import type { Question, TaskRef } from '@awm/shared';
 import { sortQuestions } from '../lib/inbox';
 import { btnGhostPurple } from '../lib/ui';
-import { taskHref } from './TaskCard';
 import { Chip } from './ui/Chip';
-
-/** Where "Answer in Inbox" goes: the Inbox with the question selected. */
-export function inboxQuestionHref(questionId: string): string {
-  return `/inbox?question=${encodeURIComponent(questionId)}`;
-}
+import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
 
 /**
  * Single-line questions banner of the board (spec 3.1): "N questions" purple pill, the newest open question as

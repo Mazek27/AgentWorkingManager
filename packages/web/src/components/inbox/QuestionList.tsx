@@ -1,10 +1,10 @@
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '../../api/queries';
-import type { AgentState } from '../../lib/format';
 import { Loading } from '../EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { QuestionListRow } from './QuestionListRow';
 import { ShortcutsFooter } from './ShortcutsFooter';
+import type { AgentState } from '@/lib/agents';
 
 export type InboxTab = 'open' | 'answered';
 

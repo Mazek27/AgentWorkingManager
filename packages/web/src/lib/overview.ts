@@ -4,9 +4,8 @@
  */
 import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
 import type { Agent, Overview, OverviewGroup, OverviewTask } from '@awm/shared';
-import { agentRowState } from './agents';
-import { agentState, timeAgo } from './format';
-import { formatDuration } from './metrics';
+import { agentRowState, agentState } from './agents';
+import { formatDuration } from './format';
 
 export interface OverviewTileCounts {
   /** Tasks with open questions (`needs_input` group) → `/inbox`. */
@@ -67,14 +66,6 @@ export function agentLine(
   return title ? `${prefix} · ${title}` : prefix;
 }
 
-/** `now` (under a minute) / `4m` / `2h` / `3d`: the compact age next to an agent name in Overview rows. */
-export function shortAgo(iso: string, now: number = Date.now()): string {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return '';
-  if (now - t < 60_000) return 'now';
-  return timeAgo(iso, now).replace(/ ago$/, '');
-}
-
 /** Overview tasks per section, in `OVERVIEW_GROUPS` order (every group present, possibly empty). */
 export function groupOverviewTasks<T extends Pick<OverviewTask, 'status' | 'openQuestions'>>(
   tasks: readonly T[],
@@ -113,4 +104,15 @@ export function visibleAgents<A extends Pick<Agent, 'id' | 'lastSeenAt' | 'stale
   now: number = Date.now(),
 ): A[] {
   return agents.filter((a) => taskOf.has(a.id) || agentState(a, now) === 'live');
+}
+
+const OVERVIEW_GROUP_LABELS: Record<OverviewGroup, string> = {
+  needs_input: 'Needs input',
+  blocked: 'Blocked',
+  in_progress: 'In progress',
+};
+
+/** Section heading of a global-overview group. */
+export function overviewGroupLabel(group: OverviewGroup): string {
+  return OVERVIEW_GROUP_LABELS[group];
 }

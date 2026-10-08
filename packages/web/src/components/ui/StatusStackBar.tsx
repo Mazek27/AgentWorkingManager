@@ -1,18 +1,13 @@
 import type { CSSProperties } from 'react';
 import type { Status } from '@awm/shared';
-import { METRICS_STATUS_ORDER } from '../../lib/metrics';
-
-export type StatusStackPalette = 'projects' | 'metrics';
-export type StatusStackSize = 'sm' | 'md' | 'lg';
+import { STATUS_ORDER, STATUS_STYLE } from '@/lib/status';
 
 /**
- * Segment colours: the projects bar uses the column colours (todo `col-todo`, blocked `amber`); the metrics bars
- * lighten todo (`dot-idle`) and blocked (`amber-bar`).
+ * Segment colours (`STATUS_STYLE[s].bar`): the projects bar uses the column colours (todo `col-todo`, blocked
+ * `amber`); the metrics bars lighten todo (`dot-idle`) and blocked (`amber-bar`).
  */
-export const STACK_PALETTES: Record<StatusStackPalette, Record<Status, string>> = {
-  projects: { todo: 'bg-col-todo', in_progress: 'bg-accent', blocked: 'bg-amber', done: 'bg-green' },
-  metrics: { todo: 'bg-dot-idle', in_progress: 'bg-accent', blocked: 'bg-amber-bar', done: 'bg-green' },
-};
+export type StatusStackPalette = 'projects' | 'metrics';
+export type StatusStackSize = 'sm' | 'md' | 'lg';
 
 /** `sm` 8px (project cards), `md` 10px (metrics per task), `lg` 14px (metrics total). */
 const SIZES: Record<StatusStackSize, string> = { sm: 'h-2', md: 'h-2.5', lg: 'h-3.5' };
@@ -23,11 +18,11 @@ const SIZES: Record<StatusStackSize, string> = { sm: 'h-2', md: 'h-2.5', lg: 'h-
  */
 export function stackWidths(values: Record<Status, number>): Record<Status, number> {
   const out = { todo: 0, in_progress: 0, blocked: 0, done: 0 } as Record<Status, number>;
-  const total = METRICS_STATUS_ORDER.reduce((sum, s) => sum + Math.max(0, values[s]), 0);
+  const total = STATUS_ORDER.reduce((sum, s) => sum + Math.max(0, values[s]), 0);
   if (total <= 0) return out;
   let used = 0;
   let last: Status | null = null;
-  for (const s of METRICS_STATUS_ORDER) {
+  for (const s of STATUS_ORDER) {
     const v = Math.max(0, values[s]);
     if (v <= 0) continue;
     out[s] = Math.round((v / total) * 1000) / 10;
@@ -59,8 +54,7 @@ export function StatusStackBar({
   style?: CSSProperties;
 }) {
   const widths = stackWidths(values);
-  const colours = STACK_PALETTES[palette];
-  const empty = METRICS_STATUS_ORDER.every((s) => widths[s] === 0);
+  const empty = STATUS_ORDER.every((s) => widths[s] === 0);
   return (
     <div
       className={`flex ${SIZES[size]} w-full gap-[2px] overflow-hidden rounded-[4px] ${empty ? 'bg-line' : ''} ${className}`}
@@ -69,8 +63,8 @@ export function StatusStackBar({
       role={title ? 'img' : undefined}
       style={style}
     >
-      {METRICS_STATUS_ORDER.map((s) =>
-        widths[s] > 0 ? <div key={s} data-status={s} className={colours[s]} style={{ width: `${widths[s]}%` }} /> : null,
+      {STATUS_ORDER.map((s) =>
+        widths[s] > 0 ? <div key={s} data-status={s} className={STATUS_STYLE[s].bar[palette]} style={{ width: `${widths[s]}%` }} /> : null,
       )}
     </div>
   );

@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
-import { agentState, timeAgo } from '../lib/format';
 import { externalRefChip, externalRefLabel } from '../lib/github';
 import { DodChip } from './DodChip';
 import { OrphanedPill } from './OrphanedPill';
 import { Chip } from './ui/Chip';
+import { agentState } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
 
 /**
  * Milestone names by id for the cards of a page (provided by the Board / List pages); a card shows a chip with

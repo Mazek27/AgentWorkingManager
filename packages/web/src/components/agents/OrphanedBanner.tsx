@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask } from '@awm/shared';
-import { timeAgo } from '../../lib/format';
 import { btnDanger } from '../../lib/ui';
+import { timeAgo } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 export type OrphanedTask = OverviewTask & { assignedAgent: Agent };
 
@@ -35,7 +36,7 @@ export function OrphanedBanner({
             )}{' '}
             {t.assignedAgent.name} stopped responding {timeAgo(t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt, now)} while
             holding{' '}
-            <Link to={`/projects/${t.projectId}/tasks/${t.id}`} className="font-medium underline-offset-2 hover:underline">
+            <Link to={taskPath(t.projectId, t.id)} className="font-medium underline-offset-2 hover:underline">
               “{t.title}”
             </Link>{' '}
             in {t.projectName}.

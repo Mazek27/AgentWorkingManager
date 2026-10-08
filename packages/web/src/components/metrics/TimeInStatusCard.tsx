@@ -1,28 +1,19 @@
 import { useMemo, useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
 import { useProjectMetrics } from '../../api/queries';
-import { statusLabel } from '../../lib/format';
-import {
-  METRICS_STATUS_ORDER,
-  METRICS_TOP_TASKS,
-  sharesText,
-  sortByTotal,
-  tasksFooter,
-  topN,
-  totalMs,
-  type MetricsRange,
-} from '../../lib/metrics';
+import { METRICS_TOP_TASKS, sharesText, sortByTotal, tasksFooter, topN, totalMs, type MetricsRange } from '../../lib/metrics';
 import { btnLink, card } from '../../lib/ui';
-import { STACK_PALETTES, StatusStackBar } from '../ui/StatusStackBar';
+import { StatusStackBar } from '../ui/StatusStackBar';
 import { TaskStatusRow, barTitle } from './TaskStatusRow';
+import { STATUS_ORDER, STATUS_STYLE, statusLabel } from '@/lib/status';
 
 /** Legend of the metrics palette: 10px squares (radius 3px) with the status labels. */
 function Legend() {
   return (
     <span className="flex flex-wrap gap-3.5 text-[13px] text-fg-body">
-      {METRICS_STATUS_ORDER.map((s) => (
+      {STATUS_ORDER.map((s) => (
         <span key={s} className="flex items-center gap-1.5">
-          <span className={`inline-block size-2.5 rounded-[3px] ${STACK_PALETTES.metrics[s]}`} />
+          <span className={`inline-block size-2.5 rounded-[3px] ${STATUS_STYLE[s].bar.metrics}`} />
           {statusLabel(s)}
         </span>
       ))}

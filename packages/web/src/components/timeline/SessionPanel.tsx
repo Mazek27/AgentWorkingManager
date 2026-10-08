@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { TimelineLane, TimelineSession } from '@awm/shared';
 import { sessionSubline, sessionTaskNotes, sessionTitle, type SessionTaskNote } from '../../lib/timeline';
 import { btnLink, card, eyebrow } from '../../lib/ui';
+import { taskPath } from '@/lib/hrefs';
 
 type Win = { fromMs: number; toMs: number; nowMs: number };
 
@@ -10,8 +11,6 @@ const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {
   amber: 'text-amber-text',
   purple: 'text-purple-text',
 };
-
-const taskHref = (projectId: string, taskId: string) => `/projects/${projectId}/tasks/${taskId}`;
 
 /**
  * "Selected session" card below the chart: eyebrow, `main · 12:26 to now`, `1h 12m · 23 writes · still running`
@@ -65,7 +64,7 @@ export function SessionPanel({
             const note = notes.get(id);
             const right = note && <span className={`shrink-0 text-[13px] ${NOTE_CLASSES[note.tone]}`}>{note.text}</span>;
             return title ? (
-              <Link key={id} to={taskHref(projectId, id)} className="flex justify-between gap-3 hover:text-accent">
+              <Link key={id} to={taskPath(projectId, id)} className="flex justify-between gap-3 hover:text-accent">
                 <span className="min-w-0 truncate">{title}</span>
                 {right}
               </Link>

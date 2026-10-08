@@ -1,7 +1,7 @@
 import type { TaskSummary } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
+import { timeAgo } from '@/lib/format';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 

@@ -17,7 +17,7 @@ import type {
   WebhookFormat,
 } from '@awm/shared';
 import { timeAgo } from './format';
-import { chipTone, type ChipTone } from './ui';
+import { BADGE_TONE_CLASSES, type BadgeTone } from './tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',
@@ -200,8 +200,8 @@ export function toUpdatePatch(s: WebhookFormState, w: Webhook): UpdateWebhookInp
   return patch;
 }
 
-/** Delivery status chip tones (`chipTone`): pending amber, sending accent, success green, failed red. */
-export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, ChipTone> = {
+/** Delivery status chip tones (`BADGE_TONE_CLASSES`): pending amber, sending accent, success green, failed red. */
+export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, BadgeTone> = {
   pending: 'amber',
   sending: 'accent',
   success: 'green',
@@ -209,10 +209,10 @@ export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, ChipTone> = {
 };
 
 export const DELIVERY_STATUS_CLASSES: Record<DeliveryStatus, string> = {
-  pending: chipTone(DELIVERY_STATUS_TONES.pending),
-  sending: chipTone(DELIVERY_STATUS_TONES.sending),
-  success: chipTone(DELIVERY_STATUS_TONES.success),
-  failed: chipTone(DELIVERY_STATUS_TONES.failed),
+  pending: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.pending],
+  sending: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.sending],
+  success: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.success],
+  failed: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.failed],
 };
 
 // ---------------------------------------------------------------------------
@@ -229,7 +229,7 @@ export function webhookStatus(w: StatusFields): WebhookStatus {
   return w.disabledReason ? 'disabled' : 'off';
 }
 
-export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, ChipTone> = {
+export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, BadgeTone> = {
   delivering: 'green',
   off: 'neutral',
   disabled: 'red',

@@ -2,9 +2,32 @@
  * Pure helpers over the cross-project agent list (`GET /api/agents`): the Agents page row state and filter,
  * session length, grouping by project and the Projects-page "agents line" / "active N ago".
  */
+import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
 import type { Agent, Project } from '@awm/shared';
-import { agentState, type AgentState } from './format';
-import { formatDuration } from './metrics';
+import { formatDuration, timeAgo } from './format';
+
+export function isLive(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
+  const t = Date.parse(agent.lastSeenAt);
+  return !Number.isNaN(t) && now - t < AGENT_LIVE_WINDOW_MS;
+}
+
+export type AgentState = 'live' | 'idle' | 'stale';
+
+/**
+ * Dot state of an agent: `stale` when the server marked it (`staleAt`, authoritative: it honours the
+ * server's configured threshold), else `live` within AGENT_LIVE_WINDOW_MS, else `idle`.
+ */
+export function agentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): AgentState {
+  if (agent.staleAt) return 'stale';
+  return isLive(agent, now) ? 'live' : 'idle';
+}
+
+/** Tooltip for the agent dot. */
+export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): string {
+  const state = agentState(agent, now);
+  if (state === 'stale') return `Stale since ${timeAgo(agent.staleAt ?? '', now)} (stopped responding)`;
+  return state === 'live' ? 'Live' : 'Idle';
+}
 
 type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'>;
 

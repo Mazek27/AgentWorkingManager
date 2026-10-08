@@ -5,9 +5,11 @@ import type { Question } from '@awm/shared';
 import { ApiError } from '../api/client';
 import { useAnswerQuestion, useCancelQuestion, useProjectAgents } from '../api/queries';
 import { useTick } from '../hooks/useTick';
-import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { btn, btnLink, btnPrimary, btnPurple, input } from '../lib/ui';
 import { LiveDot } from './LiveDot';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 function errorText(err: Error): string {
   if (err instanceof ApiError && err.status === 409) return 'Already answered or closed; refreshing.';
@@ -131,7 +133,7 @@ export function QuestionPrompt({
         <span>asked {timeAgo(question.createdAt, now)}</span>
         {task && (
           <Link
-            to={`/projects/${question.projectId}/tasks/${task.id}?focus=question`}
+            to={taskPath(question.projectId, task.id, { focusQuestion: true })}
             className="min-w-0 truncate text-purple-text hover:underline"
           >
             {task.title}

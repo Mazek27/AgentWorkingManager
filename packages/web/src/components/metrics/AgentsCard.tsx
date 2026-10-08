@@ -1,7 +1,6 @@
 import type { AgentMetrics } from '@awm/shared';
-import { timeAgo } from '../../lib/format';
-import { formatDuration } from '../../lib/metrics';
 import { card } from '../../lib/ui';
+import { formatDuration, timeAgo } from '@/lib/format';
 
 const TH = 'py-2 px-2 text-left font-semibold border-b border-line';
 

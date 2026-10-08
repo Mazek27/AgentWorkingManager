@@ -5,8 +5,6 @@ import {
   axisTicks,
   barLayout,
   chartWindow,
-  formatClock,
-  formatWindowTime,
   laneSummary,
   parseTimelineRange,
   sessionLabel,
@@ -17,6 +15,7 @@ import {
   timelineSearch,
   toPercent,
 } from './timeline';
+import { formatClock, formatWindowTime } from './format';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

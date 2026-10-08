@@ -4,7 +4,6 @@ import type { Agent, Status } from '@awm/shared';
 import { ApiError } from '../../api/client';
 import { useAnswerQuestion, useCancelQuestion, useTask, type QuestionWithProject } from '../../api/queries';
 import { useHotkeys } from '../../hooks/useHotkeys';
-import { agentState, agentStateTitle, timeAgo } from '../../lib/format';
 import { answeredOption, composeAnswer } from '../../lib/inbox';
 import { btn, btnLink, btnPrimaryLg, card, eyebrow, input } from '../../lib/ui';
 import { LiveDot } from '../LiveDot';
@@ -12,6 +11,9 @@ import { StatusBadge } from '../StatusBadge';
 import { Dot } from '../ui/Dot';
 import { OptionButtons } from './OptionButtons';
 import { TaskSummaryCards } from './TaskSummaryCards';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 function errorText(err: Error): string {
   if (err instanceof ApiError && err.status === 409) return 'Already answered or closed; refreshing.';
@@ -51,7 +53,7 @@ export function QuestionDetail({
   const options = question.options ?? [];
   const title = task.data?.title ?? taskHint?.title ?? 'Task';
   const status = task.data?.status ?? taskHint?.status;
-  const taskHref = `/projects/${question.projectId}/tasks/${question.taskId}?focus=question`;
+  const taskHref = taskPath(question.projectId, question.taskId, { focusQuestion: true });
   const askerState = asker ? agentState(asker, now) : null;
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
   const subtaskTitle = question.subtaskId ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title : undefined;

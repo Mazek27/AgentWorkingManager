@@ -1,13 +1,15 @@
 import { Link } from 'react-router';
 import type { StatusMs, SubtaskMetrics, TaskMetrics } from '@awm/shared';
-import { statusLabel } from '../../lib/format';
-import { METRICS_STATUS_ORDER, formatDuration, proportionPct, totalMs } from '../../lib/metrics';
+import { proportionPct, totalMs } from '../../lib/metrics';
 import { Chip } from '../ui/Chip';
 import { StatusStackBar } from '../ui/StatusStackBar';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
+import { formatDuration } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 /** Tooltip of a stacked bar: `To do: 1h 05m · In progress: 3h 20m`. */
 export function barTitle(ms: StatusMs): string {
-  return METRICS_STATUS_ORDER.filter((s) => ms[s] > 0)
+  return STATUS_ORDER.filter((s) => ms[s] > 0)
     .map((s) => `${statusLabel(s)}: ${formatDuration(ms[s])}`)
     .join(' · ');
 }
@@ -74,7 +76,7 @@ export function TaskStatusRow({
               {task.title}
             </span>
           ) : (
-            <Link to={`/projects/${projectId}/tasks/${task.id}`} className="truncate hover:text-accent" title={task.title}>
+            <Link to={taskPath(projectId, task.id)} className="truncate hover:text-accent" title={task.title}>
               {task.title}
             </Link>
           )}

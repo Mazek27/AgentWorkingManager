@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Links, Project } from '@awm/shared';
-import { splitLines } from '../lib/format';
-import { SHA_RE, commitHref, fileHref, shortSha } from '../lib/links';
+import { SHA_RE, commitHref, fileHref, linkRows, shortSha } from '@/lib/links';
 import { btn, btnPrimary, card, input, label } from '../lib/ui';
+import { splitLines } from '@/lib/format';
 
 const chip =
   'inline-flex max-w-full items-center gap-1 rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-xs text-fg-body';
@@ -137,21 +137,6 @@ function AddLinksForm({ onAdd, idPrefix }: { onAdd: (links: Links) => Promise<un
   );
 }
 
-interface LinkRow {
-  kind: keyof Links;
-  value: string;
-  text: string;
-  href: string | null;
-}
-
-/** Files first, then commits, each with its link target (null = plain text). */
-export function linkRows({ files, commits }: Links, project: Pick<Project, 'rootPath' | 'repoUrl'> | undefined): LinkRow[] {
-  return [
-    ...files.map((f): LinkRow => ({ kind: 'files', value: f, text: f, href: fileHref(f, project) })),
-    ...commits.map((c): LinkRow => ({ kind: 'commits', value: c, text: shortSha(c), href: commitHref(c, project?.repoUrl) })),
-  ];
-}
-
 /**
  * Linked files (mono chips) and commits (short-SHA chips) of a task or subtask. Chips link to the repo
  * (repoUrl) or the editor (rootPath) when known; `onRemove` adds an unlink button per chip, `onAdd` an
@@ -271,13 +256,4 @@ export function LinkList({
       {onAdd && <AddLinksForm onAdd={onAdd} idPrefix={idPrefix} />}
     </div>
   );
-}
-
-/** "2 files · 1 commit", or '' when there are none. */
-export function linkCountText({ files, commits }: Links): string {
-  const parts = [
-    files.length > 0 ? `${files.length} file${files.length === 1 ? '' : 's'}` : '',
-    commits.length > 0 ? `${commits.length} commit${commits.length === 1 ? '' : 's'}` : '',
-  ].filter(Boolean);
-  return parts.join(' · ');
 }

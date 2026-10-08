@@ -1,11 +1,11 @@
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
 import { Link } from 'react-router';
 import { agentRowState } from '../../lib/agents';
-import { agentStateTitle } from '../../lib/format';
 import { agentLine } from '../../lib/overview';
 import { btnLink, card, divided } from '../../lib/ui';
 import { LiveDot } from '../LiveDot';
-import { taskHref } from '../TaskCard';
+import { agentStateTitle } from '@/lib/agents';
+import { taskHref } from '@/lib/hrefs';
 
 /**
  * "Agents" aside of the Overview: rows of `dot + name` (project name right-aligned) over the agent's current task

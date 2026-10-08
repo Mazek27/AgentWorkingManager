@@ -7,13 +7,10 @@ import { Loading } from '../EmptyState';
 import { Modal } from '../Modal';
 import { ProgressBar } from '../ProgressBar';
 import { MilestoneForm, milestoneProgressText } from './MilestoneForm';
+import { milestoneTasksHref } from '@/lib/hrefs';
 
 /** `null` = list, `'new'` = create form, otherwise the milestone being edited (both in a modal). */
 type Editing = null | 'new' | MilestoneWithCounts;
-
-/** The List tab filtered by a milestone (CONTRACT "Task list filters"). */
-export const milestoneTasksHref = (projectId: string, milestoneId: string) =>
-  `/projects/${encodeURIComponent(projectId)}/list?milestone=${encodeURIComponent(milestoneId)}`;
 
 /**
  * Body of the Milestones tab (`/projects/:id/milestones`): name · progress · due date rows with a progress bar (click = edit),

@@ -2,37 +2,17 @@ import { useState } from 'react';
 import { STATUSES } from '@awm/shared';
 import type { Project, Status, Subtask } from '@awm/shared';
 import { useAddLinks, useUpdateSubtask } from '../api/queries';
-import { statusLabel } from '../lib/format';
 import { commitHref, shortSha } from '../lib/links';
 import { input } from '../lib/ui';
 import { InlineText } from './InlineText';
-import { LinkList, linkCountText } from './LinkList';
+import { LinkList } from './LinkList';
 import { MarkdownText, MarkdownToggle } from './MarkdownText';
 import { NoteHistory } from './NoteHistory';
 import { NotesEditor } from './NotesEditor';
 import { DragHandle } from './SortableList';
 import { Chip } from './ui/Chip';
-
-const NEXT: Record<Status, Status> = {
-  todo: 'in_progress',
-  in_progress: 'done',
-  done: 'todo',
-  blocked: 'in_progress',
-};
-
-const MARK: Record<Status, string> = {
-  todo: '',
-  in_progress: '~',
-  done: '✓',
-  blocked: '!',
-};
-
-const MARK_CLASSES: Record<Status, string> = {
-  todo: 'border-line-input text-transparent',
-  in_progress: 'border-accent bg-accent-chip text-accent-text',
-  done: 'border-green bg-green text-white',
-  blocked: 'border-amber bg-amber-chip text-amber-text',
-};
+import { NEXT_STATUS, STATUS_STYLE, statusLabel } from '@/lib/status';
+import { linkCountText } from '@/lib/links';
 
 const without = (list: string[], value: string) => list.filter((x) => x !== value);
 
@@ -239,12 +219,12 @@ export function SubtaskRow({
         <DragHandle className="-ml-2" />
         <button
           type="button"
-          onClick={() => onStatusChange(NEXT[status])}
-          title={`${statusLabel(status)} - click for ${statusLabel(NEXT[status])}`}
+          onClick={() => onStatusChange(NEXT_STATUS[status])}
+          title={`${statusLabel(status)} - click for ${statusLabel(NEXT_STATUS[status])}`}
           aria-label={`Status: ${statusLabel(status)}. Click to change.`}
-          className={`flex size-5 shrink-0 items-center justify-center rounded border text-xs font-bold leading-none ${MARK_CLASSES[status]}`}
+          className={`flex size-5 shrink-0 items-center justify-center rounded border text-xs font-bold leading-none ${STATUS_STYLE[status].mark.className}`}
         >
-          {MARK[status] || ' '}
+          {STATUS_STYLE[status].mark.glyph || ' '}
         </button>
         <div className="min-w-0 flex-1">
           <InlineText

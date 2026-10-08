@@ -2,14 +2,15 @@ import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
 import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
 import { useTick } from '../hooks/useTick';
-import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { selectedInset } from '../lib/ui';
 import { LiveDot } from './LiveDot';
 import { ProgressBar } from './ProgressBar';
 import { DragHandle } from './SortableList';
 import { StatusBadge } from './StatusBadge';
-import { taskHref } from './TaskCard';
 import { TaskChips, type ChipTask } from './TaskChips';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
+import { taskHref } from '@/lib/hrefs';
 
 /**
  * A row of the List tab (spec 3.10): drag handle · title (600; done tasks in the body colour) over a 220px subtask

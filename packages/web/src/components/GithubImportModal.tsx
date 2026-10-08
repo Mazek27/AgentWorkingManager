@@ -9,6 +9,7 @@ import { GITHUB_SETUP_HINT, githubUnavailableReason, importResultText, labelsPar
 import { btn, btnPrimary, input, label, mutedText } from '../lib/ui';
 import { Loading } from './EmptyState';
 import { Modal } from './Modal';
+import { taskPath } from '@/lib/hrefs';
 
 type StateFilter = 'open' | 'closed' | 'all';
 
@@ -98,7 +99,7 @@ function IssueRow({
         )}
       </div>
       {issue.taskId && (
-        <Link to={`/projects/${projectId}/tasks/${issue.taskId}`} className="shrink-0 text-xs text-accent-text hover:underline">
+        <Link to={taskPath(projectId, issue.taskId)} className="shrink-0 text-xs text-accent-text hover:underline">
           → task
         </Link>
       )}

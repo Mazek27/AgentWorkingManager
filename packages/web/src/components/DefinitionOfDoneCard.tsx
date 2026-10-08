@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { DOD_ITEM_TEXT_MAX, MAX_DOD_ITEMS, type Project } from '@awm/shared';
 import { useUpdateProject } from '../api/queries';
-import { splitLines } from '../lib/format';
 import { btn, btnPrimary, input, mutedText } from '../lib/ui';
 import { SettingsSection } from './settings/SettingsSection';
+import { splitLines } from '@/lib/format';
 
 /** Client-side check of the edited list (the server validates the same rules and answers 400). */
 export function problemOf(items: string[]): string | null {

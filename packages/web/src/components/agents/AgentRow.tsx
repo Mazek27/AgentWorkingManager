@@ -1,10 +1,12 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
 import { sessionDuration, type AgentRowState } from '../../lib/agents';
-import { agentStateTitle, timeAgo } from '../../lib/format';
 import { LiveDot } from '../LiveDot';
 import { ProgressBar } from '../ProgressBar';
 import { Chip } from '../ui/Chip';
+import { agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
+import { inboxQuestionHref, taskPath } from '@/lib/hrefs';
 
 export interface AgentRowData {
   agent: Agent;
@@ -28,8 +30,8 @@ const STATE_UI: Record<AgentRowState, { label: string; className: string }> = {
 
 /** Where a row click goes: the Inbox for a waiting agent, else its task, else its project. */
 export function agentRowHref({ agent, state, task, question }: AgentRowData): string {
-  if (state === 'waiting' && question) return `/inbox?question=${encodeURIComponent(question.id)}`;
-  if (task) return `/projects/${task.projectId}/tasks/${task.id}`;
+  if (state === 'waiting' && question) return inboxQuestionHref(question.id);
+  if (task) return taskPath(task.projectId, task.id);
   return `/projects/${agent.projectId}`;
 }
 

@@ -4,7 +4,6 @@ import type { TaskRef } from '@awm/shared';
 import { useDeleteTask } from '../api/queries';
 import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
 import { useTick } from '../hooks/useTick';
-import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { deleteTaskText } from '../lib/trash';
 import { card, cardBoard, selectedRing } from '../lib/ui';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -14,6 +13,9 @@ import { DragHandle } from './SortableList';
 import { StatusBadge } from './StatusBadge';
 import { TaskChips, type ChipTask } from './TaskChips';
 import { TaskRow } from './TaskRow';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
+import { taskHref } from '@/lib/hrefs';
 
 /** What a card needs: a task list item; description / notes are never shown (overview items omit them). */
 export type CardTask = ChipTask;
@@ -24,11 +26,6 @@ export type CardTask = ChipTask;
  * card with the status badge (Overview).
  */
 export type TaskCardVariant = 'board' | 'row' | 'card';
-
-/** Link target of a task card (straight to the open question when there is one). */
-export function taskHref(task: Pick<CardTask, 'id' | 'projectId' | 'openQuestions'>): string {
-  return `/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`;
-}
 
 /** Trash button + confirm dialog for a task card (a sibling of the card link, never inside it). */
 function DeleteTaskButton({ task }: { task: CardTask }) {

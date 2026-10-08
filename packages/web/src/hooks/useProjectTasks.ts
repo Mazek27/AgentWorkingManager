@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useMilestones, useTasks, useTrash } from '../api/queries';
-import { taskHref } from '../components/TaskCard';
-import { TASK_SEARCH_ID, type FilterChange } from '../components/TaskFilterBar';
+import { taskHref } from '@/lib/hrefs';
 import { projectTabHref } from '../lib/nav';
 import {
   archivableCount,
@@ -15,11 +14,13 @@ import {
 import { isInteractiveTarget } from '../lib/shortcuts';
 import {
   EMPTY_FILTERS,
+  TASK_SEARCH_ID,
   hasActiveFilters,
   matchesLocal,
   parseFilters,
   toApiQuery,
   toSearchParams,
+  type FilterChange,
 } from '../lib/taskFilters';
 import { toggleTrashParam, trashCount } from '../lib/trash';
 import { useHotkeys } from './useHotkeys';
