@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: awm
+spec:
+  type: LoadBalancer               # Docker Desktop exposes it on localhost:4000
+  selector: { app: awm }
+  ports:
+    - { name: http, port: 4000, targetPort: http }

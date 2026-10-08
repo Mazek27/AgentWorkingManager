@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: awm-data
+  namespace: awm
+spec:
+  accessModes: ["ReadWriteOnce"]   # SQLite: exactly one writer
+  resources:
+    requests:
+      storage: 1Gi
+  # Docker Desktop: default StorageClass "hostpath" is used when omitted.
