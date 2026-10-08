@@ -3,8 +3,10 @@ import type { QuestionWithProject } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { QuestionListRow } from '@/components/inbox/QuestionListRow';
-import { ShortcutsFooter } from '@/components/inbox/ShortcutsFooter';
+import { MutationError } from '@/components/common/MutationError';
+import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
 import type { AgentState } from '@/lib/agents';
+import { INBOX_SHORTCUTS } from '@/lib/shortcuts';
 
 export type InboxTab = 'open' | 'answered';
 
@@ -63,7 +65,7 @@ export function QuestionList({
           <Loading />
         </div>
       )}
-      {error && <p className="px-5 py-3 text-sm text-red-text">{error.message}</p>}
+      <MutationError error={error} className="px-5 py-3" />
       {!isPending && !error && questions.length === 0 && (
         <p className="px-5 py-3 text-sm text-muted">{tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}</p>
       )}
@@ -82,7 +84,7 @@ export function QuestionList({
           ))}
         </div>
       )}
-      {tab === 'open' && <ShortcutsFooter />}
+      {tab === 'open' && <ShortcutsFooter shortcuts={INBOX_SHORTCUTS} variant="text" className="mt-auto px-5 py-3.5" />}
     </section>
   );
 }

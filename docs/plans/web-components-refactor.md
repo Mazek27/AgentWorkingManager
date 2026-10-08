@@ -1092,6 +1092,7 @@ WCR-5 and run in parallel.
   filtered) and the task-page question card match WCR-0; dismiss asks via the AlertDialog.
 - **Model:** sonnet.
 
+- **As implemented:** `questions/questionActions.ts` (pure `answerToSend`, `questionErrorMessage`, `DISMISS_QUESTION_TEXT`, +test), `useQuestionActions(question)` returns `{ answer, cancel, busy, send(value, onSuccess), dismiss }` (`dismiss` = `useConfirm`), `DismissQuestionDialog` (ConfirmDialog with the cancel mutation; a dismiss error shows in the dialog, only answer errors stay inline). `inbox/ShortcutsFooter` deleted. Kept from `lib/ui`: `eyebrow`, `selectedInset` (no primitive yet). QuestionCard option buttons keep their own class string. QuestionsBanner `py-0.5` override dropped (dead). Inbox had 0 open questions during the visual check, so only the list pane / empty state were compared (footer differs by ~40 anti-aliasing pixels).
 #### WCR-8 — Settings, milestones, GitHub
 
 - **Owns:** `src/components/settings/**`, `src/components/milestones/**`, `src/components/github/**`,

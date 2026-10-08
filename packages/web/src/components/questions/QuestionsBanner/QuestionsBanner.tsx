@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
 import type { Question, TaskRef } from '@awm/shared';
 import { sortQuestions } from '@/lib/inbox';
-import { btnGhostPurple } from '@/lib/ui';
-import { Chip } from '@/components/ui/Chip';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
 
 /**
@@ -28,22 +29,24 @@ export function QuestionsBanner({
       aria-label="Questions waiting for you"
       className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-board border border-purple-border bg-purple-panel px-4 py-3"
     >
-      <Chip tone="purple-solid" semantic className="px-2.5 py-0.5">
+      <Badge tone="purple-solid" semantic className="px-2.5">
         {n} question{n === 1 ? '' : 's'}
-      </Chip>
-      <p className="min-w-0 flex-[1_1_320px] truncate text-sm text-fg-body" title={q.question}>
-        <strong className="font-semibold text-fg">{q.askedByName ?? 'An agent'}</strong> asks on{' '}
-        <Link
-          to={taskHref({ id: q.taskId, projectId: q.projectId, openQuestions: 1 })}
-          className="font-medium text-fg underline-offset-2 hover:underline"
-        >
-          “{title}”
-        </Link>
-        : {q.question}
-      </p>
-      <Link to={inboxQuestionHref(q.id)} className={btnGhostPurple}>
-        Answer in Inbox
-      </Link>
+      </Badge>
+      <Tip content={q.question}>
+        <p className="min-w-0 flex-[1_1_320px] truncate text-sm text-fg-body">
+          <strong className="font-semibold text-fg">{q.askedByName ?? 'An agent'}</strong> asks on{' '}
+          <Link
+            to={taskHref({ id: q.taskId, projectId: q.projectId, openQuestions: 1 })}
+            className="font-medium text-fg underline-offset-2 hover:underline"
+          >
+            “{title}”
+          </Link>
+          : {q.question}
+        </p>
+      </Tip>
+      <Button asChild variant="ghostPurple">
+        <Link to={inboxQuestionHref(q.id)}>Answer in Inbox</Link>
+      </Button>
     </section>
   );
 }

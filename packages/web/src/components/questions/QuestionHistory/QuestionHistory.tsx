@@ -1,14 +1,14 @@
 import type { Question } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
-import { card } from '@/lib/ui';
-import { timeAgo } from '@/lib/format';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { cardVariants } from '@/components/ui/Card';
 
 /** Answered and cancelled questions of a task (collapsed by default). */
 export function QuestionHistory({ questions }: { questions: Question[] }) {
   const now = useTick(30_000);
   if (questions.length === 0) return null;
   return (
-    <details className={`${card} p-3`}>
+    <details className={cardVariants({ className: 'p-3' })}>
       <summary className="cursor-pointer text-sm font-semibold">
         Past questions <span className="font-normal opacity-60">{questions.length}</span>
       </summary>
@@ -27,7 +27,7 @@ export function QuestionHistory({ questions }: { questions: Question[] }) {
             )}
             <p className="text-xs text-muted">
               {q.status === 'answered' ? `answered ${q.answeredByAgentId ? 'by an agent' : 'by you'}` : 'closed'}{' '}
-              {q.answeredAt ? timeAgo(q.answeredAt, now) : ''}
+              {q.answeredAt ? <RelativeTime iso={q.answeredAt} now={now} /> : ''}
             </p>
           </li>
         ))}

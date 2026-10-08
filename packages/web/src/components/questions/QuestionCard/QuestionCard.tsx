@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Question } from '@awm/shared';
-import { ApiError } from '@/api/client';
-import { useAnswerQuestion, useCancelQuestion, useProjectAgents } from '@/api/queries';
+import { useProjectAgents } from '@/api/queries';
 import { useTick } from '@/hooks/useTick';
-import { btnLink, btnPurple, input } from '@/lib/ui';
-import { LiveDot } from '@/components/common/LiveDot';
-import { agentState, agentStateTitle } from '@/lib/agents';
-import { timeAgo } from '@/lib/format';
-
-function errorText(err: Error): string {
-  if (err instanceof ApiError && err.status === 409) return 'Already answered or closed; refreshing.';
-  return err.message;
-}
+import { AgentDot } from '@/components/common/AgentDot';
+import { MutationError } from '@/components/common/MutationError';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { useQuestionActions } from '@/components/questions/useQuestionActions';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
+import { agentState } from '@/lib/agents';
+import { QUESTION_CONFLICT_TEXT } from '@/lib/errors';
 
 /** Option button of the task-page question card: white, `purple-option` border, 40px. */
 const optionBtn =
@@ -33,26 +33,16 @@ export function QuestionCard({
 }) {
   const now = useTick();
   const agents = useProjectAgents(question.projectId);
-  const answer = useAnswerQuestion();
-  const cancel = useCancelQuestion();
+  const actions = useQuestionActions(question);
+  const { answer, busy, dismiss } = actions;
   const [text, setText] = useState('');
   const asker = agents.data?.find((a) => a.id === question.askedByAgentId);
   const askerState = asker ? agentState(asker, now) : null;
-  const busy = answer.isPending || cancel.isPending;
-  const error = answer.error ?? cancel.error;
 
-  const send = (value: string) => {
-    const v = value.trim();
-    if (!v || busy) return;
-    answer.mutate({ question, answer: v }, { onSuccess: () => setText('') });
-  };
+  const send = (value: string) => actions.send(value, () => setText(''));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     send(text);
-  };
-  const dismiss = () => {
-    if (!window.confirm('Dismiss this question? The agent will see it as cancelled.')) return;
-    cancel.mutate({ question });
   };
   const offline = askerState && askerState !== 'live';
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
@@ -63,10 +53,11 @@ export function QuestionCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`question-${question.id}-heading`} className="flex items-center gap-1.5 text-sm font-semibold text-purple-text">
-          {asker && askerState && <LiveDot state={askerState} title={agentStateTitle(asker, now)} />}
+          {asker && <AgentDot agent={asker} now={now} />}
           {askerName} is waiting for your answer
         </h2>
-        <span className="text-[13px] text-purple-text">asked {timeAgo(question.createdAt, now)}</span>
+        <span className="text-[13px] text-purple-text">asked <RelativeTime iso={question.createdAt} now={now} />
+        </span>
       </div>
       {subtaskTitle && <p className="text-[13px] text-muted">on subtask &ldquo;{subtaskTitle}&rdquo;</p>}
       <p className="whitespace-pre-wrap break-words text-base font-semibold">{question.question}</p>
@@ -80,30 +71,31 @@ export function QuestionCard({
         </div>
       )}
       <form onSubmit={submit} className="flex flex-wrap gap-2">
-        <label htmlFor={`question-${question.id}-answer`} className="sr-only">
+        <Label htmlFor={`question-${question.id}-answer`} className="sr-only">
           Your answer
-        </label>
-        <input
+        </Label>
+        <Input
           id={`question-${question.id}-answer`}
           type="text"
-          className={`${input} min-w-0 flex-[1_1_260px] border-purple-option px-3 py-[9px]`}
+          className="min-w-0 flex-[1_1_260px] border-purple-option px-3 py-[9px]"
           maxLength={10000}
           placeholder="Or write your own answer"
           value={text}
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" className={`${btnPurple} min-h-10 px-4`} disabled={busy || !text.trim()}>
+        <Button type="submit" variant="purple" className="min-h-10 px-4" disabled={busy || !text.trim()}>
           {answer.isPending ? 'Sending...' : 'Send'}
-        </button>
+        </Button>
       </form>
-      {error && <p className="text-sm text-red-text">{errorText(error)}</p>}
+      <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
-        <button type="button" className={`${btnLink} text-muted`} disabled={busy} onClick={dismiss}>
+        <Button variant="link" className="text-muted" disabled={busy} onClick={() => dismiss.ask()}>
           Dismiss
-        </button>
+        </Button>
         {offline && <span className="text-muted">Agent offline; it will see the answer on its next get_task.</span>}
       </div>
+      <DismissQuestionDialog question={question} actions={actions} />
     </section>
   );
 }
