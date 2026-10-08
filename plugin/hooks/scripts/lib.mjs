@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 export const DEFAULT_AGENT_NAME = 'claude-code';
@@ -15,7 +16,11 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
+/** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
+export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
+/** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
+export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs', import.meta.url)).replace(/\\/g, '/');
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -350,8 +355,8 @@ export function dodLines(items) {
   return ['Definition of done (confirm via update_task dodConfirmed):', ...list.map((i) => `- ${i.text} #${i.id}`)];
 }
 
-/** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
-export function protocolLines(name) {
+/** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName), `docScript` the awm-doc.mjs path to show. */
+export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. register_agent (name "${name}", project = folder name, rootPath = cwd, protocolVersion ${PROTOCOL_VERSION}); keep agentId and pass it to EVERY AWM call; relay protocolNotice to the user once.`,
@@ -366,6 +371,7 @@ export function protocolLines(name) {
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
     '11. Project notes hold durable decisions/conventions: follow them (projectNotes in register_agent; get_project_notes when truncated); record new ones with set_project_notes mode "append" (one or two sentences; not task progress).',
     '12. Descriptions, notes (task, subtask, add_note), summary changed/remaining and release_task notes are Markdown (GFM, rendered on the board): short paragraphs, "-" lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths/commands/ids/SHAs, fenced code blocks for multi-line code/output; titles stay plain text.',
+    `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
   ];
 }
 

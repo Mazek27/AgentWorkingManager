@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AGENT_STALE_AFTER_MS,
   ApiError,
+  DOC_SCRIPT_PATH,
   PROTOCOL_VERSION,
   agentName,
   api,
@@ -686,7 +687,18 @@ describe('session-start', () => {
     expect(ctx).toContain(`Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`);
     expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION})`);
     expect(ctx).toContain('relay protocolNotice to the user once');
-    expect(ctx.endsWith(protocolLines('claude-code-s1').join('\n'))).toBe(true);
+    expect(ctx.endsWith(protocolLines('claude-code-s1', DOC_SCRIPT_PATH).join('\n'))).toBe(true);
+  });
+
+  it('protocol step 13 sends long Markdown to documents with the absolute awm-doc.mjs path', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('13. Long Markdown');
+    expect(ctx).toContain(`node "${DOC_SCRIPT_PATH}" --agent <agentId> --task <taskId>`);
+    expect(existsSync(DOC_SCRIPT_PATH)).toBe(true);
+    expect(DOC_SCRIPT_PATH).not.toContain('\\');
+    expect(protocolLines('x').join('\n')).toContain('node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs"');
   });
 
   it('unreachable server still emits the single line (no meta line)', async () => {
