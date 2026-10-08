@@ -21,7 +21,7 @@ import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
-import { createServices, type Services } from '../services/index.js';
+import { createServices, registerAgentResult, type Services } from '../services/index.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -734,6 +734,30 @@ describe('agent staleness over REST', () => {
     const missing = await app.request('/api/agents/ghost/heartbeat', { method: 'POST' });
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: expect.stringContaining('ghost') });
+  });
+
+  it('POST /api/agents/register registers idempotently, validates, and flags a protocol mismatch', async () => {
+    const post = (body: unknown) =>
+      app.request('/api/agents/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const res = await post({ name: 'reg', project: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+    expect(res.status).toBe(200);
+    const first = (await res.json()) as Record<string, unknown>;
+    expect(first).toMatchObject({ projectName: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+    expect(first).not.toHaveProperty('protocolNotice');
+    const direct = registerAgentResult(services.agents.register({ name: 'reg', project: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION }), AWM_PROTOCOL_VERSION);
+    expect(Object.keys(first).sort()).toEqual(Object.keys(direct).sort());
+    expect(services.projects.get(first.projectId as string)?.name).toBe('reg-proj');
+
+    const again = (await (await post({ name: 'reg', project: 'reg-proj' })).json()) as Record<string, unknown>;
+    expect(again.agentId).toBe(first.agentId);
+    expect(again.protocolNotice).toEqual(expect.any(String));
+
+    expect((await post({ project: 'reg-proj' })).status).toBe(400);
+    expect((await post({ name: '', project: 'x' })).status).toBe(400);
   });
 
   it('task and agent JSON carry orphaned and staleAt', async () => {

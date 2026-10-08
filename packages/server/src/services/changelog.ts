@@ -18,7 +18,7 @@ export function truncateSummary(text: string, max: number = EXPORT_SUMMARY_MAX_C
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** Start of a paragraph appended to notes by add_note before protocol 14: `[2026-10-07T20:15:00Z] `. */
+/** Start of a paragraph appended to notes by add_note before protocol 15: `[2026-10-07T20:15:00Z] `. */
 const NOTE_ENTRY_RE = /(?:^|\n\n)\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z](?: |$)/g;
 
 /**

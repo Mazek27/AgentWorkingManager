@@ -28,7 +28,7 @@ export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from '.
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
-export { protocolNotice } from './protocol.js';
+export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
 export type { NoteEntriesService } from './note-entries.js';
