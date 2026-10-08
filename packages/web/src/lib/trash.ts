@@ -1,6 +1,6 @@
 // Pure helpers for the trash (CONTRACT "Soft delete"): confirm texts, the toggle and the deleted-task banner.
 import type { Trash } from '@awm/shared';
-import { timeAgo } from './format';
+import { timeAgo } from '@/lib/format';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 

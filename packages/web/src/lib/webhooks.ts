@@ -16,7 +16,7 @@ import type {
   WebhookEventType,
   WebhookFormat,
 } from '@awm/shared';
-import { timeAgo } from './format';
+import { timeAgo } from '@/lib/format';
 import { BADGE_TONE_CLASSES, type BadgeTone } from './tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {

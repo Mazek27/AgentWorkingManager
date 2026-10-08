@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useMilestones, useTasks, useTrash } from '../api/queries';
+import { useMilestones, useTasks, useTrash } from '@/api/queries';
 import { taskHref } from '@/lib/hrefs';
-import { projectTabHref } from '../lib/nav';
+import { projectTabHref } from '@/lib/nav';
 import {
   archivableCount,
   countTasks,
@@ -10,8 +10,8 @@ import {
   navColumns,
   taskIndexOf,
   type TaskView,
-} from '../lib/projectTasks';
-import { isInteractiveTarget } from '../lib/shortcuts';
+} from '@/lib/projectTasks';
+import { isInteractiveTarget } from '@/lib/shortcuts';
 import {
   EMPTY_FILTERS,
   TASK_SEARCH_ID,
@@ -21,8 +21,8 @@ import {
   toApiQuery,
   toSearchParams,
   type FilterChange,
-} from '../lib/taskFilters';
-import { toggleTrashParam, trashCount } from '../lib/trash';
+} from '@/lib/taskFilters';
+import { toggleTrashParam, trashCount } from '@/lib/trash';
 import { useHotkeys } from './useHotkeys';
 import { useListSelection } from './useListSelection';
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { ProjectWithCounts } from '@awm/shared';
-import { keys } from '../api/keys';
+import { keys } from '@/api/keys';
 import {
   NOTIFY_PREFS_KEY,
   classify,
@@ -11,9 +11,9 @@ import {
   notifySupport,
   savePrefs,
   shouldShow,
-} from '../lib/notify';
-import type { NotificationPrefs, NotificationSpec, NotifySupport } from '../lib/notify';
-import { beep } from '../lib/sound';
+} from '@/lib/notify';
+import type { NotificationPrefs, NotificationSpec, NotifySupport } from '@/lib/notify';
+import { beep } from '@/lib/sound';
 import { subscribeLiveEvents } from './useLiveUpdates';
 
 // ---------------------------------------------------------------------------

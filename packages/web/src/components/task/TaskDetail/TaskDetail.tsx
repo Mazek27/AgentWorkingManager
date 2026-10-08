@@ -1,0 +1,110 @@
+import { useState } from 'react';
+import type { TaskDetail as TaskDetailData, TaskRef } from '@awm/shared';
+import { useNavigate, useSearchParams } from 'react-router';
+import { useDeleteTask, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
+import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
+import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { Breadcrumb } from '@/components/common/Breadcrumb';
+import { QuestionHistory } from '@/components/questions/QuestionHistory';
+import { ActivityCard } from '@/components/task/ActivityCard';
+import { FilesTable } from '@/components/task/FilesTable';
+import { FooterActions } from '@/components/task/FooterActions';
+import { HandoffDodSection } from '@/components/task/HandoffDodSection';
+import { NotesSection } from '@/components/task/NotesSection';
+import { PropertyCard } from '@/components/task/PropertyCard';
+import { SubtaskList } from '@/components/task/SubtaskList';
+import { TaskFlags } from '@/components/task/TaskFlags';
+import { TaskGithubControls } from '@/components/task/TaskGithubControls';
+import { TaskHeading } from '@/components/task/TaskHeading';
+import { TaskQuestions } from '@/components/task/TaskQuestions';
+import { useTick } from '@/hooks/useTick';
+import { shortId } from '@/lib/format';
+import { btn } from '@/lib/ui';
+
+export function TaskDetail({ task }: { task: TaskDetailData }) {
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const update = useUpdateTask();
+  const trash = useDeleteTask();
+  const project = useProject(task.projectId);
+  const milestones = useMilestones(task.projectId);
+  const tasks = useTasks(task.projectId);
+  const now = useTick();
+  const [editing, setEditing] = useState(false);
+  // A task in the trash is shown read-only: the fieldset below disables every control; Restore sits outside it.
+  const readOnly = task.deletedAt !== null;
+  const editingHeader = editing && !readOnly;
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ id: task.id, projectId: task.projectId, patch: p });
+  const candidates: TaskRef[] = (tasks.data ?? [])
+    .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
+    .map((t) => ({ id: t.id, title: t.title, status: t.status }));
+  const projectHref = `/projects/${task.projectId}`;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Breadcrumb
+          items={[
+            { label: project.data?.name ?? 'Project', to: projectHref },
+            { label: 'Board', to: projectHref },
+            { label: shortId(task.id), mono: true, title: task.id },
+          ]}
+        />
+        {!readOnly && !editingHeader && (
+          <button type="button" className={btn} title="Edit title and description" onClick={() => setEditing(true)}>
+            <span aria-hidden="true">{'✎'}</span> Edit
+          </button>
+        )}
+      </div>
+      <DeletedTaskBanner task={task} now={now} />
+      <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-5">
+        <header className="flex flex-col gap-2.5">
+          <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
+          <TaskFlags task={task} now={now} />
+          <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+        </header>
+
+        <div className="flex flex-wrap items-start gap-7">
+          <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-6">
+            <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
+            <SubtaskList task={task} project={project.data} readOnly={readOnly} />
+            <FilesTable task={task} project={project.data} />
+            <NotesSection task={task} readOnly={readOnly} />
+            <HandoffDodSection task={task} project={project.data} />
+            <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
+            {!readOnly && (
+              <FooterActions
+                task={task}
+                archivePending={update.isPending}
+                trashPending={trash.isPending}
+                trashError={trash.error}
+                onArchiveToggle={() => patch({ archived: !task.archivedAt })}
+                onTrash={() =>
+                  trash.mutate({ id: task.id, projectId: task.projectId }, { onSuccess: () => navigate(projectHref) })
+                }
+              />
+            )}
+          </div>
+
+          <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
+            <PropertyCard
+              task={task}
+              now={now}
+              pending={update.isPending}
+              milestones={milestones.data ?? []}
+              dependencyCandidates={candidates}
+              onStatusChange={(status) => patch({ status })}
+              onUnassign={() => patch({ assignedAgentId: null })}
+              onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
+              onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}
+              onMilestoneChange={(milestoneId) => patch({ milestoneId })}
+              github={<TaskGithubControls task={task} project={project.data} />}
+              error={update.error}
+            />
+            <ActivityCard activity={task.activity} />
+          </aside>
+        </div>
+      </fieldset>
+    </div>
+  );
+}

@@ -3,7 +3,7 @@
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
 import type { Activity, Status } from '@awm/shared';
-import { truncate } from './format';
+import { truncate } from '@/lib/format';
 import { externalRefLabel } from './github';
 import { statusLabel } from './status';
 

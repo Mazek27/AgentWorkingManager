@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { readRaw, writeRaw } from '../lib/markdown';
+import { readRaw, writeRaw } from '@/lib/markdown';
 
 /**
  * The Rendered / Raw choice for every Markdown block: one global preference (`localStorage['awm.markdownRaw']`).

@@ -1,0 +1,66 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Link, Outlet, useLocation, useParams } from 'react-router';
+import { useProject, useProjectAgents } from '@/api/queries';
+import { activeProjectTab, type ProjectTab } from '@/lib/nav';
+import { btn } from '@/lib/ui';
+import { EmptyState } from '@/components/common/EmptyState';
+import { Loading } from '@/components/common/Loading';
+import { Modal } from '@/components/ui/Modal';
+import { NewTaskForm } from '@/components/tasks/NewTaskForm';
+import { ProjectHeader } from '@/components/shell/ProjectHeader';
+import { ProjectTabs } from '@/components/shell/ProjectTabs';
+import { TabBarSlotContext } from '@/components/shell/TabBarSlot';
+import { type ProjectOutletContext } from './useProjectLayout';
+
+/** Header and List show the presence group + "New task". */
+const ACTION_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['board', 'list']);
+
+/**
+ * `/projects/:projectId/*`: project header + tab bar + the routed tab page. Loads the project and its agents
+ * once for every tab and owns the "New task" modal.
+ */
+export function ProjectLayout() {
+  const { projectId = '' } = useParams();
+  const { pathname } = useLocation();
+  const project = useProject(projectId);
+  const agents = useProjectAgents(projectId);
+  const tab = activeProjectTab(pathname);
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
+  const openNewTask = useCallback(() => setNewTaskOpen(true), []);
+
+  const agentList = useMemo(() => agents.data ?? [], [agents.data]);
+  const ctx = useMemo<ProjectOutletContext | null>(
+    () => (project.data ? { project: project.data, agents: agentList, tab, openNewTask } : null),
+    [project.data, agentList, tab, openNewTask],
+  );
+
+  if (project.isPending) return <Loading />;
+  if (project.error || !ctx) {
+    return (
+      <EmptyState title="Could not load project" description={project.error?.message}>
+        <Link to="/" className={btn}>
+          Back to projects
+        </Link>
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-[18px]">
+      <ProjectHeader
+        project={ctx.project}
+        agents={agentList}
+        showActions={tab !== null && ACTION_TABS.has(tab)}
+        onNewTask={openNewTask}
+      />
+      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} />
+      <TabBarSlotContext.Provider value={slotEl}>
+        <Outlet context={ctx} />
+      </TabBarSlotContext.Provider>
+      <Modal open={newTaskOpen} onClose={() => setNewTaskOpen(false)} title="New task">
+        <NewTaskForm projectId={projectId} onDone={() => setNewTaskOpen(false)} />
+      </Modal>
+    </div>
+  );
+}

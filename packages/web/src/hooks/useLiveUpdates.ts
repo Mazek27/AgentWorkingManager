@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ServerEventSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
-import { createInvalidationBatcher } from '../api/invalidate';
-import { AUTHORIZED_EVENT } from '../lib/auth';
+import { createInvalidationBatcher } from '@/api/invalidate';
+import { AUTHORIZED_EVENT } from '@/lib/auth';
 
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 
