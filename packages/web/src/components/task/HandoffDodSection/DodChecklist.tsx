@@ -1,6 +1,8 @@
 import { dodSummary, type Project, type TaskDetail } from '@awm/shared';
 import { useUpdateTask } from '@/api/queries';
-import { card } from '@/lib/ui';
+import { MutationError } from '@/components/common/MutationError';
+import { Card } from '@/components/ui/Card';
+import { cn } from '@/lib/utils';
 
 /**
  * Definition of done of a done task. With a recorded check: the snapshot as checkboxes (toggling one PATCHes the
@@ -25,11 +27,11 @@ export function DodChecklist({ task, project }: { task: TaskDetail; project?: Pr
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className={`text-sm font-semibold ${incomplete ? 'text-amber-text' : ''}`}>
+      <h3 className={cn('text-sm font-semibold', incomplete && 'text-amber-text')}>
         Definition of done{s ? ` ${s.confirmed}/${s.total}` : ''}
       </h3>
       {!check && <p className="text-sm text-muted">No DoD check recorded. Tick the items that were verified.</p>}
-      <ul className={`${card} divide-y divide-divider`}>
+      <Card as="ul" className="divide-y divide-divider">
         {rows.map((item) => (
           <li key={item.id} className="px-4 py-2 text-sm">
             <label className="flex cursor-pointer items-start gap-2.5">
@@ -40,12 +42,12 @@ export function DodChecklist({ task, project }: { task: TaskDetail; project?: Pr
                 disabled={update.isPending}
                 onChange={(e) => toggle(item.id, e.target.checked)}
               />
-              <span className={`break-words ${item.confirmed ? '' : 'text-amber-text'}`}>{item.text}</span>
+              <span className={cn('break-words', !item.confirmed && 'text-amber-text')}>{item.text}</span>
             </label>
           </li>
         ))}
-      </ul>
-      {update.error && <p className="text-sm text-red-text">{update.error.message}</p>}
+      </Card>
+      <MutationError error={update.error} />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import type { Agent, TaskDetail } from '@awm/shared';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
 import { PropertyCard } from './PropertyCard';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
@@ -58,21 +57,19 @@ const noop = () => {};
 
 
 function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> = {}) {
-  return renderToStaticMarkup(
-    <MemoryRouter>
-      <PropertyCard
-        task={t}
-        now={NOW}
-        milestones={[]}
-        dependencyCandidates={[]}
-        onStatusChange={noop}
-        onUnassign={noop}
-        onAddDependency={noop}
-        onRemoveDependency={noop}
-        onMilestoneChange={noop}
-        {...extra}
-      />
-    </MemoryRouter>,
+  return renderStatic(
+    <PropertyCard
+      task={t}
+      now={NOW}
+      milestones={[]}
+      dependencyCandidates={[]}
+      onStatusChange={noop}
+      onUnassign={noop}
+      onAddDependency={noop}
+      onRemoveDependency={noop}
+      onMilestoneChange={noop}
+      {...extra}
+    />,
   );
 }
 
@@ -91,8 +88,8 @@ describe('PropertyCard', () => {
 
   it('renders the status select in the status colour and the updated time', () => {
     const html = card(task());
-    expect(html).toContain('id="task-status"');
-    expect(html).toContain('text-accent-text');
+    expect(html).toMatch(/<button[^>]*role="combobox"[^>]*class="[^"]*font-semibold text-accent-text"[^>]*id="task-status"/);
+    expect(html).toContain('>In progress<');
     expect(html).toContain('4m ago');
     expect(card(task({ status: 'done' }))).toContain('text-green-text');
   });
@@ -111,6 +108,10 @@ describe('PropertyCard', () => {
     expect(html).toContain('href="/projects/p1/tasks/a"');
     expect(html).toContain('Remove dependency Label cache');
     expect(html).toContain('Add dependency');
+    // "Add dependency" is a link-styled Select (combobox) showing its placeholder.
+    const addDep = html.match(/<button[^>]*aria-label="Add dependency"[^>]*>/)?.[0] ?? '';
+    expect(addDep).toContain('role="combobox"');
+    expect(addDep).toContain('data-placeholder=""');
     expect(html).toContain('Blocks');
     expect(html).toContain('Import templates from a repo file');
     expect(card(task())).not.toContain('Add dependency');
@@ -119,9 +120,12 @@ describe('PropertyCard', () => {
 
   it('shows the milestone select only when the project has milestones (or the task keeps an unknown one)', () => {
     expect(card(task())).not.toContain('task-milestone');
-    const withList = card(task(), { milestones: [{ id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never] });
-    expect(withList).toContain('task-milestone');
-    expect(withList).toContain('v1.0');
+    const milestones = [{ id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never];
+    const withList = card(task(), { milestones });
+    expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-milestone"/);
+    // The Select trigger shows the selected option's label (the options are portalled, not in static markup).
+    expect(withList).toMatch(/id="task-milestone"><span[^>]*><span[^>]*>None</);
+    expect(card(task({ milestoneId: 'm1' }), { milestones })).toContain('v1.0');
     expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
   });
 

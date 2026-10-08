@@ -1,11 +1,12 @@
 import type { Project, TaskDetail } from '@awm/shared';
 import { HandoffCard } from '@/components/task/HandoffCard';
+import { TaskSection } from '@/components/task/TaskSection';
+import { countLabel } from '@/lib/format';
 import { DodChecklist } from './DodChecklist';
 
 /** Placeholder text of the dashed empty state. */
 export function handoffPlaceholder(dodItems: number): string {
-  const dod =
-    dodItems > 0 ? `, and the ${dodItems} Definition of Done item${dodItems === 1 ? '' : 's'} it confirmed` : '';
+  const dod = dodItems > 0 ? `, and the ${countLabel(dodItems, 'Definition of Done item')} it confirmed` : '';
   return `Filled in by the agent when the task is done: what changed, which files, what remains${dod}.`;
 }
 
@@ -19,10 +20,7 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
   const dodItems = project?.definitionOfDone?.length ?? 0;
   const empty = !done && !task.summary;
   return (
-    <section aria-labelledby="handoff-heading" className="flex flex-col gap-2.5">
-      <h2 id="handoff-heading" className="text-base font-semibold">
-        Handoff and Definition of Done
-      </h2>
+    <TaskSection headingId="handoff-heading" title="Handoff and Definition of Done">
       {empty ? (
         <p className="rounded-card border border-dashed border-dot-idle px-4 py-3.5 text-sm text-muted">{handoffPlaceholder(dodItems)}</p>
       ) : (
@@ -38,6 +36,6 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
           {done && <DodChecklist task={task} project={project} />}
         </div>
       )}
-    </section>
+    </TaskSection>
   );
 }

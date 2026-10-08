@@ -1,7 +1,7 @@
 import type { TaskSummary } from '@awm/shared';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Card } from '@/components/ui/Card';
 import { useTick } from '@/hooks/useTick';
-import { card } from '@/lib/ui';
-import { timeAgo } from '@/lib/format';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 
@@ -10,7 +10,7 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
   const now = useTick(30_000);
   const remaining = summary.remaining.trim();
   return (
-    <div className={`${card} space-y-3 p-3 text-sm`}>
+    <Card className="space-y-3 p-3 text-sm">
       <div>
         <h3 className={heading}>Changed</h3>
         <p className="whitespace-pre-wrap break-words">{summary.changed}</p>
@@ -30,16 +30,14 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
       <div>
         <h3 className={heading}>Remaining</h3>
         {remaining ? (
-          <p className="whitespace-pre-wrap break-words rounded-ctl bg-amber-chip px-2 py-1 text-amber-text">
-            {remaining}
-          </p>
+          <p className="whitespace-pre-wrap break-words rounded-ctl bg-amber-chip px-2 py-1 text-amber-text">{remaining}</p>
         ) : (
           <p className="text-muted">nothing</p>
         )}
       </div>
       <p className="text-xs text-muted">
-        by {summary.agentName ?? 'you (UI)'} · {timeAgo(summary.createdAt, now)}
+        by {summary.agentName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
       </p>
-    </div>
+    </Card>
   );
 }

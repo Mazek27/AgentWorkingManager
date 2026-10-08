@@ -1,9 +1,7 @@
 import type { Agent, Project, TaskDetail } from '@awm/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
 import { TaskPage } from './TaskPage';
 
 const agent: Agent = {
@@ -131,22 +129,18 @@ const task = {
 
 
 function render(t: TaskDetail) {
-  const client = new QueryClient();
-  client.setQueryData(keys.task(t.id), t);
-  client.setQueryData(keys.project('p1'), project);
-  client.setQueryData(keys.milestones('p1'), []);
-  client.setQueryData(keys.tasks('p1'), []);
-  client.setQueryData(keys.agentsFor('p1'), [agent]);
-  client.setQueryData(keys.noteVersions(t.id), [{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }]);
-  return renderToStaticMarkup(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/projects/p1/tasks/${t.id}?focus=question`]}>
-        <Routes>
-          <Route path="/projects/:projectId/tasks/:taskId" element={<TaskPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  return renderStatic(<TaskPage />, {
+    route: `/projects/p1/tasks/${t.id}?focus=question`,
+    path: '/projects/:projectId/tasks/:taskId',
+    data: [
+      [keys.task(t.id), t],
+      [keys.project('p1'), project],
+      [keys.milestones('p1'), []],
+      [keys.tasks('p1'), []],
+      [keys.agentsFor('p1'), [agent]],
+      [keys.noteVersions(t.id), [{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }]],
+    ],
+  });
 }
 
 
@@ -220,20 +214,20 @@ describe('TaskPage (static)', () => {
 
   it('renders title and description read-only with an Edit button at the top', () => {
     const html = render(task);
-    expect(html).toContain('title="Edit title and description"');
+    expect(html).toContain('data-tip="Edit title and description"');
     expect(html).not.toContain('Click to edit');
     expect(html).not.toContain('aria-label="Task title"');
     expect(html).not.toContain('aria-label="Task description"');
     expect(html).not.toContain('<form aria-label="Edit task"');
     expect(html).toContain('When importing issues, pick a task template from the issue labels.');
     // The button sits in the top row, next to the breadcrumb and before the title.
-    expect(html.indexOf('title="Edit title and description"')).toBeGreaterThan(html.indexOf('aria-label="Breadcrumb"'));
-    expect(html.indexOf('title="Edit title and description"')).toBeLessThan(html.indexOf('<h1'));
+    expect(html.indexOf('data-tip="Edit title and description"')).toBeGreaterThan(html.indexOf('aria-label="Breadcrumb"'));
+    expect(html.indexOf('data-tip="Edit title and description"')).toBeLessThan(html.indexOf('<h1'));
   });
 
   it('hides the Edit button when the page is read-only (task in the trash)', () => {
     const html = render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail);
-    expect(html).not.toContain('title="Edit title and description"');
+    expect(html).not.toContain('data-tip="Edit title and description"');
     expect(html).toContain('<h1');
   });
 });

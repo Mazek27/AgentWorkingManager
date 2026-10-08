@@ -1,9 +1,12 @@
-import { useState } from 'react';
 import { effectiveGithubRepo, type Project, type TaskDetail } from '@awm/shared';
 import { useExportTaskToGithub, useGithubStatus, useUnlinkExternalRef } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { XS_LEADING } from '@/components/task/linkLeading';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
+import { useConfirm } from '@/hooks/useConfirm';
 import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '@/lib/github';
-import { btnLink } from '@/lib/ui';
+import { cn } from '@/lib/utils';
 
 /**
  * GitHub issue row of the property card: linked -> `owner/repo#123` (new tab) + Unlink; unlinked -> "Create GitHub
@@ -13,7 +16,8 @@ export function TaskGithubControls({ task, project }: { task: TaskDetail; projec
   const exportTask = useExportTaskToGithub();
   const unlink = useUnlinkExternalRef();
   const status = useGithubStatus(!task.externalRef);
-  const [confirm, setConfirm] = useState<'export' | 'unlink' | null>(null);
+  const confirmExport = useConfirm();
+  const confirmUnlink = useConfirm();
   const repo = project ? effectiveGithubRepo(project) : null;
   const vars = { taskId: task.id, projectId: task.projectId };
 
@@ -29,19 +33,17 @@ export function TaskGithubControls({ task, project }: { task: TaskDetail; projec
         ) : (
           <span className="truncate font-mono text-xs">{text}</span>
         )}
-        <button type="button" className={`${btnLink} text-xs text-muted`} disabled={unlink.isPending} onClick={() => setConfirm('unlink')}>
+        <Button variant="link" className={cn('text-muted', XS_LEADING)} disabled={unlink.isPending} onClick={() => confirmUnlink.ask()}>
           Unlink
-        </button>
+        </Button>
         <ConfirmDialog
-          open={confirm === 'unlink'}
+          {...confirmUnlink.dialogProps}
           title="Unlink GitHub issue"
           confirmLabel="Unlink"
           pendingLabel="Unlinking..."
           danger={false}
-          pending={unlink.isPending}
-          error={unlink.error}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => unlink.mutate(vars, { onSuccess: () => setConfirm(null) })}
+          mutation={unlink}
+          onConfirm={() => unlink.mutate(vars, { onSuccess: confirmUnlink.close })}
         >
           {`Remove the link to ${text}? The issue on GitHub is not changed; it can be imported or created again.`}
         </ConfirmDialog>
@@ -52,28 +54,19 @@ export function TaskGithubControls({ task, project }: { task: TaskDetail; projec
   const reason = !repo ? 'Set the project’s GitHub repository first (Settings > GitHub)' : githubUnavailableReason(status.data);
   return (
     <span className="flex items-center gap-2">
-      <button
-        type="button"
-        className={`${btnLink} text-xs`}
-        disabled={!!reason || exportTask.isPending}
-        title={reason ?? `Create an issue in ${repo} from this task and link it`}
-        onClick={() => {
-          exportTask.reset();
-          setConfirm('export');
-        }}
-      >
-        {exportTask.isPending ? 'Creating issue...' : 'Create GitHub issue'}
-      </button>
+      <Tip content={reason ?? `Create an issue in ${repo} from this task and link it`} wrap={!!reason}>
+        <Button variant="link" className={XS_LEADING} disabled={!!reason || exportTask.isPending} onClick={() => confirmExport.ask()}>
+          {exportTask.isPending ? 'Creating issue...' : 'Create GitHub issue'}
+        </Button>
+      </Tip>
       <ConfirmDialog
-        open={confirm === 'export'}
+        {...confirmExport.dialogProps}
         title="Create GitHub issue"
         confirmLabel="Create issue"
         pendingLabel="Creating..."
         danger={false}
-        pending={exportTask.isPending}
-        error={exportTask.error}
-        onCancel={() => setConfirm(null)}
-        onConfirm={() => exportTask.mutate(vars, { onSuccess: () => setConfirm(null) })}
+        mutation={exportTask}
+        onConfirm={() => exportTask.mutate(vars, { onSuccess: confirmExport.close })}
       >
         {`Create an issue in ${repo ?? ''}? Title, description, subtasks and linked commits are copied; the task gets linked to it.`}
       </ConfirmDialog>

@@ -17,9 +17,11 @@ import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { shortId } from '@/lib/format';
-import { btn } from '@/lib/ui';
+import { projectHref } from '@/lib/hrefs';
 
 export function TaskDetail({ task }: { task: TaskDetailData }) {
   const navigate = useNavigate();
@@ -38,22 +40,24 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const candidates: TaskRef[] = (tasks.data ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
     .map((t) => ({ id: t.id, title: t.title, status: t.status }));
-  const projectHref = `/projects/${task.projectId}`;
+  const boardHref = projectHref(task.projectId);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Breadcrumb
           items={[
-            { label: project.data?.name ?? 'Project', to: projectHref },
-            { label: 'Board', to: projectHref },
-            { label: shortId(task.id), mono: true, title: task.id },
+            { label: project.data?.name ?? 'Project', to: boardHref },
+            { label: 'Board', to: boardHref },
+            { label: shortId(task.id), mono: true, tip: task.id },
           ]}
         />
         {!readOnly && !editingHeader && (
-          <button type="button" className={btn} title="Edit title and description" onClick={() => setEditing(true)}>
-            <span aria-hidden="true">{'✎'}</span> Edit
-          </button>
+          <Tip content="Edit title and description">
+            <Button onClick={() => setEditing(true)}>
+              <span aria-hidden="true">{'✎'}</span> Edit
+            </Button>
+          </Tip>
         )}
       </div>
       <DeletedTaskBanner task={task} now={now} />
@@ -76,11 +80,10 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               <FooterActions
                 task={task}
                 archivePending={update.isPending}
-                trashPending={trash.isPending}
-                trashError={trash.error}
+                trash={trash}
                 onArchiveToggle={() => patch({ archived: !task.archivedAt })}
                 onTrash={() =>
-                  trash.mutate({ id: task.id, projectId: task.projectId }, { onSuccess: () => navigate(projectHref) })
+                  trash.mutate({ id: task.id, projectId: task.projectId }, { onSuccess: () => navigate(boardHref) })
                 }
               />
             )}
