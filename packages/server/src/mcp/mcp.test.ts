@@ -733,7 +733,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
