@@ -28,6 +28,8 @@ export interface EntityListSectionProps<T extends { id: string }> {
   loadErrorTitle?: string;
   /** The list; `edit(item)` opens the edit form. */
   renderList: (items: T[], edit: (item: T) => void) => ReactNode;
+  /** Below the list (e.g. a pager). */
+  footer?: ReactNode;
   dialog: {
     title: (target: 'new' | T) => string;
     wide?: boolean;
@@ -52,6 +54,7 @@ export function EntityListSection<T extends { id: string }>({
   emptyText,
   loadErrorTitle,
   renderList,
+  footer,
   dialog,
   className,
 }: EntityListSectionProps<T>) {
@@ -74,6 +77,7 @@ export function EntityListSection<T extends { id: string }>({
       <MutationError error={query.error} prefix={loadErrorTitle ? `${loadErrorTitle}: ` : ''} />
       {items && items.length === 0 && <p className="text-sm text-muted">{emptyText}</p>}
       {items && items.length > 0 && renderList(items, edit.openEdit)}
+      {footer}
       <Dialog {...edit.dialogProps}>
         {edit.target !== null && (
           <DialogContent title={dialog.title(edit.target)} size={dialog.wide ? 'wide' : 'default'}>

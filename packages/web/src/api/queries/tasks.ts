@@ -1,11 +1,30 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateTaskInput, MoveTaskInput, TaskDetail, TaskFilter, TaskWithCounts, Trash, UpdateTaskInput } from '@awm/shared';
+import { useCallback, useMemo } from 'react';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CreateTaskInput,
+  MoveTaskInput,
+  TaskDetail,
+  TaskFilter,
+  TaskIndex,
+  TaskPage,
+  TaskWithCounts,
+  Trash,
+  UpdateTaskInput,
+} from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
 import { taskFilterQueryString } from '@/lib/taskFilters';
-import { moveBefore } from '@/lib/reorder';
+import {
+  applyTaskMove,
+  findCachedTask,
+  flattenTaskPages,
+  nextTaskPageParam,
+  taskPageQueryString,
+  taskPagesTotal,
+  type TaskPageParams,
+} from '@/lib/taskPages';
 
 /**
  * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key
@@ -23,11 +42,84 @@ export function useTasks(projectId: string, filter?: TaskFilter) {
   });
 }
 
+/**
+ * Titles, statuses and counts of the project's tasks (`GET /tasks/index`; archived ones only with
+ * `includeArchived`): the filter-bar counts, "Archive done" and dependency / question titles without the full list.
+ */
+export function useTaskIndex(projectId: string, includeArchived: boolean) {
+  return useQuery({
+    queryKey: keys.taskIndex(projectId, includeArchived),
+    queryFn: () =>
+      apiFetch<TaskIndex>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/index${includeArchived ? '?includeArchived=true' : ''}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One paged task list as `useTaskPages` returns it: the loaded rows plus what infinite scroll needs. */
+export interface PagedTasks {
+  /** Loaded rows (every page, deduplicated by id). */
+  items: TaskWithCounts[];
+  /** Tasks matching the filters over all pages. */
+  total: number;
+  /** At least the first page is there (possibly the previous filters' rows, see `isPlaceholderData`). */
+  loaded: boolean;
+  isPending: boolean;
+  error: Error | null;
+  /** The previous filters' rows are on screen while the new ones load. */
+  isPlaceholderData: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  /** Any fetch of the list runs (a refetch of the loaded pages too). */
+  isFetching: boolean;
+  /** The last next-page fetch failed (infinite scroll pauses; "Load more" retries). */
+  isFetchNextPageError: boolean;
+  fetchNextPage: () => void;
+}
+
+/**
+ * A task list a page at a time (`GET /tasks/page`, CONTRACT "Pagination"); `fetchNextPage` appends the next one.
+ * The key is a child of keys.tasks(projectId), so every task / subtask / question / agent event refetches the loaded
+ * pages. New filters start from the first page; the previous rows stay on screen meanwhile.
+ */
+export function useTaskPages(projectId: string, params: TaskPageParams, { enabled = true }: { enabled?: boolean } = {}): PagedTasks {
+  const q = useInfiniteQuery({
+    queryKey: keys.taskPages(projectId, params),
+    queryFn: ({ pageParam }) =>
+      apiFetch<TaskPage>(`/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: nextTaskPageParam,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = q;
+  const items = useMemo(() => flattenTaskPages(data?.pages), [data]);
+  // cancelRefetch: false, so a page appended while an event refetches the loaded pages never cancels that refetch.
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  return {
+    items,
+    total: taskPagesTotal(data?.pages),
+    loaded: data !== undefined,
+    isPending: q.isPending,
+    error: q.error,
+    isPlaceholderData: q.isPlaceholderData,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetching: q.isFetching,
+    isFetchNextPageError: q.isFetchNextPageError,
+    fetchNextPage: loadMore,
+  };
+}
+
 /** One task; a task in the trash is returned too (with `deletedAt`), so its page can offer Restore. */
 export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true`),
+    // The activity feed has its own paged query (useTaskActivity), so the detail skips it.
+    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true&activityLimit=0`),
   });
 }
 
@@ -83,7 +175,8 @@ export interface MoveTaskVars extends MoveTaskInput {
 
 /**
  * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): optimistic reorder of every cached task list of the project
- * (filtered ones too), rolled back on error; the refetch after settling (and SSE) brings the server order.
+ * (filtered and paged ones and the task index too, see applyTaskMove), rolled back on error; the refetch after
+ * settling (and SSE) brings the server order.
  */
 export function useMoveTask(projectId: string) {
   const qc = useQueryClient();
@@ -93,14 +186,15 @@ export function useMoveTask(projectId: string) {
     onMutate: async (vars) => {
       const prefix = keys.tasks(projectId);
       await qc.cancelQueries({ queryKey: prefix });
-      const previous = qc.getQueriesData<TaskWithCounts[]>({ queryKey: prefix });
-      qc.setQueriesData<TaskWithCounts[]>({ queryKey: prefix }, (list) =>
-        list
-          ? moveBefore(list, vars.id, vars.beforeId ?? null).map((t) =>
-              t.id === vars.id && vars.status ? { ...t, status: vars.status } : t,
-            )
-          : list,
+      const previous = qc.getQueriesData<unknown>({ queryKey: prefix });
+      const task = findCachedTask(
+        previous.map(([, data]) => data),
+        vars.id,
       );
+      for (const [key, data] of previous) {
+        const next = applyTaskMove(key, data, vars, task);
+        if (next !== data) qc.setQueryData(key, next);
+      }
       return { previous };
     },
     onError: (_err, _vars, ctx) => {

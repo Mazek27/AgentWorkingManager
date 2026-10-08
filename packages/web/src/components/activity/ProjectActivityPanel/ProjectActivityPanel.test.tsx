@@ -19,7 +19,8 @@ const entry = (i: number): Activity => ({
 
 const render = (n: number) =>
   renderStatic(<ProjectActivityPanel projectId="p1" />, {
-    data: [[[...keys.activity('p1'), ACTIVITY_PAGE], Array.from({ length: n }, (_, i) => entry(i))]],
+    // One loaded page of the paged feed (useProjectActivity).
+    data: [[[...keys.activity('p1'), 'pages'], { pages: [Array.from({ length: n }, (_, i) => entry(i))], pageParams: [undefined] }]],
   });
 
 describe('ProjectActivityPanel', () => {

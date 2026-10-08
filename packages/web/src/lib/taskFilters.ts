@@ -1,15 +1,16 @@
 import { STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { Status, TaskFilter, TaskWithCounts } from '@awm/shared';
+import type { Status, TaskFilter } from '@awm/shared';
+import type { TaskPageFilter } from './taskPages';
 
 /** Id of the search box (focused by the `/` shortcut). */
 export const TASK_SEARCH_ID = 'task-search';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive) go
- * to the server;
- * `orphaned=1` and `needsInput=1` narrow the server result client-side (derived fields); `archived=1` also lists
- * archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a view option, not a filter.
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive),
+ * `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged list, CONTRACT "Pagination");
+ * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a
+ * view option, not a filter.
  */
 export interface UiFilters {
   status: Status | null;
@@ -108,15 +109,19 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
   return Object.keys(q).length > 0 ? q : undefined;
 }
 
-/** Client-side part of the filters (derived fields the server does not filter on). */
-export function matchesLocal(task: Pick<TaskWithCounts, 'orphaned' | 'openQuestions'>, f: UiFilters): boolean {
-  return (!f.orphaned || task.orphaned) && (!f.needsInput || task.openQuestions > 0);
+/** The filters of the paged list (`GET /tasks/page`): the server query plus the derived-field toggles. */
+export function toPageFilter(f: UiFilters): TaskPageFilter {
+  return {
+    ...toApiQuery(f),
+    ...(f.orphaned ? { orphaned: true } : {}),
+    ...(f.needsInput ? { needsInput: true } : {}),
+  };
 }
 
-/** `?status=a,b&q=...` for `GET /api/projects/:id/tasks`. */
-export function taskFilterQueryString(filter: TaskFilter | undefined): string {
-  if (!filter) return '';
+/** The task list filters as query params (shared by `GET /tasks` and `GET /tasks/page`). */
+export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParams {
   const p = new URLSearchParams();
+  if (!filter) return p;
   if (filter.status?.length) p.set('status', filter.status.join(','));
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
@@ -124,6 +129,12 @@ export function taskFilterQueryString(filter: TaskFilter | undefined): string {
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');
-  const s = p.toString();
+  if (filter.deleted) p.set('deleted', 'true');
+  return p;
+}
+
+/** `?status=a,b&q=...` for `GET /api/projects/:id/tasks`. */
+export function taskFilterQueryString(filter: TaskFilter | undefined): string {
+  const s = taskFilterParams(filter).toString();
   return s ? `?${s}` : '';
 }

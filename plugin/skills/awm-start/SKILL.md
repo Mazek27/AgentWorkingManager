@@ -13,7 +13,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `12` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `13` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
 
@@ -41,6 +41,7 @@ Connect this session to the AWM task board, show what is open, and start working
 - Finished: `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative, also linked to the task; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work. If the project has a Definition of Done (`definitionOfDone` from `register_agent` / `get_task`), check each item and pass `dodConfirmed` = the ids of the items you actually verified (never an unchecked one); a `dodWarning` in the result lists the unconfirmed ones: verify them and call `update_task` again with all verified ids, or explain in `add_note` why they do not apply.
 - Project-wide decision or newly learned convention that future sessions need: `set_project_notes` with your `projectId`, `mode: "append"` and one or two sentences (task progress belongs in task notes and the `summary`). Use `mode: "replace"` with `baseVersion` from `get_project_notes` only to condense or correct them.
 - Stopping early (unfinished): `release_task` with a `note` on where you left off, so another agent can claim the task.
+- Formatting: task `description`s, notes (`update_task`, `update_subtask`, `add_note`), the handoff `summary` (`changed`, `remaining`) and `release_task` notes are Markdown (GFM), rendered on the board. Use short paragraphs, `-` lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths, commands, ids and SHAs, and fenced code blocks for multi-line code or output. Titles stay plain text.
 - Coordination: when your change may affect other agents (shared files, schema, a finished prerequisite), `post_message` with your `projectId` and `agentId` in one or two sentences (omit `toAgentId` to reach everyone; use an id from `liveAgents` / `read_messages` for one agent). Call `read_messages` before picking a new task and whenever AWM says you have unread messages.
 
 ## IDs

@@ -51,19 +51,60 @@ export function boardMove(from: BoardColumns, to: BoardColumns, id: string): Boa
 
 export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
+/** A move request for card `id` (not always the card the key was pressed on, see keyboardMove). */
+export type CardMove = BoardMove & { id: string };
+
+/** Columns with more pages to load: their loaded end is not the column's end (null `beforeId` = the real end). */
+export type IsPartial = (status: Status) => boolean;
+
+const fullyLoaded: IsPartial = () => false;
+
 /**
- * Keyboard move of card `id` (Alt+Arrow): Left/Right = end of the adjacent column, Up/Down = one place within its
- * column. Null at the board's edge or the column's top/bottom.
+ * Keyboard move of card `id` (Alt+Arrow). Left/Right = end of the adjacent column (its top while that column is only
+ * partly loaded, so the card stays in view); Up/Down = one place within its column. Null at the board's edge or the
+ * column's top/bottom; `'load-more'` for Down on the last loaded card of a partly loaded column (load the next page
+ * first). One place down in front of the unloaded rest is sent as the neighbour moving up (the next card after the
+ * neighbour is not loaded, and `beforeId: null` would mean the column's real end).
  */
-export function keyboardMove(cols: BoardColumns, id: string, key: ArrowKey): BoardMove | null {
+export function keyboardMove(
+  cols: BoardColumns,
+  id: string,
+  key: ArrowKey,
+  partial: IsPartial = fullyLoaded,
+): CardMove | 'load-more' | null {
   const status = columnOf(cols, id);
   if (!status) return null;
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
     const target = STATUS_ORDER[STATUS_ORDER.indexOf(status) + (key === 'ArrowLeft' ? -1 : 1)];
-    return target ? { status: target, beforeId: null } : null;
+    if (!target) return null;
+    const top = cols[target][0];
+    return { id, status: target, beforeId: partial(target) && top ? top : null };
   }
   const list = cols[status];
   const i = list.indexOf(id);
-  if (key === 'ArrowUp') return i > 0 ? { beforeId: list[i - 1]! } : null;
-  return i < list.length - 1 ? { beforeId: list[i + 2] ?? null } : null;
+  if (key === 'ArrowUp') return i > 0 ? { id, beforeId: list[i - 1]! } : null;
+  if (i === list.length - 1) return partial(status) ? 'load-more' : null;
+  const after = list[i + 2];
+  if (after !== undefined || !partial(status)) return { id, beforeId: after ?? null };
+  return { id: list[i + 1]!, beforeId: id };
+}
+
+/**
+ * `m` (a drop of card `id`, from boardMove) made safe for partly loaded columns: a drop at the loaded end of such a
+ * column (`beforeId: null`) would send the card to the column's real end, out of view. The one case expressible
+ * with loaded cards (the card was right before the last loaded one of the same column) becomes that card moving up;
+ * anything else is `'load-more'` (load the target column's next page, then drop again).
+ */
+export function safeDrop(
+  origin: BoardColumns,
+  id: string,
+  m: BoardMove,
+  partial: IsPartial = fullyLoaded,
+): CardMove | 'load-more' {
+  const fromStatus = columnOf(origin, id);
+  const toStatus = m.status ?? fromStatus;
+  if (m.beforeId !== null || !toStatus || !partial(toStatus)) return { id, ...m };
+  const list = origin[toStatus];
+  if (!m.status && list.indexOf(id) === list.length - 2) return { id: list[list.length - 1]!, beforeId: id };
+  return 'load-more';
 }

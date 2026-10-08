@@ -13,8 +13,8 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import type { TaskWithCounts } from '@awm/shared';
 import { COLUMN_PREFIX } from '@/components/board/KanbanColumn';
-import { boardMove, placeIn, type BoardColumns } from '@/lib/board';
-import { boardAccessibility, collisionDetection, containerOf, type SubmitMove } from './dnd';
+import { boardMove, columnOf, placeIn, safeDrop, type BoardColumns, type IsPartial } from '@/lib/board';
+import { boardAccessibility, collisionDetection, containerOf, type NeedMore, type SubmitMove } from './dnd';
 
 /** Local board order while a drag runs (and until the optimistic update of the drop lands in `base`). */
 interface Override {
@@ -25,8 +25,9 @@ interface Override {
 /**
  * The dnd-kit side of the board: sensors (pointer with a 4px threshold, keyboard), the live column order while a
  * card is dragged (a card crossing into another column moves there right away, so that column makes room), the
- * drop (`boardMove` from the order at drag start to the dropped order, sent with `submit`) and the screen-reader
- * announcements. The dropped order is held until the optimistic cache update replaces `tasks`. Spread `dndProps`
+ * drop (`boardMove` from the order at drag start to the dropped order, made safe for partly loaded columns by
+ * `safeDrop`, sent with `submit`; a drop that needs a column's unloaded rest calls `onNeedMore`) and the
+ * screen-reader announcements. The dropped order is held until the optimistic cache update replaces `tasks`. Spread `dndProps`
  * on `DndContext`; `dragging` is true from drag start to drop / cancel.
  */
 export function useBoardDrag({
@@ -35,6 +36,8 @@ export function useBoardDrag({
   titleOf,
   submit,
   onStart,
+  isPartial,
+  onNeedMore,
 }: {
   tasks: TaskWithCounts[];
   /** `groupByStatus(tasks)`. */
@@ -43,6 +46,9 @@ export function useBoardDrag({
   submit: SubmitMove;
   /** Called when a drag starts (clears a previous move error). */
   onStart: () => void;
+  /** Columns with more pages to load. */
+  isPartial: IsPartial;
+  onNeedMore: NeedMore;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [override, setOverride] = useState<Override | null>(null);
@@ -110,14 +116,16 @@ export function useBoardDrag({
       const to = list.indexOf(String(over.id));
       if (from >= 0 && to >= 0 && from !== to) cols = { ...cols, [status]: arrayMove(list, from, to) };
     }
-    const m = boardMove(origin, cols, id);
-    if (!m) {
+    const dropped = boardMove(origin, cols, id);
+    const m = dropped && safeDrop(origin, id, dropped, isPartial);
+    if (!m || m === 'load-more') {
       setOverride(null);
+      if (m) onNeedMore(dropped!.status ?? columnOf(origin, id)!, titleOf(id), 'drop');
       return;
     }
     // Hold the dropped order until the optimistic cache update replaces `tasks` (or the request settles).
     setOverride({ base: tasks, columns: cols });
-    submit(id, m, () => setOverride((prev) => (dragging.current ? prev : null)));
+    submit(m, () => setOverride((prev) => (dragging.current ? prev : null)));
   };
 
   const onDragCancel = () => {

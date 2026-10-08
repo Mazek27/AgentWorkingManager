@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_ORDER } from './status';
-import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn } from './board';
+import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn, safeDrop, type BoardColumns } from './board';
 
 const tasks = [
   { id: 'd1', status: 'done' as const },
@@ -49,16 +49,58 @@ describe('keyboardMove', () => {
   const cols = groupByStatus(tasks);
 
   it('Left / Right go to the end of the adjacent column, null at the board edge', () => {
-    expect(keyboardMove(cols, 'p1', 'ArrowRight')).toEqual({ status: 'blocked', beforeId: null });
-    expect(keyboardMove(cols, 'p1', 'ArrowLeft')).toEqual({ status: 'todo', beforeId: null });
+    expect(keyboardMove(cols, 'p1', 'ArrowRight')).toEqual({ id: 'p1', status: 'blocked', beforeId: null });
+    expect(keyboardMove(cols, 'p1', 'ArrowLeft')).toEqual({ id: 'p1', status: 'todo', beforeId: null });
     expect(keyboardMove(cols, 't1', 'ArrowLeft')).toBeNull();
     expect(keyboardMove(cols, 'd1', 'ArrowRight')).toBeNull();
   });
 
   it('Up / Down swap with the neighbour within the column, null at the ends', () => {
-    expect(keyboardMove(cols, 't2', 'ArrowUp')).toEqual({ beforeId: 't1' });
-    expect(keyboardMove(cols, 't1', 'ArrowDown')).toEqual({ beforeId: null });
+    expect(keyboardMove(cols, 't2', 'ArrowUp')).toEqual({ id: 't2', beforeId: 't1' });
+    expect(keyboardMove(cols, 't1', 'ArrowDown')).toEqual({ id: 't1', beforeId: null });
     expect(keyboardMove(cols, 't1', 'ArrowUp')).toBeNull();
     expect(keyboardMove(cols, 't2', 'ArrowDown')).toBeNull();
+  });
+
+  describe('in a partly loaded column', () => {
+    const big: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1', 'p2'], blocked: [], done: [] };
+    const partial = (s: string) => s === 'todo' || s === 'in_progress';
+
+    it('never sends beforeId null (the real end) for one place down', () => {
+      expect(keyboardMove(big, 'a', 'ArrowDown', partial)).toEqual({ id: 'a', beforeId: 'c' });
+      // Right before the last loaded card: the neighbour moves up instead.
+      expect(keyboardMove(big, 'b', 'ArrowDown', partial)).toEqual({ id: 'c', beforeId: 'b' });
+    });
+
+    it('asks to load more for Down on the last loaded card', () => {
+      expect(keyboardMove(big, 'c', 'ArrowDown', partial)).toBe('load-more');
+      expect(keyboardMove(big, 'c', 'ArrowUp', partial)).toEqual({ id: 'c', beforeId: 'b' });
+    });
+
+    it('moves Left / Right to the top of a partly loaded column (its end when fully loaded or empty)', () => {
+      expect(keyboardMove(big, 'a', 'ArrowRight', partial)).toEqual({ id: 'a', status: 'in_progress', beforeId: 'p1' });
+      expect(keyboardMove(big, 'p1', 'ArrowRight', partial)).toEqual({ id: 'p1', status: 'blocked', beforeId: null });
+    });
+  });
+});
+
+describe('safeDrop', () => {
+  const origin: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1'], blocked: [], done: [] };
+  const partial = (s: string) => s === 'todo' || s === 'in_progress';
+
+  it('keeps drops that name a loaded neighbour, and any drop into a fully loaded column', () => {
+    expect(safeDrop(origin, 'a', { beforeId: 'c' }, partial)).toEqual({ id: 'a', beforeId: 'c' });
+    expect(safeDrop(origin, 'a', { status: 'blocked', beforeId: null }, partial)).toEqual({
+      id: 'a',
+      status: 'blocked',
+      beforeId: null,
+    });
+    expect(safeDrop(origin, 'a', { beforeId: null })).toEqual({ id: 'a', beforeId: null });
+  });
+
+  it('turns a drop after the last loaded card into the neighbour moving up, or load-more', () => {
+    expect(safeDrop(origin, 'b', { beforeId: null }, partial)).toEqual({ id: 'c', beforeId: 'b' });
+    expect(safeDrop(origin, 'a', { beforeId: null }, partial)).toBe('load-more');
+    expect(safeDrop(origin, 'a', { status: 'in_progress', beforeId: null }, partial)).toBe('load-more');
   });
 });

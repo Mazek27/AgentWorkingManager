@@ -105,7 +105,7 @@ awm --version
 | `task done` | Marks the task done; `--note` is appended first. Prints `warning: N subtasks still open` on stderr when some are (never blocks). A task that is already done is left alone. |
 | `task note` | Appends a note to the task, or with `--subtask <subtaskId>` (full id, see `task show`) to that subtask. `-` reads the text from stdin, the safe way to pass multi-line text or quotes: `git log -1 --format=%B \| awm task note ab12 -`. |
 | `status` | One line for a shell prompt: `awm <project>: 2 doing, 5 todo, 1 blocked` (zero parts left out; `idle` when nothing is open). Prints nothing and exits 0 when the server is down or no project matches (800 ms timeout); `--verbose` prints the reason on stderr instead. `--json` prints `{project, todo, in_progress, blocked, done}`. |
-| `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 12)`. |
+| `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 13)`. |
 
 Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, `AWM_MAINTENANCE_HOURS` (database maintenance interval of `awm serve`, default 24, fractions allowed, `0` = off; see "Backup & restore"), `AWM_BACKUP_DIR` (default directory of `awm backup` and of the import safety copies, default `<db dir>/backups`), `AWM_LOG=1` (log every HTTP request), for request limits on `/api` and `/mcp` `AWM_MAX_BODY_BYTES` (max request body, default 1048576 = 1 MiB, `0` = off), `AWM_RATE_LIMIT` (requests per client IP per window, counted separately for `/api` and `/mcp`, default 600, `0` = off), `AWM_RATE_WINDOW_MS` (default 60000) and `AWM_RATE_LIMIT_LOOPBACK=1` (rate-limit loopback clients too; see "Security notes"), for outgoing webhooks `AWM_WEBHOOK_ALLOW_PRIVATE=1` (allow targets on loopback / private / LAN addresses, e.g. a self-hosted ntfy; off by default) and `AWM_PUBLIC_URL` (base URL for the task links in webhook messages, e.g. `http://192.168.1.20:4000`; default the server's own URL), for GitHub issues `AWM_GITHUB_TOKEN` (else `GH_TOKEN` / `GITHUB_TOKEN`, else `gh auth token`) and `AWM_GITHUB_REMOTE=1` (allow GitHub calls when bound to a non-loopback `--host`; off by default), for authentication `AWM_TOKEN` (the API token; also read by `awm task` / `awm status` and the plugin), `AWM_AUTH=off` (same as `--no-auth`), `AWM_TOKEN_LOOPBACK=1` (require the token from loopback clients too, e.g. behind a local reverse proxy or tunnel) and `AWM_HOME` (directory of the `token` file and the hook state, default `~/.awm`), and for the `task` / `status` commands `AWM_URL`, `AWM_PROJECT`, `AWM_AGENT_ID`. Command-line options take precedence over env vars.
 
@@ -150,7 +150,7 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/
 
 ### Claude Code plugin (recommended)
 
-The `awm` plugin (in [`plugin/`](plugin/README.md)) provides the MCP server config, tracking hooks and two skills, for every project, with no files written to your repos. The AWM repo root is a local plugin marketplace:
+The `awm` plugin (in [`plugin/`](plugin/README.md)) provides the MCP server config, tracking hooks and three skills, for every project, with no files written to your repos. The AWM repo root is a local plugin marketplace:
 
 ```bash
 claude plugin marketplace add C:\path\to\AgentWorkingManager
@@ -161,15 +161,16 @@ claude plugin install awm@awm
 
 What the hooks do:
 
-- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project notes (first ≤1,500 chars) and the project's open tasks (matched by folder name / `rootPath`; orphaned ones and ones waiting on your answer, `[needs input: N]`, are marked), the project's task template names (when it has any), its Definition of Done items with ids (when it has one), a short protocol reminder and, on resume, the task you were working on and an inbox line when the agent has unread messages; a one-line warning if the server is down, and a version line if the server and the plugin speak different protocol versions (`GET /api/meta`).
+- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project notes (first ≤1,500 chars) and the project's open tasks (matched by folder name / `rootPath`; orphaned ones and ones waiting on your answer, `[needs input: N]`, are marked), the project's task template names (when it has any), its Definition of Done items with ids (when it has one), a short protocol reminder and, on resume, the task you were working on and an inbox line when the agent has unread messages; a one-line warning if the server is down, a `AWM plugin vX (protocol N); server vY (protocol M).` line and a warning if the server and the plugin speak different protocol versions (`GET /api/meta`).
 - **PostToolUse (AWM tools)**: remembers the session's `agentId`, project and current task in `~/.awm/sessions/<session_id>.json`.
 - **PostToolUse (TodoWrite / TaskCreate / TaskUpdate)**: mirrors Claude's own task list onto the current task's subtasks (`PUT /api/tasks/:id/subtasks/sync`, attributed via `x-awm-agent-id`).
 - **PreToolUse (Bash `git commit`)**: reminds Claude (at most every 10 min) to update the current task's subtasks before committing; never blocks or changes permissions.
 - **PostToolUse (Bash `git commit`)**: links the new commit (full SHA + changed files from `git show --name-only`) to the task named by an `[awm:<taskId>]` marker in the message, else the session's current task (`POST /api/tasks/:id/links` with the session's agent), so agents need no `add_links` call for their own commits; best effort, silent on failure.
 - **Stop**: sends a heartbeat for the session's agent (keeps it from being marked stale); if every subtask of the current `in_progress` task is done, asks once per task for the handoff (`update_task` `done` + `summary {changed, files, remaining}`, or `add_subtasks` for remaining work); otherwise, if the current task is `in_progress`, has no open questions and no activity for 10 min (server-written `task.orphaned` and human `question.answered` rows do not count), asks Claude once (at most every 30 min) to record progress before stopping; when the agent has unread AWM messages, asks it once per newest unread message to call `read_messages` (both in one reminder when both apply).
+- **Stop (version check)**: after `update_task` finishes a task, the next Stop compares the running plugin, the installed plugin (`installed_plugins.json`) and the server (`/api/meta`) and, once per distinct change, asks Claude to run `/awm:awm-update`.
 - **PreCompact**: appends a note with the latest todo snapshot to the current task before the context is compacted.
 
-Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask) and `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
+Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask), `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin) and `/awm:awm-update` (after a finished task: compare the running and installed plugin with the server and the project's CLAUDE.md block, say what to update, refresh usage). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
 
 ### Manual setup with `awm init`
 
@@ -199,7 +200,7 @@ The manual alternative to the plugin writes a project-scoped `.mcp.json` and a p
      }
      ```
 
-   - a block in `CLAUDE.md` between `<!-- awm:start protocol=12 -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below. The marker records the [protocol version](#protocol-versions) the block implements; older blocks (including the unversioned `<!-- awm:start -->`) are upgraded in place.
+   - a block in `CLAUDE.md` between `<!-- awm:start protocol=13 -->` and `<!-- awm:end -->` (created, appended, or replaced in place) containing the agent protocol below. The marker records the [protocol version](#protocol-versions) the block implements; older blocks (including the unversioned `<!-- awm:start -->`) are upgraded in place.
 
    - with `--hooks`: AWM entries in `.claude/settings.local.json` (merged; other settings and hooks are kept), e.g.
 
@@ -224,7 +225,7 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 ### Agent protocol (what the CLAUDE.md block tells the agent)
 
-1. At session start call `register_agent` with `name` = an agent name unique to the session (step 11), `project` = the folder name, `rootPath` = the working directory and `protocolVersion` = `12`. Keep the returned `agentId` and pass it to every later AWM call. If the result contains `protocolNotice`, tell the user once. Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true) and follow them: they hold the project's durable decisions and conventions.
+1. At session start call `register_agent` with `name` = an agent name unique to the session (step 11), `project` = the folder name, `rootPath` = the working directory and `protocolVersion` = `13`. Keep the returned `agentId` and pass it to every later AWM call. If the result contains `protocolNotice`, tell the user once. Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true) and follow them: they hold the project's durable decisions and conventions.
 2. Before working, call `claim_task` on a task from the `register_agent` result (`claimableTasks`, which lists only tasks with `isReady: true`, including `orphaned: true` tasks whose agent stopped responding), or call `create_task` with a short `subtasks` plan (one subtask per concrete step). If `claim_task` fails, the task is taken or not ready: pick another. Never take a task by setting `assignedAgentId`. A task with `isReady: false` waits on the tasks listed in its `blockedBy`; do not start it until they are done. If a new task must wait for another task, pass that task's id in `blockedBy`. Read `recentHandoffs` in the `register_agent` result, the `summary` of the task (`get_task` / `claim_task`) and `dependencyHandoffs` (`claim_task`): they say what previous agents did and left open. If `register_agent` lists `templates`, add `template: "<name>"` to `create_task` to append that project's standard steps (e.g. tests, docs) after your own `subtasks` (`list_templates` shows them).
 3. Set a subtask to `in_progress` before starting it and to `done` right after finishing it (`update_subtask`).
 4. If stuck, set the subtask or task to `blocked` and explain why with `add_note`.
@@ -236,10 +237,11 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 10. Always pass `agentId`: it is your heartbeat. After ~15 min without an AWM call you are marked stale and your open tasks show `orphaned: true`, so other agents may claim them; your next call clears it. After a long pause, check with `get_task` that your task is still assigned to you. Keep notes short and factual.
 11. Use an agent `name` unique to each concurrent session (e.g. `claude-code-3f2a9c`); same-name agents in a project share one `agentId`.
 12. When you make a project-wide decision or learn a convention future sessions need, record it with `set_project_notes` and `mode: "append"` (one or two sentences; task progress belongs in task notes and the handoff `summary`). Use `mode: "replace"` with `baseVersion` from `get_project_notes` only to condense or correct them.
+13. Write task descriptions, notes (`update_task`, `update_subtask`, `add_note`), the handoff `summary` (`changed`, `remaining`) and `release_task` notes in Markdown (GFM); the board renders it: short paragraphs, `-` lists for enumerations, backticks for paths, commands, ids and SHAs, fenced code blocks for multi-line code or output. Titles stay plain text.
 
 ### Protocol versions
 
-The protocol above is **AWM protocol v12** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=12 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+The protocol above is **AWM protocol v13** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=13 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
 Rolling out a new protocol: rebuild and restart AWM, update the plugin (`/plugin` → awm → update, then `/reload-plugins`), and refresh repos set up with `awm init` (`awm init --check <repo>` shows whether a repo's block or hooks are outdated; `awm init <repo>` upgrades the block and refreshes installed hooks in place). Details and the bump rule: [docs/CONTRACT.md](docs/CONTRACT.md#protocol-versioning).
 
