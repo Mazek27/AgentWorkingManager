@@ -7,14 +7,13 @@ import {
   ListMessagesQuery,
   ListQuestionsQuery,
   SetProjectNotesInput,
-  StatusSchema,
+  TaskFilterSchema,
   UpdateProjectInput,
 } from '@awm/shared';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
 
-const TasksQuery = z.object({ status: StatusSchema.optional() });
 const ActivityQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) });
 
 export function projectRoutes(s: Services) {
@@ -66,10 +65,8 @@ export function projectRoutes(s: Services) {
   });
 
   app.get('/:id/tasks', (c) => {
-    const { status } = parseQuery(c, TasksQuery);
-    const id = c.req.param('id');
-    s.projects.mustGet(id);
-    return c.json(s.tasks.list(id, status));
+    const filter = parseQuery(c, TaskFilterSchema);
+    return c.json(s.tasks.list(c.req.param('id'), filter));
   });
 
   app.get('/:id/questions', (c) => {

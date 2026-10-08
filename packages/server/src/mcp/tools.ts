@@ -201,7 +201,7 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const input = ListTasksInput.parse(rest);
         touch(agentId);
-        return { tasks: tasks.list(input.projectId, input.status) };
+        return { tasks: tasks.list(input.projectId, { status: input.status ? [input.status] : undefined }) };
       }),
   );
 

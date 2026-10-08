@@ -1,7 +1,8 @@
-import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import {
   HANDOFF_BRIEF_TEXT_MAX,
+  TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   isTaskOrphaned,
   type HandoffBrief,
@@ -11,6 +12,7 @@ import {
   type Status,
   type Subtask,
   type Task,
+  type TaskFilter,
   type TaskRef,
   type TaskSummary,
   type TaskWithCounts,
@@ -207,6 +209,50 @@ export function tasksInProject(db: Db, projectId: string, statuses?: Status[]): 
     db,
     and(eq(tasks.projectId, projectId), statuses ? inArray(tasks.status, statuses) : undefined),
   );
+}
+
+/** `%term%` for LIKE with `\`, `%` and `_` escaped (use with `ESCAPE '\'`). */
+export function likePattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+// Aliased so the EXISTS subquery never clashes with queries that already join `subtasks` (subtaskCounts).
+const MATCH_SUB = 'match_sub';
+const matchSub = alias(subtasks, MATCH_SUB);
+
+/** Case-insensitive (ASCII) literal substring match of `pattern` (from likePattern) on `column`. */
+const likeEsc = (column: SQLWrapper, pattern: string): SQL => sql`${column} LIKE ${pattern} ESCAPE '\\'`;
+
+/** One search term: task title/description/notes, or the title/notes of any of its subtasks. */
+function termMatch(term: string): SQL {
+  const p = likePattern(term);
+  return or(
+    likeEsc(tasks.title, p),
+    likeEsc(tasks.description, p),
+    likeEsc(tasks.notes, p),
+    sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
+  )!;
+}
+
+/**
+ * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list,
+ * agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * (ANDed, at most TASK_FILTER_MAX_TERMS). Values are bound parameters.
+ */
+export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
+  const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
+  return and(
+    eq(tasks.projectId, projectId),
+    filter.status?.length ? inArray(tasks.status, filter.status) : undefined,
+    filter.agent === undefined
+      ? undefined
+      : filter.agent === 'none'
+        ? isNull(tasks.assignedAgentId)
+        : eq(tasks.assignedAgentId, filter.agent),
+    filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
+    filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
+    ...terms.map(termMatch),
+  )!;
 }
 
 export function subtasksOf(db: Db, taskId: string): Subtask[] {

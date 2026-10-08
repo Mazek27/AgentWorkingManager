@@ -171,8 +171,8 @@ describe('tasks', () => {
     const [latest, statusRow] = after.activity;
     expect(latest).toMatchObject({ type: 'task.updated', payload: { changed: ['title', 'description'] }, agentId: null });
     expect(statusRow).toMatchObject({ type: 'task.status_changed', payload: { from: 'todo', to: 'in_progress' } });
-    expect(svc.tasks.list(project.id, 'in_progress').map((x) => x.id)).toEqual([t.id]);
-    expect(svc.tasks.list(project.id, 'todo')).toEqual([]);
+    expect(svc.tasks.list(project.id, { status: ['in_progress'] }).map((x) => x.id)).toEqual([t.id]);
+    expect(svc.tasks.list(project.id, { status: ['todo'] })).toEqual([]);
   });
 
   it('addNote appends paragraphs with an ISO timestamp prefix (task and subtask)', () => {
@@ -2076,5 +2076,116 @@ describe('definition of done', () => {
     expect(t.dodCheck?.items).toEqual([{ ...p.definitionOfDone[0], confirmed: false }]);
     expect(svc.agents.register({ name: 'alice', project: 'demo' }).definitionOfDone).toEqual(p.definitionOfDone);
     expect(register('bob', 'other').definitionOfDone).toEqual([]);
+  });
+});
+
+describe('task list filters', () => {
+  const titles = (projectId: string, filter: Parameters<Services['tasks']['list']>[1]) =>
+    svc.tasks.list(projectId, filter).map((t) => t.title);
+
+  it('tasks.list filters by status list', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: 'A' });
+    svc.tasks.create({ projectId: p.id, title: 'B', status: 'blocked' });
+    svc.tasks.create({ projectId: p.id, title: 'C', status: 'done' });
+    expect(titles(p.id, { status: ['todo', 'blocked'] })).toEqual(['A', 'B']);
+    expect(titles(p.id, { status: ['done'] })).toEqual(['C']);
+    expect(titles(p.id, {})).toEqual(['A', 'B', 'C']);
+  });
+
+  it('tasks.list q matches title, description, notes case-insensitively', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: 'Fix LOGIN page' });
+    svc.tasks.create({ projectId: p.id, title: 'Other', description: 'about the Login flow' });
+    const n = svc.tasks.create({ projectId: p.id, title: 'Third' });
+    svc.tasks.update(n.id, { notes: 'touches login.ts' });
+    svc.tasks.create({ projectId: p.id, title: 'Unrelated' });
+    expect(titles(p.id, { q: 'login' })).toEqual(['Fix LOGIN page', 'Other', 'Third']);
+    expect(titles(p.id, { q: 'nothing-like-this' })).toEqual([]);
+  });
+
+  it('tasks.list q matches subtask title/notes and returns unfiltered subtaskCounts', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'Parent', subtasks: ['write migration', 'other step', 'third'] });
+    svc.subtasks.update(t.subtasks[1]!.id, { status: 'done', notes: 'see zebra.md' });
+    svc.tasks.create({ projectId: p.id, title: 'Sibling', subtasks: ['unrelated'] });
+    const [byTitle] = svc.tasks.list(p.id, { q: 'MIGRATION' });
+    expect(byTitle?.title).toBe('Parent');
+    expect(byTitle?.subtaskCounts).toEqual({ total: 3, todo: 2, in_progress: 0, done: 1, blocked: 0 });
+    expect(titles(p.id, { q: 'zebra' })).toEqual(['Parent']);
+  });
+
+  it('tasks.list q ANDs multiple terms', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: 'alpha beta' });
+    svc.tasks.create({ projectId: p.id, title: 'alpha', subtasks: ['gamma'] });
+    svc.tasks.create({ projectId: p.id, title: 'beta' });
+    expect(titles(p.id, { q: 'alpha beta' })).toEqual(['alpha beta']);
+    expect(titles(p.id, { q: '  gamma   ALPHA ' })).toEqual(['alpha']);
+    expect(titles(p.id, { q: 'alpha' })).toEqual(['alpha beta', 'alpha']);
+  });
+
+  it('tasks.list q treats % _ and backslash literally', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: '100% done' });
+    svc.tasks.create({ projectId: p.id, title: '1000 done' });
+    svc.tasks.create({ projectId: p.id, title: 'snake_case' });
+    svc.tasks.create({ projectId: p.id, title: 'snakeXcase' });
+    svc.tasks.create({ projectId: p.id, title: 'C:\temp' });
+    svc.tasks.create({ projectId: p.id, title: "it's \"quoted\"" });
+    expect(titles(p.id, { q: '0%' })).toEqual(['100% done']);
+    expect(titles(p.id, { q: 'e_c' })).toEqual(['snake_case']);
+    expect(titles(p.id, { q: ':\t' })).toEqual(['C:\temp']);
+    expect(titles(p.id, { q: "'s \"quoted" })).toEqual(["it's \"quoted\""]);
+    expect(titles(p.id, { q: '%' })).toEqual(['100% done']);
+  });
+
+  it('tasks.list agent filter: agentId and none (unassigned)', () => {
+    const { project, agent } = register();
+    const { agent: bob } = register('bob');
+    svc.tasks.create({ projectId: project.id, title: 'mine', agentId: agent.id });
+    const t = svc.tasks.create({ projectId: project.id, title: 'bobs' });
+    svc.tasks.update(t.id, { assignedAgentId: bob.id });
+    svc.tasks.create({ projectId: project.id, title: 'free' });
+    expect(titles(project.id, { agent: agent.id })).toEqual(['mine']);
+    expect(titles(project.id, { agent: bob.id })).toEqual(['bobs']);
+    expect(titles(project.id, { agent: 'none' })).toEqual(['free']);
+    expect(titles(project.id, { agent: 'unknown-agent' })).toEqual([]);
+  });
+
+  it('tasks.list updatedFrom/updatedTo bounds are inclusive', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const p = svc.projects.create({ name: 'demo' });
+    vi.setSystemTime(new Date('2026-01-01T10:00:00.000Z'));
+    svc.tasks.create({ projectId: p.id, title: 'jan1' });
+    vi.setSystemTime(new Date('2026-01-02T10:00:00.000Z'));
+    svc.tasks.create({ projectId: p.id, title: 'jan2' });
+    vi.setSystemTime(new Date('2026-01-03T10:00:00.000Z'));
+    svc.tasks.create({ projectId: p.id, title: 'jan3' });
+    expect(titles(p.id, { updatedFrom: '2026-01-02T10:00:00.000Z' })).toEqual(['jan2', 'jan3']);
+    expect(titles(p.id, { updatedTo: '2026-01-02T10:00:00.000Z' })).toEqual(['jan1', 'jan2']);
+    expect(
+      titles(p.id, { updatedFrom: '2026-01-02T10:00:00.000Z', updatedTo: '2026-01-02T10:00:00.000Z' }),
+    ).toEqual(['jan2']);
+    expect(titles(p.id, { updatedFrom: '2026-01-04T00:00:00.000Z' })).toEqual([]);
+  });
+
+  it('tasks.list combines filters; order stays position,createdAt', () => {
+    const { project, agent } = register();
+    svc.tasks.create({ projectId: project.id, title: 'api one', agentId: agent.id });
+    svc.tasks.create({ projectId: project.id, title: 'api two' });
+    svc.tasks.create({ projectId: project.id, title: 'api three', agentId: agent.id, status: 'blocked' });
+    svc.tasks.create({ projectId: project.id, title: 'web four', agentId: agent.id });
+    svc.tasks.create({ projectId: project.id, title: 'api five', agentId: agent.id });
+    expect(titles(project.id, { q: 'api', agent: agent.id, status: ['todo', 'blocked'] })).toEqual([
+      'api one',
+      'api three',
+      'api five',
+    ]);
+  });
+
+  it('tasks.list throws NotFoundError for unknown project', () => {
+    expect(() => svc.tasks.list('nope')).toThrow(NotFoundError);
+    expect(() => svc.tasks.list('nope', { q: 'x' })).toThrow(NotFoundError);
   });
 });
