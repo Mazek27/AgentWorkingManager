@@ -201,6 +201,8 @@ The project page's task list can be filtered by status, text (task and subtask t
 
 The **Overview** page (`/overview`, header nav) shows all projects at once: agents (live, plus idle or stale ones holding open work, each with its current task) and the tasks that need input, are blocked or are in progress, each a link to its task page; archived tasks are left out. It is backed by `GET /api/overview` (read-only, see [docs/CONTRACT.md](docs/CONTRACT.md#global-overview)).
 
+The project page's collapsible **Metrics** card (collapsed by default) answers "how long did this sit in blocked", "how long did that agent work" and "who finished what" for the last 24 h / 7 d / 30 d / all (up to 366 days): tasks and subtasks completed, median / average cycle time (first in progress -> done), per-agent sessions (a session ends after 30 minutes without activity, on re-registration or when the agent goes stale), and a time-in-status bar per task (expand a row for its subtasks). Everything is derived from the activity log on read; nothing is stored. It is backed by `GET /api/projects/:id/metrics?from=&to=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#metrics)).
+
 ## Data model
 
 ```
