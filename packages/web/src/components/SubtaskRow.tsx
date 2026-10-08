@@ -5,6 +5,7 @@ import { statusLabel } from '../lib/format';
 import { InlineText } from './InlineText';
 import { LinkList, linkCountText } from './LinkList';
 import { MarkdownText, MarkdownToggle } from './MarkdownText';
+import { NoteHistory } from './NoteHistory';
 import { NotesEditor } from './NotesEditor';
 import { DragHandle } from './SortableList';
 
@@ -54,6 +55,7 @@ function SubtaskDetails({ subtask, projectId, project }: { subtask: Subtask; pro
           update.mutateAsync({ id: subtask.id, taskId: subtask.taskId, projectId, patch: { notes } })
         }
       />
+      <NoteHistory taskId={subtask.taskId} projectId={projectId} subtaskId={subtask.id} currentNotes={subtask.notes} className="" />
       <LinkList
         files={subtask.files}
         commits={subtask.commits}

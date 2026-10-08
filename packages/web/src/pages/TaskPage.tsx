@@ -26,6 +26,7 @@ import { HandoffCard } from '../components/HandoffCard';
 import { InlineText } from '../components/InlineText';
 import { LinkList } from '../components/LinkList';
 import { MarkdownText, MarkdownToggle } from '../components/MarkdownText';
+import { NoteHistory } from '../components/NoteHistory';
 import { NotesEditor } from '../components/NotesEditor';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
@@ -544,6 +545,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
               onSave={(notes) => updateNotes.mutateAsync({ id: task.id, projectId: task.projectId, patch: { notes } })}
             />
           </div>
+          <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} />
           <AddNoteForm task={task} />
         </section>
 

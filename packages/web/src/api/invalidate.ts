@@ -15,6 +15,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.projects());
       inv(keys.tasks(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
+      // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
+      if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       // A deleted or finished task removes its open questions.
       inv(keys.questions(ev.projectId));
       inv(keys.overview());
@@ -29,6 +31,7 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'subtask.changed':
       inv(keys.tasks(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
+      if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       inv(keys.overview());
       break;
     case 'activity.added':

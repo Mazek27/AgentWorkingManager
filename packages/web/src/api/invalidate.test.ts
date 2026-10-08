@@ -1,0 +1,33 @@
+import { QueryClient } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
+import { invalidateForEvent } from './invalidate';
+import { keys } from './keys';
+
+const invalidatedBy = (ev: Parameters<typeof invalidateForEvent>[1]) => {
+  const qc = new QueryClient();
+  const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+  invalidateForEvent(qc, ev);
+  return spy.mock.calls.map(([filters]) => filters?.queryKey);
+};
+
+describe('invalidateForEvent: notes history', () => {
+  it('task.changed and subtask.changed refresh every notes-history list of the task', () => {
+    for (const type of ['task.changed', 'subtask.changed'] as const) {
+      expect(invalidatedBy({ type, projectId: 'p', taskId: 't' })).toContainEqual(['note-versions', 't']);
+    }
+  });
+
+  it('the prefix key covers the task variant and the subtask variants', () => {
+    const prefix = keys.noteVersionsOf('t');
+    expect(keys.noteVersions('t').slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.noteVersions('t', 's').slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.noteVersions('t')).not.toEqual(keys.noteVersions('t', 's'));
+  });
+
+  it('project-level events without a task do not touch notes history', () => {
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(
+      expect.arrayContaining(['note-versions']),
+    );
+    expect(invalidatedBy({ type: 'activity.added', projectId: 'p', taskId: 't' })).not.toContainEqual(['note-versions', 't']);
+  });
+});

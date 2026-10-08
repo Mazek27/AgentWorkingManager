@@ -7,6 +7,7 @@ import type {
   CreateTaskInput,
   CreateTemplateInput,
   Message,
+  NoteVersion,
   Overview,
   MoveSubtaskInput,
   MoveTaskInput,
@@ -81,6 +82,22 @@ export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
     queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`),
+  });
+}
+
+/**
+ * Previous versions of the task's notes, or of one subtask's (CONTRACT "Notes history"), newest first. Lazy:
+ * fetched only while `enabled` (History panel open); task / subtask SSE events refresh it.
+ */
+export function useNoteVersions(taskId: string, subtaskId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.noteVersions(taskId, subtaskId),
+    queryFn: () =>
+      apiFetch<NoteVersion[]>(
+        `/api/tasks/${encodeURIComponent(taskId)}/note-versions` +
+          (subtaskId ? `?subtaskId=${encodeURIComponent(subtaskId)}` : ''),
+      ),
+    enabled,
   });
 }
 
