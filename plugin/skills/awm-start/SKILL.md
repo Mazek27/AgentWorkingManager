@@ -46,3 +46,5 @@ Connect this session to the AWM task board, show what is open, and start working
 ## IDs
 
 Pass `agentId` to EVERY AWM call: it is your heartbeat. About 15 min without an AWM call marks you stale, and your open tasks then show `orphaned: true` so other agents may claim them; your next call clears it. After a long pause, check with `get_task` that your task is still assigned to you before continuing. All IDs (`agentId`, `projectId`, `taskId`, `subtaskId`) come from tool results; never invent or guess them. Re-read state with `get_task` / `list_tasks` when unsure.
+
+- If a task answers "not found (deleted)", it was moved to the trash: stop working on it and tell the user; `restore_task` brings it back if they ask (`list_tasks` with `deleted: true` shows the trash).
