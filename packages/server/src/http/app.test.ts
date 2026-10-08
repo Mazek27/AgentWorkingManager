@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, MetaSchema } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -1121,5 +1121,30 @@ describe('move over REST', () => {
     const res = await app.request(`/api/tasks/${t.id}`);
     const got = ((await res.json()) as { subtasks: { id: string }[] }).subtasks.map((s) => s.id);
     expect(got).toEqual([...ids].sort());
+  });
+});
+
+describe('GET /api/overview', () => {
+  it('returns agents and tasks across two projects and validates against OverviewSchema', async () => {
+    const a = services.agents.register({ name: 'alice', project: 'alpha' });
+    const b = services.agents.register({ name: 'bob', project: 'beta' });
+    services.tasks.create({ projectId: a.project.id, title: 'A', status: 'in_progress', agentId: a.agent.id, description: 'secret' });
+    services.tasks.create({ projectId: b.project.id, title: 'B', status: 'blocked' });
+    services.tasks.create({ projectId: b.project.id, title: 'C' });
+    const res = await app.request('/api/overview');
+    expect(res.status).toBe(200);
+    const body = OverviewSchema.parse(await res.json());
+    expect(body.tasks.map((t) => [t.title, t.projectName])).toEqual([
+      ['B', 'beta'],
+      ['A', 'alpha'],
+    ]);
+    expect(body.tasks[1]).not.toHaveProperty('description');
+    expect(body.agents.map((x) => x.name).sort()).toEqual(['alice', 'bob']);
+    expect(body.agents.find((x) => x.name === 'bob')?.projectName).toBe('beta');
+  });
+
+  it('is host-guarded like other /api routes', async () => {
+    const res = await app.request('/api/overview', { headers: { host: 'evil.example' } });
+    expect(res.status).toBe(403);
   });
 });
