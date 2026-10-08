@@ -1,9 +1,10 @@
 import type { Agent, Project } from '@awm/shared';
 import { useTick } from '../../hooks/useTick';
-import { agentState, agentStateTitle } from '../../lib/format';
 import { projectSubline } from '../../lib/nav';
 import { btnPrimary } from '../../lib/ui';
-import { Dot, type DotTone } from '../ui/Dot';
+import { Dot } from '../ui/Dot';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import type { DotTone } from '@/lib/tones';
 
 const PRESENCE_TONE: Record<ReturnType<typeof agentState>, DotTone> = { live: 'live', idle: 'idle', stale: 'stale' };
 

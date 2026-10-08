@@ -3,6 +3,7 @@
  * `rounded-ctl`, ...; docs/plans/ui-redesign-a.md section 1). Every colour here resolves to a CSS variable that
  * follows the `.dark` class, so none of these strings needs a `dark:` twin.
  */
+import { BADGE_TONE_CLASSES, type BadgeTone } from './tones';
 
 const btnBase =
   'inline-flex items-center justify-center gap-1.5 rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
@@ -45,24 +46,13 @@ export const label = 'mb-1 block text-xs font-medium text-muted';
 /** 12px / 600 / uppercase / 0.05em (table headers, section eyebrows). */
 export const eyebrow = 'text-xs font-semibold uppercase tracking-[0.05em] text-muted';
 
-/** Chip tones: semantic (status, counts) chips are weight 600, descriptive chips weight 400 (see `Chip`). */
-export type ChipTone = 'neutral' | 'accent' | 'purple' | 'purple-solid' | 'amber' | 'green' | 'red';
-
-const CHIP_TONES: Record<ChipTone, string> = {
-  neutral: 'bg-chip text-fg-body',
-  accent: 'bg-accent-chip text-accent-text',
-  purple: 'bg-purple-chip text-purple-text',
-  /** "N questions" pill on the board banner. */
-  'purple-solid': 'bg-purple text-white',
-  amber: 'bg-amber-chip text-amber-text',
-  green: 'bg-green-chip text-green-text',
-  red: 'bg-red-bg text-red-text',
-};
+/** Chip tone = `BadgeTone` (lib/tones.ts); kept as an alias until the Badge migration (WCR-11 deletes this file). */
+export type ChipTone = BadgeTone;
 
 /** Chip / badge box: `padding 1px 8px; 12px; radius 999px`. */
 export const chip = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-px text-xs';
 export function chipTone(tone: ChipTone): string {
-  return CHIP_TONES[tone];
+  return BADGE_TONE_CLASSES[tone];
 }
 
 /** Segmented control track (`background surface-muted; padding 3px; radius 8px; gap 4px`). */

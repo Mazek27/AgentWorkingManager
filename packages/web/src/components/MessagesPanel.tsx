@@ -3,10 +3,10 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import { MESSAGE_TEXT_MAX, type Agent, type Message } from '@awm/shared';
 import { usePostMessage, useProjectMessages } from '../api/queries';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { isOwnMessage, messageRecipient, messageSender, recipientLabel, recipientOrder } from '../lib/notes';
 import { btnPrimary, input } from '../lib/ui';
 import { EmptyState, Loading } from './EmptyState';
+import { timeAgo } from '@/lib/format';
 
 /** Characters left at which the counter appears. */
 const COUNTER_FROM = 200;

@@ -1,6 +1,9 @@
 import { STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
 import type { Status, TaskFilter, TaskWithCounts } from '@awm/shared';
 
+/** Id of the search box (focused by the `/` shortcut). */
+export const TASK_SEARCH_ID = 'task-search';
+
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive) go
@@ -21,6 +24,12 @@ export interface UiFilters {
   /** Show archived tasks too. */
   archived: boolean;
 }
+
+/** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
+export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number; archived: number };
+
+/** `replace` = rewrite the current history entry (search typing) instead of pushing a new one. */
+export type FilterChange = (patch: Partial<UiFilters>, opts?: { replace?: boolean }) => void;
 
 export const EMPTY_FILTERS: UiFilters = {
   status: null,

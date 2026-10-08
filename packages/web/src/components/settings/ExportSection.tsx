@@ -6,11 +6,7 @@ import { exportCountsText } from '../../lib/settings';
 import { btn } from '../../lib/ui';
 import { ExportModal } from '../ExportModal';
 import { SettingsSection } from './SettingsSection';
-
-/** The List tab showing archived tasks too (`?archived=1`, see `lib/taskFilters.ts`). */
-export const archivedTasksHref = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/list?archived=1`;
-/** The List tab's trash view (`?trash=1`, see `lib/trash.ts`). */
-export const trashHref = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/list?trash=1`;
+import { archivedTasksHref, trashHref } from '@/lib/hrefs';
 
 /**
  * "Export and trash" section of the Settings tab: the changelog export (`ExportModal`) and the archived / trash

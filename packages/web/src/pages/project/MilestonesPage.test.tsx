@@ -5,9 +5,9 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { MilestoneWithCounts, Project } from '@awm/shared';
 import { MilestoneForm, milestoneProgressText } from '../../components/milestones/MilestoneForm';
-import { milestoneTasksHref } from '../../components/milestones/MilestonesPanel';
 import type { ProjectOutletContext } from '../../components/shell/ProjectLayout';
 import { MilestonesPage } from './MilestonesPage';
+import { milestoneTasksHref } from '@/lib/hrefs';
 
 const project: Project = {
   id: 'p1',

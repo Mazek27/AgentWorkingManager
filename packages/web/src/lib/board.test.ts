@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_STATUSES } from './format';
-import { COLUMN_TONES, boardMove, columnOf, groupByStatus, keyboardMove, placeIn } from './board';
+import { STATUS_ORDER } from './status';
+import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn } from './board';
 
 const tasks = [
   { id: 'd1', status: 'done' as const },
@@ -13,7 +13,7 @@ const tasks = [
 describe('groupByStatus', () => {
   it('has one column per board status in board order, each in the input (server) order', () => {
     const cols = groupByStatus(tasks);
-    expect(Object.keys(cols)).toEqual([...BOARD_STATUSES]);
+    expect(Object.keys(cols)).toEqual([...STATUS_ORDER]);
     expect(cols).toEqual({ todo: ['t1', 't2'], in_progress: ['p1'], blocked: ['b1'], done: ['d1'] });
   });
 
@@ -25,12 +25,6 @@ describe('groupByStatus', () => {
     const cols = groupByStatus(tasks);
     expect(columnOf(cols, 'b1')).toBe('blocked');
     expect(columnOf(cols, 'nope')).toBeNull();
-  });
-});
-
-describe('COLUMN_TONES', () => {
-  it('maps every board status to its header square tone', () => {
-    expect(BOARD_STATUSES.map((s) => COLUMN_TONES[s])).toEqual(['todo', 'accent', 'amber', 'green']);
   });
 });
 

@@ -1,17 +1,8 @@
 import type { Status } from '@awm/shared';
-import type { DotTone } from '../components/ui/Dot';
-import { BOARD_STATUSES } from './format';
+import { STATUS_ORDER } from './status';
 
 /** Task ids per board column, each in the server (project) order. */
 export type BoardColumns = Record<Status, string[]>;
-
-/** Colour square of each column header (spec 3.1): todo grey, in progress accent, blocked amber, done green. */
-export const COLUMN_TONES: Record<Status, DotTone> = {
-  todo: 'todo',
-  in_progress: 'accent',
-  blocked: 'amber',
-  done: 'green',
-};
 
 export function groupByStatus(tasks: { id: string; status: Status }[]): BoardColumns {
   const cols: BoardColumns = { todo: [], in_progress: [], blocked: [], done: [] };
@@ -20,13 +11,13 @@ export function groupByStatus(tasks: { id: string; status: Status }[]): BoardCol
 }
 
 export function columnOf(cols: BoardColumns, id: string): Status | null {
-  return BOARD_STATUSES.find((s) => cols[s].includes(id)) ?? null;
+  return STATUS_ORDER.find((s) => cols[s].includes(id)) ?? null;
 }
 
 /** `cols` with `id` taken out of its column and inserted into `to` at `index` (clamped). */
 export function placeIn(cols: BoardColumns, id: string, to: Status, index: number): BoardColumns {
   const out = { ...cols };
-  for (const s of BOARD_STATUSES) if (out[s].includes(id)) out[s] = out[s].filter((x) => x !== id);
+  for (const s of STATUS_ORDER) if (out[s].includes(id)) out[s] = out[s].filter((x) => x !== id);
   const list = out[to];
   const at = Math.max(0, Math.min(index, list.length));
   out[to] = [...list.slice(0, at), id, ...list.slice(at)];
@@ -68,7 +59,7 @@ export function keyboardMove(cols: BoardColumns, id: string, key: ArrowKey): Boa
   const status = columnOf(cols, id);
   if (!status) return null;
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
-    const target = BOARD_STATUSES[BOARD_STATUSES.indexOf(status) + (key === 'ArrowLeft' ? -1 : 1)];
+    const target = STATUS_ORDER[STATUS_ORDER.indexOf(status) + (key === 'ArrowLeft' ? -1 : 1)];
     return target ? { status: target, beforeId: null } : null;
   }
   const list = cols[status];

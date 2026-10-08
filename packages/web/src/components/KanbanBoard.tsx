@@ -17,26 +17,17 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
 import { useMoveTask } from '../api/queries';
-import {
-  boardMove,
-  columnOf,
-  groupByStatus,
-  keyboardMove,
-  placeIn,
-  type ArrowKey,
-  type BoardColumns,
-  type BoardMove,
-} from '../lib/board';
-import { BOARD_STATUSES, statusLabel } from '../lib/format';
+import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn, type ArrowKey, type BoardColumns, type BoardMove } from '../lib/board';
 import { COLUMN_PREFIX, KanbanColumn, KanbanItem } from './KanbanColumn';
 import { TaskCard } from './TaskCard';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
 
 /** The column a dnd-kit id (card or column) belongs to. */
 function containerOf(cols: BoardColumns, id: UniqueIdentifier): Status | null {
   const s = String(id);
   if (s.startsWith(COLUMN_PREFIX)) {
     const status = s.slice(COLUMN_PREFIX.length) as Status;
-    return BOARD_STATUSES.includes(status) ? status : null;
+    return STATUS_ORDER.includes(status) ? status : null;
   }
   return columnOf(cols, s);
 }
@@ -241,7 +232,7 @@ export function KanbanBoard({
         }}
       >
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
-          {BOARD_STATUSES.map((status) => {
+          {STATUS_ORDER.map((status) => {
             const ids = columns[status].filter((id) => byId.has(id));
             return (
               <KanbanColumn

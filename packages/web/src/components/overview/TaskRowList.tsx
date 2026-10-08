@@ -1,7 +1,7 @@
 import type { OverviewGroup, OverviewTask } from '@awm/shared';
-import { overviewGroupLabel } from '../../lib/format';
 import { card, divided } from '../../lib/ui';
 import { TaskRow, type RowAgent, type RowQuestion } from './TaskRow';
+import { overviewGroupLabel } from '@/lib/overview';
 
 /** Section anchors: the stat tiles link to `#blocked` / `#progress`. */
 export const GROUP_ANCHORS: Record<OverviewGroup, string> = {

@@ -1,7 +1,7 @@
 // Pure helpers of the project Settings tab (docs/plans/ui-redesign-a.md section 3.9): the General form's
 // dirty state and patch, server 400 details per field, and the "Export and trash" counts line.
 import type { Project, UpdateProjectInput } from '@awm/shared';
-import { ApiError } from '../api/client';
+import { isApiError, zodIssues } from './errors';
 
 /** The General form's fields as strings (null values of the project show as ''). */
 export interface GeneralDraft {
@@ -55,12 +55,12 @@ const FIELD_HINTS: Partial<Record<keyof GeneralDraft, string>> = {
 
 export function fieldErrorsOf(err: unknown): FieldErrors {
   if (!err) return {};
-  if (err instanceof ApiError && err.status === 400 && Array.isArray(err.details)) {
+  if (isApiError(err, 400) && Array.isArray(err.details)) {
     const out: FieldErrors = {};
-    for (const issue of err.details as Array<{ path?: unknown[]; message?: string }>) {
-      const field = Array.isArray(issue.path) ? issue.path[0] : undefined;
-      const message = issue.message ?? 'Invalid value';
-      if (typeof field === 'string' && (GENERAL_FIELDS as readonly string[]).includes(field)) {
+    for (const issue of zodIssues(err)) {
+      const field = issue.path.split('.')[0] ?? '';
+      const message = issue.message || 'Invalid value';
+      if ((GENERAL_FIELDS as readonly string[]).includes(field)) {
         const key = field as keyof GeneralDraft;
         if (!out[key]) out[key] = FIELD_HINTS[key] ? `${message}. ${FIELD_HINTS[key]}` : message;
       } else if (!out.form) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '@awm/shared';
-import { actorLabel, describeActivity } from './ActivityTimeline';
+import { activityTone, actorLabel, describeActivity } from './activity';
 
 const row = (type: Activity['type'], payload: Record<string, unknown>): Activity => ({
   id: 'a',
@@ -54,5 +54,37 @@ describe('describeActivity (soft delete)', () => {
     );
     expect(actorLabel(row('trash.purged', { tasks: 0, subtasks: 0 }))).toBe('AWM');
     expect(actorLabel(row('task.restored', { title: 'Old' }))).toBe('You');
+  });
+});
+
+const toneRow = (type: Activity['type'], payload: Record<string, unknown> = {}) => ({ type, payload });
+
+describe('activityTone', () => {
+  it('questions are purple', () => {
+    expect(activityTone(toneRow('question.asked', { question: 'Skip?' }))).toBe('purple');
+    expect(activityTone(toneRow('question.answered', { answer: 'yes' }))).toBe('purple');
+  });
+
+  it('status changes follow the target status: done green, blocked amber, in progress blue, todo neutral', () => {
+    expect(activityTone(toneRow('task.status_changed', { from: 'in_progress', to: 'done' }))).toBe('green');
+    expect(activityTone(toneRow('task.status_changed', { from: 'in_progress', to: 'blocked' }))).toBe('amber');
+    expect(activityTone(toneRow('task.status_changed', { from: 'todo', to: 'in_progress' }))).toBe('accent');
+    expect(activityTone(toneRow('task.status_changed', { from: 'done', to: 'todo' }))).toBe('neutral');
+    expect(activityTone(toneRow('subtask.status_changed', { from: 'in_progress', to: 'done' }))).toBe('green');
+    expect(activityTone(toneRow('subtask.status_changed', { from: 'todo', to: 'blocked' }))).toBe('amber');
+  });
+
+  it('claims and subtask work are blue', () => {
+    expect(activityTone(toneRow('task.claimed'))).toBe('accent');
+    expect(activityTone(toneRow('subtask.created', { title: 'x' }))).toBe('accent');
+    expect(activityTone(toneRow('subtask.updated', { changed: ['title'] }))).toBe('accent');
+  });
+
+  it('everything else is neutral', () => {
+    expect(activityTone(toneRow('note.added', { text: 'hi' }))).toBe('neutral');
+    expect(activityTone(toneRow('task.created', { title: 'x' }))).toBe('neutral');
+    expect(activityTone(toneRow('task.updated', { changed: ['title'] }))).toBe('neutral');
+    expect(activityTone(toneRow('question.cancelled'))).toBe('neutral');
+    expect(activityTone(toneRow('links.changed'))).toBe('neutral');
   });
 });

@@ -1,5 +1,5 @@
-import type { AgentState } from '../lib/format';
 import { Dot } from './ui/Dot';
+import type { AgentState } from '@/lib/agents';
 
 /**
  * Agent status dot (8px): pulsing green = live, grey = idle, red = marked stale by the server, purple = waiting on

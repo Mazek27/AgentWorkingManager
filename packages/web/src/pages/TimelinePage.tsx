@@ -9,9 +9,9 @@ import { TimelineChart, laneKey, type ActiveSession } from '../components/timeli
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useTick } from '../hooks/useTick';
-import { formatDuration } from '../lib/metrics';
 import { DEFAULT_TIMELINE_RANGE, MARKER_CLASSES, TIMELINE_RANGES, chartWindow, parseTimelineRange, type TimelineRange } from '../lib/timeline';
 import { btn, card } from '../lib/ui';
+import { formatDuration } from '@/lib/format';
 
 const LEGEND_MARKERS = [
   { kind: 'done', label: 'Done' },

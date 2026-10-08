@@ -38,7 +38,3 @@ export function Breadcrumb({ items, className = '' }: { items: BreadcrumbItem[];
   );
 }
 
-/** First 8 chars of a nanoid for the breadcrumb (the full id goes in the title attribute). */
-export function shortId(id: string): string {
-  return id.slice(0, 8);
-}

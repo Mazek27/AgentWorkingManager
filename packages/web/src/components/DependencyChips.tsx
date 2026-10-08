@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { Status, TaskRef } from '@awm/shared';
-import { statusLabel } from '../lib/format';
+import { statusLabel } from '@/lib/status';
 
 const DOT: Record<Status, string> = {
   todo: 'bg-col-todo',

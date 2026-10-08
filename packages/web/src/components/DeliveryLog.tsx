@@ -3,9 +3,9 @@ import { DELIVERY_STATUSES } from '@awm/shared';
 import type { DeliveryStatus, Webhook, WebhookDelivery } from '@awm/shared';
 import { useRetryDelivery, useWebhookDeliveries, useWebhookDelivery } from '../api/queries';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { DELIVERY_STATUS_CLASSES } from '../lib/webhooks';
 import { btn, input, mutedText } from '../lib/ui';
+import { timeAgo } from '@/lib/format';
 
 export function DeliveryStatusChip({ status }: { status: DeliveryStatus }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-px text-xs font-semibold ${DELIVERY_STATUS_CLASSES[status]}`}>{status}</span>;

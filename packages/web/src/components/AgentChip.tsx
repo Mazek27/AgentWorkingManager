@@ -1,7 +1,8 @@
 import type { Agent } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
-import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { LiveDot } from './LiveDot';
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { timeAgo } from '@/lib/format';
 
 export function AgentChip({ agent, showTime = true }: { agent: Agent; showTime?: boolean }) {
   const now = useTick();

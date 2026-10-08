@@ -2,18 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { TASK_FILTER_Q_MAX } from '@awm/shared';
 import type { Agent, Milestone, Status } from '@awm/shared';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { statusLabel } from '../lib/format';
-import { EMPTY_FILTERS, hasActiveFilters, type UiFilters } from '../lib/taskFilters';
+import { statusLabel } from '@/lib/status';
+import { EMPTY_FILTERS, TASK_SEARCH_ID, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { showTrashToggle } from '../lib/trash';
 import { btn, input } from '../lib/ui';
 import { OutlinePill } from './ui/OutlinePill';
 import { SegmentedControl, type SegmentedOption } from './ui/SegmentedControl';
-
-/** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
-export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number; archived: number };
-
-/** `replace` = rewrite the current history entry (search typing) instead of pushing a new one. */
-export type FilterChange = (patch: Partial<UiFilters>, opts?: { replace?: boolean }) => void;
 
 type StatusTab = 'all' | Status;
 const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
@@ -22,9 +16,6 @@ const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocke
 const filterInput = `${input.replace('block w-full', 'block')} py-[7px] text-[13px]`;
 /** The date inputs are a touch tighter (`6px 8px`). */
 const dateInput = `${input.replace('block w-full', 'block')} px-2 py-1.5 text-[13px]`;
-
-/** Id of the search box (focused by the `/` shortcut). */
-export const TASK_SEARCH_ID = 'task-search';
 
 /** Search box: local text, written to the URL 250 ms after the last keystroke (replace, not push). */
 export function SearchBox({

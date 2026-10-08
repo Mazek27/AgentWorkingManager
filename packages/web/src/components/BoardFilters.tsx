@@ -4,7 +4,8 @@ import { moreFiltersCount } from '../lib/projectTasks';
 import type { UiFilters } from '../lib/taskFilters';
 import { btn, card, input } from '../lib/ui';
 import { TabBarSlot } from './shell/TabBarSlot';
-import { SearchBox, TaskFilterBar, type FilterChange, type FilterCounts } from './TaskFilterBar';
+import type { FilterChange, FilterCounts } from '@/lib/taskFilters';
+import { SearchBox, TaskFilterBar } from './TaskFilterBar';
 
 /** Id of the "More filters" panel (`aria-controls` of its toggle). */
 export const BOARD_MORE_FILTERS_ID = 'board-more-filters';

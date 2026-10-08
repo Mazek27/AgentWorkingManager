@@ -1,7 +1,7 @@
 import type { TimelineLane } from '@awm/shared';
-import { agentState, agentStateTitle } from '../../lib/format';
 import { laneSummary } from '../../lib/timeline';
 import { LiveDot } from '../LiveDot';
+import { agentState, agentStateTitle } from '@/lib/agents';
 
 /**
  * Label cell of a timeline lane (150px column): agent dot (live green, idle amber, stale red) + name at weight

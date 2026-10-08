@@ -1,11 +1,10 @@
 import type { Activity } from '@awm/shared';
 import { useTick } from '../../hooks/useTick';
-import { activityTone } from '../../lib/activityTone';
-import { timeAgo } from '../../lib/format';
 import { card } from '../../lib/ui';
-import { actorLabel, describeActivity, protocolChip } from '../ActivityTimeline';
 import { Chip } from '../ui/Chip';
 import { Dot } from '../ui/Dot';
+import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity';
+import { timeAgo } from '@/lib/format';
 
 /**
  * Activity of a task (aside of the task page): one row per entry with a coloured dot (`activityTone`),

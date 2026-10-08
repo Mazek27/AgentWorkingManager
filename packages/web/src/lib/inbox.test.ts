@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   answeredOption,
-  compactAgo,
   composeAnswer,
   latestNoteParagraph,
   latestQuestionByTask,
@@ -127,16 +126,7 @@ describe('questionsByTask / questionsByAgent', () => {
   });
 });
 
-describe('compactAgo / answeredOption', () => {
-  it('shortens timeAgo for list rows', () => {
-    const now = Date.parse('2026-10-08T12:00:00Z');
-    expect(compactAgo('2026-10-08T11:59:58Z', now)).toBe('now');
-    expect(compactAgo('2026-10-08T11:56:00Z', now)).toBe('4m');
-    expect(compactAgo('2026-10-08T09:00:00Z', now)).toBe('3h');
-    expect(compactAgo('2026-10-06T12:00:00Z', now)).toBe('2d');
-    expect(compactAgo('nope', now)).toBe('');
-  });
-
+describe('answeredOption', () => {
   it('finds the option an answer was composed from', () => {
     const options = ['Skip', 'Create'];
     expect(answeredOption(options, 'Create')).toBe('Create');

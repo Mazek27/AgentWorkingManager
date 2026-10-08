@@ -1,7 +1,7 @@
 import type { Question } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
-import { timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
+import { timeAgo } from '@/lib/format';
 
 /** Answered and cancelled questions of a task (collapsed by default). */
 export function QuestionHistory({ questions }: { questions: Question[] }) {

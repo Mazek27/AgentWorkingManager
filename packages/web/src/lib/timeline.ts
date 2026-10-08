@@ -1,5 +1,5 @@
 import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
-import { formatDuration } from './metrics';
+import { formatClock, formatDay, formatDuration, formatWindowTime } from './format';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -64,21 +64,6 @@ export function barLayout(
   return { left, width: Math.max(0, right - left) };
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Local `HH:MM`. */
-export function formatClock(ms: number): string {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** Local `Mon 12`. */
-export function formatDay(ms: number): string {
-  const d = new Date(ms);
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()}`;
-}
-
 /** Tick step for a window: that of the shortest range covering it (that of the longest range beyond it). */
 export function tickStep(spanMs: number): number {
   return TIMELINE_RANGES.find((r) => r.ms >= spanMs)?.tickMs ?? TIMELINE_RANGES[TIMELINE_RANGES.length - 1]!.tickMs;
@@ -139,11 +124,6 @@ export function laneSummary(lane: Pick<TimelineLane, 'agentId' | 'sessions'>, no
   if (lane.agentId === null) return count;
   const total = lane.sessions.reduce((sum, s) => sum + sessionDurationMs(s, nowMs), 0);
   return `${count} · ${formatDuration(total)}`;
-}
-
-/** `Mon 12 14:02` for windows over a day (a clock alone would be ambiguous), else `14:02`. */
-export function formatWindowTime(ms: number, win: { fromMs: number; toMs: number }): string {
-  return win.toMs - win.fromMs > DAY ? `${formatDay(ms)} ${formatClock(ms)}` : formatClock(ms);
 }
 
 /**

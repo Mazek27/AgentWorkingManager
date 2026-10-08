@@ -3,9 +3,9 @@ import type { FormEvent } from 'react';
 import { TEMPLATE_STEPS_MAX, type TaskTemplate } from '@awm/shared';
 import { ApiError } from '../../api/client';
 import { useCreateTemplate, useDeleteTemplate, useUpdateTemplate } from '../../api/queries';
-import { splitLines } from '../../lib/format';
 import { btn, btnDanger, btnPrimary, input, label } from '../../lib/ui';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { splitLines } from '@/lib/format';
 
 /** Create / edit / delete form of a task template (Settings tab, Templates section; 409 on a taken name shown inline). */
 export function TemplateForm({

@@ -2,10 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { STATUSES, WEBHOOK_FORMATS, WEBHOOK_LIMITS } from '@awm/shared';
 import type { Webhook, WebhookEventType, WebhookFormat } from '@awm/shared';
-import { ApiError } from '../api/client';
 import { useCreateWebhook, useUpdateWebhook } from '../api/queries';
 import { copyText } from '../lib/clipboard';
-import { statusLabel } from '../lib/format';
 import { btn, btnPrimary, input, label, mutedText } from '../lib/ui';
 import {
   FORMAT_HINTS,
@@ -22,19 +20,10 @@ import {
   toUpdatePatch,
   type WebhookFormState,
 } from '../lib/webhooks';
+import { statusLabel } from '@/lib/status';
+import { errorLines } from '@/lib/errors';
 
 const GROUPS = groupWebhookEvents();
-
-/** Server 400 details (zod issues) as readable lines. */
-function errorLines(err: unknown): string[] {
-  if (!(err instanceof Error)) return [];
-  if (err instanceof ApiError && Array.isArray(err.details)) {
-    return (err.details as Array<{ path?: unknown[]; message?: string }>).map((i) =>
-      [Array.isArray(i.path) && i.path.length > 0 ? i.path.join('.') : '', i.message ?? ''].filter(Boolean).join(': '),
-    );
-  }
-  return [err.message];
-}
 
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-0.5 text-xs font-medium ${

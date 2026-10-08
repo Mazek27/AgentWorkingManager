@@ -6,10 +6,11 @@ import { QuestionDetail } from '../components/inbox/QuestionDetail';
 import { QuestionList, type InboxTab } from '../components/inbox/QuestionList';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useTick } from '../hooks/useTick';
-import { agentState } from '../lib/format';
 import { selectNext, sortQuestions } from '../lib/inbox';
 import { inboxCount } from '../lib/nav';
 import { isInteractiveTarget } from '../lib/shortcuts';
+import { agentState } from '@/lib/agents';
+import { taskPath } from '@/lib/hrefs';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
@@ -62,7 +63,7 @@ export function InboxPage() {
   const openSelected = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
     if (!selected) return false;
-    navigate(`/projects/${selected.projectId}/tasks/${selected.taskId}?focus=question`);
+    navigate(taskPath(selected.projectId, selected.taskId, { focusQuestion: true }));
   };
   const step = (dir: 1 | -1) => () => {
     const next = selectNext(list, selected?.id, dir);

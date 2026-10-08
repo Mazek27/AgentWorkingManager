@@ -3,25 +3,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { STATUSES } from '@awm/shared';
 import type { Milestone, Status, TaskDetail, TaskRef } from '@awm/shared';
-import { agentState, agentStateTitle, statusLabel, timeAgo } from '../../lib/format';
 import { btnLink, card, input } from '../../lib/ui';
 import { LiveDot } from '../LiveDot';
 import { Dot } from '../ui/Dot';
-import type { DotTone } from '../ui/Dot';
-
-const STATUS_TEXT: Record<Status, string> = {
-  todo: 'text-fg',
-  in_progress: 'text-accent-text',
-  blocked: 'text-amber-text',
-  done: 'text-green-text',
-};
-
-const STATUS_DOT: Record<Status, DotTone> = {
-  todo: 'todo',
-  in_progress: 'accent',
-  blocked: 'amber',
-  done: 'green',
-};
+import { agentState, agentStateTitle } from '@/lib/agents';
+import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import { timeAgo } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
 
 function Row({ label, children, align = 'center' }: { label: ReactNode; children: ReactNode; align?: 'center' | 'start' }) {
   return (
@@ -38,7 +26,7 @@ function Row({ label, children, align = 'center' }: { label: ReactNode; children
 
 function TaskLink({ projectId, task }: { projectId: string; task: TaskRef }) {
   return (
-    <Link to={`/projects/${projectId}/tasks/${task.id}`} className="min-w-0 break-words text-right hover:text-accent hover:underline">
+    <Link to={taskPath(projectId, task.id)} className="min-w-0 break-words text-right hover:text-accent hover:underline">
       {task.title}
       <span className="sr-only"> ({statusLabel(task.status)})</span>
     </Link>
@@ -100,7 +88,7 @@ export function PropertyCard({
       >
         <select
           id="task-status"
-          className={`${input} w-auto py-1.5 font-semibold ${STATUS_TEXT[task.status]}`}
+          className={`${input} w-auto py-1.5 font-semibold ${STATUS_STYLE[task.status].text}`}
           value={task.status}
           disabled={pending}
           onChange={(e) => onStatusChange(e.target.value as Status)}
@@ -144,7 +132,7 @@ export function PropertyCard({
                   ✓
                 </span>
               ) : (
-                <Dot tone={STATUS_DOT[t.status]} title={statusLabel(t.status)} />
+                <Dot tone={STATUS_STYLE[t.status].dot} title={statusLabel(t.status)} />
               )}
               <TaskLink projectId={task.projectId} task={t} />
               <button

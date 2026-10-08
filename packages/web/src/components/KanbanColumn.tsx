@@ -3,10 +3,9 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Status } from '@awm/shared';
-import { COLUMN_TONES } from '../lib/board';
-import { statusLabel } from '../lib/format';
 import { DragHandleProvider } from './SortableList';
 import { Dot } from './ui/Dot';
+import { STATUS_STYLE, statusLabel } from '@/lib/status';
 
 /** dnd-kit droppable id of a board column (task ids are nanoids, so the prefix cannot clash). */
 export const COLUMN_PREFIX = 'column:';
@@ -50,7 +49,7 @@ export function KanbanColumn({
     >
       <header className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="flex items-center gap-2 text-sm font-semibold">
-          <Dot tone={COLUMN_TONES[status]} square />
+          <Dot tone={STATUS_STYLE[status].dot} square />
           {statusLabel(status)}
         </span>
         {archiveLink ? (
