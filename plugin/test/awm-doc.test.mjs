@@ -127,6 +127,8 @@ describe('awm-doc.mjs', () => {
       [['--agent', 'a1', '--task', 't1'], /--file is required/],
       [['--agent', 'a1', '--task', 't1', '--file', join(dir, 'missing.md')], /cannot read/],
       [['--agent', 'a1', '--task', 't1', '--file', file('bin.md', Buffer.from([0x23, 0x00, 0x41]))], /NUL byte/],
+      [['--agent', 'a1', '--task', 't1', '--file', file('le.md', Buffer.from([0xff, 0xfe, 0x23, 0x00, 0x41, 0x00]))], /UTF-16 file: save it as UTF-8/],
+      [['--agent', 'a1', '--task', 't1', '--file', file('be.md', Buffer.from([0xfe, 0xff, 0x00, 0x23, 0x00, 0x41]))], /UTF-16 file: save it as UTF-8/],
       [['--agent', 'a1', '--task', 't1', '--file', file('empty.md', ' \n')], /is empty/],
       [['--agent', 'a1', '--task', 't1', '--file', file('big.md', 'x'.repeat(262_145))], /at most 262144/],
       [['--agent', 'a1', '--task', 't1', '--file', file('long.md', 'x'.repeat(20_001)), '--as', 'note'], /at most 20000/],

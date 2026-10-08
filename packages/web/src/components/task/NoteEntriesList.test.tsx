@@ -68,6 +68,16 @@ describe('NoteEntriesList', () => {
     expect(html).toContain('2 documents');
   });
 
+  it('links each document name to its raw download', () => {
+    const html = renderToStaticMarkup(
+      <NoteEntriesList entries={[]} total={0} documents={[doc('a'), doc('b')]} subtasks={[]} now={NOW} />,
+    );
+    expect(html).toContain('href="/api/documents/a?raw=1"');
+    expect(html).toContain('href="/api/documents/b?raw=1"');
+    expect(html).toMatch(/<a [^>]*>a\.md<\/a>/);
+    expect(html).toMatch(/<a [^>]*>b\.md<\/a>/);
+  });
+
   it('renders nothing without entries and documents', () => {
     expect(renderToStaticMarkup(<NoteEntriesList entries={[]} total={0} documents={[]} subtasks={[]} now={NOW} />)).toBe('');
   });

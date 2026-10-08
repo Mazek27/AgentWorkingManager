@@ -12,9 +12,11 @@ import {
   CreateTaskInput,
   CreateTasksInput,
   CreateTasksItem,
+  DOCUMENT_GET_MAX_CHARS,
   DOCUMENT_MCP_MAX_CHARS,
   DOCUMENT_VERSIONS_KEPT,
   DocumentName,
+  GetDocumentMcpInput,
   ListTasksInput,
   MAX_BULK_TASKS,
   MESSAGE_TEXT_MAX,
@@ -40,6 +42,7 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  type DocumentChunk,
   type DodCheck,
   type Question,
   type RegisterAgentResult,
@@ -580,17 +583,39 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Get document',
       description:
         'Returns one document with its Markdown content: the current version, or an older one with version ' +
-        `(up to ${DOCUMENT_VERSIONS_KEPT} previous versions are kept).`,
+        `(up to ${DOCUMENT_VERSIONS_KEPT} previous versions are kept). Long documents come in chunks of up to ` +
+        `${DOCUMENT_GET_MAX_CHARS} chars: the result has { content, offset, totalChars, truncated, nextOffset }; ` +
+        'call again with offset: nextOffset until nextOffset is null (or download the file via GET /api/documents/:id?raw=1).',
       inputSchema: {
         documentId: Id,
-        version: z.number().int().min(1).optional().describe('An older version number (default: the current one).'),
+        version: GetDocumentMcpInput.shape.version.describe('An older version number (default: the current one).'),
+        offset: GetDocumentMcpInput.shape.offset.describe('Char offset to start at (default 0); use the previous nextOffset.'),
+        maxChars: GetDocumentMcpInput.shape.maxChars.describe(`Max chars to return (default and max ${DOCUMENT_GET_MAX_CHARS}).`),
         ...agentIdField,
       },
     },
-    ({ documentId, version, agentId }) =>
+    ({ documentId, version, offset, maxChars, agentId }) =>
       run(() => {
         touch(agentId);
-        return documents.get(documentId, version);
+        const doc = documents.get(documentId, version);
+        const total = doc.content.length;
+        if (offset >= total) throw new ConflictError(`offset ${offset} is past the end (${total} chars)`);
+        let end = Math.min(offset + maxChars, total);
+        if (end < total) {
+          const last = doc.content.charCodeAt(end - 1);
+          const next = doc.content.charCodeAt(end);
+          // never split a surrogate pair; a 1-char window over a pair takes the whole pair
+          if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end = end - 1 > offset ? end - 1 : end + 1;
+        }
+        const chunk: DocumentChunk = {
+          ...doc,
+          content: doc.content.slice(offset, end),
+          offset,
+          totalChars: total,
+          truncated: end < total,
+          nextOffset: end < total ? end : null,
+        };
+        return chunk;
       }),
   );
 

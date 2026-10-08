@@ -54,7 +54,24 @@ export function NoteEntriesList({
           })}
         </ol>
       )}
-      {docs && <p className="text-xs text-muted">{docs}</p>}
+      {docs && (
+        <p className="text-xs text-muted">
+          {docs}:{' '}
+          {documents.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 && ', '}
+              <a
+                href={`/api/documents/${encodeURIComponent(d.id)}?raw=1`}
+                download
+                rel="noreferrer noopener"
+                className="text-accent-text hover:underline"
+              >
+                {d.name}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

@@ -39,6 +39,9 @@ function readText(file) {
   } catch (err) {
     throw new UsageError(`cannot read ${file}: ${err && err.code ? err.code : String(err)}`);
   }
+  if (buf.length >= 2 && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff))) {
+    throw new UsageError(`${file} is a UTF-16 file: save it as UTF-8`);
+  }
   if (buf.includes(0)) throw new UsageError(`${file} is not a text file (NUL byte)`);
   const text = buf.toString('utf8').replace(/^\uFEFF/, '');
   if (text.trim() === '') throw new UsageError(`${file} is empty`);

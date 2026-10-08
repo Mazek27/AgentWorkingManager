@@ -24,6 +24,12 @@ describe('summaryLine', () => {
       summaryLine(env({ event: 'subtask.status_changed', subtask: { id: 's1', title: 'Write tests', status: 'blocked' }, data: { from: 'todo', to: 'blocked' } })),
     ).toBe('awm: claude-code subtask "Write tests" of "Fix login" todo → blocked');
     expect(summaryLine(env({ event: 'ping', task: null, agent: null, data: { message: 'AWM test' } }))).toBe('awm: AWM test message');
+    expect(summaryLine(env({ event: 'document.attached', data: { name: 'spec.md', version: 2 } }))).toBe(
+      'awm: claude-code attached document "spec.md" (v2) to task "Fix login"',
+    );
+    expect(
+      summaryLine(env({ event: 'document.deleted', subtask: { id: 's1', title: 'Write tests', status: 'todo' }, data: { name: 'spec.md' } })),
+    ).toBe('awm: claude-code deleted document "spec.md" from subtask "Write tests" of "Fix login"');
     expect(summaryLine(env({ event: 'links.changed' }))).toBe('awm: claude-code links.changed task "Fix login"');
   });
 });

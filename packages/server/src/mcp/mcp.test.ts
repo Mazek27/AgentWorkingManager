@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
   CreateTasksResultSchema,
+  DOCUMENT_GET_MAX_CHARS,
   DOCUMENT_MCP_MAX_CHARS,
   RegisterAgentResultSchema,
   type AttachDocumentResult,
@@ -1095,6 +1096,53 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
       expect(detail.documents.map((d) => d.name)).toEqual(['spec.md', 'step.md']);
       expect(detail.documents[0]).not.toHaveProperty('content');
+    });
+
+    describe('get_document chunks', () => {
+      type Chunk = TaskDocument & { offset: number; totalChars: number; truncated: boolean; nextOffset: number | null };
+      const setup = async (content: string) => {
+        const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'docs-chunk', project: 'docs-chunk-p' });
+        const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Chunks' });
+        const meta = services.documents.attach(t.id, { name: 'big.md', content });
+        return { agentId, id: meta.id, taskId: t.id };
+      };
+
+      it('a small document is one chunk with totalChars and no nextOffset', async () => {
+        const { id } = await setup('# Small');
+        expect(await call<Chunk>('get_document', { documentId: id })).toMatchObject({
+          content: '# Small', offset: 0, totalChars: 7, truncated: false, nextOffset: null, version: 1,
+        });
+      });
+
+      it('a document over 60000 chars comes in chunks that concatenate to the original', async () => {
+        const content = 'abcdefghij'.repeat(7000);
+        const { id } = await setup(content);
+        const first = await call<Chunk>('get_document', { documentId: id });
+        expect(first.content).toHaveLength(DOCUMENT_GET_MAX_CHARS);
+        expect(first).toMatchObject({ offset: 0, totalChars: 70000, truncated: true, nextOffset: DOCUMENT_GET_MAX_CHARS });
+        const second = await call<Chunk>('get_document', { documentId: id, offset: first.nextOffset! });
+        expect(second).toMatchObject({ truncated: false, nextOffset: null, offset: DOCUMENT_GET_MAX_CHARS });
+        expect(first.content + second.content).toBe(content);
+      });
+
+      it('honours maxChars and version with offset; rejects offsets past the end', async () => {
+        const { id, taskId } = await setup('0123456789');
+        services.documents.attach(taskId, { name: 'big.md', content: 'ABCDEFGHIJKL' });
+        expect(await call<Chunk>('get_document', { documentId: id, maxChars: 4, offset: 2, version: 1 })).toMatchObject({
+          content: '2345', nextOffset: 6, truncated: true, totalChars: 10, version: 1,
+        });
+        expect(await call<Chunk>('get_document', { documentId: id, maxChars: 5 })).toMatchObject({ content: 'ABCDE', nextOffset: 5, version: 2 });
+        expect(await failText('get_document', { documentId: id, offset: 12 })).toBe('offset 12 is past the end (12 chars)');
+        expect(await failText('get_document', { documentId: id, maxChars: DOCUMENT_GET_MAX_CHARS + 1 })).toMatch(/Input validation|Invalid input|too big/i);
+      });
+
+      it('never splits a surrogate pair at the chunk boundary', async () => {
+        const { id } = await setup('ab\u{1F600}cd');
+        const first = await call<Chunk>('get_document', { documentId: id, maxChars: 3 });
+        expect(first).toMatchObject({ content: 'ab', nextOffset: 2, truncated: true });
+        const second = await call<Chunk>('get_document', { documentId: id, maxChars: 1, offset: 2 });
+        expect(second).toMatchObject({ content: '\u{1F600}', nextOffset: 4 });
+      });
     });
 
     it('errors: inline content over the cap points to awm-doc.mjs; bad name; unknown task / document', async () => {
