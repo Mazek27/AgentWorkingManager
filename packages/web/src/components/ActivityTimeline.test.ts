@@ -56,3 +56,13 @@ describe('describeActivity (soft delete)', () => {
     expect(actorLabel(row('task.restored', { title: 'Old' }))).toBe('You');
   });
 });
+
+describe('describeActivity (documents)', () => {
+  it('names the attached / deleted document', () => {
+    expect(describeActivity(row('document.attached', { name: 'spec.md', version: 1, subtaskId: null }))).toBe('attached document "spec.md"');
+    expect(describeActivity(row('document.attached', { name: 'spec.md', version: 3, subtaskId: 's1' }))).toBe(
+      'attached document "spec.md" (v3) to a subtask',
+    );
+    expect(describeActivity(row('document.deleted', { name: 'spec.md' }))).toBe('deleted document "spec.md"');
+  });
+});
