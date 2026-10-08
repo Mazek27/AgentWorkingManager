@@ -160,13 +160,9 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
     }
 
     await next();
-    try {
-      for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
-    } catch {
-      // immutable headers (a Response from fetch): copy the response
-      c.res = new Response(c.res.body, c.res);
-      for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
-    }
+    // c.header copies a finalized response first (mutating c.res.headers is lost on @hono/node-server's
+    // lightweight Response, and a fetched Response has immutable headers).
+    for (const [k, v] of Object.entries(headers)) c.header(k, v);
   };
 
   return Object.assign(handler, { size: () => windows.size });

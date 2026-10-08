@@ -357,6 +357,19 @@ describe('limits over a real socket', () => {
     expect(services.projects.list().map((p) => p.name)).toEqual(['limits']);
   });
 
+  it('RateLimit-* headers reach the client on successful responses', async () => {
+    const { url } = await realServer({ rateLimit: 5 });
+    const a = await fetch(`${url}/api/projects`);
+    expect(a.status).toBe(200);
+    expect(a.headers.get('ratelimit-remaining')).toBe('4');
+    const b = await fetch(`${url}/api/projects`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'p' }) });
+    expect(b.status).toBe(201);
+    expect([b.headers.get('ratelimit-limit'), b.headers.get('ratelimit-remaining')]).toEqual(['5', '3']);
+    const m = await fetch(`${url}/mcp`);
+    expect(m.status).toBe(405);
+    expect(m.headers.get('ratelimit-remaining')).toBe('4');
+  });
+
   it('rejects a chunked oversize MCP POST through the SDK transport path', async () => {
     const { url, services } = await realServer({ maxBodyBytes: 1000 });
     const call = {
