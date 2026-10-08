@@ -327,8 +327,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the task notes (the previous text stays in the UI history); ' +
-        'use add_note to append. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task. ' +
@@ -468,7 +468,7 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Update subtask',
       description:
         'Updates a subtask (title, status, notes, position, files, commits). Set status "in_progress" before working on it and "done" right after. ' +
-        '"notes" REPLACES the subtask notes (the previous text stays in the UI history); use add_note with subtaskId to append. ' +
+        '"notes" REPLACES the subtask notes scratchpad (versioned; the previous text stays in the UI history); add_note with subtaskId records separate note entries. ' +
         'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
         '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
       inputSchema: {
