@@ -1,46 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { TIMELINE_MAX_ROWS } from '@awm/shared';
 import { useTasks, useTimeline } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SessionPanel } from '@/components/timeline/SessionPanel';
-import { TimelineChart, laneKey, type ActiveSession } from '@/components/timeline/TimelineChart';
+import { TimelineChart } from '@/components/timeline/TimelineChart';
+import { TimelineLegend } from '@/components/timeline/TimelineLegend';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useHotkeys } from '@/hooks/useHotkeys';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
-import { DEFAULT_TIMELINE_RANGE, MARKER_CLASSES, TIMELINE_RANGES, chartWindow, parseTimelineRange, type TimelineRange } from '@/lib/timeline';
-import { btn, card } from '@/lib/ui';
 import { formatDuration } from '@/lib/format';
-
-const LEGEND_MARKERS = [
-  { kind: 'done', label: 'Done' },
-  { kind: 'blocked', label: 'Blocked' },
-  { kind: 'question', label: 'Question' },
-] as const;
-
-/** Legend line: blue bar "Agent session", grey bar "UI edits", diamonds Done / Blocked / Question. */
-function Legend() {
-  return (
-    <span className="flex flex-wrap gap-3.5">
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block h-2 w-3.5 rounded-[2px] bg-accent" />
-        Agent session
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block h-2 w-3.5 rounded-[2px] bg-dot-idle" />
-        UI edits
-      </span>
-      {LEGEND_MARKERS.map((m) => (
-        <span key={m.kind} className="flex items-center gap-1.5">
-          <span className={`inline-block size-2 rotate-45 ${MARKER_CLASSES[m.kind]}`} />
-          {m.label}
-        </span>
-      ))}
-    </span>
-  );
-}
+import { projectHref } from '@/lib/hrefs';
+import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, type ActiveSession } from '@/lib/timeline';
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
@@ -48,8 +24,7 @@ function Legend() {
  */
 export function TimelinePage() {
   const { projectId = '' } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const range = parseTimelineRange(searchParams.get('range'));
+  const [range, setRange] = useSearchParamState('range', parseTimelineRange, { default: DEFAULT_TIMELINE_RANGE });
   const timeline = useTimeline(projectId, range);
   // Archived tasks still resolve to a title (only unknown ids are "deleted task").
   const tasks = useTasks(projectId, { includeArchived: true });
@@ -57,16 +32,6 @@ export function TimelinePage() {
   const [active, setActive] = useState<ActiveSession | null>(null);
 
   const titles = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t.title])), [tasks.data]);
-  const setRange = (r: TimelineRange) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (r === DEFAULT_TIMELINE_RANGE) next.delete('range');
-        else next.set('range', r);
-        return next;
-      },
-      { replace: true },
-    );
   useHotkeys(Object.fromEntries(TIMELINE_RANGES.map((r, i) => [String(i + 1), () => setRange(r.id)])));
 
   const data = timeline.data;
@@ -90,7 +55,7 @@ export function TimelinePage() {
           Bars are sessions of writes (task, subtask, note and message changes).
           {data && ` A gap over ${formatDuration(data.gapMs)} starts a new session.`}
         </span>
-        <Legend />
+        <TimelineLegend />
       </div>
 
       {data?.truncated && (
@@ -102,9 +67,9 @@ export function TimelinePage() {
       {timeline.isPending && <Loading />}
       {timeline.error && !data && (
         <EmptyState title="Could not load the timeline" description={timeline.error.message}>
-          <Link to={`/projects/${projectId}`} className={btn}>
-            Back to the board
-          </Link>
+          <Button asChild>
+            <Link to={projectHref(projectId)}>Back to the board</Link>
+          </Button>
         </EmptyState>
       )}
       {data && win && data.lanes.length === 0 && (
@@ -112,9 +77,9 @@ export function TimelinePage() {
       )}
       {data && win && data.lanes.length > 0 && (
         <>
-          <div className={`${card} overflow-hidden`}>
+          <Card className="overflow-hidden">
             <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} active={active} onActiveChange={setActive} />
-          </div>
+          </Card>
           <SessionPanel
             lane={activeLane ?? null}
             session={activeSession ?? null}

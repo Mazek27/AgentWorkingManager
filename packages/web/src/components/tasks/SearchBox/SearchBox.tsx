@@ -2,16 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { TASK_FILTER_Q_MAX } from '@awm/shared';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { TASK_SEARCH_ID, type FilterChange } from '@/lib/taskFilters';
-import { input } from '@/lib/ui';
+import { Input } from '@/components/ui/Input';
+import { cn } from '@/lib/utils';
+import { FILTER_INPUT_LEADING } from '@/components/tasks/filterBar';
 
-/** Filter-bar input (`padding 7px 10px; 13px`, spec 1.5). */
-const filterInput = `${input.replace('block w-full', 'block')} py-[7px] text-[13px]`;
-
-/** Search box: local text, written to the URL 250 ms after the last keystroke (replace, not push). */
+/**
+ * Search box (filter-bar input, `padding 7px 10px; 13px`, spec 1.5): local text, written to the URL 250 ms after
+ * the last keystroke (replace, not push). `className` is merged onto the input (default: grows from 200px in the
+ * filter row; the board passes a fixed width).
+ */
 export function SearchBox({
   value,
   onChange,
-  className = `${filterInput} min-w-0 flex-[1_1_200px]`,
+  className = 'min-w-0 flex-[1_1_200px]',
   placeholder = 'Search tasks  /',
 }: {
   value: string;
@@ -35,12 +38,14 @@ export function SearchBox({
   }, [debounced]);
 
   return (
-    <input
+    <Input
+      size="sm"
+      inline
       id={TASK_SEARCH_ID}
       type="search"
       aria-label="Search tasks"
       placeholder={placeholder}
-      className={className}
+      className={cn(FILTER_INPUT_LEADING, className)}
       maxLength={TASK_FILTER_Q_MAX}
       value={text}
       onChange={(e) => setText(e.target.value)}

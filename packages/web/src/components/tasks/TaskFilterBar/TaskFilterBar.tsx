@@ -2,18 +2,27 @@ import type { Agent, Milestone, Status } from '@awm/shared';
 import { statusLabel } from '@/lib/status';
 import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
-import { btn, input } from '@/lib/ui';
+import { FilterSelect } from '@/components/tasks/FilterSelect';
 import { SearchBox } from '@/components/tasks/SearchBox';
-import { OutlinePill } from '@/components/ui/OutlinePill';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/SegmentedControl';
+import { Toggle } from '@/components/ui/Toggle';
+import { Tip } from '@/components/ui/Tooltip';
+import { cn } from '@/lib/utils';
+import { FILTER_INPUT_LEADING } from '@/components/tasks/filterBar';
 
 type StatusTab = 'all' | Status;
 const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
 
-/** Filter-bar input (`padding 7px 10px; 13px`, spec 1.5). */
-const filterInput = `${input.replace('block w-full', 'block')} py-[7px] text-[13px]`;
-/** The date inputs are a touch tighter (`6px 8px`). */
-const dateInput = `${input.replace('block w-full', 'block')} px-2 py-1.5 text-[13px]`;
+/** Filter-bar select (`padding 7px 10px; 13px`, spec 1.5): native-select width, at most 192px. */
+const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
+/**
+ * The date inputs: 13px text at the regular input padding (the `px-2 py-1.5` they once listed never applied:
+ * the base `px-2.5 py-2` came later in the CSS).
+ */
+const DATE_INPUT = cn('text-[13px]', FILTER_INPUT_LEADING);
 
 /**
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
@@ -55,6 +64,18 @@ export function TaskFilterBar({
     id: s,
     label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s]}`,
   }));
+  const agentOptions = [
+    { value: '', label: 'All agents' },
+    { value: 'none', label: 'Unassigned' },
+    ...agents.map((a) => ({ value: a.id, label: a.name })),
+    ...(unknownAgent ? [{ value: filters.agent, label: 'Unknown agent' }] : []),
+  ];
+  const milestoneOptions = [
+    { value: '', label: 'All milestones' },
+    { value: 'none', label: 'No milestone' },
+    ...milestones.map((m) => ({ value: m.id, label: m.name })),
+    ...(unknownMilestone ? [{ value: filters.milestone, label: 'Unknown milestone' }] : []),
+  ];
 
   return (
     <div className="flex flex-col gap-3">
@@ -69,35 +90,30 @@ export function TaskFilterBar({
         )}
         <div className="flex flex-wrap gap-1.5">
           {(counts.orphaned > 0 || filters.orphaned) && (
-            <OutlinePill
-              active={filters.orphaned}
-              onClick={() => onChange({ orphaned: !filters.orphaned })}
-              title="Open tasks whose agent stopped responding"
-            >
-              Orphaned {counts.orphaned}
-            </OutlinePill>
+            <Tip content="Open tasks whose agent stopped responding">
+              <Toggle pressed={filters.orphaned} onPressedChange={(on) => onChange({ orphaned: on })}>
+                Orphaned {counts.orphaned}
+              </Toggle>
+            </Tip>
           )}
           {(counts.needsInput > 0 || filters.needsInput) && (
-            <OutlinePill
-              tone="purple"
-              active={filters.needsInput}
-              onClick={() => onChange({ needsInput: !filters.needsInput })}
-              title="Tasks with open questions to you"
-            >
-              Needs input {counts.needsInput}
-            </OutlinePill>
+            <Tip content="Tasks with open questions to you">
+              <Toggle tone="purple" pressed={filters.needsInput} onPressedChange={(on) => onChange({ needsInput: on })}>
+                Needs input {counts.needsInput}
+              </Toggle>
+            </Tip>
           )}
-          <OutlinePill
-            active={filters.archived}
-            onClick={() => onChange({ archived: !filters.archived })}
-            title="Also list archived tasks (done tasks hidden after some days, or with Archive done)"
-          >
-            Show archived{filters.archived ? ` ${counts.archived}` : ''}
-          </OutlinePill>
+          <Tip content="Also list archived tasks (done tasks hidden after some days, or with Archive done)">
+            <Toggle pressed={filters.archived} onPressedChange={(on) => onChange({ archived: on })}>
+              Show archived{filters.archived ? ` ${counts.archived}` : ''}
+            </Toggle>
+          </Tip>
           {trash && showTrashToggle(trash.count, trash.open) && (
-            <OutlinePill active={trash.open} onClick={trash.onToggle} title="Deleted tasks and subtasks; restore them from here">
-              Trash {trash.count}
-            </OutlinePill>
+            <Tip content="Deleted tasks and subtasks; restore them from here">
+              <Toggle pressed={trash.open} onPressedChange={trash.onToggle}>
+                Trash {trash.count}
+              </Toggle>
+            </Tip>
           )}
         </div>
       </div>
@@ -105,66 +121,50 @@ export function TaskFilterBar({
       <div className="flex flex-wrap items-center gap-2">
         {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
         {!hideAgent && (
-          <select
+          <FilterSelect
             aria-label="Agent"
-            className={`${filterInput} max-w-48 cursor-pointer`}
+            size="sm"
+            className={FILTER_SELECT}
             value={filters.agent}
-            onChange={(e) => onChange({ agent: e.target.value })}
-          >
-            <option value="">All agents</option>
-            <option value="none">Unassigned</option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-            {unknownAgent && <option value={filters.agent}>Unknown agent</option>}
-          </select>
+            onValueChange={(agent) => onChange({ agent })}
+            options={agentOptions}
+          />
         )}
         {(milestones.length > 0 || filters.milestone) && (
-          <select
+          <FilterSelect
             aria-label="Milestone"
-            className={`${filterInput} max-w-48 cursor-pointer`}
+            size="sm"
+            className={FILTER_SELECT}
             value={filters.milestone}
-            onChange={(e) => onChange({ milestone: e.target.value })}
-          >
-            <option value="">All milestones</option>
-            <option value="none">No milestone</option>
-            {milestones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-            {unknownMilestone && <option value={filters.milestone}>Unknown milestone</option>}
-          </select>
+            onValueChange={(milestone) => onChange({ milestone })}
+            options={milestoneOptions}
+          />
         )}
-        <label className="flex items-center gap-1.5 text-[13px] text-muted">
+        <Label variant="inline">
           Updated
-          <input
+          <Input
+            inline
             type="date"
             aria-label="Updated from"
-            className={dateInput}
+            className={DATE_INPUT}
             value={filters.from}
             max={filters.to || undefined}
             onChange={(e) => onChange({ from: e.target.value })}
           />
-        </label>
-        <label className="flex items-center gap-1.5 text-[13px] text-muted">
+        </Label>
+        <Label variant="inline">
           to
-          <input
+          <Input
+            inline
             type="date"
             aria-label="Updated to"
-            className={dateInput}
+            className={DATE_INPUT}
             value={filters.to}
             min={filters.from || undefined}
             onChange={(e) => onChange({ to: e.target.value })}
           />
-        </label>
-        {active && (
-          <button type="button" className={btn} onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>
-            Clear filters
-          </button>
-        )}
+        </Label>
+        {active && <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>Clear filters</Button>}
       </div>
     </div>
   );

@@ -3,7 +3,9 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Status } from '@awm/shared';
 import { Dot } from '@/components/ui/Dot';
+import { Tip } from '@/components/ui/Tooltip';
 import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import { cn } from '@/lib/utils';
 
 /** dnd-kit droppable id of a board column (task ids are nanoids, so the prefix cannot clash). */
 export const COLUMN_PREFIX = 'column:';
@@ -43,7 +45,7 @@ export function KanbanColumn({
       ref={setNodeRef}
       aria-label={`${statusLabel(status)} (${count})`}
       data-column={status}
-      className={`flex min-w-0 flex-col gap-2 rounded-board transition-shadow ${highlight ? 'outline-2 outline-offset-4 outline-accent' : ''}`}
+      className={cn('flex min-w-0 flex-col gap-2 rounded-board transition-shadow', highlight && 'outline-2 outline-offset-4 outline-accent')}
     >
       <header className="flex items-center justify-between gap-2 px-1 pb-1">
         <span className="flex items-center gap-2 text-sm font-semibold">
@@ -51,14 +53,15 @@ export function KanbanColumn({
           {statusLabel(status)}
         </span>
         {archiveLink ? (
-          <button
-            type="button"
-            className="text-[13px] text-muted underline-offset-2 hover:text-fg hover:underline"
-            onClick={onArchive}
-            title="Hide every done task from the list and from agents (reversible)"
-          >
-            Archive {archivable}
-          </button>
+          <Tip content="Hide every done task from the list and from agents (reversible)">
+            <button
+              type="button"
+              className="text-[13px] text-muted underline-offset-2 hover:text-fg hover:underline"
+              onClick={onArchive}
+            >
+              Archive {archivable}
+            </button>
+          </Tip>
         ) : (
           <span className="text-[13px] text-muted tabular-nums">{count}</span>
         )}

@@ -5,6 +5,7 @@ import {
   axisTicks,
   barLayout,
   chartWindow,
+  laneKey,
   laneSummary,
   parseTimelineRange,
   sessionLabel,
@@ -95,6 +96,13 @@ describe('axisTicks', () => {
     // 30 days: a tick every 5 calendar days from the local midnight of `from`.
     const month = axisTicks(local(12, 0, 1), new Date(2026, 0, 31, 12).getTime());
     expect(month.map((t) => t.label)).toEqual(['Tue 6', 'Sun 11', 'Fri 16', 'Wed 21', 'Mon 26', 'Sat 31']);
+  });
+});
+
+describe('laneKey', () => {
+  it('is the agent id, or `ui` for the UI lane', () => {
+    expect(laneKey({ agentId: 'a1' })).toBe('a1');
+    expect(laneKey({ agentId: null })).toBe('ui');
   });
 });
 

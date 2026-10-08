@@ -1,5 +1,6 @@
 import { METRICS_MAX_WINDOW_MS, STATUSES, type Status, type StatusMs } from '@awm/shared';
-import { STATUS_ORDER } from './status';
+import { countLabel, formatDuration } from '@/lib/format';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -84,6 +85,13 @@ export function proportionPct(ms: number, maxMs: number): number {
  * which also counts archived, deleted and capped tasks); `All 24 tasks, longest first.` when everything is listed.
  */
 export function tasksFooter(shown: number, total: number): string {
-  const tasks = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
-  return shown < total ? `Showing ${shown} of ${tasks(total)}, longest first.` : `All ${tasks(total)}, longest first.`;
+  const tasks = countLabel(total, 'task');
+  return shown < total ? `Showing ${shown} of ${tasks}, longest first.` : `All ${tasks}, longest first.`;
+}
+
+/** Tooltip / accessible name of a stacked status bar: `To do: 1h 05m · In progress: 3h 20m` (empty when no time). */
+export function barTitle(ms: StatusMs): string {
+  return STATUS_ORDER.filter((s) => ms[s] > 0)
+    .map((s) => `${statusLabel(s)}: ${formatDuration(ms[s])}`)
+    .join(' · ');
 }

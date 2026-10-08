@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { TaskStatusRow } from './TaskStatusRow';
-import { barTitle } from './barTitle';
 
 const H = 3_600_000;
 
@@ -32,7 +31,9 @@ describe('TaskStatusRow', () => {
     expect(html).toContain('2d 02h');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-status="blocked"');
-    expect(barTitle(task.statusMs)).toBe('To do: 5h 00m · In progress: 15h 00m · Blocked: 1d 06h');
+    // The bar is a named image with the per-status breakdown (lib/metrics barTitle) as tooltip.
+    expect(html).toContain('aria-label="To do: 5h 00m · In progress: 15h 00m · Blocked: 1d 06h"');
+    expect(html).toContain('data-tip="SSE reconnect drops events after sleep"');
   });
 
   it('lists subtasks when expanded and strikes deleted tasks', () => {

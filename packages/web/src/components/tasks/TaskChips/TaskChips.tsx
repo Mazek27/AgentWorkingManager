@@ -5,7 +5,7 @@ import { externalRefChip, externalRefLabel } from '@/lib/github';
 import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
-import { Chip } from '@/components/ui/Chip';
+import { Badge } from '@/components/ui/Badge';
 import { agentState } from '@/lib/agents';
 import { timeAgo } from '@/lib/format';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
@@ -40,40 +40,40 @@ export function TaskChips({
   return (
     <>
       {waiting && (
-        <Chip tone="neutral" className="max-w-[16rem] truncate" title={waiting.title}>
+        <Badge tone="neutral" className="max-w-[16rem] truncate" tip={waiting.title}>
           {waiting.text}
-        </Chip>
+        </Badge>
       )}
       {refChip && (
-        <Chip mono title={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}>
+        <Badge mono tip={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}>
           {refChip}
-        </Chip>
+        </Badge>
       )}
       <NeedsInputBadge count={task.openQuestions} />
       {idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle' && (
-        <Chip
+        <Badge
           tone="amber"
-          title={`${agent.name} has not called the server for ${timeAgo(agent.lastSeenAt, now).replace(' ago', '')}`}
+          tip={`${agent.name} has not called the server for ${timeAgo(agent.lastSeenAt, now).replace(' ago', '')}`}
         >
           agent idle
-        </Chip>
+        </Badge>
       )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
       {milestoneName && (
-        <Chip tone="accent" className="max-w-[10rem] truncate" title={`Milestone: ${milestoneName}`}>
+        <Badge tone="accent" className="max-w-[10rem] truncate" tip={`Milestone: ${milestoneName}`}>
           {milestoneName}
-        </Chip>
+        </Badge>
       )}
       {waiting && task.status === 'in_progress' && (
-        <Chip tone="amber" title="Started before all of its dependencies were done">
+        <Badge tone="amber" tip="Started before all of its dependencies were done">
           started early
-        </Chip>
+        </Badge>
       )}
-      {task.status === 'done' && openSubtasks > 0 && <Chip tone="amber">open subtasks</Chip>}
+      {task.status === 'done' && openSubtasks > 0 && <Badge tone="amber">open subtasks</Badge>}
       {task.archivedAt && (
-        <Chip tone="neutral" title={`Archived ${timeAgo(task.archivedAt, now)}`}>
+        <Badge tone="neutral" tip={`Archived ${timeAgo(task.archivedAt, now)}`}>
           archived
-        </Chip>
+        </Badge>
       )}
       <OrphanedPill task={task} />
     </>

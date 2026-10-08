@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   METRICS_RANGES,
+  barTitle,
   metricsSearch,
   parseMetricsRange,
   proportionPct,
@@ -81,5 +82,14 @@ describe('proportionPct / tasksFooter', () => {
     expect(tasksFooter(24, 24)).toBe('All 24 tasks, longest first.');
     expect(tasksFooter(1, 1)).toBe('All 1 task, longest first.');
     expect(tasksFooter(0, 0)).toBe('All 0 tasks, longest first.');
+  });
+});
+
+describe('barTitle', () => {
+  it('names the statuses with time, in bar order, with their durations', () => {
+    const H = 3_600_000;
+    expect(barTitle(ms(5 * H, 15 * H, 30 * H))).toBe('To do: 5h 00m · In progress: 15h 00m · Blocked: 1d 06h');
+    expect(barTitle(ms(0, 0, 0, 65 * 60_000))).toBe('Done: 1h 05m');
+    expect(barTitle(ms(0, 0, 0))).toBe('');
   });
 });

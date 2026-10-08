@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
 import { useProjectMetrics } from '@/api/queries';
-import { METRICS_TOP_TASKS, sharesText, sortByTotal, tasksFooter, topN, totalMs, type MetricsRange } from '@/lib/metrics';
-import { btnLink, card } from '@/lib/ui';
+import { METRICS_TOP_TASKS, barTitle, sharesText, sortByTotal, tasksFooter, topN, totalMs, type MetricsRange } from '@/lib/metrics';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
-import { TaskStatusRow, barTitle } from '@/components/metrics/TaskStatusRow';
+import { TaskStatusRow } from '@/components/metrics/TaskStatusRow';
 import { StatusLegend } from './StatusLegend';
 
 /**
@@ -33,20 +34,20 @@ export function TimeInStatusCard({ projectId, range, data }: { projectId: string
     });
 
   return (
-    <section aria-labelledby="metrics-time" className={`${card} flex min-w-0 flex-[3_1_480px] flex-col gap-3.5 p-[18px]`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="metrics-time" className="text-base font-semibold">
-          Time in status
-        </h2>
-        <StatusLegend />
-      </div>
+    <SectionCard
+      title="Time in status"
+      headingId="metrics-time"
+      padding="md"
+      className="min-w-0 flex-[3_1_480px] gap-3.5"
+      action={<StatusLegend className="self-center" />}
+    >
 
       <div className="flex flex-col gap-1.5 border-b border-divider pb-3.5">
         <div className="flex flex-wrap justify-between gap-x-3 text-[13px]">
           <span className="font-semibold">All tasks</span>
           <span className="text-muted">{shares || 'No time in this window'}</span>
         </div>
-        <StatusStackBar values={data.totals.statusMs} palette="metrics" size="lg" title={barTitle(data.totals.statusMs) || 'No time in this window'} />
+        <StatusStackBar values={data.totals.statusMs} palette="metrics" size="lg" label={barTitle(data.totals.statusMs) || 'No time in this window'} />
       </div>
 
       {shown.length === 0 ? (
@@ -72,12 +73,12 @@ export function TimeInStatusCard({ projectId, range, data }: { projectId: string
         {sorted.length > METRICS_TOP_TASKS && (
           <>
             {' '}
-            <button type="button" className={btnLink} onClick={() => setShowAll((v) => !v)}>
+            <Button variant="link" onClick={() => setShowAll((v) => !v)}>
               {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
-            </button>
+            </Button>
           </>
         )}
       </p>
-    </section>
+    </SectionCard>
   );
 }

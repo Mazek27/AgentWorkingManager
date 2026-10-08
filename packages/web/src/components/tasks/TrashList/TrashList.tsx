@@ -1,7 +1,7 @@
 import type { Trash } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
-import { card, divided, mutedText } from '@/lib/ui';
 import { EmptyState } from '@/components/common/EmptyState';
+import { Card } from '@/components/ui/Card';
 import { TrashSubtaskRow } from './TrashSubtaskRow';
 import { TrashTaskRow } from './TrashTaskRow';
 
@@ -20,11 +20,11 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
               <h2 id="trash-tasks-heading" className="mb-2 text-sm font-semibold">
                 Tasks
               </h2>
-              <ul className={`${card} ${divided} overflow-hidden`}>
+              <Card as="ul" className="divide-y divide-divider overflow-hidden">
                 {trash.tasks.map((t) => (
                   <TrashTaskRow key={t.id} task={t} now={now} />
                 ))}
-              </ul>
+              </Card>
             </section>
           )}
           {trash.subtasks.length > 0 && (
@@ -32,16 +32,16 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
               <h2 id="trash-subtasks-heading" className="mb-2 text-sm font-semibold">
                 Subtasks
               </h2>
-              <ul className={`${card} ${divided} overflow-hidden`}>
+              <Card as="ul" className="divide-y divide-divider overflow-hidden">
                 {trash.subtasks.map((s) => (
                   <TrashSubtaskRow key={s.id} subtask={s} projectId={projectId} now={now} />
                 ))}
-              </ul>
+              </Card>
             </section>
           )}
         </>
       )}
-      <p className={`text-xs ${mutedText}`}>
+      <p className="text-xs text-muted">
         Deleted items are removed permanently with <code>awm purge</code> (for example <code>awm purge --older-than 30</code>).
       </p>
     </div>

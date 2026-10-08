@@ -1,27 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragOverEvent, type DragStartEvent, type UniqueIdentifier } from '@dnd-kit/core';
-import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
+import { useMemo } from 'react';
+import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
+import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
-import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn, type ArrowKey, type BoardColumns, type BoardMove } from '@/lib/board';
-import { COLUMN_PREFIX, KanbanColumn } from '@/components/board/KanbanColumn';
+import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
+import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
-import { STATUS_ORDER, statusLabel } from '@/lib/status';
-import { collisionDetection, containerOf } from './dnd';
-
-/** Local board order while a drag runs (and until the optimistic update of the drop lands in `base`). */
-interface Override {
-  base: TaskWithCounts[];
-  columns: BoardColumns;
-}
+import { groupByStatus } from '@/lib/board';
+import { STATUS_ORDER } from '@/lib/status';
+import type { SubmitMove } from './dnd';
+import { useBoardDrag } from './useBoardDrag';
+import { useKeyboardMove } from './useKeyboardMove';
 
 /**
  * Kanban board of a project: columns todo / in progress / blocked / done in the server order of `tasks`, laid out
  * on the page canvas (`auto-fit minmax(240px)`, spec 3.1). Dragging a card (by its handle; pointer, touch, or
- * Space + arrows) to another column changes its status, within a column it reorders; Alt+Arrow on a focused card
- * moves it to the adjacent column (Left/Right) or one place up/down. Moves go through `POST /api/tasks/:id/move`
- * with an optimistic update (rolled back on error). `disabled` (filters active) shows the cards without handles.
+ * Space + arrows; `useBoardDrag`) to another column changes its status, within a column it reorders; Alt+Arrow on
+ * a focused card (`useKeyboardMove`) moves it to the adjacent column (Left/Right) or one place up/down. Moves go
+ * through `POST /api/tasks/:id/move` with an optimistic update (rolled back on error). `disabled` (filters active)
+ * shows the cards without handles.
  */
 export function KanbanBoard({
   projectId,
@@ -43,180 +40,38 @@ export function KanbanBoard({
   onArchive?: () => void;
 }) {
   const move = useMoveTask(projectId);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [override, setOverride] = useState<Override | null>(null);
-  const [announcement, setAnnouncement] = useState('');
-  const originRef = useRef<BoardColumns | null>(null);
-  const focusRef = useRef<{ id: string; status: Status } | null>(null);
-  const boardRef = useRef<HTMLDivElement>(null);
-
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const grouped = useMemo(() => groupByStatus(tasks), [tasks]);
-  const columns = override && (activeId || override.base === tasks) ? override.columns : grouped;
-  const columnsRef = useRef(columns);
-  columnsRef.current = columns;
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  const dragging = useRef(false);
-  dragging.current = activeId !== null;
-
-  // Keep keyboard focus on a card moved with Alt+Arrow while it re-renders in its new place (until the move settles).
-  useEffect(() => {
-    const target = focusRef.current;
-    if (!target) return;
-    const el = boardRef.current?.querySelector<HTMLElement>(
-      `[data-column="${target.status}"] [data-task-id="${CSS.escape(target.id)}"] a`,
-    );
-    if (el && document.activeElement !== el) el.focus();
-  });
-
   const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? 'task';
+  const submit: SubmitMove = (id, m, onSettled) => move.mutate({ id, ...m }, { onSettled });
 
-  const submit = (id: string, m: BoardMove, onSettled?: () => void) => {
-    move.mutate({ id, ...m }, { onSettled });
-  };
-
-  const onDragStart = ({ active }: DragStartEvent) => {
-    dragging.current = true;
-    move.reset();
-    originRef.current = grouped;
-    setOverride({ base: tasks, columns: grouped });
-    setActiveId(String(active.id));
-  };
-
-  // Crossing into another column moves the card there right away, so that column's cards make room for it.
-  const onDragOver = ({ active, over }: DragOverEvent) => {
-    if (!over) return;
-    setOverride((prev) => {
-      if (!prev) return prev;
-      const cols = prev.columns;
-      const from = containerOf(cols, active.id);
-      const to = containerOf(cols, over.id);
-      if (!from || !to || from === to) return prev;
-      const overIds = cols[to];
-      const overIndex = overIds.indexOf(String(over.id));
-      let index = overIds.length;
-      if (overIndex >= 0) {
-        const dragged = active.rect.current.translated;
-        const below = dragged ? dragged.top > over.rect.top + over.rect.height / 2 : false;
-        index = overIndex + (below ? 1 : 0);
-      }
-      return { ...prev, columns: placeIn(cols, String(active.id), to, index) };
-    });
-  };
-
-  const finish = () => {
-    dragging.current = false;
-    setActiveId(null);
-    originRef.current = null;
-  };
-
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    const origin = originRef.current;
-    let cols = columnsRef.current;
-    const id = String(active.id);
-    finish();
-    if (!over || !origin) {
-      setOverride(null);
-      return;
-    }
-    const status = containerOf(cols, id);
-    if (status && containerOf(cols, over.id) === status && !String(over.id).startsWith(COLUMN_PREFIX)) {
-      const list = cols[status];
-      const from = list.indexOf(id);
-      const to = list.indexOf(String(over.id));
-      if (from >= 0 && to >= 0 && from !== to) cols = { ...cols, [status]: arrayMove(list, from, to) };
-    }
-    const m = boardMove(origin, cols, id);
-    if (!m) {
-      setOverride(null);
-      return;
-    }
-    // Hold the dropped order until the optimistic cache update replaces `tasks` (or the request settles).
-    setOverride({ base: tasks, columns: cols });
-    submit(id, m, () => setOverride((prev) => (dragging.current ? prev : null)));
-  };
-
-  const onDragCancel = () => {
-    finish();
-    setOverride(null);
-  };
-
-  const onKeyMove = (id: string, key: ArrowKey) => {
-    if (dragging.current) return; // the keyboard drag owns the arrow keys
-    const m = keyboardMove(grouped, id, key);
-    const title = titleOf(id);
-    if (!m) {
-      setAnnouncement(`"${title}" cannot move further ${key.slice(5).toLowerCase()}.`);
-      return;
-    }
-    const status = m.status ?? columnOf(grouped, id)!;
-    focusRef.current = { id, status };
-    move.reset();
-    submit(id, m, () => {
-      if (focusRef.current?.id === id) focusRef.current = null;
-    });
-    setAnnouncement(
-      m.status ? `Moved "${title}" to ${statusLabel(m.status)}.` : `Moved "${title}" ${key === 'ArrowUp' ? 'up' : 'down'}.`,
-    );
-  };
-
-  const activeTask = activeId ? byId.get(activeId) : undefined;
-  const activeColumn = activeId ? containerOf(columns, activeId) : null;
+  const drag = useBoardDrag({ tasks, grouped, titleOf, submit, onStart: move.reset });
+  const keys = useKeyboardMove({ grouped, dragging: drag.dragging, titleOf, submit, onStart: move.reset });
+  const activeTask = drag.activeId ? byId.get(drag.activeId) : undefined;
 
   return (
-    <div ref={boardRef}>
-      {move.error && <p className="mb-2 text-sm text-red-text">Could not move the task: {move.error.message}</p>}
+    <div ref={keys.boardRef}>
+      <MutationError error={move.error} prefix="Could not move the task: " className="mb-2" />
       <p className="sr-only" aria-live="polite">
-        {announcement}
+        {keys.announcement}
       </p>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={collisionDetection}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-        accessibility={{
-          screenReaderInstructions: {
-            draggable:
-              'To pick up a task, press Space or Enter. Use the arrow keys to move it within or across columns, ' +
-              'Space or Enter to drop, Escape to cancel. Alt plus an arrow key on a focused task moves it directly.',
-          },
-          announcements: {
-            onDragStart: ({ active }) => `Picked up task "${titleOf(active.id)}".`,
-            onDragOver: ({ active, over }) => {
-              const s = over ? containerOf(columnsRef.current, over.id) : null;
-              return s ? `Task "${titleOf(active.id)}" is over ${statusLabel(s)}.` : undefined;
-            },
-            onDragEnd: ({ active, over }) => {
-              const s = over ? containerOf(columnsRef.current, active.id) : null;
-              return s ? `Dropped task "${titleOf(active.id)}" in ${statusLabel(s)}.` : 'Dropped.';
-            },
-            onDragCancel: ({ active }) => `Cancelled; task "${titleOf(active.id)}" returned to its place.`,
-          },
-        }}
-      >
+      <DndContext {...drag.dndProps}>
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
           {STATUS_ORDER.map((status) => {
-            const ids = columns[status].filter((id) => byId.has(id));
+            const ids = drag.columns[status].filter((id) => byId.has(id));
             return (
               <KanbanColumn
                 key={status}
                 status={status}
                 ids={ids}
                 count={ids.length}
-                highlight={activeColumn === status}
+                highlight={drag.activeColumn === status}
                 disabled={disabled}
                 archivable={status === 'done' ? archivable : 0}
                 onArchive={onArchive}
               >
                 {ids.map((id) => (
-                  <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => onKeyMove(id, key)}>
+                  <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => keys.onKeyMove(id, key)}>
                     <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" selected={id === selectedId} />
                   </KanbanItem>
                 ))}

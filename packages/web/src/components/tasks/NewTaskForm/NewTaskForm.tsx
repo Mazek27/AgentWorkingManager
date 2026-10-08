@@ -1,10 +1,19 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useCreateTask, useMilestones, useTasks, useTemplates } from '@/api/queries';
-import { btn, btnPrimary, input, label, mutedText } from '@/lib/ui';
-import { splitLines } from '@/lib/format';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { MultiSelect } from '@/components/ui/MultiSelect';
+import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
+import { countLabel, splitLines } from '@/lib/format';
 
-/** The "New task" form (title, description, template, milestone, subtasks, blocked by); shown in a Modal. */
+/**
+ * The "New task" form (title, description, template, milestone, subtasks, blocked by); shown in the project
+ * layout's dialog. "Blocked by" is a `MultiSelect` of the project's open tasks (Q-1).
+ */
 export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const create = useCreateTask(projectId);
   const tasks = useTasks(projectId);
@@ -39,83 +48,40 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <div>
-        <label className={label} htmlFor="t-title">
-          Title
-        </label>
-        <input
-          id="t-title"
-          className={input}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          autoFocus
-          required
-          maxLength={300}
-        />
-      </div>
-      <div>
-        <label className={label} htmlFor="t-desc">
-          Description
-        </label>
-        <textarea
-          id="t-desc"
-          className={input}
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
+      <FormField id="t-title" label="Title">
+        <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required maxLength={300} />
+      </FormField>
+      <FormField id="t-desc" label="Description">
+        <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormField>
       {templates.data && templates.data.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-template">
-            Template
-          </label>
-          <select
+        <FormField id="t-template" label="Template">
+          <Select
             id="t-template"
-            className={input}
             value={templateName}
-            onChange={(e) => setTemplateName(e.target.value)}
-          >
-            <option value="">None</option>
-            {templates.data.map((t) => (
-              <option key={t.id} value={t.name}>
-                {t.name} ({t.subtasks.length} step{t.subtasks.length === 1 ? '' : 's'})
-              </option>
-            ))}
-          </select>
-        </div>
+            onValueChange={setTemplateName}
+            options={[
+              { value: '', label: 'None' },
+              ...templates.data.map((t) => ({ value: t.name, label: `${t.name} (${countLabel(t.subtasks.length, 'step')})` })),
+            ]}
+          />
+        </FormField>
       )}
       {milestones.data && milestones.data.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-milestone">
-            Milestone
-          </label>
-          <select id="t-milestone" className={input} value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
-            <option value="">None</option>
-            {milestones.data.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <FormField id="t-milestone" label="Milestone">
+          <Select
+            id="t-milestone"
+            value={milestoneId}
+            onValueChange={setMilestoneId}
+            options={[{ value: '', label: 'None' }, ...milestones.data.map((m) => ({ value: m.id, label: m.name }))]}
+          />
+        </FormField>
       )}
-      <div>
-        <label className={label} htmlFor="t-sub">
-          Subtasks (one per line)
-        </label>
-        <textarea
-          id="t-sub"
-          className={input}
-          rows={4}
-          value={subtasks}
-          onChange={(e) => setSubtasks(e.target.value)}
-        />
+      <FormField id="t-sub" label="Subtasks (one per line)">
+        <Textarea id="t-sub" rows={4} value={subtasks} onChange={(e) => setSubtasks(e.target.value)} />
         {template && (
-          <div className={`mt-1 text-xs ${mutedText}`}>
-            <p>
-              + {template.subtasks.length} template step{template.subtasks.length === 1 ? '' : 's'} after these:
-            </p>
+          <div className="mt-1 text-xs text-muted">
+            <p>+ {countLabel(template.subtasks.length, 'template step')} after these:</p>
             <ol className="ml-4 list-decimal">
               {template.subtasks.map((step, i) => (
                 <li key={i}>{step}</li>
@@ -123,36 +89,25 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
             </ol>
           </div>
         )}
-      </div>
+      </FormField>
       {openTasks.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-deps">
-            Blocked by (optional; Ctrl/Cmd-click to select several)
-          </label>
-          <select
+        <FormField id="t-deps" label="Blocked by (optional)">
+          <MultiSelect
             id="t-deps"
-            multiple
-            className={input}
-            size={Math.min(5, openTasks.length)}
+            options={openTasks.map((t) => ({ value: t.id, label: t.title }))}
             value={blockedBy}
-            onChange={(e) => setBlockedBy(Array.from(e.target.selectedOptions, (o) => o.value))}
-          >
-            {openTasks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title}
-              </option>
-            ))}
-          </select>
-        </div>
+            onValueChange={setBlockedBy}
+            noun="task"
+            placeholder="None"
+          />
+        </FormField>
       )}
-      {create.error && <p className="text-sm text-red-text">{create.error.message}</p>}
+      <MutationError error={create.error} />
       <div className="flex justify-end gap-2">
-        <button type="button" className={btn} onClick={onDone}>
-          Cancel
-        </button>
-        <button type="submit" className={btnPrimary} disabled={create.isPending || !title.trim()}>
+        <Button onClick={onDone}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={create.isPending || !title.trim()}>
           {create.isPending ? 'Creating...' : 'Create task'}
-        </button>
+        </Button>
       </div>
     </form>
   );

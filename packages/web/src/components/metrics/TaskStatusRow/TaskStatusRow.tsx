@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
 import type { TaskMetrics } from '@awm/shared';
-import { proportionPct, totalMs } from '@/lib/metrics';
-import { Chip } from '@/components/ui/Chip';
+import { barTitle, proportionPct, totalMs } from '@/lib/metrics';
+import { Badge } from '@/components/ui/Badge';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
+import { Tip } from '@/components/ui/Tooltip';
 import { formatDuration } from '@/lib/format';
 import { taskPath } from '@/lib/hrefs';
 import { ROW } from './rowGrid';
 import { SubtaskStatusRow } from './SubtaskStatusRow';
-import { barTitle } from './barTitle';
 
 /**
  * One task of the Time-in-status card: title link, 10px stacked bar whose width is the task's total relative to
@@ -43,23 +43,23 @@ export function TaskStatusRow({
           {expanded ? '▾' : '▸'}
         </button>
         <span className="flex min-w-0 items-center gap-2">
-          {task.deleted ? (
-            <span className="truncate text-muted line-through" title={task.title}>
-              {task.title}
-            </span>
-          ) : (
-            <Link to={taskPath(projectId, task.id)} className="truncate hover:text-accent" title={task.title}>
-              {task.title}
-            </Link>
-          )}
-          {task.deleted && <Chip>deleted</Chip>}
-          {task.archived && <Chip>archived</Chip>}
+          <Tip content={task.title}>
+            {task.deleted ? (
+              <span className="truncate text-muted line-through">{task.title}</span>
+            ) : (
+              <Link to={taskPath(projectId, task.id)} className="truncate hover:text-accent">
+                {task.title}
+              </Link>
+            )}
+          </Tip>
+          {task.deleted && <Badge>deleted</Badge>}
+          {task.archived && <Badge>archived</Badge>}
         </span>
         <StatusStackBar
           values={task.statusMs}
           palette="metrics"
           size="md"
-          title={barTitle(task.statusMs)}
+          label={barTitle(task.statusMs)}
           style={{ width: `max(6px, ${proportionPct(total, maxMs)}%)` }}
         />
         <span className="text-right text-[13px] tabular-nums text-muted">{formatDuration(total)}</span>

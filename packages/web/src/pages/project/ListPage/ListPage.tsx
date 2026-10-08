@@ -1,43 +1,32 @@
-import { useState } from 'react';
-import { useMoveTask, useProjectActivity, useProjectQuestions } from '@/api/queries';
-import { ActivityTimeline } from '@/components/activity/ActivityTimeline';
-import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
+import { useMoveTask, useProjectQuestions } from '@/api/queries';
+import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
+import { MutationError } from '@/components/common/MutationError';
+import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
+import { SortableList } from '@/components/common/SortableList';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
-import { SortableList } from '@/components/common/SortableList';
+import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
+import { FilteredSummary } from '@/components/tasks/FilteredSummary';
 import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
-import { TrashList } from '@/components/tasks/TrashList';
-import { Keycap } from '@/components/ui/Keycap';
+import { TrashView } from '@/components/tasks/TrashView';
+import { Button } from '@/components/ui/Button';
+import { cardVariants } from '@/components/ui/Card';
+import { Tip } from '@/components/ui/Tooltip';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
-import { ACTIVITY_PAGE, hasEarlierActivity, nextActivityLimit } from '@/lib/activityFeed';
-import { btn, btnLink, card, divided, mutedText } from '@/lib/ui';
-
-/** Footer shortcut: keycap(s) + what they do. */
-function Shortcut({ keys, children }: { keys: string[]; children: string }) {
-  return (
-    <li className="flex items-center gap-1.5">
-      {keys.map((k, i) => (
-        <span key={k} className="flex items-center gap-1">
-          {i > 0 && <span>/</span>}
-          <Keycap>{k}</Keycap>
-        </span>
-      ))}
-      <span>{children}</span>
-    </li>
-  );
-}
+import { LIST_SHORTCUTS } from '@/lib/shortcuts';
+import { cn } from '@/lib/utils';
 
 /**
  * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (drag to reorder when unfiltered),
- * the shortcut footer with "Archive done (N)" and the Activity aside. Hotkeys, URL filters, the trash view and
- * the keyboard selection come from `useProjectTasks`; the "New task" modal from the project layout. The open
- * questions show as the board's single-line banner (answers live on the task page and in the Inbox). The project
- * tools (Export / Templates / Milestones / GitHub import) stay on the Board's "More filters" until UI-A T11 moves
- * them to Settings.
+ * the shortcut footer with "Archive done (N)" and the Activity aside (`ProjectActivityPanel`). Hotkeys, URL
+ * filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task" modal from the
+ * project layout. The open questions show as the board's single-line banner (answers live on the task page and in
+ * the Inbox).
  */
 export function ListPage() {
   const { project, agents, openNewTask } = useProjectLayout();
@@ -46,9 +35,7 @@ export function ListPage() {
   const { filtered, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
-  const [confirmArchive, setConfirmArchive] = useState(false);
-  const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE);
-  const activity = useProjectActivity(projectId, activityLimit);
+  const archive = useDisclosure();
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -66,34 +53,18 @@ export function ListPage() {
           {!trash.open && <QuestionsBanner questions={questions.data ?? []} taskIndex={pt.taskIndex} />}
 
           {trash.open ? (
-            <>
-              {trash.query.isPending && <Loading />}
-              {trash.query.error && <EmptyState title="Could not load the trash" description={trash.query.error.message} />}
-              {trash.query.data && <TrashList projectId={projectId} trash={trash.query.data} />}
-            </>
+            <TrashView projectId={projectId} query={trash.query} />
           ) : (
             <>
               {filtered.isPending && <Loading />}
               {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-              {filtered.data && filtersActive && (
-                <p className={`text-xs ${mutedText}`} aria-live="polite">
-                  {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
-                </p>
+              {filtered.data && (
+                <FilteredSummary active={filtersActive} shown={visible.length} total={counts.all} onClear={pt.clearFilters} />
               )}
-              {filtered.data && visible.length === 0 && (
-                filtersActive ? (
-                  <EmptyState title="No tasks match these filters">
-                    <button type="button" className={btn} onClick={pt.clearFilters}>
-                      Clear filters
-                    </button>
-                  </EmptyState>
-                ) : (
-                  <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
-                )
+              {filtered.data && visible.length === 0 && !filtersActive && (
+                <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
               )}
-              {moveTask.error && (
-                <p className="text-sm text-red-text">Could not reorder: {moveTask.error.message}</p>
-              )}
+              <MutationError error={moveTask.error} prefix="Could not reorder: " />
               {visible.length > 0 && (
                 <SortableList
                   items={visible}
@@ -101,7 +72,9 @@ export function ListPage() {
                   disabled={!reorderable}
                   as="ol"
                   itemAs="li"
-                  className={`${card} ${divided} overflow-hidden ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
+                  className={cardVariants({
+                    className: cn('divide-y divide-divider overflow-hidden', filtered.isPlaceholderData && 'opacity-60'),
+                  })}
                   onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
                 >
                   {(t) => (
@@ -115,13 +88,8 @@ export function ListPage() {
                 </SortableList>
               )}
 
-              <footer className={`flex flex-wrap items-center justify-between gap-3 text-xs ${mutedText}`}>
-                <ul className="flex flex-wrap items-center gap-4" aria-label="Keyboard shortcuts">
-                  <Shortcut keys={['j', 'k']}>select</Shortcut>
-                  <Shortcut keys={['o', 'Enter']}>open</Shortcut>
-                  <Shortcut keys={['n']}>new task</Shortcut>
-                  <Shortcut keys={['/']}>search</Shortcut>
-                  <Shortcut keys={['t']}>timeline</Shortcut>
+              <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+                <ShortcutsFooter shortcuts={LIST_SHORTCUTS} className="items-center gap-4">
                   {visible.length > 1 && (
                     <li>
                       {reorderable
@@ -129,49 +97,20 @@ export function ListPage() {
                         : `Clear the filters${pt.filters.archived ? ' and hide archived tasks' : ''} to reorder`}
                     </li>
                   )}
-                </ul>
+                </ShortcutsFooter>
                 {pt.archivableCount > 0 && (
-                  <button
-                    type="button"
-                    className={btn}
-                    onClick={() => setConfirmArchive(true)}
-                    title="Hide every done task from the list and from agents (reversible)"
-                  >
-                    Archive done ({pt.archivableCount})
-                  </button>
+                  <Tip content="Hide every done task from the list and from agents (reversible)">
+                    <Button onClick={archive.onOpen}>Archive done ({pt.archivableCount})</Button>
+                  </Tip>
                 )}
               </footer>
             </>
           )}
         </section>
 
-        <aside aria-labelledby="activity-heading" className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5">
-          <h2 id="activity-heading" className="text-base font-semibold">
-            Activity
-          </h2>
-          <div className={`${card} flex flex-col gap-3.5 p-4`}>
-            {activity.isPending && <Loading />}
-            {activity.error && <p className="text-sm text-red-text">{activity.error.message}</p>}
-            {activity.data && <ActivityTimeline activity={activity.data} linkTasks taskTitles={pt.taskIndex} />}
-            {activity.data && hasEarlierActivity(activity.data.length, activityLimit) && (
-              <button
-                type="button"
-                className={`${btnLink} self-start`}
-                disabled={activity.isPlaceholderData}
-                onClick={() => setActivityLimit((l) => nextActivityLimit(l))}
-              >
-                {activity.isPlaceholderData ? 'Loading...' : 'Earlier activity'}
-              </button>
-            )}
-          </div>
-        </aside>
+        <ProjectActivityPanel projectId={projectId} taskTitles={pt.taskIndex} />
 
-        <ArchiveDoneDialog
-          projectId={projectId}
-          count={pt.archivableCount}
-          open={confirmArchive}
-          onClose={() => setConfirmArchive(false)}
-        />
+        <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
     </MilestoneNamesContext.Provider>
   );

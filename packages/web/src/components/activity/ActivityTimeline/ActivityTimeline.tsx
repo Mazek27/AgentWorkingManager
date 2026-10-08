@@ -3,9 +3,9 @@ import type { Activity } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
 import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity';
 import { taskPath } from '@/lib/hrefs';
-import { Chip } from '@/components/ui/Chip';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
-import { timeAgo } from '@/lib/format';
 
 /**
  * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
@@ -42,7 +42,7 @@ export function ActivityTimeline({
                 {chip && (
                   <>
                     {' '}
-                    <Chip tone="amber">{chip}</Chip>
+                    <Badge tone="amber">{chip}</Badge>
                   </>
                 )}
                 {taskId && (
@@ -54,9 +54,7 @@ export function ActivityTimeline({
                   </>
                 )}
               </span>
-              <time dateTime={a.createdAt} className="text-xs text-muted" title={new Date(a.createdAt).toLocaleString()}>
-                {timeAgo(a.createdAt, now)}
-              </time>
+              <RelativeTime iso={a.createdAt} now={now} className="text-xs text-muted" />
             </div>
           </li>
         );
