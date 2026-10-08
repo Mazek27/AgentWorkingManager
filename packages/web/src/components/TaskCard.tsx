@@ -15,8 +15,11 @@ import { StatusBadge } from './StatusBadge';
 
 const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium';
 
+/** What a card needs: a task list item; description / notes are never shown (overview items omit them). */
+export type CardTask = Omit<TaskWithCounts, 'description' | 'notes'>;
+
 /** "waiting on N" chip text and tooltip: unfinished prerequisites, named via `index` when known. */
-function waitingOn(task: TaskWithCounts, index?: Map<string, TaskRef>) {
+function waitingOn(task: CardTask, index?: Map<string, TaskRef>) {
   const open = task.blockedBy.filter((id) => index?.get(id)?.status !== 'done');
   const ids = open.length > 0 ? open : task.blockedBy;
   const names = ids.map((id) => index?.get(id)?.title ?? `#${id}`);
@@ -48,7 +51,7 @@ export function deleteTaskText(title: string, counts: { total: number; done: num
 }
 
 /** Trash button + confirm dialog for a task card (a sibling of the card link, never inside it). */
-function DeleteTaskButton({ task }: { task: TaskWithCounts }) {
+function DeleteTaskButton({ task }: { task: CardTask }) {
   const del = useDeleteTask();
   const [open, setOpen] = useState(false);
   return (
@@ -88,13 +91,19 @@ export function TaskCard({
   taskIndex,
   deletable = true,
   compact = false,
+  projectName,
+  idleHint = false,
 }: {
-  task: TaskWithCounts;
+  task: CardTask;
   taskIndex?: Map<string, TaskRef>;
   /** Show the delete button (with confirm). */
   deletable?: boolean;
   /** Board card: no status badge (the column states it), chips wrap under the title. */
   compact?: boolean;
+  /** Cross-project lists (overview): the project name shown above the title. */
+  projectName?: string;
+  /** Flag an in-progress task whose assignee is idle (not live, not yet stale) with an "agent idle" chip. */
+  idleHint?: boolean;
 }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
@@ -132,6 +141,14 @@ export function TaskCard({
           archived
         </span>
       )}
+      {idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle' && (
+        <span
+          className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
+          title={`${agent.name} has not called the server for ${timeAgo(agent.lastSeenAt, now).replace(' ago', '')}`}
+        >
+          agent idle
+        </span>
+      )}
       <OrphanedPill task={task} />
       <NeedsInputBadge count={task.openQuestions} />
     </>
@@ -143,6 +160,9 @@ export function TaskCard({
         to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
         className={`block min-w-0 flex-1 ${compact ? 'p-2.5' : 'p-3'}`}
       >
+        {projectName !== undefined && (
+          <p className="mb-0.5 truncate text-xs font-medium text-slate-500 dark:text-zinc-400">{projectName}</p>
+        )}
         {compact ? (
           <>
             <h3 className="text-sm font-medium break-words">{task.title}</h3>

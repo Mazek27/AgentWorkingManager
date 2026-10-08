@@ -1,5 +1,5 @@
 import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
-import type { Agent, Status } from '@awm/shared';
+import type { Agent, OverviewGroup, Status } from '@awm/shared';
 
 export function timeAgo(iso: string, now: number = Date.now()): string {
   const t = Date.parse(iso);
@@ -73,3 +73,14 @@ export function splitLines(text: string): string[] {
 
 /** Kanban column order of the project board. */
 export const BOARD_STATUSES = ['todo', 'in_progress', 'blocked', 'done'] as const satisfies readonly Status[];
+
+const OVERVIEW_GROUP_LABELS: Record<OverviewGroup, string> = {
+  needs_input: 'Needs input',
+  blocked: 'Blocked',
+  in_progress: 'In progress',
+};
+
+/** Section heading of a global-overview group. */
+export function overviewGroupLabel(group: OverviewGroup): string {
+  return OVERVIEW_GROUP_LABELS[group];
+}
