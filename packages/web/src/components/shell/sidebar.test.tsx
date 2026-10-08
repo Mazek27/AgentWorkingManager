@@ -87,15 +87,25 @@ describe('ProjectTabs', () => {
       </MemoryRouter>,
     );
 
-  it('is a tablist of six links; only the active tab is aria-selected', () => {
+  it('is a tablist of seven links; only the active tab is aria-selected', () => {
     const html = render('list');
     expect(html).toContain('role="tablist"');
     const tabs = [...html.matchAll(/<a [^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(7);
     expect(tabs.filter((t) => t.includes('aria-selected="true"'))).toHaveLength(1);
     expect(linkOf(html, '/projects/p1/list')).toContain('aria-selected="true"');
     expect(linkOf(html, '/projects/p1/list')).toContain('font-semibold');
     expect(linkOf(html, '/projects/p1')).toContain('aria-selected="false"');
+  });
+
+  it('puts Milestones between List and Timeline and selects it on its route', () => {
+    const html = render('milestones');
+    const labels = [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    expect(labels).toEqual(['Board', 'List', 'Milestones', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+    expect(linkOf(html, '/projects/p1/milestones')).toContain('aria-selected="true"');
+    expect(linkOf(html, '/projects/p1/milestones')).toContain('aria-current="page"');
+    expect(linkOf(html, '/projects/p1/list')).toContain('aria-selected="false"');
+    expect(linkOf(html, '/projects/p1/timeline')).toContain('aria-selected="false"');
   });
 
   it('has no selected tab on pages without one (task page)', () => {

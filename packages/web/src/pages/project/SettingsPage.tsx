@@ -1,21 +1,22 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '../../api/queries';
 import { DodSection } from '../../components/settings/DodSection';
 import { ExportSection } from '../../components/settings/ExportSection';
 import { GeneralSection } from '../../components/settings/GeneralSection';
 import { GithubSection } from '../../components/settings/GithubSection';
-import { MilestonesSection } from '../../components/settings/MilestonesSection';
 import { SettingsNav, activeSettingsSection } from '../../components/settings/SettingsNav';
 import { TemplatesSection } from '../../components/settings/TemplatesSection';
 import { WebhooksSection } from '../../components/settings/WebhooksSection';
 import { useProjectLayout } from '../../components/shell/ProjectLayout';
+import { legacySettingsRedirect } from '../../lib/nav';
 import { disabledCount } from '../../lib/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Definition of
- * Done, Templates, Milestones, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
- * retired /webhooks route) scrolls to the section.
+ * Done, Templates, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
+ * retired /webhooks route) scrolls to the section; the old
+ * `#milestones` anchor redirects to the Milestones tab.
  */
 export function SettingsPage() {
   const { project } = useProjectLayout();
@@ -29,6 +30,9 @@ export function SettingsPage() {
     document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [hash]);
 
+  const legacy = legacySettingsRedirect(project.id, hash);
+  if (legacy) return <Navigate to={legacy} replace />;
+
   return (
     <div className="flex flex-wrap items-start gap-8">
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
@@ -36,7 +40,6 @@ export function SettingsPage() {
         <GeneralSection key={project.id} project={project} />
         <DodSection project={project} />
         <TemplatesSection projectId={project.id} />
-        <MilestonesSection projectId={project.id} />
         <WebhooksSection projectId={project.id} />
         <GithubSection project={project} />
         <ExportSection project={project} />
