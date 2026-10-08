@@ -62,6 +62,16 @@ describe('invalidateForEvent: changelog', () => {
   });
 });
 
+describe('invalidateForEvent: trash', () => {
+  it('task.changed and subtask.changed refresh the project trash; other events do not', () => {
+    for (const type of ['task.changed', 'subtask.changed'] as const) {
+      expect(invalidatedBy({ type, projectId: 'p', taskId: 't' })).toContainEqual(['trash', 'p']);
+    }
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).toContainEqual(['trash', 'p']);
+    expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).not.toContainEqual(['trash', 'p']);
+  });
+});
+
 describe('invalidateForEvent: webhooks', () => {
   it('webhook.changed refreshes the project list of webhooks and every delivery log of that webhook', () => {
     const calls = invalidatedBy({ type: 'webhook.changed', projectId: 'p', webhookId: 'w' });

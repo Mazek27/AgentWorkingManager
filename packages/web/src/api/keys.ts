@@ -5,6 +5,8 @@ export const keys = {
   projectNotes: (id: string) => ['project', id, 'notes'] as const,
   tasks: (projectId: string) => ['tasks', projectId] as const,
   task: (id: string) => ['task', id] as const,
+  /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
+  trash: (projectId: string) => ['trash', projectId] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
   agents: () => ['agents'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,

@@ -84,6 +84,7 @@ export function SubtaskRow({
   onStatusChange,
   onRename,
   onDelete,
+  readOnly = false,
 }: {
   subtask: Subtask;
   projectId: string;
@@ -94,6 +95,8 @@ export function SubtaskRow({
   onRename: (title: string) => void;
   /** Asks the parent to confirm and delete. */
   onDelete: () => void;
+  /** The task is in the trash: no inline title editing (the page disables the buttons). */
+  readOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { status } = subtask;
@@ -121,6 +124,7 @@ export function SubtaskRow({
             label="Subtask title"
             activation="dblclick"
             editButton
+            disabled={readOnly}
             onSave={(title) => {
               if (title) onRename(title);
             }}
@@ -160,8 +164,8 @@ export function SubtaskRow({
           type="button"
           onClick={onDelete}
           className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400 dark:hover:bg-red-950"
-          title="Delete subtask"
-          aria-label="Delete subtask"
+          title="Move subtask to the trash"
+          aria-label="Move subtask to the trash"
         >
           x
         </button>

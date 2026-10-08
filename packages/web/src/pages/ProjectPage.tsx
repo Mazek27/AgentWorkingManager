@@ -13,6 +13,7 @@ import {
   useProjectQuestions,
   useTasks,
   useTemplates,
+  useTrash,
   useUpdateProject,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
@@ -33,12 +34,14 @@ import { TaskCard, taskHref } from '../components/TaskCard';
 import { TASK_SEARCH_ID, TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
 import { MarkdownText } from '../components/MarkdownText';
 import { TemplatesModal } from '../components/TemplatesModal';
+import { TrashList } from '../components/TrashList';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useListSelection } from '../hooks/useListSelection';
 import { useProjectView, type ProjectView } from '../hooks/useProjectView';
 import { groupByStatus } from '../lib/board';
 import { isInteractiveTarget } from '../lib/shortcuts';
 import { BOARD_STATUSES, splitLines } from '../lib/format';
+import { toggleTrashParam, trashCount } from '../lib/trash';
 import {
   EMPTY_FILTERS,
   hasActiveFilters,
@@ -309,6 +312,10 @@ export function ProjectPage() {
   const [githubOpen, setGithubOpen] = useState(false);
   const githubStatus = useGithubStatus();
   const [asideTab, setAsideTab] = useState<AsideTab>('activity');
+  // Trash view (`?trash=1`): replaces the task list / board; the filters stay in the URL for when it closes.
+  const trash = useTrash(projectId);
+  const trashOpen = searchParams.get('trash') === '1';
+  const toggleTrash = useCallback(() => setSearchParams((prev) => toggleTrashParam(prev)), [setSearchParams]);
 
   // Project totals (not narrowed by the other filters); "N of M" below shows the filtered result.
   const counts = useMemo(() => {
@@ -349,10 +356,11 @@ export function ProjectPage() {
   // Keyboard navigation (see lib/shortcuts): the list is one column, the board one column per status.
   const navigate = useNavigate();
   const navColumns = useMemo(() => {
+    if (trashOpen) return [[]];
     if (!board) return [visible.map((t) => t.id)];
     const cols = groupByStatus(visible);
     return BOARD_STATUSES.map((s) => cols[s]);
-  }, [board, visible]);
+  }, [board, visible, trashOpen]);
   const selection = useListSelection(navColumns, `${projectId}|${view}|${searchParams.toString()}`);
   const openSelected = (e: KeyboardEvent) => {
     // Enter on a focused link / button keeps its own meaning.
@@ -511,64 +519,75 @@ export function ProjectPage() {
             agents={agents.data ?? []}
             onChange={changeFilters}
             hideStatus={board}
+            trash={{ count: trashCount(trash.data), open: trashOpen, onToggle: toggleTrash }}
           />
 
-          {filtered.isPending && <Loading />}
-          {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-          {archiveDone.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{archiveDone.error.message}</p>}
-          {filtered.data && filtersActive && (
-            <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
-              {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
-            </p>
-          )}
-          {filtered.data && visible.length === 0 && (filtersActive || !board) && (
-            filtersActive ? (
-              <EmptyState title="No tasks match these filters">
-                <button
-                  type="button"
-                  className={btn}
-                  onClick={() => changeFilters({ ...EMPTY_FILTERS, archived: filters.archived })}
-                >
-                  Clear filters
-                </button>
-              </EmptyState>
-            ) : (
-              <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
-            )
-          )}
-          {!reorderable && visible.length > 1 && (
-            <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400">
-              Clear the filters{filters.archived ? ' and hide archived tasks' : ''} to{' '}
-              {board ? 'move cards' : 'reorder tasks'}.
-            </p>
-          )}
-          {board ? (
-            filtered.data &&
-            (visible.length > 0 || !filtersActive) && (
-              <div className={filtered.isPlaceholderData ? 'opacity-60' : ''}>
-                <KanbanBoard
-                  projectId={projectId}
-                  tasks={visible}
-                  taskIndex={taskIndex}
-                  disabled={!reorderable}
-                  selectedId={selection.selectedId}
-                />
-              </div>
-            )
+          {trashOpen ? (
+            <>
+              {trash.isPending && <Loading />}
+              {trash.error && <EmptyState title="Could not load the trash" description={trash.error.message} />}
+              {trash.data && <TrashList projectId={projectId} trash={trash.data} />}
+            </>
           ) : (
             <>
-              {moveTask.error && (
-                <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveTask.error.message}</p>
+              {filtered.isPending && <Loading />}
+              {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
+              {archiveDone.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{archiveDone.error.message}</p>}
+              {filtered.data && filtersActive && (
+                <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
+                  {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
+                </p>
               )}
-              <SortableList
-                items={visible}
-                label="Task"
-                disabled={!reorderable}
-                className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
-                onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
-              >
-                {(t) => <TaskCard task={t} taskIndex={taskIndex} selected={t.id === selection.selectedId} />}
-              </SortableList>
+              {filtered.data && visible.length === 0 && (filtersActive || !board) && (
+                filtersActive ? (
+                  <EmptyState title="No tasks match these filters">
+                    <button
+                      type="button"
+                      className={btn}
+                      onClick={() => changeFilters({ ...EMPTY_FILTERS, archived: filters.archived })}
+                    >
+                      Clear filters
+                    </button>
+                  </EmptyState>
+                ) : (
+                  <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
+                )
+              )}
+              {!reorderable && visible.length > 1 && (
+                <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400">
+                  Clear the filters{filters.archived ? ' and hide archived tasks' : ''} to{' '}
+                  {board ? 'move cards' : 'reorder tasks'}.
+                </p>
+              )}
+              {board ? (
+                filtered.data &&
+                (visible.length > 0 || !filtersActive) && (
+                  <div className={filtered.isPlaceholderData ? 'opacity-60' : ''}>
+                    <KanbanBoard
+                      projectId={projectId}
+                      tasks={visible}
+                      taskIndex={taskIndex}
+                      disabled={!reorderable}
+                      selectedId={selection.selectedId}
+                    />
+                  </div>
+                )
+              ) : (
+                <>
+                  {moveTask.error && (
+                    <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveTask.error.message}</p>
+                  )}
+                  <SortableList
+                    items={visible}
+                    label="Task"
+                    disabled={!reorderable}
+                    className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
+                    onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
+                  >
+                    {(t) => <TaskCard task={t} taskIndex={taskIndex} selected={t.id === selection.selectedId} />}
+                  </SortableList>
+                </>
+              )}
             </>
           )}
         </section>
