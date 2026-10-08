@@ -362,7 +362,7 @@ describe('session-start', () => {
     expect(ctx).not.toContain('Open follow-ups');
     // Register is 404 (older server): neutral banner, no "registered" line.
     expect(json.systemMessage).toBe(`AWM: project myrepo · 2 ready tasks · board ${fakeUrl}`);
-    expect(ctx).not.toContain('You are registered on the AWM board');
+    expect(ctx).not.toContain('You are registered on the AWM board as agent');
   });
 
   it('requests tasks without includeArchived (archived tasks are never listed)', async () => {
@@ -551,7 +551,8 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd, protocolVersion');
+    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion');
+    expect(ctx).toContain('1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.');
   });
 
   it('protocol uses a per-session agent name and mentions claim_task and release_task', async () => {
@@ -656,7 +657,7 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('1. register_agent (name "claude-code", project');
+    expect(ctx).toContain('register_agent (name "claude-code", project');
   });
 
   it('emits one line when the server is unreachable', async () => {
@@ -710,7 +711,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(`Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`);
-    expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION})`);
+    expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION}; idempotent`);
     expect(ctx).toContain('relay protocolNotice to the user once');
     expect(ctx.endsWith(protocolLines('claude-code-s1').join('\n'))).toBe(true);
   });
@@ -827,7 +828,7 @@ const regResult = (over = {}) => ({
 });
 
 const REGISTERED = (name, id, pid) =>
-  `You are registered on the AWM board as agent "${name}" (agentId ${id}, projectId ${pid}) by the AWM plugin: pass this agentId to every AWM call; do not call register_agent again unless an AWM call says the agent is unknown.`;
+  `You are registered on the AWM board as agent "${name}" (agentId ${id}, projectId ${pid}) by the AWM plugin: reuse this agentId and projectId (pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.`;
 
 describe('session-start registration', () => {
   const cwd = 'C:\\work\\MyRepo';
@@ -922,7 +923,7 @@ describe('session-start registration', () => {
     routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
     routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo', assignedAgentId: null })]];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
-    expect(json.hookSpecificOutput.additionalContext).not.toContain('You are registered on the AWM board');
+    expect(json.hookSpecificOutput.additionalContext).not.toContain('You are registered on the AWM board as agent');
     expect(json.hookSpecificOutput.additionalContext).toContain('#t1');
     expect(requests.some((r) => r.url === '/api/projects/p1/notes')).toBe(true);
     expect(json.systemMessage).toBe(`AWM: project MyRepo · 1 ready task · board ${fakeUrl}`);
