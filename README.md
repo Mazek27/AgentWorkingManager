@@ -150,7 +150,7 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/
 
 ### Claude Code plugin (recommended)
 
-The `awm` plugin (in [`plugin/`](plugin/README.md)) provides the MCP server config, tracking hooks and two skills, for every project, with no files written to your repos. The AWM repo root is a local plugin marketplace:
+The `awm` plugin (in [`plugin/`](plugin/README.md)) provides the MCP server config, tracking hooks and three skills, for every project, with no files written to your repos. The AWM repo root is a local plugin marketplace:
 
 ```bash
 claude plugin marketplace add C:\path\to\AgentWorkingManager
@@ -161,15 +161,16 @@ claude plugin install awm@awm
 
 What the hooks do:
 
-- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project notes (first ≤1,500 chars) and the project's open tasks (matched by folder name / `rootPath`; orphaned ones and ones waiting on your answer, `[needs input: N]`, are marked), the project's task template names (when it has any), its Definition of Done items with ids (when it has one), a short protocol reminder and, on resume, the task you were working on and an inbox line when the agent has unread messages; a one-line warning if the server is down, and a version line if the server and the plugin speak different protocol versions (`GET /api/meta`).
+- **SessionStart**: sends a heartbeat for the session's agent (if it has one), then injects the project notes (first ≤1,500 chars) and the project's open tasks (matched by folder name / `rootPath`; orphaned ones and ones waiting on your answer, `[needs input: N]`, are marked), the project's task template names (when it has any), its Definition of Done items with ids (when it has one), a short protocol reminder and, on resume, the task you were working on and an inbox line when the agent has unread messages; a one-line warning if the server is down, a `AWM plugin vX (protocol N); server vY (protocol M).` line and a warning if the server and the plugin speak different protocol versions (`GET /api/meta`).
 - **PostToolUse (AWM tools)**: remembers the session's `agentId`, project and current task in `~/.awm/sessions/<session_id>.json`.
 - **PostToolUse (TodoWrite / TaskCreate / TaskUpdate)**: mirrors Claude's own task list onto the current task's subtasks (`PUT /api/tasks/:id/subtasks/sync`, attributed via `x-awm-agent-id`).
 - **PreToolUse (Bash `git commit`)**: reminds Claude (at most every 10 min) to update the current task's subtasks before committing; never blocks or changes permissions.
 - **PostToolUse (Bash `git commit`)**: links the new commit (full SHA + changed files from `git show --name-only`) to the task named by an `[awm:<taskId>]` marker in the message, else the session's current task (`POST /api/tasks/:id/links` with the session's agent), so agents need no `add_links` call for their own commits; best effort, silent on failure.
 - **Stop**: sends a heartbeat for the session's agent (keeps it from being marked stale); if every subtask of the current `in_progress` task is done, asks once per task for the handoff (`update_task` `done` + `summary {changed, files, remaining}`, or `add_subtasks` for remaining work); otherwise, if the current task is `in_progress`, has no open questions and no activity for 10 min (server-written `task.orphaned` and human `question.answered` rows do not count), asks Claude once (at most every 30 min) to record progress before stopping; when the agent has unread AWM messages, asks it once per newest unread message to call `read_messages` (both in one reminder when both apply).
+- **Stop (version check)**: after `update_task` finishes a task, the next Stop compares the running plugin, the installed plugin (`installed_plugins.json`) and the server (`/api/meta`) and, once per distinct change, asks Claude to run `/awm:awm-update`.
 - **PreCompact**: appends a note with the latest todo snapshot to the current task before the context is compacted.
 
-Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask) and `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
+Skills: `/awm:awm-start` (register, show open tasks, pick one and start its first open subtask), `/awm:awm-plan` (turn a description into a task with a 3–12 step subtask plan and begin) and `/awm:awm-update` (after a finished task: compare the running and installed plugin with the server and the project's CLAUDE.md block, say what to update, refresh usage). Hooks never block a session on errors; set `AWM_DEBUG=1` to see why something was skipped. Details: [plugin/README.md](plugin/README.md).
 
 ### Manual setup with `awm init`
 

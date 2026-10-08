@@ -559,7 +559,9 @@ The agent-facing protocol (call order, tool names/args/statuses the instructions
 
 The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v13.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
-To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
+To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills (and `awm-update` where its text is affected), README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
+
+**Plugin version check.** The plugin's SessionStart hook prints the plugin and server versions (`GET /api/meta`: `serverVersion`, `protocolVersion`) and records them as a baseline. After a task is finished (`update_task` `done`), its Stop hook compares the running plugin, the installed plugin, the server and that baseline, and on a drift it has not reported yet blocks once with a pointer to the `awm-update` skill (`/awm:awm-update`), which tells the user what to update and refreshes the agent's usage. Reminders only; no protocol bump is involved.
 
 **Handshake.** `register_agent` takes optional `protocolVersion` (int 0..1000) and returns `protocolVersion` (the server's) plus, only on a mismatch, `protocolNotice` (one line the agent relays to the user once). Schema: `RegisterAgentResultSchema`.
 
