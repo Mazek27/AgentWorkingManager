@@ -23,6 +23,11 @@ export function columnPageParams(filter: TaskPageFilter, status: Status): TaskPa
   return { ...filter, status: [status], limit: BOARD_COLUMN_PAGE };
 }
 
+/** An expanded milestone row's paged query: its tasks, archived ones included (they count in "Tasks (N)"). */
+export function milestoneTaskPageParams(milestoneId: string, limit: number): TaskPageParams {
+  return { milestone: milestoneId, includeArchived: true, limit };
+}
+
 /** `?status=…&limit=50&cursor=…&orphaned=true` for `GET /api/projects/:id/tasks/page`; no cursor = the first page. */
 export function taskPageQueryString(params: TaskPageParams, cursor?: string | null): string {
   const p = taskFilterParams(params);

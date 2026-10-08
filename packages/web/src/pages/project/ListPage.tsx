@@ -48,6 +48,8 @@ export function ListPage() {
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
+  // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
+  const [moveNotice, setMoveNotice] = useState('');
   const activity = useProjectActivity(projectId);
 
   return (
@@ -94,6 +96,11 @@ export function ListPage() {
               {moveTask.error && (
                 <p className="text-sm text-red-text">Could not reorder: {moveTask.error.message}</p>
               )}
+              {moveNotice && (
+                <p className={`text-sm ${mutedText}`} role="status">
+                  {moveNotice}
+                </p>
+              )}
               {visible.length > 0 && (
                 <SortableList
                   items={visible}
@@ -102,7 +109,15 @@ export function ListPage() {
                   as="ol"
                   itemAs="li"
                   className={`${card} ${divided} overflow-hidden ${feed.isPlaceholderData ? 'opacity-60' : ''}`}
-                  onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
+                  complete={!list.hasNextPage}
+                  onNeedMore={() => {
+                    list.fetchNextPage();
+                    setMoveNotice('Loading more tasks; drop the row again once they appear.');
+                  }}
+                  onMove={(id, beforeId) => {
+                    setMoveNotice('');
+                    moveTask.mutate({ id, beforeId });
+                  }}
                 >
                   {(t) => (
                     <TaskRow
@@ -117,6 +132,8 @@ export function ListPage() {
               <LoadMore
                 hasNextPage={list.hasNextPage}
                 isFetchingNextPage={list.isFetchingNextPage}
+                isFetching={list.isFetching}
+                isError={list.isFetchNextPageError}
                 onLoadMore={list.fetchNextPage}
               />
 
@@ -165,7 +182,7 @@ export function ListPage() {
                 type="button"
                 className={`${btnLink} self-start`}
                 disabled={activity.isFetchingNextPage}
-                onClick={() => void activity.fetchNextPage()}
+                onClick={() => void activity.fetchNextPage({ cancelRefetch: false })}
               >
                 {activity.isFetchingNextPage ? 'Loading...' : 'Earlier activity'}
               </button>

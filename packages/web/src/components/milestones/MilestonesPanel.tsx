@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import type { MilestoneWithCounts } from '@awm/shared';
 import { MILESTONES_PAGE, useMilestoneTasks, useMilestonesPage } from '../../api/queries';
 import { clampPage, pageCount } from '../../lib/pager';
+import { flattenTaskPages } from '../../lib/taskPages';
 import { btn, btnLink, card, mutedText } from '../../lib/ui';
 import { Loading } from '../EmptyState';
 import { Modal } from '../Modal';
@@ -144,7 +145,7 @@ export function MilestoneTasks({
 
 function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; projectId: string; milestoneId: string }) {
   const tasks = useMilestoneTasks(projectId, milestoneId, true);
-  const items = tasks.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = useMemo(() => flattenTaskPages(tasks.data?.pages), [tasks.data]);
   return (
     <div id={id} className="mt-1.5 flex flex-col gap-1.5">
       {tasks.isPending && <Loading />}
@@ -157,11 +158,12 @@ function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; project
       {items.length > 0 && (
         <ul className="flex flex-col gap-1">
           {items.map((t) => (
-            <li key={t.id} className="flex items-center gap-2 text-sm">
+            <li key={t.id} className={`flex items-center gap-2 text-sm ${t.archivedAt ? 'opacity-60' : ''}`}>
               <StatusBadge status={t.status} />
               <Link to={taskHref(t)} className="min-w-0 truncate hover:underline" title={t.title}>
                 {t.title}
               </Link>
+              {t.archivedAt && <span className={`shrink-0 text-xs ${mutedText}`}>archived</span>}
             </li>
           ))}
         </ul>
@@ -171,7 +173,7 @@ function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; project
           type="button"
           className={`${btnLink} self-start`}
           disabled={tasks.isFetchingNextPage}
-          onClick={() => void tasks.fetchNextPage()}
+          onClick={() => void tasks.fetchNextPage({ cancelRefetch: false })}
         >
           {tasks.isFetchingNextPage ? 'Loading...' : 'Load more'}
         </button>

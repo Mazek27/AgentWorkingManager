@@ -32,6 +32,12 @@ export function BoardPage() {
     }),
     [columns.todo.total, columns.in_progress.total, columns.blocked.total, columns.done.total],
   );
+  const partial = {
+    todo: columns.todo.hasNextPage,
+    in_progress: columns.in_progress.hasNextPage,
+    blocked: columns.blocked.hasNextPage,
+    done: columns.done.hasNextPage,
+  };
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
 
@@ -87,10 +93,14 @@ export function BoardPage() {
                   archivable={pt.archivableCount}
                   onArchive={() => setConfirmArchive(true)}
                   totals={totals}
+                  partial={partial}
+                  onLoadMore={(status) => columns[status].fetchNextPage()}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}
                       isFetchingNextPage={columns[status].isFetchingNextPage}
+                      isFetching={columns[status].isFetching}
+                      isError={columns[status].isFetchNextPageError}
                       onLoadMore={columns[status].fetchNextPage}
                     />
                   )}

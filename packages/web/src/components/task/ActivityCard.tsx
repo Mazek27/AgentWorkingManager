@@ -63,7 +63,7 @@ export function ActivityCard({ taskId, includeDeleted = false }: { taskId: strin
             type="button"
             className={`${btnLink} mt-3 self-start`}
             disabled={feed.isFetchingNextPage}
-            onClick={() => void feed.fetchNextPage()}
+            onClick={() => void feed.fetchNextPage({ cancelRefetch: false })}
           >
             {feed.isFetchingNextPage ? 'Loading...' : 'Earlier activity'}
           </button>

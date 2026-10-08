@@ -10,6 +10,7 @@ import {
   findCachedTask,
   flattenTaskPages,
   listPageParams,
+  milestoneTaskPageParams,
   nextTaskPageParam,
   taskPageQueryString,
   taskPagesTotal,
@@ -52,6 +53,12 @@ describe('list / column params', () => {
       status: ['blocked'],
       limit: BOARD_COLUMN_PAGE,
     });
+  });
+
+  it('includes archived tasks in a milestone row (its "Tasks (N)" counts them)', () => {
+    expect(taskPageQueryString(milestoneTaskPageParams('m1', 10), 'cur')).toBe(
+      '?milestone=m1&includeArchived=true&limit=10&cursor=cur',
+    );
   });
 
   it('keys every paged list and the index under keys.tasks(projectId), so task events refetch them', () => {

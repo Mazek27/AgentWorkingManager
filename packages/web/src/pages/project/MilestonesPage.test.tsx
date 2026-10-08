@@ -126,6 +126,22 @@ describe('MilestoneTasks', () => {
     expect(html).toContain('>Load more<');
   });
 
+  it('marks archived tasks and shows a row seen on two pages once', () => {
+    const client = new QueryClient();
+    const archived = { ...task(3), archivedAt: '2026-10-01T00:00:00.000Z' } as TaskWithCounts;
+    client.setQueryData(keys.milestoneTasks('p1', 'm1'), {
+      pages: [
+        { items: [task(1), archived], nextCursor: 'c1', total: 3 },
+        { items: [archived, task(4)], nextCursor: null, total: 3 },
+      ],
+      pageParams: [undefined, 'c1'],
+    });
+    const html = render(client, true);
+    expect(html.match(/Task 3</g)).toHaveLength(1);
+    expect(html).toContain('>archived<');
+    expect(html).toContain('Task 4');
+  });
+
   it('hides Load more on the last page', () => {
     const client = new QueryClient();
     client.setQueryData(keys.milestoneTasks('p1', 'm1'), {

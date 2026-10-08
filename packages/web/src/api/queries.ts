@@ -58,6 +58,7 @@ import {
   applyTaskMove,
   findCachedTask,
   flattenTaskPages,
+  milestoneTaskPageParams,
   nextTaskPageParam,
   taskPageQueryString,
   taskPagesTotal,
@@ -142,6 +143,10 @@ export interface PagedTasks {
   isPlaceholderData: boolean;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  /** Any fetch of the list runs (a refetch of the loaded pages too). */
+  isFetching: boolean;
+  /** The last next-page fetch failed (infinite scroll pauses; "Load more" retries). */
+  isFetchNextPageError: boolean;
   fetchNextPage: () => void;
 }
 
@@ -162,8 +167,9 @@ export function useTaskPages(projectId: string, params: TaskPageParams, { enable
   });
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = q;
   const items = useMemo(() => flattenTaskPages(data?.pages), [data]);
+  // cancelRefetch: false, so a page appended while an event refetches the loaded pages never cancels that refetch.
   const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
   return {
     items,
@@ -174,6 +180,8 @@ export function useTaskPages(projectId: string, params: TaskPageParams, { enable
     isPlaceholderData: q.isPlaceholderData,
     hasNextPage,
     isFetchingNextPage,
+    isFetching: q.isFetching,
+    isFetchNextPageError: q.isFetchNextPageError,
     fetchNextPage: loadMore,
   };
 }
@@ -404,7 +412,10 @@ export function useMilestonesPage(projectId: string, page: number) {
 /** Tasks per page of an expanded milestone row. */
 export const MILESTONE_TASKS_PAGE = 10;
 
-/** Tasks of one milestone, a page at a time; lazy: fetches only while `enabled` (the row is expanded). */
+/**
+ * Tasks of one milestone, a page at a time, archived ones included (the row's "Tasks (N)" counts them too); lazy:
+ * fetches only while `enabled` (the row is expanded).
+ */
 export function useMilestoneTasks(projectId: string, milestoneId: string, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: keys.milestoneTasks(projectId, milestoneId),
@@ -412,10 +423,9 @@ export function useMilestoneTasks(projectId: string, milestoneId: string, enable
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       apiFetch<TaskPage>(
-        `/api/projects/${encodeURIComponent(projectId)}/tasks/page?milestone=${encodeURIComponent(milestoneId)}&limit=${MILESTONE_TASKS_PAGE}` +
-          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(milestoneTaskPageParams(milestoneId, MILESTONE_TASKS_PAGE), pageParam)}`,
       ),
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    getNextPageParam: nextTaskPageParam,
   });
 }
 
