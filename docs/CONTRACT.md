@@ -71,12 +71,22 @@ data: {"type":"task.changed","projectId":"...","taskId":"..."}
 
 `type` ∈ `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed` (see `ServerEvent` in shared). `template.changed` `{projectId}` is emitted after a template is created, updated or deleted. `message.changed` `{projectId}` is emitted when a message is posted (retention pruning included). `question.changed` carries `taskId` and `questionId`: `{"type":"question.changed","projectId":"...","taskId":"...","questionId":"..."}`. A comment line `: ping` is sent every 25 s as heartbeat. On connect the server sends `event: hello` with `data: {"ok":true}`.
 
+`activity.added` carries `taskId` and `subtaskId` when the activity row has them, and, for the activity types `task.status_changed`, `subtask.status_changed`, `agent.registered`, `question.asked`, `task.orphaned` and `agent.stale` (`HINTED_ACTIVITY_TYPES`), an `activity` hint (`ActivityHint` in shared) so the UI can show a desktop notification without a fetch:
+
+```
+{"type":"activity.added","projectId":"p1","taskId":"t1","activity":{"id":"a9","type":"task.status_changed","agentName":"claude-code","from":"in_progress","status":"blocked","title":"Fix login"}}
+```
+
+Hint fields: `id` (activity row id), `type`, `agentName` (null = the UI; for `agent.*` / `task.orphaned` the agent the row is about), `from` / `status` (status before / after, status changes only), `title` / `subtaskTitle` (task / subtask title when the row has one), `question` (`question.asked` only), `isNew` (`agent.registered` only: true when the call created the agent, false on re-registration). Texts are clipped to 120 chars (`ACTIVITY_HINT_TEXT_MAX`, ending in `…`); notes are never copied. Bulk paths that write activity without per-row events (`archiveDone`) emit no hints. Events are published after commit; within one transaction identical events are merged, except that the dedupe key of an event with a hint includes `activity.id`, so each hinted row is delivered (e.g. `sync_subtasks` blocking 3 subtasks emits 3 hinted events).
+
+Desktop notifications (web only; preferences in `localStorage['awm.notifications.v1']`, nothing stored on the server) map hints to kinds: `question.asked` -> needs input, task / subtask -> `blocked`, task -> `done` (subtask `done` never), `agent.registered` with `isNew` -> new agent, `task.orphaned` / `agent.stale` (both off by default). Hints with `agentName: null` (changes made in the UI) never notify. Same-kind hints for one task within 500 ms merge into one notification; the notification tag is `awm-<activity id>` (one notification across tabs).
+
 Web maps events to TanStack Query invalidations:
 
 - `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it), `['overview']`
 - `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`
 - `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['overview']`
-- `activity.added` → `['task', taskId]`, `['activity', projectId]`
+- `activity.added` → `['task', taskId]`, `['activity', projectId]` (the `activity` hint is consumed separately by desktop notifications)
 - `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`, `['overview']`
 - `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`, `['overview']`
 - `message.changed` → `['messages', projectId]` (the timeline entry comes via `activity.added`)

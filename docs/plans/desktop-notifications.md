@@ -151,3 +151,14 @@ Manual UI checklist:
 | Q6 | Default for "only when tab is in the background"? | On. |
 | Q7 | Notifications when the UI is opened over plain HTTP on the LAN (not a secure context) are impossible; accept and disable, or wait for the `ui-polish` PWA/HTTPS work? | Accept; show explanatory text. |
 | Q8 | Include project name in the body (needs a lookup from the cached `['projects']` query)? | Yes if cached, otherwise omit; no extra fetch. |
+
+## 13. Implementation notes (2026-10-08)
+
+Adjusted to the codebase at implementation time:
+
+- `needs-input` landed as a separate `questions` table (not a status), so "needs input" = the `question.asked` activity (hint carries the clipped `question` text) -> kind `needsInput`; `Status` is unchanged.
+- Hint fields: `id`, `type`, `agentName`, `from` / `status`, `title`, `subtaskTitle`, `question`, `isNew` (Q3 default: `agent.registered` notifies only when `isNew`). Hinted types are `HINTED_ACTIVITY_TYPES` in shared: the three planned ones plus `question.asked`, `task.orphaned`, `agent.stale`; kinds `orphaned` / `agentStale` default off.
+- `activity.record(input, { isNew })` builds the hint; `agents.register` passes `isNew: !existing`.
+- Rows created directly in a status (a task created `blocked`, a `sync_subtasks` item created `blocked`) record no `*.status_changed`, so they do not notify.
+- Q8: the project name comes from the cached `['projects']` query when present.
+- Web tests: `lib/notify.test.ts` (vitest, node env) covers rules, prefs, gate and coalescing.
