@@ -3,12 +3,14 @@
 // (update_task done + summary); otherwise, if the task has gone quiet, ask Claude (once per 30 min) to update
 // it. No task reminder while the task has open questions (waiting on a human). After a finished task
 // (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
-// ask for the awm-update skill. Reasons share one block.
+// ask for the awm-update skill. When a finished task's handoff left open follow-ups (followUpsDue, set by
+// capture-state), ask once per task to file them as unassigned board tasks with one create_tasks call.
+// Reasons share one block.
 import {
   ApiError,
+  agentLiveness,
   api,
   emit,
-  heartbeat,
   inbox,
   installedPluginVersion,
   isUnknownAgent,
@@ -133,17 +135,57 @@ async function taskReason(sessionId, state) {
   return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task);
 }
 
+const NUDGED_KEEP = 50;
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** True when the AWM server answers (any HTTP status), judged by the heartbeat or else GET /api/health. */
+async function serverReachable(live) {
+  if (live !== 'none') return live !== 'unreachable';
+  try {
+    await api('/api/health');
+    return true;
+  } catch (err) {
+    return err instanceof ApiError;
+  }
+}
+
+/**
+ * Sentence asking to file the open follow-ups (handoff `remaining`, recorded by capture-state as followUpsDue)
+ * of finished tasks as unassigned board tasks with one create_tasks call; once per task (followUpsNudged).
+ * '' when nothing is due or the server is unreachable (kept for a later Stop).
+ */
+async function followUpReason(sessionId, state, live) {
+  const due = state.followUpsDue && typeof state.followUpsDue === 'object' ? state.followUpsDue : {};
+  const nudged = Array.isArray(state.followUpsNudged) ? state.followUpsNudged : [];
+  const ids = Object.keys(due).filter((id) => !nudged.includes(id));
+  if (ids.length === 0 || !(await serverReachable(live))) return '';
+  saveState(sessionId, { followUpsDue: null, followUpsNudged: [...nudged, ...ids].slice(-NUDGED_KEEP) });
+  const name = (id) => `#${id} '${clip(String((due[id] && due[id].title) || ''), 80)}'`;
+  const refs = ids.map((id) => `#${id}`).join(' / ');
+  const which =
+    ids.length === 1
+      ? `Task ${name(ids[0])} was finished with open follow-ups in its handoff (remaining).`
+      : `Tasks ${ids.map(name).join(', ')} were finished with open follow-ups in their handoffs (remaining).`;
+  return (
+    `AWM: ${which} Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: ` +
+    `omit agentId so they stay unassigned and claimable, give each a short description that references ${refs}, ` +
+    'a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks) or ' +
+    'need no work, and tell the user which tasks you created (ids). Then stop.'
+  );
+}
+
 await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
   // Every turn end keeps this session's agent live (AWM marks silent agents stale). Side effect only.
-  await heartbeat(state.agentId);
+  const live = await agentLiveness(state.agentId);
   if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   if (!sessionId) return;
   pruneLocks();
 
   const reasons = [
     await taskReason(sessionId, state),
+    await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state),
   ].filter(Boolean);
