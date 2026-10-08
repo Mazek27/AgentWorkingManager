@@ -19,6 +19,7 @@ import {
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseTaskInput,
+  RestoreTaskInput,
   SetProjectNotesInput,
   SetTemplateInput,
   TEMPLATE_STEPS_MAX,
@@ -36,7 +37,7 @@ import {
 } from '@awm/shared';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
-import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_QUESTIONS_LIMIT, taskResult, trim } from './results.js';
+import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
@@ -184,7 +185,9 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on), ' +
         'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
-        'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. Returns { tasks }.',
+        'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
+        'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
+        'Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
@@ -192,10 +195,13 @@ export function registerTools(server: McpServer, services: Services): void {
         const input = ListTasksInput.parse(rest);
         touch(agentId);
         return {
-          tasks: tasks.list(input.projectId, {
-            status: input.status ? [input.status] : undefined,
-            includeArchived: input.includeArchived,
-          }),
+          tasks: tasks
+            .list(input.projectId, {
+              status: input.status ? [input.status] : undefined,
+              includeArchived: input.includeArchived,
+              deleted: input.deleted,
+            })
+            .map(lean),
         };
       }),
   );
@@ -216,8 +222,7 @@ export function registerTools(server: McpServer, services: Services): void {
     ({ taskId, agentId }) =>
       run(() => {
         touch(agentId);
-        const detail = tasks.get(taskId);
-        if (!detail) throw new NotFoundError('Task', taskId);
+        const detail = tasks.mustGet(taskId);
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
       }),
   );
@@ -340,6 +345,36 @@ export function registerTools(server: McpServer, services: Services): void {
   );
 
   server.registerTool(
+    'restore_task',
+    {
+      title: 'Restore task',
+      description:
+        'Restore a deleted task (or, with subtaskId, one deleted subtask of a live task) from the trash, unchanged. ' +
+        'Only when the user asks for it. Fails if it is not deleted, was purged, or (for a subtask) its task is deleted. ' +
+        'Returns the task (as get_task).',
+      inputSchema: {
+        taskId: Id,
+        subtaskId: RestoreTaskInput.shape.subtaskId.describe('Restore this deleted subtask of the task instead of the task.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const { subtaskId } = RestoreTaskInput.parse(rest);
+        const actor = actorOf(agentId);
+        if (subtaskId) {
+          const sub = subtasks.get(subtaskId);
+          if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', subtaskId);
+          subtasks.restore(subtaskId, actor);
+          const detail = tasks.mustGet(taskId);
+          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        }
+        const detail = tasks.restore(taskId, actor);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+      }),
+  );
+
+  server.registerTool(
     'add_subtasks',
     {
       title: 'Add subtasks',
@@ -347,7 +382,7 @@ export function registerTools(server: McpServer, services: Services): void {
       inputSchema: { taskId: Id, ...AddSubtasksInput.shape, ...agentIdField },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => ({ subtasks: subtasks.add(taskId, AddSubtasksInput.parse(rest), actorOf(agentId)) })),
+      run(() => ({ subtasks: subtasks.add(taskId, AddSubtasksInput.parse(rest), actorOf(agentId)).map(lean) })),
   );
 
   server.registerTool(
@@ -362,7 +397,7 @@ export function registerTools(server: McpServer, services: Services): void {
       inputSchema: { subtaskId: Id, ...agentIdField, ...UpdateSubtaskInput.shape },
     },
     ({ subtaskId, agentId, ...rest }) =>
-      run(() => subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId))),
+      run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
   );
 
   server.registerTool(
@@ -390,7 +425,8 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Sync subtasks',
       description:
         "Mirror a todo list onto the task's subtasks (match by title, create missing, optionally prune). " +
-        'Matched subtasks get the item status; prune: true deletes subtasks not in items. Returns the task.',
+        'Matched subtasks get the item status; prune: true moves subtasks not in items to the trash. Returns the task.',
+
       inputSchema: { taskId: Id, ...SyncSubtasksInput.shape, ...agentIdField },
     },
     ({ taskId, agentId, ...rest }) =>

@@ -82,7 +82,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
             .select({ taskId: subtasks.taskId, title: subtasks.title, status: subtasks.status })
             .from(subtasks)
             .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
-            .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done'), eq(subtasks.status, 'done')))
+            .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done'), eq(subtasks.status, 'done'), isNull(tasks.deletedAt), isNull(subtasks.deletedAt)))
             .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
             .all()
         : [];

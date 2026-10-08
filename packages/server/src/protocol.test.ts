@@ -82,7 +82,7 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
   },
   11: {
     claudeMdBlock: 'a04577ac00d0a9b65bb6cb12432d66a546432e2ce6713c394980169b92fbe896',
-    mcpInstructions: '241c9063b8ab149f49c3d2dea624f8f62dcae0f49c0f3c6f66a35e7b8e1ae37a',
+    mcpInstructions: '695c374f66eeef9d5992760f61efb8f3f8b2f15dd54cd37bcd0fc44363fb2e20',
     pluginProtocolLines: 'd5115a7fb3a35d5c602fe427c94fb8788a168b3ea3c27384dc83de4ab6f282a2',
   },
 };

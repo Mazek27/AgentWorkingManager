@@ -155,7 +155,78 @@ describe('REST', () => {
     expect(((await unknownRoute.json()) as { error: string }).error).toBeTruthy();
   });
 
+  describe('soft delete', () => {
+    const setup = async () => {
+      const p = await createProject();
+      const res = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }));
+      const task = (await res.json()) as { id: string; subtasks: Array<{ id: string }> };
+      return { p, task };
+    };
+
+    it('DELETE is soft: GET 404, GET ?includeDeleted=true returns deletedAt, POST /restore returns the task', async () => {
+      const { p, task } = await setup();
+      expect((await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' })).status).toBe(204);
+      const gone = await app.request(`/api/tasks/${task.id}`);
+      expect(gone.status).toBe(404);
+      expect(await gone.json()).toEqual({ error: `Task not found: ${task.id} (deleted; restore_task to undo)` });
+      expect((await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' })).status).toBe(404);
+      const trashed = await app.request(`/api/tasks/${task.id}?includeDeleted=true`);
+      expect(trashed.status).toBe(200);
+      expect(((await trashed.json()) as { deletedAt: string | null }).deletedAt).toEqual(expect.any(String));
+      expect(await (await app.request(`/api/projects/${p.id}/tasks`)).json()).toEqual([]);
+      const deleted = (await (await app.request(`/api/projects/${p.id}/tasks?deleted=true`)).json()) as Array<{ id: string }>;
+      expect(deleted.map((t) => t.id)).toEqual([task.id]);
+      const projects = (await (await app.request('/api/projects')).json()) as Array<{ taskCounts: { total: number } }>;
+      expect(projects[0]!.taskCounts.total).toBe(0);
+
+      const restored = await app.request(`/api/tasks/${task.id}/restore`, { method: 'POST' });
+      expect(restored.status).toBe(200);
+      expect(await restored.json()).toMatchObject({ id: task.id, deletedAt: null, subtasks: [{}, {}] });
+      expect((await app.request(`/api/tasks/${task.id}`)).status).toBe(200);
+    });
+
+    it('restore returns 409 for live rows and 404 for unknown ids; works without a body', async () => {
+      const { task } = await setup();
+      const live = await app.request(`/api/tasks/${task.id}/restore`, { method: 'POST' });
+      expect(live.status).toBe(409);
+      expect(await live.json()).toEqual({ error: 'Task is not deleted' });
+      expect((await app.request('/api/tasks/nope/restore', { method: 'POST' })).status).toBe(404);
+      expect((await app.request('/api/subtasks/nope/restore', { method: 'POST' })).status).toBe(404);
+      const sub = task.subtasks[0]!.id;
+      expect((await app.request(`/api/subtasks/${sub}/restore`, { method: 'POST' })).status).toBe(409);
+      expect((await app.request(`/api/subtasks/${sub}`, { method: 'DELETE' })).status).toBe(204);
+      expect((await app.request(`/api/subtasks/${sub}`, json('PATCH', { status: 'done' }))).status).toBe(404);
+      const ok = await app.request(`/api/subtasks/${sub}/restore`, { method: 'POST' });
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toMatchObject({ id: sub, deletedAt: null });
+      await app.request(`/api/subtasks/${sub}`, { method: 'DELETE' });
+      await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' });
+      const parentGone = await app.request(`/api/subtasks/${sub}/restore`, { method: 'POST' });
+      expect(parentGone.status).toBe(409);
+      expect(await parentGone.json()).toEqual({ error: 'Parent task is deleted; restore the task first' });
+    });
+
+    it('GET /api/projects/:id/trash lists deleted tasks and subtasks', async () => {
+      const { p, task } = await setup();
+      const other = (await (
+        await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Other', subtasks: ['x'] }))
+      ).json()) as { id: string; subtasks: Array<{ id: string }> };
+      expect(await (await app.request(`/api/projects/${p.id}/trash`)).json()).toEqual({ tasks: [], subtasks: [] });
+      await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' });
+      await app.request(`/api/subtasks/${other.subtasks[0]!.id}`, { method: 'DELETE' });
+      const trash = (await (await app.request(`/api/projects/${p.id}/trash`)).json()) as {
+        tasks: Array<{ id: string }>;
+        subtasks: Array<{ id: string; taskTitle: string }>;
+      };
+      expect(trash.tasks.map((t) => t.id)).toEqual([task.id]);
+      expect(trash.subtasks.map((s) => [s.id, s.taskTitle])).toEqual([[other.subtasks[0]!.id, 'Other']]);
+      expect((await app.request('/api/projects/nope/trash')).status).toBe(404);
+      expect((await app.request(`/api/tasks/${task.id}?includeDeleted=maybe`)).status).toBe(400);
+    });
+  });
+
   it('returns 400 with zod details for invalid bodies and queries', async () => {
+
     const res = await app.request('/api/projects', json('POST', { name: '' }));
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string; details: unknown[] };

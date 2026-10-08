@@ -13,7 +13,7 @@ import {
   type TaskDetail,
 } from '@awm/shared';
 import { tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { GitHubError, type GhIssue, type GitHubClient } from '../github/client.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -112,11 +112,7 @@ export function createGithubService(
     return new Map(rows.map((r) => [r.ref!, r.id]));
   };
 
-  const mustGetTask = (id: string): TaskDetail => {
-    const t = deps.tasks.get(id);
-    if (!t) throw new NotFoundError('Task', id);
-    return t;
-  };
+  const mustGetTask = (id: string): TaskDetail => deps.tasks.mustGet(id);
 
   return {
     status(): Promise<GithubStatus> {
@@ -222,8 +218,14 @@ export function createGithubService(
         const issue = await client.createIssue(repo, { title: task.title, body: exportBody(task) });
         const ref = formatGithubRef(issue.repo, issue.number);
         ctx.mutate(() => {
-          const cur = db.select({ externalRef: tasks.externalRef }).from(tasks).where(eq(tasks.id, taskId)).get();
-          if (!cur) throw new ConflictError(`Task was deleted during the export; issue ${issue.url} is not linked`);
+          const cur = db
+            .select({ externalRef: tasks.externalRef, deletedAt: tasks.deletedAt })
+            .from(tasks)
+            .where(eq(tasks.id, taskId))
+            .get();
+          if (!cur || cur.deletedAt) {
+            throw new ConflictError(`Task was deleted during the export; issue ${issue.url} is not linked`);
+          }
           if (cur.externalRef) {
             throw new ConflictError(`Task got linked to ${cur.externalRef} during the export; issue ${issue.url} is not linked`);
           }
@@ -248,11 +250,13 @@ export function createGithubService(
     unlink(taskId: string, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
         const cur = db
-          .select({ projectId: tasks.projectId, externalRef: tasks.externalRef })
+          .select({ projectId: tasks.projectId, externalRef: tasks.externalRef, deletedAt: tasks.deletedAt })
           .from(tasks)
           .where(eq(tasks.id, taskId))
           .get();
         if (!cur) throw new NotFoundError('Task', taskId);
+        if (cur.deletedAt) throw new NotFoundError('Task', taskId, DELETED_TASK_HINT);
+
         if (!cur.externalRef) return;
         db.update(tasks).set({ externalRef: null, updatedAt: now() }).where(eq(tasks.id, taskId)).run();
         const parsed = parseExternalRef(cur.externalRef);

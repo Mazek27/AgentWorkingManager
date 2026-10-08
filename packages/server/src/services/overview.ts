@@ -29,7 +29,7 @@ export function createOverviewService(ctx: ServiceContext) {
       const hasOpenQuestion = sql`exists (select 1 from ${questions} where ${questions.taskId} = ${tasks.id} and ${questions.status} = 'open')`;
       const list = queryTasks(
         db,
-        and(isNull(tasks.archivedAt), or(inArray(tasks.status, [...OVERVIEW_STATUSES]), hasOpenQuestion)),
+        and(isNull(tasks.archivedAt), isNull(tasks.deletedAt), or(inArray(tasks.status, [...OVERVIEW_STATUSES]), hasOpenQuestion)),
       );
       const overviewTasks: OverviewTask[] = list
         .map(({ description: _d, notes: _n, ...task }) => ({ ...task, projectName: names.get(task.projectId) ?? '' }))

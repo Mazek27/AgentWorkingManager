@@ -1,7 +1,8 @@
+/** `Task not found: <id>`, or with a hint `Task not found: <id> (deleted; restore_task to undo)`. */
 export class NotFoundError extends Error {
   readonly status = 404;
-  constructor(entity: string, id: string) {
-    super(`${entity} not found: ${id}`);
+  constructor(entity: string, id: string, hint?: string) {
+    super(`${entity} not found: ${id}${hint ? ` (${hint})` : ''}`);
     this.name = 'NotFoundError';
   }
 }
@@ -37,3 +38,8 @@ export class UpstreamError extends Error {
     this.name = 'UpstreamError';
   }
 }
+
+/** Hint of the NotFoundError for a task in the trash (CONTRACT "Soft delete"). */
+export const DELETED_TASK_HINT = 'deleted; restore_task to undo';
+/** Hint of the NotFoundError for a subtask in the trash. */
+export const DELETED_SUBTASK_HINT = 'deleted; restore_task with subtaskId to undo';

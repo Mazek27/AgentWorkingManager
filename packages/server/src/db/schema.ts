@@ -113,10 +113,13 @@ export const tasks = sqliteTable(
     archivedAt: text('archived_at'),
     /** Link to an external issue (`github:owner/repo#123`, CONTRACT "GitHub integration"); unique per project. */
     externalRef: text('external_ref'),
+    /** When the task was moved to the trash (CONTRACT "Soft delete"); null = live. Hard-deleted only by `awm purge`. */
+    deletedAt: text('deleted_at'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
+    index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
   ],
 );
@@ -136,6 +139,8 @@ export const subtasks = sqliteTable(
     updatedAt: text('updated_at').notNull(),
     files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** When the subtask was moved to the trash; null = live (visible only while its task is live too). */
+    deletedAt: text('deleted_at'),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );
@@ -238,7 +243,8 @@ export const messageCursors = sqliteTable('message_cursors', {
   lastReadSeq: integer('last_read_seq').notNull().default(0),
 });
 
-// No FKs on purpose: activity rows outlive deleted tasks/subtasks.
+// No FKs on purpose: activity rows outlive deleted tasks/subtasks. They keep pointing at soft-deleted rows;
+// `awm purge` nulls `task_id` / `subtask_id` of the rows it hard-deletes (CONTRACT "Soft delete").
 export const activity = sqliteTable(
   'activity',
   {

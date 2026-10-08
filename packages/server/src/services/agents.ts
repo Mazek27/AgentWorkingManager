@@ -85,7 +85,7 @@ export function createAgentsService(
     db
       .select({ id: tasks.id })
       .from(tasks)
-      .where(and(eq(tasks.assignedAgentId, agentId), ne(tasks.status, 'done')))
+      .where(and(eq(tasks.assignedAgentId, agentId), ne(tasks.status, 'done'), isNull(tasks.deletedAt)))
       .all()
       .map((r) => r.id);
 

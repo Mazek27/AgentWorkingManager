@@ -64,7 +64,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 23 tools', async () => {
+  it('exposes the server instructions and 24 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -97,6 +97,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'read_messages',
         'register_agent',
         'release_task',
+        'restore_task',
         'set_project_notes',
         'set_template',
         'sync_subtasks',
@@ -651,7 +652,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       services.tasks.delete(task.id);
       const res = (await waiting) as CallToolResult;
       expect(res.isError).toBe(true);
-      expect(res.content[0]).toMatchObject({ text: 'Question not found: ' + asked.questionId });
+      expect(res.content[0]).toMatchObject({ text: `Task not found: ${task.id} (deleted; restore_task to undo)` });
     });
   });
 
@@ -938,6 +939,77 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect((await call<TaskDetail>('get_task', { taskId: done.id })).archivedAt).not.toBeNull();
     });
   });
+
+  describe('soft delete', () => {
+    const failText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    const setup = async (project: string) => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: `sd-${project}`, project });
+      const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Trashed', subtasks: ['a', 'b'] });
+      return { agentId, projectId, task };
+    };
+
+    it('restore_task restores a deleted task and, with subtaskId, a deleted subtask', async () => {
+      const { agentId, task } = await setup('sd-restore');
+      expect(client.getInstructions()).toContain('restore_task brings one back');
+      services.tasks.delete(task.id);
+      const restored = await call<TaskDetail & { definitionOfDone: unknown[] }>('restore_task', { taskId: task.id, agentId });
+      expect(restored).toMatchObject({ id: task.id, title: 'Trashed', definitionOfDone: [] });
+      expect(restored).not.toHaveProperty('deletedAt');
+      expect(restored.activity[0]).toMatchObject({ type: 'task.restored', agentId });
+
+      const sub = task.subtasks[0]!;
+      services.subtasks.delete(sub.id);
+      const again = await call<TaskDetail>('restore_task', { taskId: task.id, subtaskId: sub.id, agentId });
+      expect(again.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
+      expect(again.subtasks[0]).not.toHaveProperty('deletedAt');
+      expect(again.activity[0]).toMatchObject({ type: 'subtask.restored', subtaskId: sub.id });
+    });
+
+    it('list_tasks deleted: true lists only trashed tasks; live results omit deletedAt', async () => {
+      const { projectId, task } = await setup('sd-list');
+      await call<TaskDetail>('create_task', { projectId, title: 'Live' });
+      const { tools } = await client.listTools();
+      expect(Object.keys(tools.find((t) => t.name === 'list_tasks')?.inputSchema.properties ?? {})).toContain('deleted');
+      services.tasks.delete(task.id);
+      const live = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId });
+      expect(live.tasks.map((t) => t.title)).toEqual(['Live']);
+      expect(live.tasks[0]).not.toHaveProperty('deletedAt');
+      const trash = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId, deleted: true });
+      expect(trash.tasks.map((t) => [t.title, typeof t.deletedAt])).toEqual([['Trashed', 'string']]);
+    });
+
+    it('get_task (and other tools) on a deleted task return isError mentioning restore_task', async () => {
+      const { agentId, task } = await setup('sd-get');
+      services.tasks.delete(task.id);
+      const expected = `Task not found: ${task.id} (deleted; restore_task to undo)`;
+      expect(await failText('get_task', { taskId: task.id, agentId })).toBe(expected);
+      expect(await failText('update_task', { taskId: task.id, agentId, status: 'done' })).toBe(expected);
+      expect(await failText('add_note', { taskId: task.id, agentId, text: 'x' })).toBe(expected);
+      expect(await failText('sync_subtasks', { taskId: task.id, agentId, items: [] })).toBe(expected);
+      expect(await failText('update_subtask', { subtaskId: task.subtasks[0]!.id, agentId, status: 'done' })).toBe(expected);
+    });
+
+    it('restore_task returns isError for a live task and for a subtask of another task', async () => {
+      const { agentId, projectId, task } = await setup('sd-errors');
+      const other = await call<TaskDetail>('create_task', { projectId, title: 'Other', subtasks: ['x'] });
+      expect(await failText('restore_task', { taskId: task.id, agentId })).toBe('Task is not deleted');
+      services.subtasks.delete(other.subtasks[0]!.id);
+      expect(await failText('restore_task', { taskId: task.id, subtaskId: other.subtasks[0]!.id, agentId })).toBe(
+        `Subtask not found: ${other.subtasks[0]!.id}`,
+      );
+      expect(await failText('restore_task', { taskId: 'nope', agentId })).toBe('Task not found: nope');
+      services.subtasks.delete(task.subtasks[0]!.id);
+      services.tasks.delete(task.id);
+      expect(await failText('restore_task', { taskId: task.id, subtaskId: task.subtasks[0]!.id, agentId })).toBe(
+        'Parent task is deleted; restore the task first',
+      );
+    });
+  });
+
 
   it('answers GET with 405 (no standalone SSE stream in stateless mode)', async () => {
     const res = await fetch(url, { headers: { accept: 'text/event-stream' } });

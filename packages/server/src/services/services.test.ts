@@ -198,12 +198,13 @@ describe('tasks', () => {
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['task.changed', 'subtask.changed']));
   });
 
-  it('delete cascades subtasks and records task.deleted', () => {
+  it('delete moves the task to the trash (subtasks stay) and records task.deleted', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'Doomed', subtasks: ['a', 'b'] });
     svc.tasks.delete(t.id);
     expect(svc.tasks.get(t.id)).toBeNull();
-    expect(sqlite.prepare('SELECT count(*) FROM subtasks').pluck().get()).toBe(0);
+    expect(svc.tasks.get(t.id, { includeDeleted: true })?.deletedAt).toEqual(expect.any(String));
+    expect(sqlite.prepare('SELECT count(*) FROM subtasks WHERE deleted_at IS NULL').pluck().get()).toBe(2);
     expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'task.deleted', payload: { title: 'Doomed' } });
   });
 
@@ -251,7 +252,7 @@ describe('subtasks', () => {
       ['c', 3],
     ]);
     svc.subtasks.delete(added[0]!.id);
-    expect(svc.subtasks.get(added[0]!.id)).toBeNull();
+    expect(svc.subtasks.get(added[0]!.id)?.deletedAt).toEqual(expect.any(String));
     const d = svc.tasks.get(t.id)!;
     expect(d.subtasks.map((s) => s.title)).toEqual(['a', 'c']);
     expect(d.activity[0]).toMatchObject({ type: 'subtask.deleted', payload: { title: 'b' } });
@@ -679,15 +680,22 @@ describe('task dependencies', () => {
     expect(svc.tasks.get(c.id)?.status).toBe('in_progress');
   });
 
-  it('deleting a prerequisite cascades edges, records activity on dependents and makes them ready', () => {
-    const { project, a } = setup();
+  it('deleting a prerequisite hides its edge (dependents become ready); restoring brings it back', () => {
+    const { project, a, b } = setup();
     const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    const actsBefore = depActs(c.id).length;
     events.length = 0;
     svc.tasks.delete(a.id);
     expect(svc.tasks.get(c.id)).toMatchObject({ blockedBy: [], isReady: true, blockedByTasks: [] });
-    expect(depActs(c.id)[0]?.payload).toEqual({ added: [], removed: [a.id], reason: 'deleted' });
+    expect(depActs(c.id)).toHaveLength(actsBefore);
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: c.id });
-    expect(edgeCount()).toBe(0);
+    expect(edgeCount()).toBe(1);
+    // Replacing blockedBy touches only the live edges; a deleted task cannot become a prerequisite.
+    svc.tasks.update(c.id, { blockedBy: [b.id] });
+    expect(() => svc.tasks.update(c.id, { blockedBy: [a.id] })).toThrow(/deleted; restore_task to undo/);
+    svc.tasks.restore(a.id);
+    expect(svc.tasks.get(c.id)).toMatchObject({ isReady: false });
+    expect(svc.tasks.get(c.id)!.blockedBy.sort()).toEqual([a.id, b.id].sort());
   });
 
   it('register lists only ready tasks in claimableTasks and counts the rest in otherOpenCount', () => {
@@ -1027,20 +1035,31 @@ describe('questions', () => {
     expect(svc.questions.get(q2.id)!.status).toBe('cancelled');
   });
 
-  it('deleting the task cascades questions and emits question.changed for open ones', () => {
+  it('deleting the task keeps its questions (hidden) and emits question.changed for open ones', () => {
     const { project, task, actor } = setup();
     const q = svc.questions.ask(task.id, { question: 'a' }, actor);
     events.length = 0;
     svc.tasks.delete(task.id);
-    expect(svc.questions.get(q.id)).toBeNull();
+    expect(svc.questions.get(q.id)).toMatchObject({ status: 'open' });
     expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+    expect(svc.questions.listForProject(project.id)).toEqual([]);
+    expect(svc.projects.list().find((p) => p.id === project.id)?.openQuestions).toBe(0);
+    expect(() => svc.questions.answer(q.id, { answer: 'x' })).toThrow(/Task not found: .* \(deleted/);
+    expect(() => svc.questions.cancel(q.id)).toThrow(NotFoundError);
+    expect(() => svc.questions.ask(task.id, { question: 'b' }, actor)).toThrow(NotFoundError);
+    svc.tasks.restore(task.id);
+    expect(svc.questions.listForProject(project.id).map((x) => x.id)).toEqual([q.id]);
+    expect(svc.questions.answer(q.id, { answer: 'x' })).toMatchObject({ status: 'answered' });
   });
 
-  it('a deleted subtask leaves the question with subtaskId null', () => {
+  it('a trashed subtask keeps the question link; asking about it fails', () => {
     const { task, actor } = setup();
     const q = svc.questions.ask(task.id, { question: 'a', subtaskId: task.subtasks[0]!.id }, actor);
     svc.subtasks.delete(task.subtasks[0]!.id);
-    expect(svc.questions.get(q.id)).toMatchObject({ status: 'open', subtaskId: null });
+    expect(svc.questions.get(q.id)).toMatchObject({ status: 'open', subtaskId: task.subtasks[0]!.id });
+    expect(() => svc.questions.ask(task.id, { question: 'b', subtaskId: task.subtasks[0]!.id }, actor)).toThrow(
+      /Subtask not found: .* \(deleted/,
+    );
   });
 
   it('waitForAnswer resolves immediately for answered/cancelled questions and polls with timeout 0', async () => {
@@ -1092,7 +1111,7 @@ describe('questions', () => {
     const q = svc.questions.ask(task.id, { question: 'a' }, actor);
     const pending = svc.questions.waitForAnswer(q.id, 10_000);
     svc.tasks.delete(task.id);
-    await expect(pending).rejects.toThrow(/Question not found/);
+    await expect(pending).rejects.toThrow(/Task not found: .* \(deleted; restore_task to undo\)/);
     expect(bus.listenerCount).toBe(baseline);
   });
 
@@ -2990,7 +3009,7 @@ describe('note versions', () => {
     expect(countVersions()).toBe(NOTE_VERSIONS_PER_TARGET + 1);
   });
 
-  it('task delete, subtask delete and sync prune cascade-delete rows', () => {
+  it('task delete, subtask delete and sync prune keep the rows; purge cascade-deletes them', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
     const [a, b, c] = t.subtasks;
@@ -3002,13 +3021,18 @@ describe('note versions', () => {
     svc.tasks.update(t.id, { notes: '2' });
     expect(countVersions()).toBe(4);
     svc.subtasks.delete(a!.id);
-    expect(countVersions()).toBe(3);
+    expect(countVersions()).toBe(4);
     svc.subtasks.sync(t.id, { items: [{ title: 'b', status: 'todo' }], prune: true });
     expect(svc.noteVersions.list(t.id, b!.id)).toHaveLength(1);
+    expect(countVersions()).toBe(4);
+    svc.trash.purge();
     expect(countVersions()).toBe(2);
     svc.tasks.delete(t.id);
+    expect(countVersions()).toBe(2);
+    svc.trash.purge();
     expect(countVersions()).toBe(0);
   });
+
 
   it('failing update rolls back the snapshot', () => {
     const { project } = register();
@@ -3082,5 +3106,257 @@ describe('tasks.listOpenRefs', () => {
     for (let i = 0; i < 5; i++) svc.tasks.create({ projectId: project.id, title: `t${i}` });
     expect(svc.tasks.listOpenRefs(3)).toHaveLength(3);
     expect(svc.tasks.listOpenRefs(0)).toEqual([]);
+  });
+});
+
+describe('soft delete', () => {
+  const setup = () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Doomed', subtasks: ['a', 'b'], agentId: agent.id });
+    const other = svc.tasks.create({ projectId: project.id, title: 'Other', subtasks: ['x'] });
+    events.length = 0;
+    return { agent, project, t, other, actor: { agentId: agent.id } };
+  };
+  const setDeletedAt = (table: 'tasks' | 'subtasks', id: string, iso: string) =>
+    sqlite.prepare(`UPDATE ${table} SET deleted_at = ? WHERE id = ?`).run(iso, id);
+
+  it('tasks.delete sets deletedAt and hides the task from list, get, register openTasks, overview and project counts', () => {
+    const { project, t } = setup();
+    svc.tasks.delete(t.id);
+    expect(svc.tasks.get(t.id)).toBeNull();
+    expect(svc.tasks.list(project.id).map((x) => x.title)).toEqual(['Other']);
+    expect(svc.tasks.list(project.id, { q: 'Doomed' })).toEqual([]);
+    expect(register().claimableTasks.map((x) => x.title)).toEqual(['Other']);
+    expect(svc.projects.list().find((p) => p.id === project.id)?.taskCounts.total).toBe(1);
+    expect(svc.tasks.listOpenRefs(10).map((x) => x.title)).toEqual(['Other']);
+    svc.tasks.update(svc.tasks.list(project.id)[0]!.id, { status: 'in_progress' });
+    expect(svc.overview.get().tasks.map((x) => x.title)).toEqual(['Other']);
+    expect(svc.tasks.get(t.id, { includeDeleted: true })).toMatchObject({ id: t.id, deletedAt: expect.any(String) });
+  });
+
+  it('tasks.delete keeps subtask rows and activity rows pointing at the task', () => {
+    const { project, t } = setup();
+    svc.tasks.delete(t.id);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM subtasks WHERE task_id = ?').pluck().get(t.id)).toBe(2);
+    const acts = svc.activity.listForProject(project.id, 50).filter((a) => a.taskId === t.id);
+    expect(acts.map((a) => a.type)).toEqual(expect.arrayContaining(['task.deleted', 'task.created', 'subtask.created']));
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+  });
+
+  it('mutations on a deleted task throw NotFoundError with the restore hint', () => {
+    const { project, t, actor } = setup();
+    svc.tasks.delete(t.id);
+    const hint = /Task not found: .* \(deleted; restore_task to undo\)/;
+    const sub = t.subtasks[0]!.id;
+    expect(() => svc.tasks.update(t.id, { title: 'x' })).toThrow(hint);
+    expect(() => svc.tasks.addNote(t.id, { text: 'x' })).toThrow(hint);
+    expect(() => svc.tasks.addLinks(t.id, { files: ['a.ts'] })).toThrow(hint);
+    expect(() => svc.tasks.claim(t.id, actor.agentId)).toThrow(hint);
+    expect(() => svc.tasks.move(t.id, {})).toThrow(hint);
+    expect(() => svc.tasks.delete(t.id)).toThrow(hint);
+    expect(() => svc.subtasks.add(t.id, { titles: ['c'] })).toThrow(hint);
+    expect(() => svc.subtasks.update(sub, { status: 'done' })).toThrow(hint);
+    expect(() => svc.subtasks.delete(sub)).toThrow(hint);
+    expect(() => svc.subtasks.sync(t.id, { items: [] })).toThrow(hint);
+    expect(() => svc.tasks.mustGet(t.id)).toThrow(hint);
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [t.id] })).toThrow(hint);
+    expect(() => svc.tasks.mustGet('nope')).toThrow(/^Task not found: nope$/);
+  });
+
+  it('tasks.restore brings back the task with its subtasks, records task.restored and emits task.changed', () => {
+    const { project, t, agent } = setup();
+    svc.tasks.update(t.id, { status: 'in_progress', notes: 'keep me' });
+    svc.tasks.delete(t.id);
+    events.length = 0;
+    const restored = svc.tasks.restore(t.id);
+    expect(restored).toMatchObject({ deletedAt: null, status: 'in_progress', notes: 'keep me', assignedAgentId: agent.id });
+    expect(restored.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
+    expect(restored.activity[0]).toMatchObject({ type: 'task.restored', payload: { title: 'Doomed' }, agentId: null });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(svc.tasks.list(project.id).map((x) => x.title)).toEqual(['Doomed', 'Other']);
+  });
+
+  it('tasks.restore throws ConflictError for a live task and NotFoundError for an unknown id', () => {
+    const { t } = setup();
+    expect(() => svc.tasks.restore(t.id)).toThrow(ConflictError);
+    expect(() => svc.tasks.restore('nope')).toThrow(NotFoundError);
+  });
+
+  it('subtasks.delete soft-deletes: excluded from subtasksOf and subtaskCounts; emits subtask.changed + task.changed', () => {
+    const { project, t } = setup();
+    const [a] = t.subtasks;
+    svc.subtasks.delete(a!.id);
+    const d = svc.tasks.get(t.id)!;
+    expect(d.subtasks.map((s) => s.title)).toEqual(['b']);
+    expect(d.subtaskCounts.total).toBe(1);
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)?.subtaskCounts.total).toBe(1);
+    expect(events).toContainEqual({ type: 'subtask.changed', projectId: project.id, taskId: t.id, subtaskId: a!.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(() => svc.subtasks.update(a!.id, { title: 'x' })).toThrow(/Subtask not found: .* \(deleted/);
+    expect(() => svc.tasks.addNote(t.id, { text: 'x', subtaskId: a!.id })).toThrow(/Subtask not found/);
+  });
+
+  it('subtasks.restore records subtask.restored and does not promote the parent', () => {
+    const { project, t } = setup();
+    const [a] = t.subtasks;
+    svc.subtasks.delete(a!.id);
+    events.length = 0;
+    const sub = svc.subtasks.restore(a!.id);
+    expect(sub).toMatchObject({ id: a!.id, deletedAt: null, position: 1 });
+    const d = svc.tasks.get(t.id)!;
+    expect(d.status).toBe('todo');
+    expect(d.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
+    expect(d.activity[0]).toMatchObject({ type: 'subtask.restored', subtaskId: a!.id, payload: { title: 'a' } });
+    expect(events).toContainEqual({ type: 'subtask.changed', projectId: project.id, taskId: t.id, subtaskId: a!.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+  });
+
+  it('subtasks.restore throws ConflictError when the parent is deleted or the subtask is not deleted', () => {
+    const { t } = setup();
+    const [a, b] = t.subtasks;
+    expect(() => svc.subtasks.restore(b!.id)).toThrow('Subtask is not deleted');
+    svc.subtasks.delete(a!.id);
+    svc.tasks.delete(t.id);
+    expect(() => svc.subtasks.restore(a!.id)).toThrow('Parent task is deleted; restore the task first');
+    expect(() => svc.subtasks.restore('nope')).toThrow(NotFoundError);
+  });
+
+  it('a subtask deleted before its task stays deleted after the task is restored', () => {
+    const { project, t } = setup();
+    const [a] = t.subtasks;
+    svc.subtasks.delete(a!.id);
+    svc.tasks.delete(t.id);
+    // Hidden with its task: not in the trash's subtask list while the task is deleted.
+    expect(svc.tasks.trash(project.id).subtasks).toEqual([]);
+    svc.tasks.restore(t.id);
+    expect(svc.tasks.get(t.id)!.subtasks.map((s) => s.title)).toEqual(['b']);
+    expect(svc.tasks.trash(project.id).subtasks.map((s) => [s.title, s.taskTitle])).toEqual([['a', 'Doomed']]);
+    svc.subtasks.restore(a!.id);
+    expect(svc.tasks.get(t.id)!.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
+  });
+
+  it('sync prune soft-deletes; trashed subtasks are never matched or resurrected', () => {
+    const { project, t } = setup();
+    svc.subtasks.sync(t.id, { items: [{ title: 'a', status: 'todo' }], prune: true });
+    expect(svc.tasks.get(t.id)!.subtasks.map((s) => s.title)).toEqual(['a']);
+    expect(svc.tasks.trash(project.id).subtasks.map((s) => s.title)).toEqual(['b']);
+    const d = svc.subtasks.sync(t.id, {
+      items: [
+        { title: 'a', status: 'todo' },
+        { title: 'b', status: 'done' },
+      ],
+    });
+    expect(d.subtasks.map((s) => [s.title, s.status, s.position])).toEqual([
+      ['a', 'todo', 1],
+      ['b', 'done', 3],
+    ]);
+    expect(svc.tasks.trash(project.id).subtasks).toHaveLength(1);
+  });
+
+  it('tasks.list({deleted:true}) and trash() list deleted tasks and deleted subtasks of live tasks, newest first', () => {
+    const { project, t, other } = setup();
+    const third = svc.tasks.create({ projectId: project.id, title: 'Third', status: 'done' });
+    svc.tasks.update(third.id, { archived: true });
+    svc.tasks.delete(t.id);
+    svc.tasks.delete(third.id);
+    svc.subtasks.delete(other.subtasks[0]!.id);
+    setDeletedAt('tasks', t.id, '2026-01-01T00:00:00.000Z');
+    expect(svc.tasks.list(project.id, { deleted: true }).map((x) => x.title)).toEqual(['Third', 'Doomed']);
+    expect(svc.tasks.list(project.id, { deleted: true, status: ['done'] }).map((x) => x.title)).toEqual(['Third']);
+    const trash = svc.tasks.trash(project.id);
+    expect(trash.tasks.map((x) => [x.title, x.subtaskCounts.total])).toEqual([
+      ['Third', 0],
+      ['Doomed', 2],
+    ]);
+    expect(trash.subtasks).toEqual([expect.objectContaining({ title: 'x', taskTitle: 'Other', deletedAt: expect.any(String) })]);
+    expect(() => svc.tasks.trash('nope')).toThrow(NotFoundError);
+  });
+
+  it('archiveDone skips deleted tasks; deleted prerequisites never block claims', () => {
+    const { project, t, agent } = setup();
+    const done = svc.tasks.create({ projectId: project.id, title: 'Done', status: 'done' });
+    svc.tasks.delete(done.id);
+    expect(svc.tasks.archiveDone({ projectId: project.id, olderThanDays: 0 }).archived).toBe(0);
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [t.id] });
+    svc.tasks.delete(t.id);
+    expect(svc.tasks.claim(c.id, agent.id)).toMatchObject({ status: 'in_progress', blockedBy: [] });
+  });
+
+  it('trash.purge removes only soft-deleted rows older than the cutoff, nulls activity ids and records trash.purged per project', () => {
+    const { project, t, other } = setup();
+    const p2 = svc.projects.create({ name: 'second' });
+    const t2 = svc.tasks.create({ projectId: p2.id, title: 'P2 task' });
+    const fresh = svc.tasks.create({ projectId: project.id, title: 'Fresh' });
+    svc.tasks.delete(t.id);
+    svc.tasks.delete(t2.id);
+    svc.tasks.delete(fresh.id);
+    svc.subtasks.delete(other.subtasks[0]!.id);
+    const old = '2026-01-01T00:00:00.000Z';
+    setDeletedAt('tasks', t.id, old);
+    setDeletedAt('tasks', t2.id, old);
+    setDeletedAt('subtasks', other.subtasks[0]!.id, old);
+    events.length = 0;
+
+    const nowMs = Date.parse('2026-03-01T00:00:00.000Z');
+    const r = svc.trash.purge({ olderThanDays: 30, nowMs });
+    expect(r).toEqual({
+      dryRun: false,
+      projects: [
+        { projectId: project.id, projectName: 'demo', tasks: 1, subtasks: 3 },
+        { projectId: p2.id, projectName: 'second', tasks: 1, subtasks: 0 },
+      ],
+    });
+    expect(sqlite.prepare('SELECT COUNT(*) FROM tasks WHERE id IN (?, ?)').pluck().get(t.id, t2.id)).toBe(0);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM subtasks WHERE task_id = ?').pluck().get(t.id)).toBe(0);
+    expect(svc.tasks.get(fresh.id, { includeDeleted: true })).not.toBeNull();
+    expect(sqlite.prepare('SELECT COUNT(*) FROM activity WHERE task_id = ?').pluck().get(t.id)).toBe(0);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM activity WHERE subtask_id = ?').pluck().get(other.subtasks[0]!.id)).toBe(0);
+    const feed = svc.activity.listForProject(project.id, 100);
+    expect(feed.filter((a) => a.type === 'task.deleted' && a.taskId === null)).toHaveLength(1);
+    expect(feed[0]).toMatchObject({
+      type: 'trash.purged',
+      taskId: null,
+      agentId: null,
+      payload: { tasks: 1, subtasks: 3, olderThanDays: 30 },
+    });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id });
+    expect(svc.tasks.trash(project.id).tasks.map((x) => x.title)).toEqual(['Fresh']);
+    expect(() => svc.tasks.restore(t.id)).toThrow(NotFoundError);
+  });
+
+  it('trash.purge dryRun reports counts and writes nothing; projectId scopes it', () => {
+    const { project, t } = setup();
+    const p2 = svc.projects.create({ name: 'second' });
+    const t2 = svc.tasks.create({ projectId: p2.id, title: 'P2 task' });
+    svc.tasks.delete(t.id);
+    svc.tasks.delete(t2.id);
+    const before = sqlite.prepare('SELECT COUNT(*) FROM activity').pluck().get();
+    const dry = svc.trash.purge({ dryRun: true });
+    expect(dry.dryRun).toBe(true);
+    expect(dry.projects.map((p) => [p.projectName, p.tasks, p.subtasks])).toEqual([
+      ['demo', 1, 2],
+      ['second', 1, 0],
+    ]);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM activity').pluck().get()).toBe(before);
+    expect(svc.tasks.trash(project.id).tasks).toHaveLength(1);
+    const scoped = svc.trash.purge({ projectId: p2.id });
+    expect(scoped.projects.map((p) => p.projectName)).toEqual(['second']);
+    expect(svc.tasks.trash(project.id).tasks).toHaveLength(1);
+    expect(svc.tasks.trash(p2.id).tasks).toHaveLength(0);
+    expect(svc.trash.purge({ olderThanDays: 1 }).projects).toEqual([]);
+    expect(() => svc.trash.purge({ projectId: 'nope' })).toThrow(NotFoundError);
+  });
+
+  it('metrics: a restored task counts again; changelog hides trashed tasks', () => {
+    const { project, t } = setup();
+    svc.tasks.update(t.id, { status: 'done' });
+    svc.tasks.delete(t.id);
+    expect(svc.changelog.build(project.id).entries).toEqual([]);
+    const now = Date.now() + 1000;
+    const window = { from: new Date(now - 60_000).toISOString(), to: new Date(now + 60_000).toISOString() };
+    expect(svc.metrics.forProject(project.id, window, now).tasks.find((x) => x.id === t.id)?.deleted).toBe(true);
+    svc.tasks.restore(t.id);
+    expect(svc.changelog.build(project.id).entries.map((e) => e.taskId)).toEqual([t.id]);
+    expect(svc.metrics.forProject(project.id, window, now + 1000).tasks.find((x) => x.id === t.id)?.deleted).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
+import { createTrashService } from './trash.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
@@ -34,6 +35,7 @@ export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 
 export type ServicesConfig = AgentsConfig & {
@@ -58,6 +60,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
+  const trash = createTrashService(ctx, { activity, projects });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
@@ -75,6 +78,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    trash,
     webhooks,
     github,
   };

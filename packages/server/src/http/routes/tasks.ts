@@ -4,6 +4,7 @@ import {
   AddNoteInput,
   AddSubtasksInput,
   CreateTaskInput,
+  GetTaskQuery,
   ListNoteVersionsQuery,
   MoveTaskInput,
   ReleaseTaskBody,
@@ -24,11 +25,10 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor), 201);
   });
 
+  /** A deleted task is a 404 (with the restore hint) unless `?includeDeleted=true` (the UI's trash view). */
   app.get('/:id', (c) => {
-    const id = c.req.param('id');
-    const task = s.tasks.get(id);
-    if (!task) return c.json({ error: `Task not found: ${id}` }, 404);
-    return c.json(task);
+    const { includeDeleted } = parseQuery(c, GetTaskQuery);
+    return c.json(s.tasks.mustGet(c.req.param('id'), { includeDeleted }));
   });
 
   app.patch('/:id', async (c) => {
@@ -61,15 +61,17 @@ export function taskRoutes(s: Services) {
     const input = c.req.header('content-type') ? await parseBody(c, ReleaseTaskBody) : {};
     const id = c.req.param('id');
     s.tasks.release(id, agentId, input.note);
-    const task = s.tasks.get(id);
-    if (!task) return c.json({ error: `Task not found: ${id}` }, 404);
-    return c.json(task);
+    return c.json(s.tasks.mustGet(id));
   });
 
+  /** Moves the task to the trash (CONTRACT "Soft delete"); 404 when unknown or already deleted. */
   app.delete('/:id', (c) => {
     s.tasks.delete(c.req.param('id'), actorFrom(c, s));
     return c.body(null, 204);
   });
+
+  /** Restores a deleted task (no body); 404 unknown / purged, 409 not deleted. */
+  app.post('/:id/restore', (c) => c.json(s.tasks.restore(c.req.param('id'), actorFrom(c, s))));
 
   app.post('/:id/subtasks', async (c) => {
     const input = await parseBody(c, AddSubtasksInput);
@@ -97,9 +99,8 @@ export function taskRoutes(s: Services) {
     const input = await parseBody(c, AddLinksInput);
     const id = c.req.param('id');
     s.tasks.addLinks(id, input, actorFrom(c, s));
-    const task = s.tasks.get(id);
-    if (!task) return c.json({ error: `Task not found: ${id}` }, 404);
-    return c.json(task);
+    return c.json(s.tasks.mustGet(id));
+
   });
 
   return app;
