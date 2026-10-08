@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   LINK_LIMITS,
@@ -21,7 +21,7 @@ import {
   type TaskWithCounts,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { subtasks, taskDependencies, tasks } from '../db/schema.js';
+import { projects, subtasks, taskDependencies, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -54,6 +54,18 @@ export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
 /** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
 export const ARCHIVE_CHUNK = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Statuses `listOpenRefs` includes (everything except done). */
+const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'] as const satisfies readonly Status[];
+
+/** Lightweight reference to an open task (MCP resource list); server-local, never on the wire as-is. */
+export interface OpenTaskRef {
+  id: string;
+  title: string;
+  status: Status;
+  projectId: string;
+  projectName: string;
+}
 
 export interface ArchiveDoneOptions {
   /** Limit to one project (NotFoundError when unknown); omitted = every project (the sweeper). */
@@ -390,6 +402,27 @@ export function createTasksService(
     },
 
     get,
+
+    /**
+     * Open tasks (todo / in_progress / blocked) across all projects, newest `updatedAt` first, at most `limit`.
+     * Read-only: no activity, no events, no agent touch (MCP resource list).
+     */
+    listOpenRefs(limit: number): OpenTaskRef[] {
+      return db
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          status: tasks.status,
+          projectId: tasks.projectId,
+          projectName: projects.name,
+        })
+        .from(tasks)
+        .innerJoin(projects, eq(tasks.projectId, projects.id))
+        .where(inArray(tasks.status, [...OPEN_STATUSES]))
+        .orderBy(desc(tasks.updatedAt), asc(tasks.id))
+        .limit(limit)
+        .all();
+    },
 
     /**
      * `opts.externalRef` is internal (GitHub import; REST / MCP never pass it): stored on the row and added to

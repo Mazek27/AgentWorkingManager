@@ -3046,3 +3046,41 @@ describe('note versions', () => {
     expect(updated.map((a) => a.payload)).toEqual([{ changed: ['notes'] }, { changed: ['notes'] }]);
   });
 });
+
+describe('tasks.listOpenRefs', () => {
+  it('returns only open tasks with project names, newest first; no activity, events or agent touch', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const { agent, project } = register();
+    const other = svc.projects.create({ name: 'other' });
+    const a = svc.tasks.create({ projectId: project.id, title: 'a' });
+    vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
+    const b = svc.tasks.create({ projectId: other.id, title: 'b', status: 'blocked' });
+    vi.setSystemTime(new Date('2026-01-01T00:02:00Z'));
+    svc.tasks.create({ projectId: project.id, title: 'done', status: 'done' });
+    vi.setSystemTime(new Date('2026-01-01T00:03:00Z'));
+    const c = svc.tasks.create({ projectId: project.id, title: 'c', status: 'in_progress' });
+    vi.setSystemTime(new Date('2026-01-01T00:04:00Z'));
+    svc.tasks.update(a.id, { title: 'a2' });
+
+    const seen = svc.agents.get(agent.id)?.lastSeenAt;
+    const activityCount = svc.activity.listForProject(project.id, 100).length;
+    events.length = 0;
+    vi.setSystemTime(new Date('2026-01-01T01:00:00Z'));
+    expect(svc.tasks.listOpenRefs(100)).toEqual([
+      { id: a.id, title: 'a2', status: 'todo', projectId: project.id, projectName: 'demo' },
+      { id: c.id, title: 'c', status: 'in_progress', projectId: project.id, projectName: 'demo' },
+      { id: b.id, title: 'b', status: 'blocked', projectId: other.id, projectName: 'other' },
+    ]);
+    expect(events).toEqual([]);
+    expect(svc.activity.listForProject(project.id, 100)).toHaveLength(activityCount);
+    expect(svc.agents.get(agent.id)?.lastSeenAt).toBe(seen);
+  });
+
+  it('respects the limit', () => {
+    const { project } = register();
+    for (let i = 0; i < 5; i++) svc.tasks.create({ projectId: project.id, title: `t${i}` });
+    expect(svc.tasks.listOpenRefs(3)).toHaveLength(3);
+    expect(svc.tasks.listOpenRefs(0)).toEqual([]);
+  });
+});
