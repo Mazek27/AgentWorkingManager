@@ -47,9 +47,17 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Definition of Done', 'Task templates', 'Milestones', 'Webhooks', 'GitHub', 'Export and trash']) {
+    for (const title of ['General', 'Definition of Done', 'Task templates', 'Webhooks', 'GitHub', 'Export and trash']) {
       expect(html).toContain(`>${title}</h2>`);
     }
+  });
+
+  it('no longer has a Milestones section or nav entry (it is a project tab now)', () => {
+    expect((SETTINGS_SECTIONS as ReadonlyArray<{ id: string }>).map((s) => s.id)).not.toContain('milestones');
+    const html = render('/projects/p1/settings');
+    expect(html).not.toContain('id="milestones"');
+    expect(html).not.toContain('settings#milestones');
+    expect(html).not.toContain('>Milestones</h2>');
   });
 
   it('marks the nav item of the hash as current (General without a hash); the webhooks redirect target exists', () => {

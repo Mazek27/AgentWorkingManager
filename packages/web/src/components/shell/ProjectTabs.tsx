@@ -7,7 +7,7 @@ const tabClass = (active: boolean) =>
   }`;
 
 /**
- * Board · List · Timeline · Metrics · Notes · Settings (spec 2.3) with the right-hand slot that pages fill via
+ * Board · List · Milestones · Timeline · Metrics · Notes · Settings (spec 2.3) with the right-hand slot that pages fill via
  * `TabBarSlot`. `active` is null on pages without a tab (the slot is then still rendered but empty).
  */
 export function ProjectTabs({

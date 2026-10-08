@@ -5,12 +5,13 @@
 import type { Agent, Project } from '@awm/shared';
 import { agentState } from './format';
 
-export type ProjectTab = 'board' | 'list' | 'timeline' | 'metrics' | 'notes' | 'settings';
+export type ProjectTab = 'board' | 'list' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
 
 /** The project tab bar, in display order; `segment` is the path segment after `/projects/:id` ('' = index). */
 export const PROJECT_TABS: ReadonlyArray<{ id: ProjectTab; label: string; segment: string }> = [
   { id: 'board', label: 'Board', segment: '' },
   { id: 'list', label: 'List', segment: 'list' },
+  { id: 'milestones', label: 'Milestones', segment: 'milestones' },
   { id: 'timeline', label: 'Timeline', segment: 'timeline' },
   { id: 'metrics', label: 'Metrics', segment: 'metrics' },
   { id: 'notes', label: 'Notes', segment: 'notes' },
@@ -29,6 +30,14 @@ export function projectTabHref(projectId: string, tab: ProjectTab): string {
 /** Where the retired Webhooks page now lives: the Settings tab, scrolled to its Webhooks section. */
 export function webhooksRedirect(projectId: string): string {
   return `${projectTabHref(projectId, 'settings')}#webhooks`;
+}
+
+/**
+ * Milestones used to be a Settings section: `/projects/:id/settings#milestones` now lives at the Milestones tab.
+ * Null for any other settings hash.
+ */
+export function legacySettingsRedirect(projectId: string, hash: string): string | null {
+  return hash === '#milestones' ? projectTabHref(projectId, 'milestones') : null;
 }
 
 /** `['projects', id, ...rest]` of a `/projects/:id/...` pathname, or null for any other path. */

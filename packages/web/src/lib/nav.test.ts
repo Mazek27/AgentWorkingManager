@@ -5,6 +5,7 @@ import {
   inboxCount,
   isNavActive,
   legacyRedirect,
+  legacySettingsRedirect,
   liveCount,
   projectIdFromPath,
   projectSubline,
@@ -14,10 +15,11 @@ import {
 } from './nav';
 
 describe('project tabs', () => {
-  it('lists Board · List · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
-    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+  it('lists Board · List · Milestones · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
+    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Milestones', 'Timeline', 'Metrics', 'Notes', 'Settings']);
     expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
     expect(projectTabHref('p1', 'list')).toBe('/projects/p1/list');
+    expect(projectTabHref('p1', 'milestones')).toBe('/projects/p1/milestones');
     expect(projectTabHref('p1', 'settings')).toBe('/projects/p1/settings');
     expect(projectTabHref('a b', 'notes')).toBe('/projects/a%20b/notes');
   });
@@ -26,6 +28,7 @@ describe('project tabs', () => {
     expect(activeProjectTab('/projects/p1')).toBe('board');
     expect(activeProjectTab('/projects/p1/')).toBe('board');
     expect(activeProjectTab('/projects/p1/list')).toBe('list');
+    expect(activeProjectTab('/projects/p1/milestones')).toBe('milestones');
     expect(activeProjectTab('/projects/p1/timeline')).toBe('timeline');
     expect(activeProjectTab('/projects/p1/metrics')).toBe('metrics');
     expect(activeProjectTab('/projects/p1/notes')).toBe('notes');
@@ -37,6 +40,7 @@ describe('project tabs', () => {
     expect(activeProjectTab('/projects/x/webhooks')).toBeNull();
     expect(activeProjectTab('/projects/x/nope')).toBeNull();
     expect(activeProjectTab('/projects/x/list/extra')).toBeNull();
+    expect(activeProjectTab('/projects/x/milestones/extra')).toBeNull();
     expect(activeProjectTab('/')).toBeNull();
     expect(activeProjectTab('/overview')).toBeNull();
     expect(activeProjectTab('/projects')).toBeNull();
@@ -56,6 +60,21 @@ describe('project tabs', () => {
     expect(legacyRedirect('/projects/x/settings')).toBeNull();
     expect(legacyRedirect('/projects/x/tasks/webhooks')).toBeNull();
     expect(legacyRedirect('/webhooks')).toBeNull();
+  });
+});
+
+describe('milestones tab', () => {
+  it('sits between List and Timeline', () => {
+    const ids = PROJECT_TABS.map((t) => t.id);
+    expect(ids.indexOf('milestones')).toBe(ids.indexOf('list') + 1);
+    expect(ids.indexOf('timeline')).toBe(ids.indexOf('milestones') + 1);
+  });
+
+  it('redirects the old Settings #milestones anchor to the tab, and no other settings hash', () => {
+    expect(legacySettingsRedirect('x', '#milestones')).toBe('/projects/x/milestones');
+    expect(legacySettingsRedirect('a b', '#milestones')).toBe('/projects/a%20b/milestones');
+    expect(legacySettingsRedirect('x', '#webhooks')).toBeNull();
+    expect(legacySettingsRedirect('x', '')).toBeNull();
   });
 });
 

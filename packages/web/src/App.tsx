@@ -18,6 +18,7 @@ const ProjectLayout = lazy(() => import('./components/shell/ProjectLayout').then
 const BoardPage = lazy(() => import('./pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
 const ListPage = lazy(() => import('./pages/project/ListPage').then((m) => ({ default: m.ListPage })));
 const TaskPage = lazy(() => import('./pages/TaskPage').then((m) => ({ default: m.TaskPage })));
+const MilestonesPage = lazy(() => import('./pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
 const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('./pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const NotesPage = lazy(() => import('./pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
@@ -62,6 +63,7 @@ export default function App() {
                 <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
                   <Route index element={page(<BoardPage />)} />
                   <Route path="list" element={page(<ListPage />)} />
+                  <Route path="milestones" element={page(<MilestonesPage />)} />
                   <Route path="timeline" element={page(<TimelinePage />)} />
                   <Route path="metrics" element={page(<MetricsPage />)} />
                   <Route path="notes" element={page(<NotesPage />)} />
