@@ -2,11 +2,24 @@ import { createContext, createElement, useContext, useEffect, useMemo, useState 
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ServerEventSchema } from '@awm/shared';
+import type { ServerEvent } from '@awm/shared';
 import { invalidateForEvent } from '../api/invalidate';
 
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 
 const LiveContext = createContext<{ status: LiveStatus }>({ status: 'connecting' });
+
+/** Second consumer of parsed SSE events (desktop notifications); called after the cache invalidation. */
+type LiveEventListener = (event: ServerEvent) => void;
+const liveListeners = new Set<LiveEventListener>();
+
+/** Subscribes to every parsed `change` event; returns the unsubscribe function. */
+export function subscribeLiveEvents(listener: LiveEventListener): () => void {
+  liveListeners.add(listener);
+  return () => {
+    liveListeners.delete(listener);
+  };
+}
 
 const MIN_DELAY_MS = 1_000;
 const MAX_DELAY_MS = 30_000;
@@ -42,7 +55,15 @@ function useLiveUpdates(): LiveStatus {
         try {
           const data: unknown = JSON.parse((msg as MessageEvent<string>).data);
           const parsed = ServerEventSchema.safeParse(data);
-          if (parsed.success) invalidateForEvent(qc, parsed.data);
+          if (!parsed.success) return;
+          invalidateForEvent(qc, parsed.data);
+          for (const listener of liveListeners) {
+            try {
+              listener(parsed.data);
+            } catch {
+              // a listener never breaks the stream
+            }
+          }
         } catch {
           // ignore malformed payloads
         }
