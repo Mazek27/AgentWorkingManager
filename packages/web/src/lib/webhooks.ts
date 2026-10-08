@@ -16,6 +16,8 @@ import type {
   WebhookEventType,
   WebhookFormat,
 } from '@awm/shared';
+import { timeAgo } from './format';
+import { chipTone, type ChipTone } from './ui';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',
@@ -198,9 +200,129 @@ export function toUpdatePatch(s: WebhookFormState, w: Webhook): UpdateWebhookInp
   return patch;
 }
 
-export const DELIVERY_STATUS_CLASSES: Record<DeliveryStatus, string> = {
-  pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  sending: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
-  success: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-  failed: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+/** Delivery status chip tones (`chipTone`): pending amber, sending accent, success green, failed red. */
+export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, ChipTone> = {
+  pending: 'amber',
+  sending: 'accent',
+  success: 'green',
+  failed: 'red',
 };
+
+export const DELIVERY_STATUS_CLASSES: Record<DeliveryStatus, string> = {
+  pending: chipTone(DELIVERY_STATUS_TONES.pending),
+  sending: chipTone(DELIVERY_STATUS_TONES.sending),
+  success: chipTone(DELIVERY_STATUS_TONES.success),
+  failed: chipTone(DELIVERY_STATUS_TONES.failed),
+};
+
+// ---------------------------------------------------------------------------
+// Settings tab: status chips, the nav suffix and the one-line summary of a webhook card
+// ---------------------------------------------------------------------------
+
+/** `delivering` = enabled; `off` = switched off by hand; `disabled` = the server disabled it after failures. */
+export type WebhookStatus = 'delivering' | 'off' | 'disabled';
+
+type StatusFields = Pick<Webhook, 'enabled' | 'disabledReason'>;
+
+export function webhookStatus(w: StatusFields): WebhookStatus {
+  if (w.enabled) return 'delivering';
+  return w.disabledReason ? 'disabled' : 'off';
+}
+
+export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, ChipTone> = {
+  delivering: 'green',
+  off: 'neutral',
+  disabled: 'red',
+};
+
+/** Chip text: `Delivering`, `Off`, `Disabled after 10 failures` (from the server's `disabledReason`). */
+export function webhookStatusLabel(w: StatusFields): string {
+  switch (webhookStatus(w)) {
+    case 'delivering':
+      return 'Delivering';
+    case 'off':
+      return 'Off';
+    default: {
+      const m = /^(\d+)\s+consecutive failed/i.exec(w.disabledReason ?? '');
+      return m ? `Disabled after ${m[1]} failures` : `Disabled: ${w.disabledReason}`;
+    }
+  }
+}
+
+/** Webhooks the server disabled (the red "N disabled" suffix of the Settings nav). */
+export function disabledCount(webhooks: readonly StatusFields[] | undefined): number {
+  return (webhooks ?? []).filter((w) => webhookStatus(w) === 'disabled').length;
+}
+
+/** Short words for the events summary; anything else falls back to `eventLabel`. */
+const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
+  'task.created': 'new tasks',
+  'task.updated': 'task edits',
+  'task.deleted': 'deleted tasks',
+  'task.claimed': 'claims',
+  'task.released': 'releases',
+  'task.orphaned': 'orphaned',
+  'task.handoff': 'handoffs',
+  'task.archived': 'archived',
+  'task.unarchived': 'unarchived',
+  'task.restored': 'restored',
+  'task.linked': 'linked',
+  'task.unlinked': 'unlinked',
+  'task.dependencies_changed': 'dependencies',
+  'subtask.created': 'new subtasks',
+  'subtask.updated': 'subtask edits',
+  'subtask.deleted': 'deleted subtasks',
+  'note.added': 'notes',
+  'links.changed': 'links',
+  'question.asked': 'questions',
+  'question.answered': 'answers',
+  'question.cancelled': 'cancelled questions',
+  'message.posted': 'messages',
+  'agent.registered': 'agents',
+  'agent.stale': 'stale agents',
+  'agent.resumed': 'resumed agents',
+  'project.notes_updated': 'project notes',
+  'project.updated': 'project edits',
+};
+
+const STATUS_WORDS: Record<Status, string> = { todo: 'todo', in_progress: 'in progress', blocked: 'blocked', done: 'done' };
+
+/**
+ * `3 events · questions, blocked, done`: the count, then short labels in subscription order; a status event
+ * expands to the subscribed `toStatuses` (or `status changes` when it is every status). Duplicates collapse.
+ */
+export function eventsSummary(w: Pick<Webhook, 'events' | 'toStatuses'>): string {
+  const n = w.events.length;
+  const labels: string[] = [];
+  const push = (l: string) => {
+    if (!labels.includes(l)) labels.push(l);
+  };
+  for (const t of w.events) {
+    if (isStatusEvent(t)) {
+      const prefix = t.startsWith('subtask.') ? 'subtask ' : '';
+      if (w.toStatuses && w.toStatuses.length > 0) w.toStatuses.forEach((s) => push(`${prefix}${STATUS_WORDS[s]}`));
+      else push(`${prefix}status changes`);
+    } else {
+      push(SHORT_EVENT_LABELS[t] ?? eventLabel(t));
+    }
+  }
+  const head = `${n} event${n === 1 ? '' : 's'}`;
+  return labels.length > 0 ? `${head} · ${labels.join(', ')}` : head;
+}
+
+/** `last delivery HTTP 200, 4m ago` / `last delivery failed, 1h ago` / `no deliveries yet`. */
+export function lastDeliveryText(last: Webhook['lastDelivery'], now: number = Date.now()): string {
+  if (!last) return 'no deliveries yet';
+  const result = last.responseStatus !== null ? `HTTP ${last.responseStatus}` : last.status;
+  return `last delivery ${result}, ${timeAgo(last.at, now)}`;
+}
+
+/** The meta line of a webhook card: `3 events · questions, blocked, done · last delivery HTTP 200, 4m ago`. */
+export function webhookMetaLine(w: Pick<Webhook, 'events' | 'toStatuses' | 'lastDelivery'>, now: number = Date.now()): string {
+  return `${eventsSummary(w)} · ${lastDeliveryText(w.lastDelivery, now)}`;
+}
+
+/** `HTTP 404 · channel_not_found` of a delivery row (the "Recent deliveries" grid of a disabled card). */
+export function deliveryOutcome(d: { responseStatus: number | null; error: string | null }): string {
+  return [d.responseStatus !== null ? `HTTP ${d.responseStatus}` : null, d.error].filter(Boolean).join(' · ') || '—';
+}

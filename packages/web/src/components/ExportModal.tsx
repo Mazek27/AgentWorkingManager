@@ -76,23 +76,23 @@ function ExportBody({ projectId, projectName }: { projectId: string; projectName
       </p>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">Preview</span>
+        <span className="text-xs font-semibold uppercase tracking-[0.05em] text-muted">Preview</span>
         <MarkdownToggle />
       </div>
       <div
-        className={`max-h-[50vh] overflow-auto rounded-md border border-slate-200 p-3 dark:border-zinc-700 ${changelog.isPlaceholderData ? 'opacity-60' : ''}`}
+        className={`max-h-[50vh] overflow-auto rounded-ctl border border-line p-3 ${changelog.isPlaceholderData ? 'opacity-60' : ''}`}
         aria-busy={changelog.isFetching}
       >
-        {invalid && <p className="text-sm text-red-600 dark:text-red-400">Since must not be after Until.</p>}
+        {invalid && <p className="text-sm text-red-text">Since must not be after Until.</p>}
         {!invalid && changelog.isPending && <Loading />}
         {!invalid && changelog.error && (
-          <p className="text-sm text-red-600 dark:text-red-400">{changelog.error.message}</p>
+          <p className="text-sm text-red-text">{changelog.error.message}</p>
         )}
         {text !== undefined && <MarkdownText source={text} className="text-sm" />}
       </div>
 
       {copyState === 'failed' && (
-        <p className="text-xs text-red-600 dark:text-red-400">
+        <p className="text-xs text-red-text">
           Could not copy (no clipboard access here). Switch the preview to Raw and copy the text by hand.
         </p>
       )}

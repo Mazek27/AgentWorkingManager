@@ -1,0 +1,27 @@
+/**
+ * Pure helpers of the Projects page (`/`): the header subline and the project card's counts row.
+ */
+import type { Status } from '@awm/shared';
+import { BOARD_STATUSES } from './format';
+
+/** `1 project` / `3 projects`. */
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Header subline: `3 projects · 2 agents live · 3 questions waiting` (singulars at 1). */
+export function projectsSubline(counts: { projects: number; agentsLive: number; questionsWaiting: number }): string {
+  return [
+    plural(counts.projects, 'project'),
+    `${plural(counts.agentsLive, 'agent')} live`,
+    `${plural(counts.questionsWaiting, 'question')} waiting`,
+  ].join(' · ');
+}
+
+/** Lowercase status words of the counts row (`2 in progress`), unlike the capitalised `statusLabel`. */
+const COUNT_LABELS: Record<Status, string> = { todo: 'todo', in_progress: 'in progress', blocked: 'blocked', done: 'done' };
+
+/** Card counts row: `['3 todo', '2 in progress', '1 blocked', '2 done']`, zero counts skipped (board order). */
+export function taskCountsRow(counts: Record<Status, number>): string[] {
+  return BOARD_STATUSES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${COUNT_LABELS[s]}`);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isInteractiveTarget, isTypingTarget, moveSelection, resolveSelection, shortcutKey } from './shortcuts';
+import { chordKey, isInteractiveTarget, isTypingTarget, moveSelection, resolveSelection, shortcutKey } from './shortcuts';
 import type { KeyEventLike } from './shortcuts';
 
 const el = (tagName: string, extra: Record<string, unknown> = {}) => ({ tagName, ...extra }) as unknown as EventTarget;
@@ -40,6 +40,18 @@ describe('shortcutKey', () => {
     // A focused checkbox or button does not take text.
     expect(shortcutKey(key('j', { target: el('INPUT', { type: 'checkbox' }) }))).toBe('j');
     expect(shortcutKey(key('j', { target: el('BUTTON') }))).toBe('j');
+  });
+});
+
+describe('chordKey', () => {
+  it('names Ctrl / Cmd chords, also while typing, and nothing else', () => {
+    expect(chordKey(key('Enter', { ctrlKey: true }))).toBe('Ctrl+Enter');
+    expect(chordKey(key('Enter', { metaKey: true }))).toBe('Ctrl+Enter');
+    expect(chordKey(key('Enter', { ctrlKey: true, target: el('TEXTAREA') }))).toBe('Ctrl+Enter');
+    expect(chordKey(key('Enter'))).toBeNull();
+    expect(chordKey(key('Enter', { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(chordKey(key('Enter', { ctrlKey: true, defaultPrevented: true }))).toBeNull();
+    expect(chordKey(key('Enter', { ctrlKey: true, isComposing: true }))).toBeNull();
   });
 });
 

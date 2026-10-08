@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type {
   Activity,
@@ -53,6 +54,7 @@ import { moveBefore } from '../lib/reorder';
 import { metricsSearch, type MetricsRange } from '../lib/metrics';
 import { timelineSearch, type TimelineRange } from '../lib/timeline';
 import { changelogSearch, type ChangelogParams } from '../lib/changelog';
+import { sortQuestions } from '../lib/inbox';
 
 export type { ProjectWithCounts };
 
@@ -130,11 +132,25 @@ export function useNoteVersions(taskId: string, subtaskId: string | undefined, e
   });
 }
 
-export function useProjectActivity(projectId: string) {
+/**
+ * The project's activity feed, newest first (`GET /api/projects/:id/activity`, `limit` max 500). `limit` is part
+ * of the key (the List tab's "Earlier activity" grows it) under the `keys.activity(projectId)` prefix that
+ * `activity.added` invalidates; the previous page stays on screen while a larger one loads.
+ */
+export function useProjectActivity(projectId: string, limit = 50) {
   return useQuery({
-    queryKey: keys.activity(projectId),
+    queryKey: [...keys.activity(projectId), limit] as const,
     queryFn: () =>
-      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity?limit=50`),
+      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity?limit=${limit}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. */
+export function useAgents() {
+  return useQuery({
+    queryKey: keys.agents(),
+    queryFn: () => apiFetch<Agent[]>('/api/agents'),
   });
 }
 
@@ -200,15 +216,78 @@ export function useProjectMessages(projectId: string) {
   });
 }
 
-export function useProjectQuestions(projectId: string, status?: QuestionStatus) {
-  return useQuery({
-    // keys.questions(projectId) is a prefix of this key, so invalidation still matches.
-    queryKey: status ? [...keys.questions(projectId), status] : keys.questions(projectId),
+/**
+ * Query options of one project's question list (`GET /api/projects/:id/questions?status=`). Shared by
+ * `useProjectQuestions` and the cross-project fan-out `useQuestionsAcross`, so both read the same cache entry.
+ * `keys.questions(projectId)` is a prefix of the key, so the `question.changed` / `task.changed` invalidations
+ * (see invalidate.ts) refresh every variant.
+ */
+export function projectQuestionsOptions(projectId: string, status?: QuestionStatus) {
+  return {
+    queryKey: status ? ([...keys.questions(projectId), status] as const) : keys.questions(projectId),
     queryFn: () => {
       const qs = status ? `?status=${encodeURIComponent(status)}` : '';
       return apiFetch<Question[]>(`/api/projects/${encodeURIComponent(projectId)}/questions${qs}`);
     },
-  });
+  };
+}
+
+/** Questions of one project, newest first; refreshed on `question.changed` and `task.changed`. */
+export function useProjectQuestions(projectId: string, status?: QuestionStatus) {
+  return useQuery(projectQuestionsOptions(projectId, status));
+}
+
+/** A question joined with the name of its project (the `Question` payload has no task title; use `useTask`). */
+export type QuestionWithProject = Question & { projectName: string };
+
+export interface QuestionsAcross {
+  /** Every matching question across projects, newest first (`createdAt` desc); `[]` while loading. */
+  data: QuestionWithProject[];
+  /** True until the project list and every per-project list have data. */
+  isPending: boolean;
+  /** The first error (project list or any per-project list), else null. */
+  error: Error | null;
+}
+
+const NO_QUESTIONS: Question[] = [];
+
+/**
+ * Cross-project question list (Inbox, Overview "Needs input", Agents "Waiting on you") without a backend
+ * endpoint: a `useQueries` fan-out of `projectQuestionsOptions(projectId, status)` over `useProjects()`.
+ * For `open` only projects with `openQuestions > 0` are fetched (the count comes with the project list), for
+ * `answered` every project. Each question gets `projectName` from the project list.
+ *
+ * SSE: the per-project keys are `['questions', projectId, status]`, so `question.changed` and `task.changed`
+ * (which invalidate `['questions', projectId]`) refresh the fan-out; both also invalidate `['projects']`, which
+ * updates `openQuestions` and therefore which projects are fetched. No new query keys.
+ */
+export function useQuestionsAcross(status: 'open' | 'answered'): QuestionsAcross {
+  const projects = useProjects();
+  const targets = useMemo(
+    () => (projects.data ?? []).filter((p) => status === 'answered' || p.openQuestions > 0),
+    [projects.data, status],
+  );
+  const combine = useCallback(
+    (results: Array<{ data?: Question[]; isPending: boolean; error: Error | null }>) => {
+      const nameById = new Map(targets.map((p) => [p.id, p.name]));
+      const data = sortQuestions(results.flatMap((r) => r.data ?? NO_QUESTIONS)).map((q) => ({
+        ...q,
+        projectName: nameById.get(q.projectId) ?? '',
+      }));
+      return {
+        data,
+        isPending: results.some((r) => r.isPending),
+        error: results.find((r) => r.error)?.error ?? null,
+      };
+    },
+    [targets],
+  );
+  const fanOut = useQueries({ queries: targets.map((p) => projectQuestionsOptions(p.id, status)), combine });
+  return {
+    data: fanOut.data,
+    isPending: projects.isPending || fanOut.isPending,
+    error: projects.error ?? fanOut.error,
+  };
 }
 
 /** Milestones of the project, by name, with task counts. */

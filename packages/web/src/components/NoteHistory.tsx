@@ -9,7 +9,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { MarkdownText, MarkdownToggle } from './MarkdownText';
 
 const smallBtn =
-  'rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800';
+  'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50';
 
 function VersionItem({
   version,
@@ -39,8 +39,8 @@ function VersionItem({
   return (
     <li className="py-2 text-sm first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 flex-1 text-xs text-slate-500 dark:text-zinc-400">
-          replaced by <span className="font-medium text-slate-700 dark:text-zinc-200">{replacedByLabel(version)}</span>{' '}
+        <span className="min-w-0 flex-1 text-xs text-muted">
+          replaced by <span className="font-medium text-fg-body">{replacedByLabel(version)}</span>{' '}
           <time dateTime={version.createdAt} title={new Date(version.createdAt).toLocaleString()}>
             {timeAgo(version.createdAt, now)}
           </time>
@@ -72,15 +72,15 @@ function VersionItem({
         >
           Restore
         </button>
-        <span aria-live="polite" className="text-xs text-slate-500 dark:text-zinc-400">
+        <span aria-live="polite" className="text-xs text-muted">
           {copied === 'ok' ? 'Copied' : copied === 'failed' ? 'Copy failed' : ''}
         </span>
       </div>
-      <div id={bodyId} className="mt-1 text-slate-700 dark:text-zinc-300">
+      <div id={bodyId} className="mt-1 text-fg-body">
         {expanded || !preview.truncated ? (
           <MarkdownText source={version.body.trim()} />
         ) : (
-          <p className="whitespace-pre-wrap break-words text-slate-600 dark:text-zinc-400">{preview.text}</p>
+          <p className="whitespace-pre-wrap break-words text-muted">{preview.text}</p>
         )}
       </div>
     </li>
@@ -91,6 +91,9 @@ function VersionItem({
  * Previous versions of task notes (no `subtaskId`) or of one subtask's notes (CONTRACT "Notes history").
  * Collapsed by default; opening it fetches the list. Restore replaces the notes via the regular PATCH, which
  * saves the current text as a new version first, so a restore can itself be undone.
+ *
+ * Controlled form (task page): pass `open`; the toggle button is then the caller's ("History · N versions")
+ * and only the list is rendered.
  */
 export function NoteHistory({
   taskId,
@@ -98,6 +101,7 @@ export function NoteHistory({
   subtaskId,
   currentNotes,
   className = 'mt-2',
+  open: controlledOpen,
 }: {
   taskId: string;
   projectId: string;
@@ -106,8 +110,12 @@ export function NoteHistory({
   currentNotes: string | null;
   /** Outer spacing (the subtask details container already spaces its children). */
   className?: string;
+  /** Controlled open state (no built-in toggle button). */
+  open?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
   const [restoring, setRestoring] = useState<NoteVersion | null>(null);
   const listId = useId();
   const now = useTick(30_000);
@@ -125,37 +133,37 @@ export function NoteHistory({
   };
 
   const list = versions.data ?? [];
+  if (controlled && !open) return null;
   return (
     <div className={className}>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className={smallBtn}
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((v) => !v)}
-          title={open ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}
-        >
-          {open ? 'Hide history' : 'History'}
-          {open && versions.data ? <span className="ml-1 opacity-60">{list.length}</span> : null}
-        </button>
-        {open && list.length > 0 && <MarkdownToggle />}
-      </div>
+      {!controlled && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className={smallBtn}
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOwnOpen((v) => !v)}
+            title={open ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}
+          >
+            {open ? 'Hide history' : 'History'}
+            {open && versions.data ? <span className="ml-1 opacity-60">{list.length}</span> : null}
+          </button>
+          {open && list.length > 0 && <MarkdownToggle />}
+        </div>
+      )}
       {open && (
-        <div
-          id={listId}
-          className="mt-2 rounded border border-slate-200 bg-slate-50 p-2 dark:border-zinc-700 dark:bg-zinc-800/50"
-        >
+        <div id={listId} className={`${controlled ? '' : 'mt-2'} rounded-card border border-line bg-surface p-3`}>
           {versions.isPending ? (
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Loading...</p>
+            <p className="text-xs text-muted">Loading...</p>
           ) : versions.error ? (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+            <p role="alert" className="text-xs text-red-text">
               {versions.error.message}
             </p>
           ) : list.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-zinc-400">No earlier versions.</p>
+            <p className="text-xs text-muted">No earlier versions.</p>
           ) : (
-            <ul className="divide-y divide-slate-200 dark:divide-zinc-700">
+            <ul className="divide-y divide-divider">
               {list.map((v) => (
                 <VersionItem
                   key={v.id}

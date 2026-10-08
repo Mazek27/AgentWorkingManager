@@ -7,7 +7,6 @@ import {
   showTrashToggle,
   toggleTrashParam,
   trashCount,
-  trashLabel,
 } from './trash';
 
 describe('confirm texts', () => {
@@ -30,7 +29,6 @@ describe('trash toggle', () => {
   it('counts deleted tasks and subtasks; shows while non-empty or open', () => {
     expect(trashCount(undefined)).toBe(0);
     expect(trashCount(trash(2, 3))).toBe(5);
-    expect(trashLabel(5)).toBe('Trash (5)');
     expect(showTrashToggle(0, false)).toBe(false);
     expect(showTrashToggle(0, true)).toBe(true);
     expect(showTrashToggle(1, false)).toBe(true);

@@ -8,15 +8,15 @@ import { DELIVERY_STATUS_CLASSES } from '../lib/webhooks';
 import { btn, input, mutedText } from '../lib/ui';
 
 export function DeliveryStatusChip({ status }: { status: DeliveryStatus }) {
-  return <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${DELIVERY_STATUS_CLASSES[status]}`}>{status}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-px text-xs font-semibold ${DELIVERY_STATUS_CLASSES[status]}`}>{status}</span>;
 }
 
 function Envelope({ id }: { id: string }) {
   const detail = useWebhookDelivery(id);
   if (detail.isPending) return <p className={`text-xs ${mutedText}`}>Loading...</p>;
-  if (detail.error) return <p className="text-xs text-red-600 dark:text-red-400">{detail.error.message}</p>;
+  if (detail.error) return <p className="text-xs text-red-text">{detail.error.message}</p>;
   return (
-    <pre className="max-h-72 overflow-auto rounded bg-slate-100 p-2 text-xs dark:bg-zinc-950">{JSON.stringify(detail.data.envelope, null, 2)}</pre>
+    <pre className="max-h-72 overflow-auto rounded-ctl bg-bg p-2 text-xs">{JSON.stringify(detail.data.envelope, null, 2)}</pre>
   );
 }
 
@@ -51,9 +51,9 @@ export function DeliveryLog({ projectId, webhook }: { projectId: string; webhook
           ))}
         </select>
       </div>
-      {retry.error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{retry.error.message}</p>}
+      {retry.error && <p role="alert" className="text-sm text-red-text">{retry.error.message}</p>}
       {deliveries.isPending && <p className={`text-sm ${mutedText}`}>Loading...</p>}
-      {deliveries.error && <p className="text-sm text-red-600 dark:text-red-400">{deliveries.error.message}</p>}
+      {deliveries.error && <p className="text-sm text-red-text">{deliveries.error.message}</p>}
       {deliveries.data && deliveries.data.length === 0 && <p className={`text-sm ${mutedText}`}>No deliveries{status ? ` with status ${status}` : ' yet'}.</p>}
       {deliveries.data && deliveries.data.length > 0 && (
         <div className="overflow-x-auto">
@@ -74,7 +74,7 @@ export function DeliveryLog({ projectId, webhook }: { projectId: string; webhook
               {deliveries.data.map((d) => (
                 <Fragment key={d.id}>
                   <tr
-                    className="cursor-pointer border-t border-slate-100 align-top hover:bg-slate-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
+                    className="cursor-pointer border-t border-divider align-top hover:bg-bg"
                     onClick={() => setOpenId(openId === d.id ? null : d.id)}
                   >
                     <td className="whitespace-nowrap py-1 pr-2" title={d.createdAt}>
