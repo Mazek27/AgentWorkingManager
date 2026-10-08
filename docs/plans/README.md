@@ -37,6 +37,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [outgoing-webhooks](outgoing-webhooks.md) | Integrations | - | Changes reach humans only via the open browser tab. |
 | [github-issues](github-issues.md) | Integrations | - | GitHub issues are retyped by hand; tasks cannot be pushed back as issues. |
 | [mcp-resources](mcp-resources.md) | Integrations | [MCP-cfg] | Board state is readable only via tools; no `@`-mentionable MCP resources. |
+| [task-documents](task-documents.md) | Agent context | [MCP] | Long Markdown has no home (pasted into tool args or left in local files); appended notes grow one text column. Documents + note entries, plugin upload script. |
 | [auth-token](auth-token.md) | Infrastructure | [MCP-cfg] | With `--host`, the whole board and `/mcp` are open to anyone reaching the port. |
 | [db-backup-vacuum](db-backup-vacuum.md) | Infrastructure | - | No supported backup or restore; copying a live WAL database is unsafe. |
 | [protocol-versioning](protocol-versioning.md) | Infrastructure | [MCP] | Five hand-synced protocol copies are unversioned; installed CLAUDE.md blocks go stale silently. |
