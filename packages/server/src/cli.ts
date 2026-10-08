@@ -5,7 +5,15 @@ import { Command, type CommanderError, InvalidArgumentError } from 'commander';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import { type CommonOptions, defaultCliContext } from './cli/client.js';
 import { parseHookSets } from './cli/hooks.js';
-import { DEFAULT_MCP_URL, InitRefusedError, type RemoveAction, runCheck, runInit, runRemove } from './cli/init.js';
+import {
+  DEFAULT_MCP_URL,
+  InitRefusedError,
+  type RemoveAction,
+  type TokenHeaderOption,
+  runCheck,
+  runInit,
+  runRemove,
+} from './cli/init.js';
 import { runStatus } from './cli/status-cmd.js';
 import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
@@ -13,6 +21,18 @@ import { serverVersion } from './util.js';
 function removeLabel(action: RemoveAction, what: string): string {
   if (action === 'absent') return `no ${what} (nothing to remove)`;
   return action === 'deleted' ? `removed ${what}; file deleted (nothing else left)` : `removed ${what}`;
+}
+
+/** `awm init --token [value]` / `--token-env [var]` / `--no-token` -> the token header option (at most one). */
+function tokenOption(token: string | boolean | undefined, tokenEnv: string | true | undefined): TokenHeaderOption | undefined {
+  if (token !== undefined && tokenEnv !== undefined) {
+    throw new InitRefusedError('Use only one of --token, --token-env and --no-token.');
+  }
+  if (tokenEnv !== undefined) return tokenEnv === true ? { mode: 'env' } : { mode: 'env', variable: tokenEnv };
+  if (token === false) return { mode: 'none' };
+  if (token === true) return { mode: 'literal' };
+  if (typeof token === 'string') return { mode: 'literal', token };
+  return undefined;
 }
 
 function parsePort(value: string): number {
@@ -94,27 +114,42 @@ program
     `archive done tasks untouched for this many days; 0 disables (env AWM_ARCHIVE_AFTER_DAYS, default ${DEFAULT_ARCHIVE_AFTER_DAYS})`,
     parseArchiveAfterDays,
   )
+  .option('--token <token>', 'API token for /api and /mcp (env AWM_TOKEN, else ~/.awm/token; generated there for a non-loopback --host)')
+  .option('--no-auth', 'turn token authentication off (env AWM_AUTH=off); anyone who can reach the port gets full access')
   .option('--open', 'open the UI in the default browser')
-  .action(async (opts: { port?: number; host?: string; db?: string; staleAfter?: number; archiveAfterDays?: number; open?: boolean }) => {
-    const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
-    const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
-    const { defaultDbPath } = await import('./db/index.js');
-    const { startServer } = await import('./server.js');
-    const dbPath = opts.db ?? defaultDbPath();
-    const staleAfterMs =
-      opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
-    const archiveAfterDays =
-      opts.archiveAfterDays ??
-      (process.env.AWM_ARCHIVE_AFTER_DAYS ? parseArchiveAfterDays(process.env.AWM_ARCHIVE_AFTER_DAYS) : undefined);
-    const server = await startServer({
-      port,
-      hostname,
-      dbPath,
-      ...(staleAfterMs === undefined ? {} : { staleAfterMs }),
-      ...(archiveAfterDays === undefined ? {} : { archiveAfterDays }),
-    });
-    if (opts.open) openBrowser(server.url);
-  });
+  .action(
+    async (opts: {
+      port?: number;
+      host?: string;
+      db?: string;
+      staleAfter?: number;
+      archiveAfterDays?: number;
+      token?: string;
+      auth: boolean;
+      open?: boolean;
+    }) => {
+      const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
+      const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
+      const { defaultDbPath } = await import('./db/index.js');
+      const { startServer } = await import('./server.js');
+      const dbPath = opts.db ?? defaultDbPath();
+      const staleAfterMs =
+        opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
+      const archiveAfterDays =
+        opts.archiveAfterDays ??
+        (process.env.AWM_ARCHIVE_AFTER_DAYS ? parseArchiveAfterDays(process.env.AWM_ARCHIVE_AFTER_DAYS) : undefined);
+      const server = await startServer({
+        port,
+        hostname,
+        dbPath,
+        ...(staleAfterMs === undefined ? {} : { staleAfterMs }),
+        ...(archiveAfterDays === undefined ? {} : { archiveAfterDays }),
+        ...(opts.token === undefined ? {} : { token: opts.token }),
+        ...(opts.auth === false ? { noAuth: true } : {}),
+      });
+      if (opts.open) openBrowser(server.url);
+    },
+  );
 
 program
   .command('migrate')
@@ -147,15 +182,28 @@ program
   .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block and the AWM hooks')
   .option('--check', 'only report the CLAUDE.md block and hooks state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
   .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
+  .option('--token [value]', 'send this API token from .mcp.json (default: the ~/.awm/token file); plain text, prefer --token-env')
+  .option('--token-env [var]', 'send the token from an env variable: Authorization "Bearer ${VAR}" (default AWM_TOKEN)')
+  .option('--no-token', 'remove the Authorization header from mcpServers.awm')
   .action(
     async (
       targetDir: string,
-      opts: { url: string; check?: boolean; force?: boolean; hooks?: string | true; pluginDir?: string; remove?: boolean },
+      opts: {
+        url: string;
+        check?: boolean;
+        force?: boolean;
+        hooks?: string | true;
+        pluginDir?: string;
+        remove?: boolean;
+        token?: string | boolean;
+        tokenEnv?: string | true;
+      },
     ) => {
       if (opts.check) {
         const check = await runCheck({ targetDir, pluginDir: opts.pluginDir, url: opts.url });
         console.log(`${check.claudeMdPath}: ${check.message}`);
         console.log(`${check.settingsPath}: ${check.hooks.message}`);
+        console.log(`${check.mcpJsonPath}: ${check.tokenHeader.message}`);
         process.exitCode = check.exitCode;
         return;
       }
@@ -177,7 +225,8 @@ program
       const hooks = opts.hooks === undefined ? undefined : parseHookSets(opts.hooks);
       let result;
       try {
-        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir });
+        const token = tokenOption(opts.token, opts.tokenEnv);
+        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir, token });
       } catch (err) {
         if (!(err instanceof InitRefusedError)) throw err;
         console.error(err.message);
@@ -185,7 +234,7 @@ program
         return;
       }
       const { previous } = result;
-      console.log(`Wrote ${result.mcpJsonPath} (mcpServers.awm -> ${opts.url})`);
+      console.log(`Wrote ${result.mcpJsonPath} (mcpServers.awm -> ${opts.url}; ${result.tokenHeader.message.replace(/^mcpServers\.awm /, '')})`);
       console.log(`${result.claudeMdAction === 'unchanged' ? 'Unchanged' : `Wrote (${result.claudeMdAction})`} ${result.claudeMdPath}`);
       if (previous.state === 'outdated') console.log(`Upgraded AWM block: protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
       if (previous.state === 'modified') console.log('replaced locally modified block');
@@ -252,7 +301,8 @@ const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 :
 function withCommon(cmd: Command, agent = true): Command {
   cmd
     .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
-    .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)');
+    .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
+    .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)');
   if (agent) cmd.option('--agent <id>', 'act as this registered agent (env AWM_AGENT_ID)');
   return cmd;
 }
@@ -323,10 +373,11 @@ program
   .description('One-line task summary of the current project for a shell prompt; prints nothing when the server is down')
   .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
   .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
+  .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)')
   .option('--json', 'print {project, todo, in_progress, blocked, done}')
   .option('--verbose', 'print why nothing was printed (stderr) and exit non-zero')
   .exitOverride(usageExit)
-  .action(async (opts: { url?: string; project?: string; json?: boolean; verbose?: boolean }) => {
+  .action(async (opts: { url?: string; project?: string; token?: string; json?: boolean; verbose?: boolean }) => {
     process.exitCode = await runStatus(defaultCliContext(), opts);
   });
 

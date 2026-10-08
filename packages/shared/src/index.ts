@@ -1727,7 +1727,7 @@ export type ImportGithubIssuesResult = z.infer<typeof ImportGithubIssuesResultSc
 
 /** `GET /api/github/status`; never contains the token. */
 export const GithubStatusSchema = z.object({
-  /** False when the server binds to a non-loopback host without `AWM_GITHUB_REMOTE=1`. */
+  /** False when the server binds to a non-loopback host with auth off (`--no-auth`) and without `AWM_GITHUB_REMOTE=1`. */
   enabled: z.boolean(),
   /** A token was found (env or `gh auth token`). */
   configured: z.boolean(),
@@ -1736,3 +1736,23 @@ export const GithubStatusSchema = z.object({
   reason: z.string().nullable(),
 });
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
+
+// ---------------------------------------------------------------------------
+// Authentication (CONTRACT "Authentication")
+// ---------------------------------------------------------------------------
+
+/** Name of the HttpOnly cookie set by `POST /api/auth` (accepted on `/api/*` only, never on `/mcp`). */
+export const AUTH_COOKIE = 'awm_token';
+
+/** Cookie lifetime: 30 days. */
+export const AUTH_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+/** Minimum length of a configured token (`--token` / `AWM_TOKEN` / `$AWM_HOME/token`). */
+export const AUTH_TOKEN_MIN_LENGTH = 16;
+
+/** A configured token: at least 16 printable ASCII characters without spaces (header-safe). */
+export const AUTH_TOKEN_RE = /^[\x21-\x7E]+$/;
+
+/** `POST /api/auth`: exchanges the token for the `awm_token` cookie. */
+export const AuthLoginInput = z.object({ token: z.string().min(1).max(512) });
+export type AuthLoginInput = z.infer<typeof AuthLoginInput>;

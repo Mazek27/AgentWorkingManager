@@ -1,0 +1,233 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Hono } from 'hono';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AUTH_COOKIE } from '@awm/shared';
+import { createApp } from '../app.js';
+import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
+import { openDb } from '../db/index.js';
+import { EventBus } from '../events.js';
+import { createMcpHandler, type McpHandler } from '../mcp/index.js';
+import { createServices } from '../services/index.js';
+
+const TOKEN = 'test-token-abcdefghijklmnop';
+const token = (over: Partial<AuthConfig> = {}): AuthConfig => ({ token: TOKEN, source: 'flag', requireLoopback: false, ...over });
+
+let cleanup: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+  for (const fn of cleanup.reverse()) await fn();
+  cleanup = [];
+});
+
+/** createApp with `auth`; `loopback` decides whether the (injected) peer is loopback. Host defaults to localhost:4000. */
+function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: string } = {}): { app: Hono; mcp: McpHandler } {
+  const { sqlite, db } = openDb(':memory:');
+  const bus = new EventBus();
+  const services = createServices(db, bus);
+  const mcp = createMcpHandler(services);
+  const app = createApp({
+    services,
+    bus,
+    mcp,
+    port: 4000,
+    staticDir: opts.staticDir ?? '/nonexistent-awm-static-dir',
+    heartbeatMs: 30,
+    auth,
+    isLoopbackPeer: () => opts.loopback ?? false,
+  });
+  const raw = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;
+  app.request = ((input: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    if (!headers.has('host')) headers.set('host', 'localhost:4000');
+    return raw(input, { ...init, headers });
+  }) as typeof app.request;
+  cleanup.push(async () => {
+    await mcp.close();
+    sqlite.close();
+  });
+  return { app, mcp };
+}
+
+const bearer = (t = TOKEN) => ({ authorization: `Bearer ${t}` });
+const login = (app: Hono, body: unknown, headers: Record<string, string> = {}) =>
+  app.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+const mcpInit = { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } };
+
+async function readUntil(res: Response, needle: string): Promise<string> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  const deadline = Date.now() + 3000;
+  while (!buf.includes(needle)) {
+    if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`stream ended; got: ${buf}`);
+    buf += decoder.decode(value, { stream: true });
+  }
+  await reader.cancel().catch(() => {});
+  return buf;
+}
+
+describe('authGuard', () => {
+  it('remote peer without token -> 401 with WWW-Authenticate on /api and /mcp', async () => {
+    const { app } = makeApp(token());
+    for (const res of [await app.request('/api/projects'), await app.request('/mcp', mcpInit)]) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get('www-authenticate')).toBe('Bearer realm="awm"');
+      expect(await res.json()).toEqual({ error: 'Unauthorized' });
+    }
+    // an empty Bearer (the plugin's `Bearer ${AWM_TOKEN:-}` without AWM_TOKEN) is no token
+    expect((await app.request('/api/projects', { headers: { authorization: 'Bearer ' } })).status).toBe(401);
+  });
+
+  it('remote peer with Bearer token -> 200 on /api/projects', async () => {
+    const { app } = makeApp(token());
+    const res = await app.request('/api/projects', { headers: bearer() });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+    expect((await app.request('/api/projects', { headers: { authorization: `bearer ${TOKEN}` } })).status).toBe(200);
+  });
+
+  it('wrong token -> 401; comparison handles different lengths', async () => {
+    const { app } = makeApp(token());
+    for (const t of ['x', `${TOKEN}x`, TOKEN.slice(0, -1), TOKEN.toUpperCase()]) {
+      expect((await app.request('/api/projects', { headers: bearer(t) })).status).toBe(401);
+    }
+    expect((await app.request('/api/projects', { headers: { authorization: `Basic ${TOKEN}` } })).status).toBe(401);
+  });
+
+  it('loopback peer is exempt; AWM_TOKEN_LOOPBACK requires it', async () => {
+    const { app } = makeApp(token(), { loopback: true });
+    expect((await app.request('/api/projects')).status).toBe(200);
+    const { app: strict } = makeApp(token({ requireLoopback: true }), { loopback: true });
+    expect((await strict.request('/api/projects')).status).toBe(401);
+    expect((await strict.request('/api/projects', { headers: bearer() })).status).toBe(200);
+  });
+
+  it('POST /api/auth sets HttpOnly SameSite=Strict cookie; wrong token -> 401', async () => {
+    const { app } = makeApp(token());
+    const bad = await login(app, { token: 'wrong-token-123456789' });
+    expect(bad.status).toBe(401);
+    expect(await bad.json()).toEqual({ error: 'Invalid token' });
+    expect(bad.headers.get('set-cookie')).toBeNull();
+    expect((await login(app, {})).status).toBe(400);
+
+    const ok = await login(app, { token: TOKEN });
+    expect(ok.status).toBe(204);
+    const cookie = ok.headers.get('set-cookie')!;
+    expect(cookie).toContain(`${AUTH_COOKIE}=${TOKEN}`);
+    expect(cookie).toContain('Max-Age=2592000');
+    expect(cookie).toContain('Path=/api');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).not.toContain('Secure');
+
+    const withCookie = await app.request('/api/projects', { headers: { cookie: `${AUTH_COOKIE}=${TOKEN}` } });
+    expect(withCookie.status).toBe(200);
+    expect((await app.request('/api/projects', { headers: { cookie: `${AUTH_COOKIE}=nope` } })).status).toBe(401);
+  });
+
+  it('sets Secure on https', async () => {
+    const { app } = makeApp(token());
+    const res = await app.request('https://localhost:4000/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: TOKEN }),
+    });
+    expect(res.headers.get('set-cookie')).toContain('Secure');
+  });
+
+  it('cookie authenticates /api/events (SSE hello) but not /mcp', async () => {
+    const { app } = makeApp(token());
+    expect((await app.request('/api/events')).status).toBe(401);
+    const ac = new AbortController();
+    const sse = await app.request('/api/events', { headers: { cookie: `${AUTH_COOKIE}=${TOKEN}` }, signal: ac.signal });
+    expect(sse.status).toBe(200);
+    expect(await readUntil(sse, 'event: hello')).toContain('data: {"ok":true}');
+    ac.abort();
+
+    const mcp = await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, cookie: `${AUTH_COOKIE}=${TOKEN}` } });
+    expect(mcp.status).toBe(401);
+  });
+
+  it('POST /api/auth with foreign Origin -> 403 (origin guard first)', async () => {
+    const { app } = makeApp(token());
+    const res = await login(app, { token: TOKEN }, { origin: 'http://evil.example' });
+    expect(res.status).toBe(403);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('OPTIONS preflight passes without token', async () => {
+    const { app } = makeApp(token());
+    const res = await app.request('/api/projects', {
+      method: 'OPTIONS',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'POST' },
+    });
+    expect(res.status).toBe(204);
+  });
+
+  it('auth off -> no 401 anywhere; POST /api/auth -> 404', async () => {
+    const { app } = makeApp(AUTH_OFF);
+    expect((await app.request('/api/projects')).status).toBe(200);
+    expect((await app.request('/mcp', mcpInit)).status).not.toBe(401);
+    const res = await login(app, { token: TOKEN });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('the static UI stays public', async () => {
+    const { app } = makeApp(token());
+    expect((await app.request('/')).status).toBe(200);
+  });
+});
+
+describe('/.well-known', () => {
+  it('GET /.well-known/oauth-protected-resource -> 404 JSON, not index.html', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const dir = mkdtempSync(path.join(tmpdir(), 'awm-static-'));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>AWM</title>');
+    const { app } = makeApp(token(), { staticDir: dir });
+    for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server']) {
+      const res = await app.request(p);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('content-type')).toContain('application/json');
+      expect(await res.json()).toEqual({ error: 'Not found' });
+    }
+    // other paths still get the SPA
+    expect(await (await app.request('/projects/x')).text()).toContain('<title>AWM</title>');
+  });
+});
+
+describe('MCP with a token', () => {
+  /** An MCP client whose transport goes through `app.request` (no network); `headers` go into requestInit. */
+  function client(app: Hono, headers: Record<string, string> = {}) {
+    const fetchViaApp = (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return Promise.resolve(app.request(url, init));
+    };
+    const transport = new StreamableHTTPClientTransport(new URL('http://localhost:4000/mcp'), {
+      requestInit: { headers },
+      fetch: fetchViaApp,
+    });
+    const c = new Client({ name: 'awm-auth-test', version: '0.0.0' });
+    cleanup.push(() => c.close());
+    return { c, transport };
+  }
+
+  it('MCP client with requestInit Authorization header lists tools on a token-protected server', async () => {
+    const { app } = makeApp(token());
+    const { c, transport } = client(app, bearer());
+    await c.connect(transport);
+    const { tools } = await c.listTools();
+    expect(tools.map((t) => t.name)).toContain('register_agent');
+  });
+
+  it('MCP client without header gets 401 (connect rejects)', async () => {
+    const { app } = makeApp(token());
+    const { c, transport } = client(app);
+    await expect(c.connect(transport)).rejects.toThrow(/401|Unauthorized/);
+  });
+});

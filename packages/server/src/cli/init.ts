@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { awmHome, readTokenFile, tokenFilePath, validateToken } from '../auth/config.js';
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START_RE } from './claude-md-block.js';
 import {
   type HookSet,
@@ -46,6 +47,31 @@ export interface InitOptions {
   hooks?: HookSet[] | 'none';
   /** AWM plugin directory (default: env AWM_PLUGIN_DIR, else found from this module's location). */
   pluginDir?: string;
+  /**
+   * `mcpServers.awm.headers.Authorization`: undefined keeps the existing headers. `literal` writes
+   * `Bearer <token>` (default token: the `$AWM_HOME/token` file), `env` writes `Bearer ${VAR}` (default
+   * `AWM_TOKEN`), `none` removes the header.
+   */
+  token?: TokenHeaderOption;
+  /** `$AWM_HOME` for `--token` without a value (default env `AWM_HOME`, else `~/.awm`). */
+  awmHome?: string;
+}
+
+export type TokenHeaderOption = { mode: 'literal'; token?: string } | { mode: 'env'; variable?: string } | { mode: 'none' };
+
+/** Default env variable of `awm init --token-env`. */
+export const DEFAULT_TOKEN_ENV = 'AWM_TOKEN';
+
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** State of `mcpServers.awm.headers.Authorization` in .mcp.json. */
+export type TokenHeaderState = 'no-server' | 'none' | 'env' | 'literal' | 'other';
+
+export interface TokenHeaderInspection {
+  state: TokenHeaderState;
+  /** The env variable of an `env` header. */
+  variable?: string;
+  message: string;
 }
 
 export type HooksAction = 'created' | 'updated' | 'unchanged' | 'removed' | 'skipped';
@@ -62,6 +88,8 @@ export interface InitResult {
   hooksAction: HooksAction;
   /** Scripts of the AWM hooks present after this run. */
   hookScripts: string[];
+  /** The Authorization header of mcpServers.awm after this run. */
+  tokenHeader: TokenHeaderInspection;
   /** Non-fatal hints (printed by the CLI). */
   warnings: string[];
 }
@@ -89,6 +117,9 @@ export interface CheckResult {
   message: string;
   settingsPath: string;
   hooks: { state: HooksState; scripts: string[]; message: string };
+  mcpJsonPath: string;
+  /** Informational only (never changes the exit code). */
+  tokenHeader: TokenHeaderInspection;
 }
 
 /** `awm init` refused to touch CLAUDE.md (corrupt block, or newer block without --force). */
@@ -297,8 +328,75 @@ function checkHooks(settings: Settings | null, opts: { pluginDir?: string; url?:
     : { state: 'outdated', scripts: installed, message: `AWM hooks outdated (${list}; run awm init to refresh)` };
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Classifies the Authorization header of `mcpServers.awm` (`env` = only a `${VAR}` / `${VAR:-...}` reference). */
+export function inspectTokenHeader(config: Settings | null, env: Record<string, string | undefined> = process.env): TokenHeaderInspection {
+  const awm = isObject(config?.mcpServers) ? config.mcpServers.awm : undefined;
+  if (!isObject(awm)) return { state: 'no-server', message: 'no mcpServers.awm (run awm init)' };
+  const headers = isObject(awm.headers) ? awm.headers : {};
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === 'authorization');
+  const value = key === undefined ? undefined : headers[key];
+  if (value === undefined) {
+    return { state: 'none', message: 'mcpServers.awm sends no token (fine for a loopback server; awm init --token-env adds one)' };
+  }
+  const ref = typeof value === 'string' ? value.match(/^Bearer \$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}$/) : null;
+  if (ref) {
+    const variable = ref[1]!;
+    const set = env[variable] ? 'set' : 'not set';
+    return { state: 'env', variable, message: `mcpServers.awm sends the token from \${${variable}} (${set} in this shell)` };
+  }
+  if (typeof value === 'string' && /^Bearer \S+$/.test(value) && !value.includes('${')) {
+    return { state: 'literal', message: 'mcpServers.awm sends a literal token (keep .mcp.json out of git; --token-env avoids it)' };
+  }
+  return { state: 'other', message: 'mcpServers.awm has a custom Authorization header (left as is)' };
+}
+
+/** New `headers` of mcpServers.awm for a token option (undefined = no headers). Throws InitRefusedError for bad input. */
+function planTokenHeaders(
+  existing: Record<string, unknown> | undefined,
+  opt: TokenHeaderOption | undefined,
+  home: string,
+): { headers: Record<string, unknown> | undefined; warnings: string[] } {
+  if (opt === undefined) return { headers: existing, warnings: [] };
+  const rest = Object.fromEntries(Object.entries(existing ?? {}).filter(([k]) => k.toLowerCase() !== 'authorization'));
+  const withAuth = (value: string) => ({ ...rest, Authorization: value });
+  if (opt.mode === 'none') return { headers: Object.keys(rest).length ? rest : undefined, warnings: [] };
+  if (opt.mode === 'env') {
+    const variable = opt.variable ?? DEFAULT_TOKEN_ENV;
+    if (!ENV_NAME_RE.test(variable)) throw new InitRefusedError(`--token-env: not an environment variable name: ${variable}`);
+    return { headers: withAuth(`Bearer \${${variable}}`), warnings: [] };
+  }
+  let token = opt.token?.trim();
+  let where = '--token';
+  if (!token) {
+    const file = tokenFilePath(home);
+    token = readTokenFile(file) ?? undefined;
+    where = file;
+    if (!token) {
+      throw new InitRefusedError(
+        `--token: no value given and no token file at ${file} (run awm serve with a non-loopback --host once, or pass the token)`,
+      );
+    }
+  }
+  try {
+    validateToken(token, where);
+  } catch (err) {
+    throw new InitRefusedError((err as Error).message);
+  }
+  return {
+    headers: withAuth(`Bearer ${token}`),
+    warnings: ['.mcp.json now holds the token in plain text: do not commit it (awm init --token-env keeps it in an env variable instead).'],
+  };
+}
+
 /** `awm init --check`: reports the CLAUDE.md block state and the AWM hooks without writing anything. */
-export async function runCheck(opts: { targetDir: string; pluginDir?: string; url?: string }): Promise<CheckResult> {
+export async function runCheck(opts: {
+  targetDir: string;
+  pluginDir?: string;
+  url?: string;
+  env?: Record<string, string | undefined>;
+}): Promise<CheckResult> {
   const targetDir = path.resolve(opts.targetDir);
   const claudeMdPath = path.join(targetDir, 'CLAUDE.md');
   const settingsPath = path.join(targetDir, SETTINGS_FILE);
@@ -311,6 +409,13 @@ export async function runCheck(opts: { targetDir: string; pluginDir?: string; ur
   }
   const blockExit = CHECK_EXIT[info.state];
   const exitCode = blockExit === 0 && hooks.state === 'outdated' ? 1 : blockExit;
+  const mcpJsonPath = path.join(targetDir, '.mcp.json');
+  let tokenHeader: TokenHeaderInspection;
+  try {
+    tokenHeader = inspectTokenHeader(await readJsonObject(mcpJsonPath), opts.env);
+  } catch (err) {
+    tokenHeader = { state: 'other', message: (err as Error).message };
+  }
   return {
     claudeMdPath,
     state: info.state,
@@ -319,6 +424,8 @@ export async function runCheck(opts: { targetDir: string; pluginDir?: string; ur
     message: checkMessage(info),
     settingsPath,
     hooks,
+    mcpJsonPath,
+    tokenHeader,
   };
 }
 
@@ -335,18 +442,18 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   const mcpJsonPath = path.join(targetDir, '.mcp.json');
   const config = (await readJsonObject(mcpJsonPath)) ?? {};
 
+  const servers = isObject(config.mcpServers) ? config.mcpServers : {};
+  const previousAwm = isObject(servers.awm) ? servers.awm : undefined;
+  const token = planTokenHeaders(isObject(previousAwm?.headers) ? previousAwm.headers : undefined, opts.token, opts.awmHome ?? awmHome());
+
   const settingsPath = path.join(targetDir, SETTINGS_FILE);
   const settings = await readJsonObject(settingsPath);
   const hooks = planHooks(settings, opts, url);
 
   await mkdir(targetDir, { recursive: true });
 
-  // (a) .mcp.json — merge, preserving other servers.
-  const servers =
-    config.mcpServers && typeof config.mcpServers === 'object' && !Array.isArray(config.mcpServers)
-      ? (config.mcpServers as Record<string, unknown>)
-      : {};
-  servers.awm = { type: 'http', url };
+  // (a) .mcp.json — merge, preserving other servers and (without a token option) the existing headers.
+  servers.awm = { type: 'http', url, ...(token.headers ? { headers: token.headers } : {}) };
   config.mcpServers = servers;
   await writeFile(mcpJsonPath, jsonText(config), 'utf8');
 
@@ -358,7 +465,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   if (next !== existing) await writeFile(claudeMdPath, next, 'utf8');
 
   // (c) .claude/settings.local.json — AWM hook entries (only when something changes).
-  const warnings = [...hooks.warnings];
+  const warnings = [...token.warnings, ...hooks.warnings];
   if (hooks.next !== null && !sameJson(settings, hooks.next)) {
     if (settings !== null && isEmptyObject(hooks.next)) {
       await deleteSettingsFile(settingsPath);
@@ -379,6 +486,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     settingsPath,
     hooksAction: hooks.action,
     hookScripts: hooks.scripts,
+    tokenHeader: inspectTokenHeader(config),
     warnings,
   };
 }
