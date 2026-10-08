@@ -62,8 +62,8 @@ Two independent numbers:
 
 | Version | Where | Meaning |
 |---|---|---|
-| Plugin semver (`0.17.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
-| AWM protocol (`11`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
+| Plugin semver (`0.18.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
+| AWM protocol (`13`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
 
 At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
 

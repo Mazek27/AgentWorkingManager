@@ -61,6 +61,13 @@ export function dodWarning(check: DodCheck | null): string | undefined {
 }
 
 const Id = z.string().min(1);
+/**
+ * Formatting rule for free text agents write and the UI renders as Markdown (task description/notes,
+ * subtask notes, add_note, handoff summary, release note). Same rule as the protocol text (CONTRACT "Notes semantics").
+ */
+export const MARKDOWN_TEXT =
+  'Markdown (GFM): short paragraphs, "-" lists for enumerations, backticks for paths/commands/ids/SHAs, ' +
+  'fenced code blocks for multi-line code/output.';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -254,6 +261,7 @@ export function registerTools(server: McpServer, services: Services): void {
         '(names: register_agent milestones / list_milestones). Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
+        description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
         milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
@@ -287,6 +295,7 @@ export function registerTools(server: McpServer, services: Services): void {
           .array(
             CreateTasksItem.extend({
               key: CreateTasksItem.shape.key.describe('Batch-local name of this task; other items may list it in blockedBy.'),
+              description: CreateTasksItem.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
               blockedBy: CreateTasksItem.shape.blockedBy.describe(
                 'Keys of other items in this batch (earlier or later) and/or existing task ids that must be done first.',
               ),
@@ -324,10 +333,13 @@ export function registerTools(server: McpServer, services: Services): void {
         taskId: Id,
         ...agentIdField,
         ...UpdateTaskInput.shape,
+        description: UpdateTaskInput.shape.description.describe(`What and why; null clears it. ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the task notes (use add_note to append). ${MARKDOWN_TEXT}`),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
         summary: UpdateTaskInput.shape.summary.describe(
           'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
-            'remaining = follow-ups/known issues ("" if none). null clears.',
+            'remaining = follow-ups/known issues ("" if none). null clears. ' +
+            `changed and remaining are ${MARKDOWN_TEXT}`,
         ),
         files: UpdateTaskInput.shape.files.describe('REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.'),
         commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked commit SHAs ([] clears). Use add_links to append.'),
@@ -394,7 +406,7 @@ export function registerTools(server: McpServer, services: Services): void {
       inputSchema: {
         taskId: Id,
         agentId: ReleaseTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
-        note: ReleaseTaskInput.shape.note.describe('Handoff note: where you left off, what remains.'),
+        note: ReleaseTaskInput.shape.note.describe(`Handoff note: where you left off, what remains. ${MARKDOWN_TEXT}`),
       },
     },
     ({ taskId, ...rest }) =>
@@ -454,7 +466,12 @@ export function registerTools(server: McpServer, services: Services): void {
         '"notes" REPLACES the subtask notes (the previous text stays in the UI history); use add_note with subtaskId to append. ' +
         'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
         '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
-      inputSchema: { subtaskId: Id, ...agentIdField, ...UpdateSubtaskInput.shape },
+      inputSchema: {
+        subtaskId: Id,
+        ...agentIdField,
+        ...UpdateSubtaskInput.shape,
+        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes (use add_note to append). ${MARKDOWN_TEXT}`),
+      },
     },
     ({ subtaskId, agentId, ...rest }) =>
       run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
@@ -500,7 +517,12 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Appends a timestamped note to a task (or to one of its subtasks when subtaskId is given). ' +
         'Use for blockers, decisions and progress worth recording. Keep it concise. Returns the task.',
-      inputSchema: { taskId: Id, ...AddNoteInput.shape, ...agentIdField },
+      inputSchema: {
+        taskId: Id,
+        ...AddNoteInput.shape,
+        text: AddNoteInput.shape.text.describe(`The note. ${MARKDOWN_TEXT}`),
+        ...agentIdField,
+      },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
