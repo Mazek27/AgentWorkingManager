@@ -1,3 +1,5 @@
+import { UNAUTHORIZED_EVENT } from '../lib/auth';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
@@ -35,6 +37,8 @@ async function request(path: string, init: RequestInit | undefined, accept: stri
     } catch {
       // non-JSON error body; keep default message
     }
+    // The server wants its API token: the TokenGate (App) takes over.
+    if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     throw new ApiError(res.status, message, details);
   }
   return res;
