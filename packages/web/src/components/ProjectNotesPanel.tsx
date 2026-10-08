@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { PROJECT_NOTES_MAX, PROJECT_NOTES_SHORT_MAX, type ProjectNotes } from '@awm/shared';
 import { ApiError } from '../api/client';
 import { useProjectNotes, useSetProjectNotes } from '../api/queries';
+import { MarkdownText, MarkdownToggle } from './MarkdownText';
 import { useTick } from '../hooks/useTick';
 import { timeAgo } from '../lib/format';
 import { btn, btnPrimary, card, input } from '../lib/ui';
@@ -86,9 +87,12 @@ export function ProjectNotesPanel({ projectId }: { projectId: string }) {
           Project notes
         </h2>
         {!editing && latest && (
-          <button type="button" className={`${btn} px-2 py-0.5 text-xs`} onClick={startEdit}>
-            Edit
-          </button>
+          <div className="flex items-center gap-2">
+            {latest.notes && <MarkdownToggle />}
+            <button type="button" className={`${btn} px-2 py-0.5 text-xs`} onClick={startEdit}>
+              Edit
+            </button>
+          </div>
         )}
       </div>
 
@@ -98,9 +102,10 @@ export function ProjectNotesPanel({ projectId }: { projectId: string }) {
       {latest && !editing && (
         <>
           {latest.notes ? (
-            <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-200">
-              {latest.notes}
-            </p>
+            <MarkdownText
+              source={latest.notes}
+              className="max-h-72 overflow-y-auto text-sm text-slate-700 dark:text-zinc-200"
+            />
           ) : (
             <p className="text-sm text-slate-500 dark:text-zinc-400">
               No project notes. Agents read these at registration.

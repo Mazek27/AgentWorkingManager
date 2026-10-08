@@ -25,6 +25,7 @@ import { EmptyState, Loading } from '../components/EmptyState';
 import { HandoffCard } from '../components/HandoffCard';
 import { InlineText } from '../components/InlineText';
 import { LinkList } from '../components/LinkList';
+import { MarkdownText, MarkdownToggle } from '../components/MarkdownText';
 import { NotesEditor } from '../components/NotesEditor';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
@@ -61,10 +62,13 @@ function EditableHeader({ task }: { task: TaskDetail }) {
         multiline
         maxLength={10000}
         label="Task description"
-        placeholder="Add description"
-        className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-300"
+        placeholder="Add description (Markdown)"
+        className="mt-2 text-sm text-slate-700 dark:text-zinc-300"
         onSave={(description) => save({ description })}
-      />
+      >
+        {task.description && <MarkdownText source={task.description} />}
+      </InlineText>
+      {task.description && <MarkdownToggle className="mt-1" />}
     </>
   );
 }
@@ -520,10 +524,13 @@ function TaskBody({ task }: { task: TaskDetail }) {
         <DodSection task={task} project={project.data} />
 
         <section>
-          <h2 className="mb-2 text-sm font-semibold">Notes</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Notes</h2>
+            {task.notes?.trim() && <MarkdownToggle />}
+          </div>
           {task.notes?.trim() ? (
-            <div className={`${card} whitespace-pre-wrap break-words p-3 text-sm`}>
-              {task.notes.trim()}
+            <div className={`${card} p-3 text-sm`}>
+              <MarkdownText source={task.notes.trim()} />
             </div>
           ) : (
             <p className="text-sm text-slate-500 dark:text-zinc-400">No notes yet.</p>

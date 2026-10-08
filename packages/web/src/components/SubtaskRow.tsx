@@ -4,6 +4,7 @@ import { useAddLinks, useUpdateSubtask } from '../api/queries';
 import { statusLabel } from '../lib/format';
 import { InlineText } from './InlineText';
 import { LinkList, linkCountText } from './LinkList';
+import { MarkdownText, MarkdownToggle } from './MarkdownText';
 import { NotesEditor } from './NotesEditor';
 import { DragHandle } from './SortableList';
 
@@ -36,10 +37,13 @@ function SubtaskDetails({ subtask, projectId, project }: { subtask: Subtask; pro
   const update = useUpdateSubtask();
   return (
     <div className="mt-1 space-y-2 pl-7">
-      {subtask.notes && (
-        <p className="whitespace-pre-wrap break-words rounded bg-slate-50 p-2 text-xs text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-          {subtask.notes.trim()}
-        </p>
+      {subtask.notes?.trim() && (
+        <div className="rounded bg-slate-50 p-2 text-xs text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+          <div className="mb-1 flex justify-end">
+            <MarkdownToggle />
+          </div>
+          <MarkdownText source={subtask.notes.trim()} />
+        </div>
       )}
       <NotesEditor
         notes={subtask.notes}
