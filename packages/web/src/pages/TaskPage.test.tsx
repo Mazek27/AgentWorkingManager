@@ -55,6 +55,9 @@ const task = {
   summary: null,
   files: ['packages/web/src/components/GithubImportModal.tsx'],
   commits: ['a41c9e2a41c9e2'],
+  noteEntries: [],
+  noteEntriesTotal: 0,
+  documents: [],
   subtasks: [
     {
       id: 's1',

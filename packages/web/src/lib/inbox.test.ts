@@ -4,6 +4,7 @@ import {
   compactAgo,
   composeAnswer,
   latestNoteParagraph,
+  latestNoteText,
   latestQuestionByTask,
   questionsByAgent,
   questionsByTask,
@@ -74,6 +75,20 @@ describe('latestNoteParagraph', () => {
     expect(latestNoteParagraph(undefined)).toBe('');
     expect(latestNoteParagraph('')).toBe('');
     expect(latestNoteParagraph('\n\n  \n')).toBe('');
+  });
+});
+
+describe('latestNoteText', () => {
+  const entry = (body: string) => ({ body });
+  it('prefers the newest note entry over the legacy notes', () => {
+    expect(latestNoteText({ noteEntries: [entry('old'), entry('  newest  ')], notes: 'legacy' })).toBe('newest');
+  });
+  it('falls back to the latest notes paragraph without (non-empty) entries', () => {
+    expect(latestNoteText({ noteEntries: [], notes: 'a\n\nlegacy' })).toBe('legacy');
+    expect(latestNoteText({ noteEntries: [entry('   ')], notes: 'legacy' })).toBe('legacy');
+  });
+  it('is empty with neither', () => {
+    expect(latestNoteText({ noteEntries: [], notes: null })).toBe('');
   });
 });
 
