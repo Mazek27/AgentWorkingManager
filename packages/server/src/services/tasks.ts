@@ -391,7 +391,11 @@ export function createTasksService(
 
     get,
 
-    create(input: CreateTaskInput, actor?: Actor): TaskDetail {
+    /**
+     * `opts.externalRef` is internal (GitHub import; REST / MCP never pass it): stored on the row and added to
+     * the `task.created` payload. Callers must have checked it is not linked yet (unique per project).
+     */
+    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string } = {}): TaskDetail {
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         deps.projects.mustGet(input.projectId);
@@ -417,6 +421,7 @@ export function createTasksService(
             createdAt: ts,
             updatedAt: ts,
             dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
+            externalRef: opts.externalRef ?? null,
           })
           .returning()
           .get();
@@ -431,6 +436,7 @@ export function createTasksService(
             subtaskCount: titles.length,
             status: task.status,
             ...(template ? { template: template.name } : {}),
+            ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           },
         });
         titles.forEach((title, i) => {

@@ -9,6 +9,7 @@ import type { EventBus } from './events.js';
 import { createOriginGuards } from './http/csrf.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
+import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
 import { metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
@@ -91,6 +92,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
+  api.route('/', githubRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
   app.route('/api', api);
 

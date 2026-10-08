@@ -391,6 +391,42 @@ describe('migration 0013_webhooks', () => {
   });
 });
 
+describe('migration 0014_github_issues', () => {
+  it('adds projects.github_repo + tasks.external_ref to a DB at 0013 with data; unique per project, NULLs allowed; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0014'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0014 = MIGRATIONS.filter((m) => m.id < '0015');
+    expect(runMigrations(sqlite, upTo0014)).toEqual(['0014_github_issues']);
+    expect(runMigrations(sqlite, upTo0014)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, external_ref FROM tasks').get()).toEqual({ title: 'Existing', external_ref: null });
+    expect(sqlite.prepare('SELECT github_repo FROM projects WHERE id = ?').get('p')).toEqual({ github_repo: null });
+
+    addTask.run('t1', 'p', 'Second', 'todo', 2, ts, ts);
+    const link = sqlite.prepare('UPDATE tasks SET external_ref = ? WHERE id = ?');
+    link.run('github:o/r#1', 't0');
+    expect(() => link.run('github:o/r#1', 't1')).toThrow(/UNIQUE/);
+    link.run('github:o/r#2', 't1');
+    addTask.run('t2', 'p', 'Unlinked', 'todo', 3, ts, ts);
+    addTask.run('t3', 'p', 'Unlinked too', 'todo', 4, ts, ts);
+    addTask.run('t4', 'q', 'Other project', 'todo', 1, ts, ts);
+    link.run('github:o/r#1', 't4');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM tasks WHERE external_ref IS NULL').pluck().get()).toBe(2);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_external_ref_uq');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

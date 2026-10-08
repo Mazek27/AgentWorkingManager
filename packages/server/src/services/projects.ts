@@ -69,6 +69,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           name: input.name,
           rootPath: input.rootPath ?? null,
           repoUrl: input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null,
+          githubRepo: input.githubRepo ?? null,
           description: input.description ?? null,
           definitionOfDone: [],
           createdAt: ts,
@@ -90,7 +91,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
-      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'definitionOfDone'>> = {};
+      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone'>> = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
@@ -101,6 +102,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         const repoUrl = input.repoUrl === null ? null : normalizeRepoUrl(input.repoUrl);
         if (repoUrl !== cur.repoUrl) patch.repoUrl = repoUrl;
       }
+      if (input.githubRepo !== undefined && input.githubRepo !== cur.githubRepo) patch.githubRepo = input.githubRepo;
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
       if (input.definitionOfDone !== undefined) {
         const next = buildDefinitionOfDone(cur.definitionOfDone, input.definitionOfDone);

@@ -22,3 +22,18 @@ export class ConflictError extends Error {
     this.name = 'ConflictError';
   }
 }
+
+/**
+ * An external service (GitHub) failed or is unavailable: 502 for an upstream error (rejected token, rate limit,
+ * not found upstream, unreachable), 503 when the integration is disabled or not configured. Messages never
+ * contain credentials.
+ */
+export class UpstreamError extends Error {
+  constructor(
+    message: string,
+    readonly status: 502 | 503 = 502,
+  ) {
+    super(message);
+    this.name = 'UpstreamError';
+  }
+}

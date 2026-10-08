@@ -35,7 +35,7 @@ import {
   type RegisterAgentResult,
   type TaskDetail,
 } from '@awm/shared';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
 
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
@@ -71,7 +71,7 @@ const fail = (message: string): CallToolResult => ({ isError: true, content: [{ 
 
 /** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
 const toFailure = (err: unknown): CallToolResult => {
-  if (err instanceof NotFoundError || err instanceof ConflictError) return fail(err.message);
+  if (err instanceof NotFoundError || err instanceof ConflictError || err instanceof UpstreamError) return fail(err.message);
   if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
   throw err;
 };

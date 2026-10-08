@@ -23,6 +23,8 @@ export const projects = sqliteTable('projects', {
   rootPath: text('root_path'),
   /** Web URL of the repository (http/https, no trailing `/` or `.git`); null = unknown. */
   repoUrl: text('repo_url'),
+  /** GitHub repository `owner/repo` for issue import / export; null = derive from a github.com repoUrl. */
+  githubRepo: text('github_repo'),
   description: text('description'),
   /** Definition of Done: JSON DodItem[] in order (CONTRACT "Definition of done"); '[]' = none. */
   definitionOfDone: text('definition_of_done', { mode: 'json' }).$type<DodItem[]>().notNull().$defaultFn(() => []),
@@ -109,8 +111,14 @@ export const tasks = sqliteTable(
     dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
     /** When the task was archived (CONTRACT "Archiving"); null = not archived. Archived implies status done. */
     archivedAt: text('archived_at'),
+    /** Link to an external issue (`github:owner/repo#123`, CONTRACT "GitHub integration"); unique per project. */
+    externalRef: text('external_ref'),
   },
-  (t) => [index('tasks_project_idx').on(t.projectId), index('tasks_project_archived_idx').on(t.projectId, t.archivedAt)],
+  (t) => [
+    index('tasks_project_idx').on(t.projectId),
+    index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
+    uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
+  ],
 );
 
 export const subtasks = sqliteTable(

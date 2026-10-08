@@ -272,4 +272,14 @@ CREATE INDEX IF NOT EXISTS webhook_deliveries_due_idx ON webhook_deliveries(stat
 CREATE INDEX IF NOT EXISTS webhook_deliveries_hook_idx ON webhook_deliveries(webhook_id, created_at);
 `,
   },
+  {
+    // GitHub issues (CONTRACT "GitHub integration"): the project's `owner/repo` and the task's link to an issue
+    // (`github:owner/repo#123`), unique per project. Additive only; existing rows get NULL, no backfill.
+    id: '0014_github_issues',
+    sql: `
+ALTER TABLE projects ADD COLUMN github_repo TEXT;
+ALTER TABLE tasks ADD COLUMN external_ref TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_external_ref_uq ON tasks(project_id, external_ref) WHERE external_ref IS NOT NULL;
+`,
+  },
 ];

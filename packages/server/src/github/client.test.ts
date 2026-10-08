@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from 'vitest';
+import { UpstreamError } from '../errors.js';
+import { createGitHubClient, DISABLED_REASON, GitHubError, NOT_CONFIGURED_REASON, type GitHubClientOptions } from './client.js';
+
+const TOKEN = 'ghp_test_token_value_123';
+
+type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
+
+/** A fake fetch recording calls; never touches the network. */
+function fakeFetch(...handlers: Handler[]) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fn = vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const h = handlers[Math.min(calls.length - 1, handlers.length - 1)];
+    if (!h) throw new Error('no handler');
+    return h(url, init);
+  });
+  return { fetch: fn as unknown as typeof fetch, calls };
+}
+
+const jsonRes = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+const issue = (n: number, over: Record<string, unknown> = {}) => ({
+  number: n,
+  title: `Issue ${n}`,
+  body: `Body ${n}`,
+  state: 'open',
+  labels: [{ name: 'bug' }, 'raw-label'],
+  html_url: `https://github.com/Octo/Demo/issues/${n}`,
+  updated_at: '2026-10-01T00:00:00Z',
+  ...over,
+});
+
+const client = (opts: GitHubClientOptions) =>
+  createGitHubClient({ env: { AWM_GITHUB_TOKEN: TOKEN }, ghToken: async () => null, ...opts });
+
+const header = (init: RequestInit, name: string) => new Headers(init.headers).get(name);
+
+describe('GitHub client', () => {
+  it('sends bearer + api-version headers to api.github.com and maps issues', async () => {
+    const f = fakeFetch(() => jsonRes([issue(1)]));
+    const issues = await client({ fetch: f.fetch }).listIssues('octo/demo', { state: 'open', labels: ['bug', 'p1'], limit: 30 });
+    const { url, init } = f.calls[0]!;
+    expect(url.startsWith('https://api.github.com/repos/octo/demo/issues?')).toBe(true);
+    const q = new URL(url).searchParams;
+    expect(q.get('state')).toBe('open');
+    expect(q.get('per_page')).toBe('30');
+    expect(q.get('labels')).toBe('bug,p1');
+    expect(header(init, 'authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(header(init, 'x-github-api-version')).toBe('2022-11-28');
+    expect(header(init, 'accept')).toBe('application/vnd.github+json');
+    expect(header(init, 'user-agent')).toBe('awm');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(issues).toEqual([
+      {
+        number: 1,
+        title: 'Issue 1',
+        body: 'Body 1',
+        state: 'open',
+        labels: ['bug', 'raw-label'],
+        url: 'https://github.com/Octo/Demo/issues/1',
+        updatedAt: '2026-10-01T00:00:00Z',
+        repo: 'Octo/Demo',
+      },
+    ]);
+  });
+
+  it('listIssues drops pull requests; getIssue rejects one', async () => {
+    const f = fakeFetch(
+      () => jsonRes([issue(1), issue(2, { pull_request: { url: 'x' } }), issue(3)]),
+      () => jsonRes(issue(2, { pull_request: {} })),
+    );
+    const c = client({ fetch: f.fetch });
+    expect((await c.listIssues('octo/demo', { state: 'all', limit: 50 })).map((i) => i.number)).toEqual([1, 3]);
+    await expect(c.getIssue('octo/demo', 2)).rejects.toMatchObject({ code: 'pull_request', message: '#2 is a pull request' });
+  });
+
+  it('createIssue posts title and body', async () => {
+    const f = fakeFetch(() => jsonRes(issue(9, { title: 'New' }), 201));
+    const created = await client({ fetch: f.fetch }).createIssue('octo/demo', { title: 'New', body: 'Text' });
+    expect(created.number).toBe(9);
+    expect(f.calls[0]!.url).toBe('https://api.github.com/repos/octo/demo/issues');
+    expect(f.calls[0]!.init.method).toBe('POST');
+    expect(JSON.parse(String(f.calls[0]!.init.body))).toEqual({ title: 'New', body: 'Text' });
+  });
+
+  it('token resolution order: AWM_GITHUB_TOKEN > GH_TOKEN > GITHUB_TOKEN > gh', async () => {
+    const used = async (env: NodeJS.ProcessEnv, gh: string | null) => {
+      const f = fakeFetch(() => jsonRes(issue(1)));
+      const c = createGitHubClient({ fetch: f.fetch, env, ghToken: async () => gh });
+      await c.getIssue('o/r', 1);
+      return { token: header(f.calls[0]!.init, 'authorization'), status: await c.status() };
+    };
+    expect((await used({ AWM_GITHUB_TOKEN: 'a', GH_TOKEN: 'b', GITHUB_TOKEN: 'c' }, 'd')).token).toBe('Bearer a');
+    expect((await used({ GH_TOKEN: 'b', GITHUB_TOKEN: 'c' }, 'd')).token).toBe('Bearer b');
+    expect((await used({ GITHUB_TOKEN: 'c', AWM_GITHUB_TOKEN: '  ' }, 'd')).token).toBe('Bearer c');
+    const viaGh = await used({}, 'd');
+    expect(viaGh.token).toBe('Bearer d');
+    expect(viaGh.status).toEqual({ enabled: true, configured: true, tokenSource: 'gh', reason: null });
+    expect((await used({ GH_TOKEN: 'b' }, null)).status.tokenSource).toBe('env');
+  });
+
+  it('gh failure yields configured:false and 503 without calling fetch; a later gh login is picked up', async () => {
+    const f = fakeFetch(() => jsonRes(issue(1)));
+    let gh: string | null = null;
+    const ghToken = vi.fn(async () => {
+      if (gh === null) throw new Error('gh: not found');
+      return gh;
+    });
+    const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken });
+    expect(await c.status()).toEqual({ enabled: true, configured: false, tokenSource: null, reason: NOT_CONFIGURED_REASON });
+    const err = await c.getIssue('o/r', 1).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect(err).toMatchObject({ status: 503, code: 'not_configured' });
+    expect(f.calls).toHaveLength(0);
+    gh = 'later';
+    await c.getIssue('o/r', 1);
+    expect(header(f.calls[0]!.init, 'authorization')).toBe('Bearer later');
+  });
+
+  it('re-resolves the token once after a 401 and retries with the new one', async () => {
+    const f = fakeFetch(
+      () => jsonRes({ message: 'Bad credentials' }, 401),
+      () => jsonRes(issue(1)),
+    );
+    let n = 0;
+    const tokens = ['old-token', 'new-token'];
+    const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken: async () => tokens[Math.min(n++, 1)]! });
+    expect((await c.getIssue('o/r', 1)).number).toBe(1);
+    expect(f.calls.map((call) => header(call.init, 'authorization'))).toEqual(['Bearer old-token', 'Bearer new-token']);
+  });
+
+  it('a 401 with an unchanged token is "GitHub token rejected" (502), retried at most once', async () => {
+    const f = fakeFetch(() => jsonRes({ message: `Bad credentials ${TOKEN}` }, 401));
+    const err = await client({ fetch: f.fetch }).getIssue('o/r', 1).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubError);
+    expect(err).toMatchObject({ status: 502, code: 'auth', message: 'GitHub token rejected' });
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('maps 404 / 403 / rate limit / 422 / 5xx / network / timeout to UpstreamError without leaking the token', async () => {
+    const cases: [Handler, RegExp, string][] = [
+      [() => jsonRes({ message: 'Not Found' }, 404), /^Repository or issue not found \(or token lacks access\): octo\/demo$/, 'not_found'],
+      [
+        () => jsonRes({ message: 'API rate limit exceeded' }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000' }),
+        /^GitHub rate limit, resets at 2026-09-21T/,
+        'rate_limit',
+      ],
+      [() => jsonRes({ message: 'slow down' }, 429, { 'retry-after': '60' }), /^GitHub rate limit, retry after 60 s$/, 'rate_limit'],
+      [() => jsonRes({ message: `Resource not accessible by ${TOKEN}` }, 403), /^GitHub denied access to octo\/demo: Resource not accessible by \*\*\*$/, 'forbidden'],
+      [() => jsonRes({ message: 'Validation Failed' }, 422), /^GitHub rejected the request: Validation Failed$/, 'invalid'],
+      [() => new Response('oops', { status: 500 }), /^GitHub error 500$/, 'upstream'],
+      [() => jsonRes({ message: 'Issues are disabled' }, 410), /^Issue deleted or issues disabled: octo\/demo$/, 'gone'],
+      [
+        () => {
+          throw new TypeError(`fetch failed for ${TOKEN}`);
+        },
+        /^GitHub unreachable$/,
+        'unreachable',
+      ],
+      [
+        () => {
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        },
+        /^GitHub unreachable \(timed out\)$/,
+        'unreachable',
+      ],
+      [() => new Response('not json', { status: 200 }), /^GitHub returned an invalid response$/, 'upstream'],
+    ];
+    for (const [handler, message, code] of cases) {
+      const f = fakeFetch(handler);
+      const err = (await client({ fetch: f.fetch })
+        .getIssue('octo/demo', 1)
+        .catch((e: unknown) => e)) as GitHubError;
+      expect(err).toBeInstanceOf(UpstreamError);
+      expect(err.status).toBe(502);
+      expect(err.code).toBe(code);
+      expect(err.message).toMatch(message);
+      expect(err.message).not.toContain(TOKEN);
+    }
+  });
+
+  it('a disabled client returns 503 without resolving a token or calling fetch', async () => {
+    const f = fakeFetch(() => jsonRes(issue(1)));
+    const ghToken = vi.fn(async () => 'x');
+    const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken, enabled: false });
+    expect(await c.status()).toEqual({ enabled: false, configured: false, tokenSource: null, reason: DISABLED_REASON });
+    await expect(c.listIssues('o/r', { state: 'open', limit: 5 })).rejects.toMatchObject({ status: 503, code: 'disabled' });
+    expect(f.calls).toHaveLength(0);
+    expect(ghToken).not.toHaveBeenCalled();
+  });
+});
