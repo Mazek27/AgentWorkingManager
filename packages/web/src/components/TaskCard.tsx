@@ -13,6 +13,7 @@ import { ProgressBar } from './ProgressBar';
 import { DragHandle } from './SortableList';
 import { StatusBadge } from './StatusBadge';
 import { TaskChips, type ChipTask } from './TaskChips';
+import { TaskRow } from './TaskRow';
 
 // The chip logic lives in TaskChips; these names stay importable from here (TaskPage, the project pages).
 export { MilestoneNamesContext, NeedsInputBadge } from './TaskChips';
@@ -22,8 +23,8 @@ export type CardTask = ChipTask;
 
 /**
  * `board`: the kanban card (spec 3.1: title, chip row, progress, agent + time footer, no delete button);
- * `row`: a List tab row (UI-A T7; renders as `card` until then); `card`: the stacked card with the status badge
- * (Overview, List).
+ * `row`: a List tab row (`TaskRow`: one line, chips inline, agent column, no delete button); `card`: the stacked
+ * card with the status badge (Overview).
  */
 export type TaskCardVariant = 'board' | 'row' | 'card';
 
@@ -115,6 +116,8 @@ export function TaskCard({
   const v: TaskCardVariant = variant ?? (compact ? 'board' : 'card');
   const { subtaskCounts: c } = task;
   const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} />;
+
+  if (v === 'row') return <TaskRow task={task} taskIndex={taskIndex} selected={selected} />;
 
   if (v === 'board') {
     return (

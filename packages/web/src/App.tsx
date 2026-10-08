@@ -16,7 +16,7 @@ const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default:
 const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
 const ProjectLayout = lazy(() => import('./components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
 const BoardPage = lazy(() => import('./pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
-const ProjectPage = lazy(() => import('./pages/ProjectPage').then((m) => ({ default: m.ProjectPage })));
+const ListPage = lazy(() => import('./pages/project/ListPage').then((m) => ({ default: m.ListPage })));
 const TaskPage = lazy(() => import('./pages/TaskPage').then((m) => ({ default: m.TaskPage })));
 const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('./pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
@@ -61,7 +61,7 @@ export default function App() {
                 <Route path="/webhooks" element={<Navigate to="/" replace />} />
                 <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
                   <Route index element={page(<BoardPage />)} />
-                  <Route path="list" element={page(<ProjectPage view="list" />)} />
+                  <Route path="list" element={page(<ListPage />)} />
                   <Route path="timeline" element={page(<TimelinePage />)} />
                   <Route path="metrics" element={page(<MetricsPage />)} />
                   <Route path="notes" element={page(<NotesPage />)} />
