@@ -74,6 +74,6 @@ describe('OverviewTaskList', () => {
     expect(html).toContain('id="needs-input"');
     expect(html).toContain('Needs input · 1');
     expect(html).toContain('asker · 4m');
-    expect(html).toContain('title="Idle"');
+    expect(html).toContain('aria-label="Idle"');
   });
 });

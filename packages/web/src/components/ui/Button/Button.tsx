@@ -1,0 +1,63 @@
+import type { ComponentProps } from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { Slot } from 'radix-ui';
+import { cn } from '@/lib/utils';
+
+const base =
+  'inline-flex items-center justify-center gap-1.5 rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
+/** The button looks of `lib/ui.ts` (`btn`, `btnPrimary`, ...) as cva variants; class strings copied verbatim. */
+const buttonCva = cva('', {
+  variants: {
+    variant: {
+      /** `btn`: white, hairline input border, 13px. */
+      secondary: `${base} border border-line-input bg-surface px-3 py-[7px] text-[13px] text-fg hover:bg-bg`,
+      /** `btnPrimary`: ink background, 36px tall, weight 600. */
+      primary: `${base} min-h-9 bg-primary-btn px-3.5 py-2 text-sm font-semibold text-primary-btn-fg hover:opacity-90`,
+      /** `btnDanger`: secondary with the red border and text. */
+      danger: `${base} border border-red-button bg-surface px-3 py-[7px] text-[13px] font-semibold text-red-text hover:bg-red-bg`,
+      /** `btnPurple`: purple CTA ("Send" on a question card). */
+      purple: `${base} min-h-9 bg-purple-text px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90`,
+      /** `btnGhostPurple`: "Answer", "Answer in Inbox". */
+      ghostPurple: `${base} border border-purple-border bg-surface px-3 py-[7px] text-[13px] font-semibold text-purple-text hover:bg-purple-panel`,
+      /** `btnLink`: link-styled header action ("Edit", "Show all"); no box. */
+      link: 'inline-flex items-center gap-1 text-[13px] text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50',
+      /** `btnIcon`: 28px icon button (sidebar footer). */
+      icon: 'inline-flex size-7 items-center justify-center rounded-ctl text-muted transition-colors hover:bg-bg hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+      /** NoteHistory `smallBtn`. */
+      subtle: 'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg',
+    },
+    size: {
+      default: '',
+      /** Card-header buttons (`padding 6px 12px`). */
+      sm: 'min-h-0 px-3 py-1.5',
+      /** Inline row actions (`padding 2px 8px; 12px`). */
+      xs: 'min-h-0 px-2 py-0.5 text-xs',
+      /** Page actions: 40px tall (`primary` + `lg` = `btnPrimaryLg`). */
+      lg: 'min-h-10 px-4 py-[9px]',
+    },
+  },
+  defaultVariants: { variant: 'secondary', size: 'default' },
+});
+
+export type ButtonVariant = NonNullable<VariantProps<typeof buttonCva>['variant']>;
+export type ButtonSize = NonNullable<VariantProps<typeof buttonCva>['size']>;
+
+/** Class string of a button look, for links and other elements (`<Link className={buttonVariants({ variant: 'primary' })}>`). */
+export function buttonVariants(opts: { variant?: ButtonVariant | null; size?: ButtonSize | null; className?: string } = {}): string {
+  return cn(buttonCva({ variant: opts.variant, size: opts.size }), opts.className);
+}
+
+export interface ButtonProps extends ComponentProps<'button'> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** Render the child element (e.g. a router `Link`) with the button look (Radix `Slot`). */
+  asChild?: boolean;
+}
+
+/** Button with `type="button"` unless `type` is given (no accidental form submits). */
+export function Button({ variant, size, asChild = false, className, type, ...props }: ButtonProps) {
+  const cls = buttonVariants({ variant, size, className });
+  if (asChild) return <Slot.Root className={cls} {...props} />;
+  return <button type={type ?? 'button'} className={cls} {...props} />;
+}

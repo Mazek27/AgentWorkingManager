@@ -33,4 +33,18 @@ describe('StatusStackBar', () => {
     expect(html).not.toContain('data-status');
     expect(stackWidths({ todo: 0, in_progress: 0, blocked: 0, done: 0 })).toEqual({ todo: 0, in_progress: 0, blocked: 0, done: 0 });
   });
+
+  it('a label names the bar (role="img") and becomes its tooltip; title is a transitional alias', () => {
+    const text = 'To do 1h · Done 2h';
+    for (const html of [
+      renderToStaticMarkup(<StatusStackBar values={{ todo: 1, in_progress: 0, blocked: 0, done: 0 }} palette="metrics" label={text} />),
+      renderToStaticMarkup(<StatusStackBar values={{ todo: 1, in_progress: 0, blocked: 0, done: 0 }} palette="metrics" title={text} />),
+    ]) {
+      expect(html).toContain('role="img"');
+      expect(html).toContain(`aria-label="${text}"`);
+      expect(html).toContain(`data-tip="${text}"`);
+      expect(html).not.toContain('title=');
+    }
+    expect(renderToStaticMarkup(<StatusStackBar values={{ todo: 1, in_progress: 0, blocked: 0, done: 0 }} palette="projects" />)).not.toContain('role=');
+  });
 });

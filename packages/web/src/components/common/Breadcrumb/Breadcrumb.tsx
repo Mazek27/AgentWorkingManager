@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { cn } from '@/lib/utils';
+import { Tip } from '@/components/ui/Tooltip';
 
 export interface BreadcrumbItem {
   label: ReactNode;
@@ -7,27 +9,35 @@ export interface BreadcrumbItem {
   to?: string;
   /** JetBrains Mono 12px (ids, SHAs). */
   mono?: boolean;
+  /** Tooltip (e.g. the full id of a shortened one). */
+  tip?: string;
+  /** @deprecated Transitional alias of `tip` (WCR-11 removes it). */
   title?: string;
 }
 
 /** `Project / Board / t-29` trail (13px muted, `/` separators) above a page title. */
-export function Breadcrumb({ items, className = '' }: { items: BreadcrumbItem[]; className?: string }) {
+export function Breadcrumb({ items, className }: { items: BreadcrumbItem[]; className?: string }) {
   return (
     <nav aria-label="Breadcrumb" className={className}>
       <ol className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         {items.map((item, i) => {
           const last = i === items.length - 1;
-          const text = item.mono ? 'font-mono text-xs' : '';
+          const text = item.mono ? 'font-mono text-xs' : undefined;
+          const tip = item.tip ?? item.title;
           return (
             <li key={i} className="flex items-center gap-2">
               {item.to && !last ? (
-                <Link to={item.to} className={`${text} hover:text-fg hover:underline`} title={item.title}>
-                  {item.label}
-                </Link>
+                <Tip content={tip}>
+                  <Link to={item.to} className={cn(text, 'hover:text-fg hover:underline')}>
+                    {item.label}
+                  </Link>
+                </Tip>
               ) : (
-                <span className={text} title={item.title} aria-current={last ? 'page' : undefined}>
-                  {item.label}
-                </span>
+                <Tip content={tip}>
+                  <span className={text} aria-current={last ? 'page' : undefined}>
+                    {item.label}
+                  </span>
+                </Tip>
               )}
               {!last && <span aria-hidden="true">/</span>}
             </li>

@@ -1,33 +1,28 @@
+import type { MouseEvent } from 'react';
 import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/ToggleGroup';
+
+/** The toggle may sit inside a click-to-edit block: switching the view must not start editing. */
+const stop = (e: MouseEvent) => e.stopPropagation();
 
 /** Rendered / Raw switch; the choice is global (all Markdown blocks) and remembered in localStorage. */
-export function MarkdownToggle({ className = '' }: { className?: string }) {
+export function MarkdownToggle({ className }: { className?: string }) {
   const [raw, setRaw] = useMarkdownRaw();
-  const option = (active: boolean, value: boolean, text: string) => (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={(e) => {
-        e.stopPropagation();
-        setRaw(value);
-      }}
-      className={`px-1.5 py-0.5 text-xs ${
-        active
-          ? 'bg-surface-muted font-medium text-fg'
-          : 'text-muted hover:bg-chip'
-      }`}
-    >
-      {text}
-    </button>
-  );
   return (
-    <span
-      role="group"
+    <ToggleGroup
+      type="single"
+      variant="segment"
       aria-label="Notes view"
-      className={`inline-flex shrink-0 overflow-hidden rounded border border-line ${className}`}
+      value={raw ? 'raw' : 'rendered'}
+      onValueChange={(v) => setRaw(v === 'raw')}
+      className={className}
     >
-      {option(!raw, false, 'Rendered')}
-      {option(raw, true, 'Raw')}
-    </span>
+      <ToggleGroupItem value="rendered" onClick={stop}>
+        Rendered
+      </ToggleGroupItem>
+      <ToggleGroupItem value="raw" onClick={stop}>
+        Raw
+      </ToggleGroupItem>
+    </ToggleGroup>
   );
 }

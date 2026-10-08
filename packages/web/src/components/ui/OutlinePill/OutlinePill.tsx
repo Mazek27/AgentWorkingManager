@@ -1,28 +1,31 @@
 import type { ReactNode } from 'react';
-import { pillOutline, type PillTone } from '@/lib/ui';
+import { Toggle, type ToggleTone } from '@/components/ui/Toggle';
+import { Tip } from '@/components/ui/Tooltip';
 
 /**
- * Outline filter pill (`padding 6px 12px; radius 999px; 13px`): "Needs input 2" (purple), "Show archived",
- * "Trash 2". A toggle: `aria-pressed` mirrors `active`.
+ * @deprecated Transitional shim (D-5): the old `OutlinePill` props on `Toggle variant="pill"`. Use `Toggle`
+ * (`pressed` / `onPressedChange`, `Tip` for the tooltip); WCR-11 deletes this file.
  */
 export function OutlinePill({
   active = false,
   tone = 'neutral',
   onClick,
   title,
-  className = '',
+  className,
   children,
 }: {
   active?: boolean;
-  tone?: PillTone;
+  tone?: ToggleTone;
   onClick?: () => void;
   title?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <button type="button" aria-pressed={active} title={title} className={`${pillOutline(active, tone)} ${className}`} onClick={onClick}>
-      {children}
-    </button>
+    <Tip content={title}>
+      <Toggle variant="pill" tone={tone} pressed={active} onPressedChange={() => onClick?.()} className={className}>
+        {children}
+      </Toggle>
+    </Tip>
   );
 }
