@@ -7,6 +7,7 @@ import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
+import { DocumentsCard } from '@/components/task/DocumentsCard';
 import { FilesTable } from '@/components/task/FilesTable';
 import { FooterActions } from '@/components/task/FooterActions';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
@@ -73,6 +74,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
             <FilesTable task={task} project={project.data} />
+            <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
             <HandoffDodSection task={task} project={project.data} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />

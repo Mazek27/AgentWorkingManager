@@ -12,10 +12,12 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { removeLinkPatch } from '@/lib/links';
+import { SubtaskEntries } from './SubtaskEntries';
 
 /**
  * Expanded details of a subtask row: status select and Move to trash, then the notes (rendered, Edit notes,
- * history) and the linked files / commits (add via add-links, unlink via PATCH with the filtered list).
+ * history), the subtask's note entries and the linked files / commits (add via add-links, unlink via PATCH with the
+ * filtered list).
  */
 export function SubtaskDetails({
   id,
@@ -89,6 +91,7 @@ export function SubtaskDetails({
           </Button>
         )}
         <NoteHistory taskId={subtask.taskId} projectId={projectId} subtaskId={subtask.id} currentNotes={subtask.notes} />
+        <SubtaskEntries taskId={subtask.taskId} subtaskId={subtask.id} />
         <LinkList
           files={subtask.files}
           commits={subtask.commits}

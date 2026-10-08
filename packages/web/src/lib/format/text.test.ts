@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { countLabel, plural, shortId, splitLines, truncate } from './text';
+import { countLabel, formatBytes, plural, shortId, splitLines, truncate } from './text';
+
+describe('formatBytes', () => {
+  it('uses B below 1 KB, one decimal below 10, whole numbers above', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(1023)).toBe('1023 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(262_144)).toBe('256 KB');
+    expect(formatBytes(1_258_291)).toBe('1.2 MB');
+  });
+});
 
 describe('splitLines', () => {
   it('trims lines and drops empty ones (CRLF too)', () => {
