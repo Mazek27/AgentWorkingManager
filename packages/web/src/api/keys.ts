@@ -38,4 +38,10 @@ export const keys = {
   webhookDeliveriesFor: (webhookId: string, status: string) => ['webhookDeliveries', webhookId, status] as const,
   /** One delivery with its envelope (`GET /api/webhook-deliveries/:id`). */
   webhookDelivery: (id: string) => ['webhookDelivery', id] as const,
+  /** `GET /api/github/status` (not SSE-invalidated; refetched when the import dialog opens). */
+  githubStatus: () => ['github', 'status'] as const,
+  /** Prefix of every GitHub issue list of a project. */
+  githubIssuesOf: (projectId: string) => ['github-issues', projectId] as const,
+  /** One issue list (`search` = its query string); not SSE-invalidated (each refetch spends GitHub rate limit). */
+  githubIssues: (projectId: string, search: string) => ['github-issues', projectId, search] as const,
 };

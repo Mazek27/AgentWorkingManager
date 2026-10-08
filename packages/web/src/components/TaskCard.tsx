@@ -5,6 +5,7 @@ import { useDeleteTask } from '../api/queries';
 import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
 import { useTick } from '../hooks/useTick';
 import { agentState, agentStateTitle, timeAgo } from '../lib/format';
+import { externalRefChip, externalRefLabel } from '../lib/github';
 import { card, selectedRing } from '../lib/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DodChip } from './DodChip';
@@ -118,8 +119,17 @@ export function TaskCard({
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
+  const refChip = externalRefChip(task.externalRef);
   const chips = (
     <>
+      {refChip && (
+        <span
+          className={`${chip} bg-slate-100 font-mono text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
+          title={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}
+        >
+          {refChip}
+        </span>
+      )}
       {waiting && (
         <span
           className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}

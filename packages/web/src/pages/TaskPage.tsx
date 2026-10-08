@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { STATUSES, dodSummary } from '@awm/shared';
+import { STATUSES, dodSummary, effectiveGithubRepo } from '@awm/shared';
 import type { Project, Status, Subtask, TaskDetail } from '@awm/shared';
 import {
   useAddLinks,
@@ -9,8 +9,11 @@ import {
   useAddSubtasks,
   useDeleteSubtask,
   useDeleteTask,
+  useExportTaskToGithub,
+  useGithubStatus,
   useMoveSubtask,
   useProject,
+  useUnlinkExternalRef,
   useTask,
   useTasks,
   useUpdateSubtask,
@@ -38,6 +41,7 @@ import { SubtaskRow } from '../components/SubtaskRow';
 import { NeedsInputBadge, deleteTaskText } from '../components/TaskCard';
 import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel, timeAgo } from '../lib/format';
+import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '../lib/github';
 import { btn, btnDanger, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
 /** Title (click to edit; blank reverts) and description (multiline, Ctrl+Enter; blank clears). */
@@ -321,6 +325,84 @@ function DodSection({ task, project }: { task: TaskDetail; project?: Project }) 
   );
 }
 
+/**
+ * GitHub link of the task: linked -> `owner/repo#123` (new tab) + Unlink; unlinked -> "Create GitHub issue"
+ * (disabled with the reason as tooltip when the project has no repository or GitHub is unavailable).
+ */
+function GithubControls({ task, project }: { task: TaskDetail; project?: Project }) {
+  const exportTask = useExportTaskToGithub();
+  const unlink = useUnlinkExternalRef();
+  const status = useGithubStatus(!task.externalRef);
+  const [confirm, setConfirm] = useState<'export' | 'unlink' | null>(null);
+  const repo = project ? effectiveGithubRepo(project) : null;
+  const vars = { taskId: task.id, projectId: task.projectId };
+  const linkBtn =
+    'text-xs text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100';
+
+  if (task.externalRef) {
+    const url = externalRefUrl(task.externalRef);
+    const text = externalRefLabel(task.externalRef);
+    return (
+      <span className="inline-flex items-center gap-2 text-sm">
+        {url ? (
+          <a href={url} target="_blank" rel="noopener noreferrer" className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+            {text}
+          </a>
+        ) : (
+          <span className="font-mono">{text}</span>
+        )}
+        <button type="button" className={linkBtn} disabled={unlink.isPending} onClick={() => setConfirm('unlink')}>
+          Unlink
+        </button>
+        <ConfirmDialog
+          open={confirm === 'unlink'}
+          title="Unlink GitHub issue"
+          confirmLabel="Unlink"
+          pendingLabel="Unlinking..."
+          danger={false}
+          pending={unlink.isPending}
+          error={unlink.error}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => unlink.mutate(vars, { onSuccess: () => setConfirm(null) })}
+        >
+          {`Remove the link to ${text}? The issue on GitHub is not changed; it can be imported or created again.`}
+        </ConfirmDialog>
+      </span>
+    );
+  }
+
+  const reason = !repo ? 'Set the project’s GitHub repository first (Import from GitHub on the project page)' : githubUnavailableReason(status.data);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        className={linkBtn}
+        disabled={!!reason || exportTask.isPending}
+        title={reason ?? `Create an issue in ${repo} from this task and link it`}
+        onClick={() => {
+          exportTask.reset();
+          setConfirm('export');
+        }}
+      >
+        {exportTask.isPending ? 'Creating issue...' : 'Create GitHub issue'}
+      </button>
+      <ConfirmDialog
+        open={confirm === 'export'}
+        title="Create GitHub issue"
+        confirmLabel="Create issue"
+        pendingLabel="Creating..."
+        danger={false}
+        pending={exportTask.isPending}
+        error={exportTask.error}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => exportTask.mutate(vars, { onSuccess: () => setConfirm(null) })}
+      >
+        {`Create an issue in ${repo ?? ''}? Title, description, subtasks and linked commits are copied; the task gets linked to it.`}
+      </ConfirmDialog>
+    </span>
+  );
+}
+
 /** Open questions (answer boxes), oldest first so they read in the order they were asked. */
 function QuestionsSection({ task, focus }: { task: TaskDetail; focus: boolean }) {
   const open = task.questions.filter((q) => q.status === 'open').reverse();
@@ -440,6 +522,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
                 </button>
               )}
             </span>
+            <GithubControls task={task} project={project.data} />
           </div>
           {task.orphaned && task.assignedAgent && (
             <div

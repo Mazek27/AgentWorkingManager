@@ -6,6 +6,10 @@ import type {
   CreateProjectInput,
   CreateTaskInput,
   CreateTemplateInput,
+  GithubIssueSummary,
+  GithubStatus,
+  ImportGithubIssuesInput,
+  ImportGithubIssuesResult,
   Message,
   NoteVersion,
   Overview,
@@ -716,5 +720,76 @@ export function useRetryDelivery(projectId: string) {
     mutationFn: ({ id }: { id: string; webhookId: string }) =>
       apiFetch<WebhookDelivery>(`/api/webhook-deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
     onSettled: (_data, _err, vars) => invalidateWebhooks(qc, projectId, vars.webhookId),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// GitHub issues (CONTRACT "GitHub integration")
+// ---------------------------------------------------------------------------
+
+export function useGithubStatus(enabled = true) {
+  return useQuery({
+    queryKey: keys.githubStatus(),
+    queryFn: () => apiFetch<GithubStatus>('/api/github/status'),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
+/** Issues of the project's repository; `search` is the query string (`state`, `labels`, `limit`). */
+export function useGithubIssues(projectId: string, search: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.githubIssues(projectId, search),
+    queryFn: () => apiFetch<GithubIssueSummary[]>(`/api/projects/${encodeURIComponent(projectId)}/github/issues?${search}`),
+    staleTime: 60_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useImportGithubIssues(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ImportGithubIssuesInput) =>
+      apiFetch<ImportGithubIssuesResult>(`/api/projects/${encodeURIComponent(projectId)}/github/import`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.githubIssuesOf(projectId) });
+      invalidateForEvent(qc, { type: 'task.changed', projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId });
+    },
+  });
+}
+
+export function useExportTaskToGithub() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId }: { taskId: string; projectId: string }) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/github/export`, { method: 'POST' }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.taskId);
+      void qc.invalidateQueries({ queryKey: keys.githubIssuesOf(vars.projectId) });
+    },
+  });
+}
+
+export function useUnlinkExternalRef() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId }: { taskId: string; projectId: string }) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/external-ref`, { method: 'DELETE' }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.taskId);
+      void qc.invalidateQueries({ queryKey: keys.githubIssuesOf(vars.projectId) });
+    },
   });
 }

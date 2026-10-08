@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { Activity } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
 import { statusLabel, timeAgo } from '../lib/format';
+import { externalRefLabel } from '../lib/github';
 import type { Status } from '@awm/shared';
 import { EmptyState } from './EmptyState';
 
@@ -44,8 +45,13 @@ export function describeActivity(a: Activity): string {
     case 'task.created': {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
       const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
+      if (str(p.externalRef)) return `imported task "${str(p.title)}" from ${externalRefLabel(str(p.externalRef))}`;
       return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}${from}`;
     }
+    case 'task.linked':
+      return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
+    case 'task.unlinked':
+      return `unlinked ${externalRefLabel(str(p.externalRef)) ?? 'the external issue'}`;
     case 'task.updated':
       if (isMove(p)) return `moved task from position ${p.from} to ${p.to}`;
       return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
