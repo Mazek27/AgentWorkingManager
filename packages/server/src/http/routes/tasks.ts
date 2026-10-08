@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import {
   AddLinksInput,
   AddNoteInput,
@@ -6,11 +6,12 @@ import {
   CreateTaskInput,
   ListNoteVersionsQuery,
   MoveTaskInput,
+  ReleaseTaskBody,
   SyncSubtasksInput,
   UpdateTaskInput,
 } from '@awm/shared';
 import type { Services } from '../../services/index.js';
-import { actorFrom } from '../actor.js';
+import { AGENT_HEADER, actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 export function taskRoutes(s: Services) {
@@ -39,6 +40,30 @@ export function taskRoutes(s: Services) {
   app.post('/:id/move', async (c) => {
     const input = await parseBody(c, MoveTaskInput);
     return c.json(s.tasks.move(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /**
+   * Claim / release over REST (CONTRACT "Claiming"): the agent is the `x-awm-agent-id` header, which must name a
+   * registered agent (400 otherwise); the services enforce the claim rules (404 / 409).
+   */
+  const noAgent = (c: Context) => c.json({ error: `Claiming requires a registered agent: send ${AGENT_HEADER}` }, 400);
+
+  app.post('/:id/claim', (c) => {
+    const agentId = actorFrom(c, s)?.agentId;
+    if (!agentId) return noAgent(c);
+    return c.json(s.tasks.claim(c.req.param('id'), agentId));
+  });
+
+  app.post('/:id/release', async (c) => {
+    const agentId = actorFrom(c, s)?.agentId;
+    if (!agentId) return noAgent(c);
+    // The body is optional (`{note?}`); without a content type it is treated as `{}`.
+    const input = c.req.header('content-type') ? await parseBody(c, ReleaseTaskBody) : {};
+    const id = c.req.param('id');
+    s.tasks.release(id, agentId, input.note);
+    const task = s.tasks.get(id);
+    if (!task) return c.json({ error: `Task not found: ${id}` }, 404);
+    return c.json(task);
   });
 
   app.delete('/:id', (c) => {

@@ -604,6 +604,10 @@ export const ReleaseTaskInput = z.object({
 });
 export type ReleaseTaskInput = z.infer<typeof ReleaseTaskInput>;
 
+/** `POST /api/tasks/:id/release` body (the agent comes from the `x-awm-agent-id` header); the body may be omitted. */
+export const ReleaseTaskBody = ReleaseTaskInput.omit({ agentId: true });
+export type ReleaseTaskBody = z.infer<typeof ReleaseTaskBody>;
+
 export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
