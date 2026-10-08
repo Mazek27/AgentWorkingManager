@@ -15,6 +15,7 @@ import {
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { actorKey, buildSessions } from './sessions.js';
 
 /** One activity row as `computeMetrics` needs it (rows must be ordered by `createdAt`, then insertion). */
 export interface MetricsRow {
@@ -74,8 +75,6 @@ const statusOf = (v: unknown): Status | null => {
 };
 
 const TASK_TRANSITIONS = new Set<ActivityType>(['task.status_changed', 'task.claimed', 'task.released']);
-/** Server-written rows attributed to an agent that are not the agent's own work. */
-const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned']);
 
 /** Median of a non-empty list (mean of the middle pair for even counts), rounded to an integer. */
 export function median(values: number[]): number {
@@ -235,7 +234,7 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
   const statusMs = zeroMs();
   const cycles: number[] = [];
   const credit = new Map<string, { actor: Actor; tasks: number; subtasks: number }>();
-  const keyOf = (agentId: string | null) => agentId ?? '';
+  const keyOf = actorKey;
   const creditFor = (actor: Actor) => {
     const key = keyOf(actor.agentId);
     let c = credit.get(key);
@@ -292,50 +291,16 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
       ...(input.includeSubtasks ? { subtasks: (subsByTask.get(tr.id) ?? []).sort(subtaskOrder).map(toSubtask) } : {}),
     }));
 
-  // ---- agents: sessions ----
+  // ---- agents: sessions (shared rule, services/sessions.ts) ----
   const agentRows = new Map(input.agents.map((a) => [a.id, a]));
-  interface SessionState {
-    name: string | null;
-    sessions: Array<[number, number]>;
-    cur: [number, number] | null;
-    last: number | null;
-  }
-  const states = new Map<string, SessionState>();
-  const stateFor = (agentId: string | null) => {
-    const key = keyOf(agentId);
-    let s = states.get(key);
-    if (!s) states.set(key, (s = { name: null, sessions: [], cur: null, last: null }));
-    return s;
-  };
-  const endSession = (s: SessionState, end?: number) => {
-    if (!s.cur) return;
-    if (end !== undefined && end > s.cur[1] && end - s.cur[1] <= SESSION_GAP_MS) s.cur[1] = Math.min(end, input.now);
-    s.sessions.push(s.cur);
-    s.cur = null;
-  };
-  for (const row of rows) {
-    const t = Date.parse(row.createdAt);
-    if (row.agentId === null && row.payload.auto === true) continue; // server sweep (auto archive)
-    const s = stateFor(row.agentId);
-    if (row.agentName) s.name = row.agentName;
-    if (row.type === 'agent.stale') {
-      const lastSeen = typeof row.payload.lastSeenAt === 'string' ? Date.parse(row.payload.lastSeenAt) : undefined;
-      endSession(s, lastSeen);
-      continue;
-    }
-    if (SWEEP_ROWS.has(row.type)) continue;
-    if (row.type === 'agent.registered' || !s.cur || t - s.cur[1] > SESSION_GAP_MS) {
-      endSession(s);
-      s.cur = [t, t];
-    } else {
-      s.cur[1] = Math.max(s.cur[1], t);
-    }
-    s.last = Math.max(s.last ?? t, t);
-  }
-  for (const [key, s] of states) {
-    const lastSeen = key ? agentRows.get(key)?.lastSeenAt : undefined;
-    endSession(s, lastSeen ? Date.parse(lastSeen) : undefined);
-  }
+  const states = buildSessions(rows, {
+    gapMs: SESSION_GAP_MS,
+    now: input.now,
+    lastSeenAt: (id) => {
+      const seen = agentRows.get(id)?.lastSeenAt;
+      return seen ? Date.parse(seen) : undefined;
+    },
+  });
 
   const agentKeys = new Set([...states.keys(), ...credit.keys()]);
   const agentList: AgentMetrics[] = [];
@@ -344,7 +309,7 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     let sessions = 0;
     let total = 0;
     let longest = 0;
-    for (const [start, end] of s?.sessions ?? []) {
+    for (const { start, end } of s?.sessions ?? []) {
       if (end < fromMs || start > endMs) continue;
       const d = Math.max(0, Math.min(end, endMs) - Math.max(start, fromMs));
       sessions++;
@@ -356,7 +321,7 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     const agentId = key || null;
     const row = agentId ? agentRows.get(agentId) : undefined;
     const lastSeen = row ? Date.parse(row.lastSeenAt) : null;
-    const lastActive = Math.max(s?.last ?? -Infinity, lastSeen ?? -Infinity);
+    const lastActive = Math.max(s?.lastRowAt ?? -Infinity, lastSeen ?? -Infinity);
     agentList.push({
       agentId,
       name: agentId ? (row?.name ?? s?.name ?? c?.actor.agentName ?? agentId) : METRICS_UI_AGENT_NAME,
