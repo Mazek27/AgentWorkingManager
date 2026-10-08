@@ -15,7 +15,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | PUT | `/api/projects/:id/notes` | `SetProjectNotesInput` `{text (max 10000), mode?: 'replace' \| 'append' (default replace), baseVersion?}` | `ProjectNotes`; 400 invalid, 404 unknown project, 409 stale `baseVersion` or an append past 10000 chars |
 | GET | `/api/projects/:id/templates` | — | `TaskTemplate[]` `{id, projectId, name, description, subtasks: string[], createdAt, updatedAt}` ordered by name (case-insensitive), see "Task templates"; 404 unknown project |
 | POST | `/api/projects/:id/templates` | `CreateTemplateInput` `{name (trimmed, 1..50), description? (max 2000), subtasks (1..50 titles, each trimmed 1..300)}` | `TaskTemplate` (201); 400 invalid, 404 unknown project, 409 name taken in the project (case-insensitive) |
-| GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `dodCheck`, see "Definition of done", and with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
+| GET | `/api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=` | — (all params optional, see "Task list filters") | `TaskWithCounts[]` matching the filters, ordered by `position, createdAt`; 400 invalid filter, 404 unknown project (each task with `dodCheck`, see "Definition of done", and with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
 | GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
@@ -42,6 +42,18 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/events` | — | SSE stream |
 
 Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; a task template name already used in the project (`Template name already exists: <name>`), see "Task templates"; unknown `dodConfirmed` ids (`Unknown DoD item ids: x. Current items: id=text; ...`) or `dodConfirmed` on a task that is not (becoming) done, see "Definition of done"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
+
+## Task list filters
+
+`GET /api/projects/:id/tasks` query (`TaskFilterSchema` in shared; read-only: no activity, no events). All filters combine with AND; without any the full list is returned (the plugin's SessionStart hook relies on that). MCP `list_tasks` keeps only `status` (single value).
+
+- `status`: one status or a comma list (`todo,blocked`); duplicates dropped. Unknown value -> 400.
+- `q`: trimmed, 1..200 chars (> 200 -> 400). Split on whitespace into terms (at most 5; the rest are ignored); **every** term must occur as a case-insensitive substring in the task `title`, `description` or `notes`, or in the `title` / `notes` of one of its subtasks (a subtask-only match returns the parent task; its `subtaskCounts` still count all subtasks). Matching is literal (`%`, `_`, `\` are escaped) and case folding is ASCII-only (SQLite `LIKE`), so non-ASCII letters match case-sensitively. Activity and agent names are not searched.
+- `agent`: an agent id (tasks assigned to it) or `none` (unassigned). An unknown id is not an error: the result is `[]`.
+- `updatedFrom` / `updatedTo`: ISO-8601 datetimes (an offset is allowed and normalised to UTC), **inclusive** bounds on `updatedAt` ("last updated": every status change, note or edit bumps it). `updatedFrom` after `updatedTo` -> 400.
+- Empty or whitespace-only values (`?q=&status=`) are treated as absent.
+
+The web UI keeps its filters in the page URL (`status`, `q`, `agent`, `from` / `to` as local `YYYY-MM-DD` dates sent as local start / end of day in UTC, plus the client-side toggles `orphaned=1` and `needsInput=1`); filtered queries use the key `['tasks', projectId, filter]`, so the `['tasks', projectId]` invalidations below refresh them.
 
 ## SSE (`/api/events`)
 

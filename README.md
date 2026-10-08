@@ -172,6 +172,8 @@ Domain errors (not found, conflicts such as a task held by another agent, invali
 
 The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
 
+The project page's task list can be filtered by status, text (task and subtask titles, descriptions and notes), agent (or unassigned), last-updated date range, and the orphaned / needs-input toggles. Filters live in the page URL, so a filtered view survives reloads and can be shared; the server side is `GET /api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=` (see [docs/CONTRACT.md](docs/CONTRACT.md#task-list-filters)). MCP `list_tasks` is unchanged.
+
 ## Data model
 
 ```
