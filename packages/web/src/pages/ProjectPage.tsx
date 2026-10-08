@@ -27,6 +27,7 @@ import { QuestionPrompt } from '../components/QuestionPrompt';
 import { SortableList } from '../components/SortableList';
 import { TaskCard } from '../components/TaskCard';
 import { TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
+import { MarkdownText } from '../components/MarkdownText';
 import { TemplatesModal } from '../components/TemplatesModal';
 import { useProjectView, type ProjectView } from '../hooks/useProjectView';
 import { splitLines } from '../lib/format';
@@ -357,9 +358,7 @@ export function ProjectPage() {
           )}
           <RepoUrlEditor key={project.data.repoUrl ?? ''} project={project.data} />
           {project.data.description && (
-            <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600 dark:text-zinc-300">
-              {project.data.description}
-            </p>
+            <MarkdownText source={project.data.description} className="mt-1 text-sm text-slate-600 dark:text-zinc-300" />
           )}
         </div>
         <div className="flex flex-wrap gap-2">
