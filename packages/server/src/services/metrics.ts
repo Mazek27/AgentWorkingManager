@@ -83,14 +83,22 @@ export function median(values: number[]): number {
   return Math.round(sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
+interface ReplayInput {
+  rows: MetricsRow[];
+  tasks: MetricsInput['tasks'];
+  subtasks: MetricsInput['subtasks'];
+  /** Window (ms): intervals are clipped to `[fromMs, endMs]`; `touched` / lastActivity use `[fromMs, toMs]`. */
+  fromMs: number;
+  toMs: number;
+  endMs: number;
+}
+
 /**
- * Pure metrics computation (CONTRACT "Metrics"): replays status transitions from the activity rows, clips every
- * interval to `[from, min(to, now)]`, derives agent sessions and completion credit. No DB, no clock.
+ * Status replay of a project's tasks and subtasks (CONTRACT "Metrics", Status replay): the shared basis of
+ * `computeMetrics` and `taskCompletions`. Pure.
  */
-export function computeMetrics(input: MetricsInput): ProjectMetrics {
-  const fromMs = Date.parse(input.from);
-  const toMs = Date.parse(input.to);
-  const endMs = Math.min(toMs, input.now);
+function replayStatus(input: ReplayInput) {
+  const { fromMs, toMs, endMs } = input;
   const inWindow = (t: number) => t >= fromMs && t <= toMs;
   const rows = [...input.rows].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
 
@@ -226,6 +234,59 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
   };
   finish(taskTracks, dbTasks);
   finish(subTracks, dbSubtasks);
+
+  return { rows, dbTasks, dbSubtasks, taskTracks, subTracks, lastActivity };
+}
+
+/** Who finished a task and when (the latest transition to `done`; creation in `done` counts). */
+export interface TaskCompletion {
+  at: string;
+  agentId: string | null;
+  agentName: string | null;
+}
+
+/**
+ * Completion of every task that is `done` now, from the same replay as the metrics completion credit (no window).
+ * Tasks whose transition to `done` is not in the activity log (legacy rows) are absent: callers fall back.
+ */
+export function taskCompletions(input: Pick<MetricsInput, 'rows' | 'tasks'> & { subtasks?: MetricsInput['subtasks'] }) {
+  const { taskTracks } = replayStatus({
+    rows: input.rows,
+    tasks: input.tasks,
+    subtasks: input.subtasks ?? [],
+    fromMs: -Infinity,
+    toMs: Infinity,
+    endMs: Infinity,
+  });
+  const out = new Map<string, TaskCompletion>();
+  for (const tr of taskTracks.values()) {
+    if (tr.deleted || tr.status !== 'done' || tr.doneAt === null) continue;
+    out.set(tr.id, {
+      at: new Date(tr.doneAt).toISOString(),
+      agentId: tr.doneBy?.agentId ?? null,
+      agentName: tr.doneBy?.agentName ?? null,
+    });
+  }
+  return out;
+}
+
+/**
+ * Pure metrics computation (CONTRACT "Metrics"): replays status transitions from the activity rows, clips every
+ * interval to `[from, min(to, now)]`, derives agent sessions and completion credit. No DB, no clock.
+ */
+export function computeMetrics(input: MetricsInput): ProjectMetrics {
+  const fromMs = Date.parse(input.from);
+  const toMs = Date.parse(input.to);
+  const endMs = Math.min(toMs, input.now);
+  const inWindow = (t: number) => t >= fromMs && t <= toMs;
+  const { rows, dbTasks, dbSubtasks, taskTracks, subTracks, lastActivity } = replayStatus({
+    rows: input.rows,
+    tasks: input.tasks,
+    subtasks: input.subtasks,
+    fromMs,
+    toMs,
+    endMs,
+  });
 
   const visible = (tr: Track) => sumMs(tr.ms) > 0 || tr.touched;
   const completedInWindow = (tr: Track) => tr.status === 'done' && tr.doneAt !== null && inWindow(tr.doneAt) && tr.doneAt <= input.now;

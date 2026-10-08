@@ -1137,6 +1137,99 @@ export const TimelineSchema = z.object({
 export type Timeline = z.infer<typeof TimelineSchema>;
 
 // ---------------------------------------------------------------------------
+// Changelog export (CONTRACT "Changelog export")
+// ---------------------------------------------------------------------------
+
+/** A changelog entry's `summary` is truncated to this many chars (ending in "…"). */
+export const EXPORT_SUMMARY_MAX_CHARS = 2000;
+export const EXPORT_FORMATS = ['json', 'md'] as const;
+export const ExportFormatSchema = z.enum(EXPORT_FORMATS);
+export type ExportFormat = z.infer<typeof ExportFormatSchema>;
+
+/** `YYYY-MM-DD` (a whole UTC day) or an ISO-8601 datetime (offset allowed). */
+const DateOrDatetime = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Resolves export bounds to UTC ISO timestamps: a date-only `since` is that day's `00:00:00.000Z`, a date-only
+ * `until` its `23:59:59.999Z` (both inclusive, UTC); datetimes are normalised with `toISOString()`.
+ */
+export function resolveChangelogRange(since?: string, until?: string): { since: string | null; until: string | null } {
+  const bound = (v: string | undefined, end: boolean) => {
+    if (!v) return null;
+    if (DATE_ONLY_RE.test(v)) return `${v}T${end ? '23:59:59.999' : '00:00:00.000'}Z`;
+    return new Date(v).toISOString();
+  };
+  return { since: bound(since, false), until: bound(until, true) };
+}
+
+/** `GET /api/projects/:id/export` query. */
+export const ExportQuery = z
+  .object({
+    /** Response format: `json` (ProjectChangelog, default) or `md` (text/markdown). */
+    format: z.preprocess(emptyAsAbsent, ExportFormatSchema.default('json')),
+    /** Inclusive lower bound on the completion time (`YYYY-MM-DD` = start of that UTC day). */
+    since: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+    /** Inclusive upper bound on the completion time (`YYYY-MM-DD` = end of that UTC day). */
+    until: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+    /** List each entry's done subtasks (default false). */
+    includeSubtasks: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+    /** Keep archived done tasks (default true: they are typical changelog material). */
+    includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  })
+  .refine(
+    (q) => {
+      const r = resolveChangelogRange(q.since, q.until);
+      return r.since === null || r.until === null || r.since <= r.until;
+    },
+    { message: 'since must not be after until', path: ['since'] },
+  );
+export type ExportQuery = z.output<typeof ExportQuery>;
+
+export const CHANGELOG_SUMMARY_SOURCES = ['handoff', 'notes'] as const;
+export const ChangelogSummarySourceSchema = z.enum(CHANGELOG_SUMMARY_SOURCES);
+export type ChangelogSummarySource = z.infer<typeof ChangelogSummarySourceSchema>;
+
+/** One completed task. */
+export const ChangelogEntrySchema = z.object({
+  taskId: Id,
+  title: z.string(),
+  /** Latest transition to `done` (metrics replay; creation in `done` counts); fallback: the task's `createdAt`. */
+  completedAt: Timestamp,
+  /** Agent name on that transition; null = the UI or unknown. */
+  completedBy: z.string().nullable(),
+  /** Handoff `changed`, else the last timestamped note paragraph (whole notes without a timestamp); capped. */
+  summary: z.string().nullable(),
+  /** Where `summary` came from; null when there is none. */
+  summarySource: ChangelogSummarySourceSchema.nullable(),
+  /** Handoff `remaining` ('' = nothing left or no handoff). */
+  remaining: z.string(),
+  /** Commit SHAs linked to the task itself (as stored). */
+  commits: z.array(z.string()),
+  /** Files linked to the task itself. */
+  files: z.array(z.string()),
+  /** Subtasks that are not done. */
+  openSubtasks: z.number().int().nonnegative(),
+  archived: z.boolean(),
+  /** Only with `includeSubtasks`: the done subtasks, board order. */
+  subtasks: z.array(z.object({ title: z.string(), status: StatusSchema })).optional(),
+});
+export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
+
+/** `GET /api/projects/:id/export?format=json`: done tasks with summaries, newest completion first. */
+export const ProjectChangelogSchema = z.object({
+  project: z.object({ id: Id, name: z.string() }),
+  /** Resolved inclusive bounds (UTC); null = open. */
+  since: Timestamp.nullable(),
+  until: Timestamp.nullable(),
+  generatedAt: Timestamp,
+  total: z.number().int().nonnegative(),
+  entries: z.array(ChangelogEntrySchema),
+});
+export type ProjectChangelog = z.infer<typeof ProjectChangelogSchema>;
+
+// ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 

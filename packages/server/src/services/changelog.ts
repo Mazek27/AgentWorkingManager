@@ -1,0 +1,146 @@
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  EXPORT_SUMMARY_MAX_CHARS,
+  resolveChangelogRange,
+  type ActivityType,
+  type ChangelogEntry,
+  type ChangelogSummarySource,
+  type ProjectChangelog,
+} from '@awm/shared';
+import { activity, subtasks, tasks } from '../db/schema.js';
+import type { ServiceContext } from './context.js';
+import { taskCompletions } from './metrics.js';
+import type { ProjectsService } from './projects.js';
+import { parseSummary, tasksInProject } from './task-queries.js';
+
+/** Truncates to `max` chars, ending in "…". */
+export function truncateSummary(text: string, max: number = EXPORT_SUMMARY_MAX_CHARS): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Start of a paragraph written by `appendNote`: `[2026-10-07T20:15:00Z] ` at the start or after a blank line. */
+const NOTE_ENTRY_RE = /(?:^|\n\n)\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z](?: |$)/g;
+
+/**
+ * Fallback summary from the notes: the last timestamped paragraph without its `[ts] ` prefix; the whole trimmed
+ * notes when there is no timestamped paragraph (notes replaced via `update_task`); null when empty. Capped.
+ */
+export function pickSummary(notes: string | null | undefined): string | null {
+  const text = notes?.trim();
+  if (!text) return null;
+  let last: RegExpMatchArray | undefined;
+  for (const m of text.matchAll(NOTE_ENTRY_RE)) last = m;
+  const body = last ? text.slice(last.index! + last[0].length).trim() : text;
+  return body ? truncateSummary(body) : null;
+}
+
+/** Activity types the status replay needs for task completions (task-level rows only). */
+const REPLAY_TYPES: ActivityType[] = ['task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted'];
+
+export interface ChangelogOptions {
+  /** `YYYY-MM-DD` or ISO-8601 (see `resolveChangelogRange`); validated at the boundary. */
+  since?: string;
+  until?: string;
+  includeSubtasks?: boolean;
+  /** Default true. */
+  includeArchived?: boolean;
+}
+
+export type ChangelogService = ReturnType<typeof createChangelogService>;
+
+/** Read-only changelog export (CONTRACT "Changelog export"): no activity rows, no events. */
+export function createChangelogService(ctx: ServiceContext, deps: { projects: ProjectsService }) {
+  const { db } = ctx;
+
+  function build(projectId: string, opts: ChangelogOptions = {}, nowMs: number = Date.now()): ProjectChangelog {
+    const range = resolveChangelogRange(opts.since, opts.until);
+    // One read transaction: tasks, summaries, activity and subtasks come from the same snapshot.
+    const data = db.$client.transaction(() => {
+      const project = deps.projects.mustGet(projectId);
+      const done = tasksInProject(db, projectId, ['done'], opts.includeArchived ?? true);
+      const extras = db
+        .select({ id: tasks.id, summary: tasks.summary, files: tasks.files, commits: tasks.commits })
+        .from(tasks)
+        .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done')))
+        .all();
+      const rows = db
+        .select({
+          type: activity.type,
+          taskId: activity.taskId,
+          subtaskId: activity.subtaskId,
+          agentId: activity.agentId,
+          agentName: activity.agentName,
+          payload: activity.payload,
+          createdAt: activity.createdAt,
+        })
+        .from(activity)
+        .where(and(eq(activity.projectId, projectId), isNull(activity.subtaskId), inArray(activity.type, REPLAY_TYPES)))
+        .orderBy(asc(activity.createdAt), asc(sql`rowid`))
+        .all();
+      const doneSubtasks = opts.includeSubtasks
+        ? db
+            .select({ taskId: subtasks.taskId, title: subtasks.title, status: subtasks.status })
+            .from(subtasks)
+            .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
+            .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done'), eq(subtasks.status, 'done')))
+            .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
+            .all()
+        : [];
+      return { project, done, extras, rows, doneSubtasks };
+    })();
+
+    const completions = taskCompletions({ rows: data.rows, tasks: data.done });
+    const extras = new Map(data.extras.map((e) => [e.id, e]));
+    const subsByTask = new Map<string, Array<{ title: string; status: 'done' }>>();
+    for (const s of data.doneSubtasks) {
+      const list = subsByTask.get(s.taskId) ?? [];
+      list.push({ title: s.title, status: 'done' });
+      subsByTask.set(s.taskId, list);
+    }
+
+    const entries: ChangelogEntry[] = [];
+    for (const t of data.done) {
+      const completion = completions.get(t.id);
+      const completedAt = completion?.at ?? t.createdAt;
+      if (range.since !== null && completedAt < range.since) continue;
+      if (range.until !== null && completedAt > range.until) continue;
+      const extra = extras.get(t.id);
+      const handoff = parseSummary(extra?.summary);
+      let summary: string | null = null;
+      let summarySource: ChangelogSummarySource | null = null;
+      if (handoff?.changed.trim()) {
+        summary = truncateSummary(handoff.changed.trim());
+        summarySource = 'handoff';
+      } else {
+        summary = pickSummary(t.notes);
+        summarySource = summary === null ? null : 'notes';
+      }
+      entries.push({
+        taskId: t.id,
+        title: t.title,
+        completedAt,
+        completedBy: completion?.agentName ?? null,
+        summary,
+        summarySource,
+        remaining: handoff?.remaining ?? '',
+        commits: extra?.commits ?? [],
+        files: extra?.files ?? [],
+        openSubtasks: t.subtaskCounts.total - t.subtaskCounts.done,
+        archived: t.archivedAt !== null,
+        ...(opts.includeSubtasks ? { subtasks: subsByTask.get(t.id) ?? [] } : {}),
+      });
+    }
+    entries.sort((a, b) => (a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : a.taskId < b.taskId ? -1 : 1));
+
+    return {
+      project: { id: data.project.id, name: data.project.name },
+      since: range.since,
+      until: range.until,
+      generatedAt: new Date(nowMs).toISOString(),
+      total: entries.length,
+      entries,
+    };
+  }
+
+  return { build };
+}
