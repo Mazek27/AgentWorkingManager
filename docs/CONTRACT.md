@@ -84,7 +84,7 @@ Web maps events to TanStack Query invalidations:
 
 ## Notes semantics
 
-`add_note` / `POST /api/tasks/:id/notes` appends to `task.notes` (or `subtask.notes` when `subtaskId` is given) as a new paragraph prefixed with an ISO timestamp, e.g. `\n\n[2026-10-07T20:15:00Z] text`, and records an `note.added` activity with `{text, subtaskId}`.
+`add_note` / `POST /api/tasks/:id/notes` appends to `task.notes` (or `subtask.notes` when `subtaskId` is given) as a new paragraph prefixed with an ISO timestamp, e.g. `\n\n[2026-10-07T20:15:00Z] text`, and records an `note.added` activity with `{text, subtaskId}`. Notes and descriptions (task, subtask, project) are Markdown source: the server stores them verbatim and the web UI renders a safe GFM subset (no raw HTML, no images, links limited to http/https/mailto and `#anchor`), with a Rendered / Raw toggle.
 
 ## Activity payloads
 
