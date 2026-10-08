@@ -11,6 +11,7 @@ import { EventBus } from './events.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
+import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -55,6 +56,11 @@ export interface StartServerOptions {
   noAuth?: boolean;
   /** `$AWM_HOME` override for the token file (default env `AWM_HOME`, else `~/.awm`). */
   awmHome?: string;
+  /**
+   * Interval of the database maintenance pass (WAL checkpoint, conditional VACUUM, `PRAGMA optimize`) in ms;
+   * default env `AWM_MAINTENANCE_HOURS` (24 h); `0` turns it off. The first pass runs after one interval.
+   */
+  maintenanceEveryMs?: number;
 }
 
 export { isLoopbackHost } from './net.js';
@@ -162,6 +168,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
     ...(opts.quiet ? { log: () => {} } : {}),
   });
+  const maintenance = startMaintenance(sqlite, {
+    everyMs: opts.maintenanceEveryMs ?? maintenanceIntervalMs(process.env.AWM_MAINTENANCE_HOURS),
+    ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
+  });
   const port = (server.address() as AddressInfo).port;
   const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
@@ -185,6 +195,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
       sweeper.stop();
       archiver.stop();
+      maintenance.stop();
       sqlite.close();
     })();
     return closing;
