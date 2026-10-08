@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
 import type { TimelineLane, TimelineSession } from '@awm/shared';
-import { sessionSubline, sessionTaskNotes, sessionTitle, type SessionTaskNote } from '@/lib/timeline';
-import { btnLink, card, eyebrow } from '@/lib/ui';
+import { sessionSubline, sessionTaskNotes, sessionTitle, type SessionTaskNote, type Win } from '@/lib/timeline';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Eyebrow } from '@/components/ui/Eyebrow';
 import { taskPath } from '@/lib/hrefs';
-
-type Win = { fromMs: number; toMs: number; nowMs: number };
+import { cn } from '@/lib/utils';
 
 const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {
   green: 'text-green-deep',
@@ -36,9 +37,9 @@ export function SessionPanel({
 }) {
   const notes = lane && session ? sessionTaskNotes(lane, session, win.nowMs) : new Map<string, SessionTaskNote>();
   return (
-    <section aria-label="Selected session" aria-live="polite" className={`${card} flex flex-wrap gap-6 px-[18px] py-4`}>
+    <Card as="section" aria-label="Selected session" aria-live="polite" className="flex flex-wrap gap-6 px-[18px] py-4">
       <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5">
-        <span className={eyebrow}>Selected session</span>
+        <Eyebrow as="span">Selected session</Eyebrow>
         {lane && session ? (
           <>
             <span className="text-[17px] font-semibold">{sessionTitle(lane.name, session, win)}</span>
@@ -51,18 +52,18 @@ export function SessionPanel({
       {lane && session && (
         <div className="flex min-w-0 flex-[2_1_360px] flex-col gap-1.5">
           <span className="flex items-center justify-between gap-3">
-            <span className={eyebrow}>Tasks touched</span>
+            <Eyebrow as="span">Tasks touched</Eyebrow>
             {pinned && (
-              <button type="button" onClick={onClose} className={btnLink} aria-label="Close session details">
+              <Button variant="link" onClick={onClose} aria-label="Close session details">
                 Close
-              </button>
+              </Button>
             )}
           </span>
           {session.taskIds.length === 0 && <span className="text-muted">No task touched (registration, notes, messages).</span>}
           {session.taskIds.map((id) => {
             const title = titles.get(id);
             const note = notes.get(id);
-            const right = note && <span className={`shrink-0 text-[13px] ${NOTE_CLASSES[note.tone]}`}>{note.text}</span>;
+            const right = note && <span className={cn('shrink-0 text-[13px]', NOTE_CLASSES[note.tone])}>{note.text}</span>;
             return title ? (
               <Link key={id} to={taskPath(projectId, id)} className="flex justify-between gap-3 hover:text-accent">
                 <span className="min-w-0 truncate">{title}</span>
@@ -77,6 +78,6 @@ export function SessionPanel({
           })}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

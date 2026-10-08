@@ -2,6 +2,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleProvider } from '@/components/common/DragHandle';
+import type { ArrowKey } from '@/lib/board';
 
 /**
  * A sortable board card: provides the card's `DragHandle` (pointer, touch and dnd-kit keyboard drag) and forwards
@@ -15,7 +16,7 @@ export function KanbanItem({
 }: {
   id: string;
   disabled: boolean;
-  onKeyMove: (key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown') => void;
+  onKeyMove: (key: ArrowKey) => void;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -31,7 +32,7 @@ export function KanbanItem({
     }
   };
   return (
-    <div ref={setNodeRef} style={style} data-task-id={id} onKeyDown={onKeyDown} className={isDragging ? 'opacity-50' : ''}>
+    <div ref={setNodeRef} style={style} data-task-id={id} onKeyDown={onKeyDown} className={isDragging ? 'opacity-50' : undefined}>
       <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>
         {children}
       </DragHandleProvider>

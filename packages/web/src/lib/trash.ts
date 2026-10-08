@@ -1,13 +1,11 @@
 // Pure helpers for the trash (CONTRACT "Soft delete"): confirm texts, the toggle and the deleted-task banner.
 import type { Trash } from '@awm/shared';
-import { timeAgo } from '@/lib/format';
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+import { countLabel, timeAgo } from '@/lib/format';
 
 /** Confirm text for deleting a task: it goes to the trash with its subtasks (and says how many are open). */
 export function deleteTaskText(title: string, counts: { total: number; done: number }): string {
   const open = counts.total - counts.done;
-  const subs = counts.total > 0 ? ` and its ${plural(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
+  const subs = counts.total > 0 ? ` and its ${countLabel(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
   return `Move task "${title}"${subs} to the trash? You can restore it from the project's Trash.`;
 }
 

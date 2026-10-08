@@ -3,7 +3,7 @@
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
 import type { Activity, Status } from '@awm/shared';
-import { truncate } from '@/lib/format';
+import { countLabel, truncate } from '@/lib/format';
 import { externalRefLabel } from './github';
 import { statusLabel } from './status';
 
@@ -43,7 +43,7 @@ export function describeActivity(a: Activity): string {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
       const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
       if (str(p.externalRef)) return `imported task "${str(p.title)}" from ${externalRefLabel(str(p.externalRef))}`;
-      return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}${from}`;
+      return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}`;
     }
     case 'task.linked':
       return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
@@ -77,8 +77,7 @@ export function describeActivity(a: Activity): string {
       return `restored subtask "${str(p.title)}"`;
     case 'trash.purged': {
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
-      const plural = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
-      return `purged ${plural(n(p.tasks), 'task')} and ${plural(n(p.subtasks), 'subtask')} from the trash`;
+      return `purged ${countLabel(n(p.tasks), 'task')} and ${countLabel(n(p.subtasks), 'subtask')} from the trash`;
     }
     case 'note.added':
       return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
@@ -90,14 +89,14 @@ export function describeActivity(a: Activity): string {
       const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
       if (p.reason === 'deleted') return 'lost a dependency (the prerequisite task was deleted)';
       const parts = [
-        n(p.added) > 0 ? `added ${n(p.added)} dependenc${n(p.added) === 1 ? 'y' : 'ies'}` : '',
-        n(p.removed) > 0 ? `removed ${n(p.removed)} dependenc${n(p.removed) === 1 ? 'y' : 'ies'}` : '',
+        n(p.added) > 0 ? `added ${countLabel(n(p.added), 'dependency', 'dependencies')}` : '',
+        n(p.removed) > 0 ? `removed ${countLabel(n(p.removed), 'dependency', 'dependencies')}` : '',
       ].filter(Boolean);
       return parts.length > 0 ? parts.join(', ') : 'changed dependencies';
     }
     case 'agent.stale': {
       const n = typeof p.orphanedTaskCount === 'number' ? p.orphanedTaskCount : 0;
-      return `stopped responding${n > 0 ? ` (${n} open task${n === 1 ? '' : 's'} orphaned)` : ''}`;
+      return `stopped responding${n > 0 ? ` (${countLabel(n, 'open task')} orphaned)` : ''}`;
     }
     case 'agent.resumed':
       return 'is back';
@@ -130,7 +129,7 @@ export function describeActivity(a: Activity): string {
       return `updated milestone "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'milestone.deleted': {
       const n = Number(p.detachedTasks) || 0;
-      return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${n} task${n === 1 ? '' : 's'} left without one)` : ''}`;
+      return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} left without one)` : ''}`;
     }
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
@@ -155,8 +154,8 @@ function describeLinks(p: Record<string, unknown>): string {
   };
   const amount = (side: unknown) =>
     [
-      count(side, 'files') > 0 ? `${count(side, 'files')} file${count(side, 'files') === 1 ? '' : 's'}` : '',
-      count(side, 'commits') > 0 ? `${count(side, 'commits')} commit${count(side, 'commits') === 1 ? '' : 's'}` : '',
+      count(side, 'files') > 0 ? countLabel(count(side, 'files'), 'file') : '',
+      count(side, 'commits') > 0 ? countLabel(count(side, 'commits'), 'commit') : '',
     ]
       .filter(Boolean)
       .join(', ');

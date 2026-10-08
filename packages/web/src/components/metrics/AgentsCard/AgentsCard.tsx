@@ -1,6 +1,8 @@
 import type { AgentMetrics } from '@awm/shared';
-import { card } from '@/lib/ui';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Tip } from '@/components/ui/Tooltip';
 import { formatDuration, timeAgo } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 const TH = 'py-2 px-2 text-left font-semibold border-b border-line';
 
@@ -17,10 +19,7 @@ export function doneText(a: Pick<AgentMetrics, 'tasksCompleted' | 'subtasksCompl
  */
 export function AgentsCard({ agents, now }: { agents: readonly AgentMetrics[]; now: number }) {
   return (
-    <section aria-labelledby="metrics-agents" className={`${card} flex min-w-0 flex-[2_1_380px] flex-col gap-2.5 p-[18px]`}>
-      <h2 id="metrics-agents" className="text-base font-semibold">
-        Agents
-      </h2>
+    <SectionCard title="Agents" headingId="metrics-agents" padding="md" className="min-w-0 flex-[2_1_380px] gap-2.5">
       {agents.length === 0 ? (
         <p className="text-[13px] text-muted">No agent sessions in this window.</p>
       ) : (
@@ -38,23 +37,22 @@ export function AgentsCard({ agents, now }: { agents: readonly AgentMetrics[]; n
             <tbody>
               {agents.map((a, i) => {
                 const ui = a.agentId === null;
-                const cell = `px-2 py-2.5 tabular-nums${i === agents.length - 1 ? '' : ' border-b border-divider'}`;
+                const cell = cn('px-2 py-2.5 tabular-nums', i < agents.length - 1 && 'border-b border-divider');
                 const done = doneText(a);
                 return (
                   <tr key={a.agentId ?? 'ui'}>
-                    <td
-                      className={`${cell} max-w-48 truncate pl-0 ${ui ? 'text-muted' : 'font-semibold'}`}
-                      title={a.lastActiveAt ? `Last active ${timeAgo(a.lastActiveAt, now)}` : undefined}
-                    >
-                      {a.name}
-                    </td>
+                    <Tip content={a.lastActiveAt ? `Last active ${timeAgo(a.lastActiveAt, now)}` : undefined}>
+                      <td className={cn(cell, 'max-w-48 truncate pl-0', ui ? 'text-muted' : 'font-semibold')}>{a.name}</td>
+                    </Tip>
                     <td className={cell}>{a.sessions}</td>
                     <td className={cell}>{formatDuration(a.totalSessionMs)}</td>
                     <td className={cell}>{formatDuration(a.longestSessionMs)}</td>
-                    <td className={`${cell} pr-0`} title={`${a.tasksCompleted} tasks, ${a.subtasksCompleted} subtasks`}>
-                      {done.tasks}
-                      {done.subtasks && <span className="text-muted"> {done.subtasks}</span>}
-                    </td>
+                    <Tip content={`${a.tasksCompleted} tasks, ${a.subtasksCompleted} subtasks`}>
+                      <td className={cn(cell, 'pr-0')}>
+                        {done.tasks}
+                        {done.subtasks && <span className="text-muted"> {done.subtasks}</span>}
+                      </td>
+                    </Tip>
                   </tr>
                 );
               })}
@@ -63,6 +61,6 @@ export function AgentsCard({ agents, now }: { agents: readonly AgentMetrics[]; n
         </div>
       )}
       <p className="text-[13px] text-muted">Done counts tasks / subtasks completed in this window.</p>
-    </section>
+    </SectionCard>
   );
 }

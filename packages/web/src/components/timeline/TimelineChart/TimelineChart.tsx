@@ -1,10 +1,7 @@
 import type { Timeline } from '@awm/shared';
 import { useHotkeys } from '@/hooks/useHotkeys';
-import { axisTicks } from '@/lib/timeline';
+import { axisTicks, laneKey, type ActiveSession, type Win } from '@/lib/timeline';
 import { TimelineLane } from './TimelineLane';
-import { laneKey } from './types';
-import type { ActiveSession, Win } from './types';
-export { laneKey, type ActiveSession } from './types';
 
 /**
  * Gantt-style lanes (one per agent, the UI lane last) over a time axis: a `150px minmax(0, 1fr)` grid, bars

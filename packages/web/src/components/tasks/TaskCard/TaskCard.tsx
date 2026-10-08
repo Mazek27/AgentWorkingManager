@@ -2,7 +2,9 @@ import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { useTick } from '@/hooks/useTick';
-import { card, cardBoard, selectedRing } from '@/lib/ui';
+import { selectedRing } from '@/lib/ui';
+import { cn } from '@/lib/utils';
+import { cardVariants } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { DragHandle } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -56,11 +58,14 @@ export function TaskCard({
       <div
         ref={ref}
         data-selected={selected || undefined}
-        className={`${cardBoard} flex items-stretch transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''} ${selected ? selectedRing : ''}`}
+        className={cardVariants({
+          radius: 'board',
+          className: cn('flex items-stretch transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60', selected && selectedRing),
+        })}
       >
         <DragHandle
           className="my-2.5 ml-1 self-start py-0.5 text-dot-idle"
-          title="Drag to move (or focus, press Space, then the arrow keys)"
+          tip="Drag to move (or focus, press Space, then the arrow keys)"
         />
         <Link
           to={taskHref(task)}
@@ -80,7 +85,9 @@ export function TaskCard({
     <div
       ref={ref}
       data-selected={selected || undefined}
-      className={`${card} flex items-stretch gap-1 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''} ${selected ? selectedRing : ''}`}
+      className={cardVariants({
+        className: cn('flex items-stretch gap-1 transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60', selected && selectedRing),
+      })}
     >
       <DragHandle className="my-2 ml-1 self-start py-1" />
       <Link to={taskHref(task)} aria-current={selected ? 'true' : undefined} className="block min-w-0 flex-1 p-3">

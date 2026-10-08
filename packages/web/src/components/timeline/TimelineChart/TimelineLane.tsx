@@ -1,9 +1,11 @@
 import type { TimelineLane as TimelineLaneData } from '@awm/shared';
 import { LaneLabel } from '@/components/timeline/LaneLabel';
-import { barLayout, sessionLabel } from '@/lib/timeline';
+import { Tip } from '@/components/ui/Tooltip';
+import { barLayout, laneKey, sessionLabel, type ActiveSession, type Win } from '@/lib/timeline';
+import { cn } from '@/lib/utils';
 import { TimelineMarker } from './TimelineMarker';
-import { type Win, type ActiveSession, laneKey } from './types';
 
+/** One lane of the chart: its `LaneLabel` cell, then the session bars (hover / focus selects, click pins) and markers. */
 export function TimelineLane({
   lane,
   win,
@@ -24,14 +26,14 @@ export function TimelineLane({
   const ui = lane.agentId === null;
   const key = laneKey(lane);
   const mine = active?.lane === key ? active : null;
-  const border = last ? '' : 'border-b border-divider';
+  const border = last ? undefined : 'border-b border-divider';
   const barColor = ui ? 'bg-dot-idle hover:bg-col-todo' : 'bg-accent hover:bg-accent-text';
 
   return (
     <>
       <LaneLabel lane={lane} nowMs={win.nowMs} className={border} />
       <div
-        className={`relative h-[76px] ${border}`}
+        className={cn('relative h-[76px]', border)}
         onMouseLeave={() => {
           if (mine && !mine.pinned) setActive(null);
         }}
@@ -41,24 +43,27 @@ export function TimelineLane({
           const label = sessionLabel(lane.name, s, win.nowMs);
           const selected = mine?.session === s.start;
           return (
-            <button
-              key={s.start}
-              type="button"
-              aria-label={label}
-              title={label}
-              aria-pressed={selected && !!mine?.pinned}
-              onMouseEnter={() => {
-                if (!active?.pinned) setActive({ lane: key, session: s.start, pinned: false });
-              }}
-              onFocus={() => {
-                if (!active?.pinned) setActive({ lane: key, session: s.start, pinned: false });
-              }}
-              onClick={() => setActive(selected && mine?.pinned ? null : { lane: key, session: s.start, pinned: true })}
-              className={`absolute top-[26px] h-6 rounded-seg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${barColor} ${
-                s.open ? 'shadow-[0_0_0_3px_var(--awm-accent-glow)]' : ''
-              } ${selected ? 'ring-2 ring-fg ring-offset-2 ring-offset-surface' : ''}`}
-              style={{ left: `${left}%`, width: `max(6px, ${width}%)` }}
-            />
+            <Tip key={s.start} content={label}>
+              <button
+                type="button"
+                aria-label={label}
+                aria-pressed={selected && !!mine?.pinned}
+                onMouseEnter={() => {
+                  if (!active?.pinned) setActive({ lane: key, session: s.start, pinned: false });
+                }}
+                onFocus={() => {
+                  if (!active?.pinned) setActive({ lane: key, session: s.start, pinned: false });
+                }}
+                onClick={() => setActive(selected && mine?.pinned ? null : { lane: key, session: s.start, pinned: true })}
+                className={cn(
+                  'absolute top-[26px] h-6 rounded-seg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
+                  barColor,
+                  s.open && 'shadow-[0_0_0_3px_var(--awm-accent-glow)]',
+                  selected && 'ring-2 ring-fg ring-offset-2 ring-offset-surface',
+                )}
+                style={{ left: `${left}%`, width: `max(6px, ${width}%)` }}
+              />
+            </Tip>
           );
         })}
         {lane.markers.map((m, i) => (

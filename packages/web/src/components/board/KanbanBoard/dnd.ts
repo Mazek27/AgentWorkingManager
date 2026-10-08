@@ -1,8 +1,11 @@
 import type { Status } from '@awm/shared';
-import { closestCorners, pointerWithin, type CollisionDetection, type UniqueIdentifier } from '@dnd-kit/core';
+import { closestCorners, pointerWithin, type CollisionDetection, type DndContextProps, type UniqueIdentifier } from '@dnd-kit/core';
 import { COLUMN_PREFIX } from '@/components/board/KanbanColumn';
-import { columnOf, type BoardColumns } from '@/lib/board';
-import { STATUS_ORDER } from '@/lib/status';
+import { columnOf, type BoardColumns, type BoardMove } from '@/lib/board';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
+
+/** Sends one board move (`POST /api/tasks/:id/move`, optimistic); `onSettled` runs when the request is done. */
+export type SubmitMove = (id: string, move: BoardMove, onSettled?: () => void) => void;
 
 /** The column a dnd-kit id (card or column) belongs to. */
 export function containerOf(cols: BoardColumns, id: UniqueIdentifier): Status | null {
@@ -21,3 +24,32 @@ export const collisionDetection: CollisionDetection = (args) => {
   const cards = hits.filter((c) => !String(c.id).startsWith(COLUMN_PREFIX));
   return cards.length > 0 ? cards : hits;
 };
+
+/**
+ * Screen-reader instructions and announcements of the board drag (`DndContext accessibility`). `titleOf` names a
+ * card, `statusOf` gives the column an id is in right now (the live drag order).
+ */
+export function boardAccessibility(
+  titleOf: (id: UniqueIdentifier) => string,
+  statusOf: (id: UniqueIdentifier) => Status | null,
+): NonNullable<DndContextProps['accessibility']> {
+  return {
+    screenReaderInstructions: {
+      draggable:
+        'To pick up a task, press Space or Enter. Use the arrow keys to move it within or across columns, ' +
+        'Space or Enter to drop, Escape to cancel. Alt plus an arrow key on a focused task moves it directly.',
+    },
+    announcements: {
+      onDragStart: ({ active }) => `Picked up task "${titleOf(active.id)}".`,
+      onDragOver: ({ active, over }) => {
+        const s = over ? statusOf(over.id) : null;
+        return s ? `Task "${titleOf(active.id)}" is over ${statusLabel(s)}.` : undefined;
+      },
+      onDragEnd: ({ active, over }) => {
+        const s = over ? statusOf(active.id) : null;
+        return s ? `Dropped task "${titleOf(active.id)}" in ${statusLabel(s)}.` : 'Dropped.';
+      },
+      onDragCancel: ({ active }) => `Cancelled; task "${titleOf(active.id)}" returned to its place.`,
+    },
+  };
+}

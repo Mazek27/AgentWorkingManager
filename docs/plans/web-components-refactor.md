@@ -1192,6 +1192,48 @@ WCR-5 and run in parallel.
   suppression (section 11) verified on the Board; Board, List (filters, trash, archived), Metrics, Timeline match
   WCR-0.
 - **Model:** opus.
+- **As implemented (deviations / notes for later WPs):**
+  - Done: TaskFilterBar (Selects, `Toggle variant="pill"` + `Tip`, `Input inline`, `Label variant="inline"`),
+    BoardFilters (`variant="button"` Select, `Button`, `Card`), SearchBox on `Input size="sm" inline` (its `className`
+    is now merged onto the base), NewTaskForm (`FormField`, Selects, `MultiSelect` "Blocked by (optional)" with
+    `noun="task"` and placeholder "None"; the "Ctrl/Cmd-click" hint is gone with the native multi-select),
+    ArchiveDoneDialog (`ConfirmDialog mutation`, props `open` / `onOpenChange`, spread `useDisclosure().dialogProps`),
+    DeleteTaskButton (`useConfirm`), TaskCard / TaskListRow (`AgentDot`, `RelativeTime`, `cardVariants`, `cn`),
+    TaskChips / NeedsInputBadge / OrphanedPill / DodChip / TaskStatusRow on `Badge tip`, Trash rows (`Button`,
+    `RelativeTime`, `MutationError size="xs"`), new `tasks/TrashView` + `tasks/FilteredSummary` (#20) on Board and
+    List, `activity/ProjectActivityPanel` (owns the activity limit), ActivityTimeline on `RelativeTime` / `Badge`,
+    `metrics/MetricsTiles`, AgentsCard / TimeInStatusCard on `SectionCard padding="md"` (the legend is the `action`,
+    `self-center`), `timeline/TimelineLegend`, bars / markers / lane labels on `Tip` (markers without a task link are
+    `role="img"`), SessionPanel on `Card` / `Eyebrow` / `Button variant="link"`, Metrics / Timeline range on
+    `useSearchParamState`, Kanban / List move errors on `MutationError prefix`, List footer on
+    `ShortcutsFooter` + `LIST_SHORTCUTS` (`className="items-center gap-4"`).
+  - `barTitle` is in `lib/metrics.ts`; `Win`, `ActiveSession`, `laneKey` in `lib/timeline.ts` (+ tests). `countLabel`
+    sweep in `lib/{activity,metrics,timeline,trash}.ts`.
+  - KanbanBoard is split: `KanbanBoard/useBoardDrag.ts` (sensors, live drag order, drop, `dndProps` for
+    `DndContext`), `KanbanBoard/useKeyboardMove.ts` (Alt+Arrow moves, focus follow, live-region text, `boardRef`),
+    `KanbanBoard/dnd.ts` (`containerOf`, `collisionDetection`, `boardAccessibility`, `SubmitMove`; + `dnd.test.ts`).
+  - New `tasks/FilterSelect` (not in the target tree): a Select whose trigger is as wide as its widest option (every
+    label sits invisibly in one grid cell), like the native select it replaces, with a 19px line (35px tall). Without
+    it the Board tab bar shifted (the native agent menu was 240px wide; a content-sized trigger jumps with the
+    selection). The static markup of its trigger therefore contains every option label (`aria-hidden`, invisible).
+  - `components/tasks/filterBar.ts` `FILTER_INPUT_LEADING` (`leading-[calc(1.25/0.875)]`): **`Input size="sm"`
+    drops the base `text-sm` line height** (tailwind-merge removes `text-sm`, and `text-[13px]` sets no line height),
+    so 13px inputs became 0.37px shorter (18.2px instead of 18.57px). The search and date inputs add the class to
+    stay 1:1. **WCR-11:** add it to the `sm` size of `inputVariants` and drop the local class.
+  - The date inputs listed `px-2 py-1.5`, which never applied (the base `px-2.5 py-2` comes later in the CSS); they
+    keep the base padding.
+  - Accepted differences: the List footer key spacing is 4px instead of 6px between the first key and `/` (common
+    `ShortcutsFooter`), the Board agent trigger is 1.2px wider (chevron vs native arrow), "Blocked by" is the
+    MultiSelect trigger (Q-1) instead of a 5-row list.
+  - Still importing `lib/ui`: `selectedRing` (TaskCard) and `selectedInset` (TaskListRow + test). They are also
+    used by ProjectCard and QuestionListRow. **WCR-11:** give them a home outside `lib/ui.ts`.
+  - Checks: computed styles of every filter control match the reference; screenshots of board / list / metrics /
+    timeline (light + dark, captured at the same time from this branch and from 4917bb7) differ only in the agent
+    select chevron, the List footer gap and live times. Interaction checks ran against a scratch server with a temp
+    DB, never the live board: the Board agent Select open + `j` keeps the selection and the listbox (section 11), Esc
+    closes the listbox and keeps the selection; Alt+Arrow moves (focus stays), keyboard drag (Space / arrows / Space,
+    Esc cancels), pointer drag to Done, Archive done (AlertDialog), pills, milestone Select, Clear filters; New task
+    with milestone + Blocked by; List pointer reorder. No console errors. Web tests 463 -> 484.
 
 #### WCR-10 — Shell, projects, overview, agents, notes
 
