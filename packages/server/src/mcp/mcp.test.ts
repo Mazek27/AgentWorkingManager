@@ -19,6 +19,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
+import { MARKDOWN_TEXT } from './tools.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
 let handler: McpHandler;
@@ -120,6 +121,29 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(Object.keys(addLinks?.inputSchema.properties ?? {}).sort()).toEqual(
       ['agentId', 'commits', 'files', 'subtaskId', 'taskId'].sort(),
     );
+  });
+
+  it('asks for Markdown in every free-text field the UI renders (protocol 13)', async () => {
+    expect(client.getInstructions()).toContain('are Markdown (GFM)');
+    const { tools } = await client.listTools();
+    type Schema = { description?: string; properties?: Record<string, Schema>; items?: Schema };
+    const prop = (tool: string, ...path: string[]) => {
+      let s = tools.find((t) => t.name === tool)?.inputSchema as Schema | undefined;
+      for (const key of path) s = key === '[]' ? s?.items : s?.properties?.[key];
+      return s?.description ?? '';
+    };
+    const fields: [string, ...string[]][] = [
+      ['create_task', 'description'],
+      ['create_tasks', 'tasks', '[]', 'description'],
+      ['update_task', 'description'],
+      ['update_task', 'notes'],
+      ['update_task', 'summary'],
+      ['update_subtask', 'notes'],
+      ['add_note', 'text'],
+      ['release_task', 'note'],
+    ];
+    for (const [tool, ...path] of fields) expect(prop(tool, ...path), `${tool}.${path.join('.')}`).toContain(MARKDOWN_TEXT);
+    expect(prop('create_task', 'title')).not.toContain('Markdown');
   });
 
   it('runs the full agent protocol', async () => {

@@ -2,10 +2,11 @@ import type { TaskSummary } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
 import { timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
+import { MarkdownText } from './MarkdownText';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 
-/** Read-only rendering of a task's handoff summary (what changed, files touched, what remains). */
+/** Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are Markdown. */
 export function HandoffCard({ summary }: { summary: TaskSummary }) {
   const now = useTick(30_000);
   const remaining = summary.remaining.trim();
@@ -13,7 +14,7 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
     <div className={`${card} space-y-3 p-3 text-sm`}>
       <div>
         <h3 className={heading}>Changed</h3>
-        <p className="whitespace-pre-wrap break-words">{summary.changed}</p>
+        <MarkdownText source={summary.changed.trim()} />
       </div>
       {summary.files.length > 0 && (
         <div>
@@ -30,9 +31,9 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
       <div>
         <h3 className={heading}>Remaining</h3>
         {remaining ? (
-          <p className="whitespace-pre-wrap break-words rounded-ctl bg-amber-chip px-2 py-1 text-amber-text">
-            {remaining}
-          </p>
+          <div className="rounded-ctl bg-amber-chip px-2 py-1 text-amber-text">
+            <MarkdownText source={remaining} />
+          </div>
         ) : (
           <p className="text-muted">nothing</p>
         )}
