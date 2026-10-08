@@ -1,6 +1,6 @@
 # Web components refactor: shadcn/ui, one folder per component, dedupe (WCR)
 
-Status: spec (WCR-1). Integration branch: `refactor/web-components` (from `main` @ d842265). One PR to `main` at the end (WCR-11).
+Status: **implemented** (WCR-2 … WCR-11, 2026-10-08; summary in section 15). Integration branch: `refactor/web-components` (from `main` @ d842265, `main` @ 7c86a73 merged in WCR-11). One PR to `main` (WCR-11).
 AWM: parent task `NBTnV952C2xO`, spec task `vWzXTf4akyx1`, baseline screenshots `apgdjaInXOwX` (WCR-0).
 
 All paths are relative to `packages/web/` unless they start with `docs/`, `packages/` or the repo root. "Today" means the
@@ -1291,6 +1291,46 @@ WCR-5 and run in parallel.
 - **Acceptance:** typecheck + tests green on the branch and after merging `main`; guard tests pass; no visual
   differences other than the accepted ones (tooltip look, select chevron, R-10 if accepted), listed in the PR body.
 - **Model:** sonnet (escalate to opus for visual fixes if the comparison shows drift).
+- **As implemented (deviations / notes):**
+  - Deleted: `ui/Modal`, `ui/Chip`, `ui/OutlinePill` (+ their shim tests; the cases live in `ui/Badge` / `ui/Toggle`),
+    `ConfirmDialog onCancel`, the `SettingsSection` alias (+ its test case), the `title` aliases of `Dot`, `LiveDot`,
+    `StatusStackBar`, `Breadcrumb`, `DragHandle`, `SegmentedOption.title` (now `tip`), `isDialogOpen`, the
+    `'dialog[open]'` overlay selector, `tasks/FilterSelect`, `tasks/filterBar.ts`, `task/NoteHistory/SmallButton`.
+  - `src/lib/ui.ts` is gone: `eyebrow` → `ui/Eyebrow` (`Eyebrow` / `eyebrowClass`), `card` → `cardVariants()`,
+    `selectedRing` → `cardVariants({ selected })`, `selectedInset` → `selectedRowClass` (`ui/Card`), `mutedText` /
+    `divided` inlined. The reference strings the primitive tests compare against (1:1 looks) moved to the test-only
+    `src/test/referenceClasses.ts`.
+  - Primitive fixes collected from WCR-6 … WCR-10: `Input size="sm"` keeps text-sm's line-height ratio (the local
+    `FILTER_INPUT_LEADING` / QuickAddForm patches are gone; the date inputs are `size="sm"` + `py-2`); `Select` is as
+    wide as its widest option by default (`fit="widest"`, the former FilterSelect grid, text left-aligned; `fit="content"`
+    and the `link` variant hug the selected label) with the native 19px line at 13px; `Tip` opens on focus only right
+    after a focus-moving key (Tab, arrows, Home / End), so a Dialog / Sheet that focuses a `Tip` trigger no longer opens
+    its tooltip (and the first Esc closes the dialog); `Button variant="subtle"` has disabled styles; `RelativeTime`
+    renders no empty `class`; the trash banner time is a `RelativeTime` (`lib/trash` `DELETED_BANNER_NOTE`);
+    `ShortcutsFooter shortcuts` is required. Kept on purpose: `task/linkLeading.ts` (`XS_LEADING`, the 13px link
+    actions that were `btnLink text-xs`) and the subtask status Select's `text-xs leading-normal` (native line height).
+  - Removed test-only dead helpers: `agentsLine`, `statusShares`, `legacyRedirect`, `statusClasses` (its cases now
+    assert `BADGE_TONE_CLASSES[STATUS_STYLE[s].badge]`), `NEXT_STATUS`; `countLabel` sweep (QuestionsBanner,
+    `lib/github`, `lib/settings`, `lib/webhooks`).
+  - Bundle (R-13): the routes were already lazy (WCR-3); the 566 kB entry was vendor code (react-dom, zod, router,
+    query, Radix). `vite.config.ts` splits `react`, `query` and `zod` vendor chunks; Radix, dnd-kit and the Markdown
+    stack stay with Rollup so lazy-only parts stay in the page chunks. Before: entry 566.4 kB / 177.9 kB gzip (Vite
+    > 500 kB warning). After (with main merged): entry 175.8 / 58.3 + react 262.0 / 83.3 + zod 93.9 / 26.6 + query
+    39.8 / 11.7 = 179.9 kB gzip on first load, no chunk over 500 kB. WCR-2 baseline was 476.96 / 145.78 kB gzip, so the
+    shadcn / Radix layer plus main's pagination code cost ~34 kB gzip (budget 60 kB).
+  - `main` (7c86a73: web pagination, Markdown handoffs) merged into the branch and ported: `api/queries/{tasks,
+    activity,milestones}.ts`, `common/LoadMore`, the KanbanBoard hooks (`safeDrop`, `'load-more'`), Board / List on the
+    paged feed, `activity/EarlierActivity` (task page `ActivityCard`, `ProjectActivityPanel`), MilestonesPanel pager
+    (`EntityListSection footer`) and `milestones/MilestoneTasks`.
+  - `src/noLegacy.test.ts` (10.4): no `lib/ui` / shim / old barrel import, no `../` import in components and pages,
+    `index.ts` in every component and page folder, no component file directly in `components/`, `components/<domain>/`
+    or `pages/`, no native `<select>`, `window.confirm`, `<dialog>` or DOM `title=`.
+  - Visual check (`~/.awm/refactor-screens/report.md`): same-time captures of `origin/main` (`ref-main/`) and this
+    branch (`after/`), 23 views × light / dark, plus 10 views at 390px and the question UI on a scratch server (temp DB,
+    `q-ref/` / `q-after/`). Differences: live data, the accepted Select chevron (+ ~3px smaller text inset, triggers
+    within ~3px of the native width), the New project Name focus ring (autoFocus kept, R-11), the List footer key gap
+    (WCR-9) and the Dismiss confirmation (AlertDialog instead of `window.confirm`, Q-2). The Board agent trigger had
+    centered text since WCR-9 (button `text-align`); fixed here (`text-left` in the sizing grid).
 
 ### 13.4 Compact list
 
@@ -1319,3 +1359,23 @@ WCR-5 and run in parallel.
   longer close on a click outside (Esc and Cancel still do). Accept,
   or keep ConfirmDialog on the plain Dialog primitive (closes on outside click, `role="dialog"` instead of
   `alertdialog`)?
+
+---
+
+## 15. Final summary (WCR-11)
+
+- **Done:** every WP of section 13 landed on `refactor/web-components` (WCR-2 ff85052, WCR-3 3ea2957, WCR-4 649a2c2,
+  WCR-5 4917bb7, WCR-7 a07f5b2, WCR-10 4cad281, WCR-8 b531f1f, WCR-6 6a30d0a, WCR-9 3e8131b, WCR-11 998625b + the merge
+  of `main` 2e9f6b6). The web package now runs on shadcn/ui primitives restyled with the AWM tokens (D-1), with one
+  folder per component, `@/` imports, the `api/queries/*` split, the consolidated `lib/` modules and no `lib/ui.ts`.
+- **User decisions applied:** Q-1 Blocked by = `ui/MultiSelect` (Popover + checkboxes); Q-2 confirmations =
+  AlertDialog (`common/ConfirmDialog`, no close on outside click); tests stay static markup (`test/renderStatic`).
+- **Tests:** web 362 (WCR-2 start) → 586 after WCR-11 and the merge of `main` (server 787, plugin 114); guard tests
+  `ui/noShadcnTokens.test.ts` and `src/noLegacy.test.ts`.
+- **Accepted visual differences:** Select chevron and ~3px text inset (Radix trigger instead of the native select),
+  the New project Name focus ring (R-11), the List footer key spacing (common `ShortcutsFooter`), the webhook load
+  error as a red line instead of the EmptyState box (WCR-8), the "Blocked by" MultiSelect trigger (Q-1) and the
+  AlertDialog confirmations (Q-2). Tooltips are Radix bubbles instead of native `title` tooltips.
+- **Follow-ups (not done):** NotesPage Messages card not on `SectionCard` (intro gap); `OverviewTaskRow` / `AgentMeta`
+  print `shortAgo` text instead of `RelativeTime` (tests assert `name · 4m`); `XS_LEADING` could become a Button
+  `link` size; the List footer could take the Projects key spacing back via a `ShortcutsFooter` prop.
