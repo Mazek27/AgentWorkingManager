@@ -13,8 +13,11 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { beforeIdForDrop } from '../lib/reorder';
 
-type HandleProps = Pick<ReturnType<typeof useSortable>, 'attributes' | 'listeners' | 'setActivatorNodeRef'>;
+export type HandleProps = Pick<ReturnType<typeof useSortable>, 'attributes' | 'listeners' | 'setActivatorNodeRef'>;
 const HandleContext = createContext<HandleProps | null>(null);
+
+/** Provides the `DragHandle` of a sortable item rendered outside `SortableList` (e.g. a board column); null = none. */
+export const DragHandleProvider = HandleContext.Provider;
 
 /**
  * Vertical drag & drop list (dnd-kit; mouse, touch and keyboard: focus a handle, Space to lift, arrows, Space to
@@ -116,7 +119,7 @@ function SortableItem({
 }
 
 /** The drag handle of the enclosing sortable item; renders nothing outside a SortableList or while it is disabled. */
-export function DragHandle({ className = '' }: { className?: string }) {
+export function DragHandle({ className = '', title = 'Drag to reorder (or focus, press Space, then the arrow keys)' }: { className?: string; title?: string }) {
   const handle = useContext(HandleContext);
   if (!handle) return null;
   return (
@@ -126,7 +129,7 @@ export function DragHandle({ className = '' }: { className?: string }) {
       {...handle.attributes}
       {...handle.listeners}
       aria-label="Reorder"
-      title="Drag to reorder (or focus, press Space, then the arrow keys)"
+      title={title}
       style={{ touchAction: 'none' }}
       className={`shrink-0 cursor-grab select-none rounded px-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 ${className}`}
     >

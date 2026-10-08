@@ -70,3 +70,6 @@ export function splitLines(text: string): string[] {
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 }
+
+/** Kanban column order of the project board. */
+export const BOARD_STATUSES = ['todo', 'in_progress', 'blocked', 'done'] as const satisfies readonly Status[];
