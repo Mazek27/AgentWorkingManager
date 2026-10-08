@@ -7,12 +7,15 @@ import {
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
+  MetricsQuery,
   SetProjectNotesInput,
   TaskFilterSchema,
   UpdateProjectInput,
+  resolveMetricsWindow,
 } from '@awm/shared';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
+import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 const ActivityQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) });
@@ -97,6 +100,16 @@ export function projectRoutes(s: Services) {
     const id = c.req.param('id');
     s.projects.mustGet(id);
     return c.json(s.agents.list(id));
+  });
+
+  /** Derived metrics (CONTRACT "Metrics"); read-only. 400 bad window, 404 unknown project. */
+  app.get('/:id/metrics', (c) => {
+    const query = parseQuery(c, MetricsQuery);
+    const nowMs = Date.now();
+    const window = resolveMetricsWindow(query, nowMs);
+    if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
+    const { includeSubtasks, includeArchived } = query;
+    return c.json(s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived }, nowMs));
   });
 
   app.get('/:id/activity', (c) => {

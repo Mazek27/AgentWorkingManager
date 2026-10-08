@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema, ServerEventSchema } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema, ProjectMetricsSchema, ServerEventSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -1284,5 +1284,34 @@ describe('static UI (PWA manifest, LAN Host)', () => {
     expect((await get(lan, '/manifest.webmanifest', '192.168.1.5:4000')).status).toBe(200);
     expect((await get(lan, '/', '192.168.1.6:4000')).status).toBe(403);
     expect((await get(lan, '/', 'localhost:4000')).status).toBe(200);
+  });
+});
+
+describe('GET /api/projects/:id/metrics', () => {
+  it('returns 200 with the ProjectMetrics shape', async () => {
+    const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
+    const t = services.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s'] });
+    services.tasks.claim(t.id, agent.id);
+    services.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    const res = await app.request(`/api/projects/${project.id}/metrics?includeSubtasks=true`);
+    expect(res.status).toBe(200);
+    const body = ProjectMetricsSchema.parse(await res.json());
+    expect(body.totals.tasksCompleted).toBe(1);
+    expect(body.tasks[0]!.subtasks?.map((s) => s.title)).toEqual(['s']);
+    expect(body.agents.map((a) => a.name)).toContain('alice');
+
+    const plain = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics`)).json());
+    expect(plain.tasks[0]).not.toHaveProperty('subtasks');
+  });
+
+  it('404 for an unknown project, 400 for a bad window', async () => {
+    expect((await app.request('/api/projects/nope/metrics')).status).toBe(404);
+    const p = await createProject();
+    const bad = (q: string) => app.request(`/api/projects/${p.id}/metrics?${q}`);
+    expect((await bad('from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z')).status).toBe(400);
+    expect((await bad('from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z')).status).toBe(400);
+    expect((await bad('from=yesterday')).status).toBe(400);
+    expect((await bad('includeSubtasks=maybe')).status).toBe(400);
+    expect((await bad('from=&to=')).status).toBe(200);
   });
 });
