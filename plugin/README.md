@@ -2,7 +2,7 @@
 
 Connects Claude Code to a running [AgentWorkingManager](../README.md) server and keeps the board in sync with what the agent is doing, without relying on the agent remembering the protocol:
 
-- registers the AWM **MCP server** (`http://localhost:4000/mcp`) via the plugin's `.mcp.json`;
+- registers the AWM **MCP server** (`http://localhost:4000/mcp`, with `Authorization: Bearer ${AWM_TOKEN:-}`) via the plugin's `.mcp.json`;
 - **hooks** inject the project's open tasks at session start, remember the agent/task IDs, mirror `TodoWrite` lists to subtasks, nudge the agent when its task goes quiet or all its subtasks are done without a handoff, remind it at `git commit` and link each commit (SHA + changed files) to the task, and snapshot progress before context compaction;
 - two **skills**: `awm-start` (register + pick a task) and `awm-plan` (turn a description into a task with a subtask plan); both read the project notes and record durable decisions with `set_project_notes`.
 
@@ -39,7 +39,7 @@ The server also exposes read-only MCP resources `awm://project/<projectId>/tasks
 
 All hook scripts are dependency-free Node ESM, use a 3 s HTTP timeout and **never fail the session**: any error (server down, unexpected payload) ends with exit code 0 and no output.
 
-After updating the plugin to a version that adds hook events (0.14.0 added `PreToolUse` and the `Bash` `PostToolUse` entry), run `/reload-plugins` or start a new session; edits to the scripts themselves apply on the next hook run.
+After updating the plugin to a version that adds hook events (0.14.0 added `PreToolUse` and the `Bash` `PostToolUse` entry) or changes `.mcp.json` (0.15.0 added the `Authorization` header), run `/reload-plugins` or start a new session; edits to the scripts themselves apply on the next hook run.
 
 **Dedupe.** The same scripts can also be installed per project with `awm init --hooks` (below). When both are active, Claude Code runs both copies of a hook with the same payload; `main()` in `lib.mjs` lets only the first one run: it creates `~/.awm/locks/<sha1>.lock` (key = script name, `session_id`, `hook_event_name`, `tool_use_id`, `source`, `trigger`, `stop_hook_active`) with an exclusive create, and a copy that finds a lock younger than `AWM_DEDUPE_MS` (default 5000 ms) exits silently. Older locks are taken over; locks older than an hour are deleted by `SessionStart` / `Stop`. Any filesystem error means "run" (fail open), and so does a payload without `session_id`.
 
@@ -62,7 +62,7 @@ Two independent numbers:
 
 | Version | Where | Meaning |
 |---|---|---|
-| Plugin semver (`0.14.1`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
+| Plugin semver (`0.15.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
 | AWM protocol (`11`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
 
 At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
@@ -78,7 +78,8 @@ At session start the hook fetches `GET /api/meta` (in parallel with `/api/projec
 |---|---|---|
 | `AWM_URL` | `http://localhost:4000` | Base URL the **hooks** use for the REST API (a trailing `/mcp` is stripped). |
 | `AWM_DEBUG` | unset | `1` → hooks print a one-line reason to stderr when something fails (visible in `claude --debug`). |
-| `AWM_HOME` | `~/.awm` | Where hook state and dedupe locks are kept (mainly for tests). |
+| `AWM_TOKEN` | unset | API token of an AWM server that requires one (non-loopback bind, see the AWM README "Security notes"). Sent by the **MCP** connection (`.mcp.json` header `Bearer ${AWM_TOKEN:-}`, read when Claude Code starts) and by the **hooks** (`Authorization: Bearer`). The hooks fall back to `$AWM_HOME/token`, the file `awm serve` writes on the server machine. Unset is fine for a server on the same machine (loopback clients need no token). |
+| `AWM_HOME` | `~/.awm` | Where hook state, dedupe locks and (for the hooks) the token file are read (mainly for tests). |
 | `AWM_DEDUPE_MS` | `5000` | Dedupe window for duplicate hook runs (plugin + `awm init` hooks); `0` disables the lock. |
 
 Hooks written by `awm init --hooks --url <url>` pass `--awm-url=<origin>`, which wins over `AWM_URL`.
@@ -100,6 +101,7 @@ Files are small; delete the directory at any time to reset. Dedupe locks are emp
 
 ## Troubleshooting
 
+- **Session starts with "AWM server at ... requires a token" / `/mcp` shows the server as failed or "needs authentication"** — the server binds to a non-loopback address and wants its API token: set `AWM_TOKEN` (the value of `~/.awm/token` on the server machine) in the environment Claude Code starts in, then restart Claude Code (or `/mcp` → reconnect). Do not use the OAuth "Authenticate" flow: AWM has no OAuth (its `/.well-known/*` endpoints answer 404). If your Claude Code rejects the empty default in `${AWM_TOKEN:-}`, replace the plugin's `headers` with a `headersHelper` script that prints `{"Authorization": "Bearer <token>"}`, or use `awm init --token-env` in the project instead.
 - **Session starts with "AWM server not reachable"** — start the server (`pnpm serve` in the AWM repo), then restart Claude Code (the MCP connection is made at startup).
 - **MCP tools missing / failing** — check `/mcp`; the `plugin:awm:awm` server must be connected. If AWM runs on another port, edit `plugin/.mcp.json` (or use `awm init --url ...`) and set `AWM_URL` for the hooks.
 - **Todos not mirrored** — there must be a current task: create or open one with `create_task` / `get_task` first. Check `~/.awm/sessions/<session_id>.json` for `taskId`.

@@ -70,6 +70,22 @@ export function baseUrl() {
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
+const awmHome = () => process.env.AWM_HOME || join(homedir(), '.awm');
+
+/**
+ * AWM API token for `Authorization: Bearer`: env AWM_TOKEN, else the trimmed `$AWM_HOME/token` file (written by
+ * `awm serve` on a non-loopback bind), else '' (a loopback server needs none).
+ */
+export function authToken() {
+  const env = (process.env.AWM_TOKEN || '').trim();
+  if (env) return env;
+  try {
+    return readFileSync(join(awmHome(), 'token'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -88,14 +104,17 @@ async function errorText(res) {
 }
 
 /**
- * fetch() against the AWM REST API with a 3 s timeout. Returns parsed JSON (null for 204).
- * Throws on network errors, and ApiError (with the server's `error` text in the message) on HTTP errors.
+ * fetch() against the AWM REST API with a 3 s timeout and the API token (`authToken()`) when one is set.
+ * Returns parsed JSON (null for 204). Throws on network errors, and ApiError (with the server's `error` text in
+ * the message) on HTTP errors.
  */
 export async function api(path, init = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
   try {
     const headers = { accept: 'application/json', ...(init.headers || {}) };
+    const token = authToken();
+    if (token) headers.authorization = `Bearer ${token}`;
     if (init.body !== undefined && typeof init.body !== 'string') {
       init = { ...init, body: JSON.stringify(init.body) };
       headers['content-type'] = 'application/json';
@@ -153,8 +172,6 @@ export function messagePreview(m, max = 60) {
   const text = flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
   return `${who}: "${text}"`;
 }
-
-const awmHome = () => process.env.AWM_HOME || join(homedir(), '.awm');
 
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
 export function stateDir() {

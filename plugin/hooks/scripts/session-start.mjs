@@ -98,10 +98,13 @@ await main(async (input) => {
   // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
   const [projectsRes, metaRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta'), heartbeat(state.agentId)]);
   if (projectsRes.status === 'rejected') {
+    const needsToken = projectsRes.reason instanceof ApiError && projectsRes.reason.status === 401;
     emit({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
-        additionalContext: `AWM server not reachable at ${url} — start it with \`pnpm serve\` in the AWM repo; MCP tools will fail until then.`,
+        additionalContext: needsToken
+          ? `AWM server at ${url} requires a token — set AWM_TOKEN (see ~/.awm/token on the server).`
+          : `AWM server not reachable at ${url} — start it with \`pnpm serve\` in the AWM repo; MCP tools will fail until then.`,
       },
     });
     return;
