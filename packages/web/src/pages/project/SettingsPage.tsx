@@ -1,54 +1,46 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';
-import { DefinitionOfDoneCard } from '../../components/DefinitionOfDoneCard';
-import { MarkdownText } from '../../components/MarkdownText';
-import { RepoUrlEditor } from '../../components/RepoUrlEditor';
+import { useWebhooks } from '../../api/queries';
+import { DodSection } from '../../components/settings/DodSection';
+import { ExportSection } from '../../components/settings/ExportSection';
+import { GeneralSection } from '../../components/settings/GeneralSection';
+import { GithubSection } from '../../components/settings/GithubSection';
+import { MilestonesSection } from '../../components/settings/MilestonesSection';
+import { SettingsNav, activeSettingsSection } from '../../components/settings/SettingsNav';
+import { TemplatesSection } from '../../components/settings/TemplatesSection';
+import { WebhooksSection } from '../../components/settings/WebhooksSection';
 import { useProjectLayout } from '../../components/shell/ProjectLayout';
-import { card } from '../../lib/ui';
-import { WebhooksPage } from '../WebhooksPage';
+import { disabledCount } from '../../lib/webhooks';
 
 /**
- * `/projects/:id/settings` placeholder until UI-A T11: the project description, the repository URL editor,
- * the Definition of Done card and the webhooks page as the `#webhooks` section.
+ * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Definition of
+ * Done, Templates, Milestones, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
+ * retired /webhooks route) scrolls to the section.
  */
 export function SettingsPage() {
   const { project } = useProjectLayout();
   const { hash } = useLocation();
+  // Shared with WebhooksSection (same query key): only the red "N disabled" nav suffix is derived here.
+  const webhooks = useWebhooks(project.id);
 
-  // `#webhooks` arrives from the retired /webhooks route; the section exists at first render.
+  // Every section exists at first render, so the hash can be honoured at once (and on every hash change).
   useEffect(() => {
     if (!hash) return;
     document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [hash]);
 
   return (
-    <div className="flex max-w-[860px] flex-col gap-5">
-      <section id="general" className={`${card} p-5`} aria-labelledby="settings-general">
-        <h2 id="settings-general" className="text-base font-semibold">
-          General
-        </h2>
-        {project.description && <MarkdownText source={project.description} className="mt-2 text-sm text-fg-body" />}
-        <RepoUrlEditor key={project.repoUrl ?? ''} project={project} />
-        {project.githubRepo && (
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted">
-            <span className="shrink-0">GitHub:</span>
-            <a
-              href={`https://github.com/${project.githubRepo}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="truncate font-mono text-accent-text hover:underline"
-            >
-              {project.githubRepo}
-            </a>
-          </p>
-        )}
-      </section>
-      <section id="dod" aria-label="Definition of Done">
-        <DefinitionOfDoneCard project={project} />
-      </section>
-      <section id="webhooks" aria-label="Webhooks" className="scroll-mt-4">
-        <WebhooksPage />
-      </section>
+    <div className="flex flex-wrap items-start gap-8">
+      <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
+      <div className="flex min-w-0 max-w-[860px] flex-[999_1_520px] flex-col gap-5">
+        <GeneralSection key={project.id} project={project} />
+        <DodSection project={project} />
+        <TemplatesSection projectId={project.id} />
+        <MilestonesSection projectId={project.id} />
+        <WebhooksSection projectId={project.id} />
+        <GithubSection project={project} />
+        <ExportSection project={project} />
+      </div>
     </div>
   );
 }
