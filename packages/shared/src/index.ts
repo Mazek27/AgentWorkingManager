@@ -244,6 +244,10 @@ export const ACTIVITY_TYPES = [
   'template.deleted',
   'task.archived',
   'task.unarchived',
+  'webhook.created',
+  'webhook.updated',
+  'webhook.deleted',
+  'webhook.disabled',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -1234,6 +1238,256 @@ export const ProjectChangelogSchema = z.object({
 export type ProjectChangelog = z.infer<typeof ProjectChangelogSchema>;
 
 // ---------------------------------------------------------------------------
+// Outgoing webhooks (CONTRACT "Webhooks")
+// ---------------------------------------------------------------------------
+
+/** Activity types about webhook configuration itself; never delivered to webhooks. */
+export const WEBHOOK_ACTIVITY_TYPES = [
+  'webhook.created',
+  'webhook.updated',
+  'webhook.deleted',
+  'webhook.disabled',
+] as const satisfies readonly ActivityType[];
+export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
+
+/** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
+export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
+  (t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'),
+);
+export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
+export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
+
+/** Event of a delivery: an activity type, or `ping` for "Send test". */
+export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping')]);
+export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
+
+/** Body format: `json` = the AWM envelope; the others render a chat / push message. */
+export const WEBHOOK_FORMATS = ['json', 'slack', 'discord', 'ntfy'] as const;
+export const WebhookFormatSchema = z.enum(WEBHOOK_FORMATS);
+export type WebhookFormat = z.infer<typeof WebhookFormatSchema>;
+
+export const DELIVERY_STATUSES = ['pending', 'sending', 'success', 'failed'] as const;
+export const DeliveryStatusSchema = z.enum(DELIVERY_STATUSES);
+export type DeliveryStatus = z.infer<typeof DeliveryStatusSchema>;
+
+/** Limits and policy of outgoing webhooks. */
+export const WEBHOOK_LIMITS = {
+  /** Webhooks per project. */
+  maxPerProject: 20,
+  /** Custom headers per webhook. */
+  maxHeaders: 5,
+  /** Attempts per delivery (the first one included). */
+  maxAttempts: 6,
+  /** Consecutive finally-failed deliveries that disable a webhook. */
+  autoDisableAfter: 10,
+  /** Pending deliveries per webhook; beyond it new deliveries are stored as `failed` ("queue full"). */
+  maxPending: 500,
+  /** Finished deliveries are kept this many days ... */
+  retentionDays: 7,
+  /** ... and at most this many per webhook. */
+  keepPerWebhook: 200,
+  /** Request deadline (connect + response). */
+  timeoutMs: 10_000,
+  /** Bytes of the response body read; `responseSnippet` keeps at most `snippetMax` chars of it. */
+  responseReadBytes: 1024,
+  snippetMax: 512,
+  errorMax: 500,
+  /** Strings in the envelope's `data` are truncated to this many chars. */
+  envelopeStringMax: 4000,
+  /** Max serialised envelope size in bytes (larger `data` is replaced by `{truncated: true}`). */
+  envelopeMaxBytes: 64 * 1024,
+} as const;
+
+/** Wait after failed attempt n (1-based), +-20 % jitter: 10 s, 30 s, 2 min, 10 min, 30 min. */
+export const WEBHOOK_RETRY_DELAYS_MS = [10_000, 30_000, 120_000, 600_000, 1_800_000] as const;
+
+/** Events and status filter the UI pre-selects for the Slack / Discord / ntfy presets. */
+export const WEBHOOK_PRESET_EVENTS = ['task.status_changed', 'question.asked'] as const satisfies readonly WebhookEventType[];
+export const WEBHOOK_PRESET_TO_STATUSES = ['done', 'blocked'] as const satisfies readonly Status[];
+
+/** Activity types filtered by `toStatuses` (on `payload.to`). */
+export const WEBHOOK_STATUS_EVENTS = ['task.status_changed', 'subtask.status_changed'] as const satisfies readonly WebhookEventType[];
+
+/** Result of the last delivery of a webhook. */
+export const WebhookLastDeliverySchema = z.object({
+  status: DeliveryStatusSchema,
+  /** Last attempt time, else when it was queued. */
+  at: Timestamp,
+  responseStatus: z.number().int().nullable(),
+});
+
+/** A webhook as returned by the API. The full URL, the secret and header values are write-only. */
+export const WebhookSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  /** Masked URL, e.g. `https://hooks.slack.com/services/…a9Xz`. */
+  urlDisplay: z.string(),
+  /** `host[:port]` of the URL. */
+  urlHost: z.string(),
+  format: WebhookFormatSchema,
+  events: z.array(WebhookEventTypeSchema),
+  /** Only `*.status_changed` rows whose `payload.to` is in the list are sent; null = all. */
+  toStatuses: z.array(StatusSchema).nullable(),
+  enabled: z.boolean(),
+  hasSecret: z.boolean(),
+  headerNames: z.array(z.string()),
+  consecutiveFailures: z.number().int(),
+  /** Why the server disabled it (auto-disable), else null. */
+  disabledReason: z.string().nullable(),
+  lastDelivery: WebhookLastDeliverySchema.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Webhook = z.infer<typeof WebhookSchema>;
+
+const WebhookEntityRef = z.object({ id: Id, title: z.string(), status: StatusSchema.nullable() });
+
+/** Body of the `json` format (version 1); also stored per delivery and rendered for the other formats. */
+export const WebhookEnvelopeSchema = z.object({
+  version: z.literal(1),
+  event: WebhookDeliveryEventSchema,
+  /** The activity row; null for `ping`. */
+  activityId: Id.nullable(),
+  occurredAt: Timestamp,
+  project: z.object({ id: Id, name: z.string() }),
+  /** The task (status null when it was deleted). */
+  task: WebhookEntityRef.nullable(),
+  subtask: WebhookEntityRef.nullable(),
+  /** Acting agent; null = the UI or the server. */
+  agent: z.object({ id: Id, name: z.string() }).nullable(),
+  /** The activity payload (strings truncated to 4000 chars). */
+  data: z.record(z.string(), z.unknown()),
+  /** Link to the task (or project) in the AWM UI (`AWM_PUBLIC_URL` or the server URL); null when unknown. */
+  url: z.string().nullable(),
+});
+export type WebhookEnvelope = z.infer<typeof WebhookEnvelopeSchema>;
+
+export const WebhookDeliverySchema = z.object({
+  id: Id,
+  webhookId: Id,
+  projectId: Id,
+  activityId: Id.nullable(),
+  event: WebhookDeliveryEventSchema,
+  status: DeliveryStatusSchema,
+  attempts: z.number().int(),
+  /** When the next attempt is due (`pending` only). */
+  nextAttemptAt: Timestamp.nullable(),
+  lastAttemptAt: Timestamp.nullable(),
+  responseStatus: z.number().int().nullable(),
+  /** First chars of the response body (<= 512). */
+  responseSnippet: z.string().nullable(),
+  error: z.string().nullable(),
+  durationMs: z.number().int().nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type WebhookDelivery = z.infer<typeof WebhookDeliverySchema>;
+
+export const WebhookDeliveryDetailSchema = WebhookDeliverySchema.extend({ envelope: WebhookEnvelopeSchema });
+export type WebhookDeliveryDetail = z.infer<typeof WebhookDeliveryDetailSchema>;
+
+/** Header names the server sets itself (plus every `x-awm-*`); custom headers may not use them. */
+export const WEBHOOK_RESERVED_HEADERS = ['host', 'content-length', 'content-type', 'connection', 'transfer-encoding', 'user-agent'] as const;
+
+/** Problem with a custom header name, or null when it is allowed. */
+export function webhookHeaderNameError(name: string): string | null {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) return 'Header names: 1-64 letters, digits or dashes';
+  const lower = name.toLowerCase();
+  if ((WEBHOOK_RESERVED_HEADERS as readonly string[]).includes(lower) || lower.startsWith('x-awm-')) return `Header ${name} is set by AWM`;
+  return null;
+}
+
+/** Custom header value: max 1000 chars, no CR / LF / NUL. */
+export const WebhookHeaderValue = z
+  .string()
+  .max(1000)
+  .refine((v) => !/[\r\n\0]/.test(v), { message: 'Header values must not contain CR, LF or NUL' });
+
+const WebhookHeaders = z.record(z.string(), WebhookHeaderValue).superRefine((h, ctx) => {
+  const names = Object.keys(h);
+  if (names.length > WEBHOOK_LIMITS.maxHeaders) {
+    ctx.addIssue({ code: 'custom', message: `At most ${WEBHOOK_LIMITS.maxHeaders} headers` });
+  }
+  const seen = new Set<string>();
+  for (const name of names) {
+    const problem = webhookHeaderNameError(name);
+    if (problem) ctx.addIssue({ code: 'custom', path: [name], message: problem });
+    if (seen.has(name.toLowerCase())) ctx.addIssue({ code: 'custom', path: [name], message: 'Duplicate header name' });
+    seen.add(name.toLowerCase());
+  }
+});
+
+const dedupe = <T,>(xs: T[]): T[] => [...new Set(xs)];
+
+const WebhookUrl = z.url({ protocol: /^https?$/ }).max(2000);
+const WebhookEvents = z.array(WebhookEventTypeSchema).min(1).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe);
+const WebhookToStatuses = z.array(StatusSchema).min(1).max(STATUSES.length).transform(dedupe);
+/** Signing secret length bounds. */
+export const WEBHOOK_SECRET_MIN = 16;
+const WebhookSecret = z.string().min(WEBHOOK_SECRET_MIN).max(256);
+const WebhookName = z.string().trim().min(1).max(100);
+
+/** `POST /api/projects/:id/webhooks`. */
+export const CreateWebhookInput = z.object({
+  name: WebhookName,
+  url: WebhookUrl,
+  format: WebhookFormatSchema.default('json'),
+  events: WebhookEvents,
+  toStatuses: WebhookToStatuses.nullable().optional(),
+  /** HMAC-SHA256 signing secret (`X-AWM-Signature`); write-only. */
+  secret: WebhookSecret.optional(),
+  /** Extra request headers (e.g. ntfy `Authorization`); values are write-only. */
+  headers: WebhookHeaders.optional(),
+  enabled: z.boolean().optional(),
+});
+/** Request body as sent (format optional). */
+export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
+/** Parsed body (defaults applied, lists deduplicated). */
+export type CreateWebhookData = z.output<typeof CreateWebhookInput>;
+
+/** `PATCH /api/webhooks/:id`: omitted = keep; `secret` / `headers` `null` clears (`headers` replaces the whole map). */
+export const UpdateWebhookInput = z.object({
+  name: WebhookName.optional(),
+  url: WebhookUrl.optional(),
+  format: WebhookFormatSchema.optional(),
+  events: WebhookEvents.optional(),
+  toStatuses: WebhookToStatuses.nullable().optional(),
+  secret: WebhookSecret.nullable().optional(),
+  headers: WebhookHeaders.nullable().optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateWebhookInput = z.input<typeof UpdateWebhookInput>;
+export type UpdateWebhookData = z.output<typeof UpdateWebhookInput>;
+
+/** `GET /api/webhooks/:id/deliveries?limit=&status=`. */
+export const ListDeliveriesQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  status: DeliveryStatusSchema.optional(),
+});
+export type ListDeliveriesQuery = z.output<typeof ListDeliveriesQuery>;
+
+/**
+ * Masked display form of a webhook URL: origin, the first path segment when there are more, `…`, and the
+ * last 4 chars of path + query when it is longer than 8 chars (`https://hooks.slack.com/services/…a9Xz`).
+ */
+export function maskWebhookUrl(raw: string): { urlDisplay: string; urlHost: string } {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return { urlDisplay: '…', urlHost: '' };
+  }
+  const origin = `${u.protocol}//${u.host}/`;
+  const rest = `${u.pathname.slice(1)}${u.search}`;
+  if (!rest) return { urlDisplay: origin, urlHost: u.host };
+  const segments = u.pathname.slice(1).split('/');
+  const prefix = segments.length > 1 && segments[0] ? `${segments[0]}/` : '';
+  const tail = rest.length > 8 ? rest.slice(-4) : '';
+  return { urlDisplay: `${origin}${prefix}…${tail}`, urlHost: u.host };
+}
+
+// ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
@@ -1285,6 +1539,7 @@ export const ServerEventSchema = z.object({
     'question.changed',
     'message.changed',
     'template.changed',
+    'webhook.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -1293,6 +1548,8 @@ export const ServerEventSchema = z.object({
   questionId: Id.optional(),
   /** Set on `activity.added` for HINTED_ACTIVITY_TYPES. */
   activity: ActivityHintSchema.optional(),
+  /** Set on `webhook.changed`. */
+  webhookId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
