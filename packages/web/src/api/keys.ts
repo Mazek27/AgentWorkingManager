@@ -1,13 +1,21 @@
+import type { TaskPageParams } from '../lib/taskPages';
+
 export const keys = {
   projects: () => ['projects'] as const,
   project: (id: string) => ['project', id] as const,
   /** Child of keys.project(id), so `project.changed` invalidation refetches it too. */
   projectNotes: (id: string) => ['project', id, 'notes'] as const,
   tasks: (projectId: string) => ['tasks', projectId] as const,
+  /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of tasks(projectId). */
+  taskPages: (projectId: string, params: TaskPageParams) => ['tasks', projectId, 'page', params] as const,
+  /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
+  taskIndex: (projectId: string, includeArchived: boolean) => ['tasks', projectId, 'index', includeArchived] as const,
   task: (id: string) => ['task', id] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
+  /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
+  taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
   agents: () => ['agents'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
@@ -15,6 +23,10 @@ export const keys = {
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
+  /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
+  milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
+  /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
+  milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */

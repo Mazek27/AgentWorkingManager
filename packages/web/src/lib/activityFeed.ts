@@ -1,19 +1,25 @@
 /**
- * The List tab's activity aside (spec 3.10): the feed is fetched a page at a time; "Earlier activity" grows the
- * `limit` of `useProjectActivity` client-side (the route caps it at 500).
+ * Activity feeds (List tab aside, task page card) are fetched a page at a time with an id cursor: the next
+ * request passes `before` = id of the last (oldest) entry loaded so far; a page shorter than the limit is the end.
  */
+import type { Activity } from '@awm/shared';
 
-/** Page size (the route's default). */
-export const ACTIVITY_PAGE = 50;
-/** The route's maximum `limit`. */
-export const ACTIVITY_MAX = 500;
+/** Page size of every activity feed. */
+export const ACTIVITY_PAGE = 5;
 
-/** The next limit after "Earlier activity": one more page, capped. */
-export function nextActivityLimit(limit: number): number {
-  return Math.min(limit + ACTIVITY_PAGE, ACTIVITY_MAX);
+/** The `before` cursor for the page after `page`, or `undefined` when `page` was the last one (it is not full). */
+export function nextActivityCursor(page: Activity[], limit: number = ACTIVITY_PAGE): string | undefined {
+  return page.length >= limit ? page[page.length - 1]?.id : undefined;
 }
 
-/** There may be earlier entries: the feed filled its limit and the limit can still grow. */
-export function hasEarlierActivity(count: number, limit: number): boolean {
-  return count >= limit && limit < ACTIVITY_MAX;
+/** The loaded pages as one newest-first list. */
+export function flattenActivity(pages: Activity[][] | undefined): Activity[] {
+  return pages ? pages.flat() : [];
+}
+
+/** Query string of one activity page (`before` omitted for the first); `extra` is appended verbatim (`&k=v`). */
+export function activityPageQuery(before: string | undefined, limit: number = ACTIVITY_PAGE, extra = ''): string {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (before) q.set('before', before);
+  return `?${q.toString()}${extra}`;
 }
