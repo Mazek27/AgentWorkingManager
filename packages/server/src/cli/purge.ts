@@ -46,8 +46,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Human-readable lines for a purge result (one per project plus a total). */
 export function purgeSummary(result: PurgeResult, olderThanDays?: number): string[] {
-  const scope = olderThanDays === undefined ? 'in the trash' : `deleted at least ${plural(olderThanDays, 'day')} ago`;
-  if (result.projects.length === 0) return [`Nothing ${scope}; nothing to purge.`];
+  const age = olderThanDays === undefined ? '' : ` deleted at least ${plural(olderThanDays, 'day')} ago`;
+  if (result.projects.length === 0) return [olderThanDays === undefined ? 'The trash is empty; nothing to purge.' : `Nothing${age}; nothing to purge.`];
+  const scope = `from the trash${age}`;
   const verb = result.dryRun ? 'Would remove' : 'Removed';
   const lines = result.projects.map(
     (p) => `${p.projectName}: ${verb.toLowerCase()} ${plural(p.tasks, 'task')} and ${plural(p.subtasks, 'subtask')}`,
