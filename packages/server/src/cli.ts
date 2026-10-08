@@ -294,6 +294,38 @@ program
     },
   );
 
+program
+  .command('backup')
+  .description('Write a consistent snapshot of the database (safe while the server runs); reads the database directly')
+  .option('-o, --out <file>', 'backup file (default <db dir>/backups/awm-YYYYMMDD-HHmmss.db, or env AWM_BACKUP_DIR)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .option('--force', 'overwrite an existing --out file')
+  .action(async (opts: { out?: string; db?: string; force?: boolean }) => {
+    const { defaultBackupIo, runBackupCommand } = await import('./cli/backup.js');
+    const { defaultDbPath } = await import('./db/index.js');
+    process.exitCode = await runBackupCommand(
+      { dbPath: opts.db ?? defaultDbPath(), ...(opts.out ? { out: opts.out } : {}), force: opts.force ?? false },
+      defaultBackupIo(),
+    );
+  });
+
+program
+  .command('import')
+  .description('Replace the database with a backup (full replace; stop the server first). Writes a safety copy of the current database')
+  .argument('<file>', 'backup file written by awm backup')
+  .option('--db <path>', 'SQLite database file to replace (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .option('-p, --port <n>', 'port of awm serve to check for a running server (env AWM_PORT, default 4000)', parsePort)
+  .option('-y, --yes', 'do not ask for confirmation (required when stdin is not a terminal)')
+  .action(async (file: string, opts: { db?: string; port?: number; yes?: boolean }) => {
+    const { defaultBackupIo, runImportCommand } = await import('./cli/backup.js');
+    const { defaultDbPath } = await import('./db/index.js');
+    const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
+    process.exitCode = await runImportCommand(
+      { file, dbPath: opts.db ?? defaultDbPath(), port, yes: opts.yes ?? false },
+      defaultBackupIo(),
+    );
+  });
+
 /** REST-client commands: usage errors exit 2 (not commander's 1), like an unreachable server. */
 const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 : 2);
 
