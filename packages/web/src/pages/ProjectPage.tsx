@@ -1,48 +1,38 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { Agent, Project, TaskRef } from '@awm/shared';
+import { useNavigate, useSearchParams } from 'react-router';
+import type { TaskRef } from '@awm/shared';
 import {
   useArchiveDone,
-  useCreateTask,
   useGithubStatus,
   useMilestones,
   useMoveTask,
-  useProject,
   useProjectActivity,
-  useProjectAgents,
   useProjectQuestions,
   useTasks,
-  useTemplates,
   useTrash,
-  useUpdateProject,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
-import { DefinitionOfDoneCard } from '../components/DefinitionOfDoneCard';
 import { MessagesPanel } from '../components/MessagesPanel';
-import { ProjectMetricsPanel } from '../components/ProjectMetricsPanel';
 import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
-import { AgentChip } from '../components/AgentChip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ExportModal } from '../components/ExportModal';
 import { GithubImportModal } from '../components/GithubImportModal';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { MilestonesModal } from '../components/MilestonesModal';
-import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
+import { useProjectLayout } from '../components/shell/ProjectLayout';
 import { SortableList } from '../components/SortableList';
 import { MilestoneNamesContext, TaskCard, taskHref } from '../components/TaskCard';
 import { TASK_SEARCH_ID, TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
-import { MarkdownText } from '../components/MarkdownText';
 import { TemplatesModal } from '../components/TemplatesModal';
 import { TrashList } from '../components/TrashList';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useListSelection } from '../hooks/useListSelection';
-import { useProjectView, type ProjectView } from '../hooks/useProjectView';
 import { groupByStatus } from '../lib/board';
+import { projectTabHref, type ProjectTab } from '../lib/nav';
 import { isInteractiveTarget } from '../lib/shortcuts';
-import { BOARD_STATUSES, splitLines } from '../lib/format';
+import { BOARD_STATUSES } from '../lib/format';
 import { toggleTrashParam, trashCount } from '../lib/trash';
 import {
   EMPTY_FILTERS,
@@ -52,264 +42,15 @@ import {
   toApiQuery,
   toSearchParams,
 } from '../lib/taskFilters';
-import { btn, btnPrimary, card, input, label, mutedText } from '../lib/ui';
+import { btn, card } from '../lib/ui';
 
 type AsideTab = 'activity' | 'messages';
 
-/** List / Board switch (a two-button segmented control). */
-function ViewToggle({ view, onChange }: { view: ProjectView; onChange: (view: ProjectView) => void }) {
-  return (
-    <div role="group" aria-label="View" className="inline-flex rounded-md border border-slate-300 p-0.5 dark:border-zinc-700">
-      {(['list', 'board'] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={view === v}
-          onClick={() => onChange(v)}
-          className={`rounded px-2.5 py-1 text-sm font-medium ${view === v ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
-        >
-          {v === 'list' ? 'List' : 'Board'}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Stale agents last; otherwise the server order (newest seen first). */
-const staleLast = (agents: Agent[]) => [...agents.filter((a) => !a.staleAt), ...agents.filter((a) => a.staleAt)];
-
-/**
- * Click-to-edit repository URL (http/https; used to link files and commits). Empty clears it; the server
- * strips a trailing "/" and ".git" and answers 400 for other schemes, shown inline.
- */
-function RepoUrlEditor({ project }: { project: Project }) {
-  const update = useUpdateProject();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(project.repoUrl ?? '');
-
-  const save = () => {
-    const v = value.trim();
-    if (v === (project.repoUrl ?? '')) {
-      setEditing(false);
-      return;
-    }
-    update.mutate({ id: project.id, patch: { repoUrl: v || null } }, { onSuccess: () => setEditing(false) });
-  };
-
-  if (editing) {
-    return (
-      <div className="mt-1 max-w-xl">
-        <input
-          aria-label="Repository URL"
-          className={`${input} font-mono text-xs`}
-          value={value}
-          autoFocus
-          maxLength={500}
-          placeholder="https://github.com/owner/repo"
-          disabled={update.isPending}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') save();
-            if (e.key === 'Escape') {
-              setValue(project.repoUrl ?? '');
-              update.reset();
-              setEditing(false);
-            }
-          }}
-        />
-        {update.error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{update.error.message}: http(s) URL expected</p>}
-      </div>
-    );
-  }
-  return (
-    <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-      <span className="shrink-0">Repo:</span>
-      {project.repoUrl ? (
-        <a
-          href={project.repoUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="truncate font-mono text-blue-700 hover:underline dark:text-blue-400"
-          title={project.repoUrl}
-        >
-          {project.repoUrl}
-        </a>
-      ) : (
-        <span>not set (file and commit links use it)</span>
-      )}
-      <button
-        type="button"
-        className="shrink-0 underline-offset-2 hover:text-slate-800 hover:underline dark:hover:text-zinc-100"
-        onClick={() => {
-          setValue(project.repoUrl ?? '');
-          setEditing(true);
-        }}
-      >
-        {project.repoUrl ? 'Edit' : 'Set'}
-      </button>
-    </p>
-  );
-}
-
-function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
-  const create = useCreateTask(projectId);
-  const tasks = useTasks(projectId);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [subtasks, setSubtasks] = useState('');
-  const [blockedBy, setBlockedBy] = useState<string[]>([]);
-  const templates = useTemplates(projectId);
-  const [templateName, setTemplateName] = useState('');
-  const milestones = useMilestones(projectId);
-  const [milestoneId, setMilestoneId] = useState('');
-  const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
-  const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const t = title.trim();
-    if (!t) return;
-    const lines = splitLines(subtasks);
-    create.mutate(
-      {
-        title: t,
-        ...(description.trim() ? { description: description.trim() } : {}),
-        ...(lines.length > 0 ? { subtasks: lines } : {}),
-        ...(blockedBy.length > 0 ? { blockedBy } : {}),
-        ...(template ? { template: template.name } : {}),
-        ...(milestoneId ? { milestoneId } : {}),
-      },
-      { onSuccess: onDone },
-    );
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-3">
-      <div>
-        <label className={label} htmlFor="t-title">
-          Title
-        </label>
-        <input
-          id="t-title"
-          className={input}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          autoFocus
-          required
-          maxLength={300}
-        />
-      </div>
-      <div>
-        <label className={label} htmlFor="t-desc">
-          Description
-        </label>
-        <textarea
-          id="t-desc"
-          className={input}
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
-      {templates.data && templates.data.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-template">
-            Template
-          </label>
-          <select
-            id="t-template"
-            className={input}
-            value={templateName}
-            onChange={(e) => setTemplateName(e.target.value)}
-          >
-            <option value="">None</option>
-            {templates.data.map((t) => (
-              <option key={t.id} value={t.name}>
-                {t.name} ({t.subtasks.length} step{t.subtasks.length === 1 ? '' : 's'})
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {milestones.data && milestones.data.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-milestone">
-            Milestone
-          </label>
-          <select id="t-milestone" className={input} value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
-            <option value="">None</option>
-            {milestones.data.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      <div>
-        <label className={label} htmlFor="t-sub">
-          Subtasks (one per line)
-        </label>
-        <textarea
-          id="t-sub"
-          className={input}
-          rows={4}
-          value={subtasks}
-          onChange={(e) => setSubtasks(e.target.value)}
-        />
-        {template && (
-          <div className={`mt-1 text-xs ${mutedText}`}>
-            <p>
-              + {template.subtasks.length} template step{template.subtasks.length === 1 ? '' : 's'} after these:
-            </p>
-            <ol className="ml-4 list-decimal">
-              {template.subtasks.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          </div>
-        )}
-      </div>
-      {openTasks.length > 0 && (
-        <div>
-          <label className={label} htmlFor="t-deps">
-            Blocked by (optional; Ctrl/Cmd-click to select several)
-          </label>
-          <select
-            id="t-deps"
-            multiple
-            className={input}
-            size={Math.min(5, openTasks.length)}
-            value={blockedBy}
-            onChange={(e) => setBlockedBy(Array.from(e.target.selectedOptions, (o) => o.value))}
-          >
-            {openTasks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {create.error && <p className="text-sm text-red-600 dark:text-red-400">{create.error.message}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" className={btn} onClick={onDone}>
-          Cancel
-        </button>
-        <button type="submit" className={btnPrimary} disabled={create.isPending || !title.trim()}>
-          {create.isPending ? 'Creating...' : 'Create task'}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-export function ProjectPage() {
-  const { projectId = '' } = useParams();
-  const project = useProject(projectId);
+/** The Board (`/projects/:id`) and List (`/projects/:id/list`) tabs: the route decides the view. */
+export function ProjectPage({ view }: { view: Extract<ProjectTab, 'board' | 'list'> }) {
+  const { project, agents: agentList, openNewTask } = useProjectLayout();
+  const projectId = project.id;
   const [searchParams, setSearchParams] = useSearchParams();
-  const [view, setView] = useProjectView(projectId);
   const board = view === 'board';
   const urlFilters = useMemo(() => parseFilters(searchParams), [searchParams]);
   // On the board the columns are the status filter, so a `status` in the URL is ignored there (and kept for List).
@@ -323,10 +64,8 @@ export function ProjectPage() {
   const apiQuery = useMemo(() => toApiQuery(filters), [filters]);
   // Server-filtered list (the unfiltered query itself when no server-side filter is active).
   const filtered = useTasks(projectId, apiQuery);
-  const agents = useProjectAgents(projectId);
   const activity = useProjectActivity(projectId);
   const questions = useProjectQuestions(projectId, 'open');
-  const [open, setOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
   const milestones = useMilestones(projectId);
@@ -402,8 +141,8 @@ export function ProjectPage() {
       ...(board ? { h: () => void selection.move('left'), l: () => void selection.move('right') } : {}),
       o: openSelected,
       Enter: openSelected,
-      n: () => setOpen(true),
-      t: () => void navigate(`/projects/${projectId}/timeline`),
+      n: openNewTask,
+      t: () => void navigate(projectTabHref(projectId, 'timeline')),
       '/': () => {
         const search = document.getElementById(TASK_SEARCH_ID);
         if (!(search instanceof HTMLInputElement)) return false;
@@ -412,114 +151,52 @@ export function ProjectPage() {
       },
       Escape: () => (selection.clear() ? undefined : false),
     },
-    { enabled: !!project.data },
   );
-
-  if (project.isPending) return <Loading />;
-  if (project.error) {
-    return (
-      <EmptyState title="Could not load project" description={project.error.message}>
-        <Link to="/" className={btn}>
-          Back to projects
-        </Link>
-      </EmptyState>
-    );
-  }
 
   return (
     <MilestoneNamesContext.Provider value={milestoneNames}>
     <div>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold">{project.data.name}</h1>
-          {project.data.rootPath && (
-            <p className="truncate font-mono text-xs text-slate-500 dark:text-zinc-400">
-              {project.data.rootPath}
-            </p>
-          )}
-          <RepoUrlEditor key={project.data.repoUrl ?? ''} project={project.data} />
-          {project.data.githubRepo && (
-            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-              <span className="shrink-0">GitHub:</span>
-              <a
-                href={`https://github.com/${project.data.githubRepo}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="truncate font-mono text-blue-700 hover:underline dark:text-blue-400"
-              >
-                {project.data.githubRepo}
-              </a>
-            </p>
-          )}
-          {project.data.description && (
-            <MarkdownText source={project.data.description} className="mt-1 text-sm text-slate-600 dark:text-zinc-300" />
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {archivableCount > 0 && (
-            <button
-              type="button"
-              className={btn}
-              onClick={() => {
-                archiveDone.reset();
-                setConfirmArchive(true);
-              }}
-              disabled={archiveDone.isPending}
-              title="Hide every done task from the list and from agents (reversible)"
-            >
-              {archiveDone.isPending ? 'Archiving...' : `Archive done (${archivableCount})`}
-            </button>
-          )}
-          <ViewToggle view={view} onChange={setView} />
-          <Link to={`/projects/${projectId}/timeline`} className={btn} title="Agent sessions over time (t)">
-            Timeline
-          </Link>
+      {/* Project tools (Export / Templates / Milestones / GitHub import) move to the Settings tab in UI-A T11. */}
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        {archivableCount > 0 && (
           <button
             type="button"
             className={btn}
-            onClick={() => setExportOpen(true)}
-            title="Changelog of the done tasks (Markdown preview, copy, download)"
+            onClick={() => {
+              archiveDone.reset();
+              setConfirmArchive(true);
+            }}
+            disabled={archiveDone.isPending}
+            title="Hide every done task from the list and from agents (reversible)"
           >
-            Export
+            {archiveDone.isPending ? 'Archiving...' : `Archive done (${archivableCount})`}
           </button>
-          <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
-            Templates
-          </button>
-          <button type="button" className={btn} onClick={() => setMilestonesOpen(true)} title="Group tasks into milestones">
-            Milestones{milestones.data && milestones.data.length > 0 ? ` (${milestones.data.length})` : ''}
-          </button>
-          <Link to={`/projects/${projectId}/webhooks`} className={btn} title="Send events to Slack, Discord, ntfy or any URL">
-            Webhooks
-          </Link>
-          {githubStatus.data?.enabled !== false && (
-            <button
-              type="button"
-              className={btn}
-              onClick={() => setGithubOpen(true)}
-              title="Import issues of the project's GitHub repository as tasks"
-            >
-              Import from GitHub
-            </button>
-          )}
-          <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
-            New task
-          </button>
-        </div>
-      </div>
-
-      <DefinitionOfDoneCard project={project.data} />
-
-      <div className={`${card} mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2`}>
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-          Agents
-        </span>
-        {agents.data && agents.data.length === 0 && (
-          <span className="text-sm text-slate-500 dark:text-zinc-400">None registered yet</span>
         )}
-        {agents.data && staleLast(agents.data).map((a) => <AgentChip key={a.id} agent={a} />)}
+        <button
+          type="button"
+          className={btn}
+          onClick={() => setExportOpen(true)}
+          title="Changelog of the done tasks (Markdown preview, copy, download)"
+        >
+          Export
+        </button>
+        <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
+          Templates
+        </button>
+        <button type="button" className={btn} onClick={() => setMilestonesOpen(true)} title="Group tasks into milestones">
+          Milestones{milestones.data && milestones.data.length > 0 ? ` (${milestones.data.length})` : ''}
+        </button>
+        {githubStatus.data?.enabled !== false && (
+          <button
+            type="button"
+            className={btn}
+            onClick={() => setGithubOpen(true)}
+            title="Import issues of the project's GitHub repository as tasks"
+          >
+            Import from GitHub
+          </button>
+        )}
       </div>
-
-      <ProjectMetricsPanel projectId={projectId} />
 
       {questions.data && questions.data.length > 0 && (
         <section
@@ -546,7 +223,7 @@ export function ProjectPage() {
           <TaskFilterBar
             filters={filters}
             counts={counts}
-            agents={agents.data ?? []}
+            agents={agentList}
             milestones={milestones.data ?? []}
             onChange={changeFilters}
             hideStatus={board}
@@ -650,16 +327,13 @@ export function ProjectPage() {
                   {activity.data && <ActivityTimeline activity={activity.data} linkTasks />}
                 </>
               ) : (
-                <MessagesPanel projectId={projectId} agents={agents.data ?? []} />
+                <MessagesPanel projectId={projectId} agents={agentList} />
               )}
             </div>
           </div>
         </aside>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="New task">
-        <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
-      </Modal>
       <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <MilestonesModal
         projectId={projectId}
@@ -670,10 +344,10 @@ export function ProjectPage() {
           changeFilters({ milestone: id });
         }}
       />
-      <GithubImportModal project={project.data} open={githubOpen} onClose={() => setGithubOpen(false)} />
+      <GithubImportModal project={project} open={githubOpen} onClose={() => setGithubOpen(false)} />
       <ExportModal
         projectId={projectId}
-        projectName={project.data.name}
+        projectName={project.name}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
       />

@@ -201,9 +201,9 @@ export function TaskCard({
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           </>
         ) : (
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="text-sm font-medium">{task.title}</h3>
-            <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+            <h3 className="min-w-0 text-sm font-medium break-words">{task.title}</h3>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               {chips}
               <StatusBadge status={task.status} />
             </div>

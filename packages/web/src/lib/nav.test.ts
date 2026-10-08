@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PROJECT_TABS,
+  activeProjectTab,
+  inboxCount,
+  isNavActive,
+  legacyRedirect,
+  liveCount,
+  projectIdFromPath,
+  projectSubline,
+  projectTabHref,
+  repoDisplay,
+  webhooksRedirect,
+} from './nav';
+
+describe('project tabs', () => {
+  it('lists Board · List · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
+    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+    expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
+    expect(projectTabHref('p1', 'list')).toBe('/projects/p1/list');
+    expect(projectTabHref('p1', 'settings')).toBe('/projects/p1/settings');
+    expect(projectTabHref('a b', 'notes')).toBe('/projects/a%20b/notes');
+  });
+
+  it('resolves the active tab from the pathname', () => {
+    expect(activeProjectTab('/projects/p1')).toBe('board');
+    expect(activeProjectTab('/projects/p1/')).toBe('board');
+    expect(activeProjectTab('/projects/p1/list')).toBe('list');
+    expect(activeProjectTab('/projects/p1/timeline')).toBe('timeline');
+    expect(activeProjectTab('/projects/p1/metrics')).toBe('metrics');
+    expect(activeProjectTab('/projects/p1/notes')).toBe('notes');
+    expect(activeProjectTab('/projects/p1/settings')).toBe('settings');
+  });
+
+  it('has no tab on task pages, the legacy webhooks path, unknown segments and global pages', () => {
+    expect(activeProjectTab('/projects/x/tasks/y')).toBeNull();
+    expect(activeProjectTab('/projects/x/webhooks')).toBeNull();
+    expect(activeProjectTab('/projects/x/nope')).toBeNull();
+    expect(activeProjectTab('/projects/x/list/extra')).toBeNull();
+    expect(activeProjectTab('/')).toBeNull();
+    expect(activeProjectTab('/overview')).toBeNull();
+    expect(activeProjectTab('/projects')).toBeNull();
+  });
+
+  it('knows which project a path is about, task pages included', () => {
+    expect(projectIdFromPath('/projects/x/tasks/y')).toBe('x');
+    expect(projectIdFromPath('/projects/x')).toBe('x');
+    expect(projectIdFromPath('/projects/a%20b/list')).toBe('a b');
+    expect(projectIdFromPath('/inbox')).toBeNull();
+    expect(projectIdFromPath('/')).toBeNull();
+  });
+
+  it('redirects the retired webhooks page to the Settings tab anchor', () => {
+    expect(webhooksRedirect('x')).toBe('/projects/x/settings#webhooks');
+    expect(legacyRedirect('/projects/x/webhooks')).toBe('/projects/x/settings#webhooks');
+    expect(legacyRedirect('/projects/x/settings')).toBeNull();
+    expect(legacyRedirect('/projects/x/tasks/webhooks')).toBeNull();
+    expect(legacyRedirect('/webhooks')).toBeNull();
+  });
+});
+
+describe('global nav', () => {
+  it('matches / exactly and the other items by prefix', () => {
+    expect(isNavActive('/', '/')).toBe(true);
+    expect(isNavActive('/projects/x', '/')).toBe(false);
+    expect(isNavActive('/inbox', '/inbox')).toBe(true);
+    expect(isNavActive('/inbox/', '/inbox')).toBe(true);
+    expect(isNavActive('/inboxes', '/inbox')).toBe(false);
+    expect(isNavActive('/overview', '/agents')).toBe(false);
+  });
+});
+
+describe('sidebar counts', () => {
+  it('inbox badge sums the open questions of every project', () => {
+    expect(inboxCount([])).toBe(0);
+    expect(inboxCount([{ id: 'a', openQuestions: 0 }])).toBe(0);
+    expect(
+      inboxCount([
+        { id: 'a', openQuestions: 2 },
+        { id: 'b', openQuestions: 0 },
+        { id: 'c', openQuestions: 1 },
+      ]),
+    ).toBe(3);
+  });
+
+  it('live count follows agentState: recent and not stale', () => {
+    const now = Date.parse('2026-10-08T12:00:00.000Z');
+    const seen = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString();
+    expect(
+      liveCount(
+        [
+          { lastSeenAt: seen(10), staleAt: null },
+          { lastSeenAt: seen(20), staleAt: null },
+          { lastSeenAt: seen(60 * 60), staleAt: null },
+          { lastSeenAt: seen(5), staleAt: seen(1) },
+        ],
+        now,
+      ),
+    ).toBe(2);
+    expect(liveCount([], now)).toBe(0);
+  });
+});
+
+describe('project subline', () => {
+  it('shows rootPath · repo host/path, falling back to the GitHub repo', () => {
+    expect(repoDisplay('https://github.com/owner/AWM.git')).toBe('github.com/owner/AWM');
+    expect(repoDisplay('https://www.github.com/owner/AWM/')).toBe('github.com/owner/AWM');
+    expect(projectSubline({ rootPath: 'C:\\code\\AWM', repoUrl: 'https://github.com/o/r', githubRepo: null })).toBe(
+      'C:\\code\\AWM · github.com/o/r',
+    );
+    expect(projectSubline({ rootPath: null, repoUrl: null, githubRepo: 'o/r' })).toBe('github.com/o/r');
+    expect(projectSubline({ rootPath: '/srv/app', repoUrl: null, githubRepo: null })).toBe('/srv/app');
+    expect(projectSubline({ rootPath: null, repoUrl: null, githubRepo: null })).toBe('');
+  });
+});

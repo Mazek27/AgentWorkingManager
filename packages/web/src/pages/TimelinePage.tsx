@@ -1,34 +1,16 @@
 import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { TIMELINE_MAX_ROWS } from '@awm/shared';
-import { useProject, useTasks, useTimeline } from '../api/queries';
+import { useTasks, useTimeline } from '../api/queries';
 import { EmptyState, Loading } from '../components/EmptyState';
+import { TabBarSlot } from '../components/shell/TabBarSlot';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { TimelineChart } from '../components/timeline/TimelineChart';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useTick } from '../hooks/useTick';
 import { formatDuration } from '../lib/metrics';
 import { MARKER_CLASSES, MARKER_LABELS, TIMELINE_RANGES, chartWindow, parseTimelineRange, type TimelineRange } from '../lib/timeline';
 import { btn, card, mutedText } from '../lib/ui';
-
-function RangeTabs({ range, onChange }: { range: TimelineRange; onChange: (r: TimelineRange) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1" role="tablist" aria-label="Time range">
-      {TIMELINE_RANGES.map((r, i) => (
-        <button
-          key={r.id}
-          type="button"
-          role="tab"
-          aria-selected={range === r.id}
-          title={`Last ${r.label} (${i + 1})`}
-          onClick={() => onChange(r.id)}
-          className={`rounded-md px-2.5 py-1 text-sm font-semibold ${range === r.id ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-200 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
-        >
-          {r.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Legend() {
   return (
@@ -60,7 +42,6 @@ export function TimelinePage() {
   const { projectId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const range = parseTimelineRange(searchParams.get('range'));
-  const project = useProject(projectId);
   const timeline = useTimeline(projectId, range);
   // Archived tasks still resolve to a title (only unknown ids are "deleted task").
   const tasks = useTasks(projectId, { includeArchived: true });
@@ -84,19 +65,18 @@ export function TimelinePage() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Link to={`/projects/${projectId}`} className={`text-sm hover:underline ${mutedText}`}>
-            ← {project.data?.name ?? 'Project'}
-          </Link>
-          <h1 className="text-xl font-semibold">Session timeline</h1>
-          <p className={`text-xs ${mutedText}`}>
-            Bars reflect writes (task, subtask, note and message changes), not read-only calls.
-            {data && ` A gap over ${formatDuration(data.gapMs)} starts a new session.`}
-          </p>
-        </div>
-        <RangeTabs range={range} onChange={setRange} />
-      </div>
+      <TabBarSlot>
+        <SegmentedControl
+          aria-label="Time range"
+          options={TIMELINE_RANGES.map((r, i) => ({ id: r.id, label: r.label, title: `Last ${r.label} (${i + 1})` }))}
+          value={range}
+          onChange={setRange}
+        />
+      </TabBarSlot>
+      <p className={`mb-4 text-xs ${mutedText}`}>
+        Bars reflect writes (task, subtask, note and message changes), not read-only calls.
+        {data && ` A gap over ${formatDuration(data.gapMs)} starts a new session.`}
+      </p>
 
       {data?.truncated && (
         <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
