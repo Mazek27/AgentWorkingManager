@@ -11,4 +11,6 @@ export const keys = {
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
+  /** Cross-project attention list (`GET /api/overview`). */
+  overview: () => ['overview'] as const,
 };

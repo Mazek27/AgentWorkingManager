@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import type { LiveStatus } from '../hooks/useLiveUpdates';
 import { useLiveStatus } from '../hooks/useLiveUpdates';
 
@@ -22,7 +22,13 @@ function ConnectionIndicator() {
   );
 }
 
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  isActive
+    ? 'font-medium text-slate-900 dark:text-zinc-100'
+    : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100';
+
 export function Layout() {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -31,13 +37,13 @@ export function Layout() {
             <Link to="/" className="text-sm font-semibold tracking-tight">
               Agent Working Manager
             </Link>
-            <nav className="text-sm">
-              <Link
-                to="/"
-                className="text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-              >
+            <nav className="flex items-center gap-3 text-sm">
+              <NavLink to="/" className={() => navClass({ isActive: !pathname.startsWith('/overview') })}>
                 Projects
-              </Link>
+              </NavLink>
+              <NavLink to="/overview" className={navClass}>
+                Overview
+              </NavLink>
             </nav>
           </div>
           <ConnectionIndicator />

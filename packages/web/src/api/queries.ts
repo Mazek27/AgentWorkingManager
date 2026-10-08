@@ -7,6 +7,7 @@ import type {
   CreateTaskInput,
   CreateTemplateInput,
   Message,
+  Overview,
   MoveSubtaskInput,
   MoveTaskInput,
   PostMessageInput,
@@ -95,6 +96,14 @@ export function useProjectAgents(projectId: string) {
   return useQuery({
     queryKey: keys.agentsFor(projectId),
     queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+  });
+}
+
+/** Cross-project overview: live agents and open-question / blocked / in-progress tasks (SSE-invalidated). */
+export function useOverview() {
+  return useQuery({
+    queryKey: keys.overview(),
+    queryFn: () => apiFetch<Overview>('/api/overview'),
   });
 }
 
