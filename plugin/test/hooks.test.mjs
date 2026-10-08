@@ -851,6 +851,17 @@ describe('capture-state', () => {
     expect(s.lastRemindedAt).toBeUndefined();
   });
 
+  it('stores the current task after restore_task', async () => {
+    writeState('c1r', { agentId: 'a1', taskId: 'old', taskTitle: 'Old' });
+    await runHook('capture-state.mjs', {
+      session_id: 'c1r',
+      tool_name: 'mcp__plugin_awm_awm__restore_task',
+      tool_input: { taskId: 't7', agentId: 'a1' },
+      tool_response: mcpResult(task({ id: 't7', title: 'Back from the trash', status: 'todo' })),
+    });
+    expect(readState('c1r')).toMatchObject({ taskId: 't7', taskTitle: 'Back from the trash' });
+  });
+
   it('post_message / read_messages do not change the current task', async () => {
     writeState('c9', { agentId: 'a1', taskId: 'mine', taskTitle: 'Mine' });
     await runHook('capture-state.mjs', {
@@ -1142,6 +1153,23 @@ describe('todo-sync', () => {
     expect(code).toBe(0);
     expect(readState('s7').taskId).toBeUndefined();
   });
+
+  it('forgets a trashed task (404 with the deleted hint) in todo-sync and stop-reminder', async () => {
+    const trashed = () => [404, { error: 'Task not found: t9 (deleted; restore_task to undo)' }];
+    routes['PUT /api/tasks/t9/subtasks/sync'] = trashed;
+    routes['GET /api/tasks/t9'] = trashed;
+    writeState('s7t', { agentId: 'a1', taskId: 't9', taskTitle: 'Trashed' });
+    const sync = await runHook('todo-sync.mjs', { session_id: 's7t', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(sync.code).toBe(0);
+    expect(readState('s7t').taskId).toBeUndefined();
+
+    writeState('s7u', { agentId: 'a1', taskId: 't9', taskTitle: 'Trashed' });
+    const stop = await runHook('stop-reminder.mjs', { session_id: 's7u', hook_event_name: 'Stop', stop_hook_active: false });
+    expect(stop.code).toBe(0);
+    expect(stop.json?.decision).toBeUndefined();
+    expect(readState('s7u').taskId).toBeUndefined();
+  });
+
 });
 
 // ---------------------------------------------------------------------------
