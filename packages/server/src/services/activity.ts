@@ -28,11 +28,15 @@ const clip = (text: string, max = ACTIVITY_HINT_TEXT_MAX) => (text.length > max 
 
 export type ActivityService = ReturnType<typeof createActivityService>;
 
+/** Called by `record` right after the insert, inside the caller's transaction (e.g. the webhook outbox). */
+export type ActivityRecordedHook = (row: Activity) => void;
+
 // rowid breaks ties between rows written in the same millisecond.
 const newestFirst = [desc(activity.createdAt), desc(sql`rowid`)];
 
 export function createActivityService(ctx: ServiceContext) {
   const { db } = ctx;
+  const hooks: ActivityRecordedHook[] = [];
 
   /** The `activity` hint of an `activity.added` event (HINTED_ACTIVITY_TYPES only; 1-2 indexed selects). */
   function hintFor(row: Activity, opts: RecordActivityOptions): ActivityHint | undefined {
@@ -56,6 +60,14 @@ export function createActivityService(ctx: ServiceContext) {
   }
 
   return {
+    /**
+     * Registers a hook run by every `record` after the insert, in the same transaction. A hook that must never
+     * fail the caller's write has to guard itself (the webhook outbox uses a savepoint + try/catch).
+     */
+    onRecorded(hook: ActivityRecordedHook): void {
+      hooks.push(hook);
+    },
+
     /**
      * Inserts an activity row and queues `activity.added` (unless `emit: false`, used by bulk paths that emit
      * one project-level event instead). The event carries `subtaskId` when the row has one and, for
@@ -81,6 +93,7 @@ export function createActivityService(ctx: ServiceContext) {
         })
         .returning()
         .get();
+      for (const hook of hooks) hook(row);
       if (opts.emit === false) return row;
       const hint = hintFor(row, opts);
       ctx.emit({

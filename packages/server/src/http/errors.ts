@@ -1,5 +1,5 @@
 import type { ErrorHandler, NotFoundHandler } from 'hono';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 
 /** Request body/query failed validation; rendered as 400 `{ error: 'Validation failed', details }`. */
 export class ValidationError extends Error {
@@ -23,6 +23,7 @@ export class UnsupportedMediaTypeError extends Error {
 export const onError: ErrorHandler = (err, c) => {
   if (err instanceof UnsupportedMediaTypeError) return c.json({ error: err.message }, 415);
   if (err instanceof ValidationError) return c.json({ error: err.message, details: err.details }, 400);
+  if (err instanceof InvalidInputError) return c.json({ error: err.message }, 400);
   if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
   if (err instanceof ConflictError) return c.json({ error: err.message }, 409);
   console.error('[awm] unhandled error', err);

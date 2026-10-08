@@ -1,0 +1,80 @@
+import { eq } from 'drizzle-orm';
+import { StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
+import type { Activity, Project, WebhookEnvelope } from '@awm/shared';
+import type { Db } from '../db/index.js';
+import { subtasks, tasks } from '../db/schema.js';
+
+/** Copy of `value` with every string longer than `max` cut to `max` chars (ending in `…`). */
+export function truncateStrings(value: unknown, max: number = WEBHOOK_LIMITS.envelopeStringMax, depth = 0): unknown {
+  if (typeof value === 'string') return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  if (depth > 8 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((v) => truncateStrings(v, max, depth + 1));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, truncateStrings(v, max, depth + 1)]));
+}
+
+/** UI link: the task page, else the project page; null without a public URL. */
+export function uiUrl(publicUrl: string | null | undefined, projectId: string, taskId?: string | null): string | null {
+  if (!publicUrl) return null;
+  const base = publicUrl.replace(/\/+$/, '');
+  const project = `${base}/projects/${encodeURIComponent(projectId)}`;
+  return taskId ? `${project}/tasks/${encodeURIComponent(taskId)}` : project;
+}
+
+/** Keeps the serialised envelope within WEBHOOK_LIMITS.envelopeMaxBytes by dropping `data` when needed. */
+function capSize(env: WebhookEnvelope): WebhookEnvelope {
+  if (Buffer.byteLength(JSON.stringify(env)) <= WEBHOOK_LIMITS.envelopeMaxBytes) return env;
+  return { ...env, data: { truncated: true } };
+}
+
+const titleFrom = (payload: Record<string, unknown>) => (typeof payload.title === 'string' ? payload.title : null);
+
+/**
+ * Envelope v1 of an activity row (CONTRACT "Webhooks"): current task / subtask title and status, read in the
+ * activity's own transaction. A deleted task or subtask (`*.deleted`, or gone by now) keeps its id with the
+ * payload title (if any) and `status: null`.
+ */
+export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id' | 'name'>, publicUrl: string | null): WebhookEnvelope {
+  let task: WebhookEnvelope['task'] = null;
+  let subtask: WebhookEnvelope['subtask'] = null;
+  if (row.taskId) {
+    const t = db.select({ title: tasks.title, status: tasks.status }).from(tasks).where(eq(tasks.id, row.taskId)).get();
+    const fallback = row.subtaskId ? null : titleFrom(row.payload);
+    task = t
+      ? { id: row.taskId, title: t.title, status: StatusSchema.parse(t.status) }
+      : { id: row.taskId, title: fallback ?? '(deleted task)', status: null };
+  }
+  if (row.subtaskId) {
+    const s = db.select({ title: subtasks.title, status: subtasks.status }).from(subtasks).where(eq(subtasks.id, row.subtaskId)).get();
+    subtask = s
+      ? { id: row.subtaskId, title: s.title, status: StatusSchema.parse(s.status) }
+      : { id: row.subtaskId, title: titleFrom(row.payload) ?? '(deleted subtask)', status: null };
+  }
+  return capSize({
+    version: 1,
+    event: row.type as WebhookEnvelope['event'],
+    activityId: row.id,
+    occurredAt: row.createdAt,
+    project: { id: project.id, name: project.name },
+    task,
+    subtask,
+    agent: row.agentId ? { id: row.agentId, name: row.agentName ?? row.agentId } : null,
+    data: truncateStrings(row.payload) as Record<string, unknown>,
+    url: uiUrl(publicUrl, project.id, row.taskId),
+  });
+}
+
+/** Envelope of a "Send test" delivery (`event: 'ping'`). */
+export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: string | null, at: string): WebhookEnvelope {
+  return {
+    version: 1,
+    event: 'ping',
+    activityId: null,
+    occurredAt: at,
+    project: { id: project.id, name: project.name },
+    task: null,
+    subtask: null,
+    agent: null,
+    data: { message: 'AWM test' },
+    url: uiUrl(publicUrl, project.id),
+  };
+}

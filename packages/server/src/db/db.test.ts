@@ -27,6 +27,8 @@ describe('openDb / migrations', () => {
         'task_dependencies',
         'task_templates',
         'tasks',
+        'webhook_deliveries',
+        'webhooks',
       ]),
     );
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
@@ -333,6 +335,58 @@ describe('migration 0012_activity_project_created_idx', () => {
       .prepare("EXPLAIN QUERY PLAN SELECT * FROM activity WHERE project_id = 'p' AND created_at >= ? ORDER BY created_at DESC")
       .all(ts) as Array<{ detail: string }>;
     expect(plan.map((r) => r.detail).join(' ')).toContain('activity_project_created_idx');
+    sqlite.close();
+  });
+});
+
+describe('migration 0013_webhooks', () => {
+  it('adds webhooks + webhook_deliveries to a DB at 0012 with data; FK cascades project -> webhook -> deliveries; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0013'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0013 = MIGRATIONS.filter((m) => m.id < '0014');
+    expect(runMigrations(sqlite, upTo0013)).toEqual(['0013_webhooks']);
+    expect(runMigrations(sqlite, upTo0013)).toEqual([]);
+    expect(sqlite.prepare('SELECT title FROM tasks').pluck().all()).toEqual(['Existing']);
+
+    sqlite
+      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
+    expect(sqlite.prepare('SELECT format, enabled, consecutive_failures FROM webhooks').get()).toEqual({
+      format: 'json',
+      enabled: 1,
+      consecutive_failures: 0,
+    });
+    expect(() =>
+      sqlite
+        .prepare("INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES ('x', 'p', 'n', 'u', 'xml', '[]', ?, ?)")
+        .run(ts, ts),
+    ).toThrow(/CHECK/);
+    const addDelivery = sqlite.prepare(
+      'INSERT INTO webhook_deliveries (id, webhook_id, project_id, event, envelope, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    addDelivery.run('d1', 'w', 'p', 'note.added', '{}', 'pending', ts, ts);
+    expect(() => addDelivery.run('d2', 'w', 'p', 'note.added', '{}', 'bogus', ts, ts)).toThrow(/CHECK/);
+    expect(() => addDelivery.run('d3', 'nope', 'p', 'note.added', '{}', 'pending', ts, ts)).toThrow(/FOREIGN KEY/);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'webhook%'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['webhooks_project_idx', 'webhook_deliveries_due_idx', 'webhook_deliveries_hook_idx']));
+
+    sqlite.prepare('DELETE FROM webhooks WHERE id = ?').run('w');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM webhook_deliveries').pluck().get()).toBe(0);
+    sqlite
+      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('w2', 'p', 'hook', 'https://example.com/h', '[]', ts, ts);
+    addDelivery.run('d4', 'w2', 'p', 'ping', '{}', 'success', ts, ts);
+    sqlite.prepare('DELETE FROM tasks').run();
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM webhooks').pluck().get()).toBe(0);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM webhook_deliveries').pluck().get()).toBe(0);
     sqlite.close();
   });
 });
