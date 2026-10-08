@@ -40,7 +40,7 @@ function readText(file) {
     throw new UsageError(`cannot read ${file}: ${err && err.code ? err.code : String(err)}`);
   }
   if (buf.includes(0)) throw new UsageError(`${file} is not a text file (NUL byte)`);
-  const text = buf.toString('utf8').replace(/^﻿/, '');
+  const text = buf.toString('utf8').replace(/^\uFEFF/, '');
   if (text.trim() === '') throw new UsageError(`${file} is empty`);
   return text;
 }

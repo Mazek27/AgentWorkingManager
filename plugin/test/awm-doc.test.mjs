@@ -102,7 +102,7 @@ describe('awm-doc.mjs', () => {
 
   it('--name, --subtask, the --flag=value form, the AWM_AGENT_ID fallback and a dropped UTF-8 BOM', async () => {
     routes['POST /api/tasks/t1/documents'] = () => [200, meta({ name: 'plan.md', version: 2, unchanged: true })];
-    const p = file('draft.md', '﻿# Plan');
+    const p = file('draft.md', '\uFEFF# Plan');
     const r = await runDoc(['--task=t1', '--file', p, '--name', 'plan.md', '--subtask', 's1'], { env: { AWM_AGENT_ID: 'a9' } });
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual({ documentId: 'd1', name: 'plan.md', version: 2, unchanged: true });
