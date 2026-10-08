@@ -19,7 +19,7 @@ import {
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, milestones, questions, subtasks, taskDependencies, taskTemplates, tasks } from '../db/schema.js';
+import { agents, milestones, noteEntries, questions, subtasks, taskDependencies, taskDocuments, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
@@ -306,7 +306,21 @@ const matchSub = alias(subtasks, MATCH_SUB);
 /** Case-insensitive (ASCII) literal substring match of `pattern` (from likePattern) on `column`. */
 const likeEsc = (column: SQLWrapper, pattern: string): SQL => sql`${column} LIKE ${pattern} ESCAPE '\\'`;
 
-/** One search term: task title/description/notes, or the title/notes of any of its subtasks. */
+const MATCH_ENTRY = 'match_entry';
+const matchEntry = alias(noteEntries, MATCH_ENTRY);
+const MATCH_DOC = 'match_doc';
+const matchDoc = alias(taskDocuments, MATCH_DOC);
+const TRASHED_SUB = 'trashed_sub';
+const trashedSub = alias(subtasks, TRASHED_SUB);
+
+/** An entry / document row whose subtask (if any) is not in the trash (a trashed subtask's rows never match). */
+const notOnTrashedSubtask = (subtaskId: SQLWrapper): SQL =>
+  sql`(${subtaskId} IS NULL OR NOT EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(TRASHED_SUB)} WHERE ${trashedSub.id} = ${subtaskId} AND ${trashedSub.deletedAt} IS NOT NULL))`;
+
+/**
+ * One search term: task title/description/notes, the title/notes of any of its subtasks, the body of any of its
+ * note entries, or the name/content of any of its documents (rows of trashed subtasks excluded).
+ */
 function termMatch(term: string): SQL {
   const p = likePattern(term);
   return or(
@@ -314,6 +328,8 @@ function termMatch(term: string): SQL {
     likeEsc(tasks.description, p),
     likeEsc(tasks.notes, p),
     sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND ${matchSub.deletedAt} IS NULL AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
+    sql`EXISTS (SELECT 1 FROM ${noteEntries} AS ${sql.identifier(MATCH_ENTRY)} WHERE ${matchEntry.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchEntry.subtaskId)} AND ${likeEsc(matchEntry.body, p)})`,
+    sql`EXISTS (SELECT 1 FROM ${taskDocuments} AS ${sql.identifier(MATCH_DOC)} WHERE ${matchDoc.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchDoc.subtaskId)} AND (${likeEsc(matchDoc.name, p)} OR ${likeEsc(matchDoc.content, p)}))`,
   )!;
 }
 

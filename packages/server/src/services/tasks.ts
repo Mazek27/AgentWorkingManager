@@ -31,6 +31,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import type { DocumentsService } from './documents.js';
 import type { NoteEntriesService } from './note-entries.js';
 import type { NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
@@ -132,6 +133,7 @@ export function createTasksService(
     milestones: MilestonesService;
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
+    documents: DocumentsService;
   },
 ) {
   const { db } = ctx;
@@ -185,6 +187,7 @@ export function createTasksService(
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
+      documents: deps.documents.forDetail(id),
     };
   }
 

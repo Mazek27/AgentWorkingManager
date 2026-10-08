@@ -286,6 +286,8 @@ export const ACTIVITY_TYPES = [
   'task.restored',
   'subtask.restored',
   'trash.purged',
+  'document.attached',
+  'document.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -749,8 +751,10 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   noteEntries: z.array(NoteEntrySchema),
   /** Count of all visible note entries of the task. */
   noteEntriesTotal: z.number().int(),
+  /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
+  documents: z.array(DocumentMetaSchema),
 });
-export type TaskDetail= z.infer<typeof TaskDetailSchema>;
+export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
 // ---------------------------------------------------------------------------
 // Inputs (shared by MCP tools and REST)
@@ -942,7 +946,7 @@ const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Dat
  */
 export const TaskFilterBaseSchema = z.object({
   status: StatusList,
-  /** Case-insensitive (ASCII) substring terms, ANDed, over task title/description/notes and subtask title/notes. */
+  /** Case-insensitive (ASCII) substring terms, ANDed, over task title/description/notes, subtask title/notes, note entries and document names/contents. */
   q: z.preprocess(emptyAsAbsent, z.string().trim().min(1).max(TASK_FILTER_Q_MAX).optional()),
   /** An agent id, or `none` for unassigned tasks. */
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
