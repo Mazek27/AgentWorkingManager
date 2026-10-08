@@ -59,8 +59,8 @@ made by this spec and may be revisited by the orchestrator (section 14 lists the
 | D-7 | `OutlinePill`, the Markdown Rendered / Raw switch, the "Raw Markdown" header button and the webhook "Only status changes to" chips become **Toggle / ToggleGroup**. Inbox `OptionButtons` stays hand-written (keycaps, unpick, digit hotkeys; ToggleGroup would change `aria-pressed` to radio semantics the tests rely on). | "where it fits". |
 | D-8 | The mobile navigation sheet in `AppShell` becomes **Sheet** (Dialog-based, `side="left"`). It removes the hand-written overlay button and Escape listener. `<details>` disclosures (QuestionHistory, "More filters") stay native. | Removes code; Collapsible would not. |
 | D-9 | Native checkboxes, radios and `type="date"` inputs **stay native** (styled with `Input` where they are text-like today). | No hand-written code to remove; a shadcn Checkbox / DatePicker would change visuals and add `react-day-picker`. |
-| D-10 | The **multi-select** "Blocked by" of `NewTaskForm` (`<select multiple>`) becomes `ui/CheckboxList`: a bordered, scrollable list of native checkboxes, 5 rows high, styled like the input. **Open question Q-1.** | shadcn Select has no multiple mode. |
-| D-11 | `ConfirmDialog` stays as a **common component on AlertDialog** with an optional `mutation` prop (pending / error / reset). Radix AlertDialog does not close on a backdrop click (Esc and Cancel still close). **Open question Q-2.** | AlertDialog is the binding choice; the backdrop difference is inherent. |
+| D-10 | The **multi-select** "Blocked by" of `NewTaskForm` (`<select multiple>`) becomes `ui/MultiSelect`: a trigger with the `input` Select look showing a summary ("2 tasks") or the placeholder, opening a **Popover** with a scrollable list of native checkboxes. **User decision Q-1 (2026-10-08)**, replacing the always-visible CheckboxList proposed here first. | shadcn Select has no multiple mode. |
+| D-11 | `ConfirmDialog` stays as a **common component on AlertDialog** with an optional `mutation` prop (pending / error / reset). Radix AlertDialog does not close on a backdrop click (Esc and Cancel still close). **Accepted by the user (Q-2, 2026-10-08).** | AlertDialog is the binding choice; the backdrop difference is inherent. |
 | D-12 | Tooltips: one wrapper **`Tip`** (`ui/Tooltip`) used for every former `title=`. String tooltips also render `data-tip="<text>"` on the trigger so static-markup tests can assert them. Elements that had a `title` as their *accessible name* (dots, the stacked status bar, icon-only buttons) get an explicit `aria-label` (and `role="img"` for non-interactive dots / bars). | Radix tooltip content is portalled and never in static markup. |
 | D-13 | Every displayed relative time renders through **`RelativeTime`** (`<time dateTime>` + absolute-time tooltip). Today 7 places do this by hand; the others gain a hover tooltip (no layout change). | One component instead of 6+ copies; consistent behaviour. |
 | D-14 | `@/` alias for everything under `src/`. Inside a component folder use `./x`. Across folders always `@/components/<domain>/<Name>` (the folder index), never the old `components/ui/index.ts` barrel (deleted) and never `../`. No `.js` suffix (web uses `moduleResolution: Bundler`; the repo's `.js` rule applies to the Node packages). | Readable imports, no path breakage on moves, route chunks stay lean. |
@@ -194,9 +194,9 @@ src/
       metrics.ts  timeline.ts  changelog.ts  messages.ts  questions.ts  milestones.ts  templates.ts
       webhooks.ts  github.ts
   components/
-    ui/          Badge Button Card CheckboxList Chip* Dialog Dot Eyebrow Icon Input Keycap Label Modal* NavItem
-                 OutlinePill* ProgressBar SegmentedControl Select Sheet StatTile StatusStackBar Tabs Textarea
-                 Toggle ToggleGroup Tooltip AlertDialog          (* = transitional shim, deleted in WCR-11)
+    ui/          Badge Button Card Chip* Dialog Dot Eyebrow Icon Input Keycap Label Modal* MultiSelect NavItem
+                 OutlinePill* Popover ProgressBar SegmentedControl Select Sheet StatTile StatusStackBar Tabs
+                 Textarea Toggle ToggleGroup Tooltip AlertDialog  (* = transitional shim, deleted in WCR-11)
     common/      AgentDot Breadcrumb ConfirmDialog DragHandle EmptyState EntityListSection FormField InlineText
                  LiveDot Loading Markdown MarkdownText MarkdownToggle MutationError NamedEntityForm NameField
                  PageHeader RelativeTime SectionCard ShortcutsFooter SortableList StatusBadge
@@ -584,7 +584,8 @@ Class strings below are today's (`lib/ui.ts` and the components named); copy the
 | `Eyebrow`, `StatTile`, `ProgressBar`, `StatusStackBar` | unchanged API; `StatusStackBar` reads colours from `STATUS_STYLE[s].bar[palette]`, `title` → `aria-label` + `Tip` | |
 | `NavItem` | `navItemVariants({ active, tone: 'accent' \| 'neutral' })` (cva only) | accent = Sidebar `navItemClass`; neutral = SettingsNav item |
 | `Icon` | `Icon({ name: 'chevron-down' \| 'check' \| 'bell' \| 'bell-off' \| 'menu' \| 'close', className })` | inline SVG paths (bell and menu copied from NotificationSettings / MobileTopBar) |
-| `CheckboxList` | `CheckboxList({ id, options: ReadonlyArray<{ value: string; label: ReactNode }>, value: string[], onChange(v: string[]), rows = 5, 'aria-label'?, disabled? })` | `role="group"`, `input` box classes, `max-h` = rows × row height, `overflow-y-auto`; D-10 |
+| `Popover` | Radix re-exports + `PopoverContent` (`align="start"`, `sideOffset={4}`, `popoverPanelClass`) | portalled `role="dialog"` panel (`data-state="open"` → `useHotkeys` quiet); closes on Esc / outside click |
+| `MultiSelect` | `MultiSelect({ id?, 'aria-label'?, options: ReadonlyArray<{ value; label; textValue?; disabled? }>, value: readonly string[], onValueChange(v: string[]), placeholder?, noun?, summary?, emptyText?, rows = 6, size?, disabled? })` | Q-1 / D-10: trigger = `selectTriggerVariants({ variant: 'input' })` + chevron, text = `summary(picked)` › `countLabel(n, noun)` › the single label › `N selected`; placeholder (muted, `data-placeholder`) when empty; Popover with native checkboxes (D-9), `rows` visible then scroll; value keeps option order |
 | shims `Modal`, `Chip`, `OutlinePill` | old props | implemented on `Dialog` / `Badge` / `Toggle`; deleted in WCR-11 |
 
 ### 8.2 `common/`
@@ -953,7 +954,7 @@ WCR-5 and run in parallel.
   (+ tests), `src/test/**`, `src/App.tsx`, `src/main.tsx`, `src/index.css` (only if needed), `src/lib/shortcuts.ts`
   (footer lists). Runs alone (WCR-4 may still be running: no overlap).
 - **Steps:** copy + restyle shadcn sources (2.5) for Button, Input, Textarea, Label, Card, Badge, Dialog, AlertDialog,
-  Sheet, Select, Tabs, Toggle, ToggleGroup, Tooltip; build Icon, CheckboxList, NavItem; reimplement `Modal`, `Chip`,
+  Sheet, Select, Tabs, Toggle, ToggleGroup, Tooltip, Popover; build Icon, MultiSelect (Q-1), NavItem; reimplement `Modal`, `Chip`,
   `OutlinePill`, `SegmentedControl`, `ConfirmDialog` on them with their current props; refactor the `common/`
   components (Tip, Input, Button, `editorKeyDown` in InlineText, ToggleGroup in MarkdownToggle); create
   `MutationError`, `RelativeTime`, `AgentDot`, `PageHeader`, `SectionCard` (+ `SettingsSection` alias),
@@ -965,6 +966,102 @@ WCR-5 and run in parallel.
   every confirm); section 11 manual checks pass; visual check of a dialog, a confirm and the segmented controls against
   WCR-0 (light + dark).
 - **Model:** opus.
+- **As implemented (deviations / notes for later WPs):**
+  - **Primitive cheat-sheet** (`@/components/ui/<Name>`; every folder has an `index.ts`; tests next to each show the
+    static markup to assert on):
+
+    | Import | Use |
+    |---|---|
+    | `Button`, `buttonVariants` | `<Button variant="primary" size="sm">`; variants `secondary` (default) `primary` `danger` `purple` `ghostPurple` `link` `icon` `subtle`; sizes `default` `sm` `xs` `lg`; `type="button"` by default; `asChild` for `<Link>`; `buttonVariants({ variant, size, className })` returns the class string |
+    | `Input`, `Textarea`, `inputVariants` | `mono`, `size` (`default` `sm` `xs`), `inline` (`w-auto`); the native `size` attribute is `htmlSize` |
+    | `Label`, `labelVariants` | `variant`: `default` (= `lib/ui` `label`), `strong`, `inline` |
+    | `Card`, `cardVariants` | `<Card as="section" radius="board">`; `cardVariants()` = `card`, `{ radius: 'board' }` = `cardBoard` |
+    | `Badge`, `badgeVariants` | `<Badge tone="green" semantic mono tip="...">` (replaces `Chip`; `tip` replaces `title`) |
+    | `Tip`, `TooltipProvider`, `Tooltip*` | `<Tip content="text">{oneElement}</Tip>` replaces `title=`; `wrap` for triggers that can be disabled; empty content = no tooltip; string content also sets `data-tip` (assert on it). Works without a provider (falls back to a local one), but App and `renderStatic` provide it |
+    | `Dialog`, `DialogContent`, `DialogTrigger`, `DialogClose` | `<Dialog {...d.dialogProps}><DialogContent title="New task" size="wide">body</DialogContent></Dialog>`; `hideClose`, `description` (sr-only). Focus returns to the element focused before opening (`useReturnFocus`), so no `DialogTrigger` is needed |
+    | `AlertDialog`, `AlertDialogContent`, `AlertDialogCancel`, `AlertDialogAction` | low level; use `common/ConfirmDialog` for confirmations |
+    | `Sheet`, `SheetContent`, `SheetClose` | `<SheetContent side="left" title="Navigation">` (WCR-10 mobile nav) |
+    | `Select`, `SelectOption`, low-level `SelectRoot` / `SelectTrigger` / `SelectContent` / `SelectItem` / ..., `selectTriggerVariants` | `<Select id aria-label value onValueChange options={[{ value: '', label: 'Agent: all' }, ...]} variant="input/button/link" size="sm" placeholder />`; `''` values are fine (sentinel mapping); the trigger shows the selected label in static markup (`role="combobox"`) |
+    | `MultiSelect`, `multiSelectSummary` | Q-1, see 8.1. `<MultiSelect id="nt-deps" aria-label="Blocked by" options value onValueChange noun="task" placeholder="None" />` |
+    | `Popover`, `PopoverTrigger`, `PopoverContent`, `popoverPanelClass` | generic floating panel |
+    | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`, `tabsTriggerVariants` | `variant` `segmented` / `underline`; `tabsTriggerVariants({ variant: 'underline', active })` for ProjectTabs links (D-6). State classes are explicit (`active`) or follow `aria-selected`, never `data-state` (a `Tip` around a trigger overwrites `data-state`) |
+    | `Toggle`, `toggleVariants` | controlled only: `<Toggle pressed={x} onPressedChange={...} variant="pill/button/chip" tone="neutral/purple">` |
+    | `ToggleGroup`, `ToggleGroupItem` | controlled: `type="single"` (`role="radiogroup"`, items `role="radio" aria-checked`; re-clicking the active item keeps it) or `type="multiple"` (items `aria-pressed`); `variant` `segment` / `chip` |
+    | `Icon` | `<Icon name="chevron-down/check/bell/bell-off/menu/close" className="size-5" />` |
+    | `navItemVariants` | `navItemVariants({ active, tone: 'accent' / 'neutral' })` (Sidebar / SettingsNav links) |
+    | `Keycap` | `size="md"` = the ShortcutHelp key |
+    | `Dot`, `StatusStackBar` | `label` (named image + tooltip) replaces `title` (`title` still accepted until WCR-11) |
+
+    `@/components/common/<Name>`: `ConfirmDialog` (`open`, `onOpenChange`, `mutation` = a `useMutation()` result,
+    reset on open; `onCancel` / `pending` / `error` still accepted), `MutationError` (`error`, `size`, `prefix`,
+    `conflict`, `unavailable`, `detailed`), `RelativeTime` (`iso`, `now`, `format="ago|short|compact"`, `tooltip`),
+    `AgentDot` (`agent`, `now`, `emphasis`), `LiveDot` (`label`; `title` alias), `PageHeader` (`title`, `subtitle`,
+    `actions`, `align="center|end"`; `pageTitleClass`), `SectionCard` (`id?`, `headingId?`, `padding="md|lg"`;
+    `SettingsSection` alias), `FormField` (`id`, `label`, `hint`, `error` → `<id>-error`, `labelVariant`),
+    `NameField` (shows a 409 inline), `NamedEntityForm` (`deletion.onConfirm(close)`), `EntityListSection`,
+    `ShortcutsFooter` (`shortcuts` from `lib/shortcuts`: `PROJECTS_SHORTCUTS`, `LIST_SHORTCUTS`, `INBOX_SHORTCUTS`;
+    `variant="keycaps|text"`; extra `<li>` children; `shortcuts` still defaults to the Projects list until WCR-10
+    passes it), `Breadcrumb` (item `tip`; `title` alias), `DragHandle` (`tip`; `title` alias). Hooks:
+    `useDisclosure`, `useConfirm<T>()` (`ask(target)`, `target`, `close`, `dialogProps`), `useEditDialog<T>()`,
+    `useSearchParamState(key, parse, { default, replace })`, `useScrollToHash(ready)`. Tests: `renderStatic(ui,
+    { route, path, data })` / `testQueryClient(data)` from `@/test/renderStatic`.
+  - **Class merging changes the look of overrides (read before migrating a call site).** `lib/ui.ts` strings were
+    joined with a template literal, so when an extra class conflicted with the base, the one **later in the
+    generated CSS** won, not the later one in the string. The primitives merge with `cn()` (tailwind-merge), so the
+    extra class now wins. These overrides never took effect and would change the look once moved onto a primitive;
+    drop them to stay 1:1 (or keep the change only if the WCR-0 comparison accepts it):
+
+    | File | Today | Ineffective extras |
+    |---|---|---|
+    | `github/GithubImportModal/IssuePicker.tsx:54` | `${input} w-auto` | `w-auto` (loses to `w-full`) |
+    | `milestones/MilestoneForm/MilestoneForm.tsx:92` | `${input} w-auto` | `w-auto` |
+    | `notes/ProjectNotesPanel/ProjectNotesPanel.tsx:13` | `${btn} px-3 py-1.5` (`headerBtn`) | `py-1.5` (loses to `py-[7px]`) |
+    | `notes/ProjectNotesPanel/ProjectNotesPanel.tsx:15` | `${btnPrimary} min-h-0 px-3 py-1.5` | `min-h-0`, `px-3`, `py-1.5` (lose to `min-h-9 px-3.5 py-2`) |
+    | `notes/ProjectNotesPanel/ProjectNotesPanel.tsx:182,187` | `${btn} px-2 py-0.5 text-xs` | all three (lose to `px-3 py-[7px] text-[13px]`) |
+    | `settings/DeliveryLog/DeliveryLog.tsx:33` | `${input} w-auto` | `w-auto` |
+    | `settings/DeliveryLog/DeliveryLog.tsx:94` | `${btn} px-2 py-0.5 text-xs` | all three |
+    | `task/FooterActions/FooterActions.tsx:41,50` | `${btn}` / `${btnDanger} px-3.5 py-2` | `py-2` (loses to `py-[7px]`; `px-3.5` does win) |
+    | `task/PropertyCard/PropertyCard.tsx:69,131,178` | `${input} w-auto py-1.5 ...` / `py-1 ...` | `w-auto`, `py-1` / `py-1.5` (lose to `w-full py-2`) |
+    | `task/PropertyCard/PropertyCard.tsx:150` | `${btnLink} text-xs` | `text-xs` (loses to `text-[13px]`) |
+    | `task/SubtaskRow/SubtaskRow.tsx:125` | `${input} w-auto py-1 text-xs` | `w-auto`, `py-1` |
+    | `task/SubtaskRow` (`InlineText inputClassName="py-0.5"`) | input + `py-0.5` | `py-0.5` (InlineText keeps a plain join so it stays 1:1) |
+    | `task/TaskEditForm/TaskEditForm.tsx:58` | `${input} text-lg font-semibold` | `text-lg` (loses to `text-sm`) |
+    | `task/TaskGithubControls/TaskGithubControls.tsx:32,57` | `${btnLink} text-xs` | `text-xs` |
+    | `questions/QuestionsBanner` (`<Chip className="px-2.5 py-0.5">`) | chip + `px-2.5 py-0.5` | `py-0.5` (loses to `py-px`; `px-2.5` wins) |
+
+    Found by comparing class positions in the built CSS (`pnpm --filter @awm/web build`, then the index of
+    `.<class>{` in `dist/assets/index-*.css`: higher index wins). Only the `${btn…}` / `${input…}` / `${card…}` /
+    `${label}` template literals were scanned; other hand-joined strings may hide more.
+  - Shims keep today's markup exactly: `Chip` joins `badgeVariants()` + `className` with `clsx` (no merge), `Modal`
+    is `Dialog` + `DialogContent`, `OutlinePill` is `Toggle variant="pill"` (identical class string),
+    `SegmentedControl` is `Tabs asChild` + `TabsList` (no extra wrapper element; `segmentedNextIndex` deleted, Radix
+    owns the arrow keys). Their `title` props now render a `Tip`.
+  - `Badge mono` adds `leading-4` (tailwind-merge drops `text-xs`, whose 16px line the old chip kept).
+  - Dialog box: positioned like a native modal `<dialog>` (`fixed inset-0 m-auto h-fit`), not `translate(-50%)`, so
+    text stays on whole pixels. Dialog / AlertDialog / Sheet return focus to the previously focused element
+    (`useReturnFocus`, exported from `ui/Dialog`); without it focus fell to `<body>` because most dialogs have no
+    `DialogTrigger`.
+  - `MarkdownToggle` is a single `ToggleGroup`: `role="radiogroup"` with `role="radio" aria-checked` items (was
+    `role="group"` + `aria-pressed`). `InlineText` uses `editorKeyDown` (single line: Enter saves except with Shift /
+    during IME composition), `Tip` for "Click to edit" / "Edit"; `Breadcrumb`, `DragHandle`, `LiveDot`, `Dot`,
+    `StatusStackBar` use `Tip` (+ `aria-label` / `role="img"` for dots and bars). Drag still works through the `Tip`
+    on `DragHandle` (pointer and keyboard checked on the List).
+  - Native checkboxes stay native (D-9): `MultiSelect` uses them; no `ui/Checkbox` was added.
+  - Tests changed outside the owned folders (10.3): `pages/TaskPage/TaskPage.test.tsx` (`title="<id>"` →
+    `data-tip`), `overview/OverviewTaskList` and `overview/OverviewTaskRow` tests (`title="Idle|Live"` →
+    `aria-label`). Chip / OutlinePill cases moved to `ui/Badge` / `ui/Toggle` tests (the shims keep a small test
+    each); the `segmentedNextIndex` cases are replaced by `aria-selected` assertions. Web tests 366 → 463.
+  - Visual check (`~/.awm/refactor-screens`, all 23 views × light/dark, captured at the same time from this branch and
+    from WCR-3 to rule out live data): 0 px difference except the New project dialog, whose Name input now shows its
+    focus ring: React `autoFocus` used to be overridden by `showModal()` focusing the `x`; Radix keeps it (R-11).
+    Interaction checks passed: every dialog opens and closes on Esc (New task, New project, shortcuts `?` / `?`,
+    notifications, templates, milestones, webhooks, export, archive), Esc in the New project dialog keeps the
+    Projects selection, a click outside closes a Dialog but not a ConfirmDialog (Cancel focused, focus back on the
+    opener), segmented arrow keys, tooltips open on hover; no console errors. The GitHub import button was disabled
+    (GitHub not configured) and no Select is on screen yet, so the Select hotkey check of section 11 moves to WCR-9.
+  - Bundle (R-13): main chunk 455.1 kB / 140.5 kB gzip before → 561.0 kB / 176.3 kB gzip (+36 kB gzip: Radix Dialog,
+    AlertDialog, Tooltip with floating-ui, Tabs, Toggle, ToggleGroup, focus scope / scroll lock); CSS 65.4 → 67.5 kB.
+    `Select`, `Popover` and `MultiSelect` are not imported by any page yet.
 
 #### WCR-6 — Task detail (`components/task`, TaskPage)
 
@@ -1021,7 +1118,7 @@ WCR-5 and run in parallel.
   `src/lib/{board,projectTasks,taskFilters,trash,reorder,metrics,timeline,activityFeed,activity}.ts` (+ tests).
 - **Scope:** TaskFilterBar (agent / milestone Selects with `''` options, Input `sm` / `inline` for search and dates,
   `Toggle variant="pill"` instead of OutlinePill); BoardFilters (`Select variant="button"`); NewTaskForm (Selects,
-  `CheckboxList` for Blocked by, `FormField`); ArchiveDoneDialog (`ConfirmDialog mutation`, drop the reset effect);
+  `MultiSelect` for Blocked by (Q-1: `noun="task"`, placeholder e.g. "None"), `FormField`); ArchiveDoneDialog (`ConfirmDialog mutation`, drop the reset effect);
   `DeleteTaskButton` (`useConfirm`); TaskCard footer → `AgentDot` + `RelativeTime`; TaskChips / NeedsInputBadge /
   OrphanedPill / DodChip → Badge + Tip; `TrashView` and `FilteredSummary` (#20) used by Board and List; ListPage
   footer → `ShortcutsFooter` + `LIST_SHORTCUTS`, aside → `activity/ProjectActivityPanel`; ActivityTimeline →
@@ -1089,9 +1186,11 @@ WCR-5 and run in parallel.
 
 ## 14. Open questions for the user
 
-- **Q-1** (D-10) "Blocked by" in the New task form is a native multi-select today; shadcn Select has no multiple mode.
+- **Q-1** (D-10) **Answered 2026-10-08: Popover with checkboxes (`ui/MultiSelect`, built in WCR-5).** Original question:
+  "Blocked by" in the New task form is a native multi-select today; shadcn Select has no multiple mode.
   Proposed: an always-visible scrollable checkbox list of the same size (`ui/CheckboxList`). Alternative: a
   Select-looking trigger ("2 selected") opening a Popover with checkboxes (one more Radix primitive, more clicks).
-- **Q-2** (D-11) With AlertDialog, confirmations no longer close on a click outside (Esc and Cancel still do). Accept,
+- **Q-2** (D-11) **Answered 2026-10-08: AlertDialog accepted.** Original question: with AlertDialog, confirmations no
+  longer close on a click outside (Esc and Cancel still do). Accept,
   or keep ConfirmDialog on the plain Dialog primitive (closes on outside click, `role="dialog"` instead of
   `alertdialog`)?

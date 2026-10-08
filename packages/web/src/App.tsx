@@ -8,6 +8,7 @@ import { AuthGate } from '@/components/shell/AuthGate';
 import { LiveProvider } from '@/hooks/useLiveUpdates';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
+import { TooltipProvider } from '@/components/ui/Tooltip';
 import { webhooksRedirect } from '@/lib/nav';
 
 // Route-level code splitting: each page (and what only it uses, e.g. dnd-kit) is its own chunk.
@@ -51,33 +52,35 @@ const queryClient = new QueryClient({
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthGate>
-        <LiveProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route path="/" element={page(<ProjectsPage />)} />
-                <Route path="/overview" element={page(<OverviewPage />)} />
-                <Route path="/inbox" element={page(<InboxPage />)} />
-                <Route path="/agents" element={page(<AgentsPage />)} />
-                <Route path="/webhooks" element={<Navigate to="/" replace />} />
-                <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
-                  <Route index element={page(<BoardPage />)} />
-                  <Route path="list" element={page(<ListPage />)} />
-                  <Route path="milestones" element={page(<MilestonesPage />)} />
-                  <Route path="timeline" element={page(<TimelinePage />)} />
-                  <Route path="metrics" element={page(<MetricsPage />)} />
-                  <Route path="notes" element={page(<NotesPage />)} />
-                  <Route path="settings" element={page(<SettingsPage />)} />
+      <TooltipProvider>
+        <AuthGate>
+          <LiveProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route path="/" element={page(<ProjectsPage />)} />
+                  <Route path="/overview" element={page(<OverviewPage />)} />
+                  <Route path="/inbox" element={page(<InboxPage />)} />
+                  <Route path="/agents" element={page(<AgentsPage />)} />
+                  <Route path="/webhooks" element={<Navigate to="/" replace />} />
+                  <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
+                    <Route index element={page(<BoardPage />)} />
+                    <Route path="list" element={page(<ListPage />)} />
+                    <Route path="milestones" element={page(<MilestonesPage />)} />
+                    <Route path="timeline" element={page(<TimelinePage />)} />
+                    <Route path="metrics" element={page(<MetricsPage />)} />
+                    <Route path="notes" element={page(<NotesPage />)} />
+                    <Route path="settings" element={page(<SettingsPage />)} />
+                  </Route>
+                  <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />
+                  <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
+                  <Route path="*" element={<EmptyState title="Page not found" />} />
                 </Route>
-                <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />
-                <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
-                <Route path="*" element={<EmptyState title="Page not found" />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
-        </LiveProvider>
-      </AuthGate>
+              </Routes>
+            </BrowserRouter>
+          </LiveProvider>
+        </AuthGate>
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }

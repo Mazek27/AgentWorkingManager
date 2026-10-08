@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import type { Status } from '@awm/shared';
 import { STATUS_ORDER, STATUS_STYLE } from '@/lib/status';
+import { cn } from '@/lib/utils';
+import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * Segment colours (`STATUS_STYLE[s].bar`): the projects bar uses the column colours (todo `col-todo`, blocked
@@ -42,25 +44,29 @@ export function StatusStackBar({
   values,
   palette,
   size = 'sm',
+  label,
   title,
-  className = '',
+  className,
   style,
 }: {
   values: Record<Status, number>;
   palette: StatusStackPalette;
   size?: StatusStackSize;
+  /** Accessible name (`role="img"`) and tooltip, e.g. the per-status breakdown. */
+  label?: string;
+  /** @deprecated Transitional alias of `label` (WCR-11 removes it). */
   title?: string;
   className?: string;
   style?: CSSProperties;
 }) {
   const widths = stackWidths(values);
   const empty = STATUS_ORDER.every((s) => widths[s] === 0);
-  return (
+  const name = label ?? title;
+  const bar = (
     <div
-      className={`flex ${SIZES[size]} w-full gap-[2px] overflow-hidden rounded-[4px] ${empty ? 'bg-line' : ''} ${className}`}
-      title={title}
-      aria-label={title}
-      role={title ? 'img' : undefined}
+      className={cn('flex w-full gap-[2px] overflow-hidden rounded-[4px]', SIZES[size], empty && 'bg-line', className)}
+      aria-label={name || undefined}
+      role={name ? 'img' : undefined}
       style={style}
     >
       {STATUS_ORDER.map((s) =>
@@ -68,4 +74,5 @@ export function StatusStackBar({
       )}
     </div>
   );
+  return <Tip content={name}>{bar}</Tip>;
 }

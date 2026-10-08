@@ -1,0 +1,32 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { SectionCard, SettingsSection } from './SectionCard';
+
+describe('SectionCard', () => {
+  it('with an id: anchor section labelled by h-<id>, heading row with action, intro, body', () => {
+    const html = renderToStaticMarkup(
+      <SectionCard id="webhooks" title="Webhooks" action={<button type="button">New webhook</button>} intro="POST on events.">
+        <p>body</p>
+      </SectionCard>,
+    );
+    expect(html).toContain('<section id="webhooks" aria-labelledby="h-webhooks"');
+    expect(html).toContain('scroll-mt-5');
+    expect(html).toContain('p-5');
+    expect(html).toContain('<h2 id="h-webhooks" class="text-base font-semibold">Webhooks</h2><button');
+    expect(html).toContain('<p class="text-[13px] text-muted">POST on events.</p><p>body</p>');
+  });
+
+  it('without an id: headingId or a generated one; padding md = 18px', () => {
+    const named = renderToStaticMarkup(<SectionCard title="Milestones" headingId="h-milestones" padding="md" />);
+    expect(named).toContain('aria-labelledby="h-milestones"');
+    expect(named).toContain('p-[18px]');
+    expect(named).not.toContain('id="undefined"');
+    const generated = renderToStaticMarkup(<SectionCard title="Agents" />);
+    const label = /aria-labelledby="([^"]+)"/.exec(generated)![1];
+    expect(generated).toContain(`<h2 id="${label}"`);
+  });
+
+  it('SettingsSection is a transitional alias', () => {
+    expect(SettingsSection).toBe(SectionCard);
+  });
+});

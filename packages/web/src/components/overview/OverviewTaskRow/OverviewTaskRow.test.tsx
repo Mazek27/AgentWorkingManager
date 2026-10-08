@@ -103,7 +103,7 @@ describe('OverviewTaskRow', () => {
       />,
     );
     expect(html).toContain('ghost · 4m');
-    expect(html).not.toContain('title="Live"');
+    expect(html).not.toContain('aria-label="Live"');
     expect(html).toContain('orphaned');
   });
 });

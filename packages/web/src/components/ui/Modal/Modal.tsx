@@ -1,6 +1,10 @@
-import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
 
+/**
+ * @deprecated Transitional shim (D-5): the old `Modal` props on the Radix `Dialog`. Use `Dialog` + `DialogContent`
+ * (with `useDisclosure`) instead; WCR-11 deletes this file.
+ */
 export function Modal({
   open,
   onClose,
@@ -15,44 +19,16 @@ export function Modal({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={ref}
-      onClose={(e) => {
-        // React propagates `close` through the component tree: ignore a nested dialog's (e.g. a ConfirmDialog).
-        if (e.target === e.currentTarget) onClose();
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
-      onClick={(e) => {
-        // Click on the backdrop (the dialog element itself) closes.
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className={`m-auto ${wide ? 'w-[min(48rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]'} rounded-card border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50`}
     >
-      {open && (
-        <div className="p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">{title}</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="rounded-ctl p-1 text-muted hover:bg-chip"
-            >
-              x
-            </button>
-          </div>
-          {children}
-        </div>
-      )}
-    </dialog>
+      <DialogContent title={title} size={wide ? 'wide' : 'default'}>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }

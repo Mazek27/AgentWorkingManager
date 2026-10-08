@@ -153,11 +153,11 @@ function render(t: TaskDetail) {
 describe('TaskPage (static)', () => {
   it('renders breadcrumb, title, question card, sections, property card, activity and footer', () => {
     const html = render(task);
-    // Breadcrumb: project / Board / short mono id with the full id as title.
+    // Breadcrumb: project / Board / short mono id with the full id as tooltip (data-tip).
     expect(html).toContain('aria-label="Breadcrumb"');
     expect(html).toContain('AgentWorkingManager');
     expect(html).toContain('>Board<');
-    expect(html).toContain(`title="${task.id}"`);
+    expect(html).toContain(`data-tip="${task.id}"`);
     expect(html).toContain('>tAbCdEf1<');
     expect(html).toMatch(/<h1[^>]*text-\[26px\]/);
     // Question card.

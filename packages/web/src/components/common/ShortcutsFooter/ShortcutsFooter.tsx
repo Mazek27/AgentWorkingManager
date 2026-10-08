@@ -1,32 +1,44 @@
 import { Fragment } from 'react';
+import type { ReactNode } from 'react';
+import { PROJECTS_SHORTCUTS, type FooterShortcut } from '@/lib/shortcuts';
+import { cn } from '@/lib/utils';
 import { Keycap } from '@/components/ui/Keycap';
 
-export interface FooterShortcut {
-  /** Keys shown as keycaps, joined by ` / ` (`['j', 'k']` -> `j / k`). */
-  keys: ReadonlyArray<string>;
-  /** What the keys do (`select`, `open`, `new project`). */
-  label: string;
-}
+export type ShortcutsFooterVariant = 'keycaps' | 'text';
 
-/** The Projects page shortcuts: `j / k select · Enter open · n new project`. */
-export const PROJECTS_SHORTCUTS: ReadonlyArray<FooterShortcut> = [
-  { keys: ['j', 'k'], label: 'select' },
-  { keys: ['Enter'], label: 'open' },
-  { keys: ['n'], label: 'new project' },
-];
-
-/** Muted 12px line of keycap + label pairs under a page's content (spec 3.2 shortcut footer). */
+/**
+ * Muted 12px line of shortcut + label pairs under a page's content (spec 3.2 shortcut footer). `keycaps`: keys as
+ * `Keycap`s separated by `/` (Projects, List); `text`: keys as bold text (`j / k next, previous`, Inbox). Extra
+ * entries (List's "Drag a row to reorder") go in `children` as `<li>`s.
+ */
 export function ShortcutsFooter({
   shortcuts = PROJECTS_SHORTCUTS,
-  className = '',
+  variant = 'keycaps',
+  className,
+  children,
 }: {
+  /** Defaults to the Projects list until WCR-10 passes it explicitly. */
   shortcuts?: ReadonlyArray<FooterShortcut>;
+  variant?: ShortcutsFooterVariant;
   className?: string;
+  children?: ReactNode;
 }) {
+  if (variant === 'text') {
+    return (
+      <ul className={cn('flex flex-wrap gap-4 text-xs text-muted', className)} aria-label="Keyboard shortcuts">
+        {shortcuts.map((s) => (
+          <li key={s.label}>
+            <strong className="font-semibold text-fg">{s.keys.join(' / ')}</strong> {s.label}
+          </li>
+        ))}
+        {children}
+      </ul>
+    );
+  }
   return (
-    <div className={`flex flex-wrap gap-x-[18px] gap-y-2 text-xs text-muted ${className}`} aria-label="Keyboard shortcuts">
+    <ul className={cn('flex flex-wrap gap-x-[18px] gap-y-2 text-xs text-muted', className)} aria-label="Keyboard shortcuts">
       {shortcuts.map((s) => (
-        <span key={s.label} className="inline-flex items-center gap-1.5">
+        <li key={s.label} className="inline-flex items-center gap-1.5">
           <span className="inline-flex items-center gap-1 text-fg">
             {s.keys.map((k, i) => (
               <Fragment key={k}>
@@ -36,8 +48,9 @@ export function ShortcutsFooter({
             ))}
           </span>
           {s.label}
-        </span>
+        </li>
       ))}
-    </div>
+      {children}
+    </ul>
   );
 }
