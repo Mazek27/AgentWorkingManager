@@ -2,7 +2,6 @@ import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { useTick } from '@/hooks/useTick';
-import { selectedRing } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { cardVariants } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
@@ -60,7 +59,8 @@ export function TaskCard({
         data-selected={selected || undefined}
         className={cardVariants({
           radius: 'board',
-          className: cn('flex items-stretch transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60', selected && selectedRing),
+          selected,
+          className: cn('flex items-stretch transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60'),
         })}
       >
         <DragHandle
@@ -86,7 +86,8 @@ export function TaskCard({
       ref={ref}
       data-selected={selected || undefined}
       className={cardVariants({
-        className: cn('flex items-stretch gap-1 transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60', selected && selectedRing),
+        selected,
+        className: cn('flex items-stretch gap-1 transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60'),
       })}
     >
       <DragHandle className="my-2 ml-1 self-start py-1" />

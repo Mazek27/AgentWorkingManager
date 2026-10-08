@@ -17,8 +17,7 @@ export function MobileNavSheet({
         side="left"
         title="Navigation"
         className="md:hidden"
-        // Radix focuses the first non-link control (the theme button), which would open its tooltip and make
-        // the first Esc close only that: focus the sheet itself instead.
+        // Focus the panel itself, not its first control (the theme button would show a focus ring on open).
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           (e.currentTarget as HTMLElement | null)?.focus();

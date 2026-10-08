@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { OPEN_OVERLAY_SELECTOR, isOverlayOpen, topOverlay } from './overlay';
 
 describe('OPEN_OVERLAY_SELECTOR', () => {
-  it('matches open Radix dialogs, alert dialogs, listboxes, menus and native dialogs', () => {
+  it('matches open Radix dialogs, alert dialogs, listboxes and menus', () => {
     expect(OPEN_OVERLAY_SELECTOR.split(',')).toEqual([
       '[role="dialog"][data-state="open"]',
       '[role="alertdialog"][data-state="open"]',
       '[role="listbox"][data-state="open"]',
       '[role="menu"][data-state="open"]',
-      'dialog[open]',
     ]);
   });
 });

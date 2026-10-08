@@ -12,8 +12,8 @@ describe('Dot', () => {
     expect(html).not.toContain('role=');
   });
 
-  it('a label makes it a named image with a tooltip (title is a transitional alias)', () => {
-    for (const html of [renderToStaticMarkup(<Dot tone="green" label="Done" />), renderToStaticMarkup(<Dot tone="green" title="Done" />)]) {
+  it('a label makes it a named image with a tooltip, never a title attribute', () => {
+    for (const html of [renderToStaticMarkup(<Dot tone="green" label="Done" />)]) {
       expect(html).toContain('role="img"');
       expect(html).toContain('aria-label="Done"');
       expect(html).toContain('data-tip="Done"');

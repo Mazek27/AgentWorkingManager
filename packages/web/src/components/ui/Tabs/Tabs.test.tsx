@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { segTab, segTrack } from '@/lib/ui';
+import { segTab, segTrack } from '@/test/referenceClasses';
 import { Tabs, TabsContent, TabsList, TabsTrigger, tabsListVariants, tabsTriggerVariants } from './Tabs';
 
 const sameClasses = (a: string, b: string) => expect(new Set(a.split(/\s+/))).toEqual(new Set(b.split(/\s+/)));

@@ -26,4 +26,8 @@ describe('RelativeTime', () => {
     expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} tooltip={false} />)).not.toContain('data-tip');
     expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} tooltip="Last heartbeat" />)).toContain('data-tip="Last heartbeat"');
   });
+
+  it('renders no empty class attribute without a className', () => {
+    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} />)).not.toContain('class=');
+  });
 });

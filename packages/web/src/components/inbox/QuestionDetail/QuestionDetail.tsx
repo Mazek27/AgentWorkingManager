@@ -4,7 +4,7 @@ import type { Agent, Status } from '@awm/shared';
 import { useTask, type QuestionWithProject } from '@/api/queries';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { answeredOption, composeAnswer } from '@/lib/inbox';
-import { eyebrow } from '@/lib/ui';
+import { Eyebrow } from '@/components/ui/Eyebrow';
 import { AgentDot } from '@/components/common/AgentDot';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -107,10 +107,10 @@ export function QuestionDetail({
             <OptionButtons options={options} selected={answeredOption(options, question.answer)} onSelect={() => {}} readOnly />
           )}
           <Card className="flex flex-col gap-2 px-4 py-3.5">
-            <div className={eyebrow}>
+            <Eyebrow as="div">
               Answer · {question.answeredByAgentId ? 'an agent' : 'you'} ·{' '}
               <RelativeTime iso={question.answeredAt ?? question.updatedAt} now={now} />
-            </div>
+            </Eyebrow>
             <p className="whitespace-pre-wrap break-words">{question.answer}</p>
           </Card>
         </div>

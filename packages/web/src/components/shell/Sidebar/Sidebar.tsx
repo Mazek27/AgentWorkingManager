@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import { isNavActive, projectIdFromPath } from '@/lib/nav';
-import { eyebrow } from '@/lib/ui';
+import { Eyebrow } from '@/components/ui/Eyebrow';
 import { countLabel } from '@/lib/format/text';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
@@ -84,7 +84,7 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, onN
       </div>
 
       <div className="flex min-h-0 flex-col gap-0.5">
-        <p className={`${eyebrow} px-2.5 pb-1.5`}>Projects</p>
+        <Eyebrow className="px-2.5 pb-1.5">Projects</Eyebrow>
         <NavLink to="/" active={isNavActive(pathname, '/')}>
           All projects
         </NavLink>

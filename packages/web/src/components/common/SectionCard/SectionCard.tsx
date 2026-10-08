@@ -47,6 +47,3 @@ export function SectionCard({
     </section>
   );
 }
-
-/** @deprecated Transitional alias (the Settings sections still use this name; WCR-8 removes it). */
-export const SettingsSection = SectionCard;

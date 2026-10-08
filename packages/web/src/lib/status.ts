@@ -3,7 +3,7 @@
  * glyphs). Every class resolves to a theme token of index.css.
  */
 import type { Status } from '@awm/shared';
-import { BADGE_TONE_CLASSES, type BadgeTone, type DotTone } from './tones';
+import type { BadgeTone, DotTone } from './tones';
 
 /** Display order of the statuses: kanban columns, stacked status bars, metrics legends. */
 export const STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'done'] as const satisfies readonly Status[];
@@ -70,16 +70,3 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
 export function statusLabel(status: Status): string {
   return STATUS_STYLE[status].label;
 }
-
-/** Badge colours of a status (background + text of its `badge` tone). */
-export function statusClasses(status: Status): string {
-  return BADGE_TONE_CLASSES[STATUS_STYLE[status].badge];
-}
-
-/** The status a click on the subtask status box moves to (todo → in progress → done → todo; blocked → in progress). */
-export const NEXT_STATUS: Record<Status, Status> = {
-  todo: 'in_progress',
-  in_progress: 'done',
-  done: 'todo',
-  blocked: 'in_progress',
-};

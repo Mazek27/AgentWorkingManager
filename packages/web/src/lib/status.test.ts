@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STATUSES } from '@awm/shared';
-import { NEXT_STATUS, STATUS_ORDER, STATUS_STYLE, statusClasses, statusLabel } from './status';
+import { BADGE_TONE_CLASSES } from './tones';
+import { STATUS_ORDER, STATUS_STYLE, statusLabel } from './status';
 
 describe('STATUS_ORDER', () => {
   it('is the board / bar order and covers every status', () => {
@@ -54,19 +55,13 @@ describe('STATUS_STYLE', () => {
 
   it('labels and badge classes', () => {
     expect(STATUS_ORDER.map(statusLabel)).toEqual(['To do', 'In progress', 'Blocked', 'Done']);
-    expect(statusClasses('todo')).toBe('bg-chip text-fg-body');
-    expect(statusClasses('in_progress')).toBe('bg-accent-chip text-accent-text');
-    expect(statusClasses('blocked')).toBe('bg-amber-chip text-amber-text');
-    expect(statusClasses('done')).toBe('bg-green-chip text-green-text');
+    expect(BADGE_TONE_CLASSES[STATUS_STYLE.todo.badge]).toBe('bg-chip text-fg-body');
+    expect(BADGE_TONE_CLASSES[STATUS_STYLE.in_progress.badge]).toBe('bg-accent-chip text-accent-text');
+    expect(BADGE_TONE_CLASSES[STATUS_STYLE.blocked.badge]).toBe('bg-amber-chip text-amber-text');
+    expect(BADGE_TONE_CLASSES[STATUS_STYLE.done.badge]).toBe('bg-green-chip text-green-text');
   });
 
   it('column squares: todo grey, in progress accent, blocked amber, done green', () => {
     expect(STATUS_ORDER.map((s) => STATUS_STYLE[s].dot)).toEqual(['todo', 'accent', 'amber', 'green']);
-  });
-});
-
-describe('NEXT_STATUS', () => {
-  it('cycles todo → in progress → done → todo; blocked → in progress', () => {
-    expect(NEXT_STATUS).toEqual({ todo: 'in_progress', in_progress: 'done', done: 'todo', blocked: 'in_progress' });
   });
 });

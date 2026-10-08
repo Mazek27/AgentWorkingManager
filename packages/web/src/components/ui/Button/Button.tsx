@@ -24,8 +24,8 @@ const buttonCva = cva('', {
       link: 'inline-flex items-center gap-1 text-[13px] text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50',
       /** `btnIcon`: 28px icon button (sidebar footer). */
       icon: 'inline-flex size-7 items-center justify-center rounded-ctl text-muted transition-colors hover:bg-bg hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-      /** NoteHistory `smallBtn`. */
-      subtle: 'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg',
+      /** Compact bordered button (note history, "Edit notes"). */
+      subtle: 'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50',
     },
     size: {
       default: '',

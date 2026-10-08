@@ -2,7 +2,8 @@ import type { TaskDetail } from '@awm/shared';
 import { useRestoreTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
-import { deletedBannerText } from '@/lib/trash';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { DELETED_BANNER_NOTE } from '@/lib/trash';
 
 /** Banner of a task in the trash: when it was deleted, and Restore. */
 export function DeletedTaskBanner({ task, now }: { task: TaskDetail; now: number }) {
@@ -13,7 +14,9 @@ export function DeletedTaskBanner({ task, now }: { task: TaskDetail; now: number
       role="status"
       className="flex flex-wrap items-center justify-between gap-2 rounded-board border border-amber-bar/50 bg-amber-chip px-4 py-3 text-sm text-amber-text"
     >
-      <span>{deletedBannerText(task.deletedAt, now)}</span>
+      <span>
+        In the trash since <RelativeTime iso={task.deletedAt} now={now} />. {DELETED_BANNER_NOTE}
+      </span>
       <Button disabled={restore.isPending} onClick={() => restore.mutate({ id: task.id, projectId: task.projectId })}>
         {restore.isPending ? 'Restoring...' : 'Restore'}
       </Button>

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_FILTERS,
   agentRowState,
-  agentsLine,
   agentsSummary,
   filterAgents,
   filterCounts,
@@ -108,21 +107,6 @@ describe('lastActiveAt', () => {
     const project = { updatedAt: at(60 * MIN) };
     expect(lastActiveAt(project, [{ lastSeenAt: 'nope' }])).toBe(project.updatedAt);
     expect(lastActiveAt({ updatedAt: 'nope' }, [idle])).toBe(idle.lastSeenAt);
-  });
-});
-
-describe('agentsLine', () => {
-  it('lists live agents, else idle agents, else says nobody is connected', () => {
-    expect(agentsLine([live, agent('worktree-ui', 20_000), idle], NOW)).toBe('main, worktree-ui live');
-    expect(agentsLine([idle, stale], NOW)).toBe('reviewer idle');
-    expect(agentsLine([stale], NOW)).toBe('No agents connected');
-    expect(agentsLine([], NOW)).toBe('No agents connected');
-  });
-
-  it('exposes the state and names for the dot colour', () => {
-    expect(agentsSummary([live, idle], NOW)).toEqual({ state: 'live', names: ['main'], text: 'main live' });
-    expect(agentsSummary([idle], NOW)).toEqual({ state: 'idle', names: ['reviewer'], text: 'reviewer idle' });
-    expect(agentsSummary([], NOW)).toEqual({ state: 'none', names: [], text: 'No agents connected' });
   });
 });
 

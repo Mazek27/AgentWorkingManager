@@ -6,7 +6,7 @@ import { SegmentedControl } from './SegmentedControl';
 describe('SegmentedControl', () => {
   const options = [
     { id: 'open', label: 'Open · 3' },
-    { id: 'answered', label: 'Answered', title: 'Answered questions (a)' },
+    { id: 'answered', label: 'Answered', tip: 'Answered questions (a)' },
   ] as const;
 
   it('is a Radix tablist whose active tab is aria-selected (one element: no extra Tabs root wrapper)', () => {
@@ -26,7 +26,7 @@ describe('SegmentedControl', () => {
     expect(tabs[0]).toContain('text-fg-body hover:text-fg');
   });
 
-  it('an option title becomes a tooltip (data-tip) instead of title=', () => {
+  it('an option tip becomes a tooltip (data-tip), never title=', () => {
     const html = renderToStaticMarkup(<SegmentedControl options={options} value="open" onChange={() => {}} aria-label="Questions" />);
     expect(html).toContain('data-tip="Answered questions (a)"');
     expect(html).not.toContain('title=');

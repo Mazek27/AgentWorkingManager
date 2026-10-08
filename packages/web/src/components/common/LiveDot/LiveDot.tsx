@@ -13,16 +13,13 @@ import type { AgentState } from '@/lib/agents';
 export function LiveDot({
   state,
   label,
-  title,
   emphasis = false,
 }: {
   state: AgentState | 'waiting';
   label?: string;
-  /** @deprecated Transitional alias of `label` (WCR-11 removes it). */
-  title?: string;
   emphasis?: boolean;
 }) {
-  const name = label ?? title;
+  const name = label;
   if (state === 'live') {
     const text = name ?? 'Live';
     return (

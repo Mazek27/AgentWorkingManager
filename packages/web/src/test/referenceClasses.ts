@@ -1,10 +1,8 @@
 /**
- * Shared class strings built on the design tokens of index.css (`bg-surface`, `text-muted`, `border-line`,
- * `rounded-ctl`, ...; docs/plans/ui-redesign-a.md section 1). Every colour here resolves to a CSS variable that
- * follows the `.dark` class, so none of these strings needs a `dark:` twin.
+ * Reference class strings of the hand-written UI before the shadcn primitives (the former `src/lib/ui.ts`, WCR-11
+ * deleted it). Test-only: the `ui/` primitive tests assert that their variants still produce exactly these looks
+ * (1:1 visuals). App code uses the primitives (`Button`, `Input`, `Card`, `Label`, `Tabs`, `Toggle`, ...).
  */
-import { BADGE_TONE_CLASSES, type BadgeTone } from './tones';
-
 const btnBase =
   'inline-flex items-center justify-center gap-1.5 rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
@@ -37,23 +35,8 @@ export const inputMono = `${input} font-mono text-xs`;
 export const card = 'rounded-card border border-line bg-surface';
 /** Board card, option button, banner (radius 10px). */
 export const cardBoard = 'rounded-board border border-line bg-surface';
-/** Hairline between rows inside a card. */
-export const divided = 'divide-y divide-divider';
 
-export const mutedText = 'text-muted';
-export const bodyText = 'text-fg-body';
 export const label = 'mb-1 block text-xs font-medium text-muted';
-/** 12px / 600 / uppercase / 0.05em (table headers, section eyebrows). */
-export const eyebrow = 'text-xs font-semibold uppercase tracking-[0.05em] text-muted';
-
-/** Chip tone = `BadgeTone` (lib/tones.ts); kept as an alias until the Badge migration (WCR-11 deletes this file). */
-export type ChipTone = BadgeTone;
-
-/** Chip / badge box: `padding 1px 8px; 12px; radius 999px`. */
-export const chip = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-px text-xs';
-export function chipTone(tone: ChipTone): string {
-  return BADGE_TONE_CLASSES[tone];
-}
 
 /** Segmented control track (`background surface-muted; padding 3px; radius 8px; gap 4px`). */
 export const segTrack = 'inline-flex flex-wrap gap-1 rounded-ctl bg-surface-muted p-[3px]';
@@ -76,7 +59,3 @@ export function pillOutline(active: boolean, tone: PillTone = 'neutral'): string
   return `${base} ${active ? 'border-primary-btn bg-primary-btn font-semibold text-primary-btn-fg' : 'border-line-input bg-surface text-fg hover:bg-bg'}`;
 }
 
-/** Ring of the keyboard-selected card (j / k): `box-shadow 0 0 0 2px accent`. */
-export const selectedRing = 'ring-2 ring-accent';
-/** Left inset of a keyboard-selected row (`inset 3px 0 0`). */
-export const selectedInset = 'shadow-[inset_3px_0_0_var(--awm-accent)]';

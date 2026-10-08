@@ -16,7 +16,7 @@ import type {
   WebhookEventType,
   WebhookFormat,
 } from '@awm/shared';
-import { timeAgo } from '@/lib/format';
+import { countLabel, timeAgo } from '@/lib/format';
 import type { BadgeTone } from './tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
@@ -299,7 +299,7 @@ export function eventsSummary(w: Pick<Webhook, 'events' | 'toStatuses'>): string
       push(SHORT_EVENT_LABELS[t] ?? eventLabel(t));
     }
   }
-  const head = `${n} event${n === 1 ? '' : 's'}`;
+  const head = countLabel(n, 'event');
   return labels.length > 0 ? `${head} · ${labels.join(', ')}` : head;
 }
 

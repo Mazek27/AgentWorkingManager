@@ -124,7 +124,7 @@ describe('PropertyCard', () => {
     const withList = card(task(), { milestones });
     expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-milestone"/);
     // The Select trigger shows the selected option's label (the options are portalled, not in static markup).
-    expect(withList).toMatch(/id="task-milestone"><span[^>]*><span[^>]*>None</);
+    expect(withList).toMatch(/id="task-milestone">.*?<span class="col-start-1 row-start-1 min-w-0 truncate"><span[^>]*>None</);
     expect(card(task({ milestoneId: 'm1' }), { milestones })).toContain('v1.0');
     expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
   });

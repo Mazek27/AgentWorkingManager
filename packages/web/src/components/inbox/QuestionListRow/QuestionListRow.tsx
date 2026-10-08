@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
-import { selectedInset } from '@/lib/ui';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
+import { selectedRowClass } from '@/components/ui/Card';
 import type { AgentState } from '@/lib/agents';
+import { cn } from '@/lib/utils';
 
 /**
  * One Inbox row (a `Link` to its `?question=` deep link): `project · agent` + compact age, the question (600),
@@ -35,9 +36,7 @@ export function QuestionListRow({
       to={href}
       replace
       aria-current={selected ? 'true' : undefined}
-      className={`flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface ${
-        selected ? `bg-surface ${selectedInset}` : ''
-      }`}
+      className={cn('flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface', selected && ['bg-surface', selectedRowClass])}
     >
       <span className="flex justify-between gap-2 text-xs text-muted">
         <span className="truncate">

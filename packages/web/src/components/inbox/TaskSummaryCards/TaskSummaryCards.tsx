@@ -1,6 +1,7 @@
 import type { TaskDetail } from '@awm/shared';
 import { latestNoteParagraph } from '@/lib/inbox';
-import { card, eyebrow } from '@/lib/ui';
+import { cardVariants } from '@/components/ui/Card';
+import { Eyebrow } from '@/components/ui/Eyebrow';
 import { STATUS_STYLE, statusLabel } from '@/lib/status';
 
 const MAX_SUBTASKS = 8;
@@ -14,13 +15,13 @@ export function TaskSummaryCards({ task }: { task: TaskDetail | undefined }) {
   const hidden = subtasks.length - MAX_SUBTASKS;
   return (
     <div className="grid max-w-[720px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
-      <div className={`${card} flex flex-col gap-2 px-4 py-3.5`}>
-        <div className={`flex justify-between ${eyebrow}`}>
+      <div className={cardVariants({ className: 'flex flex-col gap-2 px-4 py-3.5' })}>
+        <Eyebrow as="div" className="flex justify-between">
           <span>Subtasks</span>
           <span>
             {done} / {subtasks.length}
           </span>
-        </div>
+        </Eyebrow>
         {subtasks.length === 0 && <p className="text-sm text-muted">No subtasks.</p>}
         {subtasks.slice(0, MAX_SUBTASKS).map((s) => {
           const g = STATUS_STYLE[s.status].glyph;
@@ -39,8 +40,8 @@ export function TaskSummaryCards({ task }: { task: TaskDetail | undefined }) {
         })}
         {hidden > 0 && <p className="text-xs text-muted">+{hidden} more on the task page</p>}
       </div>
-      <div className={`${card} flex flex-col gap-2 px-4 py-3.5`}>
-        <div className={eyebrow}>Latest note from the agent</div>
+      <div className={cardVariants({ className: 'flex flex-col gap-2 px-4 py-3.5' })}>
+        <Eyebrow as="div">Latest note from the agent</Eyebrow>
         {note ? (
           <p className="whitespace-pre-wrap break-words text-fg-body">{note}</p>
         ) : (

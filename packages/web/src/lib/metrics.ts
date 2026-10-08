@@ -31,14 +31,6 @@ export function metricsSearch(range: MetricsRange, includeSubtasks: boolean, now
   return s ? `?${s}` : '';
 }
 
-/** Percent share of each status (0 when the total is 0); rounded to one decimal. */
-export function statusShares(ms: StatusMs): Record<Status, number> {
-  const total = STATUSES.reduce((sum, s) => sum + ms[s], 0);
-  const out = { todo: 0, in_progress: 0, done: 0, blocked: 0 } as Record<Status, number>;
-  if (total > 0) for (const s of STATUSES) out[s] = Math.round((ms[s] / total) * 1000) / 10;
-  return out;
-}
-
 /** Total time of a task / subtask / the project across the four statuses. */
 export function totalMs(ms: StatusMs): number {
   return STATUSES.reduce((sum, s) => sum + Math.max(0, ms[s]), 0);

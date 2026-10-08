@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Tip, TooltipProvider } from './Tooltip';
+import { Tip, TooltipProvider, isKeyboardNavFocus } from './Tooltip';
 
 describe('Tip', () => {
   it('makes the child the trigger: data-tip with the text, closed state, no title, bubble not in static markup', () => {
@@ -40,5 +40,11 @@ describe('Tip', () => {
     );
     expect(html).toMatch(/^<span tabindex="0" class="inline-flex" data-tip="Only done tasks can be archived"/);
     expect(html).toContain('<button type="button" disabled="">Archive</button>');
+  });
+
+  it('opens on focus only right after a focus-moving key (not when a dialog focuses its first control)', () => {
+    expect(isKeyboardNavFocus(10_000, 9_800)).toBe(true);
+    expect(isKeyboardNavFocus(10_000, 9_000)).toBe(false);
+    expect(isKeyboardNavFocus(10_000, Number.NEGATIVE_INFINITY)).toBe(false);
   });
 });

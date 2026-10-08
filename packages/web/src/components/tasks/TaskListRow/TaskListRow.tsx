@@ -2,11 +2,11 @@ import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { useTick } from '@/hooks/useTick';
-import { selectedInset } from '@/lib/ui';
 import { AgentDot } from '@/components/common/AgentDot';
 import { DragHandle } from '@/components/common/DragHandle';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { selectedRowClass } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
@@ -41,7 +41,7 @@ export function TaskListRow({
     <div
       ref={ref}
       data-selected={selected || undefined}
-      className={cn('flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg', task.archivedAt && 'opacity-60', selected && selectedInset)}
+      className={cn('flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg', task.archivedAt && 'opacity-60', selected && selectedRowClass)}
     >
       {reorderable ? (
         <DragHandle className="-ml-1 py-0.5" />

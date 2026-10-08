@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { inputVariants } from '@/components/ui/Input';
 import { EMPTY_SELECT_VALUE, Select, fromSelectValue, selectTriggerVariants, toSelectValue } from './Select';
 
 const AGENTS = [
@@ -24,7 +25,7 @@ describe('Select', () => {
     expect(all).toContain('Agent: all');
     expect(all).not.toContain('data-placeholder');
     // Options live in the portalled listbox, not in static markup.
-    expect(all).not.toContain('worker-1');
+    expect(all).not.toContain('role="option"');
 
     const one = renderToStaticMarkup(<Select id="task-status" value="a2" onValueChange={() => {}} options={AGENTS} />);
     expect(one).toContain('id="task-status"');
@@ -51,5 +52,31 @@ describe('Select', () => {
     );
     expect(link).toContain('text-accent-text');
     expect(link).not.toContain('<svg');
+  });
+
+  it('is as wide as its widest option by default, like a native select (ex tasks/FilterSelect)', () => {
+    const options = [
+      { value: '', label: 'Agent: all' },
+      { value: 'a1', label: 'Agent: a-very-long-agent-name' },
+    ];
+    const html = renderToStaticMarkup(
+      <Select aria-label="Agent" variant="button" value="" onValueChange={() => {}} options={options} className="max-w-48" />,
+    );
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('max-w-48');
+    // Every label sits invisibly in the sizing grid; the selected one is the visible value.
+    expect(html).toContain('<span aria-hidden="true" class="invisible col-start-1 row-start-1">Agent: a-very-long-agent-name</span>');
+    expect(html).toMatch(/class="col-start-1 row-start-1 min-w-0 truncate"><span[^>]*>Agent: all<\/span>/);
+    // fit="content" (and the link variant) size to the selected label only.
+    const content = renderToStaticMarkup(<Select aria-label="Agent" value="" onValueChange={() => {}} options={options} fit="content" />);
+    expect(content).not.toContain('a-very-long-agent-name');
+  });
+
+  it('13px triggers have the native select line (19px); 13px inputs keep the text-sm ratio', () => {
+    expect(selectTriggerVariants({ size: 'sm' })).toContain('leading-[19px]');
+    expect(selectTriggerVariants({ size: 'sm' })).not.toContain('leading-[calc');
+    expect(selectTriggerVariants({ variant: 'button' })).toContain('leading-[19px]');
+    expect(selectTriggerVariants()).not.toContain('leading-');
+    expect(inputVariants({ size: 'sm' })).toContain('text-[13px] leading-[calc(1.25/0.875)]');
   });
 });

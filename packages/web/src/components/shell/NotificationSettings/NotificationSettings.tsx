@@ -4,7 +4,7 @@ import { useNotificationPrefs, useNotifySupport, showNotification } from '@/hook
 import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/notify';
 import type { NotificationPrefs, NotifySupport } from '@/lib/notify';
 import { beep, primeAudio } from '@/lib/sound';
-import { mutedText } from '@/lib/ui';
+import { cn } from '@/lib/utils';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
@@ -90,7 +90,7 @@ export function NotificationSettings() {
         <DialogContent title="Desktop notifications">
           <div className="space-y-4">
             {SUPPORT_TEXT[support] && (
-              <p className={`text-sm ${support === 'default' ? mutedText : 'text-amber-text'}`}>
+              <p className={cn('text-sm', support === 'default' ? 'text-muted' : 'text-amber-text')}>
                 {SUPPORT_TEXT[support]}
               </p>
             )}
@@ -102,7 +102,7 @@ export function NotificationSettings() {
               <span className="font-medium">Notify me about agent activity</span>
             </Check>
             <fieldset className="space-y-2" disabled={!usable}>
-              <legend className={`mb-1 text-xs font-medium ${mutedText}`}>Events</legend>
+              <legend className="mb-1 text-xs font-medium text-muted">Events</legend>
               {NOTIFY_KINDS.map((kind) => (
                 <Check
                   key={kind}
@@ -129,7 +129,7 @@ export function NotificationSettings() {
                 Play a sound
               </Check>
             </div>
-            <p className={`text-xs ${mutedText}`}>
+            <p className="text-xs text-muted">
               Changes you make in this UI never notify. Settings are stored in this browser only; notifications appear
               while an AWM tab is open.
             </p>

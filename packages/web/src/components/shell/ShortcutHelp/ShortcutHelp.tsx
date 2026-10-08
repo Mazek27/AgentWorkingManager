@@ -2,7 +2,6 @@ import { Fragment } from 'react';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { SHORTCUTS } from '@/lib/shortcuts';
-import { mutedText } from '@/lib/ui';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Keycap } from '@/components/ui/Keycap';
@@ -37,20 +36,20 @@ export function ShortcutHelp() {
                   <td className="py-1.5 pr-3 align-top whitespace-nowrap">
                     {s.keys.map((k, i) => (
                       <Fragment key={k}>
-                        {i > 0 && <span className={`mx-1 text-xs ${mutedText}`}>/</span>}
+                        {i > 0 && <span className="mx-1 text-xs text-muted">/</span>}
                         <Keycap size="md">{k}</Keycap>
                       </Fragment>
                     ))}
                   </td>
                   <td className="py-1.5">
                     {s.action}
-                    <span className={`block text-xs ${mutedText}`}>{s.where}</span>
+                    <span className="block text-xs text-muted">{s.where}</span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className={`mt-3 text-xs ${mutedText}`}>Shortcuts are off while typing in a field or while a dialog is open.</p>
+          <p className="mt-3 text-xs text-muted">Shortcuts are off while typing in a field or while a dialog is open.</p>
         </DialogContent>
       </Dialog>
     </>

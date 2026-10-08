@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { pillOutline } from '@/lib/ui';
+import { pillOutline } from '@/test/referenceClasses';
 import { Toggle, toggleVariants } from './Toggle';
 
 describe('Toggle', () => {

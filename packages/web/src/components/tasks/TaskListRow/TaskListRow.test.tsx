@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '@awm/shared';
-import { selectedInset } from '@/lib/ui';
+import { selectedRowClass } from '@/components/ui/Card';
 import type { ChipTask } from '@/components/tasks/TaskChips';
 import { TaskListRow } from './TaskListRow';
 
@@ -73,11 +73,11 @@ describe('TaskListRow', () => {
 
   it('marks the selected row with the inset bar and aria-current', () => {
     const html = render(task(), { selected: true });
-    expect(html).toContain(selectedInset);
+    expect(html).toContain(selectedRowClass);
     expect(html).toContain('aria-current="true"');
     expect(html).toContain('data-selected="true"');
     const plain = render(task());
-    expect(plain).not.toContain(selectedInset);
+    expect(plain).not.toContain(selectedRowClass);
     expect(plain).not.toContain('aria-current');
   });
 

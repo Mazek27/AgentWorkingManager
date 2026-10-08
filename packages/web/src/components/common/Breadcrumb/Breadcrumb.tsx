@@ -11,8 +11,6 @@ export interface BreadcrumbItem {
   mono?: boolean;
   /** Tooltip (e.g. the full id of a shortened one). */
   tip?: string;
-  /** @deprecated Transitional alias of `tip` (WCR-11 removes it). */
-  title?: string;
 }
 
 /** `Project / Board / t-29` trail (13px muted, `/` separators) above a page title. */
@@ -23,7 +21,7 @@ export function Breadcrumb({ items, className }: { items: BreadcrumbItem[]; clas
         {items.map((item, i) => {
           const last = i === items.length - 1;
           const text = item.mono ? 'font-mono text-xs' : undefined;
-          const tip = item.tip ?? item.title;
+          const tip = item.tip;
           return (
             <li key={i} className="flex items-center gap-2">
               {item.to && !last ? (

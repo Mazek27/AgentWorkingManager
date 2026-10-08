@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { card, cardBoard } from '@/lib/ui';
+import { card, cardBoard } from '@/test/referenceClasses';
 import { Card, cardVariants } from './Card';
 
 const set = (s: string) => new Set(s.split(/\s+/));

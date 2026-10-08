@@ -69,13 +69,6 @@ export function activeProjectTab(pathname: string): ProjectTab | null {
   return TAB_BY_SEGMENT.get(seg.rest[0] ?? '') ?? null;
 }
 
-/** Legacy path → its replacement, or null when the pathname is current (`/projects/x/webhooks` → settings). */
-export function legacyRedirect(pathname: string): string | null {
-  const seg = projectSegments(pathname);
-  if (!seg || seg.rest.length !== 1 || seg.rest[0] !== 'webhooks') return null;
-  return webhooksRedirect(seg.projectId);
-}
-
 /** The global sidebar items; `/` matches exactly, the others by prefix (`/inbox?question=x` stays active). */
 export function isNavActive(pathname: string, to: '/' | '/inbox' | '/overview' | '/agents'): boolean {
   if (to === '/') return pathname === '/';

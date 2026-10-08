@@ -1,5 +1,5 @@
 import { sortAgentRows } from '@/lib/agents';
-import { eyebrow } from '@/lib/ui';
+import { eyebrowClass } from '@/components/ui/Eyebrow';
 import { cardVariants } from '@/components/ui/Card';
 import { AGENT_GRID, AgentRow, type AgentRowData } from '@/components/agents/AgentRow';
 
@@ -8,7 +8,7 @@ export function AgentsTable({ rows, now, emptyText }: { rows: readonly AgentRowD
   return (
     <div className={cardVariants({ className: 'overflow-x-auto' })}>
       <div className="min-w-[860px]">
-        <div className={`${AGENT_GRID} border-b border-line py-2.5 ${eyebrow}`}>
+        <div className={`${AGENT_GRID} border-b border-line py-2.5 ${eyebrowClass}`}>
           <span>Agent</span>
           <span>Project</span>
           <span>State</span>
