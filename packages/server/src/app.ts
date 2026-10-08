@@ -10,6 +10,7 @@ import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
+import { type ClientIp, DEFAULT_LIMITS, type LimitsConfig, createBodyLimit, createRateLimiter } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
@@ -44,6 +45,12 @@ export interface CreateAppOptions {
   auth?: AuthConfig;
   /** Whether the request comes from a loopback peer (default: the TCP peer address); injectable for tests. */
   isLoopbackPeer?: LoopbackPeerCheck;
+  /** Body size / per-IP rate limits for `/api` and `/mcp` (default `DEFAULT_LIMITS`; CONTRACT "Limits"). */
+  limits?: LimitsConfig;
+  /** Client IP for the rate limiter (default: the TCP peer address); injectable for tests. */
+  clientIp?: ClientIp;
+  /** Clock of the rate limiter (default `Date.now`); injectable for tests. */
+  now?: () => number;
   /** Directory with the built web UI. Defaults to `<server pkg>/../web/dist`. */
   staticDir?: string;
   /** SSE heartbeat interval (default 25 s); injectable for tests. */
@@ -92,6 +99,24 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   app.use('/api/*', originGuard);
   app.use('/mcp', originGuard);
+  // Limits sit after the Host / Origin guards (a forbidden request costs no budget) and before the auth guard
+  // (401s, i.e. token guessing, and POST /api/auth count against the window).
+  const limits = opts.limits ?? DEFAULT_LIMITS;
+  if (limits.rateLimit > 0) {
+    const rate = {
+      limit: limits.rateLimit,
+      windowMs: limits.rateWindowMs,
+      limitLoopback: limits.rateLimitLoopback,
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(opts.clientIp ? { ipOf: opts.clientIp } : {}),
+    };
+    app.use('/api/*', createRateLimiter({ ...rate, group: 'api' }));
+    app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
+  }
+  if (limits.maxBodyBytes > 0) {
+    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false }));
+    app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
+  }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
