@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "preview": "vite preview",
-    "test": "echo \"no tests in web\""
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@awm/shared": "workspace:*",
@@ -18,7 +18,10 @@
     "@tanstack/react-query": "^5.90.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^7.9.0"
+    "react-markdown": "10.1.0",
+    "react-router": "^7.9.0",
+    "remark-breaks": "4.0.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
@@ -27,6 +30,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.0",
-    "vite": "^7.1.0"
+    "vite": "^7.1.0",
+    "vitest": "^4.1.11"
   }
 }
