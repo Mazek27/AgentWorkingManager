@@ -262,6 +262,83 @@ describe('x-awm-agent-id header', () => {
   });
 });
 
+describe('claim/release REST', () => {
+  const asAgent = (agentId: string, method: string, body?: unknown): RequestInit => {
+    const init = body === undefined ? { method } : json(method, body);
+    return { ...init, headers: { ...((init.headers as Record<string, string>) ?? {}), 'x-awm-agent-id': agentId } };
+  };
+  const setup = () => {
+    const { agent, project } = services.agents.register({ name: 'cli-agent', project: 'demo' });
+    const task = services.tasks.create({ projectId: project.id, title: 'T' });
+    return { agent, project, task };
+  };
+
+  it('claim assigns the task to the header agent and returns TaskDetail', async () => {
+    const { agent, task } = setup();
+    const res = await app.request(`/api/tasks/${task.id}/claim`, asAgent(agent.id, 'POST'));
+    expect(res.status).toBe(200);
+    const detail = (await res.json()) as Detail;
+    expect(detail).toMatchObject({ id: task.id, status: 'in_progress', assignedAgentId: agent.id });
+    expect(detail.subtasks).toEqual([]);
+    expect(detail.activity.map((a) => a.type)).toContain('task.claimed');
+  });
+
+  it('claim without header returns 400', async () => {
+    const { task } = setup();
+    const res = await app.request(`/api/tasks/${task.id}/claim`, { method: 'POST' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Claiming requires a registered agent: send x-awm-agent-id' });
+    expect(services.tasks.get(task.id)!.status).toBe('todo');
+  });
+
+  it('claim with unknown agent id returns 400', async () => {
+    const { task } = setup();
+    const res = await app.request(`/api/tasks/${task.id}/claim`, asAgent('no-such-agent', 'POST'));
+    expect(res.status).toBe(400);
+    const rel = await app.request(`/api/tasks/${task.id}/release`, asAgent('no-such-agent', 'POST', {}));
+    expect(rel.status).toBe(400);
+  });
+
+  it('claim of an unknown task returns 404', async () => {
+    const { agent } = setup();
+    const res = await app.request('/api/tasks/nope/claim', asAgent(agent.id, 'POST'));
+    expect(res.status).toBe(404);
+  });
+
+  it('claim of a task held by a live agent returns 409', async () => {
+    const { agent, project, task } = setup();
+    const { agent: other } = services.agents.register({ name: 'other', project: project.name });
+    services.tasks.claim(task.id, other.id);
+    const res = await app.request(`/api/tasks/${task.id}/claim`, asAgent(agent.id, 'POST'));
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/^Task is held by other \(last seen /);
+  });
+
+  it('release unassigns and returns in_progress task to todo', async () => {
+    const { agent, task } = setup();
+    services.tasks.claim(task.id, agent.id);
+    // no body at all is accepted
+    const res = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: task.id, status: 'todo', assignedAgentId: null });
+    const again = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST', {}));
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'Task is not assigned to you' });
+  });
+
+  it('release with note appends note.added', async () => {
+    const { agent, task } = setup();
+    services.tasks.claim(task.id, agent.id);
+    const res = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST', { note: 'over to you' }));
+    expect(res.status).toBe(200);
+    const detail = (await res.json()) as Detail & { notes: string | null };
+    expect(detail.notes).toContain('over to you');
+    expect(detail.activity.map((a) => a.type)).toEqual(expect.arrayContaining(['task.released', 'note.added']));
+    const bad = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST', { note: '' }));
+    expect(bad.status).toBe(400);
+  });
+});
+
 describe('task dependencies over REST', () => {
   const asAgent = (agentId: string, method: string, body?: unknown): RequestInit => {
     const init = json(method, body);
