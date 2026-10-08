@@ -18,7 +18,6 @@ import { Breadcrumb, shortId } from '../components/Breadcrumb';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DodChip } from '../components/DodChip';
 import { EmptyState, Loading } from '../components/EmptyState';
-import { InlineText } from '../components/InlineText';
 import { MarkdownText, MarkdownToggle } from '../components/MarkdownText';
 import { OrphanedPill } from '../components/OrphanedPill';
 import { QuestionHistory } from '../components/QuestionHistory';
@@ -31,6 +30,7 @@ import { HandoffDodSection } from '../components/task/HandoffDodSection';
 import { NotesSection } from '../components/task/NotesSection';
 import { PropertyCard } from '../components/task/PropertyCard';
 import { SubtaskList } from '../components/task/SubtaskList';
+import { TaskEditForm } from '../components/task/TaskEditForm';
 import { Chip } from '../components/ui/Chip';
 import { useTick } from '../hooks/useTick';
 import { timeAgo } from '../lib/format';
@@ -38,38 +38,20 @@ import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '../li
 import { deletedBannerText } from '../lib/trash';
 import { btn, btnLink } from '../lib/ui';
 
-/** Title (click to edit; blank reverts) and description (multiline, Ctrl+Enter; blank clears). */
-function EditableHeader({ task, readOnly = false }: { task: TaskDetail; readOnly?: boolean }) {
-  const update = useUpdateTask();
-  const save = (patch: { title?: string; description?: string | null }) =>
-    update.mutate({ id: task.id, projectId: task.projectId, patch });
+/** Title and description, read-only; edited through the form that the top "Edit" button opens. */
+function TaskHeading({ task, editing, onClose }: { task: TaskDetail; editing: boolean; onClose: () => void }) {
+  if (editing) return <TaskEditForm task={task} onClose={onClose} />;
   return (
     <>
-      <InlineText
-        as="h1"
-        value={task.title}
-        required
-        maxLength={300}
-        label="Task title"
-        disabled={readOnly}
-        className="text-[26px] font-bold leading-[1.2] tracking-[-0.01em]"
-        inputClassName="text-[26px] font-bold leading-[1.2] tracking-[-0.01em]"
-        onSave={(title) => title && save({ title })}
-      />
-      {update.error && <p className="text-sm text-red-text">{update.error.message}</p>}
-      <InlineText
-        value={task.description}
-        multiline
-        maxLength={10000}
-        label="Task description"
-        disabled={readOnly}
-        placeholder="Add description (Markdown)"
-        className="max-w-[760px] text-sm text-fg-body"
-        onSave={(description) => save({ description })}
-      >
-        {task.description && <MarkdownText source={task.description} />}
-      </InlineText>
-      {task.description && <MarkdownToggle className="self-start" />}
+      <h1 className="text-[26px] font-bold leading-[1.2] tracking-[-0.01em]">{task.title}</h1>
+      {task.description && (
+        <>
+          <div className="max-w-[760px] text-sm text-fg-body">
+            <MarkdownText source={task.description} />
+          </div>
+          <MarkdownToggle className="self-start" />
+        </>
+      )}
     </>
   );
 }
@@ -211,8 +193,10 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const milestones = useMilestones(task.projectId);
   const tasks = useTasks(task.projectId);
   const now = useTick();
+  const [editing, setEditing] = useState(false);
   // A task in the trash is shown read-only: the fieldset below disables every control; Restore sits outside it.
   const readOnly = task.deletedAt !== null;
+  const editingHeader = editing && !readOnly;
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ id: task.id, projectId: task.projectId, patch: p });
   const candidates: TaskRef[] = (tasks.data ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
@@ -221,13 +205,20 @@ function TaskBody({ task }: { task: TaskDetail }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <Breadcrumb
-        items={[
-          { label: project.data?.name ?? 'Project', to: projectHref },
-          { label: 'Board', to: projectHref },
-          { label: shortId(task.id), mono: true, title: task.id },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Breadcrumb
+          items={[
+            { label: project.data?.name ?? 'Project', to: projectHref },
+            { label: 'Board', to: projectHref },
+            { label: shortId(task.id), mono: true, title: task.id },
+          ]}
+        />
+        {!readOnly && !editingHeader && (
+          <button type="button" className={btn} title="Edit title and description" onClick={() => setEditing(true)}>
+            <span aria-hidden="true">{'✎'}</span> Edit
+          </button>
+        )}
+      </div>
       {task.deletedAt && (
         <div
           role="status"
@@ -247,7 +238,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
       )}
       <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-5">
         <header className="flex flex-col gap-2.5">
-          <EditableHeader task={task} readOnly={readOnly} />
+          <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
           <TaskFlags task={task} now={now} />
           {task.orphaned && task.assignedAgent && (
             <div
