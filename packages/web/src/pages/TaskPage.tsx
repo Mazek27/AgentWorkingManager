@@ -413,6 +413,14 @@ function TaskBody({ task }: { task: TaskDetail }) {
               </span>
             )}
             {task.status === 'done' && <DodChip check={task.dodCheck} />}
+            {task.archivedAt && (
+              <span
+                className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-400"
+                title="Hidden from the task list and from agents; Unarchive (or reopening it) restores it"
+              >
+                Archived {timeAgo(task.archivedAt, now)}
+              </span>
+            )}
             {task.status === 'done' && !task.summary && (
               <span
                 className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
@@ -532,9 +540,28 @@ function TaskBody({ task }: { task: TaskDetail }) {
         <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
 
         <section>
-          <button type="button" className={btnDanger} onClick={onDelete} disabled={del.isPending}>
-            {del.isPending ? 'Deleting...' : 'Delete task'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={btn}
+              disabled={update.isPending || (!task.archivedAt && task.status !== 'done')}
+              title={
+                task.archivedAt
+                  ? 'Show the task in the list again'
+                  : task.status === 'done'
+                    ? 'Hide the task from the list and from agents (reversible)'
+                    : 'Only done tasks can be archived'
+              }
+              onClick={() =>
+                update.mutate({ id: task.id, projectId: task.projectId, patch: { archived: !task.archivedAt } })
+              }
+            >
+              {task.archivedAt ? 'Unarchive' : 'Archive'}
+            </button>
+            <button type="button" className={btnDanger} onClick={onDelete} disabled={del.isPending}>
+              {del.isPending ? 'Deleting...' : 'Delete task'}
+            </button>
+          </div>
           {del.error && <p className="mt-2 text-sm text-red-600">{del.error.message}</p>}
         </section>
       </div>

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { Agent, Project, TaskRef } from '@awm/shared';
 import {
+  useArchiveDone,
   useCreateTask,
   useProject,
   useProjectActivity,
@@ -251,10 +252,12 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
 export function ProjectPage() {
   const { projectId = '' } = useParams();
   const project = useProject(projectId);
-  // Unfiltered list: tab counts, dependency/question titles (taskIndex); shared with NewTaskForm.
-  const tasks = useTasks(projectId);
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  // Unfiltered list (archived ones too while "Show archived" is on): tab counts, dependency/question titles
+  // (taskIndex), "Archive done". Without the toggle it is the query NewTaskForm shares.
+  const tasks = useTasks(projectId, filters.archived ? { includeArchived: true } : undefined);
+  const archiveDone = useArchiveDone(projectId);
   const apiQuery = useMemo(() => toApiQuery(filters), [filters]);
   // Server-filtered list (the unfiltered query itself when no server-side filter is active).
   const filtered = useTasks(projectId, apiQuery);
@@ -267,15 +270,24 @@ export function ProjectPage() {
 
   // Project totals (not narrowed by the other filters); "N of M" below shows the filtered result.
   const counts = useMemo(() => {
-    const c: FilterCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0 };
+    const c: FilterCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
     for (const t of tasks.data ?? []) {
       c.all += 1;
       c[t.status] += 1;
       if (t.orphaned) c.orphaned += 1;
       if (t.openQuestions > 0) c.needsInput += 1;
+      if (t.archivedAt) c.archived += 1;
     }
     return c;
   }, [tasks.data]);
+  // Done tasks that "Archive done" would archive now.
+  const archivableCount = counts.done - counts.archived;
+
+  const onArchiveDone = () => {
+    const n = archivableCount;
+    if (!window.confirm(`Archive ${n} done task${n === 1 ? '' : 's'}? Archived tasks are hidden from the list and from agents (Show archived lists them; Unarchive restores one).`)) return;
+    archiveDone.mutate(0);
+  };
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
   const changeFilters = useCallback<FilterChange>(
@@ -322,7 +334,18 @@ export function ProjectPage() {
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {archivableCount > 0 && (
+            <button
+              type="button"
+              className={btn}
+              onClick={onArchiveDone}
+              disabled={archiveDone.isPending}
+              title="Hide every done task from the list and from agents (reversible)"
+            >
+              {archiveDone.isPending ? 'Archiving...' : `Archive done (${archivableCount})`}
+            </button>
+          )}
           <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
             Templates
           </button>
@@ -370,6 +393,7 @@ export function ProjectPage() {
 
           {filtered.isPending && <Loading />}
           {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
+          {archiveDone.error && <p className="mb-2 text-sm text-red-600">{archiveDone.error.message}</p>}
           {filtered.data && filtersActive && (
             <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
               {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
@@ -378,7 +402,11 @@ export function ProjectPage() {
           {filtered.data && visible.length === 0 && (
             filtersActive ? (
               <EmptyState title="No tasks match these filters">
-                <button type="button" className={btn} onClick={() => changeFilters(EMPTY_FILTERS)}>
+                <button
+                  type="button"
+                  className={btn}
+                  onClick={() => changeFilters({ ...EMPTY_FILTERS, archived: filters.archived })}
+                >
                   Clear filters
                 </button>
               </EmptyState>

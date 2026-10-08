@@ -6,7 +6,8 @@ import { statusLabel } from '../lib/format';
 import { EMPTY_FILTERS, hasActiveFilters, type UiFilters } from '../lib/taskFilters';
 import { btn, input } from '../lib/ui';
 
-export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number };
+/** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
+export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number; archived: number };
 
 /** `replace` = rewrite the current history entry (search typing) instead of pushing a new one. */
 export type FilterChange = (patch: Partial<UiFilters>, opts?: { replace?: boolean }) => void;
@@ -57,7 +58,8 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
 
 /**
  * Filter bar of the project task list: status tabs (+ Orphaned / Needs input toggles, shown when any task
- * qualifies or the toggle is on), text search, agent, last-updated date range and Clear.
+ * qualifies or the toggle is on), "Show archived" (lists archived tasks too), text search, agent, last-updated
+ * date range and Clear (which keeps "Show archived").
  * State lives in the URL (see lib/taskFilters).
  */
 export function TaskFilterBar({
@@ -116,6 +118,15 @@ export function TaskFilterBar({
             Needs input <span className="opacity-60">{counts.needsInput}</span>
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={filters.archived}
+          onClick={() => onChange({ archived: !filters.archived })}
+          className={pill(filters.archived)}
+          title="Also list archived tasks (done tasks hidden after some days, or with Archive done)"
+        >
+          Show archived{filters.archived && <span className="opacity-60"> {counts.archived}</span>}
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +169,7 @@ export function TaskFilterBar({
           />
         </label>
         {active && (
-          <button type="button" className={btn} onClick={() => onChange(EMPTY_FILTERS)}>
+          <button type="button" className={btn} onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>
             Clear filters
           </button>
         )}

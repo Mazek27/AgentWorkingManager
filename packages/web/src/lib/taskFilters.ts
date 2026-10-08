@@ -4,7 +4,8 @@ import type { Status, TaskFilter, TaskWithCounts } from '@awm/shared';
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive) go to the server;
- * `orphaned=1` and `needsInput=1` narrow the server result client-side (derived fields).
+ * `orphaned=1` and `needsInput=1` narrow the server result client-side (derived fields); `archived=1` also lists
+ * archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a view option, not a filter.
  */
 export interface UiFilters {
   status: Status | null;
@@ -14,6 +15,8 @@ export interface UiFilters {
   to: string;
   orphaned: boolean;
   needsInput: boolean;
+  /** Show archived tasks too. */
+  archived: boolean;
 }
 
 export const EMPTY_FILTERS: UiFilters = {
@@ -24,9 +27,10 @@ export const EMPTY_FILTERS: UiFilters = {
   to: '',
   orphaned: false,
   needsInput: false,
+  archived: false,
 };
 
-const PARAMS = ['status', 'q', 'agent', 'from', 'to', 'orphaned', 'needsInput'] as const;
+const PARAMS = ['status', 'q', 'agent', 'from', 'to', 'orphaned', 'needsInput', 'archived'] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
@@ -43,6 +47,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
+    archived: params.get('archived') === '1',
   };
 }
 
@@ -57,9 +62,11 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
+  if (filters.archived) out.set('archived', '1');
   return out;
 }
 
+/** Whether any narrowing filter is set (`archived` only widens the list, so it does not count). */
 export function hasActiveFilters(f: UiFilters): boolean {
   return !!(f.status || f.q.trim() || f.agent || f.from || f.to || f.orphaned || f.needsInput);
 }
@@ -80,6 +87,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.agent ? { agent: f.agent } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
+    ...(f.archived ? { includeArchived: true } : {}),
   };
   return Object.keys(q).length > 0 ? q : undefined;
 }
@@ -98,6 +106,7 @@ export function taskFilterQueryString(filter: TaskFilter | undefined): string {
   if (filter.agent) p.set('agent', filter.agent);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
+  if (filter.includeArchived) p.set('includeArchived', 'true');
   const s = p.toString();
   return s ? `?${s}` : '';
 }

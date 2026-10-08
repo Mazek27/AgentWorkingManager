@@ -43,7 +43,7 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
   return (
     <Link
       to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
-      className={`${card} block p-3 transition-shadow hover:shadow-md`}
+      className={`${card} block p-3 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-sm font-medium">{task.title}</h3>
@@ -70,6 +70,14 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
             </span>
           )}
           {task.status === 'done' && <DodChip check={task.dodCheck} />}
+          {task.archivedAt && (
+            <span
+              className={`${chip} bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400`}
+              title={`Archived ${timeAgo(task.archivedAt, now)}`}
+            >
+              archived
+            </span>
+          )}
           <OrphanedPill task={task} />
           <NeedsInputBadge count={task.openQuestions} />
           <StatusBadge status={task.status} />
