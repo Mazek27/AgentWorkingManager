@@ -1,12 +1,8 @@
 import type { Status } from '@awm/shared';
 import { statusClasses, statusLabel } from '../lib/format';
+import { chip } from '../lib/ui';
 
-export function StatusBadge({ status }: { status: Status }) {
-  return (
-    <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${statusClasses(status)}`}
-    >
-      {statusLabel(status)}
-    </span>
-  );
+/** Semantic status chip (weight 600): todo neutral, in progress blue, blocked amber, done green. */
+export function StatusBadge({ status, className = '' }: { status: Status; className?: string }) {
+  return <span className={`${chip} font-semibold ${statusClasses(status)} ${className}`}>{statusLabel(status)}</span>;
 }

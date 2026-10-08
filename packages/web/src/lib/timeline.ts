@@ -124,9 +124,9 @@ export const MARKER_LABELS: Record<TimelineMarkerKind, string> = {
   question: 'Question asked',
 };
 
-/** Marker colours (theme-aware via the `.dark` class; same palette as the status badges). */
+/** Marker colours (design tokens, theme-aware; same hues as the status chips and agent dots). */
 export const MARKER_CLASSES: Record<TimelineMarkerKind, string> = {
-  done: 'bg-emerald-500 dark:bg-emerald-400',
-  blocked: 'bg-amber-500 dark:bg-amber-400',
-  question: 'bg-violet-500 dark:bg-violet-400',
+  done: 'bg-green',
+  blocked: 'bg-amber',
+  question: 'bg-purple',
 };

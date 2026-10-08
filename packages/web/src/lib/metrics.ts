@@ -46,10 +46,10 @@ export function statusShares(ms: StatusMs): Record<Status, number> {
   return out;
 }
 
-/** Bar segment colours per status (theme-aware via the `.dark` class). */
+/** Bar segment colours per status (metrics palette: lighter todo / blocked than the dots; tokens follow the theme). */
 export const METRICS_BAR_CLASSES: Record<Status, string> = {
-  todo: 'bg-slate-400 dark:bg-zinc-500',
-  in_progress: 'bg-blue-500 dark:bg-blue-400',
-  blocked: 'bg-amber-500 dark:bg-amber-400',
-  done: 'bg-emerald-500 dark:bg-emerald-400',
+  todo: 'bg-dot-idle',
+  in_progress: 'bg-accent',
+  blocked: 'bg-amber-bar',
+  done: 'bg-green',
 };
