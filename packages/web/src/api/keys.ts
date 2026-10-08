@@ -17,4 +17,9 @@ export const keys = {
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
+  /** Prefix of every metrics query of a project (any window / subtask detail). */
+  metrics: (projectId: string) => ['metrics', projectId] as const,
+  /** One metrics query: child of metrics(projectId). */
+  metricsFor: (projectId: string, range: string, includeSubtasks: boolean) =>
+    ['metrics', projectId, range, includeSubtasks ? 'subtasks' : 'tasks'] as const,
 };

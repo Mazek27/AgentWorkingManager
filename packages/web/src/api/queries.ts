@@ -9,6 +9,7 @@ import type {
   Message,
   NoteVersion,
   Overview,
+  ProjectMetrics,
   MoveSubtaskInput,
   MoveTaskInput,
   PostMessageInput,
@@ -33,6 +34,7 @@ import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
 import { moveBefore } from '../lib/reorder';
+import { metricsSearch, type MetricsRange } from '../lib/metrics';
 
 export type { ProjectWithCounts };
 
@@ -121,6 +123,21 @@ export function useOverview() {
   return useQuery({
     queryKey: keys.overview(),
     queryFn: () => apiFetch<Overview>('/api/overview'),
+  });
+}
+
+/**
+ * Derived project metrics (`GET /api/projects/:id/metrics`) for a window; `from` is computed at fetch time, so
+ * the 60 s refetch moves the window and keeps open intervals growing. Disabled while the panel is collapsed.
+ */
+export function useProjectMetrics(projectId: string, range: MetricsRange, includeSubtasks: boolean, enabled = true) {
+  return useQuery({
+    queryKey: keys.metricsFor(projectId, range, includeSubtasks),
+    queryFn: () =>
+      apiFetch<ProjectMetrics>(`/api/projects/${encodeURIComponent(projectId)}/metrics${metricsSearch(range, includeSubtasks)}`),
+    enabled,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
   });
 }
 

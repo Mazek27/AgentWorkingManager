@@ -37,6 +37,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'activity.added':
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.activity(ev.projectId));
+      // Every state change writes activity, so metrics (time in status, sessions, completions) follow it.
+      inv(keys.metrics(ev.projectId));
       break;
     case 'message.changed':
       inv(keys.messages(ev.projectId));
@@ -49,6 +51,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.agentsFor(ev.projectId));
       inv(keys.tasks(ev.projectId));
       inv(keys.overview());
+      // lastSeenAt extends the latest session.
+      inv(keys.metrics(ev.projectId));
       break;
   }
 }

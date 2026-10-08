@@ -17,6 +17,7 @@ import {
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { DefinitionOfDoneCard } from '../components/DefinitionOfDoneCard';
 import { MessagesPanel } from '../components/MessagesPanel';
+import { ProjectMetricsPanel } from '../components/ProjectMetricsPanel';
 import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
 import { AgentChip } from '../components/AgentChip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -435,6 +436,8 @@ export function ProjectPage() {
         )}
         {agents.data && staleLast(agents.data).map((a) => <AgentChip key={a.id} agent={a} />)}
       </div>
+
+      <ProjectMetricsPanel projectId={projectId} />
 
       {questions.data && questions.data.length > 0 && (
         <section
