@@ -75,6 +75,14 @@ export type Links = z.infer<typeof LinksSchema>;
 /** http(s) only, so it is safe as an `href`. Trailing `/` and `.git` are stripped server-side. */
 const RepoUrl = z.url({ protocol: /^https?$/ }).max(500);
 
+/** A github.com repository as `owner/repo` (CONTRACT "GitHub integration"). */
+export const GITHUB_REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+export const GithubRepoSchema = z
+  .string()
+  .trim()
+  .regex(GITHUB_REPO_RE, 'githubRepo must be "owner/repo"')
+  .refine((s) => !s.endsWith('/.') && !s.endsWith('/..'), 'githubRepo must be "owner/repo"');
+
 // ---------------------------------------------------------------------------
 // Definition of done (per-project checklist, CONTRACT "Definition of done")
 // ---------------------------------------------------------------------------
@@ -127,6 +135,11 @@ export const ProjectSchema = z.object({
   rootPath: z.string().nullable(),
   /** Web URL of the repository (GitHub/GitLab style), used by the UI to link files and commits. */
   repoUrl: z.string().nullable(),
+  /**
+   * GitHub repository (`owner/repo`) for issue import / export, else null. When null, a github.com `repoUrl`
+   * is used instead (see `effectiveGithubRepo`).
+   */
+  githubRepo: z.string().nullable(),
   description: z.string().nullable(),
   /** Ordered Definition-of-Done checklist (`[]` = none); edited over REST / UI only. */
   definitionOfDone: z.array(DodItemSchema),
@@ -193,6 +206,11 @@ export const TaskSchema = z.object({
    * leaving done unarchives (CONTRACT "Archiving").
    */
   archivedAt: Timestamp.nullable(),
+  /**
+   * Link to an external issue, e.g. `github:owner/repo#123` (unique per project), else null. Set only by the
+   * GitHub import / export (read-only for clients; parse with `parseExternalRef`).
+   */
+  externalRef: z.string().nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -248,6 +266,8 @@ export const ACTIVITY_TYPES = [
   'webhook.updated',
   'webhook.deleted',
   'webhook.disabled',
+  'task.linked',
+  'task.unlinked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -539,6 +559,7 @@ export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
   rootPath: z.string().max(1000).optional(),
   repoUrl: RepoUrl.optional(),
+  githubRepo: GithubRepoSchema.optional(),
   description: z.string().max(5000).optional(),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
@@ -548,6 +569,8 @@ export const UpdateProjectInput = z.object({
   rootPath: z.string().max(1000).nullable().optional(),
   /** null clears it. */
   repoUrl: RepoUrl.nullable().optional(),
+  /** `owner/repo`; null clears it. */
+  githubRepo: GithubRepoSchema.nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
   /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
   definitionOfDone: DodTextsInput.optional(),
@@ -1603,3 +1626,113 @@ export function isTaskClaimableBy(
   if (!task.assignedAgentId || task.assignedAgentId === agentId) return true;
   return !task.assignedAgent || isAgentStale(task.assignedAgent, now, staleAfterMs);
 }
+
+// ---------------------------------------------------------------------------
+// GitHub issues (CONTRACT "GitHub integration")
+// ---------------------------------------------------------------------------
+
+/** Imported titles longer than this are cut (with `…`); the task title limit. */
+export const GITHUB_TITLE_MAX = 300;
+/** Imported bodies longer than this are cut with a `[truncated, see <url>]` line; the task description limit. */
+export const GITHUB_BODY_MAX = 10000;
+/** Max issue numbers per import call. */
+export const GITHUB_IMPORT_NUMBERS_MAX = 50;
+
+export interface ExternalRef {
+  provider: 'github';
+  /** `owner/repo`. */
+  repo: string;
+  number: number;
+  /** Issue page on github.com. */
+  url: string;
+}
+
+/** `github:owner/repo#123` for a repo and issue number. */
+export function formatGithubRef(repo: string, number: number): string {
+  return `github:${repo}#${number}`;
+}
+
+const EXTERNAL_REF_RE = /^github:([^/#\s]+\/[^/#\s]+)#([1-9][0-9]{0,9})$/;
+
+/** Parses a task's `externalRef`; null for null / an unknown format. */
+export function parseExternalRef(ref: string | null | undefined): ExternalRef | null {
+  if (!ref) return null;
+  const m = EXTERNAL_REF_RE.exec(ref);
+  if (!m || !GITHUB_REPO_RE.test(m[1]!)) return null;
+  const repo = m[1]!;
+  const number = Number(m[2]);
+  return { provider: 'github', repo, number, url: `https://github.com/${repo}/issues/${number}` };
+}
+
+/** `owner/repo` of a github.com repository URL (`https://github.com/owner/repo[.git][/...]`), else null. */
+export function githubRepoFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (!['github.com', 'www.github.com'].includes(u.hostname.toLowerCase())) return null;
+  const [owner, rawRepo] = u.pathname.split('/').filter(Boolean);
+  if (!owner || !rawRepo) return null;
+  const repo = `${owner}/${rawRepo.replace(/\.git$/i, '')}`;
+  return GithubRepoSchema.safeParse(repo).success ? repo : null;
+}
+
+/** The repository GitHub calls use: `githubRepo`, else derived from a github.com `repoUrl`, else null. */
+export function effectiveGithubRepo(project: Pick<Project, 'githubRepo' | 'repoUrl'>): string | null {
+  return project.githubRepo ?? githubRepoFromUrl(project.repoUrl);
+}
+
+export const GITHUB_ISSUE_STATES = ['open', 'closed', 'all'] as const;
+export const GithubIssueStateFilterSchema = z.enum(GITHUB_ISSUE_STATES);
+
+/** One issue in the import picker; `taskId` = the task already linked to it in this project, else null. */
+export const GithubIssueSummarySchema = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  state: z.enum(['open', 'closed']),
+  labels: z.array(z.string()),
+  url: z.string(),
+  updatedAt: Timestamp,
+  taskId: Id.nullable(),
+});
+export type GithubIssueSummary = z.infer<typeof GithubIssueSummarySchema>;
+
+/** `GET /api/projects/:id/github/issues` query (`labels` = comma-separated, all must match). */
+export const ListGithubIssuesQuery = z.object({
+  state: GithubIssueStateFilterSchema.default('open'),
+  labels: z.string().trim().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type ListGithubIssuesQuery = z.input<typeof ListGithubIssuesQuery>;
+
+/** `POST /api/projects/:id/github/import`: `numbers` wins over the filters. */
+export const ImportGithubIssuesInput = z.object({
+  numbers: z.array(z.number().int().min(1)).min(1).max(GITHUB_IMPORT_NUMBERS_MAX).optional(),
+  state: GithubIssueStateFilterSchema.optional(),
+  labels: z.array(z.string().trim().min(1).max(100)).max(10).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+export type ImportGithubIssuesInput = z.infer<typeof ImportGithubIssuesInput>;
+
+export const ImportGithubIssuesResultSchema = z.object({
+  created: z.array(z.object({ number: z.number().int(), taskId: Id })),
+  skipped: z.array(z.object({ number: z.number().int(), taskId: Id })),
+  errors: z.array(z.object({ number: z.number().int(), error: z.string() })),
+});
+export type ImportGithubIssuesResult = z.infer<typeof ImportGithubIssuesResultSchema>;
+
+/** `GET /api/github/status`; never contains the token. */
+export const GithubStatusSchema = z.object({
+  /** False when the server binds to a non-loopback host without `AWM_GITHUB_REMOTE=1`. */
+  enabled: z.boolean(),
+  /** A token was found (env or `gh auth token`). */
+  configured: z.boolean(),
+  tokenSource: z.enum(['env', 'gh']).nullable(),
+  /** Why GitHub calls are unavailable, else null. */
+  reason: z.string().nullable(),
+});
+export type GithubStatus = z.infer<typeof GithubStatusSchema>;
