@@ -79,8 +79,8 @@ function registeredLine(reg) {
   const who = reg.agentName ? `"${reg.agentName}" (agentId ${reg.agentId}` : `(agentId ${reg.agentId}`;
   const project = reg.projectId ? `, projectId ${reg.projectId})` : ')';
   return (
-    `You are registered on the AWM board as agent ${who}${project} by the AWM plugin: pass this agentId to every AWM call; ` +
-    'do not call register_agent again unless an AWM call says the agent is unknown.'
+    `You are registered on the AWM board as agent ${who}${project} by the AWM plugin: reuse this agentId and projectId ` +
+    '(pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.'
   );
 }
 
