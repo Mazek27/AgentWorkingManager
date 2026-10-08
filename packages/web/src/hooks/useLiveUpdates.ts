@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ServerEventSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
 import { invalidateForEvent } from '../api/invalidate';
+import { AUTHORIZED_EVENT } from '../lib/auth';
 
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 
@@ -79,10 +80,21 @@ function useLiveUpdates(): LiveStatus {
       };
     };
 
+    // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
+    const onAuthorized = () => {
+      if (disposed || source) return;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      delay = MIN_DELAY_MS;
+      connect();
+    };
+    window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
+
     connect();
 
     return () => {
       disposed = true;
+      window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
       if (timer) clearTimeout(timer);
       source?.close();
       source = null;
