@@ -1,0 +1,474 @@
+import { asc, eq, sql } from 'drizzle-orm';
+import {
+  METRICS_TASKS_MAX,
+  METRICS_UI_AGENT_NAME,
+  SESSION_GAP_MS,
+  StatusSchema,
+  type ActivityType,
+  type AgentMetrics,
+  type ProjectMetrics,
+  type Status,
+  type StatusMs,
+  type SubtaskMetrics,
+  type TaskMetrics,
+} from '@awm/shared';
+import { activity, agents, subtasks, tasks } from '../db/schema.js';
+import type { ServiceContext } from './context.js';
+import type { ProjectsService } from './projects.js';
+
+/** One activity row as `computeMetrics` needs it (rows must be ordered by `createdAt`, then insertion). */
+export interface MetricsRow {
+  type: ActivityType;
+  taskId: string | null;
+  subtaskId: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface MetricsInput {
+  projectId: string;
+  rows: MetricsRow[];
+  /** Current rows of the project's tasks / subtasks / agents. */
+  tasks: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null }>;
+  subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string }>;
+  agents: Array<{ id: string; name: string; lastSeenAt: string }>;
+  /** Window (ISO); `now` (ms) caps open intervals and is reported as `generatedAt`. */
+  from: string;
+  to: string;
+  now: number;
+  includeSubtasks?: boolean;
+  includeArchived?: boolean;
+}
+
+interface Actor {
+  agentId: string | null;
+  agentName: string | null;
+}
+
+/** Status replay of one task or subtask. */
+interface Track {
+  id: string;
+  /** The task itself, or the subtask's parent. */
+  taskId: string;
+  title: string;
+  status: Status;
+  since: number;
+  ms: StatusMs;
+  closed: boolean;
+  deleted: boolean;
+  /** A real transition happened inside the window. */
+  touched: boolean;
+  /** Latest transition to done (creation in `done` counts) and who made it. */
+  doneAt: number | null;
+  doneBy: Actor | null;
+  firstInProgressAt: number | null;
+}
+
+const zeroMs = (): StatusMs => ({ todo: 0, in_progress: 0, done: 0, blocked: 0 });
+const sumMs = (ms: StatusMs) => ms.todo + ms.in_progress + ms.done + ms.blocked;
+const statusOf = (v: unknown): Status | null => {
+  const r = StatusSchema.safeParse(v);
+  return r.success ? r.data : null;
+};
+
+const TASK_TRANSITIONS = new Set<ActivityType>(['task.status_changed', 'task.claimed', 'task.released']);
+/** Server-written rows attributed to an agent that are not the agent's own work. */
+const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned']);
+
+/** Median of a non-empty list (mean of the middle pair for even counts), rounded to an integer. */
+export function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return Math.round(sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
+}
+
+/**
+ * Pure metrics computation (CONTRACT "Metrics"): replays status transitions from the activity rows, clips every
+ * interval to `[from, min(to, now)]`, derives agent sessions and completion credit. No DB, no clock.
+ */
+export function computeMetrics(input: MetricsInput): ProjectMetrics {
+  const fromMs = Date.parse(input.from);
+  const toMs = Date.parse(input.to);
+  const endMs = Math.min(toMs, input.now);
+  const inWindow = (t: number) => t >= fromMs && t <= toMs;
+  const rows = [...input.rows].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+
+  const dbTasks = new Map(input.tasks.map((t) => [t.id, t]));
+  const dbSubtasks = new Map(input.subtasks.map((s) => [s.id, s]));
+  const taskTracks = new Map<string, Track>();
+  const subTracks = new Map<string, Track>();
+
+  const addInterval = (tr: Track, until: number) => {
+    const lo = Math.max(tr.since, fromMs);
+    const hi = Math.min(until, endMs);
+    if (hi > lo) tr.ms[tr.status] += hi - lo;
+  };
+
+  const newTrack = (id: string, taskId: string, title: string, status: Status, since: number, actor: Actor): Track => ({
+    id,
+    taskId,
+    title,
+    status,
+    since,
+    ms: zeroMs(),
+    closed: false,
+    deleted: false,
+    touched: false,
+    doneAt: status === 'done' ? since : null,
+    doneBy: status === 'done' ? actor : null,
+    firstInProgressAt: status === 'in_progress' ? since : null,
+  });
+
+  /** Track of an entity first seen in a transition row (created before activity existed). */
+  const implicit = (map: Map<string, Track>, row: MetricsRow, id: string, taskId: string, t: number): Track => {
+    let tr = map.get(id);
+    if (tr) return tr;
+    const cur = map === taskTracks ? dbTasks.get(id) : dbSubtasks.get(id);
+    const created = cur ? Date.parse(cur.createdAt) : t;
+    const title = cur?.title ?? (typeof row.payload.title === 'string' ? row.payload.title : '');
+    tr = newTrack(id, taskId, title, statusOf(row.payload.from) ?? 'todo', Math.min(created, t), { agentId: null, agentName: null });
+    tr.doneAt = null;
+    tr.doneBy = null;
+    map.set(id, tr);
+    return tr;
+  };
+
+  const transition = (tr: Track, to: Status, t: number, actor: Actor) => {
+    if (tr.closed || to === tr.status) return;
+    addInterval(tr, t);
+    tr.status = to;
+    tr.since = Math.max(tr.since, t);
+    if (inWindow(t)) tr.touched = true;
+    if (to === 'done') {
+      tr.doneAt = t;
+      tr.doneBy = actor;
+    }
+    if (to === 'in_progress' && tr.firstInProgressAt === null) tr.firstInProgressAt = t;
+  };
+
+  const close = (tr: Track, t: number, deleted: boolean) => {
+    if (tr.closed) return;
+    addInterval(tr, t);
+    tr.closed = true;
+    tr.deleted = deleted;
+    if (deleted && inWindow(t)) tr.touched = true;
+  };
+
+  /** Newest row per task up to `to`, for ordering the task list. */
+  const lastActivity = new Map<string, number>();
+
+  for (const row of rows) {
+    const t = Date.parse(row.createdAt);
+    const actor: Actor = { agentId: row.agentId, agentName: row.agentName };
+    if (row.taskId && t <= toMs) lastActivity.set(row.taskId, Math.max(lastActivity.get(row.taskId) ?? 0, t));
+
+    if (row.taskId && !row.subtaskId) {
+      const taskId = row.taskId;
+      if (row.type === 'task.created') {
+        if (taskTracks.has(taskId)) continue;
+        const title = typeof row.payload.title === 'string' ? row.payload.title : (dbTasks.get(taskId)?.title ?? '');
+        taskTracks.set(taskId, newTrack(taskId, taskId, title, statusOf(row.payload.status) ?? 'todo', t, actor));
+      } else if (TASK_TRANSITIONS.has(row.type)) {
+        const to =
+          row.type === 'task.claimed'
+            ? 'in_progress'
+            : row.type === 'task.released'
+              ? statusOf(row.payload.statusTo)
+              : statusOf(row.payload.to);
+        if (to) transition(implicit(taskTracks, row, taskId, taskId, t), to, t, actor);
+      } else if (row.type === 'task.deleted') {
+        const tr = implicit(taskTracks, row, taskId, taskId, t);
+        close(tr, t, true);
+        // The cascade writes no subtask.deleted rows.
+        for (const sub of subTracks.values()) if (sub.taskId === taskId) close(sub, t, true);
+      }
+    } else if (row.taskId && row.subtaskId) {
+      const id = row.subtaskId;
+      if (row.type === 'subtask.created') {
+        if (subTracks.has(id)) continue;
+        const title = typeof row.payload.title === 'string' ? row.payload.title : (dbSubtasks.get(id)?.title ?? '');
+        subTracks.set(id, newTrack(id, row.taskId, title, statusOf(row.payload.status) ?? 'todo', t, actor));
+      } else if (row.type === 'subtask.status_changed') {
+        const to = statusOf(row.payload.to);
+        if (to) transition(implicit(subTracks, row, id, row.taskId, t), to, t, actor);
+      } else if (row.type === 'subtask.deleted') {
+        close(implicit(subTracks, row, id, row.taskId, t), t, true);
+      }
+    }
+  }
+
+  // Open intervals run to min(to, now) in the row's current status (authoritative: heals missing / legacy rows).
+  const finish = (
+    map: Map<string, Track>,
+    current: Map<string, { status: Status; title: string; createdAt: string; taskId?: string }>,
+  ) => {
+    for (const [id, cur] of current) {
+      let tr = map.get(id);
+      if (!tr) {
+        const taskId = cur.taskId ?? id;
+        tr = newTrack(id, taskId, cur.title, cur.status, Date.parse(cur.createdAt), { agentId: null, agentName: null });
+        tr.doneAt = null;
+        tr.doneBy = null;
+        map.set(id, tr);
+      }
+      if (tr.closed) continue;
+      tr.title = cur.title;
+      if (tr.status !== cur.status) {
+        tr.status = cur.status;
+        if (cur.status !== 'done') tr.doneAt = null;
+      }
+      addInterval(tr, endMs);
+      tr.closed = true;
+    }
+    // Seen in activity but gone without a delete row: closed at their last state change, treated as deleted.
+    for (const tr of map.values()) if (!tr.closed) close(tr, tr.since, true);
+  };
+  finish(taskTracks, dbTasks);
+  finish(subTracks, dbSubtasks);
+
+  const visible = (tr: Track) => sumMs(tr.ms) > 0 || tr.touched;
+  const completedInWindow = (tr: Track) => tr.status === 'done' && tr.doneAt !== null && inWindow(tr.doneAt) && tr.doneAt <= input.now;
+
+  // ---- totals + completion credit ----
+  const statusMs = zeroMs();
+  const cycles: number[] = [];
+  const credit = new Map<string, { actor: Actor; tasks: number; subtasks: number }>();
+  const keyOf = (agentId: string | null) => agentId ?? '';
+  const creditFor = (actor: Actor) => {
+    const key = keyOf(actor.agentId);
+    let c = credit.get(key);
+    if (!c) credit.set(key, (c = { actor, tasks: 0, subtasks: 0 }));
+    return c;
+  };
+  let tasksCompleted = 0;
+  let subtasksCompleted = 0;
+  for (const tr of taskTracks.values()) {
+    for (const s of Object.keys(statusMs) as Status[]) statusMs[s] += tr.ms[s];
+    if (!completedInWindow(tr)) continue;
+    tasksCompleted++;
+    creditFor(tr.doneBy!).tasks++;
+    if (tr.firstInProgressAt !== null && tr.firstInProgressAt <= tr.doneAt!) cycles.push(tr.doneAt! - tr.firstInProgressAt);
+  }
+  for (const tr of subTracks.values()) {
+    if (!completedInWindow(tr)) continue;
+    subtasksCompleted++;
+    creditFor(tr.doneBy!).subtasks++;
+  }
+
+  // ---- per-task list ----
+  const subsByTask = new Map<string, Track[]>();
+  for (const tr of subTracks.values()) {
+    if (!visible(tr)) continue;
+    const list = subsByTask.get(tr.taskId) ?? [];
+    list.push(tr);
+    subsByTask.set(tr.taskId, list);
+  }
+  const subtaskOrder = (a: Track, b: Track) => {
+    const pa = dbSubtasks.get(a.id)?.position;
+    const pb = dbSubtasks.get(b.id)?.position;
+    if (pa !== undefined && pb !== undefined) return pa - pb;
+    if (pa !== undefined) return -1;
+    if (pb !== undefined) return 1;
+    return a.since - b.since;
+  };
+  const toSubtask = (tr: Track): SubtaskMetrics => ({ id: tr.id, title: tr.title, status: tr.status, deleted: tr.deleted, statusMs: tr.ms });
+
+  const visibleTasks = [...taskTracks.values()].filter(visible);
+  const listed = visibleTasks
+    .filter((tr) => input.includeArchived || !dbTasks.get(tr.id)?.archivedAt)
+    .map((tr) => ({ tr, last: lastActivity.get(tr.id) ?? Date.parse(dbTasks.get(tr.id)?.createdAt ?? new Date(tr.since).toISOString()) }))
+    .sort((a, b) => b.last - a.last || (a.tr.id < b.tr.id ? -1 : 1))
+    .slice(0, METRICS_TASKS_MAX)
+    .map(({ tr, last }): TaskMetrics => ({
+      id: tr.id,
+      title: tr.title,
+      status: tr.status,
+      deleted: tr.deleted,
+      archived: !!dbTasks.get(tr.id)?.archivedAt,
+      statusMs: tr.ms,
+      lastActivityAt: new Date(last).toISOString(),
+      ...(input.includeSubtasks ? { subtasks: (subsByTask.get(tr.id) ?? []).sort(subtaskOrder).map(toSubtask) } : {}),
+    }));
+
+  // ---- agents: sessions ----
+  const agentRows = new Map(input.agents.map((a) => [a.id, a]));
+  interface SessionState {
+    name: string | null;
+    sessions: Array<[number, number]>;
+    cur: [number, number] | null;
+    last: number | null;
+  }
+  const states = new Map<string, SessionState>();
+  const stateFor = (agentId: string | null) => {
+    const key = keyOf(agentId);
+    let s = states.get(key);
+    if (!s) states.set(key, (s = { name: null, sessions: [], cur: null, last: null }));
+    return s;
+  };
+  const endSession = (s: SessionState, end?: number) => {
+    if (!s.cur) return;
+    if (end !== undefined && end > s.cur[1] && end - s.cur[1] <= SESSION_GAP_MS) s.cur[1] = Math.min(end, input.now);
+    s.sessions.push(s.cur);
+    s.cur = null;
+  };
+  for (const row of rows) {
+    const t = Date.parse(row.createdAt);
+    if (row.agentId === null && row.payload.auto === true) continue; // server sweep (auto archive)
+    const s = stateFor(row.agentId);
+    if (row.agentName) s.name = row.agentName;
+    if (row.type === 'agent.stale') {
+      const lastSeen = typeof row.payload.lastSeenAt === 'string' ? Date.parse(row.payload.lastSeenAt) : undefined;
+      endSession(s, lastSeen);
+      continue;
+    }
+    if (SWEEP_ROWS.has(row.type)) continue;
+    if (row.type === 'agent.registered' || !s.cur || t - s.cur[1] > SESSION_GAP_MS) {
+      endSession(s);
+      s.cur = [t, t];
+    } else {
+      s.cur[1] = Math.max(s.cur[1], t);
+    }
+    s.last = Math.max(s.last ?? t, t);
+  }
+  for (const [key, s] of states) {
+    const lastSeen = key ? agentRows.get(key)?.lastSeenAt : undefined;
+    endSession(s, lastSeen ? Date.parse(lastSeen) : undefined);
+  }
+
+  const agentKeys = new Set([...states.keys(), ...credit.keys()]);
+  const agentList: AgentMetrics[] = [];
+  for (const key of agentKeys) {
+    const s = states.get(key);
+    let sessions = 0;
+    let total = 0;
+    let longest = 0;
+    for (const [start, end] of s?.sessions ?? []) {
+      if (end < fromMs || start > endMs) continue;
+      const d = Math.max(0, Math.min(end, endMs) - Math.max(start, fromMs));
+      sessions++;
+      total += d;
+      longest = Math.max(longest, d);
+    }
+    const c = credit.get(key);
+    if (sessions === 0 && !c) continue;
+    const agentId = key || null;
+    const row = agentId ? agentRows.get(agentId) : undefined;
+    const lastSeen = row ? Date.parse(row.lastSeenAt) : null;
+    const lastActive = Math.max(s?.last ?? -Infinity, lastSeen ?? -Infinity);
+    agentList.push({
+      agentId,
+      name: agentId ? (row?.name ?? s?.name ?? c?.actor.agentName ?? agentId) : METRICS_UI_AGENT_NAME,
+      sessions,
+      totalSessionMs: total,
+      longestSessionMs: longest,
+      tasksCompleted: c?.tasks ?? 0,
+      subtasksCompleted: c?.subtasks ?? 0,
+      lastActiveAt: Number.isFinite(lastActive) ? new Date(lastActive).toISOString() : null,
+    });
+  }
+  agentList.sort(
+    (a, b) =>
+      b.totalSessionMs - a.totalSessionMs ||
+      b.tasksCompleted + b.subtasksCompleted - (a.tasksCompleted + a.subtasksCompleted) ||
+      a.name.localeCompare(b.name),
+  );
+
+  return {
+    projectId: input.projectId,
+    from: new Date(fromMs).toISOString(),
+    to: new Date(toMs).toISOString(),
+    generatedAt: new Date(input.now).toISOString(),
+    totals: {
+      statusMs,
+      tasksCompleted,
+      subtasksCompleted,
+      cycleMs: {
+        count: cycles.length,
+        medianMs: cycles.length > 0 ? median(cycles) : null,
+        avgMs: cycles.length > 0 ? Math.round(cycles.reduce((a, b) => a + b, 0) / cycles.length) : null,
+      },
+      taskCount: visibleTasks.length,
+    },
+    tasks: listed,
+    agents: agentList,
+  };
+}
+
+export interface MetricsOptions {
+  /** Resolved window (ISO; see `resolveMetricsWindow`). */
+  from: string;
+  to: string;
+  includeSubtasks?: boolean;
+  includeArchived?: boolean;
+}
+
+export type MetricsService = ReturnType<typeof createMetricsService>;
+
+/** Read-only metrics (CONTRACT "Metrics"): no activity rows, no events. */
+export function createMetricsService(ctx: ServiceContext, deps: { projects: ProjectsService }) {
+  const { db } = ctx;
+
+  function forProject(projectId: string, opts: MetricsOptions, nowMs: number = Date.now()): ProjectMetrics {
+    // One read transaction, so activity and current rows come from the same snapshot.
+    const input = db.$client.transaction(() => {
+      const project = deps.projects.mustGet(projectId);
+      // The window never starts before the project existed (the UI's "all" asks for the maximum window).
+      const from = opts.from < project.createdAt && project.createdAt < opts.to ? project.createdAt : opts.from;
+      const rows = db
+        .select({
+          type: activity.type,
+          taskId: activity.taskId,
+          subtaskId: activity.subtaskId,
+          agentId: activity.agentId,
+          agentName: activity.agentName,
+          payload: activity.payload,
+          createdAt: activity.createdAt,
+        })
+        .from(activity)
+        .where(eq(activity.projectId, projectId))
+        .orderBy(asc(activity.createdAt), asc(sql`rowid`))
+        .all();
+      const taskRows = db
+        .select({ id: tasks.id, title: tasks.title, status: tasks.status, createdAt: tasks.createdAt, archivedAt: tasks.archivedAt })
+        .from(tasks)
+        .where(eq(tasks.projectId, projectId))
+        .all();
+      const subtaskRows = db
+        .select({
+          id: subtasks.id,
+          taskId: subtasks.taskId,
+          title: subtasks.title,
+          status: subtasks.status,
+          position: subtasks.position,
+          createdAt: subtasks.createdAt,
+        })
+        .from(subtasks)
+        .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
+        .where(eq(tasks.projectId, projectId))
+        .all();
+      const agentRows = db
+        .select({ id: agents.id, name: agents.name, lastSeenAt: agents.lastSeenAt })
+        .from(agents)
+        .where(eq(agents.projectId, projectId))
+        .all();
+      return { rows, taskRows, subtaskRows, agentRows, from };
+    })();
+
+    return computeMetrics({
+      projectId,
+      rows: input.rows,
+      tasks: input.taskRows,
+      subtasks: input.subtaskRows,
+      agents: input.agentRows,
+      from: input.from,
+      to: opts.to,
+      now: nowMs,
+      includeSubtasks: opts.includeSubtasks,
+      includeArchived: opts.includeArchived,
+    });
+  }
+
+  return { forProject };
+}

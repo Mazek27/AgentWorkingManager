@@ -4,6 +4,7 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createContext } from './context.js';
 import { createMessagesService } from './messages.js';
+import { createMetricsService } from './metrics.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
@@ -20,6 +21,7 @@ export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
 export type { NoteTarget, NoteVersionsService } from './note-versions.js';
 export type { OverviewService } from './overview.js';
+export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
@@ -39,7 +41,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx);
-  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions };
+  const metrics = createMetricsService(ctx, { projects });
+  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics };
 }
 
 export type Services = ReturnType<typeof createServices>;

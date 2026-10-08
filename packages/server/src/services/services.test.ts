@@ -1902,8 +1902,8 @@ describe('templates', () => {
     const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
     const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
     const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
-    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, template: 'Feature' });
-    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1 });
+    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, status: 'todo', template: 'Feature' });
+    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1, status: 'todo' });
   });
 
   it('editing or deleting a template leaves tasks created from it unchanged', () => {

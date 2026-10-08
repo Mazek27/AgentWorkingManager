@@ -1,0 +1,418 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
+import { createServices, type Services } from './index.js';
+import { computeMetrics, median, type MetricsInput, type MetricsRow } from './metrics.js';
+
+const T0 = Date.parse('2026-01-01T00:00:00.000Z');
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const iso = (ms: number) => new Date(ms).toISOString();
+const at = (min: number) => iso(T0 + min * MIN);
+
+const A = { agentId: 'a1', agentName: 'alice' };
+const B = { agentId: 'b1', agentName: 'bob' };
+const UI = { agentId: null, agentName: null };
+type Who = typeof A | typeof UI;
+
+function row(min: number, type: MetricsRow['type'], who: Who, extra: Partial<MetricsRow> = {}): MetricsRow {
+  return { type, taskId: null, subtaskId: null, payload: {}, createdAt: at(min), ...who, ...extra };
+}
+const created = (min: number, taskId: string, who: Who = A, status?: Status) =>
+  row(min, 'task.created', who, { taskId, payload: { title: taskId, subtaskCount: 0, ...(status ? { status } : {}) } });
+const moved = (min: number, taskId: string, from: Status, to: Status, who: Who = A) =>
+  row(min, 'task.status_changed', who, { taskId, payload: { from, to } });
+const subCreated = (min: number, taskId: string, subtaskId: string, who: Who = A, status?: Status) =>
+  row(min, 'subtask.created', who, { taskId, subtaskId, payload: { title: subtaskId, ...(status ? { status } : {}) } });
+const subMoved = (min: number, taskId: string, subtaskId: string, from: Status, to: Status, who: Who = A) =>
+  row(min, 'subtask.status_changed', who, { taskId, subtaskId, payload: { from, to } });
+
+const task = (id: string, status: Status, createdMin = 0, archivedAt: string | null = null) => ({
+  id,
+  title: id,
+  status,
+  createdAt: at(createdMin),
+  archivedAt,
+});
+
+function input(over: Partial<MetricsInput>): MetricsInput {
+  return {
+    projectId: 'p1',
+    rows: [],
+    tasks: [],
+    subtasks: [],
+    agents: [],
+    from: at(0),
+    to: at(24 * 60),
+    now: T0 + 24 * HOUR,
+    ...over,
+  };
+}
+
+describe('computeMetrics: time in status', () => {
+  it('metrics: time in status sums through todo/in_progress/blocked/done', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 't1'),
+          moved(10, 't1', 'todo', 'in_progress'),
+          moved(40, 't1', 'in_progress', 'blocked'),
+          moved(55, 't1', 'blocked', 'in_progress'),
+          moved(70, 't1', 'in_progress', 'done'),
+        ],
+        tasks: [task('t1', 'done')],
+        now: T0 + 100 * MIN,
+        to: at(100),
+      }),
+    );
+    expect(m.tasks).toHaveLength(1);
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 45 * MIN, blocked: 15 * MIN, done: 30 * MIN });
+    expect(m.totals.statusMs).toEqual(m.tasks[0]!.statusMs);
+    ProjectMetricsSchema.parse(m);
+  });
+
+  it('metrics: open interval uses current status and runs to now', () => {
+    // The in_progress -> blocked row is missing: the current status (blocked) wins for the open interval.
+    const m = computeMetrics(
+      input({ rows: [created(0, 't1'), moved(10, 't1', 'todo', 'in_progress')], tasks: [task('t1', 'blocked')], now: T0 + 60 * MIN }),
+    );
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 0, blocked: 50 * MIN, done: 0 });
+    expect(m.tasks[0]!.status).toBe('blocked');
+  });
+
+  it('metrics: window clips intervals at from/to', () => {
+    const m = computeMetrics(
+      input({
+        rows: [created(0, 't1'), moved(60, 't1', 'todo', 'in_progress'), moved(180, 't1', 'in_progress', 'done')],
+        tasks: [task('t1', 'done')],
+        from: at(30),
+        to: at(120),
+        now: T0 + 1000 * MIN,
+      }),
+    );
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 30 * MIN, in_progress: 60 * MIN, blocked: 0, done: 0 });
+    // Completed after the window: no credit in it.
+    expect(m.totals.tasksCompleted).toBe(0);
+  });
+
+  it('omits tasks with no time in the window, keeps those that changed in it', () => {
+    const m = computeMetrics(
+      input({
+        rows: [created(0, 'old'), created(2000, 'later')],
+        tasks: [task('old', 'todo'), task('later', 'todo', 2000)],
+        from: at(0),
+        to: at(60),
+        now: T0 + 3000 * MIN,
+      }),
+    );
+    expect(m.tasks.map((t) => t.id)).toEqual(['old']);
+  });
+
+  it('metrics: task created with non-todo status (payload.status) starts there', () => {
+    const m = computeMetrics(
+      input({
+        rows: [created(0, 'withStatus', A, 'blocked'), created(0, 'legacy')],
+        tasks: [task('withStatus', 'blocked'), task('legacy', 'blocked')],
+        now: T0 + 60 * MIN,
+        to: at(60),
+      }),
+    );
+    const by = Object.fromEntries(m.tasks.map((t) => [t.id, t.statusMs]));
+    expect(by.withStatus).toMatchObject({ blocked: 60 * MIN, todo: 0 });
+    // Legacy row without payload.status: assumed todo, then healed by the current status on the open interval.
+    expect(by.legacy).toMatchObject({ blocked: 60 * MIN, todo: 0 });
+    const legacyHealed = computeMetrics(
+      input({
+        rows: [created(0, 'legacy'), moved(20, 'legacy', 'blocked', 'in_progress')],
+        tasks: [task('legacy', 'in_progress')],
+        now: T0 + 60 * MIN,
+        to: at(60),
+      }),
+    );
+    expect(legacyHealed.tasks[0]!.statusMs).toMatchObject({ todo: 20 * MIN, in_progress: 40 * MIN });
+  });
+
+  it('treats claim / release rows as transitions (duplicates with status_changed are harmless)', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 't1'),
+          row(10, 'task.claimed', A, { taskId: 't1', payload: { previousAgentId: null, stale: false } }),
+          moved(10, 't1', 'todo', 'in_progress'),
+          row(30, 'task.released', A, { taskId: 't1', payload: { statusFrom: 'in_progress', statusTo: 'todo' } }),
+        ],
+        tasks: [task('t1', 'todo')],
+        now: T0 + 60 * MIN,
+        to: at(60),
+      }),
+    );
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 40 * MIN, in_progress: 20 * MIN, blocked: 0, done: 0 });
+  });
+
+  it('starts pre-activity tasks at tasks.createdAt', () => {
+    const m = computeMetrics(input({ rows: [], tasks: [task('t1', 'in_progress', 30)], now: T0 + 90 * MIN, to: at(90) }));
+    expect(m.tasks[0]!.statusMs).toMatchObject({ in_progress: 60 * MIN, todo: 0 });
+  });
+
+  it('metrics: task delete closes task and cascaded subtasks', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 't1'),
+          subCreated(0, 't1', 's1'),
+          moved(10, 't1', 'todo', 'in_progress'),
+          subMoved(10, 't1', 's1', 'todo', 'in_progress'),
+          row(40, 'task.deleted', UI, { taskId: 't1', payload: { title: 't1' } }),
+        ],
+        tasks: [],
+        subtasks: [],
+        now: T0 + 100 * MIN,
+        to: at(100),
+        includeSubtasks: true,
+      }),
+    );
+    expect(m.tasks[0]).toMatchObject({ id: 't1', deleted: true, status: 'in_progress' });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 30 * MIN, blocked: 0, done: 0 });
+    expect(m.tasks[0]!.subtasks).toEqual([
+      { id: 's1', title: 's1', status: 'in_progress', deleted: true, statusMs: { todo: 10 * MIN, in_progress: 30 * MIN, blocked: 0, done: 0 } },
+    ]);
+  });
+
+  it('metrics: subtask detail only with includeSubtasks', () => {
+    const base = input({
+      rows: [created(0, 't1'), subCreated(0, 't1', 's2', A, 'done'), subCreated(0, 't1', 's1')],
+      tasks: [task('t1', 'todo')],
+      subtasks: [
+        { id: 's1', taskId: 't1', title: 's1', status: 'todo', position: 1, createdAt: at(0) },
+        { id: 's2', taskId: 't1', title: 's2', status: 'done', position: 2, createdAt: at(0) },
+      ],
+      to: at(60),
+      now: T0 + 60 * MIN,
+    });
+    expect(computeMetrics(base).tasks[0]).not.toHaveProperty('subtasks');
+    const subs = computeMetrics({ ...base, includeSubtasks: true }).tasks[0]!.subtasks!;
+    expect(subs.map((s) => [s.id, s.status])).toEqual([
+      ['s1', 'todo'],
+      ['s2', 'done'],
+    ]);
+    expect(subs[1]!.statusMs.done).toBe(60 * MIN);
+  });
+
+  it('excludes archived tasks from the list unless includeArchived, totals keep them', () => {
+    const base = input({
+      rows: [created(0, 'live'), created(0, 'arch', A, 'done')],
+      tasks: [task('live', 'todo'), task('arch', 'done', 0, at(30))],
+      to: at(60),
+      now: T0 + 60 * MIN,
+    });
+    const m = computeMetrics(base);
+    expect(m.tasks.map((t) => t.id)).toEqual(['live']);
+    expect(m.totals.statusMs).toMatchObject({ todo: 60 * MIN, done: 60 * MIN });
+    expect(m.totals.taskCount).toBe(2);
+    const all = computeMetrics({ ...base, includeArchived: true });
+    expect(all.tasks.find((t) => t.id === 'arch')).toMatchObject({ archived: true });
+  });
+
+  it('caps tasks[] at 200, most recent activity first', () => {
+    const rows: MetricsRow[] = [];
+    const tasks = [];
+    for (let i = 0; i < 205; i++) {
+      rows.push(created(i, `t${String(i).padStart(3, '0')}`));
+      tasks.push(task(`t${String(i).padStart(3, '0')}`, 'todo', i));
+    }
+    const m = computeMetrics(input({ rows, tasks, to: at(300), now: T0 + 300 * MIN }));
+    expect(m.tasks).toHaveLength(200);
+    expect(m.tasks[0]!.id).toBe('t204');
+    expect(m.totals.taskCount).toBe(205);
+  });
+});
+
+describe('computeMetrics: agents', () => {
+  it('metrics: sessions split on SESSION_GAP_MS and on re-register', () => {
+    const gap = SESSION_GAP_MS / MIN;
+    const m = computeMetrics(
+      input({
+        rows: [
+          row(0, 'agent.registered', A),
+          row(10, 'note.added', A, { taskId: 't1' }),
+          row(20, 'note.added', A, { taskId: 't1' }), // session 1: 0..20
+          row(20 + gap + 1, 'note.added', A, { taskId: 't1' }),
+          row(20 + gap + 6, 'note.added', A, { taskId: 't1' }), // session 2: 5 min
+          row(20 + gap + 10, 'agent.registered', A),
+          row(20 + gap + 12, 'note.added', A, { taskId: 't1' }), // session 3: 2 min
+        ],
+        agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(20 + gap + 12) }],
+      }),
+    );
+    expect(m.agents).toEqual([
+      {
+        agentId: 'a1',
+        name: 'alice',
+        sessions: 3,
+        totalSessionMs: 27 * MIN,
+        longestSessionMs: 20 * MIN,
+        tasksCompleted: 0,
+        subtasksCompleted: 0,
+        lastActiveAt: at(20 + gap + 12),
+      },
+    ]);
+  });
+
+  it('metrics: latest session extended by agent.lastSeenAt', () => {
+    const rows = [row(0, 'agent.registered', A), row(10, 'note.added', A)];
+    const within = computeMetrics(input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(10 + SESSION_GAP_MS / MIN) }] }));
+    expect(within.agents[0]!.totalSessionMs).toBe(10 * MIN + SESSION_GAP_MS);
+    const beyond = computeMetrics(input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(11 + SESSION_GAP_MS / MIN) }] }));
+    expect(beyond.agents[0]!.totalSessionMs).toBe(10 * MIN);
+    expect(beyond.agents[0]!.lastActiveAt).toBe(at(11 + SESSION_GAP_MS / MIN));
+  });
+
+  it('agent.stale ends the session at the payload lastSeenAt; sweep rows are not activity', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          row(0, 'agent.registered', A),
+          row(5, 'note.added', A),
+          row(25, 'agent.stale', A, { payload: { name: 'alice', lastSeenAt: at(8), orphanedTaskCount: 1 } }),
+          row(25, 'task.orphaned', A, { taskId: 't1', payload: {} }),
+          row(40, 'agent.resumed', A, { payload: {} }),
+          row(45, 'note.added', A),
+        ],
+        agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(45) }],
+      }),
+    );
+    expect(m.agents[0]).toMatchObject({ sessions: 2, totalSessionMs: 8 * MIN + 5 * MIN, longestSessionMs: 8 * MIN });
+  });
+
+  it('metrics: completion counts only latest done transition of currently-done tasks', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 'redone'),
+          moved(10, 'redone', 'todo', 'in_progress', A),
+          moved(20, 'redone', 'in_progress', 'done', A),
+          moved(30, 'redone', 'done', 'in_progress', B),
+          moved(40, 'redone', 'in_progress', 'done', B),
+          created(0, 'reopened'),
+          moved(10, 'reopened', 'todo', 'done', A),
+          moved(20, 'reopened', 'done', 'todo', A),
+          created(0, 'sub-parent'),
+          subCreated(0, 'sub-parent', 's1'),
+          subMoved(15, 'sub-parent', 's1', 'todo', 'done', B),
+        ],
+        tasks: [task('redone', 'done'), task('reopened', 'todo'), task('sub-parent', 'in_progress')],
+        subtasks: [{ id: 's1', taskId: 'sub-parent', title: 's1', status: 'done', position: 1, createdAt: at(0) }],
+      }),
+    );
+    expect(m.totals).toMatchObject({ tasksCompleted: 1, subtasksCompleted: 1 });
+    const by = Object.fromEntries(m.agents.map((a) => [a.name, a]));
+    expect(by.bob).toMatchObject({ tasksCompleted: 1, subtasksCompleted: 1 });
+    expect(by.alice).toMatchObject({ tasksCompleted: 0, subtasksCompleted: 0 });
+  });
+
+  it('counts completions of deleted tasks for the agent', () => {
+    const m = computeMetrics(
+      input({
+        rows: [created(0, 't1'), moved(10, 't1', 'todo', 'done', A), row(20, 'task.deleted', UI, { taskId: 't1', payload: { title: 't1' } })],
+      }),
+    );
+    expect(m.agents.find((a) => a.agentId === 'a1')).toMatchObject({ tasksCompleted: 1 });
+    expect(m.tasks[0]).toMatchObject({ deleted: true, status: 'done' });
+  });
+
+  it('metrics: UI actor grouped as null agent', () => {
+    const m = computeMetrics(input({ rows: [created(0, 't1', UI), moved(5, 't1', 'todo', 'done', UI)], tasks: [task('t1', 'done')] }));
+    expect(m.agents).toEqual([
+      expect.objectContaining({ agentId: null, name: METRICS_UI_AGENT_NAME, sessions: 1, totalSessionMs: 5 * MIN, tasksCompleted: 1 }),
+    ]);
+  });
+
+  it('ignores auto-archive sweep rows for the UI pseudo agent', () => {
+    const m = computeMetrics(input({ rows: [row(5, 'task.archived', UI, { taskId: 't1', payload: { auto: true } })] }));
+    expect(m.agents).toEqual([]);
+  });
+});
+
+describe('computeMetrics: cycle time', () => {
+  it('metrics: median cycle time', () => {
+    expect(median([5, 1, 3])).toBe(3);
+    expect(median([4, 1, 3, 2])).toBe(3); // (2 + 3) / 2 = 2.5 -> 3
+    const rows: MetricsRow[] = [];
+    [10, 20, 60].forEach((d, i) => {
+      rows.push(created(0, `t${i}`), moved(10, `t${i}`, 'todo', 'in_progress'), moved(10 + d, `t${i}`, 'in_progress', 'done'));
+    });
+    rows.push(created(0, 'direct'), moved(30, 'direct', 'todo', 'done')); // never in progress: no cycle
+    const m = computeMetrics(input({ rows, tasks: [0, 1, 2].map((i) => task(`t${i}`, 'done')).concat(task('direct', 'done')) }));
+    expect(m.totals.cycleMs).toEqual({ count: 3, medianMs: 20 * MIN, avgMs: 30 * MIN });
+    expect(m.totals.tasksCompleted).toBe(4);
+    expect(computeMetrics(input({})).totals.cycleMs).toEqual({ count: 0, medianMs: null, avgMs: null });
+  });
+});
+
+describe('resolveMetricsWindow', () => {
+  const now = T0 + 100 * 24 * HOUR;
+  it('defaults to the last 30 days and validates the range', () => {
+    expect(resolveMetricsWindow({}, now)).toEqual({ from: iso(now - 30 * 24 * HOUR), to: iso(now) });
+    expect(resolveMetricsWindow({ from: at(10), to: at(10) }, now)).toHaveProperty('error');
+    expect(resolveMetricsWindow({ from: iso(now - 367 * 24 * HOUR) }, now)).toHaveProperty('error');
+    expect(resolveMetricsWindow({ from: iso(now - 366 * 24 * HOUR) }, now)).not.toHaveProperty('error');
+  });
+});
+
+describe('metrics service', () => {
+  let svc: Services;
+  let sqlite: ReturnType<typeof openDb>['sqlite'];
+  let events: ServerEvent[];
+
+  beforeEach(() => {
+    const opened = openDb(':memory:');
+    sqlite = opened.sqlite;
+    const bus = new EventBus();
+    events = [];
+    bus.subscribe((e) => events.push(e));
+    svc = createServices(opened.db, bus);
+  });
+  afterEach(() => sqlite.close());
+
+  const window = (nowMs = Date.now()) => ({ from: iso(nowMs - 24 * HOUR), to: iso(nowMs) });
+
+  it('services: created payloads carry status', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', status: 'blocked', subtasks: ['a'] });
+    svc.subtasks.add(t.id, { titles: ['b'] });
+    svc.subtasks.sync(t.id, { items: [{ title: 'c', status: 'done' }] });
+    const rows = svc.activity.listForProject(project.id, 50).filter((r) => r.type.endsWith('.created') && r.taskId);
+    const payloads = Object.fromEntries(rows.map((r) => [String(r.payload.title), r.payload.status]));
+    expect(payloads).toEqual({ T: 'blocked', a: 'todo', b: 'todo', c: 'done' });
+  });
+
+  it('metrics: unknown project -> NotFoundError', () => {
+    expect(() => svc.metrics.forProject('nope', window())).toThrow(NotFoundError);
+  });
+
+  it('computes from real rows; the window never starts before the project', () => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.claim(t.id, agent.id);
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    const m = svc.metrics.forProject(project.id, { ...window(Date.now() + 1000), includeSubtasks: true });
+    ProjectMetricsSchema.parse(m);
+    expect(m.from).toBe(project.createdAt);
+    expect(m.totals.tasksCompleted).toBe(1);
+    expect(m.agents.find((a) => a.agentId === agent.id)).toMatchObject({ name: 'alice', tasksCompleted: 1, sessions: 1 });
+    expect(m.tasks.map((x) => x.id)).toEqual([t.id]);
+  });
+
+  it('metrics: read does not write activity or emit events', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    svc.tasks.create({ projectId: project.id, title: 'T' });
+    const count = () => sqlite.prepare('select count(*) as n from activity').get() as { n: number };
+    const before = count().n;
+    events.length = 0;
+    svc.metrics.forProject(project.id, window());
+    expect(count().n).toBe(before);
+    expect(events).toEqual([]);
+  });
+});
