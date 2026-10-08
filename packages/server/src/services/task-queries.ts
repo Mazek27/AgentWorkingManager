@@ -1,5 +1,6 @@
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { z } from 'zod';
 import {
   HANDOFF_BRIEF_TEXT_MAX,
   TASK_FILTER_MAX_TERMS,
@@ -14,13 +15,15 @@ import {
   type Subtask,
   type Task,
   type TaskFilter,
+  type TaskIndex,
+  type TaskPage,
   type TaskRef,
   type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { agents, milestones, noteEntries, questions, subtasks, taskDependencies, taskDocuments, taskTemplates, tasks } from '../db/schema.js';
-import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 
@@ -361,6 +364,121 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.includeArchived || filter.deleted ? undefined : isNull(tasks.archivedAt),
     ...terms.map(termMatch),
   )!;
+}
+
+// ---------------------------------------------------------------------------
+// Paged task list and task index (CONTRACT "Pagination")
+// ---------------------------------------------------------------------------
+
+/** Condition on `tasks`: `orphaned` (isTaskOrphaned) in SQL: not done and the assignee is marked stale. */
+export const orphanedTask: SQL = and(
+  ne(tasks.status, 'done'),
+  sql`EXISTS (SELECT 1 FROM ${agents} WHERE ${agents.id} = ${tasks.assignedAgentId} AND ${agents.staleAt} IS NOT NULL)`,
+)!;
+
+/** Condition on `tasks`: the task has `open` questions (`openQuestions > 0`, "needs input"). */
+export const needsInputTask: SQL = sql`EXISTS (SELECT 1 FROM ${questions} WHERE ${questions.taskId} = ${tasks.id} AND ${questions.status} = 'open')`;
+
+/**
+ * Keyset position after the last row of a page: its sort key in `board` order (`position, createdAt, id`) or in
+ * `deleted` order (`deletedAt` desc, rowid desc). Opaque to clients (base64url JSON).
+ */
+const TaskCursorSchema = z.discriminatedUnion('k', [
+  z.object({ k: z.literal('board'), p: z.number().int(), c: z.string(), i: z.string() }),
+  z.object({ k: z.literal('deleted'), d: z.string(), r: z.number().int() }),
+]);
+type TaskCursor = z.infer<typeof TaskCursorSchema>;
+export type TaskOrder = TaskCursor['k'];
+
+const encodeTaskCursor = (c: TaskCursor): string => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
+
+/** The cursor for `order`; InvalidInputError (400) when it is malformed or from the other order. */
+export function decodeTaskCursor(raw: string, order: TaskOrder): TaskCursor {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    parsed = undefined;
+  }
+  const cursor = TaskCursorSchema.safeParse(parsed);
+  if (!cursor.success || cursor.data.k !== order) throw new InvalidInputError('Invalid cursor: pass the nextCursor of the previous page');
+  return cursor.data;
+}
+
+const taskRowid = sql<number>`${tasks}.rowid`;
+
+/** Condition on `tasks`: rows strictly after `cursor` in its order. */
+function afterCursor(cursor: TaskCursor): SQL {
+  if (cursor.k === 'deleted') {
+    return or(lt(tasks.deletedAt, cursor.d), and(eq(tasks.deletedAt, cursor.d), lt(taskRowid, cursor.r)))!;
+  }
+  return or(
+    gt(tasks.position, cursor.p),
+    and(eq(tasks.position, cursor.p), gt(tasks.createdAt, cursor.c)),
+    and(eq(tasks.position, cursor.p), eq(tasks.createdAt, cursor.c), gt(tasks.id, cursor.i)),
+  )!;
+}
+
+/**
+ * One page of the tasks matching `where` in queryTasks order: a lean keyset query picks the page's ids (`limit` + 1
+ * to know whether more follow), then only those rows get the list enrichment. `total` counts every matching task.
+ */
+export function queryTaskPage(
+  db: Db,
+  where: SQL,
+  opts: { order: TaskOrder; limit: number; cursor?: TaskCursor },
+): TaskPage {
+  const total = db.select({ n: count() }).from(tasks).where(where).get()?.n ?? 0;
+  const keys = db
+    .select({ id: tasks.id, position: tasks.position, createdAt: tasks.createdAt, deletedAt: tasks.deletedAt, rowid: taskRowid })
+    .from(tasks)
+    .where(and(where, opts.cursor ? afterCursor(opts.cursor) : undefined))
+    .orderBy(
+      ...(opts.order === 'deleted'
+        ? [desc(tasks.deletedAt), desc(taskRowid)]
+        : [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)]),
+    )
+    .limit(opts.limit + 1)
+    .all();
+  const page = keys.slice(0, opts.limit);
+  const last = page.at(-1);
+  const nextCursor =
+    keys.length > opts.limit && last
+      ? encodeTaskCursor(
+          opts.order === 'deleted'
+            ? { k: 'deleted', d: last.deletedAt!, r: last.rowid }
+            : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
+        )
+      : null;
+  if (page.length === 0) return { items: [], nextCursor, total };
+  const byId = new Map(queryTasks(db, inArray(tasks.id, page.map((k) => k.id))).map((t) => [t.id, t]));
+  return { items: page.flatMap((k) => byId.get(k.id) ?? []), nextCursor, total };
+}
+
+/** The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt, with counts. */
+export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
+  const rows = db
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      status: tasks.status,
+      archivedAt: tasks.archivedAt,
+      orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
+      needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
+    })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .all();
+  const counts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
+  for (const r of rows) {
+    counts.all += 1;
+    counts[r.status] += 1;
+    if (r.orphaned) counts.orphaned += 1;
+    if (r.needsInput) counts.needsInput += 1;
+    if (r.archivedAt) counts.archived += 1;
+  }
+  return { tasks: rows.map(({ id, title, status, archivedAt }) => ({ id, title, status, archivedAt })), counts };
 }
 
 /** Live subtasks of a task, in board order (whether the task itself is live is up to the caller). */

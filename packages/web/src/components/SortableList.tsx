@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { beforeIdForDrop } from '../lib/reorder';
+import { dropMove } from '../lib/reorder';
 
 export type HandleProps = Pick<ReturnType<typeof useSortable>, 'attributes' | 'listeners' | 'setActivatorNodeRef'>;
 const HandleContext = createContext<HandleProps | null>(null);
@@ -22,11 +22,15 @@ export const DragHandleProvider = HandleContext.Provider;
 /**
  * Vertical drag & drop list (dnd-kit; mouse, touch and keyboard: focus a handle, Space to lift, arrows, Space to
  * drop, Esc to cancel). On drop it calls `onMove(id, beforeId)` with the new next sibling (null = end), the
- * move-before form of the server's move routes. `disabled` renders the items without handles.
+ * move-before form of the server's move routes. `disabled` renders the items without handles. With `complete`
+ * false (more rows exist after `items`), a drop that needs the unloaded rows calls `onNeedMore` instead (see
+ * dropMove); a drop right after the last row may be sent as that row moving up.
  */
 export function SortableList<T extends { id: string }>({
   items,
   onMove,
+  complete = true,
+  onNeedMore,
   disabled = false,
   as: List = 'div',
   itemAs = 'div',
@@ -37,6 +41,10 @@ export function SortableList<T extends { id: string }>({
 }: {
   items: T[];
   onMove: (id: string, beforeId: string | null) => void;
+  /** Whether `items` is the whole list (false while more pages exist). */
+  complete?: boolean;
+  /** A drop needs rows after the loaded ones. */
+  onNeedMore?: () => void;
   disabled?: boolean;
   as?: ElementType;
   itemAs?: ElementType;
@@ -54,8 +62,9 @@ export function SortableList<T extends { id: string }>({
   const position = (id: string | number) => ids.indexOf(String(id)) + 1;
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over) return;
-    const beforeId = beforeIdForDrop(ids, String(active.id), ids.indexOf(String(over.id)));
-    if (beforeId !== undefined) onMove(String(active.id), beforeId);
+    const m = dropMove(ids, String(active.id), ids.indexOf(String(over.id)), complete);
+    if (m === 'load-more') onNeedMore?.();
+    else if (m) onMove(m.id, m.beforeId);
   };
 
   return (

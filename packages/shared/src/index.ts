@@ -902,9 +902,19 @@ export const TrashSchema = z.object({
 });
 export type Trash = z.infer<typeof TrashSchema>;
 
-/** `GET /api/tasks/:id?includeDeleted=true`: return a deleted task too (the UI's trash view). */
+/** Max (and default) `activity` entries on a TaskDetail. */
+export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
+
+/**
+ * `GET /api/tasks/:id?includeDeleted=true`: return a deleted task too (the UI's trash view). `activityLimit` (0..50,
+ * default 50) caps `activity`; 0 = none (the UI pages it via `GET /api/tasks/:id/activity`).
+ */
 export const GetTaskQuery = z.object({
   includeDeleted: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.stringbool().optional()),
+  activityLimit: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.coerce.number().int().min(0).max(TASK_DETAIL_ACTIVITY_LIMIT).optional(),
+  ),
 });
 export type GetTaskQuery = z.infer<typeof GetTaskQuery>;
 
@@ -994,6 +1004,111 @@ export const TaskFilterSchema = TaskFilterBaseSchema.refine(updatedRangeOk, {
 });
 /** Parsed filter (status as a deduplicated list, dates in UTC ISO form). */
 export type TaskFilter = z.output<typeof TaskFilterSchema>;
+
+// ---------------------------------------------------------------------------
+// Pagination (CONTRACT "Pagination"): paged lists for the web UI; the full lists stay unchanged
+// ---------------------------------------------------------------------------
+
+/** An int query param with a default; `''` / whitespace-only is the default. */
+const IntParam = (min: number, max: number, dflt: number) =>
+  z.preprocess(emptyAsAbsent, z.coerce.number().int().min(min).max(max).default(dflt));
+
+export const TASK_PAGE_DEFAULT_LIMIT = 50;
+export const TASK_PAGE_MAX_LIMIT = 200;
+
+/**
+ * `GET /api/projects/:id/tasks/page`: the task list filters plus `limit`, the opaque `cursor` of the previous page
+ * (`nextCursor`; a malformed one is a 400) and the derived-field filters `orphaned` / `needsInput`.
+ */
+export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
+  limit: IntParam(1, TASK_PAGE_MAX_LIMIT, TASK_PAGE_DEFAULT_LIMIT),
+  cursor: z.preprocess(emptyAsAbsent, z.string().max(1000).optional()),
+  /** Only `orphaned: true` tasks (not done, assignee marked stale). Default false. */
+  orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** Only tasks with open questions (`openQuestions > 0`). Default false. */
+  needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+}).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
+export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
+
+/**
+ * One page of tasks, in `GET /tasks` order. `nextCursor`: pass it as `cursor` for the next page (null = last page).
+ * `total`: tasks matching all filters (every page, not just this one).
+ */
+export const TaskPageSchema = z.object({
+  items: z.array(TaskWithCountsSchema),
+  nextCursor: z.string().nullable(),
+  total: z.number().int(),
+});
+export type TaskPage = z.infer<typeof TaskPageSchema>;
+
+/** `GET /api/projects/:id/tasks/index?includeArchived=`. */
+export const TaskIndexQuerySchema = z.object({
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type TaskIndexQuery = z.output<typeof TaskIndexQuerySchema>;
+
+export const TaskIndexEntrySchema = z.object({
+  id: Id,
+  title: z.string(),
+  status: StatusSchema,
+  archivedAt: Timestamp.nullable(),
+});
+export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
+
+/** Counts over the index's tasks: all, per status, orphaned, needing input (open questions) and archived. */
+export const TaskIndexCountsSchema = z.object({
+  all: z.number().int(),
+  todo: z.number().int(),
+  in_progress: z.number().int(),
+  blocked: z.number().int(),
+  done: z.number().int(),
+  orphaned: z.number().int(),
+  needsInput: z.number().int(),
+  archived: z.number().int(),
+});
+export type TaskIndexCounts = z.infer<typeof TaskIndexCountsSchema>;
+
+/**
+ * The project's live tasks without the list payload (board order), archived ones only with `includeArchived`, and
+ * their counts. Deleted tasks are never included.
+ */
+export const TaskIndexSchema = z.object({
+  tasks: z.array(TaskIndexEntrySchema),
+  counts: TaskIndexCountsSchema,
+});
+export type TaskIndex = z.infer<typeof TaskIndexSchema>;
+
+/** `GET /api/projects/:id/activity?limit=&before=`: `before` = an activity id; only strictly older entries. */
+export const ProjectActivityQuerySchema = z.object({
+  limit: IntParam(1, 500, 50),
+  before: z.preprocess(emptyAsAbsent, Id.optional()),
+});
+export type ProjectActivityQuery = z.output<typeof ProjectActivityQuerySchema>;
+
+/**
+ * `GET /api/tasks/:id/activity?limit=&before=&includeDeleted=`: the task's (and its subtasks') activity, newest
+ * first. A deleted task is a 404 unless `includeDeleted` (like `GET /api/tasks/:id`).
+ */
+export const TaskActivityQuerySchema = z.object({
+  limit: IntParam(1, 200, 50),
+  before: z.preprocess(emptyAsAbsent, Id.optional()),
+  includeDeleted: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type TaskActivityQuery = z.output<typeof TaskActivityQuerySchema>;
+
+/** `GET /api/projects/:id/milestones/page?limit=&offset=`. */
+export const MilestonesPageQuerySchema = z.object({
+  limit: IntParam(1, 100, 10),
+  offset: IntParam(0, Number.MAX_SAFE_INTEGER, 0),
+});
+export type MilestonesPageQuery = z.output<typeof MilestonesPageQuerySchema>;
+
+/** One page of milestones in `GET /milestones` order; `total` = all milestones of the project. */
+export const MilestonesPageSchema = z.object({
+  items: z.array(MilestoneWithCountsSchema),
+  total: z.number().int(),
+});
+export type MilestonesPage = z.infer<typeof MilestonesPageSchema>;
 
 export const CreateTaskInput = z.object({
   projectId: Id,

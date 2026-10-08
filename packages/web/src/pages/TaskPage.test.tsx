@@ -135,6 +135,7 @@ const task = {
 function render(t: TaskDetail) {
   const client = new QueryClient();
   client.setQueryData(keys.task(t.id), t);
+  client.setQueryData(keys.taskActivity(t.id, false), { pages: [t.activity], pageParams: [undefined] });
   client.setQueryData(keys.project('p1'), project);
   client.setQueryData(keys.milestones('p1'), []);
   client.setQueryData(keys.tasks('p1'), []);
