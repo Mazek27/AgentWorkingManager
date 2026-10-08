@@ -8,6 +8,7 @@ import { type AuthConfig, resolveAuth } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
+import { type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
@@ -61,6 +62,11 @@ export interface StartServerOptions {
    * default env `AWM_MAINTENANCE_HOURS` (24 h); `0` turns it off. The first pass runs after one interval.
    */
   maintenanceEveryMs?: number;
+  /**
+   * Body size / per-IP rate limits for `/api` and `/mcp`; default from env `AWM_MAX_BODY_BYTES`, `AWM_RATE_LIMIT`,
+   * `AWM_RATE_WINDOW_MS`, `AWM_RATE_LIMIT_LOOPBACK` (an invalid value rejects before the database is opened).
+   */
+  limits?: LimitsConfig;
 }
 
 export { isLoopbackHost } from './net.js';
@@ -113,6 +119,7 @@ export interface RunningServer {
 }
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
+  const limits = opts.limits ?? loadLimits(process.env);
   const dbPath = opts.dbPath ?? defaultDbPath();
   const host = opts.hostname ?? '127.0.0.1';
   const { sqlite, db } = openDb(dbPath);
@@ -147,6 +154,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     port: requestedPort,
     hostname: host,
     auth,
+    limits,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
   });
@@ -215,6 +223,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   if (!opts.quiet) {
     console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
     for (const line of authLogLines(auth, host, port)) (line.startsWith('WARNING') ? console.warn : console.log)(line);
+    console.log(limitsLogLine(limits));
   }
   return { port, url, authSource: auth.source, close };
 }

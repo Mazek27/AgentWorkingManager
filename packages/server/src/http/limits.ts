@@ -1,0 +1,192 @@
+import { getConnInfo } from '@hono/node-server/conninfo';
+import type { Context, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { isLoopbackAddress } from '../net.js';
+
+/** Request size and rate limits for `/api` and `/mcp` (CONTRACT "Limits"); `0` turns a limit off. */
+export interface LimitsConfig {
+  /** Max request body in bytes for POST / PUT / PATCH / DELETE (`AWM_MAX_BODY_BYTES`). */
+  maxBodyBytes: number;
+  /** Max requests per client IP per window, per group (`/api`, `/mcp`) (`AWM_RATE_LIMIT`). */
+  rateLimit: number;
+  /** Window length in ms (`AWM_RATE_WINDOW_MS`, >= 1000). */
+  rateWindowMs: number;
+  /** Rate-limit loopback peers too (`AWM_RATE_LIMIT_LOOPBACK=1`); by default they are exempt. */
+  rateLimitLoopback: boolean;
+}
+
+export const DEFAULT_LIMITS: LimitsConfig = {
+  maxBodyBytes: 1_048_576,
+  rateLimit: 600,
+  rateWindowMs: 60_000,
+  rateLimitLoopback: false,
+};
+
+/** No limits at all (tests, embedding). */
+export const NO_LIMITS: LimitsConfig = { maxBodyBytes: 0, rateLimit: 0, rateWindowMs: 60_000, rateLimitLoopback: false };
+
+export class LimitsConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LimitsConfigError';
+  }
+}
+
+function intVar(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, hint: string): number {
+  const raw = env[name]?.trim();
+  if (raw === undefined || raw === '') return fallback;
+  const n = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isSafeInteger(n) || n < min) throw new LimitsConfigError(`Invalid ${name}="${env[name]}": expected ${hint}`);
+  return n;
+}
+
+/** Reads the limits from the environment; throws `LimitsConfigError` naming the offending variable. */
+export function loadLimits(env: NodeJS.ProcessEnv): LimitsConfig {
+  return {
+    maxBodyBytes: intVar(env, 'AWM_MAX_BODY_BYTES', DEFAULT_LIMITS.maxBodyBytes, 0, 'an integer >= 0 (bytes; 0 disables)'),
+    rateLimit: intVar(env, 'AWM_RATE_LIMIT', DEFAULT_LIMITS.rateLimit, 0, 'an integer >= 0 (requests per window; 0 disables)'),
+    rateWindowMs: intVar(env, 'AWM_RATE_WINDOW_MS', DEFAULT_LIMITS.rateWindowMs, 1000, 'an integer >= 1000 (ms)'),
+    rateLimitLoopback: env.AWM_RATE_LIMIT_LOOPBACK === '1',
+  };
+}
+
+/** One startup log line describing the limits. */
+export function limitsLogLine(l: LimitsConfig): string {
+  const body = l.maxBodyBytes > 0 ? `body <= ${l.maxBodyBytes} bytes` : 'body unlimited';
+  const rate =
+    l.rateLimit > 0
+      ? `${l.rateLimit} requests / ${l.rateWindowMs / 1000} s per IP for /api and /mcp each${l.rateLimitLoopback ? '' : ' (loopback exempt)'}`
+      : 'rate unlimited';
+  return `limits: ${body}, ${rate}`;
+}
+
+export type ClientIp = (c: Context) => string;
+
+/** The TCP peer address (`::ffff:` stripped); `'unknown'` without socket info (e.g. `app.request` in tests). */
+export const clientIp: ClientIp = (c) => {
+  try {
+    const address = getConnInfo(c).remote.address;
+    if (!address) return 'unknown';
+    return address.toLowerCase().startsWith('::ffff:') ? address.slice(7) : address;
+  } catch {
+    return 'unknown';
+  }
+};
+
+const jsonRpcError = (message: string, status: number, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+
+/** Sweep expired entries every this many requests. */
+const SWEEP_EVERY = 1000;
+/** Hard cap on tracked clients per limiter. */
+export const MAX_RATE_KEYS = 10_000;
+
+export interface RateLimiterOptions {
+  limit: number;
+  windowMs: number;
+  group: 'api' | 'mcp';
+  /** Rate-limit loopback peers too (default false: they pass untouched). */
+  limitLoopback?: boolean;
+  now?: () => number;
+  ipOf?: ClientIp;
+}
+
+export type RateLimiter = MiddlewareHandler & {
+  /** Number of tracked clients (for tests). */
+  size(): number;
+};
+
+/**
+ * Fixed-window per-IP limiter (one instance per group, so `/api` and `/mcp` have separate counters). Counts a
+ * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE) and loopback
+ * peers (unless `limitLoopback`). Over the limit: 429 + `Retry-After` (REST `{error, details}`, `/mcp` JSON-RPC
+ * shaped). Every counted response carries `RateLimit-Limit` / `-Remaining` / `-Reset`.
+ */
+export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
+  const { limit, windowMs, group } = opts;
+  const now = opts.now ?? Date.now;
+  const ipOf = opts.ipOf ?? clientIp;
+  const windows = new Map<string, { start: number; count: number }>();
+  let sinceSweep = 0;
+
+  const sweep = (t: number) => {
+    for (const [key, w] of windows) if (t >= w.start + windowMs) windows.delete(key);
+  };
+
+  const handler: MiddlewareHandler = async (c, next) => {
+    if (c.req.method === 'OPTIONS') return next();
+    if (group === 'api' && c.req.method === 'GET' && (c.req.path === '/api/events' || c.req.path === '/api/events/')) return next();
+    const ip = ipOf(c);
+    if (!opts.limitLoopback && isLoopbackAddress(ip)) return next();
+
+    const t = now();
+    if (++sinceSweep >= SWEEP_EVERY) {
+      sinceSweep = 0;
+      sweep(t);
+    }
+    let w = windows.get(ip);
+    if (w && t >= w.start + windowMs) {
+      windows.delete(ip); // re-inserted below, so Map order stays roughly by window start
+      w = undefined;
+    }
+    if (!w) {
+      if (windows.size >= MAX_RATE_KEYS) {
+        sweep(t);
+        // still full: drop the oldest windows
+        for (const key of windows.keys()) {
+          if (windows.size < MAX_RATE_KEYS) break;
+          windows.delete(key);
+        }
+      }
+      w = { start: t, count: 0 };
+      windows.set(ip, w);
+    }
+    w.count++;
+
+    const resetSec = Math.max(1, Math.ceil((w.start + windowMs - t) / 1000));
+    const headers = {
+      'RateLimit-Limit': String(limit),
+      'RateLimit-Remaining': String(Math.max(0, limit - w.count)),
+      'RateLimit-Reset': String(resetSec),
+    };
+
+    if (w.count > limit) {
+      const h = { ...headers, 'Retry-After': String(resetSec) };
+      if (group === 'mcp') return jsonRpcError(`Rate limit exceeded; retry in ${resetSec}s.`, 429, h);
+      return c.json({ error: 'Too many requests', details: { retryAfterSec: resetSec } }, 429, h);
+    }
+
+    await next();
+    try {
+      for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
+    } catch {
+      // immutable headers (a Response from fetch): copy the response
+      c.res = new Response(c.res.body, c.res);
+      for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
+    }
+  };
+
+  return Object.assign(handler, { size: () => windows.size });
+}
+
+const BODYLESS_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Body size cap for `POST` / `PUT` / `PATCH` / `DELETE` (Hono `bodyLimit`): an oversized `Content-Length` is
+ * rejected unread; a body without one (chunked) is read up to the cap and rejected as soon as it is crossed, so no
+ * handler ever sees a truncated body. 413: REST `{error, details: {maxBytes}}`, `/mcp` JSON-RPC shaped.
+ */
+export function createBodyLimit(opts: { maxBytes: number; mcp: boolean }): MiddlewareHandler {
+  const { maxBytes } = opts;
+  const limit = bodyLimit({
+    maxSize: maxBytes,
+    onError: (c) =>
+      opts.mcp
+        ? jsonRpcError(`Payload too large (max ${maxBytes} bytes).`, 413)
+        : c.json({ error: 'Payload too large', details: { maxBytes } }, 413),
+  });
+  return async (c, next) => (BODYLESS_METHODS.has(c.req.method) ? next() : limit(c, next));
+}
