@@ -4,10 +4,16 @@ import { existsSync } from 'node:fs';
 import { Command, type CommanderError, InvalidArgumentError } from 'commander';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import { type CommonOptions, defaultCliContext } from './cli/client.js';
-import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
+import { parseHookSets } from './cli/hooks.js';
+import { DEFAULT_MCP_URL, InitRefusedError, type RemoveAction, runCheck, runInit, runRemove } from './cli/init.js';
 import { runStatus } from './cli/status-cmd.js';
 import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
+
+function removeLabel(action: RemoveAction, what: string): string {
+  if (action === 'absent') return `no ${what} (nothing to remove)`;
+  return action === 'deleted' ? `removed ${what}; file deleted (nothing else left)` : `removed ${what}`;
+}
 
 function parsePort(value: string): number {
   const n = Number(value);
@@ -131,34 +137,77 @@ program
 
 program
   .command('init')
-  .description('Configure a project for AWM: merge .mcp.json and add/upgrade the agent protocol block in CLAUDE.md')
+  .description(
+    'Configure a project for AWM: merge .mcp.json, add/upgrade the agent protocol block in CLAUDE.md and (with --hooks) Claude Code hooks in .claude/settings.local.json',
+  )
   .argument('[targetDir]', 'project directory', '.')
   .option('--url <url>', 'MCP endpoint URL', DEFAULT_MCP_URL)
-  .option('--check', 'only report the CLAUDE.md block state (exit 0 current, 1 missing/outdated/modified, 2 newer/corrupt)')
+  .option('--hooks [sets]', 'install AWM hooks: stop (default), pretool, all (comma-separated), or none to remove them')
+  .option('--plugin-dir <path>', 'AWM plugin directory with the hook scripts (env AWM_PLUGIN_DIR; default: this checkout)')
+  .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block and the AWM hooks')
+  .option('--check', 'only report the CLAUDE.md block and hooks state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
   .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
-  .action(async (targetDir: string, opts: { url: string; check?: boolean; force?: boolean }) => {
-    if (opts.check) {
-      const check = await runCheck({ targetDir });
-      console.log(`${check.claudeMdPath}: ${check.message}`);
-      process.exitCode = check.exitCode;
-      return;
-    }
-    let result;
-    try {
-      result = await runInit({ targetDir, url: opts.url, force: opts.force });
-    } catch (err) {
-      if (!(err instanceof InitRefusedError)) throw err;
-      console.error(err.message);
-      process.exitCode = err.exitCode;
-      return;
-    }
-    const { previous } = result;
-    console.log(`Wrote ${result.mcpJsonPath} (mcpServers.awm -> ${opts.url})`);
-    console.log(`${result.claudeMdAction === 'unchanged' ? 'Unchanged' : `Wrote (${result.claudeMdAction})`} ${result.claudeMdPath}`);
-    if (previous.state === 'outdated') console.log(`Upgraded AWM block: protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
-    if (previous.state === 'modified') console.log('replaced locally modified block');
-    if (previous.state === 'newer') console.log(`Downgraded AWM block (--force): protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
-  });
+  .action(
+    async (
+      targetDir: string,
+      opts: { url: string; check?: boolean; force?: boolean; hooks?: string | true; pluginDir?: string; remove?: boolean },
+    ) => {
+      if (opts.check) {
+        const check = await runCheck({ targetDir, pluginDir: opts.pluginDir, url: opts.url });
+        console.log(`${check.claudeMdPath}: ${check.message}`);
+        console.log(`${check.settingsPath}: ${check.hooks.message}`);
+        process.exitCode = check.exitCode;
+        return;
+      }
+      if (opts.remove) {
+        let removed;
+        try {
+          removed = await runRemove({ targetDir });
+        } catch (err) {
+          if (!(err instanceof InitRefusedError)) throw err;
+          console.error(err.message);
+          process.exitCode = err.exitCode;
+          return;
+        }
+        console.log(`${removed.mcpJsonPath}: ${removeLabel(removed.mcpJson, 'mcpServers.awm')}`);
+        console.log(`${removed.claudeMdPath}: ${removeLabel(removed.claudeMd, 'AWM block')}`);
+        console.log(`${removed.settingsPath}: ${removeLabel(removed.settings, 'AWM hooks')}`);
+        return;
+      }
+      const hooks = opts.hooks === undefined ? undefined : parseHookSets(opts.hooks);
+      let result;
+      try {
+        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir });
+      } catch (err) {
+        if (!(err instanceof InitRefusedError)) throw err;
+        console.error(err.message);
+        process.exitCode = err.exitCode;
+        return;
+      }
+      const { previous } = result;
+      console.log(`Wrote ${result.mcpJsonPath} (mcpServers.awm -> ${opts.url})`);
+      console.log(`${result.claudeMdAction === 'unchanged' ? 'Unchanged' : `Wrote (${result.claudeMdAction})`} ${result.claudeMdPath}`);
+      if (previous.state === 'outdated') console.log(`Upgraded AWM block: protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
+      if (previous.state === 'modified') console.log('replaced locally modified block');
+      if (previous.state === 'newer') console.log(`Downgraded AWM block (--force): protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
+      const scripts = result.hookScripts.join(', ');
+      switch (result.hooksAction) {
+        case 'created':
+        case 'updated':
+          console.log(`Wrote (${result.hooksAction}) ${result.settingsPath} (AWM hooks: ${scripts}); start a new Claude Code session to load them`);
+          break;
+        case 'unchanged':
+          console.log(`Unchanged ${result.settingsPath} (AWM hooks: ${scripts})`);
+          break;
+        case 'removed':
+          console.log(`Removed the AWM hooks from ${result.settingsPath}`);
+          break;
+        case 'skipped':
+          break;
+      }
+      for (const w of result.warnings) console.log(`warning: ${w}`);
+    },
+  );
 
 program
   .command('export')
