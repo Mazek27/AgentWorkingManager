@@ -69,7 +69,7 @@ function EditableHeader({ task, readOnly = false }: { task: TaskDetail; readOnly
       >
         {task.description && <MarkdownText source={task.description} />}
       </InlineText>
-      {task.description && <MarkdownToggle />}
+      {task.description && <MarkdownToggle className="self-start" />}
     </>
   );
 }
