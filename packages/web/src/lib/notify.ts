@@ -1,4 +1,5 @@
 import type { ActivityHint, ServerEvent, Status } from '@awm/shared';
+import { projectHref, taskPath } from './hrefs';
 
 /**
  * Desktop notifications: pure rules, preferences and coalescing (no React, no DOM globals unless passed in).
@@ -212,7 +213,7 @@ export function classify(ev: ServerEvent, opts: ClassifyOptions = {}): Notificat
     title: rule.title,
     body: meta ? `${main}\n${meta}` : main,
     tag: `awm-${h.id}`,
-    url: ev.taskId ? `/projects/${ev.projectId}/tasks/${ev.taskId}` : `/projects/${ev.projectId}`,
+    url: ev.taskId ? taskPath(ev.projectId, ev.taskId) : projectHref(ev.projectId),
     groupKey: `${rule.kind}|${ev.taskId ?? ev.projectId}`,
     item: rule.item(h),
     plural: rule.plural,

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_FILTERS,
   agentRowState,
-  agentsLine,
   agentsSummary,
   filterAgents,
   filterCounts,
   groupByProject,
   lastActiveAt,
   sessionDuration,
+  sortAgentRows,
+  staleLast,
   sessionDurationMs,
 } from './agents';
 
@@ -109,17 +110,29 @@ describe('lastActiveAt', () => {
   });
 });
 
-describe('agentsLine', () => {
-  it('lists live agents, else idle agents, else says nobody is connected', () => {
-    expect(agentsLine([live, agent('worktree-ui', 20_000), idle], NOW)).toBe('main, worktree-ui live');
-    expect(agentsLine([idle, stale], NOW)).toBe('reviewer idle');
-    expect(agentsLine([stale], NOW)).toBe('No agents connected');
-    expect(agentsLine([], NOW)).toBe('No agents connected');
+describe('staleLast', () => {
+  it('moves stale agents to the end and keeps the order otherwise', () => {
+    const list = [
+      { id: 'a', staleAt: '2026-10-08T10:00:00Z' },
+      { id: 'b', staleAt: null },
+      { id: 'c', staleAt: '2026-10-08T11:00:00Z' },
+      { id: 'd', staleAt: null },
+    ];
+    expect(staleLast(list).map((a) => a.id)).toEqual(['b', 'd', 'a', 'c']);
   });
+});
 
-  it('exposes the state and names for the dot colour', () => {
-    expect(agentsSummary([live, idle], NOW)).toEqual({ state: 'live', names: ['main'], text: 'main live' });
-    expect(agentsSummary([idle], NOW)).toEqual({ state: 'idle', names: ['reviewer'], text: 'reviewer idle' });
-    expect(agentsSummary([], NOW)).toEqual({ state: 'none', names: [], text: 'No agents connected' });
+describe('sortAgentRows', () => {
+  const row = (name: string, state: 'waiting' | 'live' | 'idle' | 'stale', lastSeenAt: string) => ({ state, agent: { name, lastSeenAt } });
+  it('orders waiting, live, idle, stale; newest seen first, then by name', () => {
+    const rows = [
+      row('z', 'stale', '2026-10-08T12:00:00Z'),
+      row('b', 'live', '2026-10-08T10:00:00Z'),
+      row('a', 'live', '2026-10-08T10:00:00Z'),
+      row('c', 'live', '2026-10-08T11:00:00Z'),
+      row('w', 'waiting', '2026-10-08T01:00:00Z'),
+      row('i', 'idle', '2026-10-08T09:00:00Z'),
+    ];
+    expect(sortAgentRows(rows).map((r) => r.agent.name)).toEqual(['w', 'c', 'a', 'b', 'i', 'z']);
   });
 });

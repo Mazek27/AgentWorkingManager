@@ -9,7 +9,7 @@ import {
   writeThemePref,
   type ResolvedTheme,
   type ThemePref,
-} from '../lib/theme';
+} from '@/lib/theme';
 
 /**
  * The theme preference (one global value, kept in memory and in `localStorage['awm.theme']`) plus the OS

@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import type { Project, Status, Subtask } from '@awm/shared';
+import { DragHandle } from '@/components/common/DragHandle';
+import { InlineText } from '@/components/common/InlineText';
+import { Badge } from '@/components/ui/Badge';
+import { Tip } from '@/components/ui/Tooltip';
+import { linkCountText } from '@/lib/links';
+import { statusLabel } from '@/lib/status';
+import { cn } from '@/lib/utils';
+import { SubtaskCommit } from './SubtaskCommit';
+import { SubtaskDetails } from './SubtaskDetails';
+
+export interface SubtaskRowProps {
+  subtask: Subtask;
+  projectId: string;
+  /** For file/commit link targets (rootPath, repoUrl). */
+  project?: Project;
+  onStatusChange: (status: Status) => void;
+  /** Saves a new title (never blank). */
+  onRename: (title: string) => void;
+  /** Asks the parent to confirm and delete. */
+  onDelete: () => void;
+  /** The task is in the trash: no inline title editing (the page disables the buttons). */
+  readOnly?: boolean;
+}
+
+/**
+ * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
+ * "In progress" badge, the latest commit links on the right; the status select, Move to trash, notes and links
+ * live in the expanded details.
+ */
+export function SubtaskRow({ subtask, projectId, project, onStatusChange, onRename, onDelete, readOnly = false }: SubtaskRowProps) {
+  const [expanded, setExpanded] = useState(false);
+  const { status } = subtask;
+  const done = status === 'done';
+  const inProgress = status === 'in_progress';
+  const linkCount = linkCountText(subtask);
+  const detailsId = `sub-${subtask.id}-details`;
+  const detailsTip = expanded ? 'Hide details' : `Status, notes and links${linkCount ? ` (${linkCount})` : ''}`;
+
+  return (
+    <div className={inProgress ? 'bg-accent-row' : undefined}>
+      <div className="flex items-center gap-3 px-4 py-[11px]">
+        <DragHandle className="-ml-2" />
+        <Tip content={done ? 'Done - untick to reopen' : `${statusLabel(status)} - tick to mark done`}>
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-accent"
+            checked={done}
+            disabled={readOnly}
+            aria-label={`Done: ${subtask.title}`}
+            onChange={(e) => onStatusChange(e.target.checked ? 'done' : 'todo')}
+          />
+        </Tip>
+        <div className="min-w-0 flex-1">
+          <InlineText
+            value={subtask.title}
+            required
+            maxLength={300}
+            label="Subtask title"
+            activation="dblclick"
+            editButton
+            disabled={readOnly}
+            onSave={(title) => {
+              if (title) onRename(title);
+            }}
+            className={cn('break-words text-sm', done ? 'text-muted line-through' : inProgress && 'font-semibold')}
+            inputClassName="py-0.5"
+          />
+        </div>
+        {inProgress && (
+          <Badge tone="accent" semantic>
+            In progress
+          </Badge>
+        )}
+        {status === 'blocked' && (
+          <Badge tone="amber" semantic>
+            Blocked
+          </Badge>
+        )}
+        <SubtaskCommit commits={subtask.commits} repoUrl={project?.repoUrl} />
+        <Tip content={detailsTip}>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            className={cn('shrink-0 text-xs hover:text-fg', subtask.notes || linkCount ? 'text-accent-text' : 'text-muted')}
+          >
+            {expanded ? 'Hide' : 'Details'}
+          </button>
+        </Tip>
+      </div>
+      {expanded && (
+        <SubtaskDetails
+          id={detailsId}
+          subtask={subtask}
+          projectId={projectId}
+          project={project}
+          readOnly={readOnly}
+          onStatusChange={onStatusChange}
+          onDelete={onDelete}
+        />
+      )}
+    </div>
+  );
+}

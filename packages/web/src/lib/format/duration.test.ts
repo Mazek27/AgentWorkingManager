@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { formatDuration } from './duration';
+
+describe('formatDuration', () => {
+  it('formats minutes, hours and days', () => {
+    expect(formatDuration(0)).toBe('<1m');
+    expect(formatDuration(59_999)).toBe('<1m');
+    expect(formatDuration(42 * 60_000)).toBe('42m');
+    expect(formatDuration(65 * 60_000)).toBe('1h 05m');
+    expect(formatDuration((3 * 24 + 4) * 3_600_000)).toBe('3d 04h');
+    expect(formatDuration(-5)).toBe('<1m');
+  });
+});

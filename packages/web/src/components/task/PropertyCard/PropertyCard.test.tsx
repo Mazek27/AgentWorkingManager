@@ -1,0 +1,136 @@
+import type { Agent, TaskDetail } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
+import { PropertyCard } from './PropertyCard';
+
+const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+
+
+const agent: Agent = {
+  id: 'ag1',
+  projectId: 'p1',
+  name: 'worktree-ui',
+  sessionLabel: null,
+  registeredAt: '2026-10-08T11:00:00.000Z',
+  lastSeenAt: '2026-10-08T11:59:50.000Z',
+  staleAt: null,
+};
+
+
+function task(over: Partial<TaskDetail> = {}): TaskDetail {
+  return {
+    id: 't1234567890',
+    projectId: 'p1',
+    title: 'GitHub import: map labels to templates',
+    description: null,
+    status: 'in_progress',
+    assignedAgentId: null,
+    notes: null,
+    position: 1,
+    createdAt: '2026-10-08T10:00:00.000Z',
+    updatedAt: '2026-10-08T11:56:00.000Z',
+    dodCheck: null,
+    archivedAt: null,
+    externalRef: null,
+    deletedAt: null,
+    milestoneId: null,
+    subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
+    assignedAgent: null,
+    blockedBy: [],
+    isReady: true,
+    orphaned: false,
+    openQuestions: 0,
+    summary: null,
+    files: [],
+    commits: [],
+    subtasks: [],
+    activity: [],
+    blockedByTasks: [],
+    blocks: [],
+    questions: [],
+    ...over,
+  } as TaskDetail;
+}
+
+
+const noop = () => {};
+
+
+function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> = {}) {
+  return renderStatic(
+    <PropertyCard
+      task={t}
+      now={NOW}
+      milestones={[]}
+      dependencyCandidates={[]}
+      onStatusChange={noop}
+      onUnassign={noop}
+      onAddDependency={noop}
+      onRemoveDependency={noop}
+      onMilestoneChange={noop}
+      {...extra}
+    />,
+  );
+}
+
+
+describe('PropertyCard', () => {
+  it('shows Unassign only when an agent is assigned', () => {
+    const unassigned = card(task());
+    expect(unassigned).toContain('Unassigned');
+    expect(unassigned).not.toContain('>Unassign<');
+
+    const assigned = card(task({ assignedAgentId: agent.id, assignedAgent: agent }));
+    expect(assigned).toContain('worktree-ui');
+    expect(assigned).toContain('>Unassign<');
+    expect(assigned).not.toContain('Unassigned');
+  });
+
+  it('renders the status select in the status colour and the updated time', () => {
+    const html = card(task());
+    expect(html).toMatch(/<button[^>]*role="combobox"[^>]*class="[^"]*font-semibold text-accent-text"[^>]*id="task-status"/);
+    expect(html).toContain('>In progress<');
+    expect(html).toContain('4m ago');
+    expect(card(task({ status: 'done' }))).toContain('text-green-text');
+  });
+
+  it('lists prerequisites with a check for done ones and offers Add dependency only with candidates', () => {
+    const t = task({
+      blockedBy: ['a', 'b'],
+      blockedByTasks: [
+        { id: 'a', title: 'GitHub status endpoint', status: 'done' },
+        { id: 'b', title: 'Label cache', status: 'in_progress' },
+      ],
+      blocks: [{ id: 'c', title: 'Import templates from a repo file', status: 'todo' }],
+    });
+    const html = card(t, { dependencyCandidates: [{ id: 'd', title: 'Other', status: 'todo' }] });
+    expect(html).toContain('✓');
+    expect(html).toContain('href="/projects/p1/tasks/a"');
+    expect(html).toContain('Remove dependency Label cache');
+    expect(html).toContain('Add dependency');
+    // "Add dependency" is a link-styled Select (combobox) showing its placeholder.
+    const addDep = html.match(/<button[^>]*aria-label="Add dependency"[^>]*>/)?.[0] ?? '';
+    expect(addDep).toContain('role="combobox"');
+    expect(addDep).toContain('data-placeholder=""');
+    expect(html).toContain('Blocks');
+    expect(html).toContain('Import templates from a repo file');
+    expect(card(task())).not.toContain('Add dependency');
+    expect(card(task())).not.toContain('Blocks<');
+  });
+
+  it('shows the milestone select only when the project has milestones (or the task keeps an unknown one)', () => {
+    expect(card(task())).not.toContain('task-milestone');
+    const milestones = [{ id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never];
+    const withList = card(task(), { milestones });
+    expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-milestone"/);
+    // The Select trigger shows the selected option's label (the options are portalled, not in static markup).
+    expect(withList).toMatch(/id="task-milestone">.*?<span class="col-start-1 row-start-1 min-w-0 truncate"><span[^>]*>None</);
+    expect(card(task({ milestoneId: 'm1' }), { milestones })).toContain('v1.0');
+    expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
+  });
+
+  it('renders the GitHub row from the slot', () => {
+    expect(card(task(), { github: <span>owner/repo#138</span> })).toContain('owner/repo#138');
+    expect(card(task())).not.toContain('GitHub issue');
+  });
+});

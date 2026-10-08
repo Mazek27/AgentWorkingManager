@@ -1,5 +1,6 @@
 import { GithubRepoSchema, githubRepoFromUrl, parseExternalRef } from '@awm/shared';
 import type { GithubStatus, ImportGithubIssuesResult } from '@awm/shared';
+import { countLabel } from '@/lib/format';
 
 /** `owner/repo#123` for a task's `externalRef`; the raw value for an unknown format; null when unlinked. */
 export function externalRefLabel(ref: string | null | undefined): string | null {
@@ -40,7 +41,7 @@ export function labelsParam(text: string): string {
 export function importResultText(result: ImportGithubIssuesResult): string {
   const errors = result.errors.length;
   const parts = [`Imported ${result.created.length}`, `skipped ${result.skipped.length}`];
-  if (errors > 0) parts.push(`${errors} error${errors === 1 ? '' : 's'}`);
+  if (errors > 0) parts.push(countLabel(errors, 'error'));
   return parts.join(', ');
 }
 

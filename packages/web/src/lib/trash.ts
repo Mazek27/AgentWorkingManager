@@ -1,13 +1,11 @@
 // Pure helpers for the trash (CONTRACT "Soft delete"): confirm texts, the toggle and the deleted-task banner.
 import type { Trash } from '@awm/shared';
-import { timeAgo } from './format';
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+import { countLabel } from '@/lib/format';
 
 /** Confirm text for deleting a task: it goes to the trash with its subtasks (and says how many are open). */
 export function deleteTaskText(title: string, counts: { total: number; done: number }): string {
   const open = counts.total - counts.done;
-  const subs = counts.total > 0 ? ` and its ${plural(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
+  const subs = counts.total > 0 ? ` and its ${countLabel(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
   return `Move task "${title}"${subs} to the trash? You can restore it from the project's Trash.`;
 }
 
@@ -26,10 +24,8 @@ export function showTrashToggle(count: number, open: boolean): boolean {
   return count > 0 || open;
 }
 
-/** Banner text of a task page while the task is in the trash. */
-export function deletedBannerText(deletedAt: string, now: number = Date.now()): string {
-  return `In the trash since ${timeAgo(deletedAt, now)}. It is hidden from the board and from agents; restore it to edit it again.`;
-}
+/** Banner of a task page while the task is in the trash: `In the trash since <time>.` + this note. */
+export const DELETED_BANNER_NOTE = 'It is hidden from the board and from agents; restore it to edit it again.';
 
 /** Search params with the trash view toggled (`trash=1`); other params are kept. */
 export function toggleTrashParam(params: URLSearchParams): URLSearchParams {

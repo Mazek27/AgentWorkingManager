@@ -1,5 +1,5 @@
 import type { Status, TaskIndexCounts, TaskRef, TaskWithCounts } from '@awm/shared';
-import { BOARD_STATUSES } from './format';
+import { STATUS_ORDER } from './status';
 import { groupByStatus } from './board';
 import type { UiFilters } from './taskFilters';
 
@@ -37,7 +37,7 @@ export function navColumns(
   if (trashOpen) return [[]];
   if (view === 'list') return [visible.map((t) => t.id)];
   const cols = groupByStatus([...visible]);
-  return BOARD_STATUSES.map((s) => cols[s]);
+  return STATUS_ORDER.map((s) => cols[s]);
 }
 
 /**

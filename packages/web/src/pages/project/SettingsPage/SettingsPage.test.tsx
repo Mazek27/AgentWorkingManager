@@ -1,0 +1,85 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import type { Project } from '@awm/shared';
+import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
+import { SETTINGS_SECTIONS, activeSettingsSection } from '@/components/settings/SettingsNav';
+import { SettingsPage } from './SettingsPage';
+
+const project: Project = {
+  id: 'p1',
+  name: 'AgentWorkingManager',
+  rootPath: 'C:\\code\\AgentWorkingManager',
+  repoUrl: 'https://github.com/owner/AgentWorkingManager',
+  githubRepo: null,
+  description: null,
+  definitionOfDone: [
+    { id: 'd1', text: 'pnpm test passes' },
+    { id: 'd2', text: 'docs/CONTRACT.md updated together with any API change' },
+  ],
+  createdAt: '2026-10-08T00:00:00.000Z',
+  updatedAt: '2026-10-08T00:00:00.000Z',
+};
+
+const ctx: ProjectOutletContext = { project, agents: [], tab: 'settings', openNewTask: () => {} };
+
+/** The page inside a ProjectLayout-like outlet; queries stay pending in a static render (no fetch). */
+const render = (url: string) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route element={<Outlet context={ctx} />}>
+            <Route path="/projects/:projectId/settings" element={<SettingsPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('SettingsPage', () => {
+  it('renders every section with its anchor id and the nav links to them', () => {
+    const html = render('/projects/p1/settings');
+    for (const s of SETTINGS_SECTIONS) {
+      expect(html).toContain(`id="${s.id}"`);
+      expect(html).toContain(`href="/projects/p1/settings#${s.id}"`);
+    }
+    expect(html).toContain('aria-label="Settings sections"');
+    // Section headings per the mock
+    for (const title of ['General', 'Definition of Done', 'Task templates', 'Webhooks', 'GitHub', 'Export and trash']) {
+      expect(html).toContain(`>${title}</h2>`);
+    }
+  });
+
+  it('no longer has a Milestones section or nav entry (it is a project tab now)', () => {
+    expect((SETTINGS_SECTIONS as ReadonlyArray<{ id: string }>).map((s) => s.id)).not.toContain('milestones');
+    const html = render('/projects/p1/settings');
+    expect(html).not.toContain('id="milestones"');
+    expect(html).not.toContain('settings#milestones');
+    expect(html).not.toContain('>Milestones</h2>');
+  });
+
+  it('marks the nav item of the hash as current (General without a hash); the webhooks redirect target exists', () => {
+    expect(activeSettingsSection('')).toBe('general');
+    expect(activeSettingsSection('#webhooks')).toBe('webhooks');
+    expect(activeSettingsSection('#nope')).toBe('general');
+    const plain = render('/projects/p1/settings');
+    expect(/<a[^>]*aria-current="true"[^>]*href="\/projects\/p1\/settings#general"/.test(plain)).toBe(true);
+    const hooks = render('/projects/p1/settings#webhooks');
+    expect(/<a[^>]*aria-current="true"[^>]*href="\/projects\/p1\/settings#webhooks"/.test(hooks)).toBe(true);
+    expect(hooks).toContain('<section id="webhooks"');
+    expect(hooks).not.toContain('disabled</span>');
+  });
+
+  it('shows the Definition of Done list, the GitHub link derived from the repo URL and the List tab links', () => {
+    const html = render('/projects/p1/settings');
+    expect(html).toContain('<li class="break-words">pnpm test passes</li>');
+    expect(html).toContain('>Edit list</button>');
+    expect(html).toContain('href="https://github.com/owner/AgentWorkingManager"');
+    expect(html).toContain('(from the repository URL)');
+    expect(html).toContain('href="/projects/p1/list?archived=1"');
+    expect(html).toContain('href="/projects/p1/list?trash=1"');
+    expect(html).toContain('0 archived tasks · 0 tasks in the trash');
+  });
+});

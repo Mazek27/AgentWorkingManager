@@ -1,0 +1,172 @@
+import type { Agent, Milestone, Status } from '@awm/shared';
+import { statusLabel } from '@/lib/status';
+import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
+import { showTrashToggle } from '@/lib/trash';
+import { SearchBox } from '@/components/tasks/SearchBox';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/SegmentedControl';
+import { Select } from '@/components/ui/Select';
+import { Toggle } from '@/components/ui/Toggle';
+import { Tip } from '@/components/ui/Tooltip';
+
+type StatusTab = 'all' | Status;
+const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
+
+/** Filter-bar select (`padding 7px 10px; 13px`, spec 1.5): native-select width, at most 192px. */
+const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
+/**
+ * The date inputs: 13px text at the regular input padding (the `px-2 py-1.5` they once listed never applied:
+ * the base `px-2.5 py-2` came later in the CSS).
+ */
+/** The date inputs: 13px text at the full field padding (`py-2`, 36.56px tall). */
+const DATE_INPUT = 'py-2';
+
+/**
+ * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
+ * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
+ * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
+ * has any), last-updated date range and "Clear filters" (which keeps "Show archived").
+ * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
+ * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
+ * tab bar).
+ */
+export function TaskFilterBar({
+  filters,
+  counts,
+  agents,
+  milestones = [],
+  onChange,
+  hideStatus = false,
+  hideSearch = false,
+  hideAgent = false,
+  trash,
+}: {
+  filters: UiFilters;
+  counts: FilterCounts;
+  agents: Agent[];
+  /** The project's milestones; the select is shown only when there are any (or the URL names one). */
+  milestones?: Milestone[];
+  onChange: FilterChange;
+  hideStatus?: boolean;
+  hideSearch?: boolean;
+  hideAgent?: boolean;
+  /** "Trash N" toggle at the end of the pills (CONTRACT "Soft delete"); shown while n > 0 or open. */
+  trash?: { count: number; open: boolean; onToggle: () => void };
+}) {
+  const active = hasActiveFilters(filters);
+  const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
+  const unknownMilestone =
+    filters.milestone && filters.milestone !== 'none' && !milestones.some((m) => m.id === filters.milestone);
+  const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.map((s) => ({
+    id: s,
+    label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s]}`,
+  }));
+  const agentOptions = [
+    { value: '', label: 'All agents' },
+    { value: 'none', label: 'Unassigned' },
+    ...agents.map((a) => ({ value: a.id, label: a.name })),
+    ...(unknownAgent ? [{ value: filters.agent, label: 'Unknown agent' }] : []),
+  ];
+  const milestoneOptions = [
+    { value: '', label: 'All milestones' },
+    { value: 'none', label: 'No milestone' },
+    ...milestones.map((m) => ({ value: m.id, label: m.name })),
+    ...(unknownMilestone ? [{ value: filters.milestone, label: 'Unknown milestone' }] : []),
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {!hideStatus && (
+          <SegmentedControl
+            options={statusOptions}
+            value={filters.status ?? 'all'}
+            onChange={(s) => onChange({ status: s === 'all' ? null : s })}
+            aria-label="Task status"
+          />
+        )}
+        <div className="flex flex-wrap gap-1.5">
+          {(counts.orphaned > 0 || filters.orphaned) && (
+            <Tip content="Open tasks whose agent stopped responding">
+              <Toggle pressed={filters.orphaned} onPressedChange={(on) => onChange({ orphaned: on })}>
+                Orphaned {counts.orphaned}
+              </Toggle>
+            </Tip>
+          )}
+          {(counts.needsInput > 0 || filters.needsInput) && (
+            <Tip content="Tasks with open questions to you">
+              <Toggle tone="purple" pressed={filters.needsInput} onPressedChange={(on) => onChange({ needsInput: on })}>
+                Needs input {counts.needsInput}
+              </Toggle>
+            </Tip>
+          )}
+          <Tip content="Also list archived tasks (done tasks hidden after some days, or with Archive done)">
+            <Toggle pressed={filters.archived} onPressedChange={(on) => onChange({ archived: on })}>
+              Show archived{filters.archived ? ` ${counts.archived}` : ''}
+            </Toggle>
+          </Tip>
+          {trash && showTrashToggle(trash.count, trash.open) && (
+            <Tip content="Deleted tasks and subtasks; restore them from here">
+              <Toggle pressed={trash.open} onPressedChange={trash.onToggle}>
+                Trash {trash.count}
+              </Toggle>
+            </Tip>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
+        {!hideAgent && (
+          <Select
+            aria-label="Agent"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.agent}
+            onValueChange={(agent) => onChange({ agent })}
+            options={agentOptions}
+          />
+        )}
+        {(milestones.length > 0 || filters.milestone) && (
+          <Select
+            aria-label="Milestone"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.milestone}
+            onValueChange={(milestone) => onChange({ milestone })}
+            options={milestoneOptions}
+          />
+        )}
+        <Label variant="inline">
+          Updated
+          <Input
+            size="sm"
+            inline
+            type="date"
+            aria-label="Updated from"
+            className={DATE_INPUT}
+            value={filters.from}
+            max={filters.to || undefined}
+            onChange={(e) => onChange({ from: e.target.value })}
+          />
+        </Label>
+        <Label variant="inline">
+          to
+          <Input
+            size="sm"
+            inline
+            type="date"
+            aria-label="Updated to"
+            className={DATE_INPUT}
+            value={filters.to}
+            min={filters.from || undefined}
+            onChange={(e) => onChange({ to: e.target.value })}
+          />
+        </Label>
+        {active && <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>Clear filters</Button>}
+      </div>
+    </div>
+  );
+}

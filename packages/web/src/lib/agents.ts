@@ -2,9 +2,32 @@
  * Pure helpers over the cross-project agent list (`GET /api/agents`): the Agents page row state and filter,
  * session length, grouping by project and the Projects-page "agents line" / "active N ago".
  */
+import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
 import type { Agent, Project } from '@awm/shared';
-import { agentState, type AgentState } from './format';
-import { formatDuration } from './metrics';
+import { formatDuration, timeAgo } from '@/lib/format';
+
+export function isLive(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
+  const t = Date.parse(agent.lastSeenAt);
+  return !Number.isNaN(t) && now - t < AGENT_LIVE_WINDOW_MS;
+}
+
+export type AgentState = 'live' | 'idle' | 'stale';
+
+/**
+ * Dot state of an agent: `stale` when the server marked it (`staleAt`, authoritative: it honours the
+ * server's configured threshold), else `live` within AGENT_LIVE_WINDOW_MS, else `idle`.
+ */
+export function agentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): AgentState {
+  if (agent.staleAt) return 'stale';
+  return isLive(agent, now) ? 'live' : 'idle';
+}
+
+/** Tooltip for the agent dot. */
+export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): string {
+  const state = agentState(agent, now);
+  if (state === 'stale') return `Stale since ${timeAgo(agent.staleAt ?? '', now)} (stopped responding)`;
+  return state === 'live' ? 'Live' : 'Idle';
+}
 
 type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'>;
 
@@ -111,7 +134,19 @@ export function agentsSummary(agents: ReadonlyArray<AgentLike & Pick<Agent, 'nam
   return { state: 'none', names: [], text: 'No agents connected' };
 }
 
-/** `agentsSummary(...).text`. */
-export function agentsLine(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): string {
-  return agentsSummary(agents, now).text;
+/** Stale agents last; otherwise the input order (the server sends newest seen first). */
+export function staleLast<T extends Pick<Agent, 'staleAt'>>(agents: ReadonlyArray<T>): T[] {
+  return [...agents.filter((a) => !a.staleAt), ...agents.filter((a) => a.staleAt)];
+}
+
+const STATE_RANK: Record<AgentRowState, number> = { waiting: 0, live: 1, idle: 2, stale: 3 };
+
+/** Agents-table rows ordered waiting -> live -> idle -> stale, newest-seen first within a state, then by name. */
+export function sortAgentRows<T extends { state: AgentRowState; agent: Pick<Agent, 'lastSeenAt' | 'name'> }>(rows: readonly T[]): T[] {
+  return [...rows].sort(
+    (a, b) =>
+      STATE_RANK[a.state] - STATE_RANK[b.state] ||
+      Date.parse(b.agent.lastSeenAt) - Date.parse(a.agent.lastSeenAt) ||
+      a.agent.name.localeCompare(b.agent.name),
+  );
 }

@@ -5,7 +5,6 @@ import {
   currentTaskByAgent,
   groupOverviewTasks,
   overviewTileCounts,
-  shortAgo,
   tileLabels,
   visibleAgents,
 } from './overview';
@@ -78,18 +77,6 @@ describe('tileLabels', () => {
       needsInput: 'need your input',
       agentsLive: 'agents live',
     });
-  });
-});
-
-describe('shortAgo', () => {
-  it('is "now" under a minute, then the compact age without " ago"', () => {
-    expect(shortAgo(at(5_000), NOW)).toBe('now');
-    expect(shortAgo(at(59_000), NOW)).toBe('now');
-    expect(shortAgo(at(4 * MIN), NOW)).toBe('4m');
-    expect(shortAgo(at(38 * MIN), NOW)).toBe('38m');
-    expect(shortAgo(at(3 * 60 * MIN), NOW)).toBe('3h');
-    expect(shortAgo(at(2 * 24 * 60 * MIN), NOW)).toBe('2d');
-    expect(shortAgo('garbage', NOW)).toBe('');
   });
 });
 

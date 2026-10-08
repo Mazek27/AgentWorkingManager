@@ -1,28 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   METRICS_RANGES,
-  formatDuration,
+  barTitle,
   metricsSearch,
   parseMetricsRange,
   proportionPct,
   sharesText,
   sortByTotal,
-  statusShares,
   tasksFooter,
   topN,
   totalMs,
 } from './metrics';
-
-describe('formatDuration', () => {
-  it('formats minutes, hours and days', () => {
-    expect(formatDuration(0)).toBe('<1m');
-    expect(formatDuration(59_999)).toBe('<1m');
-    expect(formatDuration(42 * 60_000)).toBe('42m');
-    expect(formatDuration(65 * 60_000)).toBe('1h 05m');
-    expect(formatDuration((3 * 24 + 4) * 3_600_000)).toBe('3d 04h');
-    expect(formatDuration(-5)).toBe('<1m');
-  });
-});
 
 describe('metricsSearch', () => {
   const now = Date.parse('2026-01-31T00:00:00.000Z');
@@ -40,13 +28,6 @@ describe('metricsSearch', () => {
     expect(parseMetricsRange('all')).toBe('all');
     expect(parseMetricsRange('24h')).toBe('30d');
     expect(parseMetricsRange(null)).toBe('30d');
-  });
-});
-
-describe('statusShares', () => {
-  it('splits into percentages and handles zero', () => {
-    expect(statusShares({ todo: 1, in_progress: 1, blocked: 0, done: 2 })).toEqual({ todo: 25, in_progress: 25, blocked: 0, done: 50 });
-    expect(statusShares({ todo: 0, in_progress: 0, blocked: 0, done: 0 })).toEqual({ todo: 0, in_progress: 0, blocked: 0, done: 0 });
   });
 });
 
@@ -93,5 +74,14 @@ describe('proportionPct / tasksFooter', () => {
     expect(tasksFooter(24, 24)).toBe('All 24 tasks, longest first.');
     expect(tasksFooter(1, 1)).toBe('All 1 task, longest first.');
     expect(tasksFooter(0, 0)).toBe('All 0 tasks, longest first.');
+  });
+});
+
+describe('barTitle', () => {
+  it('names the statuses with time, in bar order, with their durations', () => {
+    const H = 3_600_000;
+    expect(barTitle(ms(5 * H, 15 * H, 30 * H))).toBe('To do: 5h 00m · In progress: 15h 00m · Blocked: 1d 06h');
+    expect(barTitle(ms(0, 0, 0, 65 * 60_000))).toBe('Done: 1h 05m');
+    expect(barTitle(ms(0, 0, 0))).toBe('');
   });
 });

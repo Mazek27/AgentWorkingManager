@@ -2,7 +2,7 @@
  * Pure helpers of the Projects page (`/`): the header subline and the project card's counts row.
  */
 import type { Status } from '@awm/shared';
-import { BOARD_STATUSES } from './format';
+import { STATUS_ORDER } from './status';
 
 /** `1 project` / `3 projects`. */
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -23,5 +23,5 @@ const COUNT_LABELS: Record<Status, string> = { todo: 'todo', in_progress: 'in pr
 
 /** Card counts row: `['3 todo', '2 in progress', '1 blocked', '2 done']`, zero counts skipped (board order). */
 export function taskCountsRow(counts: Record<Status, number>): string[] {
-  return BOARD_STATUSES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${COUNT_LABELS[s]}`);
+  return STATUS_ORDER.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${COUNT_LABELS[s]}`);
 }
