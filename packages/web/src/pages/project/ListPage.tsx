@@ -3,6 +3,7 @@ import { useMoveTask, useProjectActivity, useProjectQuestions } from '../../api/
 import { ActivityTimeline } from '../../components/ActivityTimeline';
 import { ArchiveDoneDialog } from '../../components/ArchiveDoneDialog';
 import { EmptyState, Loading } from '../../components/EmptyState';
+import { LoadMore } from '../../components/LoadMore';
 import { QuestionsBanner } from '../../components/QuestionsBanner';
 import { useProjectLayout } from '../../components/shell/ProjectLayout';
 import { SortableList } from '../../components/SortableList';
@@ -31,7 +32,8 @@ function Shortcut({ keys, children }: { keys: string[]; children: string }) {
 }
 
 /**
- * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (drag to reorder when unfiltered),
+ * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (paged, infinite scroll; drag to
+ * reorder when unfiltered),
  * the shortcut footer with "Archive done (N)" and the Activity aside. Hotkeys, URL filters, the trash view and
  * the keyboard selection come from `useProjectTasks`; the "New task" modal from the project layout. The open
  * questions show as the board's single-line banner (answers live on the task page and in the Inbox). The project
@@ -42,7 +44,7 @@ export function ListPage() {
   const { project, agents, openNewTask } = useProjectLayout();
   const projectId = project.id;
   const pt = useProjectTasks({ projectId, view: 'list', openNewTask });
-  const { filtered, visible, counts, filtersActive, reorderable, trash } = pt;
+  const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -71,14 +73,14 @@ export function ListPage() {
             </>
           ) : (
             <>
-              {filtered.isPending && <Loading />}
-              {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-              {filtered.data && filtersActive && (
+              {feed.isPending && <Loading />}
+              {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
+              {feed.loaded && filtersActive && (
                 <p className={`text-xs ${mutedText}`} aria-live="polite">
-                  {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
+                  {feed.total} of {counts.all} task{counts.all === 1 ? '' : 's'}
                 </p>
               )}
-              {filtered.data && visible.length === 0 && (
+              {feed.loaded && feed.total === 0 && (
                 filtersActive ? (
                   <EmptyState title="No tasks match these filters">
                     <button type="button" className={btn} onClick={pt.clearFilters}>
@@ -99,7 +101,7 @@ export function ListPage() {
                   disabled={!reorderable}
                   as="ol"
                   itemAs="li"
-                  className={`${card} ${divided} overflow-hidden ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
+                  className={`${card} ${divided} overflow-hidden ${feed.isPlaceholderData ? 'opacity-60' : ''}`}
                   onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
                 >
                   {(t) => (
@@ -112,6 +114,11 @@ export function ListPage() {
                   )}
                 </SortableList>
               )}
+              <LoadMore
+                hasNextPage={list.hasNextPage}
+                isFetchingNextPage={list.isFetchingNextPage}
+                onLoadMore={list.fetchNextPage}
+              />
 
               <footer className={`flex flex-wrap items-center justify-between gap-3 text-xs ${mutedText}`}>
                 <ul className="flex flex-wrap items-center gap-4" aria-label="Keyboard shortcuts">

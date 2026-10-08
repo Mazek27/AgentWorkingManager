@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -61,6 +61,9 @@ interface Override {
  * Space + arrows) to another column changes its status, within a column it reorders; Alt+Arrow on a focused card
  * moves it to the adjacent column (Left/Right) or one place up/down. Moves go through `POST /api/tasks/:id/move`
  * with an optimistic update (rolled back on error). `disabled` (filters active) shows the cards without handles.
+ * With paged columns `tasks` holds the loaded cards only: `totals` gives the header counts and `columnEnd` the
+ * column's "load more" footer; a move uses the loaded neighbours (dropping at the end of a partially loaded
+ * column moves the card to the column's real end).
  */
 export function KanbanBoard({
   projectId,
@@ -70,6 +73,8 @@ export function KanbanBoard({
   selectedId = null,
   archivable = 0,
   onArchive,
+  totals,
+  columnEnd,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
@@ -80,6 +85,10 @@ export function KanbanBoard({
   /** Done tasks "Archive done" would archive now: the Done header shows "Archive N" (→ `onArchive`). */
   archivable?: number;
   onArchive?: () => void;
+  /** Tasks per column over all pages (default: the loaded cards). */
+  totals?: Partial<Record<Status, number>>;
+  /** Rendered below a column's cards (the infinite-scroll sentinel). */
+  columnEnd?: (status: Status) => ReactNode;
 }) {
   const move = useMoveTask(projectId);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -248,11 +257,12 @@ export function KanbanBoard({
                 key={status}
                 status={status}
                 ids={ids}
-                count={ids.length}
+                count={totals?.[status] ?? ids.length}
                 highlight={activeColumn === status}
                 disabled={disabled}
                 archivable={status === 'done' ? archivable : 0}
                 onArchive={onArchive}
+                footer={columnEnd?.(status)}
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => onKeyMove(id, key)}>
