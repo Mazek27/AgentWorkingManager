@@ -83,6 +83,14 @@ describe('no legacy UI (spec 10.4)', () => {
     expect(loose).toEqual([]);
   });
 
+  it('no component test files sit directly in components/<domain>/ or pages/', () => {
+    const loose = all
+      .map(rel)
+      .filter((f) => /\.test\.tsx$/.test(f))
+      .filter((f) => /^(components\/[^/]+\/[^/]+|pages\/[^/]+)\.test\.tsx$/.test(f));
+    expect(loose).toEqual([]);
+  });
+
   it('no native <select>, window.confirm, <dialog> or DOM title= tooltips in app code', () => {
     const tsx = code.filter((f) => f.endsWith('.tsx'));
     const codeLines = (files: string[], re: RegExp) => offenders(files, re).filter((l) => !/:\s*(\*|\/\/|\/\*)/.test(l));
