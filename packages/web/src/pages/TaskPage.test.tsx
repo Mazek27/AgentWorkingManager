@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Agent, Project, TaskDetail } from '@awm/shared';
 import { keys } from '../api/keys';
+import { TaskEditForm } from '../components/task/TaskEditForm';
+import { buildTaskEditPatch, canSaveDraft, normalizeDraft } from '../lib/taskEdit';
 import { TaskPage } from './TaskPage';
 
 const agent: Agent = {
@@ -212,5 +214,88 @@ describe('TaskPage (static)', () => {
     expect(html).toContain('Tests green');
     expect(html).toContain('>no handoff<');
     expect(html).toContain('>Archive<');
+  });
+
+  it('renders title and description read-only with an Edit button at the top', () => {
+    const html = render(task);
+    expect(html).toContain('title="Edit title and description"');
+    expect(html).not.toContain('Click to edit');
+    expect(html).not.toContain('aria-label="Task title"');
+    expect(html).not.toContain('aria-label="Task description"');
+    expect(html).not.toContain('<form aria-label="Edit task"');
+    expect(html).toContain('When importing issues, pick a task template from the issue labels.');
+    // The button sits in the top row, next to the breadcrumb and before the title.
+    expect(html.indexOf('title="Edit title and description"')).toBeGreaterThan(html.indexOf('aria-label="Breadcrumb"'));
+    expect(html.indexOf('title="Edit title and description"')).toBeLessThan(html.indexOf('<h1'));
+  });
+
+  it('hides the Edit button when the page is read-only (task in the trash)', () => {
+    const html = render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail);
+    expect(html).not.toContain('title="Edit title and description"');
+    expect(html).toContain('<h1');
+  });
+});
+
+describe('TaskEditForm (static)', () => {
+  it('renders a title input, a description textarea and Save / Cancel', () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TaskEditForm task={task} onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('<form aria-label="Edit task"');
+    expect(html).toMatch(/<input[^>]*id="task-edit-title"[^>]*value="GitHub import: map labels to templates"/);
+    expect(html).toContain('<textarea');
+    expect(html).toContain('When importing issues, pick a task template from the issue labels.');
+    expect(html).toContain('>Save<');
+    expect(html).toContain('>Cancel<');
+    expect(html).toContain('Ctrl+Enter to save, Esc to cancel');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('disables Save for a blank title', () => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TaskEditForm task={{ ...task, title: '   ' } as TaskDetail} onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(html).toContain('aria-invalid="true"');
+  });
+});
+
+describe('task edit helpers', () => {
+  const base = { title: 'Title', description: 'Body' };
+
+  it('returns null when nothing changed', () => {
+    expect(buildTaskEditPatch(base, { title: 'Title', description: 'Body' })).toBeNull();
+    expect(buildTaskEditPatch(base, { title: '  Title  ', description: 'Body\n\n' })).toBeNull();
+    expect(buildTaskEditPatch({ title: 'T', description: null }, { title: 'T', description: '' })).toBeNull();
+  });
+
+  it('sends only the changed fields', () => {
+    expect(buildTaskEditPatch(base, { title: 'New', description: 'Body' })).toEqual({ title: 'New' });
+    expect(buildTaskEditPatch(base, { title: 'Title', description: 'Other' })).toEqual({ description: 'Other' });
+    expect(buildTaskEditPatch(base, { title: 'New', description: 'Other' })).toEqual({ title: 'New', description: 'Other' });
+  });
+
+  it('clears the description with null and trims the title', () => {
+    expect(buildTaskEditPatch(base, { title: ' Title ', description: '  \n' })).toEqual({ description: null });
+    expect(buildTaskEditPatch({ title: 'T', description: null }, { title: ' New ', description: 'x' })).toEqual({
+      title: 'New',
+      description: 'x',
+    });
+  });
+
+  it('refuses a blank title', () => {
+    expect(canSaveDraft({ title: '  ', description: 'x' })).toBe(false);
+    expect(canSaveDraft({ title: 'a', description: '' })).toBe(true);
+    expect(buildTaskEditPatch(base, { title: '   ', description: 'Other' })).toBeNull();
+  });
+
+  it('normalizes the draft', () => {
+    expect(normalizeDraft({ title: ' a ', description: '  x \n\n' })).toEqual({ title: 'a', description: '  x' });
   });
 });
