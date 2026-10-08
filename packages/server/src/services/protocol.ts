@@ -1,4 +1,5 @@
-import { AWM_PROTOCOL_VERSION, type ProtocolStatus } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type ProtocolStatus, type RegisterAgentResult } from '@awm/shared';
+import type { RegisterResult } from './agents.js';
 
 /**
  * One-line notice for `register_agent` when the client's protocol differs from the server's
@@ -15,4 +16,25 @@ export function protocolNotice(
   }
   const declared = client === undefined || client === null ? 'unversioned (protocol 0)' : `protocol ${client}`;
   return `Your AWM instructions are ${declared}; this server speaks protocol ${server}. Follow the server's MCP instructions. Tell the user once: run "awm init <repo>" to refresh CLAUDE.md, or update the awm plugin.`;
+}
+
+/** The `register_agent` / `POST /api/agents/register` payload: AgentsService.register output plus the protocol notice. */
+export function registerAgentResult(r: RegisterResult, clientProtocol?: number | null): RegisterAgentResult {
+  const notice = protocolNotice(r.protocolStatus, clientProtocol);
+  return {
+    agentId: r.agent.id,
+    projectId: r.project.id,
+    projectName: r.project.name,
+    protocolVersion: r.protocolVersion,
+    ...(notice ? { protocolNotice: notice } : {}),
+    claimableTasks: r.claimableTasks,
+    otherOpenCount: r.otherOpenCount,
+    unreadMessages: r.unreadMessages,
+    liveAgents: r.liveAgents,
+    recentHandoffs: r.recentHandoffs,
+    projectNotes: r.projectNotes,
+    templates: r.templates,
+    milestones: r.milestones,
+    definitionOfDone: r.definitionOfDone,
+  };
 }
