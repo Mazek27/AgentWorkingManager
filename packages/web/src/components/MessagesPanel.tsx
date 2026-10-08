@@ -37,7 +37,7 @@ export function MessageItem({ message, now }: { message: Message; now: number })
 /**
  * Project messages (oldest at the top, list kept scrolled to the newest) with a composer for the human:
  * labelled To / Message fields, Enter sends, Shift+Enter inserts a line break. Chrome-less: the caller
- * provides the card and heading (NotesPage) or the tab panel (ProjectPage).
+ * provides the card and heading (the Notes tab).
  */
 export function MessagesPanel({ projectId, agents }: { projectId: string; agents: Agent[] }) {
   const now = useTick(30_000);

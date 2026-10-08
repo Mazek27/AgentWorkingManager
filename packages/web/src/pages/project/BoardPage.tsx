@@ -1,16 +1,12 @@
 import { useState } from 'react';
-import { useGithubStatus, useProjectQuestions } from '../../api/queries';
+import { useProjectQuestions } from '../../api/queries';
 import { ArchiveDoneDialog } from '../../components/ArchiveDoneDialog';
 import { BoardFilters } from '../../components/BoardFilters';
 import { EmptyState, Loading } from '../../components/EmptyState';
-import { ExportModal } from '../../components/ExportModal';
-import { GithubImportModal } from '../../components/GithubImportModal';
 import { KanbanBoard } from '../../components/KanbanBoard';
-import { MilestonesModal } from '../../components/MilestonesModal';
 import { QuestionsBanner } from '../../components/QuestionsBanner';
 import { useProjectLayout } from '../../components/shell/ProjectLayout';
-import { MilestoneNamesContext } from '../../components/TaskCard';
-import { TemplatesModal } from '../../components/TemplatesModal';
+import { MilestoneNamesContext } from '../../components/TaskChips';
 import { TrashList } from '../../components/TrashList';
 import { useProjectTasks } from '../../hooks/useProjectTasks';
 import { btn, mutedText } from '../../lib/ui';
@@ -27,42 +23,6 @@ export function BoardPage() {
   const { filtered, visible, counts, filtersActive, reorderable, trash } = pt;
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [milestonesOpen, setMilestonesOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [githubOpen, setGithubOpen] = useState(false);
-  const githubStatus = useGithubStatus();
-  const milestoneCount = pt.milestones.data?.length ?? 0;
-
-  // Project tools (Export / Templates / Milestones / GitHub import) move to the Settings tab in UI-A T11.
-  const tools = (
-    <>
-      <button
-        type="button"
-        className={btn}
-        onClick={() => setExportOpen(true)}
-        title="Changelog of the done tasks (Markdown preview, copy, download)"
-      >
-        Export
-      </button>
-      <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
-        Templates
-      </button>
-      <button type="button" className={btn} onClick={() => setMilestonesOpen(true)} title="Group tasks into milestones">
-        Milestones{milestoneCount > 0 ? ` (${milestoneCount})` : ''}
-      </button>
-      {githubStatus.data?.enabled !== false && (
-        <button
-          type="button"
-          className={btn}
-          onClick={() => setGithubOpen(true)}
-          title="Import issues of the project's GitHub repository as tasks"
-        >
-          Import from GitHub
-        </button>
-      )}
-    </>
-  );
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -74,7 +34,6 @@ export function BoardPage() {
           milestones={pt.milestones.data ?? []}
           onChange={pt.changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
-          tools={tools}
         />
 
         {!trash.open && <QuestionsBanner questions={questions.data ?? []} taskIndex={pt.taskIndex} />}
@@ -122,18 +81,6 @@ export function BoardPage() {
           </div>
         )}
 
-        <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
-        <MilestonesModal
-          projectId={projectId}
-          open={milestonesOpen}
-          onClose={() => setMilestonesOpen(false)}
-          onShowTasks={(id) => {
-            if (trash.open) trash.toggle();
-            pt.changeFilters({ milestone: id });
-          }}
-        />
-        <GithubImportModal project={project} open={githubOpen} onClose={() => setGithubOpen(false)} />
-        <ExportModal projectId={projectId} projectName={project.name} open={exportOpen} onClose={() => setExportOpen(false)} />
         <ArchiveDoneDialog
           projectId={projectId}
           count={pt.archivableCount}

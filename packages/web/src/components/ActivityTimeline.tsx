@@ -185,13 +185,13 @@ export function protocolChip(a: Activity): string | null {
 }
 
 /**
- * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable and `awm purge`, else the human in
- * the UI.
+ * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable and `awm purge`, else "You" (the
+ * human in the UI).
  */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
-  return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'you (UI)';
+  return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';
 }
 
 /**

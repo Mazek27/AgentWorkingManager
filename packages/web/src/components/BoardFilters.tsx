@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { Agent, Milestone } from '@awm/shared';
 import { moreFiltersCount } from '../lib/projectTasks';
 import type { UiFilters } from '../lib/taskFilters';
@@ -18,7 +18,7 @@ const agentSelect =
  * Board filters (spec 2.3 / 3.1): the search box (`/`) and the "Agent: all" menu in the tab-bar right slot, plus
  * a "More filters" disclosure that opens the rest of the filter bar (milestone, date range, orphaned, needs
  * input, show archived, trash) under the tab bar, so every URL filter stays reachable. The disclosure opens by
- * itself when a deep link activates one of those. `tools` (temporary project tools row) renders inside it.
+ * itself when a deep link activates one of those.
  */
 export function BoardFilters({
   filters,
@@ -27,7 +27,6 @@ export function BoardFilters({
   milestones = [],
   onChange,
   trash,
-  tools,
 }: {
   filters: UiFilters;
   counts: FilterCounts;
@@ -35,7 +34,6 @@ export function BoardFilters({
   milestones?: Milestone[];
   onChange: FilterChange;
   trash?: { count: number; open: boolean; onToggle: () => void };
-  tools?: ReactNode;
 }) {
   const more = moreFiltersCount(filters, trash?.open ?? false);
   const [open, setOpen] = useState(more > 0);
@@ -86,7 +84,6 @@ export function BoardFilters({
             hideAgent
             trash={trash}
           />
-          {tools && <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">{tools}</div>}
         </div>
       )}
     </>

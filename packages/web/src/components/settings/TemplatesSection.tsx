@@ -4,8 +4,8 @@ import { useTemplates } from '../../api/queries';
 import { btn, mutedText } from '../../lib/ui';
 import { Loading } from '../EmptyState';
 import { Modal } from '../Modal';
-import { TemplateForm } from '../TemplatesModal';
 import { SettingsSection } from './SettingsSection';
+import { TemplateForm } from './TemplateForm';
 
 /** `null` = list, `'new'` = create form, otherwise the template being edited (both in a modal). */
 type Editing = null | 'new' | TaskTemplate;

@@ -26,11 +26,6 @@ export function showTrashToggle(count: number, open: boolean): boolean {
   return count > 0 || open;
 }
 
-/** `Trash (n)` label of the project page toggle. */
-export function trashLabel(count: number): string {
-  return `Trash (${count})`;
-}
-
 /** Banner text of a task page while the task is in the trash. */
 export function deletedBannerText(deletedAt: string, now: number = Date.now()): string {
   return `In the trash since ${timeAgo(deletedAt, now)}. It is hidden from the board and from agents; restore it to edit it again.`;

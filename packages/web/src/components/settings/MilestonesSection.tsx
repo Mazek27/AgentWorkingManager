@@ -4,9 +4,9 @@ import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestones } from '../../api/queries';
 import { btn, mutedText } from '../../lib/ui';
 import { Loading } from '../EmptyState';
-import { MilestoneForm, milestoneProgressText } from '../MilestonesModal';
 import { Modal } from '../Modal';
 import { ProgressBar } from '../ProgressBar';
+import { MilestoneForm, milestoneProgressText } from './MilestoneForm';
 import { SettingsSection } from './SettingsSection';
 
 /** `null` = list, `'new'` = create form, otherwise the milestone being edited (both in a modal). */
