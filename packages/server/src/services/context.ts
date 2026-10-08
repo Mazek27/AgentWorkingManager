@@ -19,8 +19,9 @@ export interface ServiceContext {
   subscribe(listener: EventListener): () => void;
 }
 
+/** Dedupe key within one transaction; events with an activity hint are never merged (the key has its row id). */
 const eventKey = (e: ServerEvent) =>
-  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}`;
+  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.activity?.id ?? ''}`;
 
 export function createContext(db: Db, bus: EventBus): ServiceContext {
   let depth = 0;

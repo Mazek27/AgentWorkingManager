@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema, ServerEventSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -460,6 +460,46 @@ describe('SSE', () => {
     const deadline = Date.now() + 2000;
     while (bus.listenerCount > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
     expect(bus.listenerCount).toBe(0);
+  });
+  it('activity.added for an agent status change carries the activity hint and parses with ServerEventSchema', async () => {
+    const reg = services.agents.register({ name: 'bot', project: 'demo' });
+    const task = services.tasks.create({ projectId: reg.project.id, title: 'Hinted' });
+    const ac = new AbortController();
+    const res = await app.request('/api/events', { signal: ac.signal });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    const readUntil = async (needle: string) => {
+      const deadline = Date.now() + 3000;
+      while (!buf.includes(needle)) {
+        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`stream ended; got: ${buf}`);
+        buf += decoder.decode(value, { stream: true });
+      }
+    };
+    await readUntil('event: hello');
+    const patch = await app.request(`/api/tasks/${task.id}`, {
+      ...json('PATCH', { status: 'blocked' }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': reg.agent.id },
+    });
+    expect(patch.status).toBe(200);
+    await readUntil('"activity":{');
+    // Read on until that data line is complete (SSE lines end with \n).
+    while (!/data: [^\n]*"activity":\{[^\n]*\n/.test(buf)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`stream ended; got: ${buf}`);
+      buf += decoder.decode(value, { stream: true });
+    }
+    const line = buf.split('\n').find((l) => l.startsWith('data: ') && l.includes('"activity":{'))!;
+    const ev = ServerEventSchema.parse(JSON.parse(line.slice('data: '.length)));
+    expect(ev).toMatchObject({
+      type: 'activity.added',
+      taskId: task.id,
+      activity: { type: 'task.status_changed', from: 'todo', status: 'blocked', title: 'Hinted', agentName: 'bot' },
+    });
+    ac.abort();
+    await reader.cancel().catch(() => {});
   });
 });
 

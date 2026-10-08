@@ -192,6 +192,26 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(projects).toEqual([expect.objectContaining({ name: 'demo', taskCounts: expect.objectContaining({ done: 2 }) })]);
   });
 
+  it('sync_subtasks blocking 3 subtasks emits 3 hinted activity.added events', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'syncer', project: 'hints' });
+    const t = await call<TaskDetail>('create_task', { projectId, title: 'Burst', subtasks: ['a', 'b', 'c'], agentId });
+    const start = events.length;
+    await call<TaskDetail>('sync_subtasks', {
+      taskId: t.id,
+      agentId,
+      items: ['a', 'b', 'c'].map((title) => ({ title, status: 'blocked' })),
+    });
+    const hints = events
+      .slice(start)
+      .filter((e) => e.type === 'activity.added' && e.activity?.type === 'subtask.status_changed')
+      .map((e) => [e.taskId, e.activity?.status, e.activity?.subtaskTitle, e.activity?.agentName]);
+    expect(hints).toEqual([
+      [t.id, 'blocked', 'a', 'syncer'],
+      [t.id, 'blocked', 'b', 'syncer'],
+      [t.id, 'blocked', 'c', 'syncer'],
+    ]);
+  });
+
   it('claim_task conflict between two agents returns isError naming the holder', async () => {
     const a = await call<RegisterAgentResult>('register_agent', { name: 'agent-a', project: 'claims' });
     const b = await call<RegisterAgentResult>('register_agent', { name: 'agent-b', project: 'claims' });
