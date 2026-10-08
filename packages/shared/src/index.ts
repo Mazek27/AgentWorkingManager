@@ -221,6 +221,8 @@ export const TaskSchema = z.object({
    * list, count and mutation; restore brings them back unchanged. MCP results omit it while null.
    */
   deletedAt: Timestamp.nullable(),
+  /** The milestone this task belongs to (CONTRACT "Milestones"), else null. Cleared when the milestone is deleted. */
+  milestoneId: Id.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -270,6 +272,9 @@ export const ACTIVITY_TYPES = [
   'template.created',
   'template.updated',
   'template.deleted',
+  'milestone.created',
+  'milestone.updated',
+  'milestone.deleted',
   'task.archived',
   'task.unarchived',
   'webhook.created',
@@ -489,6 +494,68 @@ export const SetTemplateInput = z.object({
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
 // ---------------------------------------------------------------------------
+// Milestones (named per-project groups of tasks, CONTRACT "Milestones")
+// ---------------------------------------------------------------------------
+
+/** Milestone name: free text, trimmed; unique per project case-insensitively. */
+export const MilestoneName = z.string().trim().min(1).max(80);
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. */
+export const MilestoneDueDate = z.iso.date();
+
+export const MilestoneSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  description: z.string().nullable(),
+  /** Target date `YYYY-MM-DD`, or null. Informational only (no status rule depends on it). */
+  dueDate: z.string().nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Milestone = z.infer<typeof MilestoneSchema>;
+
+/** Live (non-deleted) tasks of the milestone, in total and by status. */
+export const MilestoneTaskCountsSchema = z.object({
+  total: z.number().int(),
+  todo: z.number().int(),
+  in_progress: z.number().int(),
+  done: z.number().int(),
+  blocked: z.number().int(),
+});
+export type MilestoneTaskCounts = z.infer<typeof MilestoneTaskCountsSchema>;
+
+/** Milestone as listed (`GET /api/projects/:id/milestones`): with its task counts. */
+export const MilestoneWithCountsSchema = MilestoneSchema.extend({
+  taskCounts: MilestoneTaskCountsSchema,
+});
+export type MilestoneWithCounts = z.infer<typeof MilestoneWithCountsSchema>;
+
+/** `POST /api/projects/:id/milestones`. */
+export const CreateMilestoneInput = z.object({
+  name: MilestoneName,
+  description: z.string().max(2000).optional(),
+  dueDate: MilestoneDueDate.optional(),
+});
+export type CreateMilestoneInput = z.infer<typeof CreateMilestoneInput>;
+
+/** `PATCH /api/milestones/:id`; `description: null` / `dueDate: null` clear them. */
+export const UpdateMilestoneInput = z.object({
+  name: MilestoneName.optional(),
+  description: z.string().max(2000).nullable().optional(),
+  dueDate: MilestoneDueDate.nullable().optional(),
+});
+export type UpdateMilestoneInput = z.infer<typeof UpdateMilestoneInput>;
+
+/** MCP `set_milestone` (upsert by name): `description` / `dueDate` omitted = keep, `null` = clear. */
+export const SetMilestoneInput = z.object({
+  projectId: Id,
+  name: MilestoneName,
+  description: z.string().max(2000).nullable().optional(),
+  dueDate: MilestoneDueDate.nullable().optional(),
+});
+export type SetMilestoneInput = z.infer<typeof SetMilestoneInput>;
+
+// ---------------------------------------------------------------------------
 // Handoff summaries (CONTRACT "Handoff summary")
 // ---------------------------------------------------------------------------
 
@@ -628,6 +695,8 @@ export const RegisterAgentResultSchema = z.object({
   projectNotes: ProjectNotesShortSchema.nullable(),
   /** Names of the project's task templates (sorted); pass one as create_task `template`. */
   templates: z.array(z.string()),
+  /** Names of the project's milestones (sorted); pass one as create_task / update_task / list_tasks `milestone`. */
+  milestones: z.array(z.string()),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
 });
@@ -656,6 +725,13 @@ export const ListTasksInput = z.object({
     .boolean()
     .optional()
     .describe('true = list only deleted tasks (the trash), newest deleted first. Default false.'),
+  milestone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe('Only tasks of this milestone (by name, case-insensitive), or "none" for tasks without one.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -749,6 +825,8 @@ export const TaskFilterBaseSchema = z.object({
   q: z.preprocess(emptyAsAbsent, z.string().trim().min(1).max(TASK_FILTER_Q_MAX).optional()),
   /** An agent id, or `none` for unassigned tasks. */
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** A milestone id, or `none` for tasks without a milestone. */
+  milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
@@ -780,6 +858,10 @@ export const CreateTaskInput = z.object({
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
   /** Template name (case-insensitive); its steps are appended after `subtasks`. */
   template: TemplateName.optional(),
+  /** Milestone to file the task under, by id (UI / REST). */
+  milestoneId: Id.optional(),
+  /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
+  milestone: MilestoneName.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -802,6 +884,10 @@ export const UpdateTaskInput = z.object({
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
   /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
   archived: z.boolean().optional(),
+  /** Moves the task to a milestone by id; `null` removes it from its milestone. */
+  milestoneId: Id.nullable().optional(),
+  /** Moves the task to a milestone by name (case-insensitive); `null` removes it. Wins over `milestoneId`. */
+  milestone: MilestoneName.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -1606,6 +1692,7 @@ export const ServerEventSchema = z.object({
     'question.changed',
     'message.changed',
     'template.changed',
+    'milestone.changed',
     'webhook.changed',
   ]),
   projectId: Id,

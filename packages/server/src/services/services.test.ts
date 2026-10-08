@@ -1944,6 +1944,160 @@ describe('templates', () => {
   });
 });
 
+describe('milestones', () => {
+  const milestoneActivity = (projectId: string) =>
+    svc.activity.listForProject(projectId, 50).filter((a) => a.type.startsWith('milestone.'));
+
+  it('create/list/update/delete record milestone.* activity and emit milestone.changed after commit', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    events.length = 0;
+    const m = svc.milestones.create(p.id, { name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
+    expect(m).toMatchObject({ projectId: p.id, name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
+    svc.milestones.create(p.id, { name: 'Beta' });
+    expect(svc.milestones.list(p.id).map((x) => [x.name, x.taskCounts])).toEqual([
+      ['Beta', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
+      ['v1.0', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
+    ]);
+    expect(events).toContainEqual({ type: 'milestone.changed', projectId: p.id });
+    expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });
+
+    const u = svc.milestones.update(m.id, { name: 'V1', description: null, dueDate: null });
+    expect(u).toMatchObject({ name: 'V1', description: null, dueDate: null });
+    expect(svc.milestones.get(m.id)).toEqual(u);
+    events.length = 0;
+    expect(svc.milestones.update(m.id, { name: 'V1' })).toEqual(u);
+    expect(events).toEqual([]);
+    svc.milestones.delete(m.id);
+    expect(svc.milestones.get(m.id)).toBeNull();
+    expect(() => svc.milestones.delete(m.id)).toThrow(NotFoundError);
+    expect(() => svc.milestones.list('nope')).toThrow(NotFoundError);
+
+    expect(
+      milestoneActivity(p.id)
+        .reverse()
+        .map((a) => [a.type, a.payload, a.taskId]),
+    ).toEqual([
+      ['milestone.created', { name: 'v1.0', dueDate: '2026-12-01' }, null],
+      ['milestone.created', { name: 'Beta' }, null],
+      ['milestone.updated', { name: 'V1', changed: ['name', 'description', 'dueDate'] }, null],
+      ['milestone.deleted', { name: 'V1', detachedTasks: 0 }, null],
+    ]);
+  });
+
+  it('names are unique per project case-insensitively; activity is credited to the agent', () => {
+    const { agent, project } = register();
+    svc.milestones.create(project.id, { name: 'v1.0' }, { agentId: agent.id });
+    expect(milestoneActivity(project.id)[0]).toMatchObject({ agentId: agent.id, agentName: 'alice' });
+    events.length = 0;
+    expect(() => svc.milestones.create(project.id, { name: 'V1.0' })).toThrow(ConflictError);
+    expect(() => svc.milestones.update('nope', { name: 'x' })).toThrow(NotFoundError);
+    expect(events).toEqual([]);
+    const other = svc.projects.create({ name: 'other' });
+    expect(svc.milestones.create(other.id, { name: 'v1.0' }).name).toBe('v1.0');
+    const b = svc.milestones.create(other.id, { name: 'beta' });
+    expect(() => svc.milestones.update(b.id, { name: 'V1.0' })).toThrow(ConflictError);
+    expect(() => svc.milestones.deleteByName(project.id, 'chore')).toThrow('Milestone not found: chore (available: v1.0)');
+    expect(() => svc.milestones.deleteByName(svc.projects.create({ name: 'empty' }).id, 'x')).toThrow(
+      'Milestone not found: x (none defined)',
+    );
+    expect(svc.milestones.deleteByName(other.id, 'BETA').name).toBe('beta');
+  });
+
+  it('upsertByName creates, then updates only the given fields and reports created=false', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const first = svc.milestones.upsertByName({ projectId: p.id, name: 'v1.0', description: 'First' });
+    expect(first.created).toBe(true);
+    const second = svc.milestones.upsertByName({ projectId: p.id, name: 'V1.0', dueDate: '2026-12-01' });
+    expect(second).toMatchObject({ created: false, milestone: { id: first.milestone.id, name: 'v1.0', description: 'First', dueDate: '2026-12-01' } });
+    const third = svc.milestones.upsertByName({ projectId: p.id, name: 'v1.0' });
+    expect(third.milestone).toEqual(second.milestone);
+    expect(svc.milestones.list(p.id)).toHaveLength(1);
+  });
+
+  it('tasks carry a milestone by name or id; list filters by milestone / none; counts follow status', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const v1 = svc.milestones.create(p.id, { name: 'v1.0' });
+    const v2 = svc.milestones.create(p.id, { name: 'v2.0' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', milestone: 'V1.0' });
+    const b = svc.tasks.create({ projectId: p.id, title: 'B', milestoneId: v1.id, status: 'done' });
+    const c = svc.tasks.create({ projectId: p.id, title: 'C' });
+    expect([a.milestoneId, b.milestoneId, c.milestoneId]).toEqual([v1.id, v1.id, null]);
+    expect(svc.activity.listForTask(a.id).find((x) => x.type === 'task.created')!.payload).toEqual({
+      title: 'A',
+      subtaskCount: 0,
+      status: 'todo',
+      milestone: 'v1.0',
+    });
+    const titles = (filter: Parameters<Services['tasks']['list']>[1]) => svc.tasks.list(p.id, filter).map((t) => t.title);
+    expect(titles({ milestone: v1.id })).toEqual(['A', 'B']);
+    expect(titles({ milestone: v2.id })).toEqual([]);
+    expect(titles({ milestone: 'none' })).toEqual(['C']);
+    expect(titles({ milestone: v1.id, status: ['done'] })).toEqual(['B']);
+    expect(svc.milestones.list(p.id).map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
+      ['v1.0', 2, 1],
+      ['v2.0', 0, 0],
+    ]);
+
+    // Move by name, by id, and clear; task.updated records the changed field.
+    events.length = 0;
+    expect(svc.tasks.update(c.id, { milestone: 'v2.0' }).milestoneId).toBe(v2.id);
+    expect(svc.tasks.update(a.id, { milestoneId: v2.id }).milestoneId).toBe(v2.id);
+    expect(svc.tasks.update(b.id, { milestoneId: null }).milestoneId).toBeNull();
+    expect(svc.tasks.update(b.id, { milestone: null }).milestoneId).toBeNull();
+    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'] });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id });
+    expect(titles({ milestone: v2.id })).toEqual(['A', 'C']);
+    expect(titles({ milestone: 'none' })).toEqual(['B']);
+    // `milestone` (name) wins over `milestoneId` when both are given.
+    expect(svc.tasks.update(a.id, { milestone: 'v1.0', milestoneId: v2.id }).milestoneId).toBe(v1.id);
+    // Deleted tasks are not counted.
+    svc.tasks.delete(c.id);
+    expect(svc.milestones.list(p.id).find((m) => m.id === v2.id)!.taskCounts.total).toBe(0);
+  });
+
+  it('unknown or foreign milestones are rejected before anything is written', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const other = svc.projects.create({ name: 'other' });
+    const foreign = svc.milestones.create(other.id, { name: 'theirs' });
+    svc.milestones.create(p.id, { name: 'v1.0' });
+    events.length = 0;
+    const acts = svc.activity.listForProject(p.id, 50).length;
+    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestone: 'v3' })).toThrow('Milestone not found: v3 (available: v1.0)');
+    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestoneId: 'nope' })).toThrow(NotFoundError);
+    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestoneId: foreign.id })).toThrow(ConflictError);
+    expect(svc.tasks.list(p.id)).toEqual([]);
+    expect(svc.activity.listForProject(p.id, 50)).toHaveLength(acts);
+    expect(events).toEqual([]);
+    const t = svc.tasks.create({ projectId: p.id, title: 'T' });
+    expect(() => svc.tasks.update(t.id, { milestoneId: foreign.id })).toThrow('Milestone theirs belongs to another project');
+    expect(svc.tasks.get(t.id)!.milestoneId).toBeNull();
+  });
+
+  it('deleting a milestone detaches its tasks (live and deleted) and emits task.changed', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const m = svc.milestones.create(p.id, { name: 'v1.0' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', milestone: 'v1.0' });
+    const d = svc.tasks.create({ projectId: p.id, title: 'D', milestone: 'v1.0' });
+    svc.tasks.delete(d.id);
+    events.length = 0;
+    svc.milestones.delete(m.id);
+    expect(svc.tasks.get(a.id)!.milestoneId).toBeNull();
+    expect(svc.tasks.get(d.id, { includeDeleted: true })!.milestoneId).toBeNull();
+    expect(milestoneActivity(p.id)[0]).toMatchObject({ type: 'milestone.deleted', payload: { name: 'v1.0', detachedTasks: 1 } });
+    expect(events).toContainEqual({ type: 'milestone.changed', projectId: p.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id });
+    expect(svc.tasks.list(p.id, { milestone: 'none' }).map((t) => t.title)).toEqual(['A']);
+  });
+
+  it('register returns milestone names sorted', () => {
+    expect(register().milestones).toEqual([]);
+    const { project } = register();
+    svc.milestones.create(project.id, { name: 'v2.0' });
+    svc.milestones.create(project.id, { name: 'Beta' });
+    expect(register('bob').milestones).toEqual(['Beta', 'v2.0']);
+  });
+});
+
 describe('definition of done', () => {
   const dodActivity = (taskId: string) =>
     svc.activity

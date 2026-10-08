@@ -3,7 +3,8 @@ import type { Status, TaskFilter, TaskWithCounts } from '@awm/shared';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive) go to the server;
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive) go
+ * to the server;
  * `orphaned=1` and `needsInput=1` narrow the server result client-side (derived fields); `archived=1` also lists
  * archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a view option, not a filter.
  */
@@ -11,6 +12,8 @@ export interface UiFilters {
   status: Status | null;
   q: string;
   agent: string;
+  /** A milestone id, `none` (tasks without one) or '' (all). */
+  milestone: string;
   from: string;
   to: string;
   orphaned: boolean;
@@ -23,6 +26,7 @@ export const EMPTY_FILTERS: UiFilters = {
   status: null,
   q: '',
   agent: '',
+  milestone: '',
   from: '',
   to: '',
   orphaned: false,
@@ -30,7 +34,7 @@ export const EMPTY_FILTERS: UiFilters = {
   archived: false,
 };
 
-const PARAMS = ['status', 'q', 'agent', 'from', 'to', 'orphaned', 'needsInput', 'archived'] as const;
+const PARAMS = ['status', 'q', 'agent', 'milestone', 'from', 'to', 'orphaned', 'needsInput', 'archived'] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
@@ -43,6 +47,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     status: isStatus(status) ? status : null,
     q: (params.get('q') ?? '').slice(0, TASK_FILTER_Q_MAX),
     agent: (params.get('agent') ?? '').trim(),
+    milestone: (params.get('milestone') ?? '').trim(),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
@@ -58,6 +63,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.status) out.set('status', filters.status);
   if (filters.q.trim()) out.set('q', filters.q.trim());
   if (filters.agent) out.set('agent', filters.agent);
+  if (filters.milestone) out.set('milestone', filters.milestone);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
@@ -68,7 +74,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
 
 /** Whether any narrowing filter is set (`archived` only widens the list, so it does not count). */
 export function hasActiveFilters(f: UiFilters): boolean {
-  return !!(f.status || f.q.trim() || f.agent || f.from || f.to || f.orphaned || f.needsInput);
+  return !!(f.status || f.q.trim() || f.agent || f.milestone || f.from || f.to || f.orphaned || f.needsInput);
 }
 
 /** Local midnight (`end` = last millisecond) of a `YYYY-MM-DD` date, as an ISO UTC string. */
@@ -85,6 +91,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.status ? { status: [f.status] } : {}),
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.agent ? { agent: f.agent } : {}),
+    ...(f.milestone ? { milestone: f.milestone } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -104,6 +111,7 @@ export function taskFilterQueryString(filter: TaskFilter | undefined): string {
   if (filter.status?.length) p.set('status', filter.status.join(','));
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
+  if (filter.milestone) p.set('milestone', filter.milestone);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

@@ -18,6 +18,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [project-memory](project-memory.md) | Agent context | [MCP] | Durable project conventions and decisions have nowhere to live; sessions start blind. |
 | [task-templates](task-templates.md) | Agent context | [MCP] | Every `create_task` spells out its plan from scratch; plans are inconsistent. |
 | [definition-of-done](definition-of-done.md) | Agent context | [MCP] | No place for completion criteria; `done` records nothing about checks passed. |
+| [milestones](milestones.md) | Agent context | [MCP] | Tasks cannot be grouped by release / feature area; no way to list the tasks of one. |
 | [kanban-view](kanban-view.md) | UI | - | Tasks show only as a status-tab list; no board, no atomic status-plus-position move. |
 | [global-overview](global-overview.md) | UI | - | UI is per-project; no cross-project view of live agents and stuck tasks. |
 | [filters-search](filters-search.md) | UI | - | No text/agent/date filtering; status tab is client-side and lost on reload. |

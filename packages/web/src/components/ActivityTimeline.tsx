@@ -127,6 +127,14 @@ export function describeActivity(a: Activity): string {
       return `updated template "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'template.deleted':
       return `deleted template "${str(p.name)}"`;
+    case 'milestone.created':
+      return `created milestone "${str(p.name)}"${p.dueDate ? ` (due ${str(p.dueDate)})` : ''}`;
+    case 'milestone.updated':
+      return `updated milestone "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'milestone.deleted': {
+      const n = Number(p.detachedTasks) || 0;
+      return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${n} task${n === 1 ? '' : 's'} left without one)` : ''}`;
+    }
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':

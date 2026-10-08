@@ -6,6 +6,7 @@ import {
   useArchiveDone,
   useCreateTask,
   useGithubStatus,
+  useMilestones,
   useMoveTask,
   useProject,
   useProjectActivity,
@@ -27,10 +28,11 @@ import { EmptyState, Loading } from '../components/EmptyState';
 import { ExportModal } from '../components/ExportModal';
 import { GithubImportModal } from '../components/GithubImportModal';
 import { KanbanBoard } from '../components/KanbanBoard';
+import { MilestonesModal } from '../components/MilestonesModal';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
 import { SortableList } from '../components/SortableList';
-import { TaskCard, taskHref } from '../components/TaskCard';
+import { MilestoneNamesContext, TaskCard, taskHref } from '../components/TaskCard';
 import { TASK_SEARCH_ID, TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
 import { MarkdownText } from '../components/MarkdownText';
 import { TemplatesModal } from '../components/TemplatesModal';
@@ -159,6 +161,8 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
   const templates = useTemplates(projectId);
   const [templateName, setTemplateName] = useState('');
+  const milestones = useMilestones(projectId);
+  const [milestoneId, setMilestoneId] = useState('');
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
   const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
 
@@ -174,6 +178,7 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
         ...(template ? { template: template.name } : {}),
+        ...(milestoneId ? { milestoneId } : {}),
       },
       { onSuccess: onDone },
     );
@@ -222,6 +227,21 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
             {templates.data.map((t) => (
               <option key={t.id} value={t.name}>
                 {t.name} ({t.subtasks.length} step{t.subtasks.length === 1 ? '' : 's'})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {milestones.data && milestones.data.length > 0 && (
+        <div>
+          <label className={label} htmlFor="t-milestone">
+            Milestone
+          </label>
+          <select id="t-milestone" className={input} value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)}>
+            <option value="">None</option>
+            {milestones.data.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
               </option>
             ))}
           </select>
@@ -308,6 +328,12 @@ export function ProjectPage() {
   const questions = useProjectQuestions(projectId, 'open');
   const [open, setOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [milestonesOpen, setMilestonesOpen] = useState(false);
+  const milestones = useMilestones(projectId);
+  const milestoneNames = useMemo(
+    () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
+    [milestones.data],
+  );
   const [exportOpen, setExportOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const githubStatus = useGithubStatus();
@@ -401,6 +427,7 @@ export function ProjectPage() {
   }
 
   return (
+    <MilestoneNamesContext.Provider value={milestoneNames}>
     <div>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -457,6 +484,9 @@ export function ProjectPage() {
           </button>
           <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
             Templates
+          </button>
+          <button type="button" className={btn} onClick={() => setMilestonesOpen(true)} title="Group tasks into milestones">
+            Milestones{milestones.data && milestones.data.length > 0 ? ` (${milestones.data.length})` : ''}
           </button>
           <Link to={`/projects/${projectId}/webhooks`} className={btn} title="Send events to Slack, Discord, ntfy or any URL">
             Webhooks
@@ -517,6 +547,7 @@ export function ProjectPage() {
             filters={filters}
             counts={counts}
             agents={agents.data ?? []}
+            milestones={milestones.data ?? []}
             onChange={changeFilters}
             hideStatus={board}
             trash={{ count: trashCount(trash.data), open: trashOpen, onToggle: toggleTrash }}
@@ -630,6 +661,15 @@ export function ProjectPage() {
         <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
       </Modal>
       <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <MilestonesModal
+        projectId={projectId}
+        open={milestonesOpen}
+        onClose={() => setMilestonesOpen(false)}
+        onShowTasks={(id) => {
+          if (trashOpen) toggleTrash();
+          changeFilters({ milestone: id });
+        }}
+      />
       <GithubImportModal project={project.data} open={githubOpen} onClose={() => setGithubOpen(false)} />
       <ExportModal
         projectId={projectId}
@@ -651,5 +691,6 @@ export function ProjectPage() {
         {`Archive ${archivableCount} done task${archivableCount === 1 ? '' : 's'}? Archived tasks are hidden from the list and from agents (Show archived lists them; Unarchive restores one).`}
       </ConfirmDialog>
     </div>
+    </MilestoneNamesContext.Provider>
   );
 }

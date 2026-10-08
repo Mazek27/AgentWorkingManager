@@ -15,6 +15,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.projects());
       inv(keys.tasks(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
+      // Status / milestone changes move the milestones' task counts.
+      inv(keys.milestones(ev.projectId));
       // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       // A deleted or finished task removes its open questions.
@@ -52,6 +54,9 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       break;
     case 'template.changed':
       inv(keys.templates(ev.projectId));
+      break;
+    case 'milestone.changed':
+      inv(keys.milestones(ev.projectId));
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Link } from 'react-router';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useDeleteTask } from '../api/queries';
@@ -17,6 +17,12 @@ import { DragHandle } from './SortableList';
 import { StatusBadge } from './StatusBadge';
 
 const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium';
+
+/**
+ * Milestone names by id for the cards of a page (provided by ProjectPage); a card shows a chip with the name of
+ * its milestone when known. The default (empty) map shows nothing.
+ */
+export const MilestoneNamesContext = createContext<ReadonlyMap<string, string>>(new Map());
 
 /** What a card needs: a task list item; description / notes are never shown (overview items omit them). */
 export type CardTask = Omit<TaskWithCounts, 'description' | 'notes'>;
@@ -113,8 +119,17 @@ export function TaskCard({
   const openSubtasks = c.total - c.done;
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
   const refChip = externalRefChip(task.externalRef);
+  const milestoneName = task.milestoneId ? useContext(MilestoneNamesContext).get(task.milestoneId) : undefined;
   const chips = (
     <>
+      {milestoneName && (
+        <span
+          className={`${chip} max-w-[10rem] truncate bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200`}
+          title={`Milestone: ${milestoneName}`}
+        >
+          {milestoneName}
+        </span>
+      )}
       {refChip && (
         <span
           className={`${chip} bg-slate-100 font-mono text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
