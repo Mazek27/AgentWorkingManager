@@ -1,9 +1,11 @@
 /**
- * Pure helpers of the Overview page: the four stat tiles and the agents-aside second line.
+ * Pure helpers of the Overview page: the four stat tiles, the section / agent groupings and the agents-aside
+ * second line.
  */
-import { overviewGroupOf } from '@awm/shared';
-import type { Agent, Overview, OverviewGroup } from '@awm/shared';
+import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
+import type { Agent, Overview, OverviewGroup, OverviewTask } from '@awm/shared';
 import { agentRowState } from './agents';
+import { agentState, timeAgo } from './format';
 import { formatDuration } from './metrics';
 
 export interface OverviewTileCounts {
@@ -35,6 +37,16 @@ export function overviewTileCounts(
   };
 }
 
+/** Tile labels next to the counts: `1 needs your input`, `3 need your input`, `1 agent live`, `2 agents live`. */
+export function tileLabels(counts: OverviewTileCounts): Record<keyof OverviewTileCounts, string> {
+  return {
+    needsInput: counts.needsInput === 1 ? 'needs your input' : 'need your input',
+    blocked: 'blocked',
+    inProgress: 'in progress',
+    agentsLive: counts.agentsLive === 1 ? 'agent live' : 'agents live',
+  };
+}
+
 /**
  * Second line of an agent row in the Overview aside: `Waiting on your answer` when the agent has an open
  * question (`question` = truthy / count / list), else `Idle 38m · <title>` (idle for `now - lastSeenAt`) or
@@ -53,4 +65,52 @@ export function agentLine(
   const since = Date.parse(state === 'stale' && agent.staleAt ? agent.staleAt : agent.lastSeenAt);
   const prefix = `${state === 'stale' ? 'Stale' : 'Idle'} ${formatDuration(Number.isNaN(since) ? 0 : now - since)}`;
   return title ? `${prefix} · ${title}` : prefix;
+}
+
+/** `now` (under a minute) / `4m` / `2h` / `3d`: the compact age next to an agent name in Overview rows. */
+export function shortAgo(iso: string, now: number = Date.now()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  if (now - t < 60_000) return 'now';
+  return timeAgo(iso, now).replace(/ ago$/, '');
+}
+
+/** Overview tasks per section, in `OVERVIEW_GROUPS` order (every group present, possibly empty). */
+export function groupOverviewTasks<T extends Pick<OverviewTask, 'status' | 'openQuestions'>>(
+  tasks: readonly T[],
+): Map<OverviewGroup, T[]> {
+  const groups = new Map<OverviewGroup, T[]>(OVERVIEW_GROUPS.map((g) => [g, []]));
+  for (const t of tasks) {
+    const g = overviewGroupOf(t);
+    if (g) groups.get(g)!.push(t);
+  }
+  return groups;
+}
+
+/**
+ * Each agent's current task: its first in-progress overview task, else the first overview task it holds (the
+ * payload is ordered by group rank, then `updatedAt` desc).
+ */
+export function currentTaskByAgent<T extends Pick<OverviewTask, 'assignedAgentId' | 'status'>>(
+  tasks: readonly T[],
+): Map<string, T> {
+  const taskOf = new Map<string, T>();
+  for (const t of tasks) {
+    if (!t.assignedAgentId) continue;
+    const prev = taskOf.get(t.assignedAgentId);
+    if (!prev || (prev.status !== 'in_progress' && t.status === 'in_progress')) taskOf.set(t.assignedAgentId, t);
+  }
+  return taskOf;
+}
+
+/**
+ * Agents shown in the aside: the server sends live agents plus the assignees of overview tasks; an agent that
+ * went idle without holding a task fades out on the next tick.
+ */
+export function visibleAgents<A extends Pick<Agent, 'id' | 'lastSeenAt' | 'staleAt'>>(
+  agents: readonly A[],
+  taskOf: ReadonlyMap<string, unknown>,
+  now: number = Date.now(),
+): A[] {
+  return agents.filter((a) => taskOf.has(a.id) || agentState(a, now) === 'live');
 }
