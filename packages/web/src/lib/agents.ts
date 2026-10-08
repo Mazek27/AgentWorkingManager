@@ -1,0 +1,117 @@
+/**
+ * Pure helpers over the cross-project agent list (`GET /api/agents`): the Agents page row state and filter,
+ * session length, grouping by project and the Projects-page "agents line" / "active N ago".
+ */
+import type { Agent, Project } from '@awm/shared';
+import { agentState, type AgentState } from './format';
+import { formatDuration } from './metrics';
+
+type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'>;
+
+/** Row state on the Agents page: `waiting` = has an open question (beats live and idle, never stale). */
+export type AgentRowState = AgentState | 'waiting';
+
+/**
+ * `stale` when the server marked the agent (`staleAt`), else `waiting` when it has an open question
+ * (`waiting` = a boolean, an open-question count or the agent's open questions), else `live` / `idle` by
+ * `lastSeenAt` (see `agentState`).
+ */
+export function agentRowState(
+  agent: AgentLike,
+  waiting: boolean | number | ReadonlyArray<unknown> | null | undefined,
+  now: number = Date.now(),
+): AgentRowState {
+  const base = agentState(agent, now);
+  if (base === 'stale') return base;
+  const isWaiting = Array.isArray(waiting) ? waiting.length > 0 : typeof waiting === 'number' ? waiting > 0 : !!waiting;
+  return isWaiting ? 'waiting' : base;
+}
+
+/** The Agents page segmented filter; `waiting` rows count under their underlying live / idle state. */
+export type AgentFilter = 'all' | AgentState;
+export const AGENT_FILTERS: ReadonlyArray<{ id: AgentFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'live', label: 'Live' },
+  { id: 'idle', label: 'Idle' },
+  { id: 'stale', label: 'Stale' },
+];
+
+/** Agents per filter (`all` = every agent; `live` + `idle` + `stale` = `all`). */
+export function filterCounts(agents: ReadonlyArray<AgentLike>, now: number = Date.now()): Record<AgentFilter, number> {
+  const counts: Record<AgentFilter, number> = { all: agents.length, live: 0, idle: 0, stale: 0 };
+  for (const a of agents) counts[agentState(a, now)] += 1;
+  return counts;
+}
+
+/** The agents a filter shows (same rule as `filterCounts`). */
+export function filterAgents<T extends AgentLike>(agents: readonly T[], filter: AgentFilter, now: number = Date.now()): T[] {
+  return filter === 'all' ? [...agents] : agents.filter((a) => agentState(a, now) === filter);
+}
+
+/**
+ * Length of the agent's session in ms while it is live (`now - registeredAt`: each Claude Code session is its own
+ * agent, so the session runs since registration and grows with the clock); null once it is idle or stale.
+ */
+export function sessionDurationMs(agent: AgentLike & Pick<Agent, 'registeredAt'>, now: number = Date.now()): number | null {
+  if (agentState(agent, now) !== 'live') return null;
+  const start = Date.parse(agent.registeredAt);
+  return Number.isNaN(start) ? null : Math.max(0, now - start);
+}
+
+/** Session column of the Agents table: `1h 12m` for a live agent, `ended` otherwise. */
+export function sessionDuration(agent: AgentLike & Pick<Agent, 'registeredAt'>, now: number = Date.now()): string {
+  const ms = sessionDurationMs(agent, now);
+  return ms === null ? 'ended' : formatDuration(ms);
+}
+
+/** Agents grouped by `projectId` (input order kept inside each group); projects without agents are absent. */
+export function groupByProject<T extends Pick<Agent, 'projectId'>>(agents: readonly T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const a of agents) {
+    const group = map.get(a.projectId);
+    if (group) group.push(a);
+    else map.set(a.projectId, [a]);
+  }
+  return map;
+}
+
+/**
+ * ISO time of the project's last activity as the UI can tell: the later of `project.updatedAt` and the
+ * project's agents' `lastSeenAt`. An approximation (`updatedAt` only moves on project edits); feed it to `timeAgo`.
+ */
+export function lastActiveAt(project: Pick<Project, 'updatedAt'>, agents: ReadonlyArray<Pick<Agent, 'lastSeenAt'>>): string {
+  let best = project.updatedAt;
+  let bestMs = Date.parse(best);
+  if (Number.isNaN(bestMs)) bestMs = -Infinity;
+  for (const a of agents) {
+    const t = Date.parse(a.lastSeenAt);
+    if (!Number.isNaN(t) && t > bestMs) {
+      bestMs = t;
+      best = a.lastSeenAt;
+    }
+  }
+  return best;
+}
+
+export interface AgentsSummary {
+  /** `live` when any agent is live, else `idle` when any is idle, else `none` (no agents, or only stale ones). */
+  state: 'live' | 'idle' | 'none';
+  /** The names in that state, input order. */
+  names: string[];
+  /** `"main, worktree-ui live"` / `"docs-writer idle"` / `"No agents connected"`. */
+  text: string;
+}
+
+/** The project card footer: which agents are connected and in which state (live wins over idle). */
+export function agentsSummary(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): AgentsSummary {
+  const live = agents.filter((a) => agentState(a, now) === 'live').map((a) => a.name);
+  if (live.length > 0) return { state: 'live', names: live, text: `${live.join(', ')} live` };
+  const idle = agents.filter((a) => agentState(a, now) === 'idle').map((a) => a.name);
+  if (idle.length > 0) return { state: 'idle', names: idle, text: `${idle.join(', ')} idle` };
+  return { state: 'none', names: [], text: 'No agents connected' };
+}
+
+/** `agentsSummary(...).text`. */
+export function agentsLine(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): string {
+  return agentsSummary(agents, now).text;
+}

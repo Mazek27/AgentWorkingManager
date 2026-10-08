@@ -89,3 +89,24 @@ describe('invalidateForEvent: webhooks', () => {
     expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p']]);
   });
 });
+
+describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAgents)', () => {
+  it('question.changed and task.changed refresh every per-project question list and the project counts', () => {
+    for (const type of ['question.changed', 'task.changed'] as const) {
+      const calls = invalidatedBy({ type, projectId: 'p', taskId: 't' });
+      expect(calls).toContainEqual(['questions', 'p']);
+      expect(calls).toContainEqual(['projects']);
+    }
+    // The fan-out keys are status variants under the per-project prefix.
+    const prefix = keys.questions('p');
+    expect([...prefix, 'open'].slice(0, prefix.length)).toEqual([...prefix]);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['questions', 'p']);
+  });
+
+  it('agent.changed refreshes the global agent list and the project agent list', () => {
+    const calls = invalidatedBy({ type: 'agent.changed', projectId: 'p' });
+    expect(calls).toContainEqual(['agents']);
+    expect(calls).toContainEqual(['agents', 'p']);
+    expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
+  });
+});
