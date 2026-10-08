@@ -264,6 +264,15 @@ describe('session-start', () => {
     expect(ctx).not.toContain('Open follow-ups');
   });
 
+  it('requests tasks without includeArchived (archived tasks are never listed)', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    await runHook('session-start.mjs', { session_id: 's1', cwd, hook_event_name: 'SessionStart', source: 'startup' });
+    const taskRequests = requests.filter((r) => r.url.startsWith('/api/projects/p1/tasks'));
+    expect(taskRequests.map((r) => r.url)).toEqual(['/api/projects/p1/tasks']);
+    expect(requests.some((r) => r.url.includes('includeArchived'))).toBe(false);
+  });
+
   it('lists follow-ups from recent handoffs with non-empty remaining', async () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
     routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
@@ -695,6 +704,19 @@ describe('capture-state', () => {
       tool_response: mcpResult(task({ status: 'done', summary: null, hint: 'Task done without a handoff.' })),
     });
     expect(readState('s2c').taskId).toBeUndefined();
+  });
+
+  it('update_task that archives a done task clears the current task', async () => {
+    writeState('s2d', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    await runHook('capture-state.mjs', {
+      session_id: 's2d',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', archived: true, agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'done', archivedAt: minutesAgo(0) })),
+    });
+    const s = readState('s2d');
+    expect(s.taskId).toBeUndefined();
+    expect(s.agentId).toBe('a1');
   });
 
   it('update_task done with dodConfirmed (and a dodWarning) clears the current task', async () => {
