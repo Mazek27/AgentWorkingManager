@@ -2,6 +2,15 @@
 
 Local task board for Claude Code agents: MCP server + SQLite + live React UI. See README.md for usage.
 
+## Working in this repo: always use the AWM plugin
+
+Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, board at http://localhost:4000, project `AgentWorkingManager`). No work happens off the board:
+
+- At session start run `/awm:awm-start` (registers the agent and lets you claim a task). For new work (a spec, feature, bug) use `/awm:awm-plan` to create a task with a subtask plan before writing code.
+- Follow the AWM protocol from the plugin / MCP instructions: subtask statuses, `add_links` after every commit, `ask_human` for decisions, `update_task` with `summary` + `dodConfirmed` when finished, `release_task` if you stop early.
+- Subagents you spawn work on their own AWM task or subtask (pass them the `taskId`), and they report through AWM too.
+- If the `awm` MCP server is unavailable (server not running on :4000, plugin not installed), tell the user and ask before going on without the board. Don't silently skip it.
+
 ## Layout
 
 pnpm monorepo (`packages/*`):
