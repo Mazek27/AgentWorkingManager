@@ -1,4 +1,4 @@
-import { and, count, desc, eq, getTableColumns, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import {
   NOTE_ENTRIES_IN_DETAIL,
   NOTE_ENTRIES_PAGE_DEFAULT,
@@ -7,6 +7,7 @@ import {
   type NoteEntry,
 } from '@awm/shared';
 import { noteEntries, subtasks } from '../db/schema.js';
+import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { Actor, ServiceContext } from './context.js';
 import { assertLiveSubtaskOf, authorOf, mustGetLiveTaskRef } from './task-queries.js';
@@ -53,6 +54,20 @@ export function createNoteEntriesService(ctx: ServiceContext) {
       .where(where)
       .get()?.n ?? 0;
 
+  /** Entries after `entryId` in newest-first order (the `beforeId` cursor); the cursor must be an entry of the task. */
+  const olderThan = (taskId: string, entryId: string): SQL => {
+    const cursor = db
+      .select({ createdAt: noteEntries.createdAt, rowid: sql<number>`${noteEntries}.rowid` })
+      .from(noteEntries)
+      .where(and(eq(noteEntries.id, entryId), eq(noteEntries.taskId, taskId)))
+      .get();
+    if (!cursor) throw new NotFoundError('Note entry', entryId);
+    return or(
+      lt(noteEntries.createdAt, cursor.createdAt),
+      and(eq(noteEntries.createdAt, cursor.createdAt), lt(sql`${noteEntries}.rowid`, cursor.rowid)),
+    )!;
+  };
+
   return {
     /**
      * Inserts one entry. The task must be live and `subtaskId` a live subtask of it (NotFoundError with the restore
@@ -84,7 +99,11 @@ export function createNoteEntriesService(ctx: ServiceContext) {
       if (query.subtaskId !== undefined) assertLiveSubtaskOf(db, taskId, query.subtaskId);
       const where = visible(taskId, query.subtaskId);
       const entries = page(
-        and(where, query.before ? lt(noteEntries.createdAt, query.before) : undefined)!,
+        and(
+          where,
+          query.before ? lt(noteEntries.createdAt, query.before) : undefined,
+          query.beforeId !== undefined ? olderThan(taskId, query.beforeId) : undefined,
+        )!,
         query.limit ?? NOTE_ENTRIES_PAGE_DEFAULT,
       );
       return { entries, total: total(where) };

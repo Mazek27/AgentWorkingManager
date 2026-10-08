@@ -169,6 +169,9 @@ describe('note entries over REST', () => {
     const older = await page('?limit=2&before=2026-10-08T10:02:00.000Z');
     expect(older.entries.map((e) => e.body)).toEqual(['n1', 'n0']);
     expect(older.total).toBe(4);
+    const byId = await page(`?limit=2&beforeId=${all.entries[1]!.id}`);
+    expect(byId.entries.map((e) => e.body)).toEqual(['n1', 'n0']);
+    expect((await app.request(`/api/tasks/${task.id}/note-entries?beforeId=nope`)).status).toBe(404);
     expect((await page(`?subtaskId=${task.subtasks[0]!.id}`)).entries.map((e) => e.body)).toEqual(['sub']);
     expect((await app.request(`/api/tasks/${task.id}/note-entries?limit=0`)).status).toBe(400);
     expect((await app.request('/api/tasks/nope/note-entries')).status).toBe(404);
