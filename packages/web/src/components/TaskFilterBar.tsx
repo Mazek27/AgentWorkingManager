@@ -60,18 +60,21 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
  * Filter bar of the project task list: status tabs (+ Orphaned / Needs input toggles, shown when any task
  * qualifies or the toggle is on), "Show archived" (lists archived tasks too), text search, agent, last-updated
  * date range and Clear (which keeps "Show archived").
- * State lives in the URL (see lib/taskFilters).
+ * State lives in the URL (see lib/taskFilters). `hideStatus` drops the status tabs (the board's columns are the
+ * status filter).
  */
 export function TaskFilterBar({
   filters,
   counts,
   agents,
   onChange,
+  hideStatus = false,
 }: {
   filters: UiFilters;
   counts: FilterCounts;
   agents: Agent[];
   onChange: FilterChange;
+  hideStatus?: boolean;
 }) {
   const active = hasActiveFilters(filters);
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
@@ -79,23 +82,25 @@ export function TaskFilterBar({
   return (
     <div className="mb-3 space-y-2">
       <div className="flex flex-wrap items-center gap-1">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Task status">
-          {STATUS_TABS.map((s) => {
-            const selected = (filters.status ?? 'all') === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => onChange({ status: s === 'all' ? null : s })}
-                className={pill(selected)}
-              >
-                {s === 'all' ? 'All' : statusLabel(s)} <span className="opacity-60">{counts[s]}</span>
-              </button>
-            );
-          })}
-        </div>
+        {!hideStatus && (
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Task status">
+            {STATUS_TABS.map((s) => {
+              const selected = (filters.status ?? 'all') === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => onChange({ status: s === 'all' ? null : s })}
+                  className={pill(selected)}
+                >
+                  {s === 'all' ? 'All' : statusLabel(s)} <span className="opacity-60">{counts[s]}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {(counts.orphaned > 0 || filters.orphaned) && (
           <button
             type="button"

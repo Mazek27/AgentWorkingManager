@@ -87,61 +87,76 @@ export function TaskCard({
   task,
   taskIndex,
   deletable = true,
+  compact = false,
 }: {
   task: TaskWithCounts;
   taskIndex?: Map<string, TaskRef>;
   /** Show the delete button (with confirm). */
   deletable?: boolean;
+  /** Board card: no status badge (the column states it), chips wrap under the title. */
+  compact?: boolean;
 }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
+  const chips = (
+    <>
+      {waiting && (
+        <span
+          className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
+          title={waiting.title}
+        >
+          {waiting.text}
+        </span>
+      )}
+      {waiting && task.status === 'in_progress' && (
+        <span
+          className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
+          title="Started before all of its dependencies were done"
+        >
+          started early
+        </span>
+      )}
+      {task.status === 'done' && openSubtasks > 0 && (
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          open subtasks
+        </span>
+      )}
+      {task.status === 'done' && <DodChip check={task.dodCheck} />}
+      {task.archivedAt && (
+        <span
+          className={`${chip} bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400`}
+          title={`Archived ${timeAgo(task.archivedAt, now)}`}
+        >
+          archived
+        </span>
+      )}
+      <OrphanedPill task={task} />
+      <NeedsInputBadge count={task.openQuestions} />
+    </>
+  );
   return (
     <div className={`${card} flex items-stretch gap-1 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''}`}>
-      <DragHandle className="my-2 ml-1 self-start py-1" />
+      <DragHandle className="my-2 ml-1 self-start py-1" title={compact ? 'Drag to move (or focus, press Space, then the arrow keys)' : undefined} />
       <Link
         to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
-        className="block min-w-0 flex-1 p-3"
+        className={`block min-w-0 flex-1 ${compact ? 'p-2.5' : 'p-3'}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-sm font-medium">{task.title}</h3>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {waiting && (
-              <span
-                className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
-                title={waiting.title}
-              >
-                {waiting.text}
-              </span>
-            )}
-            {waiting && task.status === 'in_progress' && (
-              <span
-                className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
-                title="Started before all of its dependencies were done"
-              >
-                started early
-              </span>
-            )}
-            {task.status === 'done' && openSubtasks > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                open subtasks
-              </span>
-            )}
-            {task.status === 'done' && <DodChip check={task.dodCheck} />}
-            {task.archivedAt && (
-              <span
-                className={`${chip} bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400`}
-                title={`Archived ${timeAgo(task.archivedAt, now)}`}
-              >
-                archived
-              </span>
-            )}
-            <OrphanedPill task={task} />
-            <NeedsInputBadge count={task.openQuestions} />
-            <StatusBadge status={task.status} />
+        {compact ? (
+          <>
+            <h3 className="text-sm font-medium break-words">{task.title}</h3>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
+          </>
+        ) : (
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-sm font-medium">{task.title}</h3>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {chips}
+              <StatusBadge status={task.status} />
+            </div>
           </div>
-        </div>
+        )}
         {c.total > 0 && (
           <div className="mt-2">
             <ProgressBar done={c.done} total={c.total} />
