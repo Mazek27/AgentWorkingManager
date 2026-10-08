@@ -31,3 +31,12 @@ describe('invalidateForEvent: notes history', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p', taskId: 't' })).not.toContainEqual(['note-versions', 't']);
   });
 });
+
+describe('invalidateForEvent: metrics', () => {
+  it('activity.added and agent.changed refresh every metrics query of the project', () => {
+    expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
+    const prefix = keys.metrics('p');
+    expect(keys.metricsFor('p', '7d', true).slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});
