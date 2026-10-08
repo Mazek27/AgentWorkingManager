@@ -104,25 +104,27 @@ async function errorText(res) {
 }
 
 /**
- * fetch() against the AWM REST API with a 3 s timeout and the API token (`authToken()`) when one is set.
- * Returns parsed JSON (null for 204). Throws on network errors, and ApiError (with the server's `error` text in
- * the message) on HTTP errors.
+ * fetch() against the AWM REST API with a timeout (`init.timeoutMs`, default 3 s for hooks) and the API token
+ * (`authToken()`) when one is set. Returns parsed JSON (null for 204). Throws on network errors / timeouts, and
+ * ApiError (with the server's `error` text in the message) on HTTP errors.
  */
 export async function api(path, init = {}) {
+  const { timeoutMs = API_TIMEOUT_MS, ...opts } = init;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const headers = { accept: 'application/json', ...(init.headers || {}) };
+    const headers = { accept: 'application/json', ...(opts.headers || {}) };
     const token = authToken();
     if (token) headers.authorization = `Bearer ${token}`;
-    if (init.body !== undefined && typeof init.body !== 'string') {
-      init = { ...init, body: JSON.stringify(init.body) };
+    let body = opts.body;
+    if (body !== undefined && typeof body !== 'string') {
+      body = JSON.stringify(body);
       headers['content-type'] = 'application/json';
     }
-    const res = await fetch(baseUrl() + path, { ...init, headers, signal: ctrl.signal });
+    const res = await fetch(baseUrl() + path, { ...opts, body, headers, signal: ctrl.signal });
     if (!res.ok) {
       const detail = await errorText(res);
-      throw new ApiError(res.status, `${init.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+      throw new ApiError(res.status, `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
     }
     if (res.status === 204) return null;
     const text = await res.text();

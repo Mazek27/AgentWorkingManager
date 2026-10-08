@@ -6,7 +6,8 @@ const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
 // Deliberately ignored (no task in their result; must not change the current task): list_projects, list_tasks,
 // post_message, read_messages, get_project_notes, set_project_notes, list_templates, set_template, delete_template,
-// list_milestones, set_milestone, delete_milestone.
+// list_milestones, set_milestone, delete_milestone, attach_document, list_documents, get_document (their results
+// are document metas: they must not change the current task).
 // Results carry { questionId, taskId, status }: asking about / waiting on a task makes it current.
 const QUESTION_TOOLS = new Set(['ask_human', 'wait_for_answer', 'cancel_question']);
 
