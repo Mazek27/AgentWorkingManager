@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema, ServerEventSchema } from '@awm/shared';
@@ -1237,5 +1239,50 @@ describe('notes history over REST', () => {
     });
     const list = (await (await app.request(`/api/tasks/${t.id}/note-versions`)).json()) as Version[];
     expect(list).toEqual([expect.objectContaining({ body: 'draft', agentName: 'scribe' })]);
+  });
+});
+
+describe('static UI (PWA manifest, LAN Host)', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'awm-static-'));
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>AWM</title>');
+    writeFileSync(path.join(dir, 'manifest.webmanifest'), JSON.stringify({ name: 'Agent Working Manager', short_name: 'AWM' }));
+    mkdirSync(path.join(dir, 'icons'));
+    writeFileSync(path.join(dir, 'icons', 'icon-192.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const staticApp = (hostname?: string) =>
+    createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: dir, ...(hostname ? { hostname } : {}) });
+  const get = (a: Hono, url: string, host = 'localhost:4000') => a.request(url, { headers: { host } });
+
+  it('serves /manifest.webmanifest as a manifest, not the SPA index.html', async () => {
+    const res = await get(staticApp(), '/manifest.webmanifest');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^application\/manifest\+json/);
+    expect(await res.json()).toMatchObject({ short_name: 'AWM' });
+    const icon = await get(staticApp(), '/icons/icon-192.png');
+    expect(icon.headers.get('content-type')).toBe('image/png');
+  });
+
+  it('still falls back to index.html for client routes', async () => {
+    const res = await get(staticApp(), '/projects/abc');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^text\/html/);
+    expect(await res.text()).toContain('<title>AWM</title>');
+  });
+
+  it('rejects a LAN Host by default and with --host 0.0.0.0 (documented; use --host <LAN-IP>)', async () => {
+    expect((await get(staticApp(), '/', '192.168.1.5:4000')).status).toBe(403);
+    expect((await get(staticApp('0.0.0.0'), '/', '192.168.1.5:4000')).status).toBe(403);
+  });
+
+  it('allows the LAN Host when bound to that address', async () => {
+    const lan = staticApp('192.168.1.5');
+    expect((await get(lan, '/', '192.168.1.5:4000')).status).toBe(200);
+    expect((await get(lan, '/manifest.webmanifest', '192.168.1.5:4000')).status).toBe(200);
+    expect((await get(lan, '/', '192.168.1.6:4000')).status).toBe(403);
+    expect((await get(lan, '/', 'localhost:4000')).status).toBe(200);
   });
 });
