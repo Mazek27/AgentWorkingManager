@@ -1,6 +1,8 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import type { LiveStatus } from '../hooks/useLiveUpdates';
 import { useLiveStatus } from '../hooks/useLiveUpdates';
+import { useNotifier } from '../hooks/useNotifications';
+import { NotificationSettings } from './NotificationSettings';
 
 const STATUS_UI: Record<LiveStatus, { dot: string; label: string }> = {
   open: { dot: 'bg-emerald-500', label: 'Live' },
@@ -29,6 +31,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout() {
   const { pathname } = useLocation();
+  useNotifier();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -46,7 +49,10 @@ export function Layout() {
               </NavLink>
             </nav>
           </div>
-          <ConnectionIndicator />
+          <div className="flex items-center gap-3">
+            <NotificationSettings />
+            <ConnectionIndicator />
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
