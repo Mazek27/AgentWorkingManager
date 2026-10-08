@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
+import { useHotkeys } from '../hooks/useHotkeys';
+import { useListSelection } from '../hooks/useListSelection';
+import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
+import { isInteractiveTarget } from '../lib/shortcuts';
 import { useCreateProject, useProjects } from '../api/queries';
 import type { ProjectWithCounts } from '../api/queries';
-import { btn, btnPrimary, card, input, label } from '../lib/ui';
+import { btn, btnPrimary, card, input, label, selectedRing } from '../lib/ui';
 
 function NewProjectForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
@@ -88,7 +92,8 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ProjectCard({ project }: { project: ProjectWithCounts }) {
+function ProjectCard({ project, selected = false }: { project: ProjectWithCounts; selected?: boolean }) {
+  const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const c = project.taskCounts;
   const chips: Array<[string, number, string]> = [
     ['todo', c.todo, 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'],
@@ -98,8 +103,11 @@ function ProjectCard({ project }: { project: ProjectWithCounts }) {
   ];
   return (
     <Link
+      ref={ref}
       to={`/projects/${project.id}`}
-      className={`${card} block p-4 transition-shadow hover:shadow-md`}
+      aria-current={selected ? 'true' : undefined}
+      data-selected={selected || undefined}
+      className={`${card} block p-4 transition-shadow hover:shadow-md ${selected ? selectedRing : ''}`}
     >
       <h2 className="font-semibold">{project.name}</h2>
       {project.rootPath && (
@@ -147,6 +155,23 @@ function ProjectCard({ project }: { project: ProjectWithCounts }) {
 export function ProjectsPage() {
   const { data, isPending, error } = useProjects();
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  // j / k walk the grid in reading order (one column for the selection helper).
+  const columns = useMemo(() => [(data ?? []).map((p) => p.id)], [data]);
+  const selection = useListSelection(columns, 'projects');
+  const openSelected = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
+    if (!selection.selectedId) return false;
+    navigate(`/projects/${selection.selectedId}`);
+  };
+  useHotkeys({
+    j: () => void selection.move('down'),
+    k: () => void selection.move('up'),
+    o: openSelected,
+    Enter: openSelected,
+    n: () => setOpen(true),
+    Escape: () => (selection.clear() ? undefined : false),
+  });
 
   return (
     <div>
@@ -168,7 +193,7 @@ export function ProjectsPage() {
       {data && data.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((p) => (
-            <ProjectCard key={p.id} project={p} />
+            <ProjectCard key={p.id} project={p} selected={p.id === selection.selectedId} />
           ))}
         </div>
       )}

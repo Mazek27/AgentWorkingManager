@@ -67,11 +67,14 @@ export function KanbanBoard({
   tasks,
   taskIndex,
   disabled,
+  selectedId = null,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
   taskIndex?: Map<string, TaskRef>;
   disabled: boolean;
+  /** Keyboard-selected card (j / k / h / l on the project page). */
+  selectedId?: string | null;
 }) {
   const move = useMoveTask(projectId);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -246,7 +249,7 @@ export function KanbanBoard({
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => onKeyMove(id, key)}>
-                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} compact />
+                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} compact selected={id === selectedId} />
                   </KanbanItem>
                 ))}
               </KanbanColumn>

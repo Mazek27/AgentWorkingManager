@@ -3,6 +3,7 @@ import type { LiveStatus } from '../hooks/useLiveUpdates';
 import { useLiveStatus } from '../hooks/useLiveUpdates';
 import { useNotifier } from '../hooks/useNotifications';
 import { NotificationSettings } from './NotificationSettings';
+import { ShortcutHelp } from './ShortcutHelp';
 import { ThemeToggle } from './ThemeToggle';
 
 const STATUS_UI: Record<LiveStatus, { dot: string; label: string }> = {
@@ -38,8 +39,9 @@ export function Layout() {
       <header className="border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-4">
-            <Link to="/" className="text-sm font-semibold tracking-tight">
-              Agent Working Manager
+            <Link to="/" className="text-sm font-semibold tracking-tight" title="Agent Working Manager">
+              <span className="sm:hidden">AWM</span>
+              <span className="hidden sm:inline">Agent Working Manager</span>
             </Link>
             <nav className="flex items-center gap-3 text-sm">
               <NavLink to="/" className={() => navClass({ isActive: !pathname.startsWith('/overview') })}>
@@ -51,6 +53,7 @@ export function Layout() {
             </nav>
           </div>
           <div className="flex items-center gap-3">
+            <ShortcutHelp />
             <ThemeToggle />
             <NotificationSettings />
             <ConnectionIndicator />

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useDeleteTask } from '../api/queries';
+import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
 import { useTick } from '../hooks/useTick';
 import { agentState, agentStateTitle, timeAgo } from '../lib/format';
-import { card } from '../lib/ui';
+import { card, selectedRing } from '../lib/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DodChip } from './DodChip';
 import { LiveDot } from './LiveDot';
@@ -28,7 +29,11 @@ function waitingOn(task: CardTask, index?: Map<string, TaskRef>) {
   return { text: `waiting on ${ids.length}: ${shown}${more}`, title: `Waiting on: ${names.join(', ')}` };
 }
 
-/** `taskIndex` (the project's tasks by id) names the prerequisites in the "waiting on" chip. */
+/** Link target of a task card (straight to the open question when there is one). */
+export function taskHref(task: Pick<CardTask, 'id' | 'projectId' | 'openQuestions'>): string {
+  return `/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`;
+}
+
 /** Violet "needs input" badge: the task has open questions to the human. */
 export function NeedsInputBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -93,6 +98,7 @@ export function TaskCard({
   compact = false,
   projectName,
   idleHint = false,
+  selected = false,
 }: {
   task: CardTask;
   taskIndex?: Map<string, TaskRef>;
@@ -104,7 +110,10 @@ export function TaskCard({
   projectName?: string;
   /** Flag an in-progress task whose assignee is idle (not live, not yet stale) with an "agent idle" chip. */
   idleHint?: boolean;
+  /** Keyboard selection (j / k): ring + `aria-current`, scrolled into view; DOM focus is not moved. */
+  selected?: boolean;
 }) {
+  const ref = useScrollIntoViewWhen<HTMLDivElement>(selected);
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
@@ -154,10 +163,15 @@ export function TaskCard({
     </>
   );
   return (
-    <div className={`${card} flex items-stretch gap-1 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''}`}>
+    <div
+      ref={ref}
+      data-selected={selected || undefined}
+      className={`${card} flex items-stretch gap-1 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''} ${selected ? selectedRing : ''}`}
+    >
       <DragHandle className="my-2 ml-1 self-start py-1" title={compact ? 'Drag to move (or focus, press Space, then the arrow keys)' : undefined} />
       <Link
-        to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
+        to={taskHref(task)}
+        aria-current={selected ? 'true' : undefined}
         className={`block min-w-0 flex-1 ${compact ? 'p-2.5' : 'p-3'}`}
       >
         {projectName !== undefined && (
