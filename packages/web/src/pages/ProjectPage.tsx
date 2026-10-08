@@ -22,6 +22,7 @@ import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
 import { AgentChip } from '../components/AgentChip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, Loading } from '../components/EmptyState';
+import { ExportModal } from '../components/ExportModal';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
@@ -302,6 +303,7 @@ export function ProjectPage() {
   const questions = useProjectQuestions(projectId, 'open');
   const [open, setOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [asideTab, setAsideTab] = useState<AsideTab>('activity');
 
   // Project totals (not narrowed by the other filters); "N of M" below shows the filtered result.
@@ -420,6 +422,14 @@ export function ProjectPage() {
           <Link to={`/projects/${projectId}/timeline`} className={btn} title="Agent sessions over time (t)">
             Timeline
           </Link>
+          <button
+            type="button"
+            className={btn}
+            onClick={() => setExportOpen(true)}
+            title="Changelog of the done tasks (Markdown preview, copy, download)"
+          >
+            Export
+          </button>
           <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
             Templates
           </button>
@@ -571,6 +581,12 @@ export function ProjectPage() {
         <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
       </Modal>
       <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <ExportModal
+        projectId={projectId}
+        projectName={project.data.name}
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+      />
       <ConfirmDialog
         open={confirmArchive}
         title="Archive done tasks"

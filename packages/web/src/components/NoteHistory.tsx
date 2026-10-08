@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { NoteVersion } from '@awm/shared';
 import { useNoteVersions, useUpdateSubtask, useUpdateTask } from '../api/queries';
 import { useTick } from '../hooks/useTick';
+import { copyText } from '../lib/clipboard';
 import { timeAgo } from '../lib/format';
 import { isSameAsCurrent, notePreview, replacedByLabel } from '../lib/noteHistory';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -9,32 +10,6 @@ import { MarkdownText, MarkdownToggle } from './MarkdownText';
 
 const smallBtn =
   'rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800';
-
-/** Copies via the async Clipboard API, falling back to execCommand (plain-HTTP LAN addresses have no clipboard API). */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fall through to the legacy path
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.appendChild(area);
-  area.select();
-  try {
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    area.remove();
-  }
-}
 
 function VersionItem({
   version,

@@ -26,4 +26,8 @@ export const keys = {
   timeline: (projectId: string) => ['timeline', projectId] as const,
   /** One timeline query: child of timeline(projectId). */
   timelineFor: (projectId: string, range: string) => ['timeline', projectId, range] as const,
+  /** Prefix of every changelog preview of a project. */
+  changelog: (projectId: string) => ['changelog', projectId] as const,
+  /** One changelog preview (`search` = its query string): child of changelog(projectId). */
+  changelogFor: (projectId: string, search: string) => ['changelog', projectId, search] as const,
 };

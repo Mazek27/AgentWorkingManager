@@ -20,6 +20,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       // A deleted or finished task removes its open questions.
       inv(keys.questions(ev.projectId));
       inv(keys.overview());
+      // Completions, summaries and links feed an open Export preview.
+      inv(keys.changelog(ev.projectId));
       break;
     case 'question.changed':
       inv(keys.projects());
@@ -33,6 +35,7 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       if (ev.taskId) inv(keys.task(ev.taskId));
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       inv(keys.overview());
+      inv(keys.changelog(ev.projectId));
       break;
     case 'activity.added':
       if (ev.taskId) inv(keys.task(ev.taskId));
