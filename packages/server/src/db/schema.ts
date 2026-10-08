@@ -191,6 +191,76 @@ export const noteVersions = sqliteTable(
   (t) => [index('note_versions_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
 );
 
+/**
+ * Appended notes (CONTRACT "Note entries"): one row per add_note / release_task note. `subtaskId` null = a
+ * task-level entry. Hidden while the subtask is in the trash; removed with their task / subtask (CASCADE).
+ * No FK on the agent (name denormalised, like activity).
+ */
+export const noteEntries = sqliteTable(
+  'note_entries',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    subtaskId: text('subtask_id').references(() => subtasks.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('note_entries_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
+);
+
+/**
+ * Markdown documents of a task or subtask (CONTRACT "Documents"): name unique per (task, subtask); the current
+ * content lives here, previous versions in `documentVersions`. `size` = UTF-8 bytes of `content`.
+ */
+export const taskDocuments = sqliteTable(
+  'task_documents',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    subtaskId: text('subtask_id').references(() => subtasks.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    content: text('content').notNull(),
+    size: integer('size').notNull(),
+    version: integer('version').notNull().default(1),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('task_documents_target_name_uq').on(t.taskId, sql`coalesce(${t.subtaskId}, '')`, t.name),
+    index('task_documents_project_idx').on(t.projectId),
+  ],
+);
+
+/** Previous versions of a document (at most DOCUMENT_VERSIONS_KEPT per document, pruned by the service). */
+export const documentVersions = sqliteTable(
+  'document_versions',
+  {
+    id: text('id').primaryKey(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => taskDocuments.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    content: text('content').notNull(),
+    size: integer('size').notNull(),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    /** When this version was written (the document's `updatedAt` at that time). */
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('document_versions_doc_version_uq').on(t.documentId, t.version)],
+);
+
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */
 export const taskDependencies = sqliteTable(
   'task_dependencies',
