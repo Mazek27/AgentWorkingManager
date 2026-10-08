@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { AddLinksInput, AddNoteInput, AddSubtasksInput, CreateTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
+import { AddLinksInput, AddNoteInput, AddSubtasksInput, CreateTaskInput, MoveTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody } from '../validate.js';
@@ -24,6 +24,12 @@ export function taskRoutes(s: Services) {
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateTaskInput);
     return c.json(s.tasks.update(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Reorders (and with `status` re-statuses) the task; CONTRACT "Reordering". */
+  app.post('/:id/move', async (c) => {
+    const input = await parseBody(c, MoveTaskInput);
+    return c.json(s.tasks.move(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   app.delete('/:id', (c) => {

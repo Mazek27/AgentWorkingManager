@@ -1,5 +1,5 @@
-import { eq, max } from 'drizzle-orm';
-import type { AddSubtasksInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
+import { asc, eq, max } from 'drizzle-orm';
+import type { AddSubtasksInput, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -7,6 +7,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
+import { beforeIndex, planMove, renumber } from './ordering.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
@@ -140,6 +141,41 @@ export function createSubtasksService(
 
         if (statusChanged) promoteParent(task, actor, ts);
         return updated;
+      });
+      touch(actor);
+      return result;
+    },
+
+    /**
+     * Moves the subtask in front of sibling `beforeId` (CONTRACT "Reordering"); null/omitted or stale (unknown, itself,
+     * another task) -> end. Renumbers the task's subtasks 1..N in one IMMEDIATE transaction and records
+     * `subtask.updated {changed: ['position'], from, to}` (1-based). Never changes a status or promotes the parent.
+     */
+    move(id: string, input: MoveSubtaskInput, actor?: Actor): Subtask {
+      const result = ctx.mutate(() => {
+        const { sub, task } = mustGetWithTask(id);
+        const rows = db
+          .select({ id: subtasks.id, position: subtasks.position })
+          .from(subtasks)
+          .where(eq(subtasks.taskId, task.id))
+          .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
+          .all();
+        const plan = planMove(rows, id, (rest) => beforeIndex(rest, input.beforeId))!;
+        if (plan.to === plan.from) return sub;
+        renumber(plan.next, (rowId, position) => {
+          db.update(subtasks).set({ position }).where(eq(subtasks.id, rowId)).run();
+        });
+        db.update(subtasks).set({ updatedAt: now() }).where(eq(subtasks.id, id)).run();
+        deps.activity.record({
+          projectId: task.projectId,
+          taskId: task.id,
+          subtaskId: id,
+          agentId: actor?.agentId,
+          type: 'subtask.updated',
+          payload: { changed: ['position'], from: plan.from + 1, to: plan.to + 1 },
+        });
+        ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
+        return get(id)!;
       });
       touch(actor);
       return result;
