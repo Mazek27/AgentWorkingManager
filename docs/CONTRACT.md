@@ -132,6 +132,8 @@ Web maps events to TanStack Query invalidations (coalesced: the keys of incoming
 
 `add_note` / `POST /api/tasks/:id/notes` appends to `task.notes` (or `subtask.notes` when `subtaskId` is given) as a new paragraph prefixed with an ISO timestamp, e.g. `\n\n[2026-10-07T20:15:00Z] text`, and records an `note.added` activity with `{text, subtaskId}`. Notes and descriptions (task, subtask, project) are Markdown source: the server stores them verbatim and the web UI renders a safe GFM subset (no raw HTML, no images, links limited to http/https/mailto and `#anchor`), with a Rendered / Raw toggle.
 
+Since protocol 13 agents write that text as Markdown (GFM) on purpose: task `description` (`create_task`, `create_tasks` items, `update_task`), task `notes` (`update_task`), subtask `notes` (`update_subtask`), `add_note` `text`, handoff `summary.changed` / `summary.remaining` and `release_task` `note`. The rule (protocol step 11 of the MCP instructions and the `MARKDOWN_TEXT` field descriptions in `packages/server/src/mcp/tools.ts`): short paragraphs, `-` lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths, commands, ids and SHAs, fenced code blocks for multi-line code or output. Titles stay plain text. The server does not validate or convert the format; plain text still renders as one paragraph.
+
 `notes` on `update_task` / `PATCH /api/tasks/:id` and `update_subtask` / `PATCH /api/subtasks/:id` REPLACES the notes (`null` clears); the replaced text is kept as a notes version (below), so finishing a task with a summary in `notes` no longer loses the earlier `add_note` paragraphs.
 
 ### Notes history
@@ -546,16 +548,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **12**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **13**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 12)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 13)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v12.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v13.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -570,7 +572,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 12 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 13 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -602,3 +604,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 10 | Task templates: `register_agent` returns `templates` (names of the project's templates); agents pass `template: "<name>"` to `create_task` when one fits, which appends that template's steps after their own `subtasks` (`list_templates` shows them; `set_template` / `delete_template` manage them). Plugin 0.12.0 (protocol line 2; SessionStart lists the template names before the protocol reminder). |
 | 11 | Definition of done: `register_agent` / `get_task` return the project's `definitionOfDone` (`[{id, text}]`); agents finishing a task pass `update_task` `dodConfirmed` = the ids of the items they actually verified (never unchecked ones; unmet items explained in the notes); done is never blocked, but `update_task` returns `dodWarning` for unconfirmed items. Plugin 0.13.0 (protocol line 7; SessionStart lists the DoD items with ids after the templates line; `awm-plan` ends plans with a "Verify Definition of Done" step). |
 | 12 | Bulk create: agents creating 2+ tasks use one `create_tasks` call (items with an optional `key`; `blockedBy` may name keys of earlier or later batch items or existing task ids; all or nothing, one `task.changed` + one `activity.added` per batch) instead of repeated `create_task` (MCP instructions step 2). Plugin 0.17.0 (`awm-plan` step 4 uses `create_tasks` for several tasks; the CLAUDE.md block and SessionStart text only change their version). |
+| 13 | Markdown text: agents write task descriptions, task and subtask notes, `add_note` text, handoff `summary.changed` / `remaining` and `release_task` notes as Markdown (GFM: short paragraphs, `-` lists, backticks for paths/commands/ids/SHAs, fenced code blocks; titles plain text), which the web UI renders (MCP instructions step 11, CLAUDE.md block step 13; the MCP field descriptions repeat the rule). Plugin 0.18.0 (protocol line 12; `awm-plan` / `awm-start` carry a "Formatting" bullet). |
