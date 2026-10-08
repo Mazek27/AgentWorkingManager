@@ -94,7 +94,7 @@ awm --version
 | `status` | One line for a shell prompt: `awm <project>: 2 doing, 5 todo, 1 blocked` (zero parts left out; `idle` when nothing is open). Prints nothing and exits 0 when the server is down or no project matches (800 ms timeout); `--verbose` prints the reason on stderr instead. `--json` prints `{project, todo, in_progress, blocked, done}`. |
 | `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 11)`. |
 
-Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, `AWM_LOG=1` (log every HTTP request), and for the `task` / `status` commands `AWM_URL`, `AWM_PROJECT`, `AWM_AGENT_ID`. Command-line options take precedence over env vars.
+Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, `AWM_LOG=1` (log every HTTP request), for outgoing webhooks `AWM_WEBHOOK_ALLOW_PRIVATE=1` (allow targets on loopback / private / LAN addresses, e.g. a self-hosted ntfy; off by default) and `AWM_PUBLIC_URL` (base URL for the task links in webhook messages, e.g. `http://192.168.1.20:4000`; default the server's own URL), and for the `task` / `status` commands `AWM_URL`, `AWM_PROJECT`, `AWM_AGENT_ID`. Command-line options take precedence over env vars.
 
 ### Task commands from a terminal
 
@@ -259,7 +259,7 @@ Domain errors (not found, conflicts such as a task held by another agent, invali
 
 ## REST & SSE API
 
-The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
+The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed | webhook.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.
 
 The project page's task list can be filtered by status, text (task and subtask titles, descriptions and notes), agent (or unassigned), last-updated date range, and the orphaned / needs-input toggles; "Show archived" also lists archived tasks. Filters live in the page URL, so a filtered view survives reloads and can be shared; the server side is `GET /api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#task-list-filters)). MCP `list_tasks` filters by `status` and `includeArchived` only.
 
@@ -270,6 +270,8 @@ The project page's collapsible **Metrics** card (collapsed by default) answers "
 The **Timeline** button on the project page (or `t`) opens a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 1 h / 6 h / 24 h / 7 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)).
 
 The **Export** button on the project page turns done tasks (archived ones included) into a Markdown changelog / release notes: pick an optional date range (UTC days) and whether to list done subtasks, check the preview, then Copy or Download `.md`. Each entry is the task title, the completing agent, and its handoff summary (`changed`), else its last note. The same output comes from `awm export` and `GET /api/projects/:id/export?format=json|md&since=&until=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#changelog-export)).
+
+The **Webhooks** button on the project page (`/projects/:id/webhooks`) sends selected activity to Slack, Discord, ntfy or any HTTP(S) endpoint, so you hear about it away from the browser: e.g. a Slack / Discord / ntfy preset posts when a task goes `done` or `blocked` and when an agent asks you a question. Pick any activity type (optionally only status changes to given statuses), an optional signing secret (`X-AWM-Signature: sha256=HMAC(secret, "<timestamp>.<body>")`) and up to 5 custom headers (e.g. ntfy `Authorization`). Deliveries are queued in the same transaction as the change, sent in the background by `awm serve` (retried 6 times over ~43 minutes, `Retry-After` honoured; 10 failed deliveries in a row disable the webhook), and listed per webhook with status, HTTP code and payload, with Retry and "Send test". The URL, secret and header values are write-only (shown masked). There are no MCP tools for webhooks: agents cannot add or change them. See [docs/CONTRACT.md](docs/CONTRACT.md#webhooks).
 
 ## Data model
 
@@ -288,6 +290,7 @@ project 1 --- * task 1 --- * subtask
    +-- * agent (name, session label, registered_at, last_seen_at, stale_at; read cursor for messages)
    +-- * message (from agent or the human, to everyone or one agent; retention 1000 / 14 days)
    +-- * activity (append-only log: who changed what, with JSON payload)
+   +-- * webhook (URL, format, events, secret, headers) 1 --- * webhook delivery (outbox + log, 7 days / newest 200)
 ```
 
 - **Project**: identified by name (the repo folder name); `rootPath` is informational (also used to make linked paths relative); optional `repoUrl` (http/https, set on the project page) turns linked files and commits into repository links.
@@ -305,14 +308,15 @@ project 1 --- * task 1 --- * subtask
 - **Question**: an agent's question to the human about a task (`ask_human`), optionally about one subtask and with up to 6 suggested answers; `open` until answered in the UI (`answered`), withdrawn, or closed because the task became `done` (`cancelled`). A task with `openQuestions > 0` shows **needs input** (its status is unchanged); the project page lists every open question with an answer box. See [docs/CONTRACT.md](docs/CONTRACT.md#questions).
 - **Message**: a short project-wide (`toAgentId` null) or direct note from an agent (`post_message`) or the human (Messages tab on the project page). Agents read their unread ones with `read_messages` (per-agent read cursor; an agent never sees its own messages or direct messages between other agents); `register_agent` reports `unreadMessages`, and the plugin nudges at session start and on Stop. Each post also shows in the activity timeline (`message.posted`). Each project keeps the newest 1000 messages, none older than 14 days (pruned on post). See [docs/CONTRACT.md](docs/CONTRACT.md#messages).
 - **Agent**: created by `register_agent`; `last_seen_at` is refreshed on every tool call that passes `agentId` (and by `POST /api/agents/:id/heartbeat`, which the plugin sends at every turn end). An agent shows as live for 2 minutes after that and counts as **stale** after 15 minutes (`AGENT_STALE_AFTER_MS`, configurable with `--stale-after`): other agents may claim the tasks a stale agent holds (see [docs/CONTRACT.md](docs/CONTRACT.md#claiming)). A sweep every 60 s sets `staleAt` on such agents and logs `agent.stale` + `task.orphaned`; their open tasks show as **orphaned** (status and assignee unchanged) until the agent's next call clears the mark (`agent.resumed`) or someone claims or unassigns the task (see [docs/CONTRACT.md](docs/CONTRACT.md#agent-staleness)).
-- **Activity**: every change is logged with the acting agent (`agentId` is `null` for changes made from the UI).
+- **Activity**: every change is logged with the acting agent (`agentId` is `null` for changes made from the UI). Webhook deliveries are the one exception: their state changes are kept in the webhook's delivery log, not in activity.
 - **Statuses**: `todo`, `in_progress`, `done`, `blocked`. Marking a task `done` with open subtasks is allowed (the UI shows a warning); completing all subtasks does not auto-complete the task.
 
 ## Security notes
 
 - The server binds to `127.0.0.1` by default and has **no authentication**. Use `--host <LAN-IP>` only on networks you trust; anyone who can reach the port can read and change all tasks.
 - Every request (UI, `/api`, `/mcp`) must carry an allowed `Host` header: localhost, 127.0.0.1, [::1] and the bind host when it is a specific address (`0.0.0.0` / `::` add nothing, so other machines are refused; see "View from your phone"). This guards against DNS rebinding. `/api` and `/mcp` also enforce a CSRF check: state-changing requests that carry an `Origin` header must come from an allowed host or the Vite dev server (`localhost:5173`). Requests without `Origin` (curl, MCP clients) pass.
-- Data is stored unencrypted in the SQLite file (`~/.awm/awm.db` by default); don't put secrets in task notes.
+- Data is stored unencrypted in the SQLite file (`~/.awm/awm.db` by default); don't put secrets in task notes. Webhook URLs (Slack / Discord URLs are secrets themselves), signing secrets and header values are stored there in plain text too; the API never returns them.
+- **Outgoing webhooks** send board data off the machine. Anyone who can reach the server can add a webhook, so binding to a LAN address also lets others on that network export your tasks (there is no authentication yet); agents cannot, as there are no MCP tools for webhooks. Requests are SSRF-guarded: http(s) only, every resolved address is checked and the connection is pinned to it, redirects are not followed, link-local / cloud metadata addresses are always blocked, and loopback / private / LAN addresses only with `AWM_WEBHOOK_ALLOW_PRIVATE=1` (AWM's own port stays blocked even then). Proxy settings (`HTTPS_PROXY`) are not used.
 
 ## Development
 
