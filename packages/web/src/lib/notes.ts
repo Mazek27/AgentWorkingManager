@@ -1,5 +1,6 @@
 import { PROJECT_NOTES_SHORT_MAX, shortenProjectNotes, type Agent, type Message, type ProjectNotes } from '@awm/shared';
-import { agentState, timeAgo } from './format';
+import { agentState } from './agents';
+import { timeAgo } from '@/lib/format';
 
 /** Who last saved the notes; `updatedByName` is null when it was the UI. */
 export function editorName(notes: Pick<ProjectNotes, 'updatedByName'>): string {

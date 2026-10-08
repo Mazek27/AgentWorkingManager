@@ -1,0 +1,16 @@
+export const SETTINGS_SECTIONS = [
+  { id: 'general', label: 'General' },
+  { id: 'dod', label: 'Definition of Done' },
+  { id: 'templates', label: 'Templates' },
+  { id: 'webhooks', label: 'Webhooks' },
+  { id: 'github', label: 'GitHub' },
+  { id: 'export', label: 'Export and trash' },
+] as const;
+
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];
+
+/** The section a location hash points at (`#webhooks` -> `webhooks`); General without / with an unknown hash. */
+export function activeSettingsSection(hash: string): SettingsSectionId {
+  const id = hash.replace(/^#/, '');
+  return SETTINGS_SECTIONS.some((s) => s.id === id) ? (id as SettingsSectionId) : 'general';
+}

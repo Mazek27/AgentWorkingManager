@@ -1,0 +1,123 @@
+import type { ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
+import type { LiveStatus } from '@/hooks/useLiveUpdates';
+import { isNavActive, projectIdFromPath } from '@/lib/nav';
+import { Eyebrow } from '@/components/ui/Eyebrow';
+import { countLabel } from '@/lib/format/text';
+import { Badge } from '@/components/ui/Badge';
+import { Dot } from '@/components/ui/Dot';
+import { navItemVariants } from '@/components/ui/NavItem';
+import { Tip } from '@/components/ui/Tooltip';
+import type { DotTone } from '@/lib/tones';
+import { Brand } from '@/components/shell/Brand';
+
+/** A project row of the sidebar: the name and whether it has open questions (purple dot). */
+export interface SidebarProject {
+  id: string;
+  name: string;
+  openQuestions: number;
+}
+
+export interface SidebarProps {
+  projects: ReadonlyArray<SidebarProject>;
+  /** Open questions across projects: the Inbox badge (hidden at 0). */
+  inboxCount: number;
+  /** Agents seen within the live window: the "N live" suffix of the Agents item. */
+  liveCount: number;
+  /** SSE connection state of the "Live updates" footer. */
+  status: LiveStatus;
+  /** Footer controls (theme, notifications, shortcuts); omitted in tests and in the mobile sheet copy. */
+  controls?: ReactNode;
+  /** Called after any link is clicked (the mobile sheet closes itself). */
+  onNavigate?: () => void;
+  /** Accessible name of the `<nav>`; the mobile sheet uses a different one so both can be mounted. */
+  label?: string;
+}
+
+export const LIVE_STATUS_UI: Record<LiveStatus, { tone: DotTone; label: string }> = {
+  open: { tone: 'live', label: 'Live updates' },
+  connecting: { tone: 'connecting', label: 'Connecting' },
+  closed: { tone: 'offline', label: 'Offline' },
+};
+
+/** A row link of the sidebar (`aria-current` on the active one). */
+function NavLink({ to, active, className, children }: { to: string; active: boolean; className?: string; children: ReactNode }) {
+  return (
+    <Link to={to} className={navItemVariants({ active, className })} aria-current={active ? 'page' : undefined}>
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * Left navigation (spec 2.1): brand, Inbox / Overview / Agents, the projects group with purple dots for open
+ * questions and "+ New project", and the live-updates footer. Pure: every count arrives as a prop.
+ */
+export function Sidebar({ projects, inboxCount, liveCount, status, controls, onNavigate, label = 'Main' }: SidebarProps) {
+  const { pathname } = useLocation();
+  const activeProjectId = projectIdFromPath(pathname);
+  const live = LIVE_STATUS_UI[status];
+  return (
+    <nav aria-label={label} className="flex h-full flex-col gap-6 px-3.5 py-5" onClick={onNavigate ? (e) => { if ((e.target as HTMLElement).closest('a')) onNavigate(); } : undefined}>
+      <Tip content="Agent Working Manager">
+        <Link to="/" className="px-2 text-fg">
+          <Brand />
+        </Link>
+      </Tip>
+
+      <div className="flex flex-col gap-0.5">
+        <NavLink to="/inbox" active={isNavActive(pathname, '/inbox')}>
+          <span>Inbox</span>
+          {inboxCount > 0 && (
+            <Badge tone="purple" semantic tip={countLabel(inboxCount, 'open question')}>
+              {inboxCount}
+            </Badge>
+          )}
+        </NavLink>
+        <NavLink to="/overview" active={isNavActive(pathname, '/overview')}>
+          Overview
+        </NavLink>
+        <NavLink to="/agents" active={isNavActive(pathname, '/agents')}>
+          <span>Agents</span>
+          <span className="text-xs text-muted">{liveCount} live</span>
+        </NavLink>
+      </div>
+
+      <div className="flex min-h-0 flex-col gap-0.5">
+        <Eyebrow className="px-2.5 pb-1.5">Projects</Eyebrow>
+        <NavLink to="/" active={isNavActive(pathname, '/')}>
+          All projects
+        </NavLink>
+        <ul className="flex flex-col gap-0.5">
+          {projects.map((p) => (
+            <li key={p.id}>
+              <Tip content={p.name}>
+                <Link
+                  to={`/projects/${encodeURIComponent(p.id)}`}
+                  className={navItemVariants({ active: p.id === activeProjectId })}
+                  aria-current={p.id === activeProjectId ? 'page' : undefined}
+                >
+                  <span className="truncate">{p.name}</span>
+                  {p.openQuestions > 0 && <Dot tone="purple" label={countLabel(p.openQuestions, 'open question')} />}
+                </Link>
+              </Tip>
+            </li>
+          ))}
+        </ul>
+        <Link to="/?new=1" className={navItemVariants({ className: 'text-muted hover:text-fg' })}>
+          + New project
+        </Link>
+      </div>
+
+      <div className="mt-auto flex items-center justify-between gap-2 px-2.5">
+        <Tip content={`Live updates: ${live.label}`}>
+          <span className="inline-flex items-center gap-2 text-xs text-muted">
+            <Dot tone={live.tone} />
+            {live.label}
+          </span>
+        </Tip>
+        {controls && <span className="flex items-center gap-0.5">{controls}</span>}
+      </div>
+    </nav>
+  );
+}

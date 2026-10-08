@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import type { Agent, Milestone } from '@awm/shared';
+import { moreFiltersCount } from '@/lib/projectTasks';
+import type { FilterChange, FilterCounts, UiFilters } from '@/lib/taskFilters';
+import { TabBarSlot } from '@/components/shell/TabBarSlot';
+import { SearchBox } from '@/components/tasks/SearchBox';
+import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Select } from '@/components/ui/Select';
+
+/** Id of the "More filters" panel (`aria-controls` of its toggle). */
+export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
+
+/**
+ * Board filters (spec 2.3 / 3.1): the search box (`/`) and the "Agent: all" menu (a Select in the secondary-button
+ * look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
+ * (milestone, date range, orphaned, needs input, show archived, trash) under the tab bar, so every URL filter stays
+ * reachable. The disclosure opens by itself when a deep link activates one of those.
+ */
+export function BoardFilters({
+  filters,
+  counts,
+  agents,
+  milestones = [],
+  onChange,
+  trash,
+}: {
+  filters: UiFilters;
+  counts: FilterCounts;
+  agents: Agent[];
+  milestones?: Milestone[];
+  onChange: FilterChange;
+  trash?: { count: number; open: boolean; onToggle: () => void };
+}) {
+  const more = moreFiltersCount(filters, trash?.open ?? false);
+  const [open, setOpen] = useState(more > 0);
+  useEffect(() => {
+    if (more > 0) setOpen(true);
+  }, [more]);
+  const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
+  const agentOptions = [
+    { value: '', label: 'Agent: all' },
+    { value: 'none', label: 'Agent: unassigned' },
+    ...agents.map((a) => ({ value: a.id, label: `Agent: ${a.name}` })),
+    ...(unknownAgent ? [{ value: filters.agent, label: 'Agent: unknown' }] : []),
+  ];
+
+  return (
+    <>
+      <TabBarSlot>
+        <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" placeholder="Search tasks  /" />
+        <Select
+          aria-label="Agent"
+          variant="button"
+          value={filters.agent}
+          onValueChange={(agent) => onChange({ agent })}
+          options={agentOptions}
+        />
+        <Button aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
+          More filters{more > 0 ? ` · ${more}` : ''}
+        </Button>
+      </TabBarSlot>
+      {open && (
+        <Card id={BOARD_MORE_FILTERS_ID} className="flex flex-col gap-3 p-3">
+          <TaskFilterBar
+            filters={filters}
+            counts={counts}
+            agents={agents}
+            milestones={milestones}
+            onChange={onChange}
+            hideStatus
+            hideSearch
+            hideAgent
+            trash={trash}
+          />
+        </Card>
+      )}
+    </>
+  );
+}

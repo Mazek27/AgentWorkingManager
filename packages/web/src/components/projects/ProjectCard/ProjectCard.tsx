@@ -1,0 +1,91 @@
+import type { Agent } from '@awm/shared';
+import { Link } from 'react-router';
+import type { ProjectWithCounts } from '@/api/queries';
+import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
+import { agentsSummary, lastActiveAt } from '@/lib/agents';
+import { taskCountsRow } from '@/lib/projects';
+import { Badge } from '@/components/ui/Badge';
+import { cardVariants } from '@/components/ui/Card';
+import { Dot } from '@/components/ui/Dot';
+import { StatusStackBar } from '@/components/ui/StatusStackBar';
+import { Tip } from '@/components/ui/Tooltip';
+import { countLabel, timeAgo } from '@/lib/format';
+import type { DotTone } from '@/lib/tones';
+
+/** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
+const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'idle-attention' };
+
+/**
+ * Project card (spec 3.2): title + "N waiting" purple chip (hidden at 0), mono root path, description (2 lines),
+ * 8px stacked status bar, counts row + archived count, and a footer with the agents line and "active N ago".
+ * `agents` are the project's agents (`groupByProject(useAgents())`), `now` the shared tick.
+ */
+export function ProjectCard({
+  project,
+  agents = [],
+  now = Date.now(),
+  selected = false,
+}: {
+  project: ProjectWithCounts;
+  agents?: ReadonlyArray<Agent>;
+  now?: number;
+  selected?: boolean;
+}) {
+  const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
+  const c = project.taskCounts;
+  const counts = taskCountsRow(c);
+  const summary = agentsSummary(agents, now);
+  const active = timeAgo(lastActiveAt(project, agents), now);
+  return (
+    <Link
+      ref={ref}
+      to={`/projects/${encodeURIComponent(project.id)}`}
+      aria-current={selected ? 'true' : undefined}
+      data-selected={selected || undefined}
+      className={cardVariants({
+        selected,
+        className:
+          'flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+      })}
+    >
+      <span className="flex items-start justify-between gap-3">
+        <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
+        {project.openQuestions > 0 && (
+          <Badge tone="purple" semantic className="shrink-0 px-2.5" tip="Open questions from agents waiting for your answer">
+            {project.openQuestions} waiting
+          </Badge>
+        )}
+      </span>
+      {project.rootPath && (
+        <Tip content={project.rootPath}>
+          <span className="truncate font-mono text-xs text-muted">{project.rootPath}</span>
+        </Tip>
+      )}
+      {project.description && <span className="line-clamp-2 text-fg-body">{project.description}</span>}
+      <StatusStackBar
+        values={c}
+        palette="projects"
+        size="sm"
+        label={`${countLabel(c.total, 'task')}: ${counts.join(', ') || 'none'}`}
+      />
+      <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-fg-body">
+        {counts.length === 0 && <span className="text-muted">No tasks yet</span>}
+        {counts.map((text) => (
+          <span key={text}>{text}</span>
+        ))}
+        {project.archivedCount > 0 && (
+          <Tip content="Archived done tasks (not counted above)">
+            <span className="text-muted">{project.archivedCount} archived</span>
+          </Tip>
+        )}
+      </span>
+      <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-divider pt-3 text-[13px] text-muted">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {summary.state !== 'none' && <Dot tone={SUMMARY_TONE[summary.state]} />}
+          <span className="truncate">{summary.text}</span>
+        </span>
+        {active && <span className="shrink-0">active {active}</span>}
+      </span>
+    </Link>
+  );
+}

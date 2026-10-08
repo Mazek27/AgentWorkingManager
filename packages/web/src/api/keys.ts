@@ -1,4 +1,4 @@
-import type { TaskPageParams } from '../lib/taskPages';
+import type { TaskPageParams } from '@/lib/taskPages';
 
 export const keys = {
   projects: () => ['projects'] as const,

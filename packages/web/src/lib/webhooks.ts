@@ -16,8 +16,8 @@ import type {
   WebhookEventType,
   WebhookFormat,
 } from '@awm/shared';
-import { timeAgo } from './format';
-import { chipTone, type ChipTone } from './ui';
+import { countLabel, timeAgo } from '@/lib/format';
+import type { BadgeTone } from './tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',
@@ -201,19 +201,12 @@ export function toUpdatePatch(s: WebhookFormState, w: Webhook): UpdateWebhookInp
   return patch;
 }
 
-/** Delivery status chip tones (`chipTone`): pending amber, sending accent, success green, failed red. */
-export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, ChipTone> = {
+/** Delivery status badge tones (`<Badge tone>`): pending amber, sending accent, success green, failed red. */
+export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, BadgeTone> = {
   pending: 'amber',
   sending: 'accent',
   success: 'green',
   failed: 'red',
-};
-
-export const DELIVERY_STATUS_CLASSES: Record<DeliveryStatus, string> = {
-  pending: chipTone(DELIVERY_STATUS_TONES.pending),
-  sending: chipTone(DELIVERY_STATUS_TONES.sending),
-  success: chipTone(DELIVERY_STATUS_TONES.success),
-  failed: chipTone(DELIVERY_STATUS_TONES.failed),
 };
 
 // ---------------------------------------------------------------------------
@@ -230,7 +223,7 @@ export function webhookStatus(w: StatusFields): WebhookStatus {
   return w.disabledReason ? 'disabled' : 'off';
 }
 
-export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, ChipTone> = {
+export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, BadgeTone> = {
   delivering: 'green',
   off: 'neutral',
   disabled: 'red',
@@ -309,7 +302,7 @@ export function eventsSummary(w: Pick<Webhook, 'events' | 'toStatuses'>): string
       push(SHORT_EVENT_LABELS[t] ?? eventLabel(t));
     }
   }
-  const head = `${n} event${n === 1 ? '' : 's'}`;
+  const head = countLabel(n, 'event');
   return labels.length > 0 ? `${head} · ${labels.join(', ')}` : head;
 }
 

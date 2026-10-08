@@ -1,0 +1,88 @@
+import { useMemo } from 'react';
+import { useAgents, useOverview, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
+import { AgentsTable } from '@/components/agents/AgentsTable';
+import type { AgentRowData } from '@/components/agents/AgentRow';
+import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
+import { StateFilter } from '@/components/agents/StateFilter';
+import { EmptyState } from '@/components/common/EmptyState';
+import { Loading } from '@/components/common/Loading';
+import { PageHeader } from '@/components/common/PageHeader';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
+import { useTick } from '@/hooks/useTick';
+import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFilter } from '@/lib/agents';
+import { questionsByAgent } from '@/lib/inbox';
+import { currentTaskByAgent } from '@/lib/overview';
+
+const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ' };
+
+function parseFilter(raw: string | null): AgentFilter {
+  return AGENT_FILTERS.find((f) => f.id === raw)?.id ?? 'all';
+}
+
+/**
+ * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`),
+ * an orphaned-tasks banner with Unassign, and the table (state / current task / session / last seen).
+ */
+export function AgentsPage() {
+  const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all' });
+  const agents = useAgents();
+  const projects = useProjects();
+  const overview = useOverview();
+  const open = useQuestionsAcross('open');
+  const update = useUpdateTask();
+  const now = useTick();
+
+  const all = agents.data ?? [];
+  const counts = filterCounts(all, now);
+  const projectName = useMemo(() => new Map((projects.data ?? []).map((p) => [p.id, p.name])), [projects.data]);
+  const taskOf = useMemo(() => currentTaskByAgent(overview.data?.tasks ?? []), [overview.data]);
+  const byAgent = useMemo(() => questionsByAgent(open.data), [open.data]);
+  const rows: AgentRowData[] = filterAgents(all, filter, now).map((agent) => ({
+    agent,
+    projectName: projectName.get(agent.projectId) ?? '',
+    state: agentRowState(agent, byAgent.get(agent.id), now),
+    task: taskOf.get(agent.id) ?? null,
+    question: byAgent.get(agent.id)?.[0] ?? null,
+  }));
+  const orphaned = (overview.data?.tasks ?? []).filter((t): t is OrphanedTask => t.orphaned && t.assignedAgent !== null);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Agents"
+        subtitle="Every agent registered through the MCP server, across projects."
+        align="end"
+        actions={<StateFilter value={filter} counts={counts} onChange={setFilter} />}
+      />
+
+      {orphaned.length > 0 && (
+        <OrphanedBanner
+          tasks={orphaned}
+          now={now}
+          pending={update.isPending}
+          error={update.error}
+          onUnassign={(t) => update.mutate({ id: t.id, projectId: t.projectId, patch: { assignedAgentId: null } })}
+        />
+      )}
+
+      {agents.isPending ? (
+        <Loading />
+      ) : agents.error ? (
+        <EmptyState title="Could not load the agents" description={agents.error.message} />
+      ) : all.length === 0 ? (
+        <EmptyState
+          title="No agents yet"
+          description="Agents appear here as soon as a Claude Code session registers through the MCP server (register_agent)."
+        />
+      ) : (
+        <AgentsTable rows={rows} now={now} emptyText={`No ${FILTER_LABEL[filter]}agents right now.`} />
+      )}
+
+      <p className="max-w-[760px] text-[13px] text-muted">
+        Live means the agent called the server recently. Idle agents keep their task; stale agents stopped responding, and
+        their tasks become orphaned so another agent can take them over. The current task column lists tasks in progress,
+        blocked or waiting for your input; a to-do task an agent holds is not shown.
+      </p>
+    </div>
+  );
+}
