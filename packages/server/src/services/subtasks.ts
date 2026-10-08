@@ -82,7 +82,7 @@ export function createSubtasksService(
             subtaskId: sub.id,
             agentId: actor?.agentId,
             type: 'subtask.created',
-            payload: { title },
+            payload: { title, status: sub.status },
           });
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId: sub.id });
           return sub;
@@ -248,7 +248,7 @@ export function createSubtasksService(
             .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts })
             .returning()
             .get();
-          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title } });
+          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } });
           emitSub(sub.id);
           changedRows++;
           // Creating a subtask directly in a non-todo state counts as a status change for the parent rule.
