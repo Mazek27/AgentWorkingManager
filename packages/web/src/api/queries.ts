@@ -7,6 +7,8 @@ import type {
   CreateTaskInput,
   CreateTemplateInput,
   Message,
+  MoveSubtaskInput,
+  MoveTaskInput,
   PostMessageInput,
   Project,
   ProjectNotes,
@@ -28,6 +30,7 @@ import { apiFetch, jsonBody } from './client';
 import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
+import { moveBefore } from '../lib/reorder';
 
 export type { ProjectWithCounts };
 
@@ -195,6 +198,42 @@ export function useUpdateTask() {
   });
 }
 
+export interface MoveTaskVars extends MoveTaskInput {
+  id: string;
+}
+
+/**
+ * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): optimistic reorder of every cached task list of the project
+ * (filtered ones too), rolled back on error; the refetch after settling (and SSE) brings the server order.
+ */
+export function useMoveTask(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: MoveTaskVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody(input) }),
+    onMutate: async (vars) => {
+      const prefix = keys.tasks(projectId);
+      await qc.cancelQueries({ queryKey: prefix });
+      const previous = qc.getQueriesData<TaskWithCounts[]>({ queryKey: prefix });
+      qc.setQueriesData<TaskWithCounts[]>({ queryKey: prefix }, (list) =>
+        list
+          ? moveBefore(list, vars.id, vars.beforeId ?? null).map((t) =>
+              t.id === vars.id && vars.status ? { ...t, status: vars.status } : t,
+            )
+          : list,
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      for (const [key, data] of ctx?.previous ?? []) qc.setQueryData(key, data);
+    },
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => invalidateTask(qc, projectId, vars.id),
+  });
+}
+
 /** Archives the project's done tasks untouched for `olderThanDays` days (0 = all of them). */
 export function useArchiveDone(projectId: string) {
   const qc = useQueryClient();
@@ -284,6 +323,34 @@ export function useUpdateSubtask() {
               : s,
           ),
         });
+      }
+      return { previous };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.task(vars.taskId), ctx.previous);
+    },
+    onSettled: (_data, _err, vars) => invalidateSubtask(qc, vars.projectId, vars.taskId),
+  });
+}
+
+export interface MoveSubtaskVars extends MoveSubtaskInput {
+  id: string;
+  taskId: string;
+  projectId: string;
+}
+
+/** `POST /api/subtasks/:id/move`: optimistic reorder of the task detail's subtasks, rolled back on error. */
+export function useMoveSubtask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, beforeId }: MoveSubtaskVars) =>
+      apiFetch<Subtask>(`/api/subtasks/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody({ beforeId }) }),
+    onMutate: async (vars) => {
+      const key = keys.task(vars.taskId);
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TaskDetail>(key);
+      if (previous) {
+        qc.setQueryData<TaskDetail>(key, { ...previous, subtasks: moveBefore(previous.subtasks, vars.id, vars.beforeId ?? null) });
       }
       return { previous };
     },

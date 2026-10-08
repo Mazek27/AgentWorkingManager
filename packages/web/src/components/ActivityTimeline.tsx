@@ -18,6 +18,17 @@ function truncate(s: string, n = 120): string {
   return s.length > n ? `${s.slice(0, n)}...` : s;
 }
 
+/** A reorder (`changed: ['position']` with 1-based `from` / `to`) from the move routes. */
+function isMove(p: Record<string, unknown>): p is { changed: string[]; from: number; to: number } {
+  return (
+    Array.isArray(p.changed) &&
+    p.changed.length === 1 &&
+    p.changed[0] === 'position' &&
+    typeof p.from === 'number' &&
+    typeof p.to === 'number'
+  );
+}
+
 export function describeActivity(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
@@ -36,18 +47,22 @@ export function describeActivity(a: Activity): string {
       return `created task "${str(p.title)}"${n > 0 ? ` with ${n} subtask${n === 1 ? '' : 's'}` : ''}${from}`;
     }
     case 'task.updated':
+      if (isMove(p)) return `moved task from position ${p.from} to ${p.to}`;
       return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'task.status_changed': {
       const dod = p.dod as { confirmed?: unknown; total?: unknown } | undefined;
       const dodText =
         dod && typeof dod.confirmed === 'number' && typeof dod.total === 'number' ? ` · DoD ${dod.confirmed}/${dod.total}` : '';
-      return `moved task from ${statusText(p.from)} to ${statusText(p.to)}${dodText}`;
+      const pos = p.position as { from?: unknown; to?: unknown } | undefined;
+      const posText = pos && typeof pos.to === 'number' ? ` (position ${pos.to})` : '';
+      return `moved task from ${statusText(p.from)} to ${statusText(p.to)}${posText}${dodText}`;
     }
     case 'task.deleted':
       return `deleted task "${str(p.title)}"`;
     case 'subtask.created':
       return `added subtask "${str(p.title)}"`;
     case 'subtask.updated':
+      if (isMove(p)) return `moved subtask from position ${p.from} to ${p.to}`;
       return `updated subtask (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'subtask.status_changed':
       return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;

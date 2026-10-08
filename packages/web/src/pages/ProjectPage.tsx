@@ -5,6 +5,7 @@ import type { Agent, Project, TaskRef } from '@awm/shared';
 import {
   useArchiveDone,
   useCreateTask,
+  useMoveTask,
   useProject,
   useProjectActivity,
   useProjectAgents,
@@ -18,9 +19,11 @@ import { DefinitionOfDoneCard } from '../components/DefinitionOfDoneCard';
 import { MessagesPanel } from '../components/MessagesPanel';
 import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
 import { AgentChip } from '../components/AgentChip';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
+import { SortableList } from '../components/SortableList';
 import { TaskCard } from '../components/TaskCard';
 import { TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
 import { TemplatesModal } from '../components/TemplatesModal';
@@ -258,6 +261,8 @@ export function ProjectPage() {
   // (taskIndex), "Archive done". Without the toggle it is the query NewTaskForm shares.
   const tasks = useTasks(projectId, filters.archived ? { includeArchived: true } : undefined);
   const archiveDone = useArchiveDone(projectId);
+  const moveTask = useMoveTask(projectId);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const apiQuery = useMemo(() => toApiQuery(filters), [filters]);
   // Server-filtered list (the unfiltered query itself when no server-side filter is active).
   const filtered = useTasks(projectId, apiQuery);
@@ -283,11 +288,7 @@ export function ProjectPage() {
   // Done tasks that "Archive done" would archive now.
   const archivableCount = counts.done - counts.archived;
 
-  const onArchiveDone = () => {
-    const n = archivableCount;
-    if (!window.confirm(`Archive ${n} done task${n === 1 ? '' : 's'}? Archived tasks are hidden from the list and from agents (Show archived lists them; Unarchive restores one).`)) return;
-    archiveDone.mutate(0);
-  };
+  const onArchiveDone = () => archiveDone.mutate(0, { onSuccess: () => setConfirmArchive(false) });
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
   const changeFilters = useCallback<FilterChange>(
@@ -295,6 +296,8 @@ export function ProjectPage() {
     [setSearchParams],
   );
   const filtersActive = hasActiveFilters(filters);
+  // Reordering works on the project-wide order, so only the full, unfiltered list (archived hidden) is sortable.
+  const reorderable = !filtersActive && !filters.archived;
 
   const taskIndex = useMemo(
     () => new Map<string, TaskRef>((tasks.data ?? []).map((t) => [t.id, { id: t.id, title: t.title, status: t.status }])),
@@ -339,7 +342,10 @@ export function ProjectPage() {
             <button
               type="button"
               className={btn}
-              onClick={onArchiveDone}
+              onClick={() => {
+                archiveDone.reset();
+                setConfirmArchive(true);
+              }}
               disabled={archiveDone.isPending}
               title="Hide every done task from the list and from agents (reversible)"
             >
@@ -414,11 +420,21 @@ export function ProjectPage() {
               <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
             )
           )}
-          <div className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}>
-            {visible.map((t) => (
-              <TaskCard key={t.id} task={t} taskIndex={taskIndex} />
-            ))}
-          </div>
+          {moveTask.error && <p className="mb-2 text-sm text-red-600">Could not reorder: {moveTask.error.message}</p>}
+          {!reorderable && visible.length > 1 && (
+            <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400">
+              Clear the filters{filters.archived ? ' and hide archived tasks' : ''} to reorder tasks.
+            </p>
+          )}
+          <SortableList
+            items={visible}
+            label="Task"
+            disabled={!reorderable}
+            className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
+            onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
+          >
+            {(t) => <TaskCard task={t} taskIndex={taskIndex} />}
+          </SortableList>
         </section>
 
         <aside>
@@ -457,6 +473,19 @@ export function ProjectPage() {
         <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
       </Modal>
       <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <ConfirmDialog
+        open={confirmArchive}
+        title="Archive done tasks"
+        confirmLabel={`Archive ${archivableCount}`}
+        pendingLabel="Archiving..."
+        danger={false}
+        pending={archiveDone.isPending}
+        error={archiveDone.error}
+        onCancel={() => setConfirmArchive(false)}
+        onConfirm={onArchiveDone}
+      >
+        {`Archive ${archivableCount} done task${archivableCount === 1 ? '' : 's'}? Archived tasks are hidden from the list and from agents (Show archived lists them; Unarchive restores one).`}
+      </ConfirmDialog>
     </div>
   );
 }

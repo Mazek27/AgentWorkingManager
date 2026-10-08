@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { useCreateTemplate, useDeleteTemplate, useTemplates, useUpdateTemplate } from '../api/queries';
 import { splitLines } from '../lib/format';
 import { btn, btnDanger, btnPrimary, input, label, mutedText } from '../lib/ui';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Loading } from './EmptyState';
 import { Modal } from './Modal';
 
@@ -26,6 +27,7 @@ function TemplateForm({
   const [name, setName] = useState(template?.name ?? '');
   const [description, setDescription] = useState(template?.description ?? '');
   const [steps, setSteps] = useState((template?.subtasks ?? []).join('\n'));
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const lines = splitLines(steps);
   const error = create.error ?? update.error ?? remove.error;
   const nameConflict = error instanceof ApiError && error.status === 409;
@@ -48,8 +50,16 @@ function TemplateForm({
   };
 
   const del = () => {
-    if (!template || !window.confirm(`Delete template "${template.name}"? Tasks created from it are not changed.`)) return;
-    remove.mutate({ id: template.id, projectId }, { onSuccess: onDone });
+    if (!template) return;
+    remove.mutate(
+      { id: template.id, projectId },
+      {
+        onSuccess: () => {
+          setConfirmDelete(false);
+          onDone();
+        },
+      },
+    );
   };
 
   return (
@@ -100,7 +110,7 @@ function TemplateForm({
       <div className="flex items-center justify-between gap-2">
         <div>
           {template && (
-            <button type="button" className={btnDanger} onClick={del} disabled={pending}>
+            <button type="button" className={btnDanger} onClick={() => setConfirmDelete(true)} disabled={pending}>
               Delete
             </button>
           )}
@@ -114,6 +124,20 @@ function TemplateForm({
           </button>
         </div>
       </div>
+      {template && (
+        <ConfirmDialog
+          open={confirmDelete}
+          title="Delete template"
+          confirmLabel="Delete"
+          pendingLabel="Deleting..."
+          pending={remove.isPending}
+          error={remove.error}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={del}
+        >
+          {`Delete template "${template.name}"? Tasks created from it are not changed.`}
+        </ConfirmDialog>
+      )}
     </form>
   );
 }
