@@ -75,7 +75,7 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
           maxLength={5000}
         />
       </div>
-      {create.error && <p className="text-sm text-red-600">{create.error.message}</p>}
+      {create.error && <p className="text-sm text-red-600 dark:text-red-400">{create.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={btn} onClick={onDone}>
           Cancel

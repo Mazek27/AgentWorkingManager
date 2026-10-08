@@ -64,7 +64,7 @@ function DeleteTaskButton({ task }: { task: CardTask }) {
         }}
         aria-label={`Delete task ${task.title}`}
         title="Delete task"
-        className="shrink-0 self-start rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:bg-red-950"
+        className="shrink-0 self-start rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 dark:text-zinc-500 dark:hover:bg-red-950"
       >
         x
       </button>

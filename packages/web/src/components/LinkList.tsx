@@ -35,7 +35,7 @@ function Chip({
       {onRemove && (
         <button
           type="button"
-          className="shrink-0 rounded px-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950"
+          className="shrink-0 rounded px-0.5 text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50 dark:hover:bg-red-950"
           aria-label={`Unlink ${title}`}
           title="Unlink"
           disabled={disabled}
@@ -113,7 +113,7 @@ function AddLinksForm({ onAdd, idPrefix }: { onAdd: (links: Links) => Promise<un
           onChange={(e) => setCommits(e.target.value)}
         />
       </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       <div className="flex gap-2">
         <button
           type="submit"

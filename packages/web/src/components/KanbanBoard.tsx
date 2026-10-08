@@ -201,7 +201,7 @@ export function KanbanBoard({
 
   return (
     <div ref={boardRef}>
-      {move.error && <p className="mb-2 text-sm text-red-600">Could not move the task: {move.error.message}</p>}
+      {move.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not move the task: {move.error.message}</p>}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>

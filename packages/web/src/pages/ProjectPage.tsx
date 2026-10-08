@@ -105,7 +105,7 @@ function RepoUrlEditor({ project }: { project: Project }) {
             }
           }}
         />
-        {update.error && <p className="mt-1 text-xs text-red-600">{update.error.message}: http(s) URL expected</p>}
+        {update.error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{update.error.message}: http(s) URL expected</p>}
       </div>
     );
   }
@@ -261,7 +261,7 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
           </select>
         </div>
       )}
-      {create.error && <p className="text-sm text-red-600">{create.error.message}</p>}
+      {create.error && <p className="text-sm text-red-600 dark:text-red-400">{create.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={btn} onClick={onDone}>
           Cancel
@@ -430,7 +430,7 @@ export function ProjectPage() {
 
           {filtered.isPending && <Loading />}
           {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-          {archiveDone.error && <p className="mb-2 text-sm text-red-600">{archiveDone.error.message}</p>}
+          {archiveDone.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{archiveDone.error.message}</p>}
           {filtered.data && filtersActive && (
             <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
               {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
@@ -467,7 +467,7 @@ export function ProjectPage() {
           ) : (
             <>
               {moveTask.error && (
-                <p className="mb-2 text-sm text-red-600">Could not reorder: {moveTask.error.message}</p>
+                <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveTask.error.message}</p>
               )}
               <SortableList
                 items={visible}
@@ -505,7 +505,7 @@ export function ProjectPage() {
               {asideTab === 'activity' ? (
                 <>
                   {activity.isPending && <Loading />}
-                  {activity.error && <p className="text-sm text-red-600">{activity.error.message}</p>}
+                  {activity.error && <p className="text-sm text-red-600 dark:text-red-400">{activity.error.message}</p>}
                   {activity.data && <ActivityTimeline activity={activity.data} linkTasks />}
                 </>
               ) : (

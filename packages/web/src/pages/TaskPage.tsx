@@ -57,7 +57,7 @@ function EditableHeader({ task }: { task: TaskDetail }) {
         inputClassName="text-xl font-semibold"
         onSave={(title) => title && save({ title })}
       />
-      {update.error && <p className="mt-1 text-sm text-red-600">{update.error.message}</p>}
+      {update.error && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
       <InlineText
         value={task.description}
         multiline
@@ -114,7 +114,7 @@ function AddSubtasksForm({ task }: { task: TaskDetail }) {
         autoFocus
         onChange={(e) => setText(e.target.value)}
       />
-      {add.error && <p className="text-sm text-red-600">{add.error.message}</p>}
+      {add.error && <p className="text-sm text-red-600 dark:text-red-400">{add.error.message}</p>}
       <div className="flex gap-2">
         <button type="submit" className={btnPrimary} disabled={add.isPending || splitLines(text).length === 0}>
           {add.isPending ? 'Adding...' : 'Add'}
@@ -150,7 +150,7 @@ function AddNoteForm({ task }: { task: TaskDetail }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      {add.error && <p className="text-sm text-red-600">{add.error.message}</p>}
+      {add.error && <p className="text-sm text-red-600 dark:text-red-400">{add.error.message}</p>}
       <button type="submit" className={btnPrimary} disabled={add.isPending || !text.trim()}>
         {add.isPending ? 'Saving...' : 'Add note'}
       </button>
@@ -208,7 +208,7 @@ function DependenciesSection({ task }: { task: TaskDetail }) {
             <DependencyChips tasks={task.blocks} projectId={task.projectId} />
           </div>
         )}
-        {update.error && <p className="text-sm text-red-600">{update.error.message}</p>}
+        {update.error && <p className="text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
       </div>
     </section>
   );
@@ -239,7 +239,7 @@ function LinksSection({ task, project }: { task: TaskDetail; project?: Project }
         }
         onAdd={(links) => addLinks.mutateAsync({ taskId: task.id, projectId: task.projectId, ...links })}
       />
-      {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+      {update.error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
     </section>
   );
 }
@@ -316,7 +316,7 @@ function DodSection({ task, project }: { task: TaskDetail; project?: Project }) 
           </li>
         ))}
       </ul>
-      {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+      {update.error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
     </section>
   );
 }
@@ -462,7 +462,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
               </button>
             </div>
           )}
-          {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+          {update.error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
         </section>
 
         <QuestionsSection task={task} focus={search.get('focus') === 'question'} />
@@ -513,8 +513,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
               )}
             </SortableList>
           )}
-          {updateSub.error && <p className="mb-2 text-sm text-red-600">{updateSub.error.message}</p>}
-          {moveSub.error && <p className="mb-2 text-sm text-red-600">Could not reorder: {moveSub.error.message}</p>}
+          {updateSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{updateSub.error.message}</p>}
+          {moveSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveSub.error.message}</p>}
           <AddSubtasksForm task={task} />
         </section>
 

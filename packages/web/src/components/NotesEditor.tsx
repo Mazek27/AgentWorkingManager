@@ -70,7 +70,7 @@ export function NotesEditor({
       <p className="text-xs text-amber-700 dark:text-amber-300">
         Agents append notes; saving replaces the whole text (empty clears the notes).
       </p>
-      {error && <p className="text-xs text-red-600">{error.message}</p>}
+      {error && <p className="text-xs text-red-600 dark:text-red-400">{error.message}</p>}
       <div className="flex gap-2">
         <button type="button" className={btnPrimary} disabled={pending} onClick={save}>
           {pending ? 'Saving...' : 'Save notes'}

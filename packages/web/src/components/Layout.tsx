@@ -3,6 +3,7 @@ import type { LiveStatus } from '../hooks/useLiveUpdates';
 import { useLiveStatus } from '../hooks/useLiveUpdates';
 import { useNotifier } from '../hooks/useNotifications';
 import { NotificationSettings } from './NotificationSettings';
+import { ThemeToggle } from './ThemeToggle';
 
 const STATUS_UI: Record<LiveStatus, { dot: string; label: string }> = {
   open: { dot: 'bg-emerald-500', label: 'Live' },
@@ -50,6 +51,7 @@ export function Layout() {
             </nav>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <NotificationSettings />
             <ConnectionIndicator />
           </div>

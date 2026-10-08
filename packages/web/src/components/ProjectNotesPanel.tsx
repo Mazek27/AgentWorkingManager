@@ -97,7 +97,7 @@ export function ProjectNotesPanel({ projectId }: { projectId: string }) {
       </div>
 
       {notes.isPending && <p className="text-sm text-slate-500 dark:text-zinc-400">Loading...</p>}
-      {notes.error && <p className="text-sm text-red-600">{notes.error.message}</p>}
+      {notes.error && <p className="text-sm text-red-600 dark:text-red-400">{notes.error.message}</p>}
 
       {latest && !editing && (
         <>
@@ -169,7 +169,7 @@ export function ProjectNotesPanel({ projectId }: { projectId: string }) {
               </div>
             </div>
           )}
-          {save.error && !conflict && <p className="mt-2 text-xs text-red-600">{save.error.message}</p>}
+          {save.error && !conflict && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{save.error.message}</p>}
 
           <div className="mt-2 flex justify-end gap-2">
             <button type="button" className={`${btn} px-2 py-1 text-xs`} onClick={cancel}>

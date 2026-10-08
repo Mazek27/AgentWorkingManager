@@ -1,1 +1,19 @@
 @import 'tailwindcss';
+
+/* `dark:` follows a `.dark` class on <html> (set by the no-flash script in index.html and useTheme), not the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+}
+
+/* Same as the Layout root, so the overscroll / rubber-band area matches the theme. */
+body {
+  background-color: var(--color-slate-50);
+}
+:root.dark body {
+  background-color: var(--color-zinc-950);
+}
