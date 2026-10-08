@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ACTIVITY_HINT_TEXT_MAX,
   AWM_PROTOCOL_VERSION,
+  NOTE_VERSIONS_PER_TARGET,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
   OverviewSchema,
@@ -2885,5 +2886,163 @@ describe('activity.added hints (desktop notifications)', () => {
     ctx.mutate(twoChanges);
     expect(got.map((e) => e.activity?.status)).toEqual(['blocked', 'done']);
     opened.sqlite.close();
+  });
+});
+
+describe('note versions', () => {
+  const countVersions = () => sqlite.prepare('SELECT COUNT(*) FROM note_versions').pluck().get();
+
+  it('replacing task notes stores previous text and actor', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: 'first' });
+    svc.tasks.update(t.id, { notes: 'second' }, { agentId: agent.id });
+    const versions = svc.noteVersions.list(t.id);
+    expect(versions).toHaveLength(1);
+    expect(versions[0]).toMatchObject({ taskId: t.id, subtaskId: null, body: 'first', agentId: agent.id, agentName: 'alice' });
+    expect(svc.tasks.get(t.id)!.notes).toBe('second');
+    svc.tasks.update(t.id, { notes: 'third' });
+    expect(svc.noteVersions.list(t.id).map((v) => [v.body, v.agentName])).toEqual([
+      ['second', null],
+      ['first', 'alice'],
+    ]);
+  });
+
+  it('first write to null/blank notes creates no version', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: '   ' });
+    svc.tasks.update(t.id, { notes: 'real text' });
+    expect(svc.noteVersions.list(t.id)).toEqual([]);
+  });
+
+  it('add_note appends do not create versions; a later replace keeps every appended paragraph', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.tasks.addNote(t.id, { text: 'one' }, { agentId: agent.id });
+    svc.tasks.addNote(t.id, { text: 'two' }, { agentId: agent.id });
+    svc.tasks.addNote(t.id, { text: 'sub', subtaskId: t.subtasks[0]!.id }, { agentId: agent.id });
+    expect(countVersions()).toBe(0);
+    svc.tasks.update(t.id, { notes: 'summary' }, { agentId: agent.id });
+    const [v] = svc.noteVersions.list(t.id);
+    expect(v!.body).toMatch(/\] one\n\n\[.*\] two$/);
+  });
+
+  it('clearing notes with null stores the old text', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: 'keep me' });
+    svc.tasks.update(t.id, { notes: null });
+    expect(svc.tasks.get(t.id)!.notes).toBeNull();
+    expect(svc.noteVersions.list(t.id).map((v) => v.body)).toEqual(['keep me']);
+  });
+
+  it('unchanged notes value is a no-op (no version, no activity)', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.tasks.update(t.id, { notes: 'same' });
+    svc.subtasks.update(t.subtasks[0]!.id, { notes: 'same' });
+    const before = svc.tasks.get(t.id)!.activity.length;
+    events.length = 0;
+    svc.tasks.update(t.id, { notes: 'same' });
+    svc.subtasks.update(t.subtasks[0]!.id, { notes: 'same' });
+    expect(countVersions()).toBe(0);
+    expect(svc.tasks.get(t.id)!.activity.length).toBe(before);
+    expect(events).toEqual([]);
+  });
+
+  it('subtask replace is scoped to the subtask; task list excludes subtask rows', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b'] });
+    const [a, b] = t.subtasks;
+    svc.subtasks.update(a!.id, { notes: 'a1' });
+    svc.subtasks.update(a!.id, { notes: 'a2' }, { agentId: agent.id });
+    svc.subtasks.update(b!.id, { notes: 'b1' });
+    svc.subtasks.update(b!.id, { notes: null });
+    expect(svc.noteVersions.list(t.id, a!.id)).toEqual([
+      expect.objectContaining({ taskId: t.id, subtaskId: a!.id, body: 'a1', agentName: 'alice' }),
+    ]);
+    expect(svc.noteVersions.list(t.id, b!.id).map((v) => v.body)).toEqual(['b1']);
+    expect(svc.noteVersions.list(t.id)).toEqual([]);
+  });
+
+  it('list throws NotFoundError for unknown task and for subtask of another task', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    const other = svc.tasks.create({ projectId: project.id, title: 'O', subtasks: ['x'] });
+    expect(() => svc.noteVersions.list('nope')).toThrow(NotFoundError);
+    expect(() => svc.noteVersions.list(t.id, other.subtasks[0]!.id)).toThrow(/Subtask not found/);
+    expect(() => svc.noteVersions.list(t.id, 'nope')).toThrow(NotFoundError);
+  });
+
+  it('retention keeps newest NOTE_VERSIONS_PER_TARGET', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.subtasks.update(t.subtasks[0]!.id, { notes: 'sub' });
+    svc.subtasks.update(t.subtasks[0]!.id, { notes: 'sub2' });
+    const writes = NOTE_VERSIONS_PER_TARGET + 5;
+    for (let i = 0; i <= writes; i++) svc.tasks.update(t.id, { notes: `v${i}` });
+    const versions = svc.noteVersions.list(t.id);
+    expect(versions).toHaveLength(NOTE_VERSIONS_PER_TARGET);
+    expect(versions[0]!.body).toBe(`v${writes - 1}`);
+    expect(versions.at(-1)!.body).toBe(`v${writes - NOTE_VERSIONS_PER_TARGET}`);
+    expect(svc.noteVersions.list(t.id, t.subtasks[0]!.id)).toHaveLength(1);
+    expect(countVersions()).toBe(NOTE_VERSIONS_PER_TARGET + 1);
+  });
+
+  it('task delete, subtask delete and sync prune cascade-delete rows', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
+    const [a, b, c] = t.subtasks;
+    for (const s of [a!, b!, c!]) {
+      svc.subtasks.update(s.id, { notes: '1' });
+      svc.subtasks.update(s.id, { notes: '2' });
+    }
+    svc.tasks.update(t.id, { notes: '1' });
+    svc.tasks.update(t.id, { notes: '2' });
+    expect(countVersions()).toBe(4);
+    svc.subtasks.delete(a!.id);
+    expect(countVersions()).toBe(3);
+    svc.subtasks.sync(t.id, { items: [{ title: 'b', status: 'todo' }], prune: true });
+    expect(svc.noteVersions.list(t.id, b!.id)).toHaveLength(1);
+    expect(countVersions()).toBe(2);
+    svc.tasks.delete(t.id);
+    expect(countVersions()).toBe(0);
+  });
+
+  it('failing update rolls back the snapshot', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.tasks.update(t.id, { notes: 'old' });
+    svc.subtasks.update(t.subtasks[0]!.id, { notes: 'old' });
+    const spy = vi.spyOn(svc.activity, 'record').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(() => svc.tasks.update(t.id, { notes: 'new' })).toThrow('boom');
+    expect(() => svc.subtasks.update(t.subtasks[0]!.id, { notes: 'new' })).toThrow('boom');
+    spy.mockRestore();
+    expect(countVersions()).toBe(0);
+    expect(svc.tasks.get(t.id)!.notes).toBe('old');
+    expect(svc.tasks.get(t.id)!.subtasks[0]!.notes).toBe('old');
+  });
+
+  it('restore via update snapshots the current text (reversible)', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: 'original' });
+    svc.tasks.update(t.id, { notes: 'summary' });
+    const [old] = svc.noteVersions.list(t.id);
+    svc.tasks.update(t.id, { notes: old!.body });
+    expect(svc.tasks.get(t.id)!.notes).toBe('original');
+    expect(svc.noteVersions.list(t.id).map((v) => v.body)).toEqual(['summary', 'original']);
+  });
+
+  it('task.updated activity still lists only field names (no notes text)', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: 'secret' });
+    svc.tasks.update(t.id, { notes: 'next' });
+    const updated = svc.tasks.get(t.id)!.activity.filter((a) => a.type === 'task.updated');
+    expect(updated.map((a) => a.payload)).toEqual([{ changed: ['notes'] }, { changed: ['notes'] }]);
   });
 });

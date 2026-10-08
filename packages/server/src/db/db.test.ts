@@ -19,6 +19,7 @@ describe('openDb / migrations', () => {
         'agents',
         'message_cursors',
         'messages',
+        'note_versions',
         'project_notes',
         'projects',
         'questions',
@@ -272,6 +273,42 @@ describe('migration 0010_task_archived_at', () => {
     expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([{ title: 'Finished long ago', status: 'done' }]);
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
     expect(indexes).toContain('tasks_project_archived_idx');
+    sqlite.close();
+  });
+});
+
+describe('migration 0011_note_versions', () => {
+  it('adds note_versions to a DB at 0010, keeps existing rows; cascades on task and subtask delete; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0011'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t', 'p', 'Existing', 'in_progress', 'old notes', 1, ts, ts);
+    addTask.run('u', 'p', 'Other', 'todo', null, 2, ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('s', 'u', 'Step', 'todo', 1, ts, ts);
+
+    const upTo0011 = MIGRATIONS.filter((m) => m.id < '0012');
+    expect(runMigrations(sqlite, upTo0011)).toEqual(['0011_note_versions']);
+    expect(runMigrations(sqlite, upTo0011)).toEqual([]);
+    expect(sqlite.prepare('SELECT notes FROM tasks WHERE id = ?').pluck().get('t')).toBe('old notes');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM note_versions').pluck().get()).toBe(0);
+    const add = sqlite.prepare('INSERT INTO note_versions (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)');
+    add.run('v1', 't', null, 'a', ts);
+    add.run('v2', 'u', 's', 'b', ts);
+    add.run('v3', 'u', null, 'c', ts);
+    expect(() => add.run('v4', 'nope', null, 'x', ts)).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('DELETE FROM subtasks WHERE id = ?').run('s');
+    expect(sqlite.prepare('SELECT id FROM note_versions ORDER BY id').pluck().all()).toEqual(['v1', 'v3']);
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT id FROM note_versions').pluck().all()).toEqual(['v3']);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'note_versions'").pluck().all();
+    expect(indexes).toContain('note_versions_target_idx');
     sqlite.close();
   });
 });

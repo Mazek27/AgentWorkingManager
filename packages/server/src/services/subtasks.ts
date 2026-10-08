@@ -6,6 +6,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { NoteVersionsService } from './note-versions.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import { assertReady, subtasksOf } from './task-queries.js';
@@ -18,7 +19,7 @@ export type SubtasksService = ReturnType<typeof createSubtasksService>;
 
 export function createSubtasksService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; tasks: TasksService },
+  deps: { activity: ActivityService; agents: AgentsService; tasks: TasksService; noteVersions: NoteVersionsService },
 ) {
   const { db } = ctx;
 
@@ -114,6 +115,8 @@ export function createSubtasksService(
         const linkDiff = diffLinks(prevLinks, nextLinks);
         const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
         if (changed.length === 0 && !statusChanged && !linksChanged) return sub;
+        // Notes history: keep the text being replaced or cleared (no-op when it was empty).
+        if (patch.notes !== undefined) deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor);
 
         const ts = now();
         const updated = db

@@ -880,6 +880,31 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('notes history', () => {
+    it('update_task / update_subtask replace notes with unchanged result shapes; the old text is kept server-side', async () => {
+      const { tools } = await client.listTools();
+      const tool = (name: string) => tools.find((t) => t.name === name);
+      expect(tool('update_task')?.description).toContain('previous text stays in the UI history');
+      expect(tool('update_subtask')?.description).toContain('previous text stays in the UI history');
+      expect(Object.keys(tool('update_task')?.inputSchema.properties ?? {})).not.toContain('noteVersions');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'hist', project: 'hist-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, title: 'History', subtasks: ['a'], agentId });
+      await call('add_note', { taskId: t.id, agentId, text: 'progress' });
+      const updated = await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'Final summary.' });
+      expect(updated.notes).toBe('Final summary.');
+      expect(Object.keys(updated)).not.toContain('noteVersions');
+      const sub = await call<Record<string, unknown>>('update_subtask', { subtaskId: t.subtasks[0]!.id, agentId, notes: 'x' });
+      expect(Object.keys(sub)).not.toContain('noteVersions');
+      await call('update_subtask', { subtaskId: t.subtasks[0]!.id, agentId, notes: 'y' });
+
+      const [v] = services.noteVersions.list(t.id);
+      expect(v).toMatchObject({ agentName: 'hist', subtaskId: null });
+      expect(v!.body).toMatch(/\] progress$/);
+      expect(services.noteVersions.list(t.id, t.subtasks[0]!.id).map((x) => x.body)).toEqual(['x']);
+    });
+  });
+
   describe('archiving', () => {
     it('update_task archived / list_tasks includeArchived / list_projects archivedCount', async () => {
       const { tools } = await client.listTools();

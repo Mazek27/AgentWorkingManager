@@ -201,4 +201,21 @@ ALTER TABLE tasks ADD COLUMN archived_at TEXT;
 CREATE INDEX IF NOT EXISTS tasks_project_archived_idx ON tasks(project_id, archived_at);
 `,
   },
+  {
+    // Notes history (CONTRACT "Notes history"): previous notes text per task / subtask. Additive, no backfill
+    // (replaced text was never stored); rows cascade with their task / subtask.
+    id: '0011_note_versions',
+    sql: `
+CREATE TABLE IF NOT EXISTS note_versions (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS note_versions_target_idx ON note_versions(task_id, subtask_id, created_at);
+`,
+  },
 ];

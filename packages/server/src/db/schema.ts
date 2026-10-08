@@ -120,6 +120,27 @@ export const subtasks = sqliteTable(
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );
 
+/**
+ * Previous texts of task / subtask notes (CONTRACT "Notes history"), saved when notes are replaced or cleared.
+ * `subtaskId` null = the task's own notes. Removed with their task / subtask (CASCADE); no FK on the agent
+ * (name denormalised, like activity). At most NOTE_VERSIONS_PER_TARGET rows per target (pruned by the service).
+ */
+export const noteVersions = sqliteTable(
+  'note_versions',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    subtaskId: text('subtask_id').references(() => subtasks.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('note_versions_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
+);
+
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */
 export const taskDependencies = sqliteTable(
   'task_dependencies',
