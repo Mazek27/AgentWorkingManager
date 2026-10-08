@@ -12,7 +12,7 @@ import { TaskRow } from '../../components/TaskRow';
 import { TrashList } from '../../components/TrashList';
 import { Keycap } from '../../components/ui/Keycap';
 import { useProjectTasks } from '../../hooks/useProjectTasks';
-import { ACTIVITY_PAGE, hasEarlierActivity, nextActivityLimit } from '../../lib/activityFeed';
+import { flattenActivity } from '../../lib/activityFeed';
 import { btn, btnLink, card, divided, mutedText } from '../../lib/ui';
 
 /** Footer shortcut: keycap(s) + what they do. */
@@ -46,8 +46,7 @@ export function ListPage() {
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE);
-  const activity = useProjectActivity(projectId, activityLimit);
+  const activity = useProjectActivity(projectId);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -151,15 +150,17 @@ export function ListPage() {
           <div className={`${card} flex flex-col gap-3.5 p-4`}>
             {activity.isPending && <Loading />}
             {activity.error && <p className="text-sm text-red-text">{activity.error.message}</p>}
-            {activity.data && <ActivityTimeline activity={activity.data} linkTasks taskTitles={pt.taskIndex} />}
-            {activity.data && hasEarlierActivity(activity.data.length, activityLimit) && (
+            {activity.data && (
+              <ActivityTimeline activity={flattenActivity(activity.data.pages)} linkTasks taskTitles={pt.taskIndex} />
+            )}
+            {activity.hasNextPage && (
               <button
                 type="button"
                 className={`${btnLink} self-start`}
-                disabled={activity.isPlaceholderData}
-                onClick={() => setActivityLimit((l) => nextActivityLimit(l))}
+                disabled={activity.isFetchingNextPage}
+                onClick={() => void activity.fetchNextPage()}
               >
-                {activity.isPlaceholderData ? 'Loading...' : 'Earlier activity'}
+                {activity.isFetchingNextPage ? 'Loading...' : 'Earlier activity'}
               </button>
             )}
           </div>
