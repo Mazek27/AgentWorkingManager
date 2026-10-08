@@ -1,6 +1,18 @@
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import { ACTIVITY_TYPES, QUESTION_STATUSES, STATUSES, type DodCheck, type DodItem } from '@awm/shared';
+import {
+  ACTIVITY_TYPES,
+  DELIVERY_STATUSES,
+  QUESTION_STATUSES,
+  STATUSES,
+  WEBHOOK_FORMATS,
+  type DodCheck,
+  type DodItem,
+  type Status,
+  type WebhookDeliveryEvent,
+  type WebhookEnvelope,
+  type WebhookEventType,
+} from '@awm/shared';
 
 // Runtime DDL lives in ./migrations.ts; keep both in sync.
 // Note: projects.name is UNIQUE COLLATE NOCASE in the DDL (not expressible here).
@@ -236,5 +248,65 @@ export const activity = sqliteTable(
     index('activity_task_idx').on(t.taskId),
     index('activity_project_idx').on(t.projectId),
     index('activity_project_created_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
+/**
+ * Outgoing webhooks (CONTRACT "Webhooks"). `url`, `secret` and `headers` values are write-only over the API.
+ * JSON columns: `events` WebhookEventType[], `to_statuses` Status[] | NULL, `headers` Record<string, string> | NULL.
+ */
+export const webhooks = sqliteTable(
+  'webhooks',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    format: text('format', { enum: WEBHOOK_FORMATS }).notNull().default('json'),
+    events: text('events', { mode: 'json' }).$type<WebhookEventType[]>().notNull(),
+    toStatuses: text('to_statuses', { mode: 'json' }).$type<Status[]>(),
+    secret: text('secret'),
+    headers: text('headers', { mode: 'json' }).$type<Record<string, string>>(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    disabledReason: text('disabled_reason'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('webhooks_project_idx').on(t.projectId)],
+);
+
+/**
+ * Delivery outbox: one row per (activity row, subscribed webhook), inserted in the activity's transaction and
+ * sent by the dispatcher after commit. `envelope` is the stored WebhookEnvelope (rendered per format at send time).
+ */
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(),
+    webhookId: text('webhook_id')
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').notNull(),
+    activityId: text('activity_id'),
+    event: text('event').$type<WebhookDeliveryEvent>().notNull(),
+    envelope: text('envelope', { mode: 'json' }).$type<WebhookEnvelope>().notNull(),
+    status: text('status', { enum: DELIVERY_STATUSES }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: text('next_attempt_at'),
+    leaseUntil: text('lease_until'),
+    lastAttemptAt: text('last_attempt_at'),
+    responseStatus: integer('response_status'),
+    responseSnippet: text('response_snippet'),
+    error: text('error'),
+    durationMs: integer('duration_ms'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    index('webhook_deliveries_due_idx').on(t.status, t.nextAttemptAt),
+    index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt),
   ],
 );

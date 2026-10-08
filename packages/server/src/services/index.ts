@@ -14,6 +14,7 @@ import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
+import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
@@ -30,8 +31,12 @@ export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 
-export type ServicesConfig = AgentsConfig;
+export type ServicesConfig = AgentsConfig & {
+  /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
+  webhooks?: WebhooksConfig;
+};
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
   const ctx = createContext(db, bus);
@@ -48,7 +53,24 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
-  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics, timeline, changelog };
+  // Registers the outbox writer with activity.onRecorded.
+  const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  return {
+    projects,
+    agents,
+    tasks,
+    subtasks,
+    questions,
+    messages,
+    templates,
+    activity,
+    overview,
+    noteVersions,
+    metrics,
+    timeline,
+    changelog,
+    webhooks,
+  };
 }
 
 export type Services = ReturnType<typeof createServices>;

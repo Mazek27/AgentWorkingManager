@@ -945,3 +945,29 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(res.headers.get('allow')).toBe('POST');
   });
 });
+
+describe('MCP and outgoing webhooks', () => {
+  it('has no webhook tools; update_task over MCP enqueues a delivery attributed to the agent', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.some((t) => t.name.includes('webhook'))).toBe(false);
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'hooked-agent', project: 'webhook-mcp', protocolVersion: AWM_PROTOCOL_VERSION });
+    const hook = services.webhooks.create(reg.projectId, {
+      name: 'ntfy',
+      url: 'https://ntfy.example.com/topic-abcdef',
+      format: 'ntfy',
+      events: ['task.status_changed'],
+      toStatuses: ['done'],
+    });
+    const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, title: 'Ship it', agentId: reg.agentId });
+    await call<TaskDetail>('update_task', { taskId: task.id, status: 'in_progress', agentId: reg.agentId });
+    expect(services.webhooks.listDeliveries(hook.id, { limit: 10 })).toHaveLength(0);
+    await call<TaskDetail>('update_task', { taskId: task.id, status: 'done', agentId: reg.agentId });
+    const [delivery] = services.webhooks.listDeliveries(hook.id, { limit: 10 });
+    expect(delivery).toMatchObject({ event: 'task.status_changed', status: 'pending' });
+    expect(services.webhooks.getDelivery(delivery!.id).envelope).toMatchObject({
+      agent: { id: reg.agentId, name: 'hooked-agent' },
+      task: { id: task.id, title: 'Ship it', status: 'done' },
+      data: { from: 'in_progress', to: 'done' },
+    });
+  });
+});

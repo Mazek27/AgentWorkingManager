@@ -6,8 +6,10 @@ import { createApp } from './app.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
 import { createMcpHandler } from './mcp/index.js';
-import { createServices } from './services/index.js';
+import { createServices, type WebhooksConfig } from './services/index.js';
 import { startStaleSweeper } from './stale-sweeper.js';
+import { createWebhookDispatcher } from './webhooks/dispatcher.js';
+import type { WebhookPolicy } from './webhooks/ssrf.js';
 
 export interface StartServerOptions {
   port?: number;
@@ -29,6 +31,28 @@ export interface StartServerOptions {
    * hourly archive sweep off (CONTRACT "Archiving").
    */
   archiveAfterDays?: number;
+  /**
+   * Allow webhooks to loopback / private / CGNAT addresses (default env `AWM_WEBHOOK_ALLOW_PRIVATE=1`).
+   * Link-local / metadata addresses and AWM's own port stay blocked (CONTRACT "Webhooks").
+   */
+  webhookAllowPrivate?: boolean;
+  /** Base URL for links in webhook messages (default env `AWM_PUBLIC_URL`, else the server URL). */
+  publicUrl?: string;
+  /** Run the webhook dispatcher (default true). */
+  webhooks?: boolean;
+}
+
+/** `AWM_PUBLIC_URL` / `publicUrl` when it is an http(s) URL, else undefined (with a warning). */
+function publicUrlFrom(value: string | undefined): string | undefined {
+  if (!value?.trim()) return undefined;
+  try {
+    const u = new URL(value.trim());
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.toString().replace(/\/+$/, '');
+  } catch {
+    // fall through
+  }
+  console.warn(`[awm] ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL): ${value}`);
+  return undefined;
 }
 
 export interface RunningServer {
@@ -42,9 +66,29 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const host = opts.hostname ?? '127.0.0.1';
   const { sqlite, db } = openDb(dbPath);
   const bus = new EventBus();
-  const services = createServices(db, bus, opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs });
+  const requestedPort = opts.port ?? 4000;
+  // Both objects are read on every use; selfPort / publicUrl are completed once the server listens.
+  const policy: WebhookPolicy = {
+    allowPrivate: opts.webhookAllowPrivate ?? process.env.AWM_WEBHOOK_ALLOW_PRIVATE === '1',
+    selfPort: requestedPort || null,
+  };
+  const configuredPublicUrl = publicUrlFrom(opts.publicUrl ?? process.env.AWM_PUBLIC_URL);
+  const webhookConfig: WebhooksConfig = { allowPrivate: policy.allowPrivate, selfPort: policy.selfPort, publicUrl: configuredPublicUrl ?? null };
+  const services = createServices(db, bus, {
+    ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
+    webhooks: webhookConfig,
+  });
   const mcp = createMcpHandler(services);
-  const app = createApp({ services, bus, mcp, port: opts.port ?? 4000, hostname: host, ...(opts.staticDir ? { staticDir: opts.staticDir } : {}) });
+  const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
+  const app = createApp({
+    services,
+    bus,
+    mcp,
+    port: requestedPort,
+    hostname: host,
+    ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
+    ...(dispatcher ? { dispatcher } : {}),
+  });
 
   let server: ReturnType<typeof serve>;
   try {
@@ -67,6 +111,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
   const url = `http://${urlHost}:${port}`;
+  policy.selfPort = port;
+  webhookConfig.selfPort = port;
+  webhookConfig.publicUrl = configuredPublicUrl ?? url;
+  dispatcher?.start();
 
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {
@@ -79,6 +127,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
       });
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
+      await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
       sweeper.stop();
       archiver.stop();
       sqlite.close();

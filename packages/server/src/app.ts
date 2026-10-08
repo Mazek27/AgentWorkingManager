@@ -17,6 +17,7 @@ import { questionRoutes } from './http/routes/questions.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { templateRoutes } from './http/routes/templates.js';
+import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { sseRoutes } from './http/sse.js';
 import type { McpHandler } from './mcp/index.js';
 import type { Services } from './services/index.js';
@@ -33,6 +34,8 @@ export interface CreateAppOptions {
   staticDir?: string;
   /** SSE heartbeat interval (default 25 s); injectable for tests. */
   heartbeatMs?: number;
+  /** Webhook dispatcher (`POST /api/webhooks/:id/test` waits for the first attempt); absent = the test stays pending. */
+  dispatcher?: DispatcherLike;
 }
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
@@ -85,6 +88,8 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));
   api.route('/templates', templateRoutes(services));
+  api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
+  api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
   app.route('/api', api);

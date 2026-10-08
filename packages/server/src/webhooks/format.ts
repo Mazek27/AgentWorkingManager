@@ -1,0 +1,171 @@
+import type { WebhookEnvelope, WebhookFormat } from '@awm/shared';
+
+/** Request body + content type + format-specific headers of one delivery. */
+export interface RenderedBody {
+  contentType: string;
+  body: string;
+  headers: Record<string, string>;
+}
+
+export const DISCORD_CONTENT_MAX = 2000;
+export const NTFY_DETAIL_MAX = 500;
+const SLACK_DETAIL_MAX = 3000;
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
+
+/** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
+export function summaryLine(env: WebhookEnvelope): string {
+  if (env.event === 'ping') return `${env.project.name}: AWM test message`;
+  const actor = env.agent?.name ?? 'UI';
+  const d = env.data;
+  const task = env.task ? `task "${env.task.title}"` : '';
+  const target = env.subtask ? `subtask "${env.subtask.title}"${env.task ? ` of "${env.task.title}"` : ''}` : task;
+  const on = target ? ` ${target}` : '';
+  let what: string;
+  switch (env.event) {
+    case 'task.status_changed':
+    case 'subtask.status_changed':
+      what = `${target} ${str(d, 'from') ?? '?'} → ${str(d, 'to') ?? '?'}`;
+      break;
+    case 'task.created':
+    case 'subtask.created':
+      what = `created${on}`;
+      break;
+    case 'task.deleted':
+    case 'subtask.deleted':
+      what = `deleted${on}`;
+      break;
+    case 'task.updated':
+    case 'subtask.updated':
+      what = `updated${on}`;
+      break;
+    case 'note.added':
+      what = `added a note to${on}`;
+      break;
+    case 'question.asked':
+      what = `asked a question on${on}`;
+      break;
+    case 'question.answered':
+      what = `answered a question on${on}`;
+      break;
+    case 'question.cancelled':
+      what = `cancelled a question on${on}`;
+      break;
+    case 'task.claimed':
+      what = `claimed${on}`;
+      break;
+    case 'task.released':
+      what = `released${on}`;
+      break;
+    case 'task.handoff':
+      what = `handed off${on}`;
+      break;
+    case 'task.orphaned':
+      what = `left${on} orphaned`;
+      break;
+    case 'task.archived':
+      what = `archived${on}`;
+      break;
+    case 'task.unarchived':
+      what = `unarchived${on}`;
+      break;
+    case 'message.posted':
+      what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
+      break;
+    case 'agent.registered':
+      what = 'registered';
+      break;
+    case 'agent.stale':
+      what = 'went stale';
+      break;
+    case 'agent.resumed':
+      what = 'resumed';
+      break;
+    default:
+      what = `${env.event}${on}`;
+  }
+  return `${env.project.name}: ${actor} ${what}`;
+}
+
+/** Longer text worth showing under the summary (note, question, answer, message, handoff), else null. */
+export function detailText(env: WebhookEnvelope): string | null {
+  const d = env.data;
+  switch (env.event) {
+    case 'note.added':
+    case 'message.posted':
+      return str(d, 'text');
+    case 'question.asked':
+      return str(d, 'question');
+    case 'question.answered':
+      return str(d, 'answer');
+    case 'task.handoff':
+      return str(d, 'changed');
+    default:
+      return null;
+  }
+}
+
+/** Slack mrkdwn escaping (`&`, `<`, `>`). */
+export const slackEscape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Breaks `@everyone` / `@here` with a zero-width space (allowed_mentions already blocks the ping itself). */
+export const neutraliseMentions = (text: string) => text.replace(/@(everyone|here)/gi, '@​$1');
+
+/** Printable ASCII only (accents stripped, the rest `?`): HTTP header values must be ASCII for ntfy. */
+export function asciiHeader(text: string, max = 200): string {
+  const plain = text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7e]/gu, '?');
+  return clip(plain, max).replace(/…$/, '...');
+}
+
+function ntfyTags(env: WebhookEnvelope): string | null {
+  if (env.event === 'ping') return 'bell';
+  const to = str(env.data, 'to');
+  if (env.event.endsWith('.status_changed')) {
+    if (to === 'done') return 'white_check_mark';
+    if (to === 'blocked') return 'warning';
+    return 'arrows_counterclockwise';
+  }
+  if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
+  if (env.event.startsWith('question.')) return 'question';
+  return null;
+}
+
+/** Renders a stored envelope for the webhook's format (pure; runs at send time). */
+export function renderBody(format: WebhookFormat, env: WebhookEnvelope): RenderedBody {
+  const summary = summaryLine(env);
+  const detail = detailText(env);
+  switch (format) {
+    case 'slack': {
+      let text = slackEscape(summary);
+      if (detail) text += `\n${slackEscape(clip(detail, SLACK_DETAIL_MAX)).replace(/^/gm, '> ')}`;
+      if (env.url) text += `\n<${env.url}|${slackEscape(env.task?.title ?? 'Open in AWM')}>`;
+      return { contentType: 'application/json', body: JSON.stringify({ text }), headers: {} };
+    }
+    case 'discord': {
+      const link = env.url ? `\n<${env.url}>` : '';
+      let content = summary;
+      if (detail) content += `\n> ${detail.replace(/\n/g, '\n> ')}`;
+      content = clip(neutraliseMentions(content), DISCORD_CONTENT_MAX - link.length) + link;
+      return {
+        contentType: 'application/json',
+        body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+        headers: {},
+      };
+    }
+    case 'ntfy': {
+      const body = detail ? `${summary}\n\n${clip(detail, NTFY_DETAIL_MAX)}` : summary;
+      const headers: Record<string, string> = { Title: asciiHeader(`AWM: ${env.project.name}`) };
+      const tags = ntfyTags(env);
+      if (tags) headers.Tags = tags;
+      if (env.url) headers.Click = env.url;
+      return { contentType: 'text/plain; charset=utf-8', body, headers };
+    }
+    case 'json':
+      return { contentType: 'application/json', body: JSON.stringify(env), headers: {} };
+  }
+}

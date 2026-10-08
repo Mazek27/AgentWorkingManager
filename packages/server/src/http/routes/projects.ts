@@ -4,6 +4,7 @@ import {
   ArchiveDoneInput,
   CreateProjectInput,
   CreateTemplateInput,
+  CreateWebhookInput,
   ExportQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
@@ -71,6 +72,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/templates', async (c) => {
     const input = await parseBody(c, CreateTemplateInput);
     return c.json(s.templates.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */
+  app.get('/:id/webhooks', (c) => c.json(s.webhooks.list(c.req.param('id'))));
+
+  app.post('/:id/webhooks', async (c) => {
+    const input = await parseBody(c, CreateWebhookInput);
+    return c.json(s.webhooks.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   app.get('/:id/tasks', (c) => {

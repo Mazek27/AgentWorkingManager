@@ -19,9 +19,12 @@ export interface ServiceContext {
   subscribe(listener: EventListener): () => void;
 }
 
-/** Dedupe key within one transaction; events with an activity hint are never merged (the key has its row id). */
+/**
+ * Dedupe key within one transaction; events with an activity hint are never merged (the key has its row id),
+ * nor are `webhook.changed` events of different webhooks.
+ */
 const eventKey = (e: ServerEvent) =>
-  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.activity?.id ?? ''}`;
+  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.webhookId ?? ''}|${e.activity?.id ?? ''}`;
 
 export function createContext(db: Db, bus: EventBus): ServiceContext {
   let depth = 0;
