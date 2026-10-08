@@ -42,6 +42,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/agents` | — | `Agent[]` (all) |
 | POST | `/api/agents/:id/heartbeat` | — | 204; refreshes `lastSeenAt` and resumes a stale agent (see "Agent staleness"); 404 for an unknown agent |
 | GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
+| GET | `/api/overview` | — | `Overview` `{agents: OverviewAgent[], tasks: OverviewTask[]}`: cross-project attention list, see "Global overview" (read-only; never 4xx) |
 | GET | `/api/events` | — | SSE stream |
 
 Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; `archived: true` on a task whose resulting status is not `done` (`Only done tasks can be archived (status: todo)`), see "Archiving"; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; a task template name already used in the project (`Template name already exists: <name>`), see "Task templates"; unknown `dodConfirmed` ids (`Unknown DoD item ids: x. Current items: id=text; ...`) or `dodConfirmed` on a task that is not (becoming) done, see "Definition of done"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
@@ -72,12 +73,12 @@ data: {"type":"task.changed","projectId":"...","taskId":"..."}
 
 Web maps events to TanStack Query invalidations:
 
-- `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it)
-- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]` (a deleted or finished task drops its open questions)
-- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`
+- `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it), `['overview']`
+- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`
+- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['overview']`
 - `activity.added` → `['task', taskId]`, `['activity', projectId]`
-- `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`
-- `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`
+- `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`, `['overview']`
+- `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`, `['overview']`
 - `message.changed` → `['messages', projectId]` (the timeline entry comes via `activity.added`)
 - `template.changed` → `['templates', projectId]` (the timeline entry comes via `activity.added`)
 
@@ -266,6 +267,14 @@ Old done tasks are hidden (flag, not delete), so lists and agent context stay sm
 - **Bulk**: eligible = `status = 'done' AND archived_at IS NULL AND updated_at <= now - N days`. `POST /api/projects/:id/archive-done {olderThanDays}` (UI "Archive done" sends 0) and the server's sweep run `archiveDone`: one IMMEDIATE transaction per 500 tasks (the conditions are re-checked inside it, so a concurrent reopen wins), `archivedAt = updatedAt = now`, one `task.archived {auto, olderThanDays}` row per task. No MCP tool for bulk archiving.
 - **Sweep**: `awm serve` archives done tasks untouched for N days at start and then hourly (timer unref'd): `--archive-after-days <n>` > `AWM_ARCHIVE_AFTER_DAYS` > `DEFAULT_ARCHIVE_AFTER_DAYS` (14); `0` disables it; a non-integer or negative value is a CLI error. It logs `[awm] auto-archived N task(s) ...` when N > 0; rows have `agentId` null and `auto: true`. The first sweep after upgrading archives every done task older than N days.
 - **Events** (no new types): a single archive / unarchive emits `task.changed {projectId, taskId}` + `activity.added`; a bulk archive emits one `task.changed {projectId}` + one `activity.added {projectId}` per affected project and chunk (no per-task events; open task pages refresh on their next fetch, the UI's own "Archive done" refetches them).
+
+### Global overview
+
+`GET /api/overview` (web page `/overview`, query key `['overview']`) answers "who is working on what and what needs me" across all projects in one request. Pure read: no activity, no events, no MCP tool.
+
+- **Tasks** (`OverviewTask` = `TaskWithCounts` without `description` / `notes`, plus `projectName`): every non-archived task that has open questions (`openQuestions > 0`, any status) or whose status is in `OVERVIEW_STATUSES` (`blocked`, `in_progress`); `todo` / `done` tasks without open questions and archived tasks are left out. Each carries `assignedAgent`, `subtaskCounts`, `orphaned` and `openQuestions` as in lists. Ordered by group (`overviewGroupOf`: `needs_input` when `openQuestions > 0`, else the status; `OVERVIEW_GROUPS` = `needs_input`, `blocked`, `in_progress`), then `updatedAt` desc, then id.
+- **Agents** (`OverviewAgent` = `Agent` plus `projectName`): live agents (`lastSeenAt` within `AGENT_LIVE_WINDOW_MS`) plus the assignees of the returned tasks (so idle and stale holders stay visible), newest-seen first. The UI derives the dot state from `staleAt` (stale) and `lastSeenAt` (live / idle) on its 15 s tick and drops agents that went idle without an overview task.
+- One read transaction for both lists. No new SSE types: the `['overview']` invalidations above cover every input (`agent.changed` is throttled to one per agent per 10 s).
 
 ## Agent attribution from REST (for hooks)
 

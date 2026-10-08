@@ -5,6 +5,20 @@
 
 Type: server read endpoint + web page. No MCP change, no DB change, no new events.
 
+## 0. As implemented (2026-10-08): updates to the plan's assumptions
+
+The plan predates needs-input, heartbeat-auto-release, archiving and kanban-view. What changed in the build:
+
+| Plan assumption | Current codebase / as built |
+|---|---|
+| `needs_input` would become a status (Q1) | needs-input landed as a `questions` table with derived `TaskWithCounts.openQuestions` and `question.changed` SSE. The overview has a third group: `OVERVIEW_GROUPS = ['needs_input', 'blocked', 'in_progress']` with `overviewGroupOf(task)` (open questions win over the status). The server returns tasks with `openQuestions > 0` (any status) plus `OVERVIEW_STATUSES` (`blocked`, `in_progress`), ordered by group then `updatedAt` desc, then id. `['overview']` is also invalidated on `question.changed`. |
+| Agents: live only (Q3); idle hint client-side | Agents now have `staleAt` and tasks a derived `orphaned`. The server returns live agents **plus the assignees of the returned tasks**, so idle and stale holders appear with their dot state (web `agentState`: stale / live / idle); the client drops agents that went idle without an overview task on its 15 s tick. Rows show the `orphaned` pill (stale holder) and an amber "agent idle" chip (in progress, holder neither live nor stale). |
+| All `in_progress` / `blocked` tasks | Archived tasks are excluded (`archived_at IS NULL`, as the `taskFilterWhere` default). |
+| `OverviewTaskRow` (new component) | Reused `TaskCard` (list form, `deletable={false}`, read-only) with new optional props `projectName` and `idleHint`; its prop type is `CardTask = Omit<TaskWithCounts, 'description' \| 'notes'>`. `groupByStatus` did not fit (the needs-input group is not a status); grouping uses `overviewGroupOf`. |
+| `OverviewTask` omits description / notes | As planned; list items never carry `summary` / `files` / `commits` anyway. `dodCheck` stays (null for open tasks in practice). |
+| Read transaction | `db.$client.transaction(fn)()` (deferred) around the project-name, task and agent selects. |
+| Nav link | `NavLink`s "Projects" / "Overview" with an active style; `/` stays the landing page (Q2). |
+
 ## 1. Problem
 
 Everything in the UI is per project: `ProjectsPage` shows only `taskCounts` per project and `ProjectPage` shows that project's agents/tasks (`useProjectAgents`, `useTasks`). To see "who is working on what and what is stuck" across N projects the user must open every project. The REST surface has `GET /api/agents` (all agents, no project name, no tasks) and no cross-project task query (`GET /api/projects/:id/tasks` is the only task list), so the web cannot build this without N+1 requests. `needs_input` is not a status yet (`STATUSES` in `packages/shared/src/index.ts` = `todo|in_progress|done|blocked`; see open question 1).

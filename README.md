@@ -174,6 +174,8 @@ The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at 
 
 The project page's task list can be filtered by status, text (task and subtask titles, descriptions and notes), agent (or unassigned), last-updated date range, and the orphaned / needs-input toggles; "Show archived" also lists archived tasks. Filters live in the page URL, so a filtered view survives reloads and can be shared; the server side is `GET /api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#task-list-filters)). MCP `list_tasks` filters by `status` and `includeArchived` only.
 
+The **Overview** page (`/overview`, header nav) shows all projects at once: agents (live, plus idle or stale ones holding open work, each with its current task) and the tasks that need input, are blocked or are in progress, each a link to its task page; archived tasks are left out. It is backed by `GET /api/overview` (read-only, see [docs/CONTRACT.md](docs/CONTRACT.md#global-overview)).
+
 ## Data model
 
 ```
