@@ -69,6 +69,13 @@ awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--stale-after <min>
 awm migrate  [--db <path>]
 awm init     [targetDir] [--url <url>] [--check] [--force]
 awm export   [project] [-f, --format <md|json>] [--since <date>] [--until <date>] [--subtasks] [--no-archived] [-o, --out <file>] [--db <path>]
+awm task list    [--status <s>] [--all] [--json]          [--project <name|id>] [--url <url>]
+awm task show    <id> [--json]                            [--project <name|id>] [--url <url>]
+awm task claim   <id>                                     [--project <name|id>] [--url <url>] [--agent <id>]
+awm task release <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
+awm task done    <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
+awm task note    <id> <text|-> [--subtask <subtaskId>]    [--project <name|id>] [--url <url>] [--agent <id>]
+awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
 awm --version
 ```
 
@@ -78,9 +85,51 @@ awm --version
 | `migrate` | Open the database, apply pending migrations and print a summary. `--db <path>` as above. (`serve` also migrates on start.) |
 | `init` | Configure a project for AWM: merge `.mcp.json` and add or upgrade the agent protocol block in `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). `--check` only reports the block state (`missing`, `current`, `outdated`, `modified`, `newer`, `corrupt`; exit 0 = current, 1 = `awm init` would fix it, 2 = needs attention) and writes nothing. `--force` replaces a block written by a newer awm. A corrupt block (start marker without end, or two start markers) is never touched. |
 | `export` | Print a changelog of a project's done tasks (release notes), read straight from the database (no running server needed; a missing `--db` file is an error, never created). `project` = name (case-insensitive) or id, optional when the database has exactly one project. `-f, --format` `md` (default: grouped by completion day, UTC, newest first; agent in parentheses; short SHAs of linked commits; `_(n subtasks not done)_` markers) or `json` (the `ProjectChangelog` of the REST endpoint). `--since` / `--until` `YYYY-MM-DD` (inclusive UTC days) or ISO-8601 times, on the completion time. `--subtasks` lists each task's done subtasks; `--no-archived` leaves archived tasks out (included by default). `-o, --out <file>` writes the file (one line on stderr) instead of stdout. Same output as the web Export dialog. Example: `pnpm awm export AgentWorkingManager --since 2026-10-01 -o CHANGELOG-oct.md`. |
+| `task list` | Tasks of the current project, open ones (`todo`, `in_progress`, `blocked`) by default: `<id8>  <status>  <done>/<total subtasks>  <@agent>  <title>`. `--status` filters (comma list allowed, e.g. `todo,blocked`), `--all` lists every status (archived tasks excluded), `--json` prints the raw `TaskWithCounts[]`. |
+| `task show` | One task: status, assignee, blockers, description, subtasks (with their full ids, for `note --subtask`), notes and handoff. `--json` prints the `TaskDetail`. |
+| `task claim` | With an agent id (`--agent` / `AWM_AGENT_ID`): claims the task for that agent (assigns it, `in_progress`; 409 text such as `Task is held by <name> (last seen ...)` when a live agent holds it). Without one (a human): just sets it `in_progress` and leaves the assignee alone; refuses `done` / `blocked` tasks. |
+| `task release` | Gives the agent's task back (unassigns; `in_progress` -> `todo`), optionally with a `--note`. Needs an agent id (a human unassigns in the web UI). |
+| `task done` | Marks the task done; `--note` is appended first. Prints `warning: N subtasks still open` on stderr when some are (never blocks). A task that is already done is left alone. |
+| `task note` | Appends a note to the task, or with `--subtask <subtaskId>` (full id, see `task show`) to that subtask. `-` reads the text from stdin, the safe way to pass multi-line text or quotes: `git log -1 --format=%B \| awm task note ab12 -`. |
+| `status` | One line for a shell prompt: `awm <project>: 2 doing, 5 todo, 1 blocked` (zero parts left out; `idle` when nothing is open). Prints nothing and exits 0 when the server is down or no project matches (800 ms timeout); `--verbose` prints the reason on stderr instead. `--json` prints `{project, todo, in_progress, blocked, done}`. |
 | `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 11)`. |
 
-Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, and `AWM_LOG=1` (log every HTTP request). Command-line options take precedence over env vars.
+Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, `AWM_LOG=1` (log every HTTP request), and for the `task` / `status` commands `AWM_URL`, `AWM_PROJECT`, `AWM_AGENT_ID`. Command-line options take precedence over env vars.
+
+### Task commands from a terminal
+
+`awm task ...` and `awm status` talk to the running server over REST (start it first with `pnpm serve`); they never open the database. The project is `--project` / `AWM_PROJECT` (name or id), else the project whose root path contains the current directory (deepest match wins, so sub-directories work), else the project named like the current folder; nothing is ever created. Task ids can be shortened to any unique prefix of at least 4 characters (the 8-character ids that `task list` prints always work). The server URL is `--url` / `AWM_URL` (default `http://localhost:4000`; a trailing `/mcp` is ignored, so the plugin's `AWM_URL` works as is). Without an agent id, changes show up as "you (UI)"; with `AWM_AGENT_ID=<id>` (from an MCP `register_agent` result or the plugin's `~/.awm/sessions/*.json`) they are attributed to that agent and `claim` / `release` work like the MCP tools. Exit codes: 0 ok, 1 server-side error (its message on stderr), 2 usage error or server not reachable.
+
+```bash
+awm task list                         # open tasks of the project of this directory
+awm task claim 4FSx                   # human: start it; with AWM_AGENT_ID: claim it
+awm task note 4FSx "tests green"      # or: echo "multi-line" | awm task note 4FSx -
+awm task done 4FSx --note "merged"    # warns when subtasks are still open
+```
+
+Prompt snippets (`awm status` starts in ~150 ms and talks to the server once, so prefer a prompt hook or a refresh interval over every keystroke):
+
+```bash
+# bash (~/.bashrc)
+PROMPT_COMMAND='AWM_PS1="$(awm status 2>/dev/null)"'"${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+PS1='${AWM_PS1:+[$AWM_PS1] }'"$PS1"
+```
+
+```powershell
+# PowerShell ($PROFILE)
+$global:__awmPrompt = $function:prompt
+function prompt { $s = awm status 2>$null; if ($s) { "[$s] " + (& $global:__awmPrompt) } else { & $global:__awmPrompt } }
+```
+
+```toml
+# starship (~/.config/starship.toml)
+[custom.awm]
+command = "awm status"
+when = true
+format = "[$output]($style) "
+```
+
+To get a global `awm` command, run `pnpm build` and then `pnpm link --global` in `packages/server` (or call `node <AWM>/packages/server/dist/cli.js`); from the AWM root `pnpm awm <command>` works without linking.
 
 From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/dist/cli.js <command>`.
 
@@ -268,7 +317,7 @@ packages/
     src/services  business logic + activity log + event bus emits
     src/mcp       MCP server and tools
     src/http      REST routes, SSE, origin/host guards
-    src/cli       `awm init` (and CLAUDE.md block), `awm export`
+    src/cli       `awm init` (and CLAUDE.md block), `awm export`, REST-client `awm task` / `awm status`
   web/      React + Vite + Tailwind + TanStack Query UI
 docs/CONTRACT.md  REST/SSE/activity contract
 plugin/           Claude Code plugin (MCP config, hooks, skills); .claude-plugin/marketplace.json lists it
