@@ -23,7 +23,7 @@ import { MarkdownText, MarkdownToggle } from '../components/MarkdownText';
 import { OrphanedPill } from '../components/OrphanedPill';
 import { QuestionHistory } from '../components/QuestionHistory';
 import { QuestionPrompt } from '../components/QuestionPrompt';
-import { NeedsInputBadge } from '../components/TaskCard';
+import { NeedsInputBadge } from '../components/TaskChips';
 import { ActivityCard } from '../components/task/ActivityCard';
 import { FilesTable } from '../components/task/FilesTable';
 import { FooterActions } from '../components/task/FooterActions';

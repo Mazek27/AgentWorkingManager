@@ -1,18 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { TEMPLATE_STEPS_MAX, type TaskTemplate } from '@awm/shared';
-import { ApiError } from '../api/client';
-import { useCreateTemplate, useDeleteTemplate, useTemplates, useUpdateTemplate } from '../api/queries';
-import { splitLines } from '../lib/format';
-import { btn, btnDanger, btnPrimary, input, label, mutedText } from '../lib/ui';
-import { ConfirmDialog } from './ConfirmDialog';
-import { Loading } from './EmptyState';
-import { Modal } from './Modal';
+import { ApiError } from '../../api/client';
+import { useCreateTemplate, useDeleteTemplate, useUpdateTemplate } from '../../api/queries';
+import { splitLines } from '../../lib/format';
+import { btn, btnDanger, btnPrimary, input, label } from '../../lib/ui';
+import { ConfirmDialog } from '../ConfirmDialog';
 
-/** `null` = list view, `'new'` = create form, otherwise the template being edited. */
-type Editing = null | 'new' | TaskTemplate;
-
-/** Create / edit / delete form of a template (also used by the Settings tab's Templates section). */
+/** Create / edit / delete form of a task template (Settings tab, Templates section; 409 on a taken name shown inline). */
 export function TemplateForm({
   projectId,
   template,
@@ -79,7 +74,7 @@ export function TemplateForm({
           maxLength={50}
           placeholder="feature"
         />
-        {nameConflict && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error.message}</p>}
+        {nameConflict && <p className="mt-1 text-xs text-red-text">{error.message}</p>}
       </div>
       <div>
         <label className={label} htmlFor="tpl-desc">
@@ -105,9 +100,9 @@ export function TemplateForm({
           onChange={(e) => setSteps(e.target.value)}
           placeholder={'Run tests\nUpdate docs\nTypecheck'}
         />
-        {tooMany && <p className="mt-1 text-xs text-red-600 dark:text-red-400">At most {TEMPLATE_STEPS_MAX} steps.</p>}
+        {tooMany && <p className="mt-1 text-xs text-red-text">At most {TEMPLATE_STEPS_MAX} steps.</p>}
       </div>
-      {error && !nameConflict && <p className="text-sm text-red-600 dark:text-red-400">{error.message}</p>}
+      {error && !nameConflict && <p className="text-sm text-red-text">{error.message}</p>}
       <div className="flex items-center justify-between gap-2">
         <div>
           {template && (
@@ -140,68 +135,5 @@ export function TemplateForm({
         </ConfirmDialog>
       )}
     </form>
-  );
-}
-
-/**
- * Lists the project's task templates (named step lists that "New task" and agents' create_task `template`
- * append after their own subtasks) and creates / edits / deletes them. Updates live via `template.changed`.
- */
-export function TemplatesModal({ projectId, open, onClose }: { projectId: string; open: boolean; onClose: () => void }) {
-  const templates = useTemplates(projectId);
-  const [editing, setEditing] = useState<Editing>(null);
-
-  const close = () => {
-    setEditing(null);
-    onClose();
-  };
-
-  return (
-    <Modal open={open} onClose={close} title={editing === null ? 'Templates' : editing === 'new' ? 'New template' : 'Edit template'}>
-      {editing !== null ? (
-        <TemplateForm
-          key={editing === 'new' ? 'new' : editing.id}
-          projectId={projectId}
-          template={editing === 'new' ? null : editing}
-          onDone={() => setEditing(null)}
-        />
-      ) : (
-        <div className="space-y-3">
-          <p className={`text-sm ${mutedText}`}>
-            Standard step lists. A task created with a template gets your own subtasks first, then the template's steps.
-          </p>
-          {templates.isPending && <Loading />}
-          {templates.error && <p className="text-sm text-red-600 dark:text-red-400">{templates.error.message}</p>}
-          {templates.data && templates.data.length === 0 && <p className={`text-sm ${mutedText}`}>No templates yet.</p>}
-          {templates.data && templates.data.length > 0 && (
-            <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-zinc-800 dark:border-zinc-800">
-              {templates.data.map((t) => (
-                <li key={t.id}>
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-zinc-800"
-                    onClick={() => setEditing(t)}
-                  >
-                    <span className="text-sm font-medium">{t.name}</span>{' '}
-                    <span className={`text-xs ${mutedText}`}>
-                      {t.subtasks.length} step{t.subtasks.length === 1 ? '' : 's'}
-                    </span>
-                    {t.description && <span className={`block truncate text-xs ${mutedText}`}>{t.description}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex justify-end gap-2">
-            <button type="button" className={btn} onClick={close}>
-              Close
-            </button>
-            <button type="button" className={btnPrimary} onClick={() => setEditing('new')}>
-              New template
-            </button>
-          </div>
-        </div>
-      )}
-    </Modal>
   );
 }

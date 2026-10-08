@@ -15,9 +15,6 @@ import { StatusBadge } from './StatusBadge';
 import { TaskChips, type ChipTask } from './TaskChips';
 import { TaskRow } from './TaskRow';
 
-// The chip logic lives in TaskChips; these names stay importable from here (TaskPage, the project pages).
-export { MilestoneNamesContext, NeedsInputBadge } from './TaskChips';
-
 /** What a card needs: a task list item; description / notes are never shown (overview items omit them). */
 export type CardTask = ChipTask;
 
@@ -91,8 +88,7 @@ export function TaskCard({
   task,
   taskIndex,
   deletable = true,
-  compact = false,
-  variant,
+  variant = 'card',
   projectName,
   idleHint = false,
   selected = false,
@@ -101,8 +97,6 @@ export function TaskCard({
   taskIndex?: Map<string, TaskRef>;
   /** Show the delete button (with confirm); never on board cards (delete lives on the task page). */
   deletable?: boolean;
-  /** @deprecated Use `variant="board"`. */
-  compact?: boolean;
   variant?: TaskCardVariant;
   /** Cross-project lists (overview): the project name shown above the title. */
   projectName?: string;
@@ -113,7 +107,7 @@ export function TaskCard({
 }) {
   const ref = useScrollIntoViewWhen<HTMLDivElement>(selected);
   const now = useTick();
-  const v: TaskCardVariant = variant ?? (compact ? 'board' : 'card');
+  const v = variant;
   const { subtaskCounts: c } = task;
   const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} />;
 
