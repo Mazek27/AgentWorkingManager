@@ -3,6 +3,8 @@ import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
+  TASK_DETAIL_ACTIVITY_LIMIT,
+  type Activity,
   type AddLinksInput,
   type AddNoteInput,
   type Links,
@@ -17,7 +19,11 @@ import {
   type Status,
   type SummaryInput,
   type Task,
+  type TaskActivityQuery,
   type TaskFilter,
+  type TaskIndex,
+  type TaskPage,
+  type TaskPageQuery,
   type TaskSummary,
   type TaskDetail,
   type TaskWithCounts,
@@ -43,9 +49,13 @@ import {
   deletedTasksInProject,
   dependencyHandoffs,
   dependencyRefs,
+  decodeTaskCursor,
   dependentIds,
   liveTask,
+  needsInputTask,
+  orphanedTask,
   parseSummary,
+  queryTaskPage,
   queryTasks,
   questionsOf,
   rawSummaryOf,
@@ -53,10 +63,9 @@ import {
   subtasksOf,
   summaryOf,
   taskFilterWhere,
+  taskIndexOf,
   taskLinksOf,
 } from './task-queries.js';
-
-export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
 
 /** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
 export const ARCHIVE_CHUNK = 500;
@@ -122,6 +131,12 @@ export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: str
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
 
+export interface GetTaskOptions {
+  includeDeleted?: boolean;
+  /** Max `activity` entries (0..TASK_DETAIL_ACTIVITY_LIMIT, the default). */
+  activityLimit?: number;
+}
+
 type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId'>>;
 const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId'] as const;
 
@@ -177,22 +192,26 @@ export function createTasksService(
     return t;
   };
 
-  /** The task's detail; null when missing or deleted (unless `includeDeleted`, for the UI's trash view). */
-  function get(id: string, opts: { includeDeleted?: boolean } = {}): TaskDetail | null {
+  /**
+   * The task's detail; null when missing or deleted (unless `includeDeleted`, for the UI's trash view). `activityLimit`
+   * (default TASK_DETAIL_ACTIVITY_LIMIT) caps `activity`; 0 skips it.
+   */
+  function get(id: string, opts: GetTaskOptions = {}): TaskDetail | null {
     const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask));
     if (!task) return null;
+    const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     return {
       ...task,
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
       subtasks: subtasksOf(db, id),
-      activity: deps.activity.listForTask(id, TASK_DETAIL_ACTIVITY_LIMIT),
+      activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
     };
   }
 
-  const mustGetDetail = (id: string, opts: { includeDeleted?: boolean } = {}): TaskDetail => {
+  const mustGetDetail = (id: string, opts: GetTaskOptions = {}): TaskDetail => {
     const d = get(id, opts);
     if (!d) throw notFound(id);
     return d;
@@ -526,6 +545,41 @@ export function createTasksService(
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
       return queryTasks(db, taskFilterWhere(projectId, filter), filter.deleted ? 'deleted' : 'board');
+    },
+
+    /**
+     * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
+     * (in SQL, so pages are never thinned), keyset `cursor` (InvalidInputError when malformed), `total` of all matches.
+     */
+    page(projectId: string, query: TaskPageQuery): TaskPage {
+      deps.projects.mustGet(projectId);
+      const { limit, cursor, orphaned, needsInput, ...filter } = query;
+      const order = filter.deleted ? 'deleted' : 'board';
+      const where = and(
+        taskFilterWhere(projectId, filter),
+        orphaned ? orphanedTask : undefined,
+        needsInput ? needsInputTask : undefined,
+      )!;
+      return queryTaskPage(db, where, { order, limit, cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order) });
+    },
+
+    /** Ids, titles, statuses and counts of the project's live tasks (archived ones with `includeArchived`). */
+    index(projectId: string, includeArchived = false): TaskIndex {
+      deps.projects.mustGet(projectId);
+      return taskIndexOf(db, projectId, includeArchived);
+    },
+
+    /**
+     * The task's activity (its subtasks' included), newest first, older than `before` when given. NotFoundError for an
+     * unknown task, and for a deleted one unless `includeDeleted`.
+     */
+    activity(id: string, query: TaskActivityQuery): Activity[] {
+      if (query.includeDeleted) {
+        if (!db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get()) throw new NotFoundError('Task', id);
+      } else {
+        mustGetTask(id);
+      }
+      return deps.activity.listForTask(id, query.limit, query.before);
     },
 
     get,
