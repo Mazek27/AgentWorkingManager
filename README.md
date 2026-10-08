@@ -257,6 +257,17 @@ Endpoint: `POST /mcp` (Streamable HTTP, stateless). All tools accept an optional
 
 Domain errors (not found, conflicts such as a task held by another agent, invalid input) are returned as tool results with `isError: true`, not as protocol errors.
 
+### MCP resources
+
+The same endpoint also serves two read-only resources (`application/json`), so a resource-aware client can read board state without a tool call. In Claude Code, type `@` to attach a project's task list or an open task to your prompt; the model can also read them with its built-in resource tool. All changes still go through the tools.
+
+| Resource | Content |
+|---|---|
+| `awm://project/{projectId}/tasks` | `{ tasks }`: the same JSON as `list_tasks` without filters (archived tasks excluded). |
+| `awm://task/{taskId}` | One task: the same JSON as `get_task` (subtasks, notes, summary, links, `externalRef`, last 20 activity entries, questions, `definitionOfDone`); done and archived tasks too. |
+
+`resources/list` offers one entry per project plus the open (`todo` / `in_progress` / `blocked`) tasks of all projects, newest 100 by last update; any other task is still readable by its URI. The list is a snapshot: open Claude Code sessions see new tasks after `/mcp` -> reconnect (or a new session). Reading a resource writes no activity and is not a heartbeat (it carries no `agentId`). There are no subscriptions or change notifications (the endpoint is stateless): re-read when needed. An unknown id answers JSON-RPC error `-32002` (resource not found). Webhook configuration and GitHub data are not exposed. See [docs/CONTRACT.md](docs/CONTRACT.md#mcp-resources).
+
 ## REST & SSE API
 
 The web UI uses a JSON REST API under `/api` and a Server-Sent Events stream at `/api/events` (events: `hello`, then `change` messages carrying `project.changed | task.changed | subtask.changed | activity.added | agent.changed | question.changed | message.changed | template.changed | webhook.changed`). Endpoints, payloads, error format, notes semantics and activity payloads are specified in [docs/CONTRACT.md](docs/CONTRACT.md). Shared types and zod schemas live in `packages/shared`.

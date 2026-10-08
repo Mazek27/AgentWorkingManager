@@ -23,6 +23,8 @@ For development without installing: `claude --plugin-dir C:\path\to\AgentWorking
 
 The plugin's MCP tools appear as `mcp__plugin_awm_awm__<tool>`. If the project was also set up with `awm init` (project `.mcp.json`, tools `mcp__awm__<tool>`), both work; the hooks recognise either prefix. Using one of the two is enough.
 
+The server also exposes read-only MCP resources `awm://project/<projectId>/tasks` and `awm://task/<taskId>` (same JSON as `list_tasks` / `get_task`). Type `@` in Claude Code to attach a project's task list or an open task to your prompt; the list is a snapshot, refreshed on `/mcp` reconnect (or a new session). Writes still go through the tools.
+
 ## Hooks
 
 | Event | Script | Behaviour |
@@ -60,7 +62,7 @@ Two independent numbers:
 
 | Version | Where | Meaning |
 |---|---|---|
-| Plugin semver (`0.14.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
+| Plugin semver (`0.14.1`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol. |
 | AWM protocol (`11`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
 
 At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
