@@ -56,6 +56,17 @@ export function shortcutKey(e: KeyEventLike): string | null {
   return e.key;
 }
 
+/**
+ * The Ctrl / Cmd chord of an event (`Ctrl+Enter`), or null for a plain key (those go through `shortcutKey`) or
+ * an Alt combination (AltGr is Ctrl+Alt on Windows). A chord fires while typing too: Ctrl+Enter sends from a
+ * textarea. Handled events and IME composition are ignored as for plain keys.
+ */
+export function chordKey(e: KeyEventLike): string | null {
+  if (e.defaultPrevented || e.isComposing) return null;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  return `Ctrl+${e.key}`;
+}
+
 /** Selection by id, remembering the index so a vanished item (SSE update, deletion) hands over to its neighbour. */
 export interface Selection {
   id: string;
@@ -110,6 +121,9 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: s
   { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
   { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
   { keys: ['1', '2', '3', '4'], action: 'Range 1 h / 6 h / 24 h / 7 d', where: 'Timeline' },
+  { keys: ['j', 'k'], action: 'Select the next / previous question', where: 'Inbox' },
+  { keys: ['1-9'], action: 'Pick an option of the selected question (again to unpick)', where: 'Inbox' },
+  { keys: ['Ctrl+Enter'], action: 'Send the answer', where: 'Inbox' },
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },
   { keys: ['?'], action: 'Show / hide this help', where: 'Anywhere' },
 ];

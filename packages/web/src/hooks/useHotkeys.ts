@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { shortcutKey } from '../lib/shortcuts';
+import { chordKey, shortcutKey } from '../lib/shortcuts';
 
 /** A handler returns `false` when it did not act (the key then keeps its default behaviour). */
 export type HotkeyHandler = (e: KeyboardEvent, ctx: { dialogOpen: boolean }) => void | false;
@@ -10,20 +10,24 @@ export const isDialogOpen = () => document.querySelector('dialog[open]') !== nul
  * Single-key shortcuts on `window` (see `shortcutKey` for what is ignored: typing in a field, Ctrl / Cmd / Alt).
  * While a `<dialog>` is open only the keys listed in `inDialog` fire (the dialog handles Esc natively). The
  * latest `bindings` are used on every key press, so they may be an inline object.
+ *
+ * `chords` are Ctrl / Cmd combinations keyed like `chordKey` (`'Ctrl+Enter'`); unlike plain keys they also fire
+ * while typing in a field (Ctrl+Enter sends the Inbox answer from its textarea).
  */
 export function useHotkeys(
   bindings: Record<string, HotkeyHandler>,
-  { enabled = true, inDialog = [] }: { enabled?: boolean; inDialog?: string[] } = {},
+  { enabled = true, inDialog = [], chords = {} }: { enabled?: boolean; inDialog?: string[]; chords?: Record<string, HotkeyHandler> } = {},
 ): void {
-  const latest = useRef({ bindings, inDialog });
-  latest.current = { bindings, inDialog };
+  const latest = useRef({ bindings, inDialog, chords });
+  latest.current = { bindings, inDialog, chords };
 
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      const key = shortcutKey(e);
+      const chord = chordKey(e);
+      const key = chord ?? shortcutKey(e);
       if (key === null) return;
-      const handler = latest.current.bindings[key];
+      const handler = chord ? latest.current.chords[chord] : latest.current.bindings[key];
       if (!handler) return;
       const dialogOpen = isDialogOpen();
       if (dialogOpen && !latest.current.inDialog.includes(key)) return;

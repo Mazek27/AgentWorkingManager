@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import type { Agent, Overview, ProjectWithCounts, Question } from '@awm/shared';
+import { keys } from '../api/keys';
+import { AgentsPage } from './AgentsPage';
+
+const NOW = Date.now();
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+
+const agent = (id: string, name: string, lastSeenMsAgo: number, staleAt: string | null = null): Agent => ({
+  id,
+  name,
+  projectId: 'p1',
+  sessionLabel: null,
+  registeredAt: iso(2 * 60 * 60_000),
+  lastSeenAt: iso(lastSeenMsAgo),
+  staleAt,
+});
+
+const live = agent('a1', 'main', 5_000);
+const waiting = agent('a2', 'worktree-ui', 20_000);
+const idle = agent('a3', 'docs-writer', 40 * 60_000);
+const stale = agent('a4', 'ci-fixer', 2 * 24 * 60 * 60_000, iso(2 * 24 * 60 * 60_000));
+
+const task = (id: string, title: string, assignedAgent: Agent, extra: Record<string, unknown> = {}) => ({
+  id,
+  projectId: 'p1',
+  projectName: 'AgentWorkingManager',
+  title,
+  status: 'in_progress',
+  assignedAgentId: assignedAgent.id,
+  assignedAgent,
+  subtaskCounts: { total: 5, done: 3, todo: 2, in_progress: 0, blocked: 0 },
+  orphaned: false,
+  openQuestions: 0,
+  ...extra,
+});
+
+const question: Question = {
+  id: 'q1',
+  projectId: 'p1',
+  taskId: 't2',
+  subtaskId: null,
+  askedByAgentId: 'a2',
+  askedByName: 'worktree-ui',
+  question: 'Skip unmapped labels?',
+  options: null,
+  status: 'open',
+  answer: null,
+  answeredByAgentId: null,
+  answeredAt: null,
+  createdAt: iso(60_000),
+  updatedAt: iso(60_000),
+};
+
+function seeded() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  qc.setQueryData(keys.projects(), [{ id: 'p1', name: 'AgentWorkingManager', openQuestions: 1 } as unknown as ProjectWithCounts]);
+  qc.setQueryData([...keys.questions('p1'), 'open'], [question]);
+  qc.setQueryData(keys.agents(), [live, waiting, idle, stale]);
+  qc.setQueryData(keys.overview(), {
+    agents: [],
+    tasks: [
+      task('t1', 'Session timeline: zoom to range', live),
+      task('t2', 'GitHub import: map labels to templates', waiting, { openQuestions: 1 }),
+      task('t3', 'SSE reconnect drops events', idle, { status: 'blocked' }),
+      task('t4', 'Flaky notify test on Windows', stale, { orphaned: true }),
+    ],
+  } as unknown as Overview);
+  return qc;
+}
+
+const render = (url: string) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={seeded()}>
+      <MemoryRouter initialEntries={[url]}>
+        <AgentsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('AgentsPage', () => {
+  it('renders the filter counts, the orphaned banner and one row per agent with its state', () => {
+    const html = render('/agents');
+    expect(html).toContain('All · 4');
+    expect(html).toContain('Live · 2');
+    expect(html).toContain('Idle · 1');
+    expect(html).toContain('Stale · 1');
+    expect(html).toContain('1 orphaned task.');
+    expect(html).toContain('ci-fixer stopped responding');
+    expect(html).toContain('Unassign');
+    // Rows: waiting first, then live, idle, stale; each links somewhere sensible.
+    const rows = [...html.matchAll(/<a [^>]*>/g)]
+      .map((m) => m[0])
+      .filter((tag) => tag.includes('class="grid '))
+      .map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
+    expect(rows).toEqual(['/inbox?question=q1', '/projects/p1/tasks/t1', '/projects/p1/tasks/t3', '/projects/p1/tasks/t4']);
+    expect(html).toContain('Waiting on you');
+    expect(html).toContain('Asked: Skip unmapped labels?');
+    expect(html).toContain('3 / 5');
+    expect(html).toContain('>blocked<');
+    expect(html).toContain('>orphaned<');
+    expect(html).toContain('ended');
+    expect(html).toContain('2d ago');
+  });
+
+  it('filters rows by ?state=', () => {
+    const html = render('/agents?state=stale');
+    expect(html).toContain('ci-fixer');
+    expect(html).not.toContain('docs-writer');
+    expect(html).toContain('aria-selected="true"');
+  });
+});

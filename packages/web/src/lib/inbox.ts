@@ -3,6 +3,7 @@
  * the indexes other views (Overview, Agents) build on the open-question list.
  */
 import type { Question } from '@awm/shared';
+import { timeAgo } from './format';
 
 /**
  * The single answer string `POST /api/questions/:id/answer` takes: the picked option alone, the free-text
@@ -87,4 +88,19 @@ export function questionsByAgent<T extends Timestamped & Pick<Question, 'askedBy
   list: readonly T[],
 ): Map<string, T[]> {
   return groupBy(sortQuestions(list), (q) => q.askedByAgentId);
+}
+
+/** Compact relative time of a list row: `4m`, `2h`, `3d`, `now` (`timeAgo` without the " ago"). */
+export function compactAgo(iso: string, now: number = Date.now()): string {
+  const t = timeAgo(iso, now);
+  return t === 'just now' ? 'now' : t.replace(/ ago$/, '');
+}
+
+/**
+ * The option an answer was made from (`composeAnswer`: the option alone or `"<option>\n\n<note>"`), or null
+ * for free text / no options / no answer. Shown as the picked option on the Answered tab.
+ */
+export function answeredOption(options: readonly string[] | null | undefined, answer: string | null | undefined): string | null {
+  if (!options || !answer) return null;
+  return options.find((o) => answer === o || answer.startsWith(`${o}\n\n`)) ?? null;
 }
