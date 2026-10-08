@@ -25,3 +25,16 @@ export function plural(n: number, singular: string, pluralForm: string = `${sing
 export function countLabel(n: number, singular: string, pluralForm?: string): string {
   return `${n} ${plural(n, singular, pluralForm)}`;
 }
+
+/** A byte size for people: `512 B`, `1.5 KB`, `256 KB`, `1.2 MB` (1 KB = 1024 B; one decimal below 10). */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let n = bytes / 1024;
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n < 10 ? Math.round(n * 10) / 10 : Math.round(n)} ${units[i]}`;
+}

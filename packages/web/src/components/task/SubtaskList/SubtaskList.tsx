@@ -52,6 +52,7 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
                 onRename={(title) => updateSub.mutate({ id: s.id, ...ids, patch: { title } })}
                 onDelete={() => deleting.ask(s)}
                 readOnly={readOnly}
+                entryCount={task.noteEntries.filter((e) => e.subtaskId === s.id).length}
               />
             )}
           </SortableList>

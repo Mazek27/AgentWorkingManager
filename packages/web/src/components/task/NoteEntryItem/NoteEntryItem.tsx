@@ -1,0 +1,21 @@
+import type { NoteEntry } from '@awm/shared';
+import { MarkdownText } from '@/components/common/MarkdownText';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Card } from '@/components/ui/Card';
+import { cn } from '@/lib/utils';
+
+/**
+ * One note entry as a list item: author ("You" for the UI), relative time, the subtask it is about (`on`), and the
+ * Markdown body. `compact` = the smaller variant inside a subtask's details.
+ */
+export function NoteEntryItem({ entry, on, now, compact = false }: { entry: NoteEntry; on?: string; now: number; compact?: boolean }) {
+  return (
+    <Card as="li" className={cn('text-fg-body', compact ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-sm')}>
+      <p className="mb-1 text-xs text-muted">
+        {entry.agentName ?? 'You'} · <RelativeTime iso={entry.createdAt} now={now} />
+        {on ? ` · on "${on}"` : ''}
+      </p>
+      <MarkdownText source={entry.body} />
+    </Card>
+  );
+}

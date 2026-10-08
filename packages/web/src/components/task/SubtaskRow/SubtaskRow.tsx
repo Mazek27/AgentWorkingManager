@@ -4,6 +4,7 @@ import { DragHandle } from '@/components/common/DragHandle';
 import { InlineText } from '@/components/common/InlineText';
 import { Badge } from '@/components/ui/Badge';
 import { Tip } from '@/components/ui/Tooltip';
+import { countLabel } from '@/lib/format';
 import { linkCountText } from '@/lib/links';
 import { statusLabel } from '@/lib/status';
 import { cn } from '@/lib/utils';
@@ -22,6 +23,8 @@ export interface SubtaskRowProps {
   onDelete: () => void;
   /** The task is in the trash: no inline title editing (the page disables the buttons). */
   readOnly?: boolean;
+  /** Note entries of the subtask among those TaskDetail embeds (marks Details as having content). */
+  entryCount?: number;
 }
 
 /**
@@ -29,14 +32,24 @@ export interface SubtaskRowProps {
  * "In progress" badge, the latest commit links on the right; the status select, Move to trash, notes and links
  * live in the expanded details.
  */
-export function SubtaskRow({ subtask, projectId, project, onStatusChange, onRename, onDelete, readOnly = false }: SubtaskRowProps) {
+export function SubtaskRow({
+  subtask,
+  projectId,
+  project,
+  onStatusChange,
+  onRename,
+  onDelete,
+  readOnly = false,
+  entryCount = 0,
+}: SubtaskRowProps) {
   const [expanded, setExpanded] = useState(false);
   const { status } = subtask;
   const done = status === 'done';
   const inProgress = status === 'in_progress';
   const linkCount = linkCountText(subtask);
+  const contents = [entryCount > 0 ? countLabel(entryCount, 'note entry', 'note entries') : '', linkCount].filter(Boolean).join(' · ');
   const detailsId = `sub-${subtask.id}-details`;
-  const detailsTip = expanded ? 'Hide details' : `Status, notes and links${linkCount ? ` (${linkCount})` : ''}`;
+  const detailsTip = expanded ? 'Hide details' : `Status, notes and links${contents ? ` (${contents})` : ''}`;
 
   return (
     <div className={inProgress ? 'bg-accent-row' : undefined}>
@@ -85,7 +98,7 @@ export function SubtaskRow({ subtask, projectId, project, onStatusChange, onRena
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
             aria-controls={detailsId}
-            className={cn('shrink-0 text-xs hover:text-fg', subtask.notes || linkCount ? 'text-accent-text' : 'text-muted')}
+            className={cn('shrink-0 text-xs hover:text-fg', subtask.notes || contents ? 'text-accent-text' : 'text-muted')}
           >
             {expanded ? 'Hide' : 'Details'}
           </button>
