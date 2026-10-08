@@ -14,7 +14,7 @@ export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
 /**
  * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
  * an "Archive N" link instead while `archivable` tasks exist), then the cards on the page canvas (no column
- * background). The whole column is a drop target, so empty columns and the header area accept drops too;
+ * background) and the optional `footer` (more pages). The whole column is a drop target, so empty columns and the header area accept drops too;
  * `highlight` outlines it while a dragged card is over it.
  */
 export function KanbanColumn({
@@ -25,6 +25,7 @@ export function KanbanColumn({
   disabled,
   archivable = 0,
   onArchive,
+  footer,
   children,
 }: {
   status: Status;
@@ -36,6 +37,8 @@ export function KanbanColumn({
   archivable?: number;
   /** Opens the "Archive done" confirmation. */
   onArchive?: () => void;
+  /** Below the cards: the paged column's "load more" sentinel. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: columnId(status), disabled });
@@ -71,6 +74,7 @@ export function KanbanColumn({
           {ids.length === 0 ? <p className="py-6 text-center text-xs text-muted">No tasks</p> : children}
         </div>
       </SortableContext>
+      {footer}
     </section>
   );
 }

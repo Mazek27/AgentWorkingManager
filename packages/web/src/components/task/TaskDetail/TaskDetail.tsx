@@ -104,7 +104,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error}
             />
-            <ActivityCard activity={task.activity} />
+            <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
         </div>
       </fieldset>

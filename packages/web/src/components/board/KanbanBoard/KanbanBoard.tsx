@@ -1,14 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
-import type { TaskRef, TaskWithCounts } from '@awm/shared';
+import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { groupByStatus } from '@/lib/board';
-import { STATUS_ORDER } from '@/lib/status';
-import type { SubmitMove } from './dnd';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
+import type { NeedMore, SubmitMove } from './dnd';
 import { useBoardDrag } from './useBoardDrag';
 import { useKeyboardMove } from './useKeyboardMove';
 
@@ -19,6 +19,10 @@ import { useKeyboardMove } from './useKeyboardMove';
  * a focused card (`useKeyboardMove`) moves it to the adjacent column (Left/Right) or one place up/down. Moves go
  * through `POST /api/tasks/:id/move` with an optimistic update (rolled back on error). `disabled` (filters active)
  * shows the cards without handles.
+ * With paged columns `tasks` holds the loaded cards only: `totals` gives the header counts and `columnEnd` the
+ * column's "load more" footer. Moves use the loaded neighbours only: in a column with more pages (`partial`) a move
+ * that would need the unloaded rest (a drop or Alt+Down at its loaded end) loads the next page (`onLoadMore`) and
+ * asks to try again instead of sending the card to the column's real end.
  */
 export function KanbanBoard({
   projectId,
@@ -28,6 +32,10 @@ export function KanbanBoard({
   selectedId = null,
   archivable = 0,
   onArchive,
+  totals,
+  columnEnd,
+  partial,
+  onLoadMore,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
@@ -38,22 +46,52 @@ export function KanbanBoard({
   /** Done tasks "Archive done" would archive now: the Done header shows "Archive N" (→ `onArchive`). */
   archivable?: number;
   onArchive?: () => void;
+  /** Tasks per column over all pages (default: the loaded cards). */
+  totals?: Partial<Record<Status, number>>;
+  /** Rendered below a column's cards (the infinite-scroll sentinel). */
+  columnEnd?: (status: Status) => ReactNode;
+  /** Columns with more pages to load. */
+  partial?: Partial<Record<Status, boolean>>;
+  /** Loads a column's next page (a move needs the unloaded rest). */
+  onLoadMore?: (status: Status) => void;
 }) {
   const move = useMoveTask(projectId);
+  const [announcement, setAnnouncement] = useState('');
+  const [notice, setNotice] = useState('');
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const grouped = useMemo(() => groupByStatus(tasks), [tasks]);
   const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? 'task';
-  const submit: SubmitMove = (id, m, onSettled) => move.mutate({ id, ...m }, { onSettled });
+  const isPartial = (s: Status) => !!partial?.[s];
+  const submit: SubmitMove = (m, onSettled) => {
+    setNotice('');
+    move.mutate(m, { onSettled });
+  };
+  const needMore: NeedMore = (s, title, what) => {
+    onLoadMore?.(s);
+    const text = `Loading more ${statusLabel(s)} tasks; ${what} "${title}" again once they appear.`;
+    setNotice(text);
+    setAnnouncement(text);
+  };
 
-  const drag = useBoardDrag({ tasks, grouped, titleOf, submit, onStart: move.reset });
-  const keys = useKeyboardMove({ grouped, dragging: drag.dragging, titleOf, submit, onStart: move.reset });
+  const drag = useBoardDrag({ tasks, grouped, titleOf, submit, onStart: move.reset, isPartial, onNeedMore: needMore });
+  const keys = useKeyboardMove({
+    grouped,
+    dragging: drag.dragging,
+    titleOf,
+    submit,
+    onStart: move.reset,
+    announce: setAnnouncement,
+    isPartial,
+    onNeedMore: needMore,
+  });
   const activeTask = drag.activeId ? byId.get(drag.activeId) : undefined;
 
   return (
     <div ref={keys.boardRef}>
       <MutationError error={move.error} prefix="Could not move the task: " className="mb-2" />
+      {notice && <p className="mb-2 text-sm text-muted">{notice}</p>}
       <p className="sr-only" aria-live="polite">
-        {keys.announcement}
+        {announcement}
       </p>
       <DndContext {...drag.dndProps}>
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
@@ -64,11 +102,12 @@ export function KanbanBoard({
                 key={status}
                 status={status}
                 ids={ids}
-                count={ids.length}
+                count={totals?.[status] ?? ids.length}
                 highlight={drag.activeColumn === status}
                 disabled={disabled}
                 archivable={status === 'done' ? archivable : 0}
                 onArchive={onArchive}
+                footer={columnEnd?.(status)}
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => keys.onKeyMove(id, key)}>

@@ -1,4 +1,5 @@
-// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session.
+// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session, and flag a
+// version check (versionCheckDue) when update_task finishes a task.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
 import { loadState, main, saveState } from './lib.mjs';
 
@@ -70,6 +71,8 @@ await main(async (input) => {
       patch.taskId = null;
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
+      // A task loop ended: the next Stop checks plugin/server versions (awm-update skill).
+      if (tool === 'update_task') patch.versionCheckDue = true;
     } else if (!done) {
       if (result.id !== state.taskId) patch.lastRemindedAt = null;
       patch.taskId = result.id;

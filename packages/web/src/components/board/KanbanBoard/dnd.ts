@@ -1,11 +1,14 @@
 import type { Status } from '@awm/shared';
 import { closestCorners, pointerWithin, type CollisionDetection, type DndContextProps, type UniqueIdentifier } from '@dnd-kit/core';
 import { COLUMN_PREFIX } from '@/components/board/KanbanColumn';
-import { columnOf, type BoardColumns, type BoardMove } from '@/lib/board';
+import { columnOf, type BoardColumns, type CardMove } from '@/lib/board';
 import { STATUS_ORDER, statusLabel } from '@/lib/status';
 
 /** Sends one board move (`POST /api/tasks/:id/move`, optimistic); `onSettled` runs when the request is done. */
-export type SubmitMove = (id: string, move: BoardMove, onSettled?: () => void) => void;
+export type SubmitMove = (move: CardMove, onSettled?: () => void) => void;
+
+/** A move needs the unloaded rest of column `status`: load its next page and ask to `what` card `title` again. */
+export type NeedMore = (status: Status, title: string, what: 'drop' | 'move') => void;
 
 /** The column a dnd-kit id (card or column) belongs to. */
 export function containerOf(cols: BoardColumns, id: UniqueIdentifier): Status | null {

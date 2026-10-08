@@ -1,17 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_MAX, ACTIVITY_PAGE, hasEarlierActivity, nextActivityLimit } from './activityFeed';
+import type { Activity } from '@awm/shared';
+import { ACTIVITY_PAGE, activityPageQuery, flattenActivity, nextActivityCursor } from './activityFeed';
+
+const entries = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `a${from + i}` }) as Activity);
 
 describe('activity feed paging', () => {
-  it('grows the limit a page at a time up to the route maximum', () => {
-    expect(nextActivityLimit(ACTIVITY_PAGE)).toBe(2 * ACTIVITY_PAGE);
-    expect(nextActivityLimit(ACTIVITY_MAX - 10)).toBe(ACTIVITY_MAX);
-    expect(nextActivityLimit(ACTIVITY_MAX)).toBe(ACTIVITY_MAX);
+  it('pages by 5', () => {
+    expect(ACTIVITY_PAGE).toBe(5);
   });
 
-  it('offers "Earlier activity" only while the feed is full and can still grow', () => {
-    expect(hasEarlierActivity(50, 50)).toBe(true);
-    expect(hasEarlierActivity(49, 50)).toBe(false);
-    expect(hasEarlierActivity(0, 50)).toBe(false);
-    expect(hasEarlierActivity(ACTIVITY_MAX, ACTIVITY_MAX)).toBe(false);
+  it('continues from the id of the last entry while the page is full', () => {
+    expect(nextActivityCursor(entries(5))).toBe('a4');
+    expect(nextActivityCursor(entries(4))).toBeUndefined();
+    expect(nextActivityCursor([])).toBeUndefined();
+    expect(nextActivityCursor(entries(10), 10)).toBe('a9');
+  });
+
+  it('flattens the loaded pages in order', () => {
+    expect(flattenActivity(undefined)).toEqual([]);
+    expect(flattenActivity([entries(2), entries(2, 2)]).map((a) => a.id)).toEqual(['a0', 'a1', 'a2', 'a3']);
+  });
+
+  it('builds the page query string', () => {
+    expect(activityPageQuery(undefined)).toBe('?limit=5');
+    expect(activityPageQuery('a4')).toBe('?limit=5&before=a4');
+    expect(activityPageQuery(undefined, 5, '&includeDeleted=true')).toBe('?limit=5&includeDeleted=true');
   });
 });

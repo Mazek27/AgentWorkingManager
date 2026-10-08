@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
 import { milestoneTasksHref } from '@/lib/hrefs';
 import { MilestonesPage } from './MilestonesPage';
@@ -20,16 +21,13 @@ const project: Project = {
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
 
-
 const ctx: ProjectOutletContext = { project, agents: [], tab: 'milestones', openNewTask: () => {} };
-
 
 const withProviders = (client: QueryClient, url: string, ui: ReactNode) => (
   <QueryClientProvider client={client}>
     <MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>
   </QueryClientProvider>
 );
-
 
 const milestone: MilestoneWithCounts = {
   id: 'm1',
@@ -41,7 +39,6 @@ const milestone: MilestoneWithCounts = {
   updatedAt: '2026-10-08T00:00:00.000Z',
   taskCounts: { total: 8, todo: 4, in_progress: 2, blocked: 1, done: 1 },
 };
-
 
 describe('MilestonesPage', () => {
   const page = (client: QueryClient) =>
@@ -66,13 +63,13 @@ describe('MilestonesPage', () => {
 
   it('shows the empty state for a project without milestones', () => {
     const client = new QueryClient();
-    client.setQueryData(['milestones', 'p1'], []);
+    client.setQueryData(keys.milestonesPage('p1', 1), { items: [], total: 0 });
     expect(page(client)).toContain('No milestones yet.');
   });
 
   it('lists milestones with progress, due date and a Show tasks link to the filtered List tab', () => {
     const client = new QueryClient();
-    client.setQueryData(['milestones', 'p1'], [milestone]);
+    client.setQueryData(keys.milestonesPage('p1', 1), { items: [milestone], total: 1 });
     const html = page(client);
     expect(html).toContain('v1.0');
     expect(html).toContain('1 of 8 done');
@@ -80,5 +77,20 @@ describe('MilestonesPage', () => {
     expect(html).toContain('First release');
     expect(html).toContain('href="/projects/p1/list?milestone=m1"');
     expect(milestoneTasksHref('p1', 'm1')).toBe('/projects/p1/list?milestone=m1');
+    // Collapsed expand toggle with the task count; no pager for a single page.
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('Tasks (8)');
+    expect(html).not.toContain('Milestones pages');
+  });
+
+  it('shows Previous / Next and "Page X of Y" when there is more than one page', () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.milestonesPage('p1', 1), { items: [milestone], total: 25 });
+    const html = page(client);
+    expect(html).toContain('aria-label="Milestones pages"');
+    expect(html).toContain('Page 1 of 3');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Previous<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Next<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Next<\/button>/);
   });
 });

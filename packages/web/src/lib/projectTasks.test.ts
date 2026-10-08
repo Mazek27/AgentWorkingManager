@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { archivableCount, countTasks, moreFiltersCount, navColumns, taskIndexOf } from './projectTasks';
+import type { TaskIndex } from '@awm/shared';
+import { NO_COUNTS, archivableCount, moreFiltersCount, navColumns, taskIndexOf } from './projectTasks';
 import { EMPTY_FILTERS, type UiFilters } from './taskFilters';
 
 const t = (id: string, status: 'todo' | 'in_progress' | 'blocked' | 'done', extra: Partial<{ orphaned: boolean; openQuestions: number; archivedAt: string | null }> = {}) => ({
@@ -12,23 +13,10 @@ const t = (id: string, status: 'todo' | 'in_progress' | 'blocked' | 'done', extr
   ...extra,
 });
 
-describe('countTasks / archivableCount', () => {
-  it('counts the project totals per status plus orphaned, needs input and archived', () => {
-    const counts = countTasks([
-      t('a', 'todo'),
-      t('b', 'in_progress', { orphaned: true }),
-      t('c', 'blocked', { openQuestions: 2 }),
-      t('d', 'done', { archivedAt: '2026-10-01T00:00:00.000Z' }),
-      t('e', 'done'),
-    ]);
-    expect(counts).toEqual({ all: 5, todo: 1, in_progress: 1, blocked: 1, done: 2, orphaned: 1, needsInput: 1, archived: 1 });
-    expect(archivableCount(counts)).toBe(1);
-  });
-
-  it('is all zeros without tasks and never negative', () => {
-    const counts = countTasks([]);
-    expect(counts.all).toBe(0);
-    expect(archivableCount(counts)).toBe(0);
+describe('archivableCount', () => {
+  it('is the done tasks not archived yet, never negative', () => {
+    expect(archivableCount({ done: 5, archived: 2 })).toBe(3);
+    expect(archivableCount(NO_COUNTS)).toBe(0);
     expect(archivableCount({ done: 0, archived: 2 })).toBe(0);
   });
 });
@@ -38,6 +26,12 @@ describe('taskIndexOf', () => {
     const index = taskIndexOf([t('a', 'todo'), t('b', 'done')]);
     expect(index.get('b')).toEqual({ id: 'b', title: 'Task b', status: 'done' });
     expect(index.has('zzz')).toBe(false);
+  });
+
+  it('takes the task index entries of GET /tasks/index', () => {
+    const entries: TaskIndex['tasks'] = [{ id: 'x', title: 'X', status: 'blocked', archivedAt: null }];
+    const index = taskIndexOf(entries);
+    expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });
   });
 });
 

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useMoveTask, useProjectQuestions } from '@/api/queries';
 import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
+import { LoadMore } from '@/components/common/LoadMore';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
@@ -22,7 +24,8 @@ import { LIST_SHORTCUTS } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
 /**
- * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (drag to reorder when unfiltered),
+ * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (paged, infinite scroll; drag to
+ * reorder when unfiltered),
  * the shortcut footer with "Archive done (N)" and the Activity aside (`ProjectActivityPanel`). Hotkeys, URL
  * filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task" modal from the
  * project layout. The open questions show as the board's single-line banner (answers live on the task page and in
@@ -32,10 +35,12 @@ export function ListPage() {
   const { project, agents, openNewTask } = useProjectLayout();
   const projectId = project.id;
   const pt = useProjectTasks({ projectId, view: 'list', openNewTask });
-  const { filtered, visible, counts, filtersActive, reorderable, trash } = pt;
+  const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
+  // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
+  const [moveNotice, setMoveNotice] = useState('');
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -56,15 +61,20 @@ export function ListPage() {
             <TrashView projectId={projectId} query={trash.query} />
           ) : (
             <>
-              {filtered.isPending && <Loading />}
-              {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
-              {filtered.data && (
-                <FilteredSummary active={filtersActive} shown={visible.length} total={counts.all} onClear={pt.clearFilters} />
+              {feed.isPending && <Loading />}
+              {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
+              {feed.loaded && (
+                <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
               )}
-              {filtered.data && visible.length === 0 && !filtersActive && (
+              {feed.loaded && feed.total === 0 && !filtersActive && (
                 <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
               )}
               <MutationError error={moveTask.error} prefix="Could not reorder: " />
+              {moveNotice && (
+                <p className="text-sm text-muted" role="status">
+                  {moveNotice}
+                </p>
+              )}
               {visible.length > 0 && (
                 <SortableList
                   items={visible}
@@ -73,9 +83,17 @@ export function ListPage() {
                   as="ol"
                   itemAs="li"
                   className={cardVariants({
-                    className: cn('divide-y divide-divider overflow-hidden', filtered.isPlaceholderData && 'opacity-60'),
+                    className: cn('divide-y divide-divider overflow-hidden', feed.isPlaceholderData && 'opacity-60'),
                   })}
-                  onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
+                  complete={!list.hasNextPage}
+                  onNeedMore={() => {
+                    list.fetchNextPage();
+                    setMoveNotice('Loading more tasks; drop the row again once they appear.');
+                  }}
+                  onMove={(id, beforeId) => {
+                    setMoveNotice('');
+                    moveTask.mutate({ id, beforeId });
+                  }}
                 >
                   {(t) => (
                     <TaskListRow
@@ -87,6 +105,13 @@ export function ListPage() {
                   )}
                 </SortableList>
               )}
+              <LoadMore
+                hasNextPage={list.hasNextPage}
+                isFetchingNextPage={list.isFetchingNextPage}
+                isFetching={list.isFetching}
+                isError={list.isFetchNextPageError}
+                onLoadMore={list.fetchNextPage}
+              />
 
               <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
                 <ShortcutsFooter shortcuts={LIST_SHORTCUTS} className="items-center gap-4">

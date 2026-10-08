@@ -134,6 +134,7 @@ function render(t: TaskDetail) {
     path: '/projects/:projectId/tasks/:taskId',
     data: [
       [keys.task(t.id), t],
+      [keys.taskActivity(t.id, false), { pages: [t.activity], pageParams: [undefined] }],
       [keys.project('p1'), project],
       [keys.milestones('p1'), []],
       [keys.tasks('p1'), []],

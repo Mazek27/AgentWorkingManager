@@ -1,5 +1,6 @@
 // SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks,
-// its task template names, its Definition of Done + the agent protocol.
+// its task template names, its Definition of Done, the plugin/server versions + the agent protocol. Records the
+// first start's versions as the baseline of the Stop hook's version check (awm-update).
 import {
   ApiError,
   OPEN_STATUSES,
@@ -14,13 +15,17 @@ import {
   loadState,
   messagePreview,
   main,
+  metaFromSettled,
   normalizePath,
+  pluginVersion,
   projectNameFromCwd,
   protocolLines,
   protocolMismatchLine,
   pruneLocks,
+  saveState,
   shortenNotes,
   templatesLine,
+  versionsLine,
 } from './lib.mjs';
 
 const MAX_TASKS = 15;
@@ -46,17 +51,6 @@ function notesLines(notes) {
 
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
-/**
- * Server protocol from a settled `GET /api/meta`: its protocolVersion, 0 for a pre-versioning server
- * (404), or null when unknown (network error, odd payload) so no mismatch line is shown.
- */
-function serverProtocol(settled) {
-  if (settled.status === 'fulfilled') {
-    const v = settled.value && settled.value.protocolVersion;
-    return Number.isInteger(v) ? v : null;
-  }
-  return settled.reason instanceof ApiError && settled.reason.status === 404 ? 0 : null;
-}
 
 function resumeLine(state) {
   if (state.taskId) {
@@ -169,9 +163,17 @@ await main(async (input) => {
       lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — call read_messages.`);
     }
   }
-  const remote = serverProtocol(metaRes);
-  const mismatch = remote === null ? '' : protocolMismatchLine(remote);
+  const meta = metaFromSettled(metaRes);
+  const running = pluginVersion();
+  lines.push(versionsLine(running, meta));
+  const mismatch = meta === null ? '' : protocolMismatchLine(meta.protocolVersion);
   if (mismatch) lines.push(mismatch);
+  // Baseline for the Stop hook's version check after a finished task (awm-update): the first start wins.
+  if (input.session_id && !state.versionBaseline) {
+    saveState(input.session_id, {
+      versionBaseline: { pluginVersion: running, serverVersion: meta ? meta.serverVersion : '', serverProtocol: meta ? meta.protocolVersion : null },
+    });
+  }
   if (templates) lines.push(templates);
   lines.push(...dod);
   lines.push(...protocolLines(agentName(input.session_id)));
