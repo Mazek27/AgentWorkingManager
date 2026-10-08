@@ -20,7 +20,7 @@ import {
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { agents, milestones, questions, subtasks, taskDependencies, taskTemplates, tasks } from '../db/schema.js';
-import { ConflictError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 
@@ -30,6 +30,38 @@ import type { Actor } from './context.js';
 export const liveTask = isNull(tasks.deletedAt);
 /** Condition on `subtasks`: the subtask itself is live (callers also need its task to be live). */
 export const liveSubtask = isNull(subtasks.deletedAt);
+
+/** The live task's id and project; NotFoundError (with the restore hint when it is in the trash) otherwise. */
+export function mustGetLiveTaskRef(db: Db, taskId: string): { id: string; projectId: string } {
+  const row = db
+    .select({ id: tasks.id, projectId: tasks.projectId, deletedAt: tasks.deletedAt })
+    .from(tasks)
+    .where(eq(tasks.id, taskId))
+    .get();
+  if (!row) throw new NotFoundError('Task', taskId);
+  if (row.deletedAt) throw new NotFoundError('Task', taskId, DELETED_TASK_HINT);
+  return { id: row.id, projectId: row.projectId };
+}
+
+/** NotFoundError unless `subtaskId` is a live subtask of `taskId` (with the restore hint when it is in the trash). */
+export function assertLiveSubtaskOf(db: Db, taskId: string, subtaskId: string): void {
+  const sub = db
+    .select({ taskId: subtasks.taskId, deletedAt: subtasks.deletedAt })
+    .from(subtasks)
+    .where(eq(subtasks.id, subtaskId))
+    .get();
+  if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', subtaskId);
+  if (sub.deletedAt) throw new NotFoundError('Subtask', subtaskId, DELETED_SUBTASK_HINT);
+}
+
+/** Author columns of a row written by `actor` (name denormalised like activity; null = the human / UI). */
+export function authorOf(db: Db, actor: Actor): { agentId: string | null; agentName: string | null } {
+  const agentId = actor?.agentId ?? null;
+  const agentName = agentId
+    ? (db.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).get()?.name ?? null)
+    : null;
+  return { agentId, agentName };
+}
 
 /** Names of the project's milestones, sorted case-insensitively (register_agent `milestones`). */
 export function milestoneNamesOf(db: Db, projectId: string): string[] {

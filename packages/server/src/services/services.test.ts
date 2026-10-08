@@ -184,19 +184,28 @@ describe('tasks', () => {
     expect(svc.tasks.list(project.id, { status: ['todo'] })).toEqual([]);
   });
 
-  it('addNote appends paragraphs with an ISO timestamp prefix (task and subtask)', () => {
+  it('addNote writes note entries (task and subtask) and leaves the notes scratchpad alone', () => {
     const { project, agent } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s'] });
     svc.tasks.addNote(t.id, { text: 'first' });
     const d = svc.tasks.addNote(t.id, { text: 'second' }, { agentId: agent.id });
-    expect(d.notes).toMatch(/^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\] first\n\n\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\] second$/);
-    expect(d.activity[0]).toMatchObject({ type: 'note.added', payload: { text: 'second', subtaskId: null }, agentName: 'alice' });
+    expect(d.notes).toBeNull();
+    expect(d.noteEntries.map((e) => [e.body, e.agentName, e.subtaskId])).toEqual([
+      ['first', null, null],
+      ['second', 'alice', null],
+    ]);
+    expect(d.noteEntriesTotal).toBe(2);
+    expect(d.activity[0]).toMatchObject({
+      type: 'note.added',
+      payload: { text: 'second', subtaskId: null, entryId: d.noteEntries[1]!.id },
+      agentName: 'alice',
+    });
 
     events.length = 0;
     const sub = t.subtasks[0]!;
     const d2 = svc.tasks.addNote(t.id, { text: 'on sub', subtaskId: sub.id });
-    expect(d2.subtasks[0]!.notes).toMatch(/^\[.+Z\] on sub$/);
-    expect(d2.notes).toBe(d.notes);
+    expect(d2.subtasks[0]!.notes).toBeNull();
+    expect(d2.noteEntries.at(-1)).toMatchObject({ body: 'on sub', subtaskId: sub.id, agentId: null });
     expect(d2.activity[0]).toMatchObject({ subtaskId: sub.id, payload: { text: 'on sub', subtaskId: sub.id } });
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['task.changed', 'subtask.changed']));
   });
@@ -491,7 +500,8 @@ describe('tasks.claim/release', () => {
     expect(svc.tasks.release(task.id, a.id, 'Stopped after step 2.')).toEqual({ taskId: task.id, status: 'todo' });
     const d = svc.tasks.get(task.id)!;
     expect(d).toMatchObject({ assignedAgentId: null, status: 'todo' });
-    expect(d.notes).toMatch(/\] Stopped after step 2\.$/);
+    expect(d.notes).toBeNull();
+    expect(d.noteEntries).toEqual([expect.objectContaining({ body: 'Stopped after step 2.', agentId: a.id })]);
     const acts = svc.activity.listForTask(task.id, 3);
     expect(acts.map((x) => x.type).sort()).toEqual(['note.added', 'task.released', 'task.status_changed']);
     expect(acts.find((x) => x.type === 'task.released')?.payload).toEqual({ statusFrom: 'in_progress', statusTo: 'todo' });
@@ -3236,16 +3246,15 @@ describe('note versions', () => {
     expect(svc.noteVersions.list(t.id)).toEqual([]);
   });
 
-  it('add_note appends do not create versions; a later replace keeps every appended paragraph', () => {
+  it('add_note entries never create versions and leave the notes text unchanged', () => {
     const { project, agent } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.tasks.update(t.id, { notes: 'scratch' }, { agentId: agent.id });
     svc.tasks.addNote(t.id, { text: 'one' }, { agentId: agent.id });
-    svc.tasks.addNote(t.id, { text: 'two' }, { agentId: agent.id });
     svc.tasks.addNote(t.id, { text: 'sub', subtaskId: t.subtasks[0]!.id }, { agentId: agent.id });
     expect(countVersions()).toBe(0);
-    svc.tasks.update(t.id, { notes: 'summary' }, { agentId: agent.id });
-    const [v] = svc.noteVersions.list(t.id);
-    expect(v!.body).toMatch(/\] one\n\n\[.*\] two$/);
+    expect(svc.tasks.get(t.id)!.notes).toBe('scratch');
+    expect(svc.tasks.get(t.id)!.noteEntriesTotal).toBe(2);
   });
 
   it('clearing notes with null stores the old text', () => {

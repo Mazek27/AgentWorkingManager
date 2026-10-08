@@ -742,8 +742,15 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   blocks: z.array(TaskRefSchema),
   /** Questions to the human about this task, newest first. */
   questions: z.array(QuestionSchema),
+  /**
+   * Newest NOTE_ENTRIES_IN_DETAIL note entries of the task and its live subtasks, oldest first (CONTRACT "Note
+   * entries"). MCP task results keep only the newest 20.
+   */
+  noteEntries: z.array(NoteEntrySchema),
+  /** Count of all visible note entries of the task. */
+  noteEntriesTotal: z.number().int(),
 });
-export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+export type TaskDetail= z.infer<typeof TaskDetailSchema>;
 
 // ---------------------------------------------------------------------------
 // Inputs (shared by MCP tools and REST)
@@ -1552,7 +1559,7 @@ export const ChangelogEntrySchema = z.object({
   completedAt: Timestamp,
   /** Agent name on that transition; null = the UI or unknown. */
   completedBy: z.string().nullable(),
-  /** Handoff `changed`, else the last timestamped note paragraph (whole notes without a timestamp); capped. */
+  /** Handoff `changed`, else the newest task-level note entry, else the last timestamped notes paragraph (older boards); capped. */
   summary: z.string().nullable(),
   /** Where `summary` came from; null when there is none. */
   summarySource: ChangelogSummarySourceSchema.nullable(),
