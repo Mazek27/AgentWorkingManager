@@ -15,7 +15,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | PUT | `/api/projects/:id/notes` | `SetProjectNotesInput` `{text (max 10000), mode?: 'replace' \| 'append' (default replace), baseVersion?}` | `ProjectNotes`; 400 invalid, 404 unknown project, 409 stale `baseVersion` or an append past 10000 chars |
 | GET | `/api/projects/:id/templates` | — | `TaskTemplate[]` `{id, projectId, name, description, subtasks: string[], createdAt, updatedAt}` ordered by name (case-insensitive), see "Task templates"; 404 unknown project |
 | POST | `/api/projects/:id/templates` | `CreateTemplateInput` `{name (trimmed, 1..50), description? (max 2000), subtasks (1..50 titles, each trimmed 1..300)}` | `TaskTemplate` (201); 400 invalid, 404 unknown project, 409 name taken in the project (case-insensitive) |
-| GET | `/api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=&includeArchived=` | — (all params optional, see "Task list filters") | `TaskWithCounts[]` matching the filters (archived tasks only with `includeArchived=true`, see "Archiving"), ordered by `position, createdAt`; 400 invalid filter, 404 unknown project (each task with `dodCheck`, see "Definition of done", and with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
+| GET | `/api/projects/:id/tasks?status=&q=&agent=&updatedFrom=&updatedTo=&includeArchived=` | — (all params optional, see "Task list filters") | `TaskWithCounts[]` matching the filters (archived tasks only with `includeArchived=true`, see "Archiving"), ordered by `position, createdAt, id`; 400 invalid filter, 404 unknown project (each task with `dodCheck`, see "Definition of done", and with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | POST | `/api/projects/:id/archive-done` | `ArchiveDoneInput` `{olderThanDays: int 0..3650}` | `{archived: number}` (200): archives the project's done tasks untouched for at least `olderThanDays` days (0 = all of them), see "Archiving"; 400 invalid, 404 unknown project |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
@@ -26,11 +26,13 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/tasks/:id` | — | `TaskDetail` (archived tasks too, with `archivedAt`; task + counts + assignedAgent + blockedBy/isReady + subtasks (each with `files` / `commits`) + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first + `summary`, see "Handoff summary" + the task's own `files` / `commits`, see "Links") |
 | PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears; `summary {changed, files?, remaining?}` writes the handoff, `null` clears it; `files` / `commits` replace the linked lists, `[]` clears; `dodConfirmed: string[]` = verified DoD item ids, see "Definition of done"; `archived: boolean` archives / restores, see "Archiving") | `TaskDetail`; 400 invalid summary or SHA; 409 unknown `dodConfirmed` ids or `dodConfirmed` on a task that is not (becoming) done, or `archived: true` when the resulting status is not `done`. No `hint` / `dodWarning` over REST. |
 | POST | `/api/tasks/:id/links` | `AddLinksInput` `{subtaskId?, files?, commits?}` (at least one entry) | `TaskDetail` (200); appends, see "Links"; 400 invalid (bad SHA, empty, too many per call), 404 unknown task / subtask not in the task, 409 per-entity cap |
+| POST | `/api/tasks/:id/move` | `MoveTaskInput` `{status?, beforeId?: id \| null}` | `TaskDetail` (200); reorders (and with `status` re-statuses) the task, see "Reordering"; 400 invalid body, 404 unknown task (never 409: a stale `beforeId` appends at the end); with a valid `x-awm-agent-id`, 409 when `status: in_progress` on a not-ready task (as `PATCH`) |
 | DELETE | `/api/tasks/:id` | — | 204 |
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
 | PUT | `/api/tasks/:id/subtasks/sync` | `SyncSubtasksInput` | `TaskDetail` (see "Subtask sync") |
 | POST | `/api/tasks/:id/notes` | `AddNoteInput` | `TaskDetail` |
 | PATCH | `/api/subtasks/:id` | `UpdateSubtaskInput` (`files` / `commits` replace the subtask's linked lists) | `Subtask` (with `files`, `commits`) |
+| POST | `/api/subtasks/:id/move` | `MoveSubtaskInput` `{beforeId?: id \| null}` | `Subtask` (200); moves it in front of a sibling, see "Reordering"; 400 invalid body, 404 unknown subtask (never 409) |
 | DELETE | `/api/subtasks/:id` | — | 204 |
 | POST | `/api/questions/:id/answer` | `AnswerQuestionInput` `{answer}` (1..10000 chars) | `Question`; 404 unknown, 409 not open (`Question already answered` / `... cancelled`) |
 | POST | `/api/questions/:id/cancel` | — (none or `{}`; ignored) | `Question`; 404 unknown, 409 not open |
@@ -86,8 +88,8 @@ Web maps events to TanStack Query invalidations:
 ## Activity payloads
 
 - `task.created` `{title, subtaskCount, template?}` (`template` = the canonical stored name, only when the task was created from a template; `subtaskCount` includes the template's steps)
-- `task.status_changed` / `subtask.status_changed` `{from, to}`; a task becoming `done` with a DoD snapshot adds `dod: {confirmed, total}` (see "Definition of done")
-- `task.updated` / `subtask.updated` `{changed: string[]}` (field names; `'dodCheck'` when the confirmations of a done task's DoD check change)
+- `task.status_changed` / `subtask.status_changed` `{from, to}`; a task becoming `done` with a DoD snapshot adds `dod: {confirmed, total}` (see "Definition of done"); a `POST /api/tasks/:id/move` that changes the status and the order adds `position: {from, to}` (1-based index in the project order, see "Reordering")
+- `task.updated` / `subtask.updated` `{changed: string[]}` (field names; `'dodCheck'` when the confirmations of a done task's DoD check change); a reorder by the move routes records `{changed: ['position'], from, to}` (1-based index before / after, see "Reordering")
 - `project.updated` `{changed: string[]}` (field names: `name`, `rootPath`, `repoUrl`, `description`, `definitionOfDone`)
 - `subtask.created` `{title}` (one row per subtask) — when created via `create_task` with subtasks, still one `task.created` + N `subtask.created`
 - `task.deleted` / `subtask.deleted` `{title}`
@@ -123,6 +125,17 @@ Web maps events to TanStack Query invalidations:
 - Questions (see "Questions") never change a task's status; setting a task to `done` cancels its open questions.
 - Links (see "Links") never change a status and never promote a `todo` parent; they are allowed in every status, `done` included.
 - Only `done` tasks can be archived; changing the status away from `done` unarchives the task (see "Archiving").
+- A move (see "Reordering") changes only positions, plus the moved task's status when `status` is given; that status change follows every rule of `PATCH /api/tasks/:id` (readiness 409 for agents, DoD snapshot and question cancellation on `done`, unarchive on leaving `done`); moving to `done` with open subtasks is allowed, and no move cascades to subtasks, promotes a parent or changes an assignee.
+
+### Reordering
+
+Tasks are ordered project-wide and subtasks per task by `position, createdAt, id` (the `id` tiebreak makes legacy duplicate positions deterministic). `position` is still writable as a raw int via `update_task` / `update_subtask` / PATCH (no renumbering); the move routes are the "insert between" primitive (REST only, no MCP tool):
+
+- `POST /api/tasks/:id/move {status?, beforeId?}` and `POST /api/subtasks/:id/move {beforeId?}` put the row in front of `beforeId`; `null` / omitted = at the end. A stale `beforeId` (unknown, the row itself, another project / task, or, for a task move with `status`, a task with a different status) also appends at the end: never 404 / 409, since the UI may drag behind an agent.
+- Task move with `status`: the target slot is in front of `beforeId` when it has that status, else right after the last task with that status (the end of the list when there is none). Without `status` the move keeps the status and any task of the project is a valid `beforeId` (the UI's mixed-status list). Archived tasks stay in the project order and keep their relative place (they are renumbered with the rest); the UI hides them, so it only reorders while no filter and no "Show archived" is active.
+- One IMMEDIATE transaction: every row of the scope (the project's tasks, archived ones included / the task's subtasks) is renumbered `1..N` in the new order; only rows whose position changes are written, and only the moved row's `updatedAt` is bumped (siblings get no activity). A concurrent `create` / `add` (`max + 1`) lands after the normalised range. A move that changes nothing (same slot, same status) writes nothing, records no activity and emits no events.
+- Activity: a same-status move records `task.updated` / `subtask.updated {changed: ['position'], from, to}` (1-based); a task move that changes the status records one `task.status_changed {from, to, position?: {from, to}, dod?}` (no separate position row) followed by the usual `task.unarchived` when leaving `done` on an archived task. Events: `task.changed {projectId, taskId}` (task) or `subtask.changed {projectId, taskId, subtaskId}` (subtask), plus `activity.added`.
+- Renaming a subtask from the UI changes what `PUT .../subtasks/sync` matches on (exact title): the next TodoWrite sync with the old title creates a new subtask (and `prune` deletes the renamed one). Editing notes from the UI replaces the whole text (last write wins against an agent's concurrent `add_note`).
 
 ### Claiming
 
