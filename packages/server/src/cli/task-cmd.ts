@@ -108,7 +108,7 @@ export async function taskDone(ctx: CliContext, ref: string, opts: CommonOptions
   if (open > 0) ctx.stderr(`warning: ${open} subtask${open === 1 ? '' : 's'} still open\n`);
 }
 
-/** Appends a note to the task (or with `--subtask` to one of its subtasks); `-` reads the text from stdin. */
+/** Adds a note entry to the task (or with `--subtask` to one of its subtasks); `-` reads the text from stdin. */
 export async function taskNote(ctx: CliContext, ref: string, text: string, opts: CommonOptions & { subtask?: string }): Promise<void> {
   const body = text === '-' ? await ctx.readStdin() : text;
   const trimmed = body.replace(/\s+$/, '');

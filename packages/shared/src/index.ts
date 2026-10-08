@@ -634,7 +634,30 @@ export type DocumentMeta = z.infer<typeof DocumentMetaSchema>;
 export const TaskDocumentSchema = DocumentMetaSchema.extend({ content: z.string() });
 export type TaskDocument = z.infer<typeof TaskDocumentSchema>;
 
-/** One entry of `GET /api/documents/:id/versions` (newest first, the current version included). */
+/** Max chars of document content one `get_document` call returns (Claude Code caps MCP tool output). */
+export const DOCUMENT_GET_MAX_CHARS = 60_000;
+
+/** MCP `get_document` input: a version plus an optional slice (`offset` / `maxChars`, in JS string chars). */
+export const GetDocumentMcpInput = z.object({
+  documentId: Id,
+  version: z.number().int().min(1).optional(),
+  offset: z.number().int().min(0).default(0),
+  maxChars: z.number().int().min(1).max(DOCUMENT_GET_MAX_CHARS).default(DOCUMENT_GET_MAX_CHARS),
+});
+export type GetDocumentMcpInput = z.infer<typeof GetDocumentMcpInput>;
+
+/** MCP `get_document` result: the document's metadata with `content` = the requested slice. */
+export const DocumentChunkSchema = TaskDocumentSchema.extend({
+  offset: z.number().int(),
+  /** Length of the whole content in JS chars. */
+  totalChars: z.number().int(),
+  truncated: z.boolean(),
+  /** Pass as `offset` to read on; null when the slice reaches the end. */
+  nextOffset: z.number().int().nullable(),
+});
+export type DocumentChunk = z.infer<typeof DocumentChunkSchema>;
+
+/** One entry of `GET /api/documents/:id/versions`(newest first, the current version included). */
 export const DocumentVersionMetaSchema = z.object({
   version: z.number().int(),
   size: z.number().int(),

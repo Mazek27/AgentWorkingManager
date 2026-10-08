@@ -416,10 +416,10 @@ withCommon(
 withCommon(
   task
     .command('note')
-    .description('Append a note to the task (or one of its subtasks)')
+    .description('Add a note entry to the task (or one of its subtasks)')
     .argument('<id>', 'task id or unique prefix (at least 4 characters)')
     .argument('<text>', 'note text, or - to read it from stdin')
-    .option('--subtask <subtaskId>', 'append to this subtask (full id) instead'),
+    .option('--subtask <subtaskId>', 'add the note to this subtask (full id) instead'),
 ).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) => runTask((ctx) => taskNote(ctx, id, text, opts)));
 
 program

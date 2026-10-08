@@ -47,6 +47,8 @@ describe('event picker', () => {
     expect(all.some((t) => t.startsWith('webhook.'))).toBe(false);
     expect(groups[0]!.label).toBe('Task');
     expect(groups.find((g) => g.label === 'Questions')?.types).toContain('question.asked');
+    expect(groups.find((g) => g.label === 'Notes & links')?.types).toEqual(expect.arrayContaining(['document.attached', 'document.deleted']));
+    expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('document.attached');
   });
 
   it('labels and presets', () => {
@@ -129,6 +131,7 @@ describe('settings tab: status, nav suffix and card summary', () => {
     expect(eventsSummary({ events: ['task.status_changed'], toStatuses: null })).toBe('1 event · status changes');
     expect(eventsSummary({ events: ['subtask.status_changed', 'task.status_changed'], toStatuses: ['done'] })).toBe('2 events · subtask done, done');
     expect(eventsSummary({ events: ['note.added', 'task.handoff', 'project.notes_updated'], toStatuses: null })).toBe('3 events · notes, handoffs, project notes');
+    expect(eventsSummary({ events: ['document.attached', 'document.deleted'], toStatuses: null })).toBe('2 events · documents, deleted documents');
     // Unknown / future types fall back to the generic label; duplicates collapse.
     expect(eventsSummary({ events: ['template.created', 'template.created'], toStatuses: null })).toBe('2 events · created');
     expect(eventsSummary({ events: [], toStatuses: null })).toBe('0 events');
