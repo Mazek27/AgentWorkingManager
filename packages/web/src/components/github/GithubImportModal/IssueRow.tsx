@@ -1,0 +1,53 @@
+import type { GithubIssueSummary } from '@awm/shared';
+import { Link } from 'react-router';
+import { taskPath } from '@/lib/hrefs';
+import { mutedText } from '@/lib/ui';
+
+export function IssueRow({
+  projectId,
+  issue,
+  checked,
+  onToggle,
+}: {
+  projectId: string;
+  issue: GithubIssueSummary;
+  checked: boolean;
+  onToggle: (checked: boolean) => void;
+}) {
+  const linked = issue.taskId !== null;
+  return (
+    <li className="flex items-start gap-2 px-3 py-1.5 text-sm">
+      <input
+        type="checkbox"
+        className="mt-1"
+        aria-label={`Import #${issue.number}`}
+        checked={linked || checked}
+        disabled={linked}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-accent-text hover:underline">
+            #{issue.number}
+          </a>
+          <span className={`break-words ${linked ? mutedText : ''}`}>{issue.title}</span>
+          {issue.state === 'closed' && <span className={`text-xs ${mutedText}`}>(closed)</span>}
+        </div>
+        {issue.labels.length > 0 && (
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {issue.labels.map((l) => (
+              <span key={l} className="rounded-full bg-chip px-1.5 text-xs text-fg-body">
+                {l}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {issue.taskId && (
+        <Link to={taskPath(projectId, issue.taskId)} className="shrink-0 text-xs text-accent-text hover:underline">
+          → task
+        </Link>
+      )}
+    </li>
+  );
+}

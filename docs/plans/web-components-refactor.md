@@ -904,6 +904,38 @@ WCR-5 and run in parallel.
   `src/pages/**` has `index.ts`; no file directly under `src/components/` or `src/pages/`; `git diff -M` shows renames
   for moved files (similarity ≥ 80 %); app starts (`pnpm dev`) and the routes render.
 - **Model:** sonnet.
+- **As implemented (deviations / notes for later WPs):**
+  - Done: every file of tables 5.1 to 5.3 moved to its folder; `index.ts` is `export * from './Name'` (explicit lists
+    only where private files re-export public helpers: `TaskChips`, `MilestoneForm`, `SettingsNav`, `ProjectLayout`,
+    `TaskStatusRow`); renames `TaskListRow`, `OverviewTaskRow`, `OverviewTaskList`, `QuestionCard`, `AuthGate`
+    (`TokenForm` + `login.ts` private); `AgentChip`, `DependencyChips`, `ui/index.ts` deleted; the QuestionCard
+    default variant and its `task` prop were a pure deletion and are gone (only the card variant was used).
+    All imports are `@/`; inside a folder `./x`; `src/api/queries.ts` was left to WCR-4.
+  - Splits: `Loading`, `KanbanItem`, `DragHandle` (+ `HandleContext`, `DragHandleProvider`, `HandleProps`),
+    `MarkdownToggle`, `MessageItem`, `NeedsInputBadge`, `DeleteTaskButton`, `SearchBox`, `RepoForm` (import modal one;
+    `GithubSection` keeps its own private copy until WCR-8), `Brand`, `NewProjectForm`, and from TaskPage:
+    `TaskDetail` (was `TaskBody`; its `TaskDetail` type from shared is imported as `TaskDetailData`), `TaskHeading`,
+    `TaskFlags`, `TaskGithubControls`, `TaskQuestions`, `DeletedTaskBanner` (owns the restore mutation),
+    `OrphanedTaskBanner` (props `task, now, pending, onUnassign`). `DefinitionOfDoneCard` merged into `DodSection`;
+    `problemOf` is `DodSection/dodProblem.ts` (`dodProblem`, +4 tests). `SettingsSection` is now `common/SectionCard`
+    (`SectionCard` + the `SettingsSection` alias).
+  - Private files (D-16): `LinkChip`, `AddLinksForm`, `NoteVersionItem` (+ `smallBtn.ts`), `SubtaskDetails`,
+    `DodChecklist`, `AppendNoteRow`, `AddSubtaskRow`, `PropertyRow`, `TaskLink`, `ExportBody`, `download.ts`,
+    `KanbanBoard/dnd.ts`, `DeliveryEnvelope`, `RecentDeliveries`, `StatusLegend`, `SubtaskStatusRow` (+ `rowGrid.ts`,
+    `barTitle.ts`), `TimelineMarker` / `TimelineLane` (+ `types.ts` with `Win`, `ActiveSession`, `laneKey`),
+    `AgentPresence` (+ `staleLast`), `AgentMeta`, `milestoneProgressText.ts`, `SettingsNav/sections.ts`,
+    `ProjectLayout/useProjectLayout.ts`, `TrashTaskRow` / `TrashSubtaskRow`, `TaskCardFooter`, `MilestoneNamesContext.ts`,
+    `waitingOn.ts`, `IssuePicker` / `IssueRow` / `ImportResult` / `ImportBody`.
+  - Not done (content refactors, left to the domain WPs that own them): `NotificationSettings` (`BellIcon` stays,
+    `Check` stays inline), `MobileNavSheet`, `MetricsTiles`, `ProjectActivityPanel`, `TimelineLegend` (the page-local
+    `Legend` stays), the ListPage `Shortcut` footer, `navItemClass` / `FooterShortcut` moves, `barTitle` / `laneKey` /
+    `ActiveSession` / `staleLast` still live in component folders (WCR-9 / WCR-10 move them to `lib/`).
+    `pages/project/` has no `index.ts` (it is a grouping folder, not a page).
+  - Tests: split as planned (`ui.test` into 9 files: the `Chip` cases are in `ui/Chip/`, `OutlinePill` cases in
+    `ui/OutlinePill/` because `Badge` / `Toggle` do not exist yet; WCR-5 renames them). Shared fixtures are copied into
+    each split file. Web tests: 362 before, 366 after (4 new `dodProblem` tests), files 57 to 79. Assertions unchanged.
+  - Moves whose content was split show as delete + add in `git diff -M` (similarity below 80 %); pure moves are renames.
+  - Bundle (R-13): main chunk 479.77 kB to 479.66 kB; no visual or behaviour change.
 
 #### WCR-4 — Split `api/queries.ts`
 

@@ -4,7 +4,7 @@
  */
 import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
 import type { Agent, Project } from '@awm/shared';
-import { formatDuration, timeAgo } from './format';
+import { formatDuration, timeAgo } from '@/lib/format';
 
 export function isLive(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
   const t = Date.parse(agent.lastSeenAt);

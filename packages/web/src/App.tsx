@@ -2,27 +2,28 @@ import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
-import { ApiError } from './api/client';
-import { AppShell } from './components/shell/AppShell';
-import { AuthGate } from './components/TokenGate';
-import { LiveProvider } from './hooks/useLiveUpdates';
-import { EmptyState, Loading } from './components/EmptyState';
-import { webhooksRedirect } from './lib/nav';
+import { ApiError } from '@/api/client';
+import { AppShell } from '@/components/shell/AppShell';
+import { AuthGate } from '@/components/shell/AuthGate';
+import { LiveProvider } from '@/hooks/useLiveUpdates';
+import { EmptyState } from '@/components/common/EmptyState';
+import { Loading } from '@/components/common/Loading';
+import { webhooksRedirect } from '@/lib/nav';
 
 // Route-level code splitting: each page (and what only it uses, e.g. dnd-kit) is its own chunk.
-const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
-const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
-const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
-const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
-const ProjectLayout = lazy(() => import('./components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
-const BoardPage = lazy(() => import('./pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
-const ListPage = lazy(() => import('./pages/project/ListPage').then((m) => ({ default: m.ListPage })));
-const TaskPage = lazy(() => import('./pages/TaskPage').then((m) => ({ default: m.TaskPage })));
-const MilestonesPage = lazy(() => import('./pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
-const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })));
-const MetricsPage = lazy(() => import('./pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
-const NotesPage = lazy(() => import('./pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
-const SettingsPage = lazy(() => import('./pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
+const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
+const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const AgentsPage = lazy(() => import('@/pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
+const ProjectLayout = lazy(() => import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
+const BoardPage = lazy(() => import('@/pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
+const ListPage = lazy(() => import('@/pages/project/ListPage').then((m) => ({ default: m.ListPage })));
+const TaskPage = lazy(() => import('@/pages/TaskPage').then((m) => ({ default: m.TaskPage })));
+const MilestonesPage = lazy(() => import('@/pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
+const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) => ({ default: m.TimelinePage })));
+const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
+const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
+const SettingsPage = lazy(() => import('@/pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 

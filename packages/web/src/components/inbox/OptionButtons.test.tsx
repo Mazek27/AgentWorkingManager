@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { OptionButtons } from './OptionButtons';
+import { OptionButtons } from '@/components/inbox/OptionButtons';
 
 const buttonsOf = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
 

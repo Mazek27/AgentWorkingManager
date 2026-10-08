@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
-import { GeneralSection } from './GeneralSection';
+import { GeneralSection } from '@/components/settings/GeneralSection';
 
 const project: Project = {
   id: 'p1',

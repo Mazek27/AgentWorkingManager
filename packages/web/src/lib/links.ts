@@ -1,5 +1,5 @@
 import type { Links, Project } from '@awm/shared';
-import { countLabel } from './format';
+import { countLabel } from '@/lib/format';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;

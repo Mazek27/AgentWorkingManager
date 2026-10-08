@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../api/client';
+import { ApiError } from '@/api/client';
 import { exportCountsText, fieldErrorsOf, generalDraftOf, generalPatch, generalProblem } from './settings';
 
 const project = {

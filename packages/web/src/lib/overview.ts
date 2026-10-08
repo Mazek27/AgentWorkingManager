@@ -5,7 +5,7 @@
 import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
 import type { Agent, Overview, OverviewGroup, OverviewTask } from '@awm/shared';
 import { agentRowState, agentState } from './agents';
-import { formatDuration } from './format';
+import { formatDuration } from '@/lib/format';
 
 export interface OverviewTileCounts {
   /** Tasks with open questions (`needs_input` group) → `/inbox`. */

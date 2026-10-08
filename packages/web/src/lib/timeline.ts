@@ -1,5 +1,5 @@
 import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
-import { formatClock, formatDay, formatDuration, formatWindowTime } from './format';
+import { formatClock, formatDay, formatDuration, formatWindowTime } from '@/lib/format';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

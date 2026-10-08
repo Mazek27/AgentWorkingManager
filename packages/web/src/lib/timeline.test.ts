@@ -15,7 +15,7 @@ import {
   timelineSearch,
   toPercent,
 } from './timeline';
-import { formatClock, formatWindowTime } from './format';
+import { formatClock, formatWindowTime } from '@/lib/format';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
