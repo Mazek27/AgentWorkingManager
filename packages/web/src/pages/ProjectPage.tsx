@@ -363,6 +363,7 @@ export function ProjectPage() {
       o: openSelected,
       Enter: openSelected,
       n: () => setOpen(true),
+      t: () => void navigate(`/projects/${projectId}/timeline`),
       '/': () => {
         const search = document.getElementById(TASK_SEARCH_ID);
         if (!(search instanceof HTMLInputElement)) return false;
@@ -416,6 +417,9 @@ export function ProjectPage() {
             </button>
           )}
           <ViewToggle view={view} onChange={setView} />
+          <Link to={`/projects/${projectId}/timeline`} className={btn} title="Agent sessions over time (t)">
+            Timeline
+          </Link>
           <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
             Templates
           </button>

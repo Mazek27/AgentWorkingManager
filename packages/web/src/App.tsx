@@ -11,6 +11,7 @@ const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ de
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const ProjectPage = lazy(() => import('./pages/ProjectPage').then((m) => ({ default: m.ProjectPage })));
 const TaskPage = lazy(() => import('./pages/TaskPage').then((m) => ({ default: m.TaskPage })));
+const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/overview" element={page(<OverviewPage />)} />
               <Route path="/projects/:projectId" element={page(<ProjectPage />)} />
               <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
+              <Route path="/projects/:projectId/timeline" element={page(<TimelinePage />)} />
               <Route path="*" element={<EmptyState title="Page not found" />} />
             </Route>
           </Routes>
