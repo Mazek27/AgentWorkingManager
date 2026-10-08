@@ -1,10 +1,14 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { ServerEvent } from '@awm/shared';
 import { keys } from './keys';
 
-/** Maps a server event to query invalidations (see docs/CONTRACT.md). */
-export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
-  const inv = (queryKey: readonly unknown[]) => void qc.invalidateQueries({ queryKey });
+/**
+ * Maps a server event to the query keys it invalidates (see docs/CONTRACT.md). Pure, so the live stream can
+ * collect the keys of many events and invalidate each one once (createInvalidationBatcher).
+ */
+export function keysForEvent(ev: ServerEvent): QueryKey[] {
+  const out: QueryKey[] = [];
+  const inv = (queryKey: QueryKey) => void out.push(queryKey);
   switch (ev.type) {
     case 'project.changed':
       inv(keys.projects());
@@ -73,4 +77,86 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.timeline(ev.projectId));
       break;
   }
+  return out;
+}
+
+/** Invalidates the keys of one event at once (mutation `onSuccess` handlers; the SSE stream uses the batcher). */
+export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
+  for (const queryKey of keysForEvent(ev)) void qc.invalidateQueries({ queryKey });
+}
+
+export interface InvalidationBatcherOptions {
+  /** Quiet period after the last event before the batch is flushed (trailing debounce). Default 150 ms. */
+  delayMs?: number;
+  /** Longest an event may wait: a continuous stream still flushes at least this often. Default 1000 ms. */
+  maxWaitMs?: number;
+}
+
+export interface InvalidationBatcher {
+  /** Queues the keys of a server event; the batch flushes after the quiet period or the max wait. */
+  push(ev: ServerEvent): void;
+  /** Invalidates every queued key now (each once) and cancels the timers. */
+  flush(): void;
+  /** Drops the queued keys without invalidating (the caller is about to invalidate everything). */
+  clear(): void;
+  /** Flushes what is queued and ignores further events. */
+  dispose(): void;
+}
+
+const isPrefix = (prefix: QueryKey, key: QueryKey) =>
+  prefix.length <= key.length && prefix.every((part, i) => JSON.stringify(part) === JSON.stringify(key[i]));
+
+/**
+ * Coalesces event-driven invalidations. A bulk import sends hundreds of events in bursts; invalidating per event
+ * restarts the heavy aggregation queries (metrics, timeline, activity, overview, changelog) hundreds of times.
+ * The batcher dedupes keys (an identical key, or a key whose prefix is queued too, is invalidated once) and
+ * flushes after `delayMs` of quiet, but no later than `maxWaitMs` after the first queued event.
+ */
+export function createInvalidationBatcher(qc: QueryClient, options: InvalidationBatcherOptions = {}): InvalidationBatcher {
+  const delayMs = options.delayMs ?? 150;
+  const maxWaitMs = options.maxWaitMs ?? 1_000;
+  // JSON.stringify(key) -> key, in arrival order.
+  const pending = new Map<string, QueryKey>();
+  let debounce: ReturnType<typeof setTimeout> | null = null;
+  let maxWait: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+
+  const cancelTimers = () => {
+    if (debounce) clearTimeout(debounce);
+    if (maxWait) clearTimeout(maxWait);
+    debounce = null;
+    maxWait = null;
+  };
+
+  const flush = () => {
+    cancelTimers();
+    if (pending.size === 0) return;
+    const queued = [...pending.values()];
+    pending.clear();
+    for (const key of queued) {
+      // A prefix key (e.g. ['agents']) already refetches its children (['agents', projectId]).
+      if (queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key))) continue;
+      void qc.invalidateQueries({ queryKey: key });
+    }
+  };
+
+  return {
+    push(ev) {
+      if (disposed) return;
+      for (const key of keysForEvent(ev)) pending.set(JSON.stringify(key), key);
+      if (pending.size === 0) return;
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(flush, delayMs);
+      maxWait ??= setTimeout(flush, maxWaitMs);
+    },
+    flush,
+    clear() {
+      cancelTimers();
+      pending.clear();
+    },
+    dispose() {
+      flush();
+      disposed = true;
+    },
+  };
 }

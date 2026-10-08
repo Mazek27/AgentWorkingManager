@@ -19,6 +19,8 @@ export function openDb(path: string = defaultDbPath()): { sqlite: Database.Datab
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const sqlite = new Database(path);
   sqlite.pragma('journal_mode = WAL');
+  // Durable under WAL (a crash may lose only the last commits, never corrupt the file) and avoids an fsync per commit.
+  sqlite.pragma('synchronous = NORMAL');
   sqlite.pragma('foreign_keys = ON');
   // Several processes (HTTP server + MCP stdio servers) may share one file.
   sqlite.pragma('busy_timeout = 5000');
