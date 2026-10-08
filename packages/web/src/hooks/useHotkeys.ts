@@ -5,9 +5,6 @@ import { chordKey, shortcutKey } from '@/lib/shortcuts';
 /** A handler returns `false` when it did not act (the key then keeps its default behaviour). */
 export type HotkeyHandler = (e: KeyboardEvent, ctx: { dialogOpen: boolean }) => void | false;
 
-/** Whether a dialog / overlay is open (`isOverlayOpen`, lib/overlay.ts). Alias kept until WCR-11. */
-export const isDialogOpen = () => isOverlayOpen();
-
 /**
  * Single-key shortcuts on `window` (see `shortcutKey` for what is ignored: typing in a field, Ctrl / Cmd / Alt).
  * While an overlay is open (a dialog, alert dialog or open Select / menu; see `isOverlayOpen`) only the keys listed
@@ -32,7 +29,7 @@ export function useHotkeys(
       if (key === null) return;
       const handler = chord ? latest.current.chords[chord] : latest.current.bindings[key];
       if (!handler) return;
-      const dialogOpen = isDialogOpen();
+      const dialogOpen = isOverlayOpen();
       if (dialogOpen && !latest.current.inDialog.includes(key)) return;
       if (handler(e, { dialogOpen }) !== false) e.preventDefault();
     };

@@ -4,7 +4,7 @@ import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Tip } from '@/components/ui/Tooltip';
 import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/noteHistory';
-import { SmallButton } from './SmallButton';
+import { Button } from '@/components/ui/Button';
 import { useCopyFeedback } from './useCopyFeedback';
 
 /** One earlier version: who replaced it and when, Show all / Copy / Restore, and its (preview of the) text. */
@@ -35,15 +35,15 @@ export function NoteVersionItem({
           <RelativeTime iso={version.createdAt} now={now} />
         </span>
         {preview.truncated && (
-          <SmallButton aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
+          <Button variant="subtle" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
             {expanded ? 'Show less' : 'Show all'}
-          </SmallButton>
+          </Button>
         )}
-        <SmallButton onClick={() => copy(version.body)}>Copy</SmallButton>
+        <Button variant="subtle" onClick={() => copy(version.body)}>Copy</Button>
         <Tip content={same ? 'Same as the current notes' : 'Replace the current notes with this version'} wrap={same}>
-          <SmallButton disabled={same || restoring} onClick={() => onRestore(version)}>
+          <Button variant="subtle" disabled={same || restoring} onClick={() => onRestore(version)}>
             Restore
-          </SmallButton>
+          </Button>
         </Tip>
         <span aria-live="polite" className="text-xs text-muted">
           {copied === 'ok' ? 'Copied' : copied === 'failed' ? 'Copy failed' : ''}

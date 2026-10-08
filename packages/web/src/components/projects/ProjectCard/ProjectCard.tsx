@@ -4,7 +4,6 @@ import type { ProjectWithCounts } from '@/api/queries';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { agentsSummary, lastActiveAt } from '@/lib/agents';
 import { taskCountsRow } from '@/lib/projects';
-import { selectedRing } from '@/lib/ui';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
@@ -44,9 +43,9 @@ export function ProjectCard({
       aria-current={selected ? 'true' : undefined}
       data-selected={selected || undefined}
       className={cardVariants({
-        className: `flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-          selected ? selectedRing : ''
-        }`,
+        selected,
+        className:
+          'flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
       })}
     >
       <span className="flex items-start justify-between gap-3">

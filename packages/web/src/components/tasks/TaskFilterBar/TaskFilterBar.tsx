@@ -2,16 +2,14 @@ import type { Agent, Milestone, Status } from '@awm/shared';
 import { statusLabel } from '@/lib/status';
 import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
-import { FilterSelect } from '@/components/tasks/FilterSelect';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/SegmentedControl';
+import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
-import { cn } from '@/lib/utils';
-import { FILTER_INPUT_LEADING } from '@/components/tasks/filterBar';
 
 type StatusTab = 'all' | Status;
 const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
@@ -22,7 +20,8 @@ const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
  * The date inputs: 13px text at the regular input padding (the `px-2 py-1.5` they once listed never applied:
  * the base `px-2.5 py-2` came later in the CSS).
  */
-const DATE_INPUT = cn('text-[13px]', FILTER_INPUT_LEADING);
+/** The date inputs: 13px text at the full field padding (`py-2`, 36.56px tall). */
+const DATE_INPUT = 'py-2';
 
 /**
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
@@ -121,7 +120,7 @@ export function TaskFilterBar({
       <div className="flex flex-wrap items-center gap-2">
         {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
         {!hideAgent && (
-          <FilterSelect
+          <Select
             aria-label="Agent"
             size="sm"
             className={FILTER_SELECT}
@@ -131,7 +130,7 @@ export function TaskFilterBar({
           />
         )}
         {(milestones.length > 0 || filters.milestone) && (
-          <FilterSelect
+          <Select
             aria-label="Milestone"
             size="sm"
             className={FILTER_SELECT}
@@ -143,6 +142,7 @@ export function TaskFilterBar({
         <Label variant="inline">
           Updated
           <Input
+            size="sm"
             inline
             type="date"
             aria-label="Updated from"
@@ -155,6 +155,7 @@ export function TaskFilterBar({
         <Label variant="inline">
           to
           <Input
+            size="sm"
             inline
             type="date"
             aria-label="Updated to"

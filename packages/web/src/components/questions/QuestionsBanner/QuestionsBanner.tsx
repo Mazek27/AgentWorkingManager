@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { Question, TaskRef } from '@awm/shared';
+import { countLabel } from '@/lib/format';
 import { sortQuestions } from '@/lib/inbox';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -30,7 +31,7 @@ export function QuestionsBanner({
       className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-board border border-purple-border bg-purple-panel px-4 py-3"
     >
       <Badge tone="purple-solid" semantic className="px-2.5">
-        {n} question{n === 1 ? '' : 's'}
+        {countLabel(n, 'question')}
       </Badge>
       <Tip content={q.question}>
         <p className="min-w-0 flex-[1_1_320px] truncate text-sm text-fg-body">

@@ -1,6 +1,6 @@
 /**
  * Open overlays (dialogs, alert dialogs, open Select / menu popups). Radix renders them as portalled
- * `[role=...][data-state="open"]` elements; native `<dialog open>` is matched until WCR-11 removes the last one.
+ * `[role=...][data-state="open"]` elements.
  * Used by `useHotkeys` (page shortcuts stay quiet while an overlay is open) and `copyText` (the fallback
  * textarea must sit inside the focus-trapped overlay).
  */
@@ -9,7 +9,6 @@ export const OPEN_OVERLAY_SELECTOR = [
   '[role="alertdialog"][data-state="open"]',
   '[role="listbox"][data-state="open"]',
   '[role="menu"][data-state="open"]',
-  'dialog[open]',
 ].join(',');
 
 /** Whether any overlay is open under `root`. */

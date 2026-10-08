@@ -11,7 +11,7 @@ import { useTick } from '@/hooks/useTick';
 import { absoluteTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { NoteVersionItem } from './NoteVersionItem';
-import { SmallButton } from './SmallButton';
+import { Button } from '@/components/ui/Button';
 
 export interface NoteHistoryProps {
   taskId: string;
@@ -58,10 +58,10 @@ export function NoteHistory({ taskId, projectId, subtaskId, currentNotes, open: 
       {!controlled && (
         <div className="flex items-center gap-2">
           <Tip content={open ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}>
-            <SmallButton aria-expanded={open} aria-controls={listId} onClick={() => setOwnOpen((v) => !v)}>
+            <Button variant="subtle" aria-expanded={open} aria-controls={listId} onClick={() => setOwnOpen((v) => !v)}>
               {open ? 'Hide history' : 'History'}
               {open && versions.data ? <span className="ml-1 opacity-60">{list.length}</span> : null}
-            </SmallButton>
+            </Button>
           </Tip>
           {open && list.length > 0 && <MarkdownToggle />}
         </div>

@@ -4,8 +4,8 @@ import { INBOX_SHORTCUTS, LIST_SHORTCUTS, PROJECTS_SHORTCUTS } from '@/lib/short
 import { ShortcutsFooter } from './ShortcutsFooter';
 
 describe('ShortcutsFooter', () => {
-  it('renders a keycap per key with the label (Projects by default)', () => {
-    const html = renderToStaticMarkup(<ShortcutsFooter />);
+  it('renders a keycap per key with the label (Projects)', () => {
+    const html = renderToStaticMarkup(<ShortcutsFooter shortcuts={PROJECTS_SHORTCUTS} />);
     expect(PROJECTS_SHORTCUTS.map((s) => s.label)).toEqual(['select', 'open', 'new project']);
     const caps = [...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((m) => m[1]);
     expect(caps).toEqual(['j', 'k', 'Enter', 'n']);

@@ -1,5 +1,5 @@
 import { createContext, isValidElement, useContext } from 'react';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, FocusEvent, ReactElement, ReactNode } from 'react';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
@@ -50,6 +50,33 @@ export function TooltipContent({ className, sideOffset = 4, children, ...props }
   );
 }
 
+/** Keys that move the focus themselves: Tab, the arrows of roving-focus groups (Tabs, ToggleGroup), Home / End. */
+const FOCUS_NAV_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+let focusNavKeyAt = Number.NEGATIVE_INFINITY;
+if (typeof document !== 'undefined') {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (FOCUS_NAV_KEYS.has(e.key)) focusNavKeyAt = Date.now();
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+}
+
+/**
+ * Whether a focus right now comes from keyboard navigation (a focus-moving key was pressed within the last 500 ms)
+ * rather than from code: Radix FocusScope focusing the first control of a dialog / sheet, `autoFocus`, or a
+ * focus restored on close.
+ */
+export function isKeyboardNavFocus(now: number = Date.now(), lastNavKeyAt: number = focusNavKeyAt): boolean {
+  return now - lastNavKeyAt < 500;
+}
+
+/**
+ * A tooltip opens on keyboard navigation and hover only. Radix opens it on every non-pointer focus, so a dialog
+ * whose first control has a `Tip` opened that tooltip on open and the first Esc closed only the tooltip.
+ */
+function skipProgrammaticFocus(e: FocusEvent) {
+  if (!isKeyboardNavFocus()) e.preventDefault();
+}
+
 export interface TipProps {
   /** Tooltip text (or node). Empty / undefined renders `children` unchanged. */
   content: ReactNode;
@@ -82,7 +109,7 @@ export function Tip({ content, children, side = 'top', wrap = false }: TipProps)
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild {...(wrap ? {} : { 'data-tip': dataTip })}>
+      <TooltipTrigger asChild onFocus={skipProgrammaticFocus} {...(wrap ? {} : { 'data-tip': dataTip })}>
         {trigger}
       </TooltipTrigger>
       <TooltipContent side={side}>{content}</TooltipContent>

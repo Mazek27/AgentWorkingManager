@@ -7,7 +7,7 @@ export type SegmentedOption<T extends string> = {
   /** Counts are part of the label: `Open · 3`, `All 8`. */
   label: ReactNode;
   /** Tooltip (e.g. the hotkey). */
-  title?: string;
+  tip?: string;
 };
 
 /**
@@ -32,7 +32,7 @@ export function SegmentedControl<T extends string>({
     <Tabs value={value} onValueChange={(v) => onChange(v as T)} activationMode="automatic" asChild>
       <TabsList variant="segmented" aria-label={ariaLabel} className={className}>
         {options.map((o) => (
-          <Tip key={o.id} content={o.title}>
+          <Tip key={o.id} content={o.tip}>
             <TabsTrigger variant="segmented" value={o.id} active={o.id === value}>
               {o.label}
             </TabsTrigger>

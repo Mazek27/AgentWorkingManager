@@ -3,8 +3,6 @@ import { TASK_FILTER_Q_MAX } from '@awm/shared';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { TASK_SEARCH_ID, type FilterChange } from '@/lib/taskFilters';
 import { Input } from '@/components/ui/Input';
-import { cn } from '@/lib/utils';
-import { FILTER_INPUT_LEADING } from '@/components/tasks/filterBar';
 
 /**
  * Search box (filter-bar input, `padding 7px 10px; 13px`, spec 1.5): local text, written to the URL 250 ms after
@@ -45,7 +43,7 @@ export function SearchBox({
       type="search"
       aria-label="Search tasks"
       placeholder={placeholder}
-      className={cn(FILTER_INPUT_LEADING, className)}
+      className={className}
       maxLength={TASK_FILTER_Q_MAX}
       value={text}
       onChange={(e) => setText(e.target.value)}

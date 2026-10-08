@@ -15,18 +15,15 @@ export const DRAG_HANDLE_TIP = 'Drag to reorder (or focus, press Space, then the
 export function DragHandle({
   className,
   tip,
-  title,
 }: {
   className?: string;
   /** Tooltip (default `DRAG_HANDLE_TIP`). */
   tip?: string;
-  /** @deprecated Transitional alias of `tip` (WCR-11 removes it). */
-  title?: string;
 }) {
   const handle = useContext(HandleContext);
   if (!handle) return null;
   return (
-    <Tip content={tip ?? title ?? DRAG_HANDLE_TIP}>
+    <Tip content={tip ?? DRAG_HANDLE_TIP}>
       <button
         type="button"
         ref={handle.setActivatorNodeRef}

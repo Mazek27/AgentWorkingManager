@@ -7,7 +7,6 @@ import {
   proportionPct,
   sharesText,
   sortByTotal,
-  statusShares,
   tasksFooter,
   topN,
   totalMs,
@@ -29,13 +28,6 @@ describe('metricsSearch', () => {
     expect(parseMetricsRange('all')).toBe('all');
     expect(parseMetricsRange('24h')).toBe('30d');
     expect(parseMetricsRange(null)).toBe('30d');
-  });
-});
-
-describe('statusShares', () => {
-  it('splits into percentages and handles zero', () => {
-    expect(statusShares({ todo: 1, in_progress: 1, blocked: 0, done: 2 })).toEqual({ todo: 25, in_progress: 25, blocked: 0, done: 50 });
-    expect(statusShares({ todo: 0, in_progress: 0, blocked: 0, done: 0 })).toEqual({ todo: 0, in_progress: 0, blocked: 0, done: 0 });
   });
 });
 

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { label } from '@/lib/ui';
+import { label } from '@/test/referenceClasses';
 import { FormField } from './FormField';
 
 describe('FormField', () => {

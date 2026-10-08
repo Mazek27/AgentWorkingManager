@@ -45,7 +45,6 @@ export function StatusStackBar({
   palette,
   size = 'sm',
   label,
-  title,
   className,
   style,
 }: {
@@ -54,14 +53,12 @@ export function StatusStackBar({
   size?: StatusStackSize;
   /** Accessible name (`role="img"`) and tooltip, e.g. the per-status breakdown. */
   label?: string;
-  /** @deprecated Transitional alias of `label` (WCR-11 removes it). */
-  title?: string;
   className?: string;
   style?: CSSProperties;
 }) {
   const widths = stackWidths(values);
   const empty = STATUS_ORDER.every((s) => widths[s] === 0);
-  const name = label ?? title;
+  const name = label;
   const bar = (
     <div
       className={cn('flex w-full gap-[2px] overflow-hidden rounded-[4px]', SIZES[size], empty && 'bg-line', className)}

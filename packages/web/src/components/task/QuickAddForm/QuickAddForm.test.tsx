@@ -18,7 +18,7 @@ describe('QuickAddForm', () => {
     const html = renderToStaticMarkup(<QuickAddForm {...props} className="px-4 py-2.5" />);
     expect(html).toContain('<form class="px-4 py-2.5">');
     expect(html).toContain('<label for="subtask-new" class="sr-only">New subtask</label>');
-    expect(html).toMatch(/<input class="[^"]*py-\[7px\] text-\[13px\] min-w-0 flex-1 leading-\[calc\(1\.25\/0\.875\)\]" id="subtask-new"[^>]*placeholder="Add a subtask" maxLength="300"/);
+    expect(html).toMatch(/<input class="[^"]*py-\[7px\] text-\[13px\] leading-\[calc\(1\.25\/0\.875\)\] min-w-0 flex-1" id="subtask-new"[^>]*placeholder="Add a subtask" maxLength="300"/);
     expect(html).toMatch(/<button type="submit"[^>]*disabled="">Add<\/button>/);
     expect(html).not.toContain('role="alert"');
   });

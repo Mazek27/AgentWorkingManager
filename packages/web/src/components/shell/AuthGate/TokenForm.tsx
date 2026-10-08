@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
-import { mutedText } from '@/lib/ui';
 import { FormField } from '@/components/common/FormField';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -33,7 +32,7 @@ export function TokenForm({ initialError, onAuthorized }: { initialError: string
     <div className="flex min-h-screen items-center justify-center bg-bg px-4 text-fg">
       <Card as="form" onSubmit={submit} className="w-full max-w-sm p-6">
         <h1 className="text-base font-semibold">This AWM server requires a token</h1>
-        <p className={`mt-1 text-sm ${mutedText}`}>
+        <p className="mt-1 text-sm text-muted">
           Paste the API token (on the server machine: <code>~/.awm/token</code>, or the <code>#token=</code> link printed by{' '}
           <code>awm serve</code>).
         </p>

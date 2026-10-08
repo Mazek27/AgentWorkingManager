@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SectionCard, SettingsSection } from './SectionCard';
+import { SectionCard } from './SectionCard';
 
 describe('SectionCard', () => {
   it('with an id: anchor section labelled by h-<id>, heading row with action, intro, body', () => {
@@ -26,7 +26,4 @@ describe('SectionCard', () => {
     expect(generated).toContain(`<h2 id="${label}"`);
   });
 
-  it('SettingsSection is a transitional alias', () => {
-    expect(SettingsSection).toBe(SectionCard);
-  });
 });

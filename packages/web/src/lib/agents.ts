@@ -134,11 +134,6 @@ export function agentsSummary(agents: ReadonlyArray<AgentLike & Pick<Agent, 'nam
   return { state: 'none', names: [], text: 'No agents connected' };
 }
 
-/** `agentsSummary(...).text`. */
-export function agentsLine(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): string {
-  return agentsSummary(agents, now).text;
-}
-
 /** Stale agents last; otherwise the input order (the server sends newest seen first). */
 export function staleLast<T extends Pick<Agent, 'staleAt'>>(agents: ReadonlyArray<T>): T[] {
   return [...agents.filter((a) => !a.staleAt), ...agents.filter((a) => a.staleAt)];

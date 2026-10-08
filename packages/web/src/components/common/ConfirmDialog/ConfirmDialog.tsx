@@ -15,8 +15,6 @@ export interface ConfirmDialogProps {
   open: boolean;
   /** Radix-style close / open callback (Esc, Cancel, the `x`). */
   onOpenChange?: (open: boolean) => void;
-  /** @deprecated Transitional: called when the dialog asks to close (use `onOpenChange`); WCR-11 removes it. */
-  onCancel?: () => void;
   title: string;
   children: ReactNode;
   confirmLabel: string;
@@ -38,7 +36,6 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({
   open,
   onOpenChange,
-  onCancel,
   title,
   children,
   confirmLabel,
@@ -62,10 +59,7 @@ export function ConfirmDialog({
   return (
     <AlertDialog
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange?.(next);
-        if (!next) onCancel?.();
-      }}
+      onOpenChange={onOpenChange}
     >
       <AlertDialogContent title={title}>
         <div className="space-y-4">

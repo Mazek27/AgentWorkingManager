@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { Breadcrumb } from './Breadcrumb';
 
 describe('Breadcrumb', () => {
-  it('links all but the last item; tooltips via data-tip (title is a transitional alias)', () => {
+  it('links all but the last item; tooltips via data-tip', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <Breadcrumb
           items={[
             { label: 'AWM', to: '/projects/p1' },
             { label: 'Board', to: '/projects/p1', tip: 'Back to the board' },
-            { label: 'tAbCdEf1', mono: true, title: 'tAbCdEf123456' },
+            { label: 'tAbCdEf1', mono: true, tip: 'tAbCdEf123456' },
           ]}
         />
       </MemoryRouter>,

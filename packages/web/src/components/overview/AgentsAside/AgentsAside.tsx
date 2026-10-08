@@ -2,7 +2,6 @@ import type { OverviewAgent, OverviewTask } from '@awm/shared';
 import { Link } from 'react-router';
 import { agentRowState, agentStateTitle } from '@/lib/agents';
 import { agentLine } from '@/lib/overview';
-import { divided } from '@/lib/ui';
 import { Button } from '@/components/ui/Button';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
@@ -42,7 +41,7 @@ export function AgentsAside({
       {agents.length === 0 ? (
         <p className="text-sm text-muted">No agents connected.</p>
       ) : (
-        <ul className={cardVariants({ className: `${divided} overflow-hidden` })}>
+        <ul className={cardVariants({ className: 'divide-y divide-divider overflow-hidden' })}>
           {agents.map((a) => {
             const task = taskOf.get(a.id);
             const questions = questionsByAgent?.get(a.id);

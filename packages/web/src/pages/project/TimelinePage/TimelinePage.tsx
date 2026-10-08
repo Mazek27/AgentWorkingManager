@@ -44,7 +44,7 @@ export function TimelinePage() {
       <TabBarSlot>
         <SegmentedControl
           aria-label="Time range"
-          options={TIMELINE_RANGES.map((r, i) => ({ id: r.id, label: r.label, title: `Last ${r.label} (${i + 1})` }))}
+          options={TIMELINE_RANGES.map((r, i) => ({ id: r.id, label: r.label, tip: `Last ${r.label} (${i + 1})` }))}
           value={range}
           onChange={setRange}
         />

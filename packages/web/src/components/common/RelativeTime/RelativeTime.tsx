@@ -30,7 +30,7 @@ export function RelativeTime({
   className?: string;
 }) {
   const time = (
-    <time dateTime={iso} className={className}>
+    <time dateTime={iso} {...(className ? { className } : {})}>
       {FORMATS[format](iso, now)}
     </time>
   );

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { PROJECTS_SHORTCUTS, type FooterShortcut } from '@/lib/shortcuts';
+import type { FooterShortcut } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 import { Keycap } from '@/components/ui/Keycap';
 
@@ -12,13 +12,13 @@ export type ShortcutsFooterVariant = 'keycaps' | 'text';
  * entries (List's "Drag a row to reorder") go in `children` as `<li>`s.
  */
 export function ShortcutsFooter({
-  shortcuts = PROJECTS_SHORTCUTS,
+  shortcuts,
   variant = 'keycaps',
   className,
   children,
 }: {
-  /** Defaults to the Projects list until WCR-10 passes it explicitly. */
-  shortcuts?: ReadonlyArray<FooterShortcut>;
+  /** `PROJECTS_SHORTCUTS`, `LIST_SHORTCUTS`, `INBOX_SHORTCUTS` (lib/shortcuts). */
+  shortcuts: ReadonlyArray<FooterShortcut>;
   variant?: ShortcutsFooterVariant;
   className?: string;
   children?: ReactNode;

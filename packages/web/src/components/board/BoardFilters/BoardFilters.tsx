@@ -3,11 +3,11 @@ import type { Agent, Milestone } from '@awm/shared';
 import { moreFiltersCount } from '@/lib/projectTasks';
 import type { FilterChange, FilterCounts, UiFilters } from '@/lib/taskFilters';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
-import { FilterSelect } from '@/components/tasks/FilterSelect';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Select } from '@/components/ui/Select';
 
 /** Id of the "More filters" panel (`aria-controls` of its toggle). */
 export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
@@ -50,7 +50,7 @@ export function BoardFilters({
     <>
       <TabBarSlot>
         <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" placeholder="Search tasks  /" />
-        <FilterSelect
+        <Select
           aria-label="Agent"
           variant="button"
           value={filters.agent}

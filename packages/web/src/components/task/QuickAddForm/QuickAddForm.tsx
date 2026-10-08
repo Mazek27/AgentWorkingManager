@@ -4,8 +4,6 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { cn } from '@/lib/utils';
 
-const SM_INPUT_LEADING = 'leading-[calc(1.25/0.875)]';
-
 export interface QuickAddFormProps {
   id: string;
   /** Accessible name of the input (visually hidden label). */
@@ -53,8 +51,7 @@ export function QuickAddForm({
           id={id}
           type="text"
           size={md ? 'default' : 'sm'}
-          // `sm` drops text-sm and with it the 20px line the 13px input used to keep (1:1 with the old class join).
-          className={cn('min-w-0 flex-1', md ? 'px-3 py-[9px]' : SM_INPUT_LEADING)}
+          className={cn('min-w-0 flex-1', md && 'px-3 py-[9px]')}
           placeholder={placeholder}
           maxLength={maxLength}
           value={text}

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Link } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { btn, btnDanger, btnGhostPurple, btnIcon, btnLink, btnPrimary, btnPrimaryLg, btnPurple } from '@/lib/ui';
+import { btn, btnDanger, btnGhostPurple, btnIcon, btnLink, btnPrimary, btnPrimaryLg, btnPurple } from '@/test/referenceClasses';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from './Button';
 

@@ -11,8 +11,11 @@ const inputCva = cva(
       mono: { true: 'font-mono text-xs', false: '' },
       size: {
         default: '',
-        /** Filter bars (`padding 7px 10px; 13px`). */
-        sm: 'py-[7px] text-[13px]',
+        /**
+         * Filter bars (`padding 7px 10px; 13px`). The line height is text-sm's ratio (18.57px at 13px): the 13px
+         * fields kept it before the primitives, and `text-[13px]` alone would drop it with `text-sm`.
+         */
+        sm: 'py-[7px] text-[13px] leading-[calc(1.25/0.875)]',
         /** Inline row editors. */
         xs: 'py-1 text-xs',
       },

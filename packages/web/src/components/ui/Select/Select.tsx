@@ -16,6 +16,12 @@ export const fromSelectValue = (v: string): string => (v === EMPTY_SELECT_VALUE 
 
 export type SelectVariant = 'input' | 'button' | 'link';
 
+/**
+ * Line height of a native `<select>` (Chrome ignores `line-height` there and uses `normal`, which is 19px at 13px
+ * in Hanken Grotesk; at 14px it is text-sm's 20px), so 13px triggers are as tall as the selects they replace.
+ */
+const NATIVE_13PX_LEADING = 'leading-[19px]';
+
 /** Trigger look: `input` = a text field with a chevron; `button` = secondary button (BoardFilters); `link` = `btnLink`. */
 export function selectTriggerVariants(opts: { variant?: SelectVariant; size?: InputSize; className?: string } = {}): string {
   const { variant = 'input', size = 'default', className } = opts;
@@ -23,12 +29,17 @@ export function selectTriggerVariants(opts: { variant?: SelectVariant; size?: In
   if (variant === 'button') {
     return cn(
       'inline-flex cursor-pointer items-center gap-1.5 rounded-ctl border border-line-input bg-surface px-3 py-[7px] text-[13px] font-medium text-fg hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50',
+      NATIVE_13PX_LEADING,
       className,
     );
   }
   return inputVariants({
     size,
-    className: cn('flex items-center justify-between gap-2 text-left data-[placeholder]:text-muted disabled:cursor-not-allowed disabled:opacity-50', className),
+    className: cn(
+      'flex items-center justify-between gap-2 text-left data-[placeholder]:text-muted disabled:cursor-not-allowed disabled:opacity-50',
+      size === 'sm' && NATIVE_13PX_LEADING,
+      className,
+    ),
   });
 }
 
@@ -101,6 +112,15 @@ export function SelectSeparator({ className, ...props }: ComponentProps<typeof S
   return <SelectPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-divider', className)} {...props} />;
 }
 
+/** An invisible label in the `widest` sizing grid (not read out, not visible). */
+function SizingLabel({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+      {children}
+    </span>
+  );
+}
+
 export interface SelectOption<V extends string = string> {
   value: V;
   label: ReactNode;
@@ -108,6 +128,13 @@ export interface SelectOption<V extends string = string> {
   textValue?: string;
   disabled?: boolean;
 }
+
+/**
+ * Trigger width: `widest` = as wide as the widest option, like a native `<select>` (every label sits invisibly in
+ * one grid cell under the selected one, so a shrink-to-fit trigger does not jump with the selection; a narrower
+ * container clips it, as it clipped the native select); `content` = as wide as the selected label.
+ */
+export type SelectFit = 'widest' | 'content';
 
 export interface SelectProps<V extends string> {
   id?: string;
@@ -121,6 +148,8 @@ export interface SelectProps<V extends string> {
   variant?: SelectVariant;
   /** `input` variant only. */
   size?: InputSize;
+  /** Default `widest` (native select width); `link` triggers always fit their content. */
+  fit?: SelectFit;
   disabled?: boolean;
   name?: string;
   required?: boolean;
@@ -130,7 +159,8 @@ export interface SelectProps<V extends string> {
 
 /**
  * Single-value select (replaces native `<select>`): a combobox trigger showing the selected option's label (also
- * in static markup) and a portalled listbox. `''` is a valid option value (sentinel mapping above).
+ * in static markup) and a portalled listbox. `''` is a valid option value (sentinel mapping above). The trigger is
+ * as wide as the widest option (`fit`) and, at 13px, as tall as the native select.
  */
 export function Select<V extends string>({
   value,
@@ -139,6 +169,7 @@ export function Select<V extends string>({
   placeholder,
   variant = 'input',
   size,
+  fit = 'widest',
   disabled,
   name,
   required,
@@ -147,6 +178,7 @@ export function Select<V extends string>({
   ...trigger
 }: SelectProps<V>) {
   const selected = options.find((o) => o.value === value);
+  const shown = <SelectValue placeholder={placeholder}>{selected ? selected.label : placeholder}</SelectValue>;
   const rootValue = value === '' ? (options.some((o) => o.value === '') ? EMPTY_SELECT_VALUE : '') : value;
   return (
     <SelectRoot
@@ -157,7 +189,17 @@ export function Select<V extends string>({
       required={required}
     >
       <SelectTrigger variant={variant} size={size} className={className} {...trigger}>
-        <SelectValue placeholder={placeholder}>{selected ? selected.label : placeholder}</SelectValue>
+        {fit === 'widest' && variant !== 'link' ? (
+          <span className="grid">
+            {placeholder !== undefined && <SizingLabel>{placeholder}</SizingLabel>}
+            {options.map((o) => (
+              <SizingLabel key={o.value}>{o.label}</SizingLabel>
+            ))}
+            <span className="col-start-1 row-start-1 min-w-0 truncate">{shown}</span>
+          </span>
+        ) : (
+          shown
+        )}
       </SelectTrigger>
       <SelectContent className={contentClassName}>
         {options.map((o) => (

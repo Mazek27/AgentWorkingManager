@@ -4,7 +4,6 @@ import {
   activeProjectTab,
   inboxCount,
   isNavActive,
-  legacyRedirect,
   legacySettingsRedirect,
   liveCount,
   projectIdFromPath,
@@ -56,10 +55,6 @@ describe('project tabs', () => {
 
   it('redirects the retired webhooks page to the Settings tab anchor', () => {
     expect(webhooksRedirect('x')).toBe('/projects/x/settings#webhooks');
-    expect(legacyRedirect('/projects/x/webhooks')).toBe('/projects/x/settings#webhooks');
-    expect(legacyRedirect('/projects/x/settings')).toBeNull();
-    expect(legacyRedirect('/projects/x/tasks/webhooks')).toBeNull();
-    expect(legacyRedirect('/webhooks')).toBeNull();
   });
 });
 

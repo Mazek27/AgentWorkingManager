@@ -34,7 +34,7 @@ export function MetricsPage() {
       <TabBarSlot>
         <SegmentedControl
           aria-label="Metrics window"
-          options={METRICS_RANGES.map((r) => ({ id: r.id, label: r.label, title: RANGE_TITLES[r.id] }))}
+          options={METRICS_RANGES.map((r) => ({ id: r.id, label: r.label, tip: RANGE_TITLES[r.id] }))}
           value={range}
           onChange={setRange}
         />

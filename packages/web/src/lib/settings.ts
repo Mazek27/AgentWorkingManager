@@ -1,6 +1,7 @@
 // Pure helpers of the project Settings tab (docs/plans/ui-redesign-a.md section 3.9): the General form's
 // dirty state and patch, server 400 details per field, and the "Export and trash" counts line.
 import type { Project, UpdateProjectInput } from '@awm/shared';
+import { countLabel } from '@/lib/format';
 import { isApiError, zodIssues } from './errors';
 
 /** The General form's fields as strings (null values of the project show as ''). */
@@ -72,10 +73,9 @@ export function fieldErrorsOf(err: unknown): FieldErrors {
   return { form: err instanceof Error ? err.message : String(err) };
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** `14 archived tasks · 2 tasks in the trash` (`· 1 subtask` appended when subtasks are in the trash). */
 export function exportCountsText(archived: number, trash: { tasks: number; subtasks: number }): string {
-  const inTrash = trash.subtasks > 0 ? `${plural(trash.tasks, 'task')} and ${plural(trash.subtasks, 'subtask')}` : plural(trash.tasks, 'task');
-  return `${plural(archived, 'archived task')} · ${inTrash} in the trash`;
+  const inTrash = trash.subtasks > 0 ? `${countLabel(trash.tasks, 'task')} and ${countLabel(trash.subtasks, 'subtask')}` : countLabel(trash.tasks, 'task');
+  return `${countLabel(archived, 'archived task')} · ${inTrash} in the trash`;
 }

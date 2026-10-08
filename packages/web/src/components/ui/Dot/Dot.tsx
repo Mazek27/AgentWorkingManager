@@ -9,18 +9,15 @@ import { Tip } from '@/components/ui/Tooltip';
 export function Dot({
   tone,
   label,
-  title,
   square = false,
   className,
 }: {
   tone: DotTone;
   label?: string;
-  /** @deprecated Transitional alias of `label` (WCR-11 removes it). */
-  title?: string;
   square?: boolean;
   className?: string;
 }) {
-  const name = label ?? title;
+  const name = label;
   const dot = (
     <span
       className={cn('inline-block shrink-0', square ? 'size-2.5 rounded-[3px]' : 'size-2 rounded-full', DOT_TONE_CLASSES[tone], className)}

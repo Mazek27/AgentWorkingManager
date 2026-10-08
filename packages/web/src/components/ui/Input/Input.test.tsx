@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { input, inputMono } from '@/lib/ui';
+import { input, inputMono } from '@/test/referenceClasses';
 import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/lib/utils';
 import { Input, inputVariants } from './Input';

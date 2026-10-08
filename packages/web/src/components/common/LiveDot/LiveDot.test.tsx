@@ -13,14 +13,14 @@ describe('LiveDot', () => {
     expect(live).toContain('bg-green');
   });
 
-  it('is a named image (default: the state) with the same text as tooltip; title is a transitional alias', () => {
+  it('is a named image (default: the state) with the same text as tooltip', () => {
     const idle = renderToStaticMarkup(<LiveDot state="idle" />);
     expect(idle).toContain('role="img"');
     expect(idle).toContain('aria-label="Idle"');
     expect(idle).toContain('data-tip="Idle"');
     expect(renderToStaticMarkup(<LiveDot state="live" />)).toContain('aria-label="Live"');
     expect(renderToStaticMarkup(<LiveDot state="stale" label="Stale since 5m" />)).toContain('aria-label="Stale since 5m"');
-    const legacy = renderToStaticMarkup(<LiveDot state="waiting" title="Waiting on 2 answers" />);
+    const legacy = renderToStaticMarkup(<LiveDot state="waiting" label="Waiting on 2 answers" />);
     expect(legacy).toContain('aria-label="Waiting on 2 answers"');
     expect(legacy).not.toContain('title=');
   });
