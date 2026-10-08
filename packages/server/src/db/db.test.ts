@@ -254,6 +254,28 @@ describe('migration 0009_definition_of_done', () => {
   });
 });
 
+describe('migration 0010_task_archived_at', () => {
+  it('adds tasks.archived_at (NULL) and its index to a DB at 0009 without data loss; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0010'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Finished long ago', 'done', 1, ts, ts);
+
+    const upTo0010 = MIGRATIONS.filter((m) => m.id < '0011');
+    expect(runMigrations(sqlite, upTo0010)).toEqual(['0010_task_archived_at']);
+    expect(runMigrations(sqlite, upTo0010)).toEqual([]);
+    expect(sqlite.prepare('SELECT archived_at FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
+    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([{ title: 'Finished long ago', status: 'done' }]);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_archived_idx');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

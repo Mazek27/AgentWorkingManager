@@ -204,10 +204,15 @@ export function assertReady(db: Db, task: Pick<Task, 'id'>, actor: Actor): void 
   );
 }
 
-export function tasksInProject(db: Db, projectId: string, statuses?: Status[]): TaskWithCounts[] {
+/** Tasks of a project (optionally only `statuses`); archived tasks only with `includeArchived`. */
+export function tasksInProject(db: Db, projectId: string, statuses?: Status[], includeArchived = false): TaskWithCounts[] {
   return queryTasks(
     db,
-    and(eq(tasks.projectId, projectId), statuses ? inArray(tasks.status, statuses) : undefined),
+    and(
+      eq(tasks.projectId, projectId),
+      statuses ? inArray(tasks.status, statuses) : undefined,
+      includeArchived ? undefined : isNull(tasks.archivedAt),
+    ),
   );
 }
 
@@ -237,7 +242,8 @@ function termMatch(term: string): SQL {
 /**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list,
  * agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
- * (ANDed, at most TASK_FILTER_MAX_TERMS). Values are bound parameters.
+ * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`.
+ * Values are bound parameters.
  */
 export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
   const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
@@ -251,6 +257,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
         : eq(tasks.assignedAgentId, filter.agent),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
+    filter.includeArchived ? undefined : isNull(tasks.archivedAt),
     ...terms.map(termMatch),
   )!;
 }

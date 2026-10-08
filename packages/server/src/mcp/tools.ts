@@ -182,7 +182,8 @@ export function registerTools(server: McpServer, services: Services): void {
     'list_projects',
     {
       title: 'List projects',
-      description: 'Lists all projects with task counts per status. Returns { projects }.',
+      description:
+        'Lists all projects with task counts per status (archived tasks excluded; archivedCount counts them). Returns { projects }.',
     },
     () => run(() => ({ projects: projects.list() })),
   );
@@ -194,14 +195,19 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on), ' +
         'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
-        'Only start tasks with isReady: true. Returns { tasks }.',
+        'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
       run(() => {
         const input = ListTasksInput.parse(rest);
         touch(agentId);
-        return { tasks: tasks.list(input.projectId, { status: input.status ? [input.status] : undefined }) };
+        return {
+          tasks: tasks.list(input.projectId, {
+            status: input.status ? [input.status] : undefined,
+            includeArchived: input.includeArchived,
+          }),
+        };
       }),
   );
 
@@ -260,7 +266,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task. ' +
-        'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done.',
+        'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done. ' +
+        'Done tasks are auto-archived after a while; pass archived: false to restore one.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -275,6 +282,9 @@ export function registerTools(server: McpServer, services: Services): void {
         dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
           'Ids of Definition-of-Done items you verified (from register_agent/get_task definitionOfDone). ' +
             'Send with status "done". Replaces the confirmed set.',
+        ),
+        archived: UpdateTaskInput.shape.archived.describe(
+          'true archives a done task (hidden from lists), false restores it.',
         ),
       },
     },

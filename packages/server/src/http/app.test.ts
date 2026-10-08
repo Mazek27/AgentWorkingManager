@@ -1020,3 +1020,60 @@ describe('GET /api/projects/:id/tasks filters', () => {
     expect(await list(p.id, '?agent=no-such-agent')).toEqual([]);
   });
 });
+
+describe('archiving over REST', () => {
+  const titles = async (projectId: string, qs = '') => {
+    const res = await app.request(`/api/projects/${projectId}/tasks${qs}`);
+    expect(res.status, qs).toBe(200);
+    return ((await res.json()) as { title: string }[]).map((t) => t.title);
+  };
+
+  it('GET /tasks?includeArchived=true|false|1|0|bogus', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'Open' });
+    const done = services.tasks.create({ projectId: p.id, title: 'Done', status: 'done' });
+    services.tasks.update(done.id, { archived: true });
+    expect(await titles(p.id)).toEqual(['Open']);
+    expect(await titles(p.id, '?includeArchived=false')).toEqual(['Open']);
+    expect(await titles(p.id, '?includeArchived=0')).toEqual(['Open']);
+    expect(await titles(p.id, '?includeArchived=')).toEqual(['Open']);
+    expect(await titles(p.id, '?includeArchived=true')).toEqual(['Open', 'Done']);
+    expect(await titles(p.id, '?includeArchived=1&status=done')).toEqual(['Done']);
+    expect((await app.request(`/api/projects/${p.id}/tasks?includeArchived=bogus`)).status).toBe(400);
+    // The detail of an archived task is returned normally.
+    const res = await app.request(`/api/tasks/${done.id}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { archivedAt: string | null }).archivedAt).not.toBeNull();
+  });
+
+  it('PATCH /api/tasks/:id {archived} archives a done task, 409 when not done', async () => {
+    const p = await createProject();
+    const open = services.tasks.create({ projectId: p.id, title: 'Open' });
+    const res = await app.request(`/api/tasks/${open.id}`, json('PATCH', { archived: true }));
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain('Only done tasks can be archived');
+    const done = services.tasks.create({ projectId: p.id, title: 'Done', status: 'done' });
+    const ok = await app.request(`/api/tasks/${done.id}`, json('PATCH', { archived: true }));
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { archivedAt: string | null }).archivedAt).not.toBeNull();
+    const back = await app.request(`/api/tasks/${done.id}`, json('PATCH', { archived: false }));
+    expect(((await back.json()) as { archivedAt: string | null }).archivedAt).toBeNull();
+  });
+
+  it('POST /api/projects/:id/archive-done -> {archived}; counts in GET /api/projects; 400 / 404', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'Open' });
+    services.tasks.create({ projectId: p.id, title: 'D1', status: 'done' });
+    services.tasks.create({ projectId: p.id, title: 'D2', status: 'done' });
+    const res = await app.request(`/api/projects/${p.id}/archive-done`, json('POST', { olderThanDays: 0 }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ archived: 2 });
+    expect(await titles(p.id)).toEqual(['Open']);
+    const projects = (await (await app.request('/api/projects')).json()) as { taskCounts: { total: number; done: number }; archivedCount: number }[];
+    expect(projects[0]).toMatchObject({ taskCounts: { total: 1, done: 0 }, archivedCount: 2 });
+    for (const body of [{}, { olderThanDays: -1 }, { olderThanDays: 1.5 }, { olderThanDays: '3' }]) {
+      expect((await app.request(`/api/projects/${p.id}/archive-done`, json('POST', body))).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await app.request('/api/projects/nope/archive-done', json('POST', { olderThanDays: 0 }))).status).toBe(404);
+  });
+});

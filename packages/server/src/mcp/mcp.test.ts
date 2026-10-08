@@ -860,6 +860,40 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('archiving', () => {
+    it('update_task archived / list_tasks includeArchived / list_projects archivedCount', async () => {
+      const { tools } = await client.listTools();
+      const props = (name: string) => Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
+      expect(props('update_task')).toContain('archived');
+      expect(props('list_tasks')).toContain('includeArchived');
+      expect(client.getInstructions()).toContain('pass includeArchived: true to list_tasks');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'arch', project: 'arch-p' });
+      const open = await call<TaskDetail>('create_task', { projectId, title: 'Open', agentId });
+      const done = await call<TaskDetail>('create_task', { projectId, title: 'Done', agentId, status: 'done' });
+      expect(done.archivedAt).toBeNull();
+
+      const res = (await client.callTool({ name: 'update_task', arguments: { taskId: open.id, agentId, archived: true } })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      expect((res.content[0] as { text: string }).text).toBe('Only done tasks can be archived (status: todo)');
+
+      const archived = await call<TaskDetail>('update_task', { taskId: done.id, agentId, archived: true });
+      expect(archived.archivedAt).not.toBeNull();
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
+      expect(await titles({})).toEqual(['Open']);
+      expect(await titles({ status: 'done' })).toEqual([]);
+      expect(await titles({ includeArchived: true })).toEqual(['Open', 'Done']);
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'arch', project: 'arch-p' });
+      expect(reg.claimableTasks.map((t) => t.title)).toEqual(['Open']);
+      const { projects } = await call<{ projects: { name: string; archivedCount: number; taskCounts: { total: number } }[] }>(
+        'list_projects',
+      );
+      expect(projects.find((p) => p.name === 'arch-p')).toMatchObject({ archivedCount: 1, taskCounts: { total: 1 } });
+      expect((await call<TaskDetail>('get_task', { taskId: done.id })).archivedAt).not.toBeNull();
+    });
+  });
+
   it('answers GET with 405 (no standalone SSE stream in stateless mode)', async () => {
     const res = await fetch(url, { headers: { accept: 'text/event-stream' } });
     expect(res.status).toBe(405);

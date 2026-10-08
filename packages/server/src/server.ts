@@ -1,5 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
+import { DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
+import { startArchiveSweeper } from './archive-sweeper.js';
 import { createApp } from './app.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
@@ -22,6 +24,11 @@ export interface StartServerOptions {
    * Drives the 60 s stale sweep and the claim rule (CONTRACT "Agent staleness").
    */
   staleAfterMs?: number;
+  /**
+   * Archive done tasks untouched for this many days (default DEFAULT_ARCHIVE_AFTER_DAYS, 14); `0` turns the
+   * hourly archive sweep off (CONTRACT "Archiving").
+   */
+  archiveAfterDays?: number;
 }
 
 export interface RunningServer {
@@ -52,6 +59,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
 
   const sweeper = startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs });
+  const archiver = startArchiveSweeper(services.tasks, {
+    afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
+    ...(opts.quiet ? { log: () => {} } : {}),
+  });
   const port = (server.address() as AddressInfo).port;
   const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
@@ -69,6 +80,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       });
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
       sweeper.stop();
+      archiver.stop();
       sqlite.close();
     })();
     return closing;

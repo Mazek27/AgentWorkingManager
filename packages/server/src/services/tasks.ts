@@ -1,4 +1,4 @@
-import { and, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   LINK_LIMITS,
@@ -47,6 +47,19 @@ import {
 } from './task-queries.js';
 
 export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
+
+/** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
+export const ARCHIVE_CHUNK = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ArchiveDoneOptions {
+  /** Limit to one project (NotFoundError when unknown); omitted = every project (the sweeper). */
+  projectId?: string;
+  /** Only done tasks whose `updatedAt` is at least this many days old; 0 = every done task. */
+  olderThanDays: number;
+  /** True for the server's sweep (`task.archived {auto: true}`). */
+  auto?: boolean;
+}
 
 /** Appends a timestamped paragraph per CONTRACT: `[2026-10-07T20:15:00Z] text`. */
 export function appendNote(existing: string | null, text: string): string {
@@ -321,6 +334,10 @@ export function createTasksService(
      * task that is already done `dodConfirmed` replaces the confirmed set (`task.updated [dodCheck]`); leaving
      * `done` clears it. Unknown ids, or `dodConfirmed` on a task that is not (becoming) done -> ConflictError.
      * Unconfirmed items never block.
+     * Archiving (CONTRACT "Archiving"), applied after the status: `archived: true` needs the resulting status to be
+     * `done` (ConflictError otherwise, nothing written) and records `task.archived {auto: false}`; `archived: false`
+     * records `task.unarchived {reason: 'manual'}`; leaving `done` on an archived task unarchives it
+     * (`task.unarchived {reason: 'reopened'}`). A value equal to the current state is a no-op. Both bump `updatedAt`.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -405,7 +422,21 @@ export function createTasksService(
         const linkDiff = diffLinks(prevLinks, nextLinks);
         const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
 
-        if (changed.length === 0 && !statusChanged && !handoff && !linksChanged) return;
+        // Archiving: archived => done. Evaluated against the resulting status (status is applied first).
+        const nextStatus = statusChanged ? input.status! : cur.status;
+        if (input.archived === true && nextStatus !== 'done') {
+          throw new ConflictError(`Only done tasks can be archived (status: ${nextStatus})`);
+        }
+        let archive: { archivedAt: string | null; activity: { type: 'task.archived' | 'task.unarchived'; payload: Record<string, unknown> } } | undefined;
+        if (cur.archivedAt !== null && nextStatus !== 'done') {
+          archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'reopened' } } };
+        } else if (cur.archivedAt !== null && input.archived === false) {
+          archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'manual' } } };
+        } else if (cur.archivedAt === null && input.archived === true) {
+          archive = { archivedAt: now(), activity: { type: 'task.archived', payload: { auto: false } } };
+        }
+
+        if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
         if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
 
         db.update(tasks)
@@ -415,6 +446,7 @@ export function createTasksService(
             ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
             ...(linksChanged ? nextLinks : {}),
             ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
+            ...(archive ? { archivedAt: archive.archivedAt } : {}),
             updatedAt: now(),
           })
           .where(eq(tasks.id, id))
@@ -427,6 +459,7 @@ export function createTasksService(
         if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
         if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
         if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
+        if (archive) deps.activity.record({ ...base, ...archive.activity });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
         if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
         // Crossing the done boundary changes the readiness of the tasks waiting on this one.
@@ -502,6 +535,60 @@ export function createTasksService(
       });
       deps.agents.touch(agentId);
       return { taskId: id, status };
+    },
+
+    /**
+     * Archives done tasks untouched for `olderThanDays` days (CONTRACT "Archiving"): `status = 'done' AND archived_at
+     * IS NULL AND updated_at <= now - N days`, optionally in one project. One IMMEDIATE transaction per chunk of
+     * ARCHIVE_CHUNK rows (the conditions are re-checked inside it, so a concurrent reopen wins); sets
+     * `archivedAt = updatedAt = now` and records one `task.archived {auto, olderThanDays}` per task, but emits only one
+     * `task.changed {projectId}` + one `activity.added {projectId}` per affected project and chunk.
+     */
+    archiveDone(opts: ArchiveDoneOptions, actor?: Actor): { archived: number } {
+      if (opts.projectId) deps.projects.mustGet(opts.projectId);
+      const cutoff = new Date(Date.now() - opts.olderThanDays * DAY_MS).toISOString();
+      const eligible = and(
+        opts.projectId ? eq(tasks.projectId, opts.projectId) : undefined,
+        eq(tasks.status, 'done'),
+        isNull(tasks.archivedAt),
+        lte(tasks.updatedAt, cutoff),
+      );
+      const payload = { auto: opts.auto === true, olderThanDays: opts.olderThanDays };
+      let archived = 0;
+      for (;;) {
+        const n = ctx.mutate(() => {
+          const rows = db
+            .select({ id: tasks.id, projectId: tasks.projectId })
+            .from(tasks)
+            .where(eligible)
+            .orderBy(asc(tasks.updatedAt))
+            .limit(ARCHIVE_CHUNK)
+            .all();
+          if (rows.length === 0) return 0;
+          const ts = now();
+          db.update(tasks)
+            .set({ archivedAt: ts, updatedAt: ts })
+            .where(and(inArray(tasks.id, rows.map((r) => r.id)), eligible))
+            .run();
+          const projectIds = new Set<string>();
+          for (const r of rows) {
+            projectIds.add(r.projectId);
+            deps.activity.record(
+              { projectId: r.projectId, taskId: r.id, agentId: actor?.agentId, type: 'task.archived', payload },
+              { emit: false },
+            );
+          }
+          for (const projectId of projectIds) {
+            ctx.emit({ type: 'task.changed', projectId });
+            ctx.emit({ type: 'activity.added', projectId });
+          }
+          return rows.length;
+        });
+        archived += n;
+        if (n < ARCHIVE_CHUNK) break;
+      }
+      touch(actor);
+      return { archived };
     },
 
     /**
