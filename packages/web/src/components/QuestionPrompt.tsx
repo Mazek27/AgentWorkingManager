@@ -118,28 +118,28 @@ export function QuestionPrompt({
   }
 
   return (
-    <div className="rounded-lg border border-violet-200 bg-violet-50/60 p-3 ring-1 ring-inset ring-violet-200 dark:border-violet-900 dark:bg-violet-950/30 dark:ring-violet-900">
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
+    <div className="rounded-board border border-purple-border bg-purple-panel p-3">
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         {asker && askerState ? (
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-zinc-200">
+          <span className="inline-flex items-center gap-1.5 font-medium text-fg">
             <LiveDot state={askerState} title={agentStateTitle(asker, now)} />
             {asker.name}
           </span>
         ) : (
-          <span className="font-medium text-slate-700 dark:text-zinc-200">{question.askedByName ?? 'An agent'}</span>
+          <span className="font-medium text-fg">{question.askedByName ?? 'An agent'}</span>
         )}
         <span>asked {timeAgo(question.createdAt, now)}</span>
         {task && (
           <Link
             to={`/projects/${question.projectId}/tasks/${task.id}?focus=question`}
-            className="min-w-0 truncate text-violet-700 hover:underline dark:text-violet-300"
+            className="min-w-0 truncate text-purple-text hover:underline"
           >
             {task.title}
           </Link>
         )}
         {subtaskTitle && <span className="truncate">on subtask "{subtaskTitle}"</span>}
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm text-slate-900 dark:text-zinc-100">{question.question}</p>
+      <p className="whitespace-pre-wrap break-words text-sm text-fg">{question.question}</p>
       {question.options && question.options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {question.options.map((o) => (
@@ -166,7 +166,7 @@ export function QuestionPrompt({
             }
           }}
         />
-        {error && <p className="text-sm text-red-600 dark:text-red-400">{errorText(error)}</p>}
+        {error && <p className="text-sm text-red-text">{errorText(error)}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className={btnPrimary} disabled={busy || !text.trim()}>
             {answer.isPending ? 'Sending...' : 'Answer'}
@@ -175,7 +175,7 @@ export function QuestionPrompt({
             Dismiss
           </button>
           {offline && (
-            <span className="text-xs text-slate-500 dark:text-zinc-400">
+            <span className="text-xs text-muted">
               Agent offline; it will see the answer on its next get_task.
             </span>
           )}

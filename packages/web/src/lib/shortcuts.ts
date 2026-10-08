@@ -114,14 +114,13 @@ export function moveSelection(columns: readonly (readonly string[])[], current: 
 
 /** Cheat-sheet rows (the `?` dialog). */
 export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: string }> = [
-  { keys: ['j', 'k'], action: 'Select next / previous task (or project)', where: 'List, Board, Projects' },
+  { keys: ['j', 'k'], action: 'Select the next / previous task, project or question', where: 'List, Board, Projects, Inbox' },
   { keys: ['h', 'l'], action: 'Select in the previous / next column', where: 'Board' },
-  { keys: ['o', 'Enter'], action: 'Open the selected task (or project)', where: 'List, Board, Projects' },
+  { keys: ['o', 'Enter'], action: 'Open the selected task, project or question', where: 'List, Board, Projects, Inbox' },
   { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
   { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
   { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
   { keys: ['1', '2', '3', '4'], action: 'Range 6h / 24h / 7d / 30d', where: 'Timeline' },
-  { keys: ['j', 'k'], action: 'Select the next / previous question', where: 'Inbox' },
   { keys: ['1-9'], action: 'Pick an option of the selected question (again to unpick)', where: 'Inbox' },
   { keys: ['Ctrl+Enter'], action: 'Send the answer', where: 'Inbox' },
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },

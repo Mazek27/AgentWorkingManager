@@ -40,9 +40,9 @@ export function ConfirmDialog({
   return (
     <Modal open={open} onClose={onCancel} title={title}>
       <div className="space-y-4">
-        <div className="text-sm text-slate-700 dark:text-zinc-300">{children}</div>
+        <div className="text-sm text-fg-body">{children}</div>
         {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-red-text">
             {error.message}
           </p>
         )}

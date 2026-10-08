@@ -145,7 +145,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           </select>
         </div>
       )}
-      {create.error && <p className="text-sm text-red-600 dark:text-red-400">{create.error.message}</p>}
+      {create.error && <p className="text-sm text-red-text">{create.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={btn} onClick={onDone}>
           Cancel

@@ -51,8 +51,8 @@ function RepoForm({ project, onDone }: { project: Project; onDone?: () => void }
           </button>
         )}
       </div>
-      {value.trim() !== '' && !repo && <p className="text-xs text-red-600 dark:text-red-400">Expected owner/repo</p>}
-      {update.error && <p className="text-xs text-red-600 dark:text-red-400">{update.error.message}</p>}
+      {value.trim() !== '' && !repo && <p className="text-xs text-red-text">Expected owner/repo</p>}
+      {update.error && <p className="text-xs text-red-text">{update.error.message}</p>}
     </form>
   );
 }
@@ -81,7 +81,7 @@ function IssueRow({
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-blue-700 hover:underline dark:text-blue-400">
+          <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-accent-text hover:underline">
             #{issue.number}
           </a>
           <span className={`break-words ${linked ? mutedText : ''}`}>{issue.title}</span>
@@ -90,7 +90,7 @@ function IssueRow({
         {issue.labels.length > 0 && (
           <div className="mt-0.5 flex flex-wrap gap-1">
             {issue.labels.map((l) => (
-              <span key={l} className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+              <span key={l} className="rounded-full bg-chip px-1.5 text-xs text-fg-body">
                 {l}
               </span>
             ))}
@@ -98,7 +98,7 @@ function IssueRow({
         )}
       </div>
       {issue.taskId && (
-        <Link to={`/projects/${projectId}/tasks/${issue.taskId}`} className="shrink-0 text-xs text-blue-700 hover:underline dark:text-blue-400">
+        <Link to={`/projects/${projectId}/tasks/${issue.taskId}`} className="shrink-0 text-xs text-accent-text hover:underline">
           → task
         </Link>
       )}
@@ -111,7 +111,7 @@ function ResultLine({ result }: { result: ImportGithubIssuesResult }) {
     <div className="text-sm" role="status">
       <p>{importResultText(result)}</p>
       {result.errors.length > 0 && (
-        <ul className="mt-1 list-disc pl-5 text-xs text-red-600 dark:text-red-400">
+        <ul className="mt-1 list-disc pl-5 text-xs text-red-text">
           {result.errors.map((e) => (
             <li key={e.number}>
               #{e.number}: {e.error}
@@ -151,7 +151,7 @@ function IssuePicker({ project, repo, onChangeRepo }: { project: Project; repo: 
     <div className="space-y-3">
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <span className={mutedText}>Repository:</span>
-        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener noreferrer" className="font-mono text-blue-700 hover:underline dark:text-blue-400">
+        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener noreferrer" className="font-mono text-accent-text hover:underline">
           {repo}
         </a>
         <button type="button" className={`text-xs underline-offset-2 hover:underline ${mutedText}`} onClick={onChangeRepo}>
@@ -181,7 +181,7 @@ function IssuePicker({ project, repo, onChangeRepo }: { project: Project; repo: 
       </div>
 
       {error ? (
-        <p className="text-sm text-red-600 dark:text-red-400">
+        <p className="text-sm text-red-text">
           {error instanceof ApiError && error.status === 503 ? GITHUB_SETUP_HINT : error.message}
         </p>
       ) : issues.isPending ? (
@@ -204,7 +204,7 @@ function IssuePicker({ project, repo, onChangeRepo }: { project: Project; repo: 
               {issues.data!.length} issue{issues.data!.length === 1 ? '' : 's'}, {issues.data!.length - selectable.length} imported
             </span>
           </div>
-          <ul className="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className="max-h-[50vh] divide-y divide-divider overflow-y-auto rounded-ctl border border-line">
             {issues.data!.map((issue) => (
               <IssueRow key={issue.number} projectId={project.id} issue={issue} checked={selected.has(issue.number)} onToggle={(on) => toggle(issue.number, on)} />
             ))}
@@ -216,7 +216,7 @@ function IssuePicker({ project, repo, onChangeRepo }: { project: Project; repo: 
         <div className="min-w-0">
           {importIssues.data && <ResultLine result={importIssues.data} />}
           {importIssues.error && (
-            <p className="text-sm text-red-600 dark:text-red-400">
+            <p className="text-sm text-red-text">
               {importIssues.error instanceof ApiError && importIssues.error.status === 503 ? GITHUB_SETUP_HINT : importIssues.error.message}
             </p>
           )}
@@ -248,7 +248,7 @@ function ImportBody({ project }: { project: Project }) {
   const unavailable = status.error ? status.error.message : githubUnavailableReason(status.data);
   return (
     <div className="space-y-3">
-      {unavailable && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{unavailable}</p>}
+      {unavailable && <p className="rounded-ctl bg-amber-chip px-3 py-2 text-sm text-amber-text">{unavailable}</p>}
       {!repo || editingRepo ? (
         <RepoForm project={project} {...(repo ? { onDone: () => setEditingRepo(false) } : {})} />
       ) : (
