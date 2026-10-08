@@ -39,6 +39,7 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.activity(ev.projectId));
       // Every state change writes activity, so metrics (time in status, sessions, completions) follow it.
       inv(keys.metrics(ev.projectId));
+      inv(keys.timeline(ev.projectId));
       break;
     case 'message.changed':
       inv(keys.messages(ev.projectId));
@@ -51,8 +52,9 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.agentsFor(ev.projectId));
       inv(keys.tasks(ev.projectId));
       inv(keys.overview());
-      // lastSeenAt extends the latest session.
+      // lastSeenAt extends the latest session (and decides whether a timeline bar is still open).
       inv(keys.metrics(ev.projectId));
+      inv(keys.timeline(ev.projectId));
       break;
   }
 }

@@ -40,3 +40,13 @@ describe('invalidateForEvent: metrics', () => {
     expect(keys.metricsFor('p', '7d', true).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
+
+describe('invalidateForEvent: timeline', () => {
+  it('activity.added and agent.changed refresh every timeline range of the project', () => {
+    expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['timeline', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['timeline', 'p']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(['timeline', 'p']);
+    const prefix = keys.timeline('p');
+    expect(keys.timelineFor('p', '6h').slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});

@@ -10,6 +10,7 @@ import type {
   NoteVersion,
   Overview,
   ProjectMetrics,
+  Timeline,
   MoveSubtaskInput,
   MoveTaskInput,
   PostMessageInput,
@@ -35,6 +36,7 @@ import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
 import { moveBefore } from '../lib/reorder';
 import { metricsSearch, type MetricsRange } from '../lib/metrics';
+import { timelineSearch, type TimelineRange } from '../lib/timeline';
 
 export type { ProjectWithCounts };
 
@@ -136,6 +138,19 @@ export function useProjectMetrics(projectId: string, range: MetricsRange, includ
     queryFn: () =>
       apiFetch<ProjectMetrics>(`/api/projects/${encodeURIComponent(projectId)}/metrics${metricsSearch(range, includeSubtasks)}`),
     enabled,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Session timeline (`GET /api/projects/:id/timeline`) for a range ending now; `from` is computed at fetch time
+ * and the 60 s refetch keeps the window moving between SSE invalidations.
+ */
+export function useTimeline(projectId: string, range: TimelineRange) {
+  return useQuery({
+    queryKey: keys.timelineFor(projectId, range),
+    queryFn: () => apiFetch<Timeline>(`/api/projects/${encodeURIComponent(projectId)}/timeline${timelineSearch(range)}`),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });

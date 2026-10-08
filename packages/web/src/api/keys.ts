@@ -22,4 +22,8 @@ export const keys = {
   /** One metrics query: child of metrics(projectId). */
   metricsFor: (projectId: string, range: string, includeSubtasks: boolean) =>
     ['metrics', projectId, range, includeSubtasks ? 'subtasks' : 'tasks'] as const,
+  /** Prefix of every session-timeline query of a project (any range). */
+  timeline: (projectId: string) => ['timeline', projectId] as const,
+  /** One timeline query: child of timeline(projectId). */
+  timelineFor: (projectId: string, range: string) => ['timeline', projectId, range] as const,
 };
