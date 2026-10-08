@@ -56,11 +56,11 @@ interface Override {
 }
 
 /**
- * Kanban board of a project: columns todo / in progress / blocked / done in the server order of `tasks`. Dragging a
- * card (by its handle; pointer, touch, or Space + arrows) to another column changes its status, within a column it
- * reorders; Alt+Arrow on a focused card moves it to the adjacent column (Left/Right) or one place up/down. Moves go
- * through `POST /api/tasks/:id/move` with an optimistic update (rolled back on error). `disabled` (filters active)
- * shows the cards without handles.
+ * Kanban board of a project: columns todo / in progress / blocked / done in the server order of `tasks`, laid out
+ * on the page canvas (`auto-fit minmax(240px)`, spec 3.1). Dragging a card (by its handle; pointer, touch, or
+ * Space + arrows) to another column changes its status, within a column it reorders; Alt+Arrow on a focused card
+ * moves it to the adjacent column (Left/Right) or one place up/down. Moves go through `POST /api/tasks/:id/move`
+ * with an optimistic update (rolled back on error). `disabled` (filters active) shows the cards without handles.
  */
 export function KanbanBoard({
   projectId,
@@ -68,6 +68,8 @@ export function KanbanBoard({
   taskIndex,
   disabled,
   selectedId = null,
+  archivable = 0,
+  onArchive,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
@@ -75,6 +77,9 @@ export function KanbanBoard({
   disabled: boolean;
   /** Keyboard-selected card (j / k / h / l on the project page). */
   selectedId?: string | null;
+  /** Done tasks "Archive done" would archive now: the Done header shows "Archive N" (→ `onArchive`). */
+  archivable?: number;
+  onArchive?: () => void;
 }) {
   const move = useMoveTask(projectId);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -204,7 +209,7 @@ export function KanbanBoard({
 
   return (
     <div ref={boardRef}>
-      {move.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not move the task: {move.error.message}</p>}
+      {move.error && <p className="mb-2 text-sm text-red-text">Could not move the task: {move.error.message}</p>}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
@@ -235,7 +240,7 @@ export function KanbanBoard({
           },
         }}
       >
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
           {BOARD_STATUSES.map((status) => {
             const ids = columns[status].filter((id) => byId.has(id));
             return (
@@ -246,10 +251,12 @@ export function KanbanBoard({
                 count={ids.length}
                 highlight={activeColumn === status}
                 disabled={disabled}
+                archivable={status === 'done' ? archivable : 0}
+                onArchive={onArchive}
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => onKeyMove(id, key)}>
-                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} compact selected={id === selectedId} />
+                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" selected={id === selectedId} />
                   </KanbanItem>
                 ))}
               </KanbanColumn>
@@ -258,8 +265,8 @@ export function KanbanBoard({
         </div>
         <DragOverlay>
           {activeTask && (
-            <div className="rounded-lg shadow-lg">
-              <TaskCard task={activeTask} taskIndex={taskIndex} compact deletable={false} />
+            <div className="rounded-board shadow-lg">
+              <TaskCard task={activeTask} taskIndex={taskIndex} variant="board" />
             </div>
           )}
         </DragOverlay>

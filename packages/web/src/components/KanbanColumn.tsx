@@ -3,17 +3,20 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Status } from '@awm/shared';
+import { COLUMN_TONES } from '../lib/board';
 import { statusLabel } from '../lib/format';
 import { DragHandleProvider } from './SortableList';
-import { StatusBadge } from './StatusBadge';
+import { Dot } from './ui/Dot';
 
 /** dnd-kit droppable id of a board column (task ids are nanoids, so the prefix cannot clash). */
 export const COLUMN_PREFIX = 'column:';
 export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
 
 /**
- * One board column: header (status + count) and a scrollable card list. The whole column is a drop target, so
- * empty columns and the header area accept drops too; `highlight` rings it while a dragged card is over it.
+ * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
+ * an "Archive N" link instead while `archivable` tasks exist), then the cards on the page canvas (no column
+ * background). The whole column is a drop target, so empty columns and the header area accept drops too;
+ * `highlight` outlines it while a dragged card is over it.
  */
 export function KanbanColumn({
   status,
@@ -21,6 +24,8 @@ export function KanbanColumn({
   count,
   highlight,
   disabled,
+  archivable = 0,
+  onArchive,
   children,
 }: {
   status: Status;
@@ -28,27 +33,42 @@ export function KanbanColumn({
   count: number;
   highlight: boolean;
   disabled: boolean;
+  /** Done tasks "Archive done" would archive now (Done column only). */
+  archivable?: number;
+  /** Opens the "Archive done" confirmation. */
+  onArchive?: () => void;
   children: ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: columnId(status), disabled });
+  const archiveLink = status === 'done' && archivable > 0 && onArchive;
   return (
     <section
       ref={setNodeRef}
       aria-label={`${statusLabel(status)} (${count})`}
       data-column={status}
-      className={`flex w-72 shrink-0 flex-col rounded-lg bg-slate-100 ring-inset transition-shadow md:w-auto md:min-w-[14rem] md:flex-1 dark:bg-zinc-900/60 ${highlight ? 'ring-2 ring-blue-400 dark:ring-blue-600' : ''}`}
+      className={`flex min-w-0 flex-col gap-2 rounded-board transition-shadow ${highlight ? 'outline-2 outline-offset-4 outline-accent' : ''}`}
     >
-      <header className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1.5">
-        <StatusBadge status={status} />
-        <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-zinc-400">{count}</span>
+      <header className="flex items-center justify-between gap-2 px-1 pb-1">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <Dot tone={COLUMN_TONES[status]} square />
+          {statusLabel(status)}
+        </span>
+        {archiveLink ? (
+          <button
+            type="button"
+            className="text-[13px] text-muted underline-offset-2 hover:text-fg hover:underline"
+            onClick={onArchive}
+            title="Hide every done task from the list and from agents (reversible)"
+          >
+            Archive {archivable}
+          </button>
+        ) : (
+          <span className="text-[13px] text-muted tabular-nums">{count}</span>
+        )}
       </header>
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
-        <div className="max-h-[70vh] min-h-24 flex-1 space-y-2 overflow-y-auto px-2 pb-2">
-          {ids.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400 dark:text-zinc-500">No tasks</p>
-          ) : (
-            children
-          )}
+        <div className="flex min-h-24 flex-col gap-2">
+          {ids.length === 0 ? <p className="py-6 text-center text-xs text-muted">No tasks</p> : children}
         </div>
       </SortableContext>
     </section>

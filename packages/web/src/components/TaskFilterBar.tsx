@@ -24,7 +24,17 @@ const smallInput = input.replace('block w-full', 'block');
 export const TASK_SEARCH_ID = 'task-search';
 
 /** Search box: local text, written to the URL 250 ms after the last keystroke (replace, not push). */
-function SearchBox({ value, onChange }: { value: string; onChange: FilterChange }) {
+export function SearchBox({
+  value,
+  onChange,
+  className = `${smallInput} min-w-0 flex-1 basis-48`,
+  placeholder = 'Search tasks (/)',
+}: {
+  value: string;
+  onChange: FilterChange;
+  className?: string;
+  placeholder?: string;
+}) {
   const [text, setText] = useState(value);
   const [synced, setSynced] = useState(value);
   // The URL changed from elsewhere (Clear, Back/Forward): show it (keeps a trailing space being typed).
@@ -45,8 +55,8 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
       id={TASK_SEARCH_ID}
       type="search"
       aria-label="Search tasks"
-      placeholder="Search tasks (/)"
-      className={`${smallInput} min-w-0 flex-1 basis-48`}
+      placeholder={placeholder}
+      className={className}
       maxLength={TASK_FILTER_Q_MAX}
       value={text}
       onChange={(e) => setText(e.target.value)}
@@ -68,7 +78,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
  * qualifies or the toggle is on), "Show archived" (lists archived tasks too), text search, agent, milestone, last-updated
  * date range and Clear (which keeps "Show archived").
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the status tabs (the board's columns are the
- * status filter).
+ * status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the tab bar).
  */
 export function TaskFilterBar({
   filters,
@@ -77,6 +87,8 @@ export function TaskFilterBar({
   milestones = [],
   onChange,
   hideStatus = false,
+  hideSearch = false,
+  hideAgent = false,
   trash,
 }: {
   filters: UiFilters;
@@ -86,6 +98,8 @@ export function TaskFilterBar({
   milestones?: Milestone[];
   onChange: FilterChange;
   hideStatus?: boolean;
+  hideSearch?: boolean;
+  hideAgent?: boolean;
   /** "Trash (n)" toggle at the end of the row (CONTRACT "Soft delete"); shown while n > 0 or open. */
   trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
@@ -161,22 +175,24 @@ export function TaskFilterBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={filters.q} onChange={onChange} />
-        <select
-          aria-label="Agent"
-          className={`${smallInput} max-w-48`}
-          value={filters.agent}
-          onChange={(e) => onChange({ agent: e.target.value })}
-        >
-          <option value="">All agents</option>
-          <option value="none">Unassigned</option>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-          {unknownAgent && <option value={filters.agent}>Unknown agent</option>}
-        </select>
+        {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
+        {!hideAgent && (
+          <select
+            aria-label="Agent"
+            className={`${smallInput} max-w-48`}
+            value={filters.agent}
+            onChange={(e) => onChange({ agent: e.target.value })}
+          >
+            <option value="">All agents</option>
+            <option value="none">Unassigned</option>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+            {unknownAgent && <option value={filters.agent}>Unknown agent</option>}
+          </select>
+        )}
         {(milestones.length > 0 || filters.milestone) && (
           <select
             aria-label="Milestone"
@@ -225,4 +241,3 @@ export function TaskFilterBar({
     </div>
   );
 }
-

@@ -1,0 +1,148 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { Agent, TaskRef } from '@awm/shared';
+import { MilestoneNamesContext, NeedsInputBadge, TaskChips, waitingOn, type ChipTask } from './TaskChips';
+
+const NOW = Date.now();
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+
+const agent = (lastSeenMsAgo: number, staleAt: string | null = null): Agent => ({
+  id: 'a1',
+  name: 'reviewer',
+  projectId: 'p1',
+  sessionLabel: null,
+  registeredAt: iso(3_600_000),
+  lastSeenAt: iso(lastSeenMsAgo),
+  staleAt,
+});
+
+const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
+  id: 't1',
+  projectId: 'p1',
+  title: 'Session timeline: zoom to range',
+  status: 'todo',
+  assignedAgentId: null,
+  position: 1,
+  createdAt: iso(7_200_000),
+  updatedAt: iso(60_000),
+  dodCheck: null,
+  archivedAt: null,
+  externalRef: null,
+  deletedAt: null,
+  milestoneId: null,
+  subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+  assignedAgent: null,
+  blockedBy: [],
+  isReady: true,
+  orphaned: false,
+  openQuestions: 0,
+  ...extra,
+});
+
+const render = (t: ChipTask, opts: { taskIndex?: Map<string, TaskRef>; idleHint?: boolean } = {}) =>
+  renderToStaticMarkup(<TaskChips task={t} taskIndex={opts.taskIndex} idleHint={opts.idleHint} />);
+
+describe('TaskChips', () => {
+  it('renders nothing for a plain ready task', () => {
+    expect(render(task())).toBe('');
+  });
+
+  it('shows "needs input" (purple, 600) only with open questions, with the count above one', () => {
+    expect(render(task())).not.toContain('needs input');
+    const one = render(task({ openQuestions: 1 }));
+    expect(one).toContain('needs input');
+    expect(one).toContain('font-semibold');
+    expect(one).toContain('bg-purple-chip');
+    expect(render(task({ openQuestions: 3 }))).toContain('needs input (3)');
+    expect(renderToStaticMarkup(<NeedsInputBadge count={0} />)).toBe('');
+  });
+
+  it('shows "agent idle" only with idleHint, for an in-progress task whose agent is idle (not live, not stale)', () => {
+    const idle = task({ status: 'in_progress', assignedAgent: agent(40 * 60_000) });
+    expect(render(idle, { idleHint: true })).toContain('agent idle');
+    expect(render(idle)).not.toContain('agent idle');
+    expect(render(task({ status: 'in_progress', assignedAgent: agent(1_000) }), { idleHint: true })).not.toContain('agent idle');
+    expect(render(task({ status: 'in_progress', assignedAgent: agent(40 * 60_000, iso(0)) }), { idleHint: true })).not.toContain(
+      'agent idle',
+    );
+    expect(render(task({ status: 'todo', assignedAgent: agent(40 * 60_000) }), { idleHint: true })).not.toContain('agent idle');
+  });
+
+  it('shows "waiting on N: <titles>" for a not-ready task, naming the open prerequisites from the index', () => {
+    const index = new Map<string, TaskRef>([
+      ['x', { id: 'x', title: 'Delivery log pagination', status: 'todo' }],
+      ['y', { id: 'y', title: 'Already done', status: 'done' }],
+    ]);
+    const html = render(task({ blockedBy: ['x', 'y'], isReady: false }), { taskIndex: index });
+    expect(html).toContain('waiting on 1: Delivery log pagination');
+    expect(html).not.toContain('started early');
+    expect(render(task({ blockedBy: ['x'], isReady: false }))).toContain('waiting on 1: #x');
+    expect(render(task({ blockedBy: ['x'], isReady: true }))).not.toContain('waiting on');
+    expect(render(task({ blockedBy: ['x'], isReady: false, status: 'done' }))).not.toContain('waiting on');
+    expect(waitingOn({ blockedBy: ['a', 'b', 'c'] }).text).toBe('waiting on 3: #a, #b +1');
+  });
+
+  it('flags an in-progress task that is waiting as "started early"', () => {
+    expect(render(task({ status: 'in_progress', blockedBy: ['x'], isReady: false }))).toContain('started early');
+  });
+
+  it('shows "DoD checked" (green) for a done task whose check is fully confirmed, "DoD c/t" otherwise, nothing without a check', () => {
+    const checkedAt = iso(1_000);
+    const full = render(
+      task({ status: 'done', dodCheck: { checkedAt, items: [{ id: 'd1', text: 'Tests green', confirmed: true }] } }),
+    );
+    expect(full).toContain('DoD checked');
+    expect(full).toContain('bg-green-chip');
+    const partial = render(
+      task({
+        status: 'done',
+        dodCheck: {
+          checkedAt,
+          items: [
+            { id: 'd1', text: 'Tests green', confirmed: true },
+            { id: 'd2', text: 'Docs updated', confirmed: false },
+          ],
+        },
+      }),
+    );
+    expect(partial).toContain('DoD 1/2');
+    expect(partial).not.toContain('DoD checked');
+    expect(render(task({ status: 'done' }))).not.toContain('DoD');
+    // Only done tasks show the DoD chip.
+    expect(
+      render(task({ status: 'todo', dodCheck: { checkedAt, items: [{ id: 'd1', text: 'x', confirmed: true }] } })),
+    ).not.toContain('DoD');
+  });
+
+  it('shows the mono GitHub issue chip, the milestone name (from context), archived and orphaned', () => {
+    const html = renderToStaticMarkup(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskChips
+          task={task({
+            externalRef: 'github:owner/repo#142',
+            milestoneId: 'm1',
+            archivedAt: iso(60_000),
+            orphaned: true,
+            assignedAgent: agent(0, iso(0)),
+          })}
+        />
+      </MilestoneNamesContext.Provider>,
+    );
+    expect(html).toContain('#142');
+    expect(html).toContain('font-mono');
+    expect(html).toContain('v1.0');
+    expect(html).toContain('archived');
+    expect(html).toContain('orphaned');
+    // Unknown milestone id: no chip.
+    expect(render(task({ milestoneId: 'm9' }))).toBe('');
+  });
+
+  it('flags a done task with open subtasks', () => {
+    expect(
+      render(task({ status: 'done', subtaskCounts: { total: 3, todo: 1, in_progress: 0, blocked: 0, done: 2 } })),
+    ).toContain('open subtasks');
+    expect(render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } }))).toBe(
+      '',
+    );
+  });
+});
