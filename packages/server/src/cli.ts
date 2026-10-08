@@ -326,6 +326,24 @@ program
     );
   });
 
+program
+  .command('purge')
+  .description(
+    'Permanently remove trashed (soft-deleted) tasks and subtasks; reads the database directly. Activity entries are kept without links',
+  )
+  .option('--older-than <days>', 'only items deleted at least this many days ago (30 is a sensible choice)')
+  .option('--all', 'every item in the trash')
+  .option('--project <name|id>', 'only this project (default: every project)')
+  .option('--dry-run', 'print what would be removed; change nothing')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { olderThan?: string; all?: boolean; project?: string; dryRun?: boolean; db?: string }) => {
+    const { parsePurgeArgs, purgeSummary, runPurge } = await import('./cli/purge.js');
+    const { defaultDbPath } = await import('./db/index.js');
+    const args = parsePurgeArgs(opts);
+    const result = runPurge({ ...args, dbPath: opts.db ?? defaultDbPath() });
+    for (const line of purgeSummary(result, args.olderThanDays)) console.log(line);
+  });
+
 /** REST-client commands: usage errors exit 2 (not commander's 1), like an unreachable server. */
 const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 : 2);
 
