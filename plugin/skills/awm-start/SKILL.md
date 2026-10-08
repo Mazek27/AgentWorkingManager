@@ -9,13 +9,13 @@ Connect this session to the AWM task board, show what is open, and start working
 
 ## Steps
 
-1. **Register.** Call `register_agent` with:
-   - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
-   - `project`: the folder name (basename) of the current working directory
-   - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `14` (the AWM protocol version these instructions implement)
+1. **Register.** The AWM plugin's hooks usually registered this session already: the session-start context says "You are registered on the AWM board as agent "<name>" (agentId ..., projectId ...)". Call `register_agent` anyway to get the task list (it is idempotent: the same `name` + `project` returns the same `agentId`), with:
+   - `name`: that agent name (the per-session name from the session-start context, `claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
+   - `project`: the repository name: the folder name of the main checkout (also inside a git worktree such as `<repo>/.claude/worktrees/<name>`, use `<repo>`'s name); the `project "..."` of the session-start context when it names one
+   - `rootPath`: the main checkout's absolute path
+   - `protocolVersion`: `15` (the AWM protocol version these instructions implement)
 
-   Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
+   Keep the returned `agentId` and `projectId` (they match the plugin's when you used its name and project). If the result has `protocolNotice`, tell the user in one line, then continue.
 
    Read `projectNotes` (the project's durable decisions and conventions; call `get_project_notes` with your `projectId` if `truncated` is true) and follow them while working. Keep `definitionOfDone` (`[{id, text}]`, the project's completion criteria; `[]` = none): you confirm the items you verified when finishing.
 

@@ -45,10 +45,9 @@ import {
   type DocumentChunk,
   type DodCheck,
   type Question,
-  type RegisterAgentResult,
 } from '@awm/shared';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
-import { protocolNotice, type Services } from '../services/index.js';
+import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
@@ -154,39 +153,7 @@ export function registerTools(server: McpServer, services: Services): void {
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        const {
-          agent,
-          project,
-          claimableTasks,
-          otherOpenCount,
-          unreadMessages,
-          liveAgents,
-          recentHandoffs,
-          projectNotes,
-          templates: templateNames,
-          milestones: milestoneNames,
-          definitionOfDone,
-          protocolVersion,
-          protocolStatus,
-        } = agents.register(input);
-        const notice = protocolNotice(protocolStatus, input.protocolVersion);
-        const result: RegisterAgentResult = {
-          agentId: agent.id,
-          projectId: project.id,
-          projectName: project.name,
-          protocolVersion,
-          ...(notice ? { protocolNotice: notice } : {}),
-          claimableTasks,
-          otherOpenCount,
-          unreadMessages,
-          liveAgents,
-          recentHandoffs,
-          projectNotes,
-          templates: templateNames,
-          milestones: milestoneNames,
-          definitionOfDone,
-        };
-        return result;
+        return registerAgentResult(agents.register(input), input.protocolVersion);
       }),
   );
 

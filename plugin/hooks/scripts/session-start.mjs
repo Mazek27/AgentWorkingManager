@@ -1,9 +1,13 @@
-// SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks,
-// its task template names, its Definition of Done, the plugin/server versions + the agent protocol. Records the
-// first start's versions as the baseline of the Stop hook's version check (awm-update).
+// SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
+// /api/agents/register; older servers: leave it to the model), then inject the project's notes (short form),
+// open AWM tasks, its task template names, its Definition of Done, the plugin/server versions + the agent
+// protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
+// checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
+// version check (awm-update).
 import {
   ApiError,
   OPEN_STATUSES,
+  agentLiveness,
   agentName,
   api,
   isStale,
@@ -11,15 +15,15 @@ import {
   DOC_SCRIPT_PATH,
   dodLines,
   emit,
-  heartbeat,
+  ensureRegistered,
+  findProject,
   inbox,
   loadState,
   messagePreview,
   main,
   metaFromSettled,
-  normalizePath,
   pluginVersion,
-  projectNameFromCwd,
+  projectIdentity,
   protocolLines,
   protocolMismatchLine,
   pruneLocks,
@@ -38,33 +42,59 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` 
 /** `- '<title>' #<taskId>: <remaining>` for recent handoffs that left something open. */
 function followUpLines(handoffs) {
   return (Array.isArray(handoffs) ? handoffs : [])
+    .slice(0, HANDOFF_LIMIT)
     .filter((h) => h && typeof h.remaining === 'string' && h.remaining.trim() !== '')
     .map((h) => `- '${h.title}' #${h.taskId}: ${clip(h.remaining.trim().replace(/\s+/g, ' '), FOLLOW_UP_MAX)}`);
 }
-/** `Project notes (v<n>):` + the short form (+ a truncation hint); [] when there are none. */
+/**
+ * `Project notes (v<n>):` + the short form (+ a truncation hint); [] when there are none. Takes GET .../notes
+ * ({notes, version}) or register_agent's projectNotes ({text, truncated, version}, already short).
+ */
 function notesLines(notes) {
-  if (!notes || typeof notes.notes !== 'string' || notes.notes.trim() === '') return [];
-  const short = shortenNotes(notes.notes);
-  const lines = [`Project notes (v${notes.version}):`, short.text];
-  if (short.truncated) lines.push('… (truncated; get_project_notes for the rest)');
+  if (!notes) return [];
+  const short = typeof notes.text === 'string' ? { text: notes.text, truncated: notes.truncated === true } : null;
+  const full = typeof notes.notes === 'string' ? notes.notes : '';
+  const s = short || shortenNotes(full);
+  if (s.text.trim() === '') return [];
+  const lines = [`Project notes (v${notes.version}):`, s.text];
+  if (s.truncated) lines.push('… (truncated; get_project_notes for the rest)');
   return lines;
 }
 
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
 
-function resumeLine(state) {
+/** `agentId` = the session's agent after registration; `onBoard` = the registered line already names it. */
+function resumeLine(state, agentId, onBoard) {
   if (state.taskId) {
     const title = state.taskTitle ? ` '${state.taskTitle}'` : '';
-    const agent = state.agentId ? ` as agent ${state.agentId}` : '';
+    const agent = agentId ? ` as agent ${agentId}` : '';
     return `You were working on task #${state.taskId}${title}${agent} — continue from there (reuse that agentId).`;
   }
-  if (state.agentId) return `You are already registered as agent ${state.agentId} — reuse that agentId.`;
+  if (agentId && !onBoard) return `You are already registered as agent ${agentId} — reuse that agentId.`;
   return '';
+}
+
+/** The line telling the model which agent the plugin registered (or kept) for it. */
+function registeredLine(reg) {
+  const who = reg.agentName ? `"${reg.agentName}" (agentId ${reg.agentId}` : `(agentId ${reg.agentId}`;
+  const project = reg.projectId ? `, projectId ${reg.projectId})` : ')';
+  return (
+    `You are registered on the AWM board as agent ${who}${project} by the AWM plugin: reuse this agentId and projectId ` +
+    '(pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.'
+  );
 }
 
 const notReady = (t) => t.isReady === false;
 const orphaned = (t) => t.orphaned === true;
+const heldByOther = (t, myAgentId) => {
+  const a = t.assignedAgent;
+  return Boolean(a && a.id !== myAgentId && !isStale(a));
+};
+
+/** Open tasks this agent could start now: todo/in_progress, ready, not held by a live other agent. */
+const readyCount = (open, myAgentId) =>
+  open.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !notReady(t) && !heldByOther(t, myAgentId)).length;
 
 /**
  * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it,
@@ -75,7 +105,7 @@ function taskLine(t, myAgentId) {
   const c = t.subtaskCounts;
   const counts = c && c.total > 0 ? ` (${c.done}/${c.total} subtasks)` : '';
   const a = t.assignedAgent;
-  const held = a && a.id !== myAgentId && !isStale(a) ? ` (held by ${a.name})` : '';
+  const held = heldByOther(t, myAgentId) ? ` (held by ${a.name})` : '';
   const orphan = orphaned(t) && (!a || a.id !== myAgentId) ? ' (orphaned: its agent stopped responding; claim_task to take over)' : '';
   const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
   const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
@@ -88,13 +118,16 @@ await main(async (input) => {
   const cwd = input.cwd || process.cwd();
   const url = baseUrl();
   const state = loadState(input.session_id);
-  const folder = projectNameFromCwd(cwd);
+  const identity = projectIdentity(cwd);
 
   // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
-  const [projectsRes, metaRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta'), heartbeat(state.agentId)]);
+  const [projectsRes, metaRes, liveRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta'), agentLiveness(state.agentId)]);
   if (projectsRes.status === 'rejected') {
     const needsToken = projectsRes.reason instanceof ApiError && projectsRes.reason.status === 401;
     emit({
+      systemMessage: needsToken
+        ? `AWM: board at ${url} requires a token (AWM_TOKEN) — tasks won't be tracked until it is set`
+        : `AWM: board not reachable at ${url} — tasks won't be tracked until it is up`,
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
         additionalContext: needsToken
@@ -104,29 +137,35 @@ await main(async (input) => {
     });
     return;
   }
-  const projects = projectsRes.value;
+  const projects = Array.isArray(projectsRes.value) ? projectsRes.value : [];
 
-  const wantedName = folder.toLowerCase();
-  const wantedPath = normalizePath(cwd);
-  const list = Array.isArray(projects) ? projects : [];
-  const project =
-    list.find((p) => String(p.name || '').toLowerCase() === wantedName) ||
-    list.find((p) => p.rootPath && normalizePath(p.rootPath) === wantedPath);
+  // Register this session's agent (or keep the live one of this project); older servers answer 404.
+  const reg = await ensureRegistered(input, state, { projects, liveness: liveRes.value });
+  const result = reg.status === 'registered' ? reg.result : null;
+  const agentId = reg.agentId;
+  const onBoard = Boolean(agentId) && (reg.status === 'registered' || (reg.status === 'kept' && liveRes.value === 'live'));
+  const project = result
+    ? { ...(projects.find((p) => p.id === result.projectId) || {}), id: result.projectId, name: result.projectName, definitionOfDone: result.definitionOfDone }
+    : findProject(projects, identity, cwd);
 
   const lines = [`AWM task board (${url})`];
+  if (onBoard) lines.push(registeredLine(reg));
+  if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
   let dod = [];
+  let ready = 0;
   if (project) {
     const pid = encodeURIComponent(project.id);
-    // /handoffs, /notes and /templates are missing on older servers (404): ignore them.
+    // The register result carries handoffs, notes and templates; older servers: separate requests
+    // (/handoffs, /notes and /templates are missing on even older ones (404): ignore them).
     const [tasks, handoffs, notes, tpls] = await Promise.all([
       api(`/api/projects/${pid}/tasks`).catch(() => []),
-      api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
-      api(`/api/projects/${pid}/notes`).catch(() => null),
-      api(`/api/projects/${pid}/templates`).catch(() => []),
+      result ? result.recentHandoffs : api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
+      result ? result.projectNotes : api(`/api/projects/${pid}/notes`).catch(() => null),
+      result ? result.templates : api(`/api/projects/${pid}/templates`).catch(() => []),
     ]);
     templates = templatesLine(tpls);
-    // definitionOfDone comes with the project (GET /api/projects); missing on older servers.
+    // definitionOfDone comes with the project (GET /api/projects or the register result); missing on older servers.
     dod = dodLines(project.definitionOfDone);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
@@ -140,25 +179,28 @@ await main(async (input) => {
           a.i - b.i,
       )
       .map(({ t }) => t);
+    ready = readyCount(open, agentId);
     lines[0] += ` — project "${project.name}" (projectId ${project.id})`;
     lines.push(...notesLines(notes));
     if (open.length === 0) {
       lines.push('No open tasks. Create one with create_task before starting work.');
     } else {
       lines.push(`Open tasks (${open.length}):`);
-      for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, state.agentId));
+      for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
     const followUps = followUpLines(handoffs);
     if (followUps.length > 0) lines.push('Open follow-ups from recent handoffs:', ...followUps);
   } else {
-    lines.push(`No tasks yet for project "${folder}" (register_agent creates it).`);
+    lines.push(`No tasks yet for project "${identity.name}" (register_agent creates it).`);
   }
 
-  const resume = resumeLine(state);
+  const resume = resumeLine(state, agentId, onBoard);
   if (resume) lines.push(resume);
-  if (state.agentId) {
-    const box = await inbox(state.agentId).catch(() => null);
+  if (result) {
+    if (result.unreadMessages > 0) lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — call read_messages.`);
+  } else if (agentId) {
+    const box = await inbox(agentId).catch(() => null);
     if (box && box.unread > 0) {
       const latest = box.latest ? `, latest from ${messagePreview(box.latest)}` : '';
       lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — call read_messages.`);
@@ -179,5 +221,12 @@ await main(async (input) => {
   lines.push(...dod);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
-  emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });
+  // User-visible one-liner; neutral (no "registered") when the server could not register the agent.
+  const tasksPart = project ? ` · ${ready} ready task${ready === 1 ? '' : 's'}` : '';
+  const projectPart = project ? `project ${project.name}` : `no project "${identity.name}" yet`;
+  const agentPart = onBoard ? `registered as ${reg.agentName || agentId} · ` : '';
+  emit({
+    systemMessage: `AWM: ${agentPart}${projectPart}${tasksPart} · board ${url}`,
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') },
+  });
 });
