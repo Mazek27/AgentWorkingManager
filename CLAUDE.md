@@ -6,10 +6,14 @@ Local task board for Claude Code agents: MCP server + SQLite + live React UI. Se
 
 Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, board at http://localhost:4000, project `AgentWorkingManager`). No work happens off the board:
 
-- At session start run `/awm:awm-start` (registers the agent and lets you claim a task). For new work (a spec, feature, bug) use `/awm:awm-plan` to create a task with a subtask plan before writing code.
+- Before anything else, make sure the AWM server is up, Docker first:
+  1. `curl -s http://localhost:4000/api/health`. If it answers `{"status":"ok","name":"awm",...}`, go on.
+  2. Otherwise check Docker: `docker ps -a --filter name=^awm$`. If the `awm` container exists but is stopped, run `docker start awm`; if there is none, run `docker compose up -d --build` from the repo root (`docker-compose.yml`, data on the `awm-data` volume).
+  3. Re-check `/api/health` until it answers (a few seconds; the first build takes longer). If Docker itself is not available, or the container does not come up (`docker logs awm`), tell the user. Don't start a second instance with `pnpm serve` on :4000 without asking.
+- Then, at session start, run `/awm:awm-start` (registers the agent and lets you claim a task). For new work (a spec, feature, bug) use `/awm:awm-plan` to create a task with a subtask plan before writing code.
 - Follow the AWM protocol from the plugin / MCP instructions: subtask statuses, `add_links` after every commit, `ask_human` for decisions, `update_task` with `summary` + `dodConfirmed` when finished, `release_task` if you stop early.
 - Subagents you spawn work on their own AWM task or subtask (pass them the `taskId`), and they report through AWM too.
-- If the `awm` MCP server is unavailable (server not running on :4000, plugin not installed), tell the user and ask before going on without the board. Don't silently skip it.
+- If the `awm` MCP server is still unavailable after that (plugin not installed, server not reachable), tell the user and ask before going on without the board. Don't silently skip it.
 
 ## Layout
 
