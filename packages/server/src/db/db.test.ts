@@ -313,6 +313,30 @@ describe('migration 0011_note_versions', () => {
   });
 });
 
+describe('migration 0012_activity_project_created_idx', () => {
+  it('adds the (project_id, created_at) index to a DB at 0011 with activity rows; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0012'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO activity (id, project_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a1', 'p', 'project.created', '{}', ts);
+
+    const upTo0012 = MIGRATIONS.filter((m) => m.id < '0013');
+    expect(runMigrations(sqlite, upTo0012)).toEqual(['0012_activity_project_created_idx']);
+    expect(runMigrations(sqlite, upTo0012)).toEqual([]);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'activity'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['activity_project_idx', 'activity_project_created_idx']));
+    expect(sqlite.prepare('SELECT id FROM activity').pluck().all()).toEqual(['a1']);
+    const plan = sqlite
+      .prepare("EXPLAIN QUERY PLAN SELECT * FROM activity WHERE project_id = 'p' AND created_at >= ? ORDER BY created_at DESC")
+      .all(ts) as Array<{ detail: string }>;
+    expect(plan.map((r) => r.detail).join(' ')).toContain('activity_project_created_idx');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

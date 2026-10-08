@@ -232,5 +232,9 @@ export const activity = sqliteTable(
     payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     createdAt: text('created_at').notNull(),
   },
-  (t) => [index('activity_task_idx').on(t.taskId), index('activity_project_idx').on(t.projectId)],
+  (t) => [
+    index('activity_task_idx').on(t.taskId),
+    index('activity_project_idx').on(t.projectId),
+    index('activity_project_created_idx').on(t.projectId, t.createdAt),
+  ],
 );

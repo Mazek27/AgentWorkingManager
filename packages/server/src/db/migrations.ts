@@ -218,4 +218,12 @@ CREATE TABLE IF NOT EXISTS note_versions (
 CREATE INDEX IF NOT EXISTS note_versions_target_idx ON note_versions(task_id, subtask_id, created_at);
 `,
   },
+  {
+    // Session timeline (CONTRACT "Session timeline"): range reads of a project's activity by time.
+    // Index only, idempotent; `activity_project_idx` stays.
+    id: '0012_activity_project_created_idx',
+    sql: `
+CREATE INDEX IF NOT EXISTS activity_project_created_idx ON activity(project_id, created_at);
+`,
+  },
 ];

@@ -12,6 +12,7 @@ import { createQuestionsService } from './questions.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createTemplatesService } from './templates.js';
+import { createTimelineService } from './timeline.js';
 
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
@@ -26,6 +27,7 @@ export type { CancelReason, QuestionsService, WaitResult } from './questions.js'
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { TemplatesService } from './templates.js';
+export type { TimelineService, TimelineWindow } from './timeline.js';
 
 export type ServicesConfig = AgentsConfig;
 
@@ -42,7 +44,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx);
   const metrics = createMetricsService(ctx, { projects });
-  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics };
+  const timeline = createTimelineService(ctx, { projects });
+  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics, timeline };
 }
 
 export type Services = ReturnType<typeof createServices>;

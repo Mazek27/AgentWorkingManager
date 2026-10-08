@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION, MetaSchema, OverviewSchema, ProjectMetricsSchema, ServerEventSchema } from '@awm/shared';
+import {
+  AWM_PROTOCOL_VERSION,
+  MetaSchema,
+  OverviewSchema,
+  ProjectMetricsSchema,
+  SESSION_GAP_MS,
+  ServerEventSchema,
+  TimelineSchema,
+} from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -1313,5 +1321,43 @@ describe('GET /api/projects/:id/metrics', () => {
     expect((await bad('from=yesterday')).status).toBe(400);
     expect((await bad('includeSubtasks=maybe')).status).toBe(400);
     expect((await bad('from=&to=')).status).toBe(200);
+  });
+});
+
+describe('GET /api/projects/:id/timeline', () => {
+  it('returns 200 with the Timeline shape; gapMin overrides the default gap', async () => {
+    const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
+    const t = services.tasks.create({ projectId: project.id, title: 'T' });
+    services.tasks.claim(t.id, agent.id);
+    services.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    const res = await app.request(`/api/projects/${project.id}/timeline`);
+    expect(res.status).toBe(200);
+    const body = TimelineSchema.parse(await res.json());
+    expect(body.gapMs).toBe(SESSION_GAP_MS);
+    expect(Date.parse(body.to) - Date.parse(body.from)).toBe(24 * 60 * 60 * 1000);
+    const lane = body.lanes.find((l) => l.agentId === agent.id)!;
+    expect(lane).toMatchObject({ name: 'alice', live: true });
+    expect(lane.sessions).toHaveLength(1);
+    expect(lane.sessions[0]).toMatchObject({ open: true, taskIds: [t.id] });
+    expect(lane.markers).toEqual([expect.objectContaining({ kind: 'done', taskId: t.id })]);
+    // The UI lane (task created from REST without an agent) comes last.
+    expect(body.lanes.at(-1)!.agentId).toBeNull();
+
+    const gap = TimelineSchema.parse(await (await app.request(`/api/projects/${project.id}/timeline?gapMin=5`)).json());
+    expect(gap.gapMs).toBe(5 * 60_000);
+  });
+
+  it('404 for an unknown project, 400 for a bad window or gapMin', async () => {
+    expect((await app.request('/api/projects/nope/timeline')).status).toBe(404);
+    const p = await createProject();
+    const bad = (q: string) => app.request(`/api/projects/${p.id}/timeline?${q}`);
+    expect((await bad('from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z')).status).toBe(400);
+    expect((await bad('from=2026-01-01T00:00:00Z&to=2026-02-02T00:00:00Z')).status).toBe(400);
+    expect((await bad('from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00Z')).status).toBe(200);
+    expect((await bad('from=yesterday')).status).toBe(400);
+    expect((await bad('gapMin=0')).status).toBe(400);
+    expect((await bad('gapMin=121')).status).toBe(400);
+    expect((await bad('gapMin=2.5')).status).toBe(400);
+    expect((await bad('from=&to=&gapMin=')).status).toBe(200);
   });
 });
