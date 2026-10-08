@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 export const DEFAULT_AGENT_NAME = 'claude-code';
@@ -264,7 +265,10 @@ export function statePath(sessionId) {
  * Per-session state. Fields: agentId, projectId, projectName, taskId, taskTitle,
  * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread message the Stop hook
  * already nudged about), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
- * lastCommitRemindedAt (PreToolUse commit reminder), updatedAt. Missing/corrupt file -> {}.
+ * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
+ * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
+ * versions), versionNotifiedKey (version drift the Stop hook already reported), updatedAt. Missing/corrupt
+ * file -> {}.
  */
 export function loadState(sessionId) {
   if (!sessionId) return {};
@@ -377,6 +381,110 @@ export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_V
     return `AWM server speaks protocol ${serverProtocol}, this plugin ${pluginProtocol}: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.`;
   }
   return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): rebuild and restart AWM (pnpm build && pnpm serve).`;
+}
+
+/**
+ * Server meta from a settled `GET /api/meta`: `{serverVersion, protocolVersion}`, `{serverVersion: '',
+ * protocolVersion: 0}` for a pre-versioning server (404), or null when unknown (network error, odd payload).
+ */
+export function metaFromSettled(settled) {
+  if (settled.status === 'fulfilled') {
+    const v = settled.value;
+    if (!v || !Number.isInteger(v.protocolVersion)) return null;
+    return { serverVersion: typeof v.serverVersion === 'string' ? v.serverVersion : '', protocolVersion: v.protocolVersion };
+  }
+  return settled.reason instanceof ApiError && settled.reason.status === 404 ? { serverVersion: '', protocolVersion: 0 } : null;
+}
+
+/** Root of the running plugin: $CLAUDE_PLUGIN_ROOT, else two levels above this script (hooks/scripts -> plugin). */
+export function pluginRoot() {
+  return process.env.CLAUDE_PLUGIN_ROOT || fileURLToPath(new URL('../..', import.meta.url));
+}
+
+/** `version` of `<root>/.claude-plugin/plugin.json` (the plugin this session runs), or '' when unreadable. */
+export function pluginVersion(root = pluginRoot()) {
+  try {
+    const v = JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+    return typeof v === 'string' ? v : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Compares dotted numeric versions (`0.18.0`, `v1.2`; a pre-release suffix is ignored): -1, 0 or 1.
+ * 0 when either is not a version (e.g. a git SHA), so an unknown version never counts as newer.
+ */
+export function compareVersions(a, b) {
+  const parse = (v) => (/^(\d+(?:\.\d+)*)(?:[-+].*)?$/.exec(String(v ?? '').trim().replace(/^v/, '')) || [])[1] || '';
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return 0;
+  const xa = pa.split('.').map(Number);
+  const xb = pb.split('.').map(Number);
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    const d = (xa[i] || 0) - (xb[i] || 0);
+    if (d !== 0) return Math.sign(d);
+  }
+  return 0;
+}
+
+/**
+ * Highest AWM plugin version Claude Code has installed for `cwd`, from `plugins/installed_plugins.json` in
+ * $CLAUDE_CONFIG_DIR (default ~/.claude): `awm@<marketplace>` entries with user scope, or a project/local
+ * scope whose projectPath is `cwd`. '' when there is none or the file is unreadable.
+ */
+export function installedPluginVersion(cwd = process.cwd()) {
+  let plugins;
+  try {
+    const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+    plugins = JSON.parse(readFileSync(join(dir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins;
+  } catch {
+    return '';
+  }
+  if (!plugins || typeof plugins !== 'object') return '';
+  const here = normalizePath(cwd);
+  let best = '';
+  for (const [key, entries] of Object.entries(plugins)) {
+    if (!key.startsWith('awm@') || !Array.isArray(entries)) continue;
+    for (const e of entries) {
+      if (!e || typeof e.version !== 'string') continue;
+      const applies = !e.scope || e.scope === 'user' || (e.projectPath && normalizePath(e.projectPath) === here);
+      if (applies && (!best || compareVersions(e.version, best) > 0)) best = e.version;
+    }
+  }
+  return best;
+}
+
+/** `AWM plugin v<x> (protocol <n>); server v<y> (protocol <m>).` for the session-start context. */
+export function versionsLine(running, meta, pluginProtocol = PROTOCOL_VERSION) {
+  const plugin = `AWM plugin${running ? ` v${running}` : ''} (protocol ${pluginProtocol})`;
+  if (!meta) return `${plugin}.`;
+  return `${plugin}; server${meta.serverVersion ? ` v${meta.serverVersion}` : ''} (protocol ${meta.protocolVersion}).`;
+}
+
+/**
+ * Version drift worth an awm-update run, one short phrase per change ([] = nothing changed): a newer
+ * installed plugin than the running one, a server protocol other than the plugin's (or than at session
+ * start), a server redeployed since session start. `meta` as from metaFromSettled (null = unknown);
+ * `baseline` = {serverVersion, serverProtocol} recorded by session-start (null = none).
+ */
+export function versionChanges({ running = '', installed = '', meta = null, baseline = null, pluginProtocol = PROTOCOL_VERSION } = {}) {
+  const out = [];
+  if (running && installed && compareVersions(installed, running) > 0) {
+    out.push(`plugin ${installed} is installed but this session runs ${running}`);
+  }
+  if (meta) {
+    if (meta.protocolVersion !== pluginProtocol) {
+      out.push(`server speaks protocol ${meta.protocolVersion}, plugin ${pluginProtocol}`);
+    } else if (baseline && Number.isInteger(baseline.serverProtocol) && baseline.serverProtocol !== meta.protocolVersion) {
+      out.push(`server protocol changed ${baseline.serverProtocol} -> ${meta.protocolVersion}`);
+    }
+    if (baseline && baseline.serverVersion && meta.serverVersion && baseline.serverVersion !== meta.serverVersion) {
+      out.push(`server changed ${baseline.serverVersion} -> ${meta.serverVersion}`);
+    }
+  }
+  return out;
 }
 
 /** Folder name of the working directory (handles both / and \ separators). */
