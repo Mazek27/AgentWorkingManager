@@ -909,6 +909,9 @@ WCR-5 and run in parallel.
 
 - **Goal / owns / acceptance:** section 7 and table 5.4. Owns `src/api/queries.ts` (delete) and `src/api/queries/**`.
 - **Model:** sonnet.
+- **As implemented:** `invalidation.ts` exports `invalidateTask`, `invalidateSubtask`, `invalidateTemplates`, `invalidateMilestones`,
+  `invalidateQuestion`, `invalidateWebhooks` (internal, not in `index.ts`). `questions.ts` imports `useProjects` from `./projects`
+  (via `@/api/queries/projects`). New modules import `@/api/client`, `@/api/keys`, `@/api/invalidate` and `@/lib/*`.
 
 #### WCR-5 — UI primitives, shared components, shared hooks
 
