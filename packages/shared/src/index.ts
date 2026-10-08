@@ -1037,6 +1037,106 @@ export const ProjectMetricsSchema = z.object({
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 
 // ---------------------------------------------------------------------------
+// Session timeline (CONTRACT "Session timeline")
+// ---------------------------------------------------------------------------
+
+/** Window of `GET /api/projects/:id/timeline` when `from` is omitted: this long before `to`. */
+export const TIMELINE_DEFAULT_WINDOW_MS = DAY_MS;
+/** Longest accepted timeline window (`to - from`). */
+export const TIMELINE_MAX_WINDOW_MS = 31 * DAY_MS;
+/** At most this many activity rows (the newest in the window) feed a timeline; more sets `truncated`. */
+export const TIMELINE_MAX_ROWS = 20_000;
+/** Accepted `gapMin` (session gap in minutes); the default is SESSION_GAP_MS. */
+export const TIMELINE_GAP_MIN_MAX = 120;
+/** At most this many task ids per timeline session (most recent first). */
+export const TIMELINE_SESSION_TASKS_MAX = 10;
+
+/** `GET /api/projects/:id/timeline` query; see `resolveTimelineWindow` for the defaults and limits. */
+export const TimelineQuery = z.object({
+  /** Window start, ISO-8601 (offset allowed). Default: `to` - 24 hours. */
+  from: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Window end, ISO-8601 (offset allowed). Default: now. */
+  to: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Session gap in minutes (1-120). Default: SESSION_GAP_MS (30). */
+  gapMin: z.preprocess(emptyAsAbsent, z.coerce.number().int().min(1).max(TIMELINE_GAP_MIN_MAX).optional()),
+});
+export type TimelineQuery = z.output<typeof TimelineQuery>;
+
+/**
+ * Resolves the timeline window: `to` defaults to now, `from` to `to` - TIMELINE_DEFAULT_WINDOW_MS.
+ * Returns an error message when `from >= to` or the window is longer than TIMELINE_MAX_WINDOW_MS.
+ */
+export function resolveTimelineWindow(
+  query: { from?: string; to?: string },
+  nowMs: number,
+): { from: string; to: string } | { error: string } {
+  const toMs = query.to ? Date.parse(query.to) : nowMs;
+  const fromMs = query.from ? Date.parse(query.from) : toMs - TIMELINE_DEFAULT_WINDOW_MS;
+  if (!(fromMs < toMs)) return { error: 'from must be before to' };
+  if (toMs - fromMs > TIMELINE_MAX_WINDOW_MS) return { error: 'window must not exceed 31 days' };
+  return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
+}
+
+/** One bar: consecutive activity rows of one actor with no gap over `gapMs`, clipped to the window. */
+export const TimelineSessionSchema = z.object({
+  start: Timestamp,
+  /** Equals `start` for a single-row session; `now` while `open`. */
+  end: Timestamp,
+  /** The agent is live and wrote within the gap, so the bar still grows (`end` = now). */
+  open: z.boolean(),
+  eventCount: z.number().int().positive(),
+  /** Distinct tasks touched, most recent first, at most TIMELINE_SESSION_TASKS_MAX. */
+  taskIds: z.array(Id),
+});
+export type TimelineSession = z.infer<typeof TimelineSessionSchema>;
+
+export const TIMELINE_MARKER_KINDS = ['done', 'blocked', 'question'] as const;
+export const TimelineMarkerKindSchema = z.enum(TIMELINE_MARKER_KINDS);
+export type TimelineMarkerKind = z.infer<typeof TimelineMarkerKindSchema>;
+
+/** A point on a lane: task -> done / blocked, subtask -> blocked, or a question asked. */
+export const TimelineMarkerSchema = z.object({
+  at: Timestamp,
+  kind: TimelineMarkerKindSchema,
+  taskId: Id.nullable(),
+  subtaskId: Id.nullable(),
+});
+export type TimelineMarker = z.infer<typeof TimelineMarkerSchema>;
+
+/** One row of the chart: an agent, or the UI pseudo agent (`agentId: null`, METRICS_UI_AGENT_NAME). */
+export const TimelineLaneSchema = z.object({
+  agentId: Id.nullable(),
+  name: z.string(),
+  /** Seen within AGENT_LIVE_WINDOW_MS (false for the UI lane and unknown agents). */
+  live: z.boolean(),
+  lastSeenAt: Timestamp.nullable(),
+  staleAt: Timestamp.nullable(),
+  /** Activity rows in the lane's sessions. */
+  eventCount: z.number().int().nonnegative(),
+  /** Oldest first. Empty for an agent seen in the window that wrote nothing. */
+  sessions: z.array(TimelineSessionSchema),
+  /** Oldest first. */
+  markers: z.array(TimelineMarkerSchema),
+});
+export type TimelineLane = z.infer<typeof TimelineLaneSchema>;
+
+/** `GET /api/projects/:id/timeline`: per-actor sessions derived from the activity log on read. */
+export const TimelineSchema = z.object({
+  projectId: Id,
+  /** Effective window. */
+  from: Timestamp,
+  to: Timestamp,
+  now: Timestamp,
+  /** Session gap used (ms). */
+  gapMs: z.number().int().positive(),
+  /** More than TIMELINE_MAX_ROWS rows in the window: only the newest were used. */
+  truncated: z.boolean(),
+  /** Lanes with an open session first, then by latest activity; the UI lane last. */
+  lanes: z.array(TimelineLaneSchema),
+});
+export type Timeline = z.infer<typeof TimelineSchema>;
+
+// ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
