@@ -2,9 +2,9 @@ import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { selectedInset } from '@/lib/ui';
-import { Chip } from '@/components/ui/Chip';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Badge } from '@/components/ui/Badge';
 import type { AgentState } from '@/lib/agents';
-import { compactAgo } from '@/lib/format';
 
 /**
  * One Inbox row (a `Link` to its `?question=` deep link): `project · agent` + compact age, the question (600),
@@ -43,16 +43,14 @@ export function QuestionListRow({
         <span className="truncate">
           {question.projectName} · {question.askedByName ?? 'agent'}
         </span>
-        <span className="shrink-0" title={new Date(at).toLocaleString()}>
-          {compactAgo(at, now)}
-        </span>
+        <RelativeTime iso={at} now={now} format="compact" className="shrink-0" />
       </span>
       <span className="break-words font-semibold">{question.question}</span>
       {(taskTitle || (askerState && askerState !== 'live')) && (
         <span className="flex flex-wrap items-center gap-2 text-[13px] text-fg-body">
           {taskTitle && <span className="min-w-0 break-words">{taskTitle}</span>}
-          {askerState === 'idle' && <Chip tone="amber">agent idle</Chip>}
-          {askerState === 'stale' && <Chip tone="red">agent stale</Chip>}
+          {askerState === 'idle' && <Badge tone="amber">agent idle</Badge>}
+          {askerState === 'stale' && <Badge tone="red">agent stale</Badge>}
         </span>
       )}
     </Link>

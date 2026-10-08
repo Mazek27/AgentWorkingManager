@@ -1,30 +1,33 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Agent, Status } from '@awm/shared';
-import { ApiError } from '@/api/client';
-import { useAnswerQuestion, useCancelQuestion, useTask, type QuestionWithProject } from '@/api/queries';
+import { useTask, type QuestionWithProject } from '@/api/queries';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { answeredOption, composeAnswer } from '@/lib/inbox';
-import { btn, btnLink, btnPrimaryLg, card, eyebrow, input } from '@/lib/ui';
-import { LiveDot } from '@/components/common/LiveDot';
+import { eyebrow } from '@/lib/ui';
+import { AgentDot } from '@/components/common/AgentDot';
+import { MutationError } from '@/components/common/MutationError';
+import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { Button, buttonVariants } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
+import { Label } from '@/components/ui/Label';
+import { Textarea } from '@/components/ui/Textarea';
+import { Tip } from '@/components/ui/Tooltip';
 import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { TaskSummaryCards } from '@/components/inbox/TaskSummaryCards';
-import { agentState, agentStateTitle } from '@/lib/agents';
-import { timeAgo } from '@/lib/format';
+import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { useQuestionActions } from '@/components/questions/useQuestionActions';
+import { agentState } from '@/lib/agents';
+import { QUESTION_CONFLICT_TEXT } from '@/lib/errors';
 import { taskPath } from '@/lib/hrefs';
-
-function errorText(err: Error): string {
-  if (err instanceof ApiError && err.status === 409) return 'Already answered or closed; refreshing.';
-  return err.message;
-}
 
 /**
  * Right pane of the Inbox: breadcrumb + status chip + "Open task", the asker line, the question, the option
  * buttons (digits `1`..`9` pick, again unpicks), the note textarea, Send answer (Ctrl+Enter) / Skip for now /
- * Dismiss, then the task summary cards (`useTask`). An answered question renders read-only with its answer.
- * Mount with `key={question.id}` so the draft resets per question.
+ * Dismiss (asks first), then the task summary cards (`useTask`). An answered question renders read-only with its
+ * answer. Mount with `key={question.id}` so the draft resets per question.
  */
 export function QuestionDetail({
   question,
@@ -45,8 +48,8 @@ export function QuestionDetail({
 }) {
   const readOnly = question.status !== 'open';
   const task = useTask(question.taskId);
-  const answer = useAnswerQuestion();
-  const cancel = useCancelQuestion();
+  const actions = useQuestionActions(question);
+  const { answer, cancel, busy, dismiss } = actions;
   const [option, setOption] = useState<string | null>(null);
   const [note, setNote] = useState('');
 
@@ -57,18 +60,10 @@ export function QuestionDetail({
   const askerState = asker ? agentState(asker, now) : null;
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
   const subtaskTitle = question.subtaskId ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title : undefined;
-  const busy = answer.isPending || cancel.isPending;
-  const error = answer.error ?? cancel.error;
   const text = composeAnswer(option, note);
 
   const send = (): void | false => {
-    if (readOnly || busy || !text) return false;
-    answer.mutate({ question, answer: text }, { onSuccess: onResolved });
-  };
-  const dismiss = () => {
-    if (busy) return;
-    if (!window.confirm('Dismiss this question? The agent will see it as cancelled.')) return;
-    cancel.mutate({ question }, { onSuccess: onResolved });
+    if (readOnly || !actions.send(text, onResolved)) return false;
   };
 
   useHotkeys(
@@ -89,16 +84,16 @@ export function QuestionDetail({
           </Link>
           {status && <StatusBadge status={status} />}
         </div>
-        <Link to={taskHref} className={btnLink}>
+        <Link to={taskHref} className={buttonVariants({ variant: 'link' })}>
           Open task
         </Link>
       </div>
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-[13px] text-muted">
-          {asker && askerState ? <LiveDot state={askerState} title={agentStateTitle(asker, now)} emphasis /> : <Dot tone="neutral" />}
+          {asker ? <AgentDot agent={asker} now={now} emphasis /> : <Dot tone="neutral" />}
           <span>
-            <strong className="font-semibold text-fg">{askerName}</strong> asked {timeAgo(question.createdAt, now)}
+            <strong className="font-semibold text-fg">{askerName}</strong> asked <RelativeTime iso={question.createdAt} now={now} />
             {readOnly ? '' : ' and is waiting'}
           </span>
         </div>
@@ -111,12 +106,13 @@ export function QuestionDetail({
           {options.length > 0 && (
             <OptionButtons options={options} selected={answeredOption(options, question.answer)} onSelect={() => {}} readOnly />
           )}
-          <div className={`${card} flex flex-col gap-2 px-4 py-3.5`}>
+          <Card className="flex flex-col gap-2 px-4 py-3.5">
             <div className={eyebrow}>
-              Answer · {question.answeredByAgentId ? 'an agent' : 'you'} · {timeAgo(question.answeredAt ?? question.updatedAt, now)}
+              Answer · {question.answeredByAgentId ? 'an agent' : 'you'} ·{' '}
+              <RelativeTime iso={question.answeredAt ?? question.updatedAt} now={now} />
             </div>
             <p className="whitespace-pre-wrap break-words">{question.answer}</p>
-          </div>
+          </Card>
         </div>
       ) : (
         <form
@@ -127,39 +123,42 @@ export function QuestionDetail({
           }}
         >
           {options.length > 0 && <OptionButtons options={options} selected={option} onSelect={setOption} />}
-          <label htmlFor="inbox-note" className="mt-1.5 text-xs font-semibold text-fg-body">
+          <Label variant="strong" htmlFor="inbox-note" className="mt-1.5">
             {options.length > 0 ? 'Add a note to your answer (optional)' : 'Your answer'}
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id="inbox-note"
             rows={3}
             maxLength={10000}
-            className={`${input} resize-y rounded-board px-3 py-2.5`}
+            className="resize-y rounded-board px-3 py-2.5"
             placeholder={options.length > 0 ? 'Anything the agent should know' : 'Type your answer (Ctrl+Enter to send)'}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-          {error && <p className="text-sm text-red-text">{errorText(error)}</p>}
+          <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
           <div className="flex flex-wrap items-center gap-2.5">
-            <button type="submit" className={btnPrimaryLg} disabled={busy || !text}>
+            <Button type="submit" variant="primary" size="lg" disabled={busy || !text}>
               {answer.isPending ? 'Sending...' : 'Send answer'}
-            </button>
-            <button type="button" className={`${btn} min-h-10 px-4`} disabled={busy} onClick={onSkip}>
+            </Button>
+            <Button className="min-h-10 px-4" disabled={busy} onClick={onSkip}>
               Skip for now
-            </button>
+            </Button>
             <span className="text-[13px] text-muted">
               {askerState && askerState !== 'live'
                 ? 'The agent is offline; it sees the answer on its next call.'
                 : 'The agent resumes as soon as you answer.'}
             </span>
-            <button type="button" className={`${btnLink} ml-auto`} disabled={busy} onClick={dismiss} title="Cancel the question">
-              {cancel.isPending ? 'Dismissing...' : 'Dismiss'}
-            </button>
+            <Tip content="Cancel the question">
+              <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
+                {cancel.isPending ? 'Dismissing...' : 'Dismiss'}
+              </Button>
+            </Tip>
           </div>
         </form>
       )}
 
       <TaskSummaryCards task={task.data} />
+      <DismissQuestionDialog question={question} actions={actions} onResolved={onResolved} />
     </section>
   );
 }
