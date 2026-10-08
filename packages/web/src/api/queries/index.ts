@@ -2,6 +2,8 @@ export * from './projects';
 export * from './tasks';
 export * from './subtasks';
 export * from './notes';
+export * from './noteEntries';
+export * from './documents';
 export * from './links';
 export * from './activity';
 export * from './agents';
