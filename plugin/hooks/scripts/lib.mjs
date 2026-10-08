@@ -286,7 +286,9 @@ export function statePath(sessionId) {
  * already nudged about), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
- * versions), versionNotifiedKey (version drift the Stop hook already reported), updatedAt. Missing/corrupt
+ * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
+ * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
+ * the Stop hook already asked about), updatedAt. Missing/corrupt
  * file -> {}.
  */
 export function loadState(sessionId) {
