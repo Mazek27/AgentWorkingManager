@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import Database from 'better-sqlite3';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, type CommanderError, InvalidArgumentError } from 'commander';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
-import { runExport } from './cli/export.js';
+import { type CommonOptions, defaultCliContext } from './cli/client.js';
 import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
-import { defaultDbPath, openDb } from './db/index.js';
-import { MIGRATIONS } from './db/migrations.js';
-import { startServer } from './server.js';
+import { runStatus } from './cli/status-cmd.js';
+import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
 
 function parsePort(value: string): number {
@@ -56,8 +54,9 @@ function openBrowser(url: string): void {
   }
 }
 
-function appliedMigrationIds(dbPath: string): Set<string> {
+async function appliedMigrationIds(dbPath: string): Promise<Set<string>> {
   if (dbPath === ':memory:' || !existsSync(dbPath)) return new Set();
+  const { default: Database } = await import('better-sqlite3');
   const sqlite = new Database(dbPath, { readonly: true });
   try {
     return new Set(sqlite.prepare('SELECT id FROM _migrations').pluck().all() as string[]);
@@ -68,6 +67,8 @@ function appliedMigrationIds(dbPath: string): Set<string> {
   }
 }
 
+// Heavy modules (server, database, MCP SDK) are imported inside the actions that need them, so the REST-client
+// commands (`awm status` in a shell prompt, `awm task ...`) start fast.
 const program = new Command();
 program.name('awm').description('AgentWorkingManager: a local task board for Claude Code agents').version(`${serverVersion()} (protocol ${AWM_PROTOCOL_VERSION})`);
 
@@ -91,6 +92,8 @@ program
   .action(async (opts: { port?: number; host?: string; db?: string; staleAfter?: number; archiveAfterDays?: number; open?: boolean }) => {
     const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
     const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
+    const { defaultDbPath } = await import('./db/index.js');
+    const { startServer } = await import('./server.js');
     const dbPath = opts.db ?? defaultDbPath();
     const staleAfterMs =
       opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
@@ -111,9 +114,11 @@ program
   .command('migrate')
   .description('Open the database, apply pending migrations and print a summary')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-  .action((opts: { db?: string }) => {
+  .action(async (opts: { db?: string }) => {
+    const { defaultDbPath, openDb } = await import('./db/index.js');
+    const { MIGRATIONS } = await import('./db/migrations.js');
     const dbPath = opts.db ?? defaultDbPath();
-    const before = appliedMigrationIds(dbPath);
+    const before = await appliedMigrationIds(dbPath);
     const { sqlite } = openDb(dbPath);
     sqlite.close();
     const ids = MIGRATIONS.map((m) => m.id).sort();
@@ -171,6 +176,8 @@ program
       project: string | undefined,
       opts: { format: string; since?: string; until?: string; subtasks?: boolean; archived: boolean; out?: string; db?: string },
     ) => {
+      const { runExport } = await import('./cli/export.js');
+      const { defaultDbPath } = await import('./db/index.js');
       const result = await runExport({
         project,
         format: opts.format,
@@ -188,6 +195,91 @@ program
       }
     },
   );
+
+/** REST-client commands: usage errors exit 2 (not commander's 1), like an unreachable server. */
+const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 : 2);
+
+/** `--url` / `--project` / `--agent`, shared by every `awm task` subcommand. */
+function withCommon(cmd: Command, agent = true): Command {
+  cmd
+    .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
+    .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)');
+  if (agent) cmd.option('--agent <id>', 'act as this registered agent (env AWM_AGENT_ID)');
+  return cmd;
+}
+
+async function runTask(fn: (ctx: ReturnType<typeof defaultCliContext>) => Promise<void>): Promise<void> {
+  const ctx = defaultCliContext();
+  process.exitCode = await runCliCommand(ctx, () => fn(ctx));
+}
+
+const task = program
+  .command('task')
+  .description('List, show, claim, release, finish or annotate tasks of the running server (REST client)')
+  .exitOverride(usageExit);
+
+withCommon(
+  task
+    .command('list')
+    .description('List the open tasks of the project (todo, in_progress, blocked)')
+    .option('--status <s>', 'only this status (comma list allowed: todo,in_progress,done,blocked)')
+    .option('--all', 'every status (archived tasks excluded)')
+    .option('--json', 'print the raw TaskWithCounts[] JSON'),
+  false,
+).action((opts: CommonOptions & { status?: string; all?: boolean; json?: boolean }) => runTask((ctx) => taskList(ctx, opts)));
+
+withCommon(
+  task
+    .command('show')
+    .description('Show one task: status, assignee, subtasks, notes, handoff')
+    .argument('<id>', 'task id or unique prefix (at least 4 characters)')
+    .option('--json', 'print the raw TaskDetail JSON'),
+  false,
+).action((id: string, opts: CommonOptions & { json?: boolean }) => runTask((ctx) => taskShow(ctx, id, opts)));
+
+withCommon(
+  task
+    .command('claim')
+    .description('Claim the task as the agent (--agent / AWM_AGENT_ID), or as a human just set it in_progress')
+    .argument('<id>', 'task id or unique prefix (at least 4 characters)'),
+).action((id: string, opts: CommonOptions) => runTask((ctx) => taskClaim(ctx, id, opts)));
+
+withCommon(
+  task
+    .command('release')
+    .description('Give your claimed task back (needs an agent id); in_progress returns to todo')
+    .argument('<id>', 'task id or unique prefix (at least 4 characters)')
+    .option('--note <text>', 'handoff note appended to the task'),
+).action((id: string, opts: CommonOptions & { note?: string }) => runTask((ctx) => taskRelease(ctx, id, opts)));
+
+withCommon(
+  task
+    .command('done')
+    .description('Mark the task done (warns about open subtasks); no-op when already done')
+    .argument('<id>', 'task id or unique prefix (at least 4 characters)')
+    .option('--note <text>', 'note appended before the status change'),
+).action((id: string, opts: CommonOptions & { note?: string }) => runTask((ctx) => taskDone(ctx, id, opts)));
+
+withCommon(
+  task
+    .command('note')
+    .description('Append a note to the task (or one of its subtasks)')
+    .argument('<id>', 'task id or unique prefix (at least 4 characters)')
+    .argument('<text>', 'note text, or - to read it from stdin')
+    .option('--subtask <subtaskId>', 'append to this subtask (full id) instead'),
+).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) => runTask((ctx) => taskNote(ctx, id, text, opts)));
+
+program
+  .command('status')
+  .description('One-line task summary of the current project for a shell prompt; prints nothing when the server is down')
+  .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
+  .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
+  .option('--json', 'print {project, todo, in_progress, blocked, done}')
+  .option('--verbose', 'print why nothing was printed (stderr) and exit non-zero')
+  .exitOverride(usageExit)
+  .action(async (opts: { url?: string; project?: string; json?: boolean; verbose?: boolean }) => {
+    process.exitCode = await runStatus(defaultCliContext(), opts);
+  });
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : err);
