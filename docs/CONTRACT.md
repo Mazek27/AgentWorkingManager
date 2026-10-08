@@ -440,13 +440,21 @@ Optional bearer token for `/api` and `/mcp` (`packages/server/src/auth/config.ts
 - `x-awm-agent-id` attribution is unchanged and only evaluated after the token check; a token holder can still act as any agent.
 - GitHub: with a token configured the GitHub routes are enabled on any bind (every request is from loopback or authenticated); see "GitHub integration".
 
+## Database maintenance, backup and restore
+
+No REST endpoint, MCP tool, activity type or SSE event. These are CLI / server-operational functions (`packages/server/src/db/maintenance.ts`) that work on the SQLite file directly and deliberately bypass the services layer: activity rows are project-scoped (`activity.project_id NOT NULL`) while maintenance is not, and an import replaces the activity log itself. Results go to stdout / stderr / the server log.
+
+- `awm backup [--out] [--db] [--force]`: SQLite backup API from a read-only connection (consistent while the server writes; reads through the WAL) into `<out>.tmp-<pid>`, then `journal_mode=DELETE`, `integrity_check = ok`, atomic rename. Default `<AWM_BACKUP_DIR or dirname(db)/backups>/awm-YYYYMMDD-HHmmss.db` (local time). Never creates or migrates the source. Exit 0 / 1.
+- `awm import <file> [--db] [--port] [--yes]`: full replace. Order: validate the file (SQLite, `integrity_check`, tables `projects agents tasks subtasks activity _migrations`, every `_migrations.id` known, else "from a newer AWM"); refuse when `GET http://127.0.0.1:<port>/api/projects` gets any HTTP answer within 500 ms (401 included); y/N prompt unless `--yes` (required without a TTY); copy to `<db>.import-<pid>` (same directory) with the backup API, apply pending migrations there, `journal_mode=WAL`, `integrity_check`; safety copy of the live DB to `<backup dir>/awm-pre-import-<ts>.db` (opened read-write, so a leftover WAL is folded in; failure aborts); delete the live `-wal` / `-shm`; rename the copy over the DB (`EBUSY` / `EPERM` / `EACCES` -> "Is the server still running?"). The live file is untouched until the swap; any earlier failure removes the temp copy. The token (`$AWM_HOME/token`) is not in the database and is unaffected. Agent ids in hook state (`~/.awm/sessions`) may be absent from the restored DB; agents call `register_agent` again.
+- Scheduled maintenance in `awm serve`: every `AWM_MAINTENANCE_HOURS` (default 24, fractions allowed, `0` off; first pass after one interval) on the server's own connection (never interleaves with a transaction): `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)` (on `busy` falls back to `PASSIVE`), then `VACUUM` + `wal_checkpoint(TRUNCATE)` only when `freelist_count * page_size >= 1 MiB` and `freelist_count / page_count >= 0.2`. Never throws; logs `[awm] maintenance: ...` or `[awm] maintenance failed: ...`. Stopped by `close()` before the DB closes.
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). Exception: `POST /api/tasks/:id/claim` and `/release` need a valid header and answer 400 without one. `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
 
 ## CLI (`awm task`, `awm status`)
 
-The task commands are a pure REST client of a running server (no direct SQLite access; `awm export` is the exception and reads the database).
+The task commands are a pure REST client of a running server (no direct SQLite access; `awm export`, `awm backup` and `awm import` are the exceptions and work on the database file).
 
 - Base URL: `--url` > `AWM_URL` > `http://localhost:${AWM_PORT:-4000}`; a trailing `/` and `/mcp` are stripped (same rule as the plugin hooks).
 - Token: `--token` > `AWM_TOKEN` > the `$AWM_HOME/token` file, sent as `Authorization: Bearer` when set; a 401 prints `AWM server at <url> requires a token` / `rejected the token` with the hint to set `AWM_TOKEN` (exit 1).
