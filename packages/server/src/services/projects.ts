@@ -3,6 +3,7 @@ import {
   PROJECT_NOTES_MAX,
   shortenProjectNotes,
   type CreateProjectInput,
+  type DodItem,
   type Project,
   type ProjectNotes,
   type ProjectNotesShort,
@@ -26,6 +27,23 @@ export type ProjectsService = ReturnType<typeof createProjectsService>;
 
 /** Length of the appended text kept as `excerpt` in the `project.notes_updated` payload. */
 export const NOTES_EXCERPT_MAX = 120;
+
+/**
+ * The new Definition of Done for `texts` (trimmed, in order): an item whose text equals an existing item's
+ * text keeps that item's id, every other text gets a new id.
+ */
+export function buildDefinitionOfDone(current: DodItem[], texts: string[]): DodItem[] {
+  const ids = new Map(current.map((i) => [i.text, i.id]));
+  return texts.map((raw) => {
+    const text = raw.trim();
+    const id = ids.get(text);
+    if (id !== undefined) ids.delete(text);
+    return { id: id ?? newId(), text };
+  });
+}
+
+const sameDod = (a: DodItem[], b: DodItem[]) =>
+  a.length === b.length && a.every((item, i) => item.id === b[i].id && item.text === b[i].text);
 
 export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService }) {
   const { db } = ctx;
@@ -54,6 +72,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           rootPath: input.rootPath ?? null,
           repoUrl: input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null,
           description: input.description ?? null,
+          definitionOfDone: [],
           createdAt: ts,
           updatedAt: ts,
         })
@@ -73,7 +92,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
-      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description'>> = {};
+      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'definitionOfDone'>> = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
@@ -85,6 +104,10 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         if (repoUrl !== cur.repoUrl) patch.repoUrl = repoUrl;
       }
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
+      if (input.definitionOfDone !== undefined) {
+        const next = buildDefinitionOfDone(cur.definitionOfDone, input.definitionOfDone);
+        if (!sameDod(next, cur.definitionOfDone)) patch.definitionOfDone = next;
+      }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;
       const project = db

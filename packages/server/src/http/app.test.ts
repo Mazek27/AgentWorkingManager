@@ -905,3 +905,49 @@ describe('task templates over REST', () => {
     expect(acts[0]).toMatchObject({ type: 'template.created', agentId: agent.id, agentName: 'tpl', payload: { name: 'feature', stepCount: 1 } });
   });
 });
+
+describe('definition of done over REST', () => {
+  type Item = { id: string; text: string };
+  type ProjectBody = { id: string; definitionOfDone: Item[] };
+  type TaskBody = { id: string; status: string; dodCheck: { checkedAt: string; items: Array<Item & { confirmed: boolean }> } | null };
+
+  it('PATCH /api/projects/:id definitionOfDone round-trips; 400 on >20 items, >200 chars, duplicates', async () => {
+    const p = await createProject();
+    expect(((await (await app.request(`/api/projects/${p.id}`)).json()) as ProjectBody).definitionOfDone).toEqual([]);
+    const res = await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: ['Tests pass', '  Docs updated'] }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ProjectBody;
+    expect(body.definitionOfDone.map((i) => i.text)).toEqual(['Tests pass', 'Docs updated']);
+    const listed = (await (await app.request('/api/projects')).json()) as ProjectBody[];
+    expect(listed[0]!.definitionOfDone).toEqual(body.definitionOfDone);
+
+    const tooMany = Array.from({ length: 21 }, (_, i) => `item ${i}`);
+    for (const bad of [tooMany, ['x'.repeat(201)], ['Tests pass', 'tests PASS'], ['  ']]) {
+      expect((await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: bad }))).status).toBe(400);
+    }
+    const after = (await (await app.request(`/api/projects/${p.id}`)).json()) as ProjectBody;
+    expect(after.definitionOfDone).toEqual(body.definitionOfDone);
+  });
+
+  it('PATCH /api/tasks/:id dodConfirmed: snapshot on done, toggles later, 409 for unknown ids or a non-done task', async () => {
+    const p = await createProject();
+    const proj = (await (await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: ['Tests pass', 'Docs'] }))).json()) as ProjectBody;
+    const [tests, docs] = proj.definitionOfDone;
+    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as TaskBody;
+    const url = `/api/tasks/${task.id}`;
+
+    const early = await app.request(url, json('PATCH', { dodConfirmed: [tests!.id] }));
+    expect(early.status).toBe(409);
+    const unknown = await app.request(url, json('PATCH', { status: 'done', dodConfirmed: ['nope'] }));
+    expect(unknown.status).toBe(409);
+    expect(((await unknown.json()) as { error: string }).error).toContain(`Unknown DoD item ids: nope. Current items: ${tests!.id}=Tests pass`);
+
+    const done = (await (await app.request(url, json('PATCH', { status: 'done' }))).json()) as TaskBody;
+    expect(done.dodCheck?.items.map((i) => i.confirmed)).toEqual([false, false]);
+    const ticked = (await (await app.request(url, json('PATCH', { dodConfirmed: [tests!.id, docs!.id] }))).json()) as TaskBody;
+    expect(ticked.dodCheck?.items.map((i) => i.confirmed)).toEqual([true, true]);
+    expect(ticked).not.toHaveProperty('dodWarning');
+    const listed = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as TaskBody[];
+    expect(listed[0]!.dodCheck).toEqual(ticked.dodCheck);
+  });
+});

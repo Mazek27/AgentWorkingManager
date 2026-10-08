@@ -1,5 +1,5 @@
 // SessionStart (startup/resume/clear/compact): inject the project's notes (short form), open AWM tasks,
-// its task template names + the agent protocol.
+// its task template names, its Definition of Done + the agent protocol.
 import {
   ApiError,
   OPEN_STATUSES,
@@ -7,6 +7,7 @@ import {
   api,
   isStale,
   baseUrl,
+  dodLines,
   emit,
   heartbeat,
   inbox,
@@ -114,6 +115,7 @@ await main(async (input) => {
 
   const lines = [`AWM task board (${url})`];
   let templates = '';
+  let dod = [];
   if (project) {
     const pid = encodeURIComponent(project.id);
     // /handoffs, /notes and /templates are missing on older servers (404): ignore them.
@@ -124,6 +126,8 @@ await main(async (input) => {
       api(`/api/projects/${pid}/templates`).catch(() => []),
     ]);
     templates = templatesLine(tpls);
+    // definitionOfDone comes with the project (GET /api/projects); missing on older servers.
+    dod = dodLines(project.definitionOfDone);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
@@ -164,6 +168,7 @@ await main(async (input) => {
   const mismatch = remote === null ? '' : protocolMismatchLine(remote);
   if (mismatch) lines.push(mismatch);
   if (templates) lines.push(templates);
+  lines.push(...dod);
   lines.push(...protocolLines(agentName(input.session_id)));
 
   emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });

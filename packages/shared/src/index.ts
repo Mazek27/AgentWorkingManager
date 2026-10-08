@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 10 as const;
+export const AWM_PROTOCOL_VERSION = 11 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -75,6 +75,52 @@ export type Links = z.infer<typeof LinksSchema>;
 /** http(s) only, so it is safe as an `href`. Trailing `/` and `.git` are stripped server-side. */
 const RepoUrl = z.url({ protocol: /^https?$/ }).max(500);
 
+// ---------------------------------------------------------------------------
+// Definition of done (per-project checklist, CONTRACT "Definition of done")
+// ---------------------------------------------------------------------------
+
+/** Max items of a project's Definition of Done. */
+export const MAX_DOD_ITEMS = 20;
+/** Max length of one DoD item text. */
+export const DOD_ITEM_TEXT_MAX = 200;
+
+/** One DoD item; ids are generated server-side and kept while the text is unchanged. */
+export const DodItemSchema = z.object({ id: Id, text: z.string().min(1).max(DOD_ITEM_TEXT_MAX) });
+export type DodItem = z.infer<typeof DodItemSchema>;
+
+export const DodCheckItemSchema = DodItemSchema.extend({ confirmed: z.boolean() });
+export type DodCheckItem = z.infer<typeof DodCheckItemSchema>;
+
+/** Snapshot of the project's DoD taken when the task became done, with the confirmed items. */
+export const DodCheckSchema = z.object({
+  /** When the snapshot was taken or its confirmations last changed. */
+  checkedAt: Timestamp,
+  items: z.array(DodCheckItemSchema),
+});
+export type DodCheck = z.infer<typeof DodCheckSchema>;
+
+/** `UpdateProjectInput.definitionOfDone`: ordered item texts (replace), unique case-insensitively. */
+export const DodTextsInput = z
+  .array(z.string().trim().min(1).max(DOD_ITEM_TEXT_MAX))
+  .max(MAX_DOD_ITEMS)
+  .refine((texts) => new Set(texts.map((t) => t.toLowerCase())).size === texts.length, {
+    message: 'Definition of done items must be unique (case-insensitive)',
+  });
+
+export interface DodSummary {
+  confirmed: number;
+  total: number;
+  /** Texts of the unconfirmed items, in order. */
+  missing: string[];
+}
+
+/** Counts of a DoD check; null when no check was recorded. */
+export function dodSummary(check: DodCheck | null | undefined): DodSummary | null {
+  if (!check) return null;
+  const missing = check.items.filter((i) => !i.confirmed).map((i) => i.text);
+  return { confirmed: check.items.length - missing.length, total: check.items.length, missing };
+}
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
@@ -82,6 +128,8 @@ export const ProjectSchema = z.object({
   /** Web URL of the repository (GitHub/GitLab style), used by the UI to link files and commits. */
   repoUrl: z.string().nullable(),
   description: z.string().nullable(),
+  /** Ordered Definition-of-Done checklist (`[]` = none); edited over REST / UI only. */
+  definitionOfDone: z.array(DodItemSchema),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -138,6 +186,8 @@ export const TaskSchema = z.object({
   position: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /** DoD snapshot recorded when the task became done (null = none recorded, e.g. no DoD or not done). */
+  dodCheck: DodCheckSchema.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -488,6 +538,8 @@ export const UpdateProjectInput = z.object({
   /** null clears it. */
   repoUrl: RepoUrl.nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
+  /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
+  definitionOfDone: DodTextsInput.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -529,6 +581,8 @@ export const RegisterAgentResultSchema = z.object({
   projectNotes: ProjectNotesShortSchema.nullable(),
   /** Names of the project's task templates (sorted); pass one as create_task `template`. */
   templates: z.array(z.string()),
+  /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
+  definitionOfDone: z.array(DodItemSchema),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -578,6 +632,8 @@ export const UpdateTaskInput = z.object({
   files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
   /** REPLACES the task's linked commits (`[]` clears); use add_links to append. */
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
+  /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
+  dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 

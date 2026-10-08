@@ -9,14 +9,14 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 
 ## Steps
 
-1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `10`. If the result has `protocolNotice`, tell the user in one line. If it reports `unreadMessages` > 0, call `read_messages` and take the messages into account (instructions from the human, `fromName: null`, take precedence).
+1. **Ensure registration.** Reuse the `agentId` and `projectId` already obtained in this session (from `register_agent` earlier in the conversation). Only if there is none, call `register_agent` with `name` = the per-session agent name from the AWM session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`), `project` = basename of the current working directory, `rootPath` = the current working directory, `protocolVersion` = `11`. If the result has `protocolNotice`, tell the user in one line. If it reports `unreadMessages` > 0, call `read_messages` and take the messages into account (instructions from the human, `fromName: null`, take precedence).
 
 2. **Understand the work.** Read the project notes first (`projectNotes` from `register_agent`, or `get_project_notes` when it was truncated or you registered earlier) and follow their decisions and conventions in the plan. Read the spec/description and, when needed, the relevant code. Check `recentHandoffs` from `register_agent` for related open follow-ups (`remaining`) and earlier changes to build on. Ask at most one clarifying question if the goal is genuinely ambiguous.
 
 3. **Write the plan: 3–12 subtasks.** Each subtask:
    - starts with a verb (`Add`, `Fix`, `Write`, `Wire`, `Run`, `Update` ...);
    - is concrete and independently checkable (someone can tell whether it is done);
-   - is ordered by execution; include a final verification step (tests, typecheck, manual check) when relevant.
+   - is ordered by execution; include a final verification step (tests, typecheck, manual check) when relevant. When the project has a Definition of Done (`definitionOfDone` in the `register_agent` / `get_task` result, or the "Definition of done" lines of the session-start context), end with a "Verify Definition of Done" step.
 
    Prefer "Add sync endpoint to tasks router" over "Backend work". Fewer, meaningful steps beat many trivial ones.
 
@@ -39,7 +39,7 @@ Create an AWM task with a concrete subtask plan from the user's spec or descript
 - Project-wide decisions or conventions future sessions need: `set_project_notes` with `mode: "append"` and one or two sentences (not task progress). Use `mode: "replace"` with `baseVersion` from `get_project_notes` only to condense or correct them.
 - Notes: keep them short and factual (a sentence or two: decisions, findings, links), not narration.
 - Stopping early (unfinished): call `release_task` with a `note` on where you left off.
-- Finished: call `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative, also linked to the task; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work.
+- Finished: call `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative, also linked to the task; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work. With a Definition of Done, also pass `dodConfirmed` = the ids of the items you actually verified (never an unchecked one); on a `dodWarning`, verify the listed items and call `update_task` again with all verified ids, or explain in `add_note` why they do not apply.
 
 ## IDs
 

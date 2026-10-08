@@ -14,7 +14,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -229,6 +229,18 @@ export function templatesLine(templates, max = TEMPLATE_NAMES_MAX) {
   return `Templates: ${shown} — create_task template: "<name>" appends their steps.`;
 }
 
+/**
+ * `Definition of done (confirm via update_task dodConfirmed):` + `- <text> #<id>` per item of the project's
+ * Definition of Done; [] when there is none or the value is not a list (older servers).
+ */
+export function dodLines(items) {
+  const list = (Array.isArray(items) ? items : []).filter(
+    (i) => i && typeof i.id === 'string' && typeof i.text === 'string',
+  );
+  if (list.length === 0) return [];
+  return ['Definition of done (confirm via update_task dodConfirmed):', ...list.map((i) => `- ${i.text} #${i.id}`)];
+}
+
 /** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
 export function protocolLines(name) {
   return [
@@ -239,7 +251,7 @@ export function protocolLines(name) {
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
     '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId.',
-    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work).',
+    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes).',
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',

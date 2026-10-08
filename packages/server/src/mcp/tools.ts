@@ -29,6 +29,8 @@ import {
   WAIT_FOR_ANSWER_DEFAULT_SEC,
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
+  dodSummary,
+  type DodCheck,
   type Question,
   type RegisterAgentResult,
   type TaskDetail,
@@ -40,6 +42,18 @@ export const MCP_TASK_ACTIVITY_LIMIT = 20;
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
   'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
+/**
+ * Added to the update_task result when a done task's DoD check has unconfirmed items (never blocks), e.g.
+ * `2/4 DoD items unconfirmed: Tests pass; Docs updated. ...`.
+ */
+export function dodWarning(check: DodCheck | null): string | undefined {
+  const s = dodSummary(check);
+  if (!s || s.missing.length === 0) return undefined;
+  return (
+    `${s.missing.length}/${s.total} DoD items unconfirmed: ${s.missing.join('; ')}. ` +
+    'Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.'
+  );
+}
 /** get_task returns at most this many questions (newest first, cancelled ones omitted). */
 export const MCP_TASK_QUESTIONS_LIMIT = 10;
 
@@ -113,7 +127,9 @@ export function registerTools(server: McpServer, services: Services): void {
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
         'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
         'call get_project_notes when truncated; follow them; null = none), ' +
-        "templates (names of the project's task templates; pass one as create_task template to append its standard steps) " +
+        "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
+        "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
+        'when setting done; [] = none) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -138,6 +154,7 @@ export function registerTools(server: McpServer, services: Services): void {
           recentHandoffs,
           projectNotes,
           templates: templateNames,
+          definitionOfDone,
           protocolVersion,
           protocolStatus,
         } = agents.register(input);
@@ -155,6 +172,7 @@ export function registerTools(server: McpServer, services: Services): void {
           recentHandoffs,
           projectNotes,
           templates: templateNames,
+          definitionOfDone,
         };
         return result;
       }),
@@ -196,7 +214,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'files and commits (linked to the task; each subtask carries its own), ' +
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
-        `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted).`,
+        `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted), ` +
+        "dodCheck (the Definition-of-Done check recorded at done, or null) and definitionOfDone (the project's current DoD items [{id, text}]).",
       inputSchema: { taskId: Id, ...agentIdField },
     },
     ({ taskId, agentId }) =>
@@ -204,7 +223,7 @@ export function registerTools(server: McpServer, services: Services): void {
         touch(agentId);
         const detail = tasks.get(taskId);
         if (!detail) throw new NotFoundError('Task', taskId);
-        return trim(detail);
+        return { ...trim(detail), definitionOfDone: projects.mustGet(detail.projectId).definitionOfDone };
       }),
   );
 
@@ -240,7 +259,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'use add_note to append. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
-        'Setting status "done" cancels the open questions of the task.',
+        'Setting status "done" cancels the open questions of the task. ' +
+        'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -252,6 +272,10 @@ export function registerTools(server: McpServer, services: Services): void {
         ),
         files: UpdateTaskInput.shape.files.describe('REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.'),
         commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked commit SHAs ([] clears). Use add_links to append.'),
+        dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
+          'Ids of Definition-of-Done items you verified (from register_agent/get_task definitionOfDone). ' +
+            'Send with status "done". Replaces the confirmed set.',
+        ),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -260,7 +284,16 @@ export function registerTools(server: McpServer, services: Services): void {
         const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
         // Soft enforcement (CONTRACT "Handoff summary"): done without any handoff succeeds with a hint.
         const missing = input.status === 'done' && input.summary === undefined && detail.summary === null;
-        return missing ? { ...detail, hint: HANDOFF_HINT } : detail;
+        // Definition of done never blocks: unconfirmed items on a done task only add a warning.
+        const warning =
+          detail.status === 'done' && (input.status === 'done' || input.dodConfirmed !== undefined)
+            ? dodWarning(detail.dodCheck)
+            : undefined;
+        return {
+          ...detail,
+          ...(missing ? { hint: HANDOFF_HINT } : {}),
+          ...(warning ? { dodWarning: warning } : {}),
+        };
       }),
   );
 

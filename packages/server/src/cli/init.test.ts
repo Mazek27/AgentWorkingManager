@@ -72,6 +72,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`list_templates`');
   });
 
+  it('block asks for dodConfirmed (Definition of Done) when finishing', () => {
+    expect(CLAUDE_MD_BLOCK).toContain('`dodConfirmed`');
+    expect(CLAUDE_MD_BLOCK).toContain('`definitionOfDone`');
+    expect(CLAUDE_MD_BLOCK).toContain('Never confirm an item you did not check');
+  });
+
   it('block mentions get_project_notes and set_project_notes', () => {
     expect(CLAUDE_MD_BLOCK).toContain('Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)');
     expect(CLAUDE_MD_BLOCK).toContain('\n12. When you make a project-wide decision');

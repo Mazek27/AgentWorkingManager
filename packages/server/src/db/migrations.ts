@@ -183,4 +183,13 @@ CREATE TABLE IF NOT EXISTS task_templates (
 CREATE UNIQUE INDEX IF NOT EXISTS task_templates_project_name_uq ON task_templates(project_id, name);
 `,
   },
+  {
+    // Definition of done (CONTRACT "Definition of done"): per-project checklist (JSON DodItem[]) and the
+    // per-task snapshot taken at done (JSON DodCheck). No backfill: projects get '[]', tasks NULL (no check).
+    id: '0009_definition_of_done',
+    sql: `
+ALTER TABLE projects ADD COLUMN definition_of_done TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE tasks ADD COLUMN dod_check TEXT;
+`,
+  },
 ];

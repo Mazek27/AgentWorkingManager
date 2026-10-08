@@ -8,6 +8,7 @@ import {
   protocolStatus,
   type Agent,
   type AgentRef,
+  type DodItem,
   type HandoffBrief,
   type Project,
   type ProjectNotesShort,
@@ -43,6 +44,8 @@ export interface RegisterResult {
   projectNotes: ProjectNotesShort | null;
   /** Names of the project's task templates, sorted (pass one as create_task `template`). */
   templates: string[];
+  /** The project's Definition of Done ([] = none). */
+  definitionOfDone: DodItem[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -196,6 +199,7 @@ export function createAgentsService(
         recentHandoffs: recentHandoffs(db, project.id, REGISTER_HANDOFF_LIMIT),
         projectNotes: deps.projects.getNotesShort(project.id),
         templates: templateNamesOf(db, project.id),
+        definitionOfDone: project.definitionOfDone,
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };
