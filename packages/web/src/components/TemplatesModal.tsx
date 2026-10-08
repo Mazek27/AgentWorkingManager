@@ -12,7 +12,8 @@ import { Modal } from './Modal';
 /** `null` = list view, `'new'` = create form, otherwise the template being edited. */
 type Editing = null | 'new' | TaskTemplate;
 
-function TemplateForm({
+/** Create / edit / delete form of a template (also used by the Settings tab's Templates section). */
+export function TemplateForm({
   projectId,
   template,
   onDone,

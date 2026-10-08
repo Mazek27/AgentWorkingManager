@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { WEBHOOK_EVENT_TYPES, type Webhook } from '@awm/shared';
 import {
+  DELIVERY_STATUS_CLASSES,
+  deliveryOutcome,
+  disabledCount,
   emptyForm,
   eventLabel,
+  eventsSummary,
   formFromWebhook,
   formProblems,
   generateSecret,
   groupWebhookEvents,
+  lastDeliveryText,
   presetFor,
   toCreateInput,
   toUpdatePatch,
+  webhookMetaLine,
+  webhookStatus,
+  webhookStatusLabel,
 } from './webhooks';
 
 const hook: Webhook = {
@@ -86,5 +94,61 @@ describe('form -> API', () => {
     const six = Array.from({ length: 6 }, (_, i) => ({ name: `H${i}`, value: 'v' }));
     expect(formProblems({ ...base, headers: six }, false)).toContain('At most 5 headers.');
     expect(formProblems({ ...formFromWebhook(hook) }, true)).toEqual([]);
+  });
+});
+
+describe('settings tab: status, nav suffix and card summary', () => {
+  const NOW = Date.parse('2026-10-08T12:00:00.000Z');
+  const off: Webhook = { ...hook, id: 'w2', enabled: false };
+  const disabled: Webhook = { ...hook, id: 'w3', enabled: false, disabledReason: '10 consecutive failed deliveries', consecutiveFailures: 10 };
+
+  it('webhookStatus: enabled = delivering, off by hand = off, server-disabled = disabled', () => {
+    expect(webhookStatus(hook)).toBe('delivering');
+    expect(webhookStatus(off)).toBe('off');
+    expect(webhookStatus(disabled)).toBe('disabled');
+    // A stale disabledReason on an enabled webhook does not count (re-enabling resets it server-side anyway).
+    expect(webhookStatus({ enabled: true, disabledReason: 'x' })).toBe('delivering');
+  });
+
+  it('webhookStatusLabel reads the failure count out of the server reason', () => {
+    expect(webhookStatusLabel(hook)).toBe('Delivering');
+    expect(webhookStatusLabel(off)).toBe('Off');
+    expect(webhookStatusLabel(disabled)).toBe('Disabled after 10 failures');
+    expect(webhookStatusLabel({ enabled: false, disabledReason: 'blocked address' })).toBe('Disabled: blocked address');
+  });
+
+  it('disabledCount counts only server-disabled webhooks', () => {
+    expect(disabledCount(undefined)).toBe(0);
+    expect(disabledCount([])).toBe(0);
+    expect(disabledCount([hook, off, disabled])).toBe(1);
+    expect(disabledCount([disabled, { ...disabled, id: 'w4' }])).toBe(2);
+  });
+
+  it('eventsSummary expands status events to the subscribed statuses and shortens the rest', () => {
+    expect(eventsSummary({ events: ['question.asked', 'task.status_changed'], toStatuses: ['blocked', 'done'] })).toBe('2 events · questions, blocked, done');
+    expect(eventsSummary({ events: ['task.status_changed'], toStatuses: null })).toBe('1 event · status changes');
+    expect(eventsSummary({ events: ['subtask.status_changed', 'task.status_changed'], toStatuses: ['done'] })).toBe('2 events · subtask done, done');
+    expect(eventsSummary({ events: ['note.added', 'task.handoff', 'project.notes_updated'], toStatuses: null })).toBe('3 events · notes, handoffs, project notes');
+    // Unknown / future types fall back to the generic label; duplicates collapse.
+    expect(eventsSummary({ events: ['template.created', 'template.created'], toStatuses: null })).toBe('2 events · created');
+    expect(eventsSummary({ events: [], toStatuses: null })).toBe('0 events');
+  });
+
+  it('lastDeliveryText / webhookMetaLine', () => {
+    expect(lastDeliveryText(null, NOW)).toBe('no deliveries yet');
+    expect(lastDeliveryText({ status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 }, NOW)).toBe('last delivery HTTP 200, 4m ago');
+    expect(lastDeliveryText({ status: 'failed', at: '2026-10-08T11:00:00.000Z', responseStatus: null }, NOW)).toBe('last delivery failed, 1h ago');
+    expect(
+      webhookMetaLine({ ...hook, lastDelivery: { status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 } }, NOW),
+    ).toBe('2 events · done, blocked, questions · last delivery HTTP 200, 4m ago');
+  });
+
+  it('deliveryOutcome and the token chip classes', () => {
+    expect(deliveryOutcome({ responseStatus: 404, error: 'channel_not_found' })).toBe('HTTP 404 · channel_not_found');
+    expect(deliveryOutcome({ responseStatus: null, error: 'timeout' })).toBe('timeout');
+    expect(deliveryOutcome({ responseStatus: 200, error: null })).toBe('HTTP 200');
+    expect(deliveryOutcome({ responseStatus: null, error: null })).toBe('—');
+    expect(DELIVERY_STATUS_CLASSES.failed).toBe('bg-red-bg text-red-text');
+    expect(DELIVERY_STATUS_CLASSES.success).toBe('bg-green-chip text-green-text');
   });
 });
