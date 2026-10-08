@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestones } from '../../api/queries';
-import { btn, mutedText } from '../../lib/ui';
+import { btn, card, mutedText } from '../../lib/ui';
 import { Loading } from '../EmptyState';
 import { Modal } from '../Modal';
 import { ProgressBar } from '../ProgressBar';
 import { MilestoneForm, milestoneProgressText } from './MilestoneForm';
-import { SettingsSection } from './SettingsSection';
 
 /** `null` = list, `'new'` = create form, otherwise the milestone being edited (both in a modal). */
 type Editing = null | 'new' | MilestoneWithCounts;
@@ -17,25 +16,28 @@ export const milestoneTasksHref = (projectId: string, milestoneId: string) =>
   `/projects/${encodeURIComponent(projectId)}/list?milestone=${encodeURIComponent(milestoneId)}`;
 
 /**
- * "Milestones" section of the Settings tab: name · progress · due date rows with a progress bar (click = edit),
+ * Body of the Milestones tab (`/projects/:id/milestones`): name · progress · due date rows with a progress bar (click = edit),
  * "Show tasks" (List tab filtered by the milestone) and "New milestone"; the create / edit / delete form
  * (`MilestoneForm`, 409 on a taken name shown inline) opens in a modal. Updates live via `milestone.changed`.
  */
-export function MilestonesSection({ projectId }: { projectId: string }) {
+export function MilestonesPanel({ projectId }: { projectId: string }) {
   const milestones = useMilestones(projectId);
   const [editing, setEditing] = useState<Editing>(null);
 
   return (
-    <SettingsSection
-      id="milestones"
-      title="Milestones"
-      action={
+    <section aria-labelledby="h-milestones" className={`${card} flex min-w-0 max-w-[860px] flex-col gap-3 p-5`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="h-milestones" className="text-base font-semibold">
+          Milestones
+        </h2>
         <button type="button" className={btn} onClick={() => setEditing('new')}>
           New milestone
         </button>
-      }
-      intro="Groups of tasks (a release, a feature area). Assign a task to a milestone on the task page or when creating it; agents pass milestone to create_task / list_tasks."
-    >
+      </div>
+      <p className="text-[13px] text-muted">
+        Groups of tasks (a release, a feature area). Assign a task to a milestone on the task page or when creating it; agents pass milestone to
+        create_task / list_tasks.
+      </p>
       {milestones.isPending && <Loading />}
       {milestones.error && (
         <p role="alert" className="text-sm text-red-text">
@@ -82,6 +84,6 @@ export function MilestonesSection({ projectId }: { projectId: string }) {
           />
         )}
       </Modal>
-    </SettingsSection>
+    </section>
   );
 }

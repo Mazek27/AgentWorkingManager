@@ -15,7 +15,7 @@ export function milestoneProgressText(c: MilestoneWithCounts['taskCounts']): str
   return parts.join(' · ');
 }
 
-/** Create / edit / delete form of a milestone (Settings tab, Milestones section; 409 on a taken name shown inline). */
+/** Create / edit / delete form of a milestone (Milestones tab; 409 on a taken name shown inline). */
 export function MilestoneForm({
   projectId,
   milestone,
