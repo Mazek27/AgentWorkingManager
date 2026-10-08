@@ -1,0 +1,263 @@
+import { and, asc, count, eq } from 'drizzle-orm';
+import type {
+  CreateMilestoneInput,
+  Milestone,
+  MilestoneTaskCounts,
+  MilestoneWithCounts,
+  SetMilestoneInput,
+  UpdateMilestoneInput,
+} from '@awm/shared';
+import { milestones, tasks } from '../db/schema.js';
+import { ConflictError, NotFoundError } from '../errors.js';
+import { newId, now } from '../util.js';
+import type { ActivityService } from './activity.js';
+import type { AgentsService } from './agents.js';
+import type { Actor, ServiceContext } from './context.js';
+import type { ProjectsService } from './projects.js';
+import { liveTask } from './task-queries.js';
+
+export type MilestonesService = ReturnType<typeof createMilestonesService>;
+
+const UPDATABLE = ['name', 'description', 'dueDate'] as const;
+
+const emptyCounts = (): MilestoneTaskCounts => ({ total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 });
+
+/** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
+function mapUnique<T>(name: string, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    if ((err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      throw new ConflictError(`Milestone name already exists: ${name}`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Named per-project milestones (CONTRACT "Milestones"): groups of tasks (`tasks.milestoneId`). Names are unique
+ * per project, case-insensitively (stored as first written). Every mutation records `milestone.*` activity
+ * (taskId null) and emits `milestone.changed` after commit. Deleting a milestone detaches its tasks (the DB
+ * sets `milestoneId` to null) and emits `task.changed` for the project so lists refresh.
+ */
+export function createMilestonesService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+) {
+  const { db } = ctx;
+
+  const touch = (actor: Actor) => {
+    if (actor?.agentId) deps.agents.touch(actor.agentId);
+  };
+
+  const get = (id: string): Milestone | null => db.select().from(milestones).where(eq(milestones.id, id)).get() ?? null;
+
+  const mustGet = (id: string): Milestone => {
+    const m = get(id);
+    if (!m) throw new NotFoundError('Milestone', id);
+    return m;
+  };
+
+  /** Case-insensitive lookup (the column is COLLATE NOCASE). */
+  const getByName = (projectId: string, name: string): Milestone | null =>
+    db
+      .select()
+      .from(milestones)
+      .where(and(eq(milestones.projectId, projectId), eq(milestones.name, name.trim())))
+      .get() ?? null;
+
+  const listPlain = (projectId: string): Milestone[] =>
+    db.select().from(milestones).where(eq(milestones.projectId, projectId)).orderBy(asc(milestones.name)).all();
+
+  /** Live task counts per milestone of the project (archived tasks included, deleted ones excluded). */
+  const countsOf = (projectId: string): Map<string, MilestoneTaskCounts> => {
+    const rows = db
+      .select({ milestoneId: tasks.milestoneId, status: tasks.status, n: count() })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), liveTask))
+      .groupBy(tasks.milestoneId, tasks.status)
+      .all();
+    const out = new Map<string, MilestoneTaskCounts>();
+    for (const r of rows) {
+      if (!r.milestoneId) continue;
+      const c = out.get(r.milestoneId) ?? emptyCounts();
+      c[r.status] += r.n;
+      c.total += r.n;
+      out.set(r.milestoneId, c);
+    }
+    return out;
+  };
+
+  const list = (projectId: string): MilestoneWithCounts[] => {
+    deps.projects.mustGet(projectId);
+    const counts = countsOf(projectId);
+    return listPlain(projectId).map((m) => ({ ...m, taskCounts: counts.get(m.id) ?? emptyCounts() }));
+  };
+
+  /** NotFoundError whose message lists the available names, so an agent can self-correct. */
+  const mustGetByName = (projectId: string, name: string): Milestone => {
+    const m = getByName(projectId, name);
+    if (m) return m;
+    const names = listPlain(projectId).map((x) => x.name);
+    const err = new NotFoundError('Milestone', name);
+    err.message = `Milestone not found: ${name} (${names.length ? `available: ${names.join(', ')}` : 'none defined'})`;
+    throw err;
+  };
+
+  const emit = (projectId: string) => ctx.emit({ type: 'milestone.changed', projectId });
+
+  function createIn(projectId: string, input: CreateMilestoneInput, actor?: Actor): Milestone {
+    return ctx.mutate(() => {
+      deps.projects.mustGet(projectId);
+      if (getByName(projectId, input.name)) throw new ConflictError(`Milestone name already exists: ${input.name}`);
+      const ts = now();
+      const row = mapUnique(input.name, () =>
+        db
+          .insert(milestones)
+          .values({
+            id: newId(),
+            projectId,
+            name: input.name,
+            description: input.description ?? null,
+            dueDate: input.dueDate ?? null,
+            createdAt: ts,
+            updatedAt: ts,
+          })
+          .returning()
+          .get(),
+      );
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'milestone.created',
+        payload: { name: row.name, ...(row.dueDate ? { dueDate: row.dueDate } : {}) },
+      });
+      emit(projectId);
+      return row;
+    });
+  }
+
+  function updateIn(id: string, input: UpdateMilestoneInput, actor?: Actor): Milestone {
+    return ctx.mutate(() => {
+      const cur = mustGet(id);
+      const patch: Partial<Pick<Milestone, (typeof UPDATABLE)[number]>> = {};
+      if (input.name !== undefined && input.name !== cur.name) {
+        const other = getByName(cur.projectId, input.name);
+        if (other && other.id !== cur.id) throw new ConflictError(`Milestone name already exists: ${input.name}`);
+        patch.name = input.name;
+      }
+      if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
+      if (input.dueDate !== undefined && input.dueDate !== cur.dueDate) patch.dueDate = input.dueDate;
+      const changed = UPDATABLE.filter((k) => k in patch);
+      if (changed.length === 0) return cur;
+      const row = mapUnique(patch.name ?? cur.name, () =>
+        db
+          .update(milestones)
+          .set({ ...patch, updatedAt: now() })
+          .where(eq(milestones.id, id))
+          .returning()
+          .get(),
+      );
+      deps.activity.record({
+        projectId: cur.projectId,
+        agentId: actor?.agentId,
+        type: 'milestone.updated',
+        payload: { name: row.name, changed },
+      });
+      emit(cur.projectId);
+      return row;
+    });
+  }
+
+  function deleteIn(id: string, actor?: Actor): Milestone {
+    return ctx.mutate(() => {
+      const cur = mustGet(id);
+      const detached = db
+        .select({ n: count() })
+        .from(tasks)
+        .where(and(eq(tasks.milestoneId, id), liveTask))
+        .get()!.n;
+      // ON DELETE SET NULL detaches the tasks (live and deleted ones) in the same statement.
+      db.delete(milestones).where(eq(milestones.id, id)).run();
+      deps.activity.record({
+        projectId: cur.projectId,
+        agentId: actor?.agentId,
+        type: 'milestone.deleted',
+        payload: { name: cur.name, detachedTasks: detached },
+      });
+      emit(cur.projectId);
+      if (detached > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });
+      return cur;
+    });
+  }
+
+  /** Runs a mutation, then marks the acting agent as seen (after commit). */
+  const withTouch = <T>(actor: Actor, fn: () => T): T => {
+    const result = fn();
+    touch(actor);
+    return result;
+  };
+
+  return {
+    /** Milestones of the project ordered by name, with live task counts; NotFoundError for an unknown project. */
+    list,
+    get,
+    mustGet,
+    getByName,
+    mustGetByName,
+
+    /** ConflictError when the name is taken (case-insensitively) in the project. */
+    create: (projectId: string, input: CreateMilestoneInput, actor?: Actor) =>
+      withTouch(actor, () => createIn(projectId, input, actor)),
+
+    /** Diffs the fields; a no-op writes no activity and emits nothing. Rename conflict: ConflictError. */
+    update: (id: string, input: UpdateMilestoneInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+
+    /**
+     * MCP `set_milestone`: updates the description / due date (unless omitted) of the milestone with this name,
+     * or creates it. The stored name keeps its original case. Last writer wins.
+     */
+    upsertByName(input: SetMilestoneInput, actor?: Actor): { milestone: Milestone; created: boolean } {
+      return withTouch(actor, () =>
+        ctx.mutate(() => {
+          deps.projects.mustGet(input.projectId);
+          const cur = getByName(input.projectId, input.name);
+          if (cur) {
+            const milestone = updateIn(
+              cur.id,
+              {
+                ...(input.description !== undefined ? { description: input.description } : {}),
+                ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+              },
+              actor,
+            );
+            return { milestone, created: false };
+          }
+          const milestone = createIn(
+            input.projectId,
+            {
+              name: input.name,
+              ...(input.description != null ? { description: input.description } : {}),
+              ...(input.dueDate != null ? { dueDate: input.dueDate } : {}),
+            },
+            actor,
+          );
+          return { milestone, created: true };
+        }),
+      );
+    },
+
+    /** Hard delete; its tasks stay and lose their milestone. */
+    delete: (id: string, actor?: Actor) => withTouch(actor, () => deleteIn(id, actor)),
+
+    /** MCP `delete_milestone`: NotFoundError (listing the available names) for an unknown name. */
+    deleteByName(projectId: string, name: string, actor?: Actor): Milestone {
+      return withTouch(actor, () =>
+        ctx.mutate(() => {
+          deps.projects.mustGet(projectId);
+          return deleteIn(mustGetByName(projectId, name).id, actor);
+        }),
+      );
+    },
+  };
+}

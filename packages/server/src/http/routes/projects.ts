@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ArchiveDoneInput,
   CreateProjectInput,
+  CreateMilestoneInput,
   CreateTemplateInput,
   CreateWebhookInput,
   ExportQuery,
@@ -72,6 +73,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/templates', async (c) => {
     const input = await parseBody(c, CreateTemplateInput);
     return c.json(s.templates.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** Milestones of the project, by name, with task counts (CONTRACT "Milestones"). */
+  app.get('/:id/milestones', (c) => c.json(s.milestones.list(c.req.param('id'))));
+
+  app.post('/:id/milestones', async (c) => {
+    const input = await parseBody(c, CreateMilestoneInput);
+    return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */

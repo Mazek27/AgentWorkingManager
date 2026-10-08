@@ -33,6 +33,7 @@ import type { NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
+import type { MilestonesService } from './milestones.js';
 import type { TemplatesService } from './templates.js';
 import {
   assertReady,
@@ -119,8 +120,8 @@ export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: str
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
 
-type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position'>>;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position'] as const;
+type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId'>>;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -132,10 +133,29 @@ export function createTasksService(
     projects: ProjectsService;
     questions: QuestionsService;
     templates: TemplatesService;
+    milestones: MilestonesService;
     noteVersions: NoteVersionsService;
   },
 ) {
   const { db } = ctx;
+
+  /**
+   * The milestone id an input asks for: `milestone` (a name, resolved in the project; NotFoundError lists the
+   * available names) wins over `milestoneId` (checked to exist and belong to the project); `null` clears it;
+   * undefined = not mentioned.
+   */
+  const resolveMilestoneId = (
+    projectId: string,
+    input: { milestone?: string | null; milestoneId?: string | null },
+  ): string | null | undefined => {
+    if (input.milestone !== undefined) {
+      return input.milestone === null ? null : deps.milestones.mustGetByName(projectId, input.milestone).id;
+    }
+    if (input.milestoneId === undefined || input.milestoneId === null) return input.milestoneId;
+    const m = deps.milestones.mustGet(input.milestoneId);
+    if (m.projectId !== projectId) throw new ConflictError(`Milestone ${m.name} belongs to another project`);
+    return m.id;
+  };
 
   const touch = (actor: Actor) => {
     if (actor?.agentId) deps.agents.touch(actor.agentId);
@@ -290,8 +310,9 @@ export function createTasksService(
     const cur = mustGetTask(id);
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
+    const milestoneId = resolveMilestoneId(cur.projectId, input);
     for (const key of PATCHABLE) {
-      const value = input[key];
+      const value = key === 'milestoneId' ? milestoneId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
     if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
@@ -467,6 +488,7 @@ export function createTasksService(
         if (input.agentId) deps.agents.mustGet(input.agentId);
         // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
         const template = input.template ? deps.templates.mustGetByName(input.projectId, input.template) : null;
+        const milestoneId = resolveMilestoneId(input.projectId, input) ?? null;
         const ts = now();
         const maxPos =
           db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, input.projectId)).get()?.m ?? 0;
@@ -487,6 +509,7 @@ export function createTasksService(
             updatedAt: ts,
             dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
             externalRef: opts.externalRef ?? null,
+            milestoneId,
           })
           .returning()
           .get();
@@ -501,6 +524,7 @@ export function createTasksService(
             subtaskCount: titles.length,
             status: task.status,
             ...(template ? { template: template.name } : {}),
+            ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
             ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           },
         });

@@ -64,7 +64,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 24 tools', async () => {
+  it('exposes the server instructions and 27 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -87,10 +87,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'cancel_question',
         'claim_task',
         'create_task',
+        'delete_milestone',
         'delete_template',
         'get_project_notes',
         'get_task',
         'list_projects',
+        'list_milestones',
         'list_tasks',
         'list_templates',
         'post_message',
@@ -98,6 +100,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'register_agent',
         'release_task',
         'restore_task',
+        'set_milestone',
         'set_project_notes',
         'set_template',
         'sync_subtasks',
@@ -771,6 +774,84 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('milestones', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Listed = {
+      milestones: Array<{ name: string; description: string | null; dueDate: string | null; taskCounts: { total: number; done: number } }>;
+    };
+
+    it('set_milestone upserts, list_milestones counts tasks, list_tasks filters by name, delete_milestone detaches', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'm1', project: 'ms-a' });
+      expect(await call('set_milestone', { projectId, agentId, name: 'v1.0', description: 'First release' })).toEqual({
+        name: 'v1.0',
+        description: 'First release',
+        dueDate: null,
+        created: true,
+      });
+      expect(await call('set_milestone', { projectId, agentId, name: 'V1.0', dueDate: '2026-12-01' })).toEqual({
+        name: 'v1.0',
+        description: 'First release',
+        dueDate: '2026-12-01',
+        created: false,
+      });
+      await call('set_milestone', { projectId, agentId, name: 'Beta' });
+      const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
+      const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', milestone: 'v1.0' });
+      expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
+      const listed = await call<Listed>('list_milestones', { projectId, agentId });
+      expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
+        ['Beta', 0, 0],
+        ['v1.0', 2, 1],
+      ]);
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
+      expect(await titles({ milestone: 'v1.0' })).toEqual(['A', 'B']);
+      expect(await titles({ milestone: 'NONE' })).toEqual(['C']);
+      expect(await titles({ milestone: 'v1.0', status: 'done' })).toEqual(['B']);
+      const moved = await call<TaskDetail>('update_task', { taskId: c.id, agentId, milestone: 'beta' });
+      expect(moved.milestoneId).not.toBeNull();
+      expect((await call<TaskDetail>('update_task', { taskId: c.id, agentId, milestone: null })).milestoneId).toBeNull();
+      expect(await call('delete_milestone', { projectId, agentId, name: 'V1.0' })).toEqual({ deleted: 'v1.0' });
+      expect((await call<TaskDetail>('get_task', { taskId: a.id })).milestoneId).toBeNull();
+      expect((await call<Listed>('list_milestones', { projectId })).milestones.map((m) => m.name)).toEqual(['Beta']);
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('milestone.'));
+      expect(acts.map((x) => [x.type, x.agentName])).toEqual([
+        ['milestone.deleted', 'm1'],
+        ['milestone.created', 'm1'],
+        ['milestone.updated', 'm1'],
+        ['milestone.created', 'm1'],
+      ]);
+      expect(events).toContainEqual({ type: 'milestone.changed', projectId });
+    });
+
+    it('register_agent returns milestones', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 'm2', project: 'ms-b' });
+      expect(first.milestones).toEqual([]);
+      await call('set_milestone', { projectId: first.projectId, name: 'zeta' });
+      await call('set_milestone', { projectId: first.projectId, name: 'Alpha' });
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'm2', project: 'ms-b' });
+      expect(RegisterAgentResultSchema.parse(again).milestones).toEqual(['Alpha', 'zeta']);
+    });
+
+    it('unknown milestone names return isError listing the available ones', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'm3', project: 'ms-c' });
+      expect(await errorText('create_task', { projectId, agentId, title: 'X', milestone: 'nope' })).toBe(
+        'Milestone not found: nope (none defined)',
+      );
+      await call('set_milestone', { projectId, agentId, name: 'v1.0' });
+      expect(await errorText('list_tasks', { projectId, milestone: 'nope' })).toBe('Milestone not found: nope (available: v1.0)');
+      expect(await errorText('delete_milestone', { projectId, agentId, name: 'nope' })).toBe('Milestone not found: nope (available: v1.0)');
+      expect(await errorText('set_milestone', { projectId, agentId, name: 'x', dueDate: 'soon' })).toMatch(/Invalid input|validation/);
+      expect(await errorText('list_milestones', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
   describe('project notes', () => {
     type SetResult = { projectId: string; version: number; length: number; truncatedInRegister: boolean };
     const isErrorText = async (name: string, args: Record<string, unknown>) => {
@@ -847,7 +928,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const { projectId, agentId, items, taskId } = await setup('dod-a');
       const again = await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dod-a' });
       expect(RegisterAgentResultSchema.parse(again).definitionOfDone).toEqual(items);
-      expect(Object.keys(again).slice(-2)).toEqual(['templates', 'definitionOfDone']);
+      expect(Object.keys(again).slice(-3)).toEqual(['templates', 'milestones', 'definitionOfDone']);
       const got = await call<WithDod>('get_task', { taskId, agentId });
       expect(got.definitionOfDone).toEqual(items);
       expect(got.dodCheck).toBeNull();

@@ -67,6 +67,27 @@ export const taskTemplates = sqliteTable(
   (t) => [uniqueIndex('task_templates_project_name_uq').on(t.projectId, t.name)],
 );
 
+/**
+ * Named per-project milestones (CONTRACT "Milestones"): a group of tasks (`tasks.milestone_id`). `name` is
+ * COLLATE NOCASE in the DDL, so the unique index makes names unique per project case-insensitively.
+ */
+export const milestones = sqliteTable(
+  'milestones',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    /** Target date `YYYY-MM-DD`; null = none. */
+    dueDate: text('due_date'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('milestones_project_name_uq').on(t.projectId, t.name)],
+);
+
 export const agents = sqliteTable(
   'agents',
   {
@@ -115,9 +136,12 @@ export const tasks = sqliteTable(
     externalRef: text('external_ref'),
     /** When the task was moved to the trash (CONTRACT "Soft delete"); null = live. Hard-deleted only by `awm purge`. */
     deletedAt: text('deleted_at'),
+    /** The milestone the task belongs to (CONTRACT "Milestones"); null = none. Cleared when the milestone is deleted. */
+    milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
+    index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),

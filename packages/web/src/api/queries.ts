@@ -5,12 +5,15 @@ import type {
   Agent,
   CreateProjectInput,
   CreateTaskInput,
+  CreateMilestoneInput,
   CreateTemplateInput,
   GithubIssueSummary,
   GithubStatus,
   ImportGithubIssuesInput,
   ImportGithubIssuesResult,
   Message,
+  Milestone,
+  MilestoneWithCounts,
   NoteVersion,
   Overview,
   ProjectMetrics,
@@ -31,6 +34,7 @@ import type {
   TaskWithCounts,
   Trash,
   UpdateProjectInput,
+  UpdateMilestoneInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
   UpdateTemplateInput,
@@ -204,6 +208,14 @@ export function useProjectQuestions(projectId: string, status?: QuestionStatus) 
       const qs = status ? `?status=${encodeURIComponent(status)}` : '';
       return apiFetch<Question[]>(`/api/projects/${encodeURIComponent(projectId)}/questions${qs}`);
     },
+  });
+}
+
+/** Milestones of the project, by name, with task counts. */
+export function useMilestones(projectId: string) {
+  return useQuery({
+    queryKey: keys.milestones(projectId),
+    queryFn: () => apiFetch<MilestoneWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/milestones'),
   });
 }
 
@@ -615,6 +627,47 @@ export function useDeleteTemplate() {
     mutationFn: ({ id }: { id: string; projectId: string }) =>
       apiFetch<void>('/api/templates/' + encodeURIComponent(id), { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateTemplates(qc, vars.projectId),
+  });
+}
+
+function invalidateMilestones(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'milestone.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+/** Creates a milestone as the human (UI); a duplicate name fails with ApiError 409. */
+export function useCreateMilestone(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateMilestoneInput) =>
+      apiFetch<Milestone>('/api/projects/' + encodeURIComponent(projectId) + '/milestones', {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
+    onSettled: () => invalidateMilestones(qc, projectId),
+  });
+}
+
+/** Edits a milestone; renaming to a taken name fails with ApiError 409. */
+export function useUpdateMilestone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateMilestoneInput }) =>
+      apiFetch<Milestone>('/api/milestones/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+    onSettled: (_data, _err, vars) => invalidateMilestones(qc, vars.projectId),
+  });
+}
+
+/** Deletes a milestone; its tasks stay and lose their milestone (the server emits task.changed). */
+export function useDeleteMilestone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<void>('/api/milestones/' + encodeURIComponent(id), { method: 'DELETE' }),
+    onSettled: (_data, _err, vars) => {
+      invalidateMilestones(qc, vars.projectId);
+      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
+    },
   });
 }
 

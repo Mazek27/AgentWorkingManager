@@ -27,6 +27,22 @@ describe('describeActivity (GitHub)', () => {
   });
 });
 
+describe('describeActivity (milestones)', () => {
+  it('describes create, update and delete', () => {
+    expect(describeActivity(row('milestone.created', { name: 'v1.0' }))).toBe('created milestone "v1.0"');
+    expect(describeActivity(row('milestone.created', { name: 'v1.0', dueDate: '2026-12-01' }))).toBe(
+      'created milestone "v1.0" (due 2026-12-01)',
+    );
+    expect(describeActivity(row('milestone.updated', { name: 'v1.0', changed: ['name', 'dueDate'] }))).toBe(
+      'updated milestone "v1.0" (name, dueDate)',
+    );
+    expect(describeActivity(row('milestone.deleted', { name: 'v1.0', detachedTasks: 0 }))).toBe('deleted milestone "v1.0"');
+    expect(describeActivity(row('milestone.deleted', { name: 'v1.0', detachedTasks: 2 }))).toBe(
+      'deleted milestone "v1.0" (2 tasks left without one)',
+    );
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');

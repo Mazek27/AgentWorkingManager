@@ -12,6 +12,8 @@ import {
   SESSION_GAP_MS,
   ServerEventSchema,
   TimelineSchema,
+  type Milestone,
+  type MilestoneWithCounts,
 } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
@@ -1091,6 +1093,71 @@ describe('task templates over REST', () => {
     const missing = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Y', template: 'nope' }));
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: string }).error).toBe('Template not found: nope (available: feature)');
+  });
+
+  it('milestones CRUD: 201, 409 duplicate, PATCH rename conflict 409, DELETE 204 detaches tasks, 404 unknown', async () => {
+    const p = await createProject();
+    expect(await (await app.request(`/api/projects/${p.id}/milestones`)).json()).toEqual([]);
+    const created = await app.request(
+      `/api/projects/${p.id}/milestones`,
+      json('POST', { name: ' v1.0 ', description: 'First release', dueDate: '2026-12-01' }),
+    );
+    expect(created.status).toBe(201);
+    const v1 = (await created.json()) as Milestone;
+    expect(v1).toMatchObject({ projectId: p.id, name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
+    const beta = (await (await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'Beta' }))).json()) as Milestone;
+
+    const dup = await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'V1.0' }));
+    expect(dup.status).toBe(409);
+    expect(((await dup.json()) as { error: string }).error).toBe('Milestone name already exists: V1.0');
+    expect((await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: '' }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'x', dueDate: 'tomorrow' }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/milestones', json('POST', { name: 'x' }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/milestones')).status).toBe(404);
+
+    // Tasks join by id (UI) or by name; the list filter takes an id or `none`.
+    const a = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'A', milestoneId: v1.id }))
+    ).json()) as { id: string; milestoneId: string | null };
+    expect(a.milestoneId).toBe(v1.id);
+    const b = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', milestone: 'beta' }))).json()) as {
+      id: string;
+      milestoneId: string | null;
+    };
+    expect(b.milestoneId).toBe(beta.id);
+    await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'C' }));
+    const titlesOf = async (query: string) =>
+      ((await (await app.request(`/api/projects/${p.id}/tasks?${query}`)).json()) as Array<{ title: string }>).map((t) => t.title);
+    expect(await titlesOf(`milestone=${v1.id}`)).toEqual(['A']);
+    expect(await titlesOf('milestone=none')).toEqual(['C']);
+    expect(await titlesOf('milestone=')).toEqual(['A', 'B', 'C']);
+    const listed = (await (await app.request(`/api/projects/${p.id}/milestones`)).json()) as MilestoneWithCounts[];
+    expect(listed.map((m) => [m.name, m.taskCounts.total])).toEqual([
+      ['Beta', 1],
+      ['v1.0', 1],
+    ]);
+    const moved = await app.request(`/api/tasks/${a.id}`, json('PATCH', { milestoneId: null }));
+    expect(((await moved.json()) as { milestoneId: string | null }).milestoneId).toBeNull();
+    expect((await app.request(`/api/tasks/${a.id}`, json('PATCH', { milestone: 'nope' }))).status).toBe(404);
+
+    const patched = await app.request(`/api/milestones/${v1.id}`, json('PATCH', { description: null, dueDate: null }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ name: 'v1.0', description: null, dueDate: null });
+    expect((await app.request(`/api/milestones/${beta.id}`, json('PATCH', { name: 'V1.0' }))).status).toBe(409);
+    expect((await app.request('/api/milestones/nope', json('PATCH', { name: 'y' }))).status).toBe(404);
+
+    expect((await app.request(`/api/milestones/${beta.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`/api/milestones/${beta.id}`, { method: 'DELETE' })).status).toBe(404);
+    const detached = (await (await app.request(`/api/tasks/${b.id}`)).json()) as { milestoneId: string | null };
+    expect(detached.milestoneId).toBeNull();
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{ type: string; payload: unknown }>;
+    expect(acts.filter((x) => x.type.startsWith('milestone.')).map((x) => x.type)).toEqual([
+      'milestone.deleted',
+      'milestone.updated',
+      'milestone.created',
+      'milestone.created',
+    ]);
+    expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({ name: 'Beta', detachedTasks: 1 });
   });
 
   it('attributes template changes to the agent from x-awm-agent-id', async () => {

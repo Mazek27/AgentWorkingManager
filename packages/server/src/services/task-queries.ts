@@ -19,7 +19,7 @@ import {
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, questions, subtasks, taskDependencies, taskTemplates, tasks } from '../db/schema.js';
+import { agents, milestones, questions, subtasks, taskDependencies, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
@@ -30,6 +30,17 @@ import type { Actor } from './context.js';
 export const liveTask = isNull(tasks.deletedAt);
 /** Condition on `subtasks`: the subtask itself is live (callers also need its task to be live). */
 export const liveSubtask = isNull(subtasks.deletedAt);
+
+/** Names of the project's milestones, sorted case-insensitively (register_agent `milestones`). */
+export function milestoneNamesOf(db: Db, projectId: string): string[] {
+  return db
+    .select({ name: milestones.name })
+    .from(milestones)
+    .where(eq(milestones.projectId, projectId))
+    .orderBy(asc(milestones.name))
+    .all()
+    .map((r) => r.name);
+}
 
 /** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */
 export function templateNamesOf(db: Db, projectId: string): string[] {
@@ -291,6 +302,11 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.agent === 'none'
         ? isNull(tasks.assignedAgentId)
         : eq(tasks.assignedAgentId, filter.agent),
+    filter.milestone === undefined
+      ? undefined
+      : filter.milestone === 'none'
+        ? isNull(tasks.milestoneId)
+        : eq(tasks.milestoneId, filter.milestone),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,

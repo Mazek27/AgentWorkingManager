@@ -14,6 +14,7 @@ import { createProjectsService } from './projects.js';
 import { createQuestionsService } from './questions.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
+import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
 import { createTrashService } from './trash.js';
@@ -33,6 +34,7 @@ export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
+export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
@@ -52,8 +54,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects });
   const templates = createTemplatesService(ctx, { activity, agents, projects });
+  const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
-  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, noteVersions });
+  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, milestones, noteVersions });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx);
@@ -72,6 +75,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     questions,
     messages,
     templates,
+    milestones,
     activity,
     overview,
     noteVersions,

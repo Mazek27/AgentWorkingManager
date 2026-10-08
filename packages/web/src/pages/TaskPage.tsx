@@ -11,6 +11,7 @@ import {
   useDeleteTask,
   useExportTaskToGithub,
   useGithubStatus,
+  useMilestones,
   useMoveSubtask,
   useProject,
   useRestoreTask,
@@ -426,6 +427,38 @@ function QuestionsSection({ task, focus }: { task: TaskDetail; focus: boolean })
   );
 }
 
+/** Milestone of the task (CONTRACT "Milestones"): a select over the project's milestones; shown only when there are any. */
+function MilestoneSelect({ task, disabled }: { task: TaskDetail; disabled: boolean }) {
+  const milestones = useMilestones(task.projectId);
+  const update = useUpdateTask();
+  const list = milestones.data ?? [];
+  if (list.length === 0 && !task.milestoneId) return null;
+  const known = list.some((m) => m.id === task.milestoneId);
+  return (
+    <label className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
+      Milestone
+      <select
+        aria-label="Milestone"
+        className={`${input} w-auto`}
+        value={task.milestoneId ?? ''}
+        disabled={disabled || update.isPending}
+        onChange={(e) =>
+          update.mutate({ id: task.id, projectId: task.projectId, patch: { milestoneId: e.target.value || null } })
+        }
+      >
+        <option value="">None</option>
+        {list.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+          </option>
+        ))}
+        {task.milestoneId && !known && <option value={task.milestoneId}>Unknown milestone</option>}
+      </select>
+      {update.error && <span className="text-red-600 dark:text-red-400">{update.error.message}</span>}
+    </label>
+  );
+}
+
 function TaskBody({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
   const [search] = useSearchParams();
@@ -531,6 +564,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
                   no handoff
                 </span>
               )}
+              <MilestoneSelect task={task} disabled={update.isPending} />
               <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
                 {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
                 {task.assignedAgentId && (

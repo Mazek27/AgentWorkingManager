@@ -19,6 +19,7 @@ describe('openDb / migrations', () => {
         'agents',
         'message_cursors',
         'messages',
+        'milestones',
         'note_versions',
         'project_notes',
         'projects',
@@ -423,6 +424,40 @@ describe('migration 0014_github_issues', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM tasks WHERE external_ref IS NULL').pluck().get()).toBe(2);
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
     expect(indexes).toContain('tasks_project_external_ref_uq');
+    sqlite.close();
+  });
+});
+
+describe('migration 0016_milestones', () => {
+  it('adds milestones and tasks.milestone_id to a DB at 0015 with data; NOCASE unique per project; delete detaches; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0016'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0016 = MIGRATIONS.filter((m) => m.id < '0017');
+    expect(runMigrations(sqlite, upTo0016)).toEqual(['0016_milestones']);
+    expect(runMigrations(sqlite, upTo0016)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, milestone_id FROM tasks').get()).toEqual({ title: 'Existing', milestone_id: null });
+    const add = sqlite.prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+    add.run('m1', 'p', 'v1.0', ts, ts);
+    expect(() => add.run('m2', 'p', 'V1.0', ts, ts)).toThrow(/UNIQUE/);
+    add.run('m3', 'q', 'v1.0', ts, ts);
+    expect(() => add.run('m4', 'nope', 'x', ts, ts)).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('UPDATE tasks SET milestone_id = ? WHERE id = ?').run('m1', 't0');
+    expect(() => sqlite.prepare('UPDATE tasks SET milestone_id = ? WHERE id = ?').run('nope', 't0')).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('DELETE FROM milestones WHERE id = ?').run('m1');
+    expect(sqlite.prepare('SELECT milestone_id FROM tasks WHERE id = ?').pluck().get('t0')).toBeNull();
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_milestone_idx');
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('q');
+    expect(sqlite.prepare('SELECT id FROM milestones').pluck().all()).toEqual([]);
     sqlite.close();
   });
 });

@@ -13,6 +13,8 @@ export const keys = {
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
+  /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
+  milestones: (projectId: string) => ['milestones', projectId] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */

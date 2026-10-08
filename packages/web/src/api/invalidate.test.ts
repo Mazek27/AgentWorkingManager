@@ -32,6 +32,14 @@ describe('invalidateForEvent: notes history', () => {
   });
 });
 
+describe('invalidateForEvent: milestones', () => {
+  it('milestone.changed refreshes the milestone list; task.changed refreshes its counts', () => {
+    expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).toContainEqual(['milestones', 'p']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['milestones', 'p']);
+    expect(invalidatedBy({ type: 'template.changed', projectId: 'p' })).not.toContainEqual(['milestones', 'p']);
+  });
+});
+
 describe('invalidateForEvent: metrics', () => {
   it('activity.added and agent.changed refresh every metrics query of the project', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);

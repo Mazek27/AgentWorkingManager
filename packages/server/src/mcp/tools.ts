@@ -21,6 +21,8 @@ import {
   ReleaseTaskInput,
   RestoreTaskInput,
   SetProjectNotesInput,
+  MilestoneName,
+  SetMilestoneInput,
   SetTemplateInput,
   TEMPLATE_STEPS_MAX,
   TemplateName,
@@ -99,7 +101,7 @@ const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, s
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -118,6 +120,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
         'call get_project_notes when truncated; follow them; null = none), ' +
         "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
+        "milestones (names of the project's milestones: groups of tasks; pass one as list_tasks / create_task milestone), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
@@ -144,6 +147,7 @@ export function registerTools(server: McpServer, services: Services): void {
           recentHandoffs,
           projectNotes,
           templates: templateNames,
+          milestones: milestoneNames,
           definitionOfDone,
           protocolVersion,
           protocolStatus,
@@ -162,6 +166,7 @@ export function registerTools(server: McpServer, services: Services): void {
           recentHandoffs,
           projectNotes,
           templates: templateNames,
+          milestones: milestoneNames,
           definitionOfDone,
         };
         return result;
@@ -187,6 +192,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
         'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
         'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
+        'Pass milestone: "<name>" to list only the tasks of that milestone ("none" = tasks without one). ' +
         'Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
@@ -194,12 +200,19 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const input = ListTasksInput.parse(rest);
         touch(agentId);
+        const milestone =
+          input.milestone === undefined
+            ? undefined
+            : input.milestone.toLowerCase() === 'none'
+              ? ('none' as const)
+              : milestones.mustGetByName(input.projectId, input.milestone).id;
         return {
           tasks: tasks
             .list(input.projectId, {
               status: input.status ? [input.status] : undefined,
               includeArchived: input.includeArchived,
               deleted: input.deleted,
+              milestone,
             })
             .map(lean),
         };
@@ -234,9 +247,12 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
         'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
-        '(names: register_agent templates / list_templates). Returns the task with subtask ids.',
+        '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
+        '(names: register_agent milestones / list_milestones). Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
+        milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
+        milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
         template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
@@ -255,7 +271,7 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position). "notes" REPLACES the task notes (the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the task notes (the previous text stays in the UI history); ' +
         'use add_note to append. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
@@ -280,6 +296,8 @@ export function registerTools(server: McpServer, services: Services): void {
         archived: UpdateTaskInput.shape.archived.describe(
           'true archives a done task (hidden from lists), false restores it.',
         ),
+        milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
+        milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -601,6 +619,63 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: templates.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  server.registerTool(
+    'list_milestones',
+    {
+      title: 'List milestones',
+      description:
+        "Shows the project's milestones (named groups of tasks, e.g. a release or a feature area) with their task counts " +
+        'by status. Pass a name as list_tasks milestone to see its tasks, or as create_task / update_task milestone to file ' +
+        'a task under it. Returns { milestones: [{ name, description, dueDate, taskCounts }] }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          milestones: milestones
+            .list(projectId)
+            .map((m) => ({ name: m.name, description: m.description, dueDate: m.dueDate, taskCounts: m.taskCounts })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'set_milestone',
+    {
+      title: 'Set milestone',
+      description:
+        'Creates a project milestone by name (case-insensitive), or updates the description / due date of the existing one ' +
+        '(omitted fields are kept). Only when the user asks to define one. Returns { name, description, dueDate, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: MilestoneName.describe('Milestone name, e.g. "v1.0" or "Onboarding" (unique per project, case-insensitive).'),
+        description: SetMilestoneInput.shape.description.describe('What the milestone covers; null clears it, omitted keeps it.'),
+        dueDate: SetMilestoneInput.shape.dueDate.describe('Target date YYYY-MM-DD; null clears it, omitted keeps it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetMilestoneInput.parse(rest);
+        const { milestone, created } = milestones.upsertByName(input, actorOf(agentId));
+        return { name: milestone.name, description: milestone.description, dueDate: milestone.dueDate, created };
+      }),
+  );
+
+  server.registerTool(
+    'delete_milestone',
+    {
+      title: 'Delete milestone',
+      description:
+        'Deletes a project milestone by name (case-insensitive). Its tasks stay and are left without a milestone. ' +
+        'Returns { deleted: name }.',
+      inputSchema: { ...projectIdField, name: MilestoneName.describe('Milestone name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: milestones.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   server.registerTool(

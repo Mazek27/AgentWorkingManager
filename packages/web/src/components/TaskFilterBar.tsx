@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { Agent, Status } from '@awm/shared';
+import type { Agent, Milestone, Status } from '@awm/shared';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { statusLabel } from '../lib/format';
 import { EMPTY_FILTERS, hasActiveFilters, type UiFilters } from '../lib/taskFilters';
@@ -65,7 +65,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
 
 /**
  * Filter bar of the project task list: status tabs (+ Orphaned / Needs input toggles, shown when any task
- * qualifies or the toggle is on), "Show archived" (lists archived tasks too), text search, agent, last-updated
+ * qualifies or the toggle is on), "Show archived" (lists archived tasks too), text search, agent, milestone, last-updated
  * date range and Clear (which keeps "Show archived").
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the status tabs (the board's columns are the
  * status filter).
@@ -74,6 +74,7 @@ export function TaskFilterBar({
   filters,
   counts,
   agents,
+  milestones = [],
   onChange,
   hideStatus = false,
   trash,
@@ -81,6 +82,8 @@ export function TaskFilterBar({
   filters: UiFilters;
   counts: FilterCounts;
   agents: Agent[];
+  /** The project's milestones; the select is shown only when there are any (or the URL names one). */
+  milestones?: Milestone[];
   onChange: FilterChange;
   hideStatus?: boolean;
   /** "Trash (n)" toggle at the end of the row (CONTRACT "Soft delete"); shown while n > 0 or open. */
@@ -88,6 +91,8 @@ export function TaskFilterBar({
 }) {
   const active = hasActiveFilters(filters);
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
+  const unknownMilestone =
+    filters.milestone && filters.milestone !== 'none' && !milestones.some((m) => m.id === filters.milestone);
 
   return (
     <div className="mb-3 space-y-2">
@@ -172,6 +177,23 @@ export function TaskFilterBar({
           ))}
           {unknownAgent && <option value={filters.agent}>Unknown agent</option>}
         </select>
+        {(milestones.length > 0 || filters.milestone) && (
+          <select
+            aria-label="Milestone"
+            className={`${smallInput} max-w-48`}
+            value={filters.milestone}
+            onChange={(e) => onChange({ milestone: e.target.value })}
+          >
+            <option value="">All milestones</option>
+            <option value="none">No milestone</option>
+            {milestones.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+            {unknownMilestone && <option value={filters.milestone}>Unknown milestone</option>}
+          </select>
+        )}
         <label className="flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
           Updated
           <input

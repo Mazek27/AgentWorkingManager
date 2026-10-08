@@ -292,4 +292,23 @@ ALTER TABLE subtasks ADD COLUMN deleted_at TEXT;
 CREATE INDEX IF NOT EXISTS tasks_project_deleted_idx ON tasks(project_id, deleted_at);
 `,
   },
+  {
+    // Milestones (CONTRACT "Milestones"): named per-project task groups and the task's membership. Additive only;
+    // existing tasks get NULL (no milestone). Deleting a milestone clears the column (ON DELETE SET NULL).
+    id: '0016_milestones',
+    sql: `
+CREATE TABLE IF NOT EXISTS milestones (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  description TEXT,
+  due_date TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS milestones_project_name_uq ON milestones(project_id, name);
+ALTER TABLE tasks ADD COLUMN milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_project_milestone_idx ON tasks(project_id, milestone_id);
+`,
+  },
 ];
