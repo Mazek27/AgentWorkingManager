@@ -951,3 +951,72 @@ describe('definition of done over REST', () => {
     expect(listed[0]!.dodCheck).toEqual(ticked.dodCheck);
   });
 });
+
+describe('GET /api/projects/:id/tasks filters', () => {
+  type Row = { title: string; updatedAt: string };
+  const list = async (projectId: string, qs: string) => {
+    const res = await app.request(`/api/projects/${projectId}/tasks${qs}`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as Row[]).map((t) => t.title);
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  it('GET /tasks accepts status list, q, agent, dates', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const p = await createProject();
+    const { agent } = services.agents.register({ name: 'alice', project: 'demo' });
+    vi.setSystemTime(new Date('2026-03-01T12:00:00.000Z'));
+    services.tasks.create({ projectId: p.id, title: 'Login page', agentId: agent.id });
+    vi.setSystemTime(new Date('2026-03-02T12:00:00.000Z'));
+    services.tasks.create({ projectId: p.id, title: 'Logout', status: 'blocked', subtasks: ['fix LOGIN redirect'] });
+    vi.setSystemTime(new Date('2026-03-03T12:00:00.000Z'));
+    services.tasks.create({ projectId: p.id, title: '100% coverage', status: 'done' });
+
+    expect(await list(p.id, '')).toEqual(['Login page', 'Logout', '100% coverage']);
+    expect(await list(p.id, '?status=todo,blocked')).toEqual(['Login page', 'Logout']);
+    expect(await list(p.id, '?q=login')).toEqual(['Login page', 'Logout']);
+    expect(await list(p.id, '?q=LOGIN+redirect')).toEqual(['Logout']);
+    expect(await list(p.id, `?q=${encodeURIComponent('0%')}`)).toEqual(['100% coverage']);
+    expect(await list(p.id, `?agent=${agent.id}`)).toEqual(['Login page']);
+    expect(await list(p.id, '?agent=none')).toEqual(['Logout', '100% coverage']);
+    // Inclusive bounds on updatedAt; offsets are normalised to UTC.
+    expect(await list(p.id, '?updatedFrom=2026-03-02T12:00:00.000Z')).toEqual(['Logout', '100% coverage']);
+    expect(await list(p.id, '?updatedTo=2026-03-02T12:00:00.000Z')).toEqual(['Login page', 'Logout']);
+    expect(
+      await list(p.id, `?updatedFrom=${encodeURIComponent('2026-03-02T00:00:00+02:00')}&updatedTo=2026-03-02T23:59:59.999Z`),
+    ).toEqual(['Logout']);
+    expect(await list(p.id, '?q=log&status=blocked&agent=none&updatedFrom=2026-03-01T00:00:00Z')).toEqual(['Logout']);
+  });
+
+  it('GET /tasks returns 400 for bad status, q > 200, bad datetime, from > to', async () => {
+    const p = await createProject();
+    for (const qs of [
+      '?status=bogus',
+      '?status=todo,bogus',
+      `?q=${'x'.repeat(201)}`,
+      '?updatedFrom=yesterday',
+      '?updatedTo=2026-01-01',
+      '?updatedFrom=2026-02-01T00:00:00Z&updatedTo=2026-01-01T00:00:00Z',
+    ]) {
+      const res = await app.request(`/api/projects/${p.id}/tasks${qs}`);
+      expect(res.status, qs).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBeTruthy();
+    }
+    expect((await app.request('/api/projects/nope/tasks?q=x')).status).toBe(404);
+  });
+
+  it('GET /tasks treats empty params as absent', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'A' });
+    services.tasks.create({ projectId: p.id, title: 'B', status: 'done' });
+    expect(await list(p.id, '?status=&q=&agent=&updatedFrom=&updatedTo=')).toEqual(['A', 'B']);
+    expect(await list(p.id, '?q=%20%20')).toEqual(['A', 'B']);
+  });
+
+  it('GET /tasks with unknown agent id returns []', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'A' });
+    expect(await list(p.id, '?agent=no-such-agent')).toEqual([]);
+  });
+});

@@ -14,6 +14,7 @@ import {
   type Status,
   type SummaryInput,
   type Task,
+  type TaskFilter,
   type TaskSummary,
   type TaskDetail,
   type TaskWithCounts,
@@ -41,8 +42,8 @@ import {
   recentHandoffs,
   subtasksOf,
   summaryOf,
+  taskFilterWhere,
   taskLinksOf,
-  tasksInProject,
 } from './task-queries.js';
 
 export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
@@ -233,10 +234,10 @@ export function createTasksService(
   };
 
   return {
-    /** Throws NotFoundError for an unknown project. */
-    list(projectId: string, status?: Status): TaskWithCounts[] {
+    /** Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project. */
+    list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
-      return tasksInProject(db, projectId, status ? [status] : undefined);
+      return queryTasks(db, taskFilterWhere(projectId, filter));
     },
 
     get,

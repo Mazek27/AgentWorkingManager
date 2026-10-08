@@ -603,6 +603,63 @@ export const ListTasksInput = z.object({
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
+// ---------------------------------------------------------------------------
+// Task list filters (CONTRACT "Task list filters")
+// ---------------------------------------------------------------------------
+
+export const TASK_FILTER_Q_MAX = 200;
+/** Whitespace-separated search terms beyond this many are ignored. */
+export const TASK_FILTER_MAX_TERMS = 5;
+
+/** Query-string values: `''` / whitespace-only are treated as absent, so a half-cleared URL never 400s. */
+const emptyAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** One status or a comma list (`todo,blocked`), or an array; deduplicated; an empty list is absent. */
+const StatusList = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v;
+    const parts = v
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts : undefined;
+  },
+  z
+    .array(StatusSchema)
+    .min(1)
+    .transform((list) => [...new Set(list)])
+    .optional(),
+);
+
+/** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
+const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
+
+/**
+ * `GET /api/projects/:id/tasks` filters without the cross-field check, for schemas that extend it
+ * (zod v4 objects with refinements cannot be extended). Use `TaskFilterSchema` to validate.
+ */
+export const TaskFilterBaseSchema = z.object({
+  status: StatusList,
+  /** Case-insensitive (ASCII) substring terms, ANDed, over task title/description/notes and subtask title/notes. */
+  q: z.preprocess(emptyAsAbsent, z.string().trim().min(1).max(TASK_FILTER_Q_MAX).optional()),
+  /** An agent id, or `none` for unassigned tasks. */
+  agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** Inclusive lower bound on `updatedAt`. */
+  updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Inclusive upper bound on `updatedAt`. */
+  updatedTo: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+});
+
+const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
+  !f.updatedFrom || !f.updatedTo || f.updatedFrom <= f.updatedTo;
+
+export const TaskFilterSchema = TaskFilterBaseSchema.refine(updatedRangeOk, {
+  message: 'updatedFrom must be <= updatedTo',
+  path: ['updatedFrom'],
+});
+/** Parsed filter (status as a deduplicated list, dates in UTC ISO form). */
+export type TaskFilter = z.output<typeof TaskFilterSchema>;
+
 export const CreateTaskInput = z.object({
   projectId: Id,
   title: z.string().min(1).max(300),
