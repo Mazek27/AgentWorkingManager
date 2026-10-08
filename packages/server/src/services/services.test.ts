@@ -1918,3 +1918,163 @@ describe('templates', () => {
     expect(register('bob').templates).toEqual(['Bugfix', 'feature']);
   });
 });
+
+describe('definition of done', () => {
+  const dodActivity = (taskId: string) =>
+    svc.activity
+      .listForTask(taskId, 50)
+      .filter((a) => a.type === 'task.status_changed' || a.type === 'task.updated')
+      .reverse()
+      .map((a) => [a.type, a.payload]);
+  const withDod = (texts = ['Tests pass', 'Docs updated', 'Typecheck']) => {
+    const p = svc.projects.create({ name: 'demo' });
+    return svc.projects.update(p.id, { definitionOfDone: texts });
+  };
+
+  it('projects.update sets definitionOfDone, keeps ids for unchanged texts and records project.updated', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    expect(p.definitionOfDone).toEqual([]);
+    events.length = 0;
+    const a = svc.projects.update(p.id, { definitionOfDone: ['Tests pass', ' Docs updated '] });
+    expect(a.definitionOfDone.map((i) => i.text)).toEqual(['Tests pass', 'Docs updated']);
+    expect(new Set(a.definitionOfDone.map((i) => i.id)).size).toBe(2);
+    expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+    const [tests, docs] = a.definitionOfDone;
+    const b = svc.projects.update(p.id, { definitionOfDone: ['Docs updated', 'Lint clean', 'Tests pass'] });
+    expect(b.definitionOfDone[0]).toEqual(docs);
+    expect(b.definitionOfDone[2]).toEqual(tests);
+    expect([tests!.id, docs!.id]).not.toContain(b.definitionOfDone[1]!.id);
+    expect(svc.projects.mustGet(p.id).definitionOfDone).toEqual(b.definitionOfDone);
+    expect(svc.projects.update(p.id, { definitionOfDone: [] }).definitionOfDone).toEqual([]);
+    const updates = svc.activity.listForProject(p.id, 50).filter((x) => x.type === 'project.updated');
+    expect(updates.map((x) => x.payload)).toEqual([
+      { changed: ['definitionOfDone'] },
+      { changed: ['definitionOfDone'] },
+      { changed: ['definitionOfDone'] },
+    ]);
+  });
+
+  it('projects.update with an identical list is a no-op (no activity, no event)', () => {
+    const p = withDod();
+    events.length = 0;
+    const before = svc.activity.listForProject(p.id, 50).length;
+    expect(svc.projects.update(p.id, { definitionOfDone: ['Tests pass', 'Docs updated', 'Typecheck'] })).toEqual(p);
+    expect(svc.activity.listForProject(p.id, 50)).toHaveLength(before);
+    expect(events).toEqual([]);
+  });
+
+  it('tasks.update to done snapshots the DoD with confirmed ids and records dod counts on status_changed', () => {
+    const p = withDod();
+    const [tests, docs, tc] = p.definitionOfDone;
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    expect(t.dodCheck).toBeNull();
+    const done = svc.tasks.update(t.id, { status: 'done', dodConfirmed: [tests!.id, tc!.id, tests!.id] });
+    expect(done.dodCheck?.items).toEqual([
+      { ...tests, confirmed: true },
+      { ...docs, confirmed: false },
+      { ...tc, confirmed: true },
+    ]);
+    expect(done.dodCheck?.checkedAt).toEqual(expect.any(String));
+    expect(svc.tasks.list(p.id)[0]!.dodCheck).toEqual(done.dodCheck);
+    expect(dodActivity(t.id)).toEqual([['task.status_changed', { from: 'todo', to: 'done', dod: { confirmed: 2, total: 3 } }]]);
+  });
+
+  it('tasks.update to done without dodConfirmed succeeds (no hard block) with all items unconfirmed', () => {
+    const { agent, project } = register();
+    svc.projects.update(project.id, { definitionOfDone: ['Tests pass'] });
+    const t = svc.tasks.create({ projectId: project.id, title: 'x', agentId: agent.id });
+    const done = svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    expect(done.status).toBe('done');
+    expect(done.dodCheck?.items.map((i) => i.confirmed)).toEqual([false]);
+  });
+
+  it('tasks.update with an unknown dodConfirmed id throws ConflictError listing the items and writes nothing', () => {
+    const p = withDod(['Tests pass']);
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    events.length = 0;
+    const call = () => svc.tasks.update(t.id, { status: 'done', notes: 'n', dodConfirmed: ['nope'] });
+    expect(call).toThrow(ConflictError);
+    expect(call).toThrow(`Unknown DoD item ids: nope. Current items: ${p.definitionOfDone[0]!.id}=Tests pass`);
+    expect(svc.tasks.get(t.id)).toMatchObject({ status: 'todo', notes: null, dodCheck: null });
+    expect(events).toEqual([]);
+  });
+
+  it('tasks.update dodConfirmed on a done task replaces the set and records task.updated [dodCheck]', () => {
+    const p = withDod(['Tests pass', 'Docs updated']);
+    const [tests, docs] = p.definitionOfDone;
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    svc.tasks.update(t.id, { status: 'done', dodConfirmed: [tests!.id] });
+    const after = svc.tasks.update(t.id, { dodConfirmed: [docs!.id] });
+    expect(after.dodCheck?.items.map((i) => i.confirmed)).toEqual([false, true]);
+    // The same set again is a no-op.
+    events.length = 0;
+    svc.tasks.update(t.id, { dodConfirmed: [docs!.id] });
+    expect(events).toEqual([]);
+    expect(() => svc.tasks.update(t.id, { dodConfirmed: ['nope'] })).toThrow(ConflictError);
+    expect(dodActivity(t.id)).toEqual([
+      ['task.status_changed', { from: 'todo', to: 'done', dod: { confirmed: 1, total: 2 } }],
+      ['task.updated', { changed: ['dodCheck'] }],
+    ]);
+  });
+
+  it('tasks.update dodConfirmed on a non-done task throws ConflictError', () => {
+    const p = withDod(['Tests pass']);
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    const id = p.definitionOfDone[0]!.id;
+    expect(() => svc.tasks.update(t.id, { dodConfirmed: [id] })).toThrow(
+      'dodConfirmed only applies when the task is or becomes done',
+    );
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(() => svc.tasks.update(t.id, { status: 'in_progress', dodConfirmed: [id] })).toThrow(ConflictError);
+  });
+
+  it('reopening a done task clears dodCheck; re-done takes a fresh snapshot', () => {
+    const p = withDod(['Tests pass']);
+    const id = p.definitionOfDone[0]!.id;
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    svc.tasks.update(t.id, { status: 'done', dodConfirmed: [id] });
+    expect(svc.tasks.update(t.id, { status: 'in_progress' }).dodCheck).toBeNull();
+    expect(svc.tasks.update(t.id, { status: 'done' }).dodCheck?.items[0]!.confirmed).toBe(false);
+    expect(dodActivity(t.id).map(([, payload]) => payload)).toEqual([
+      { from: 'todo', to: 'done', dod: { confirmed: 1, total: 1 } },
+      { from: 'done', to: 'in_progress' },
+      { from: 'in_progress', to: 'done', dod: { confirmed: 0, total: 1 } },
+    ]);
+  });
+
+  it('a project without DoD leaves dodCheck null; dodConfirmed ids are then unknown', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    expect(() => svc.tasks.update(t.id, { status: 'done', dodConfirmed: ['x'] })).toThrow(/Unknown DoD item ids: x/);
+    const done = svc.tasks.update(t.id, { status: 'done', dodConfirmed: [] });
+    expect(done.dodCheck).toBeNull();
+    expect(dodActivity(t.id)).toEqual([['task.status_changed', { from: 'todo', to: 'done' }]]);
+    // A done task without a snapshot takes one when confirmations arrive after the DoD was defined.
+    const p2 = svc.projects.update(p.id, { definitionOfDone: ['Tests pass'] });
+    const late = svc.tasks.update(t.id, { dodConfirmed: [p2.definitionOfDone[0]!.id] });
+    expect(late.dodCheck?.items).toEqual([{ ...p2.definitionOfDone[0], confirmed: true }]);
+  });
+
+  it('the snapshot is unaffected by later DoD edits; confirmations validate against the snapshot', () => {
+    const p = withDod(['Tests pass', 'Docs updated']);
+    const [tests, docs] = p.definitionOfDone;
+    const t = svc.tasks.create({ projectId: p.id, title: 'x' });
+    const done = svc.tasks.update(t.id, { status: 'done' });
+    const edited = svc.projects.update(p.id, { definitionOfDone: ['Tests pass', 'Changelog'] });
+    expect(svc.tasks.get(t.id)!.dodCheck).toEqual(done.dodCheck);
+    expect(() => svc.tasks.update(t.id, { dodConfirmed: [edited.definitionOfDone[1]!.id] })).toThrow(ConflictError);
+    const after = svc.tasks.update(t.id, { dodConfirmed: [tests!.id, docs!.id] });
+    expect(after.dodCheck?.items.map((i) => [i.text, i.confirmed])).toEqual([
+      ['Tests pass', true],
+      ['Docs updated', true],
+    ]);
+  });
+
+  it('a task created as done gets an unconfirmed snapshot; register_agent returns definitionOfDone', () => {
+    const p = withDod(['Tests pass']);
+    const t = svc.tasks.create({ projectId: p.id, title: 'x', status: 'done' });
+    expect(t.dodCheck?.items).toEqual([{ ...p.definitionOfDone[0], confirmed: false }]);
+    expect(svc.agents.register({ name: 'alice', project: 'demo' }).definitionOfDone).toEqual(p.definitionOfDone);
+    expect(register('bob', 'other').definitionOfDone).toEqual([]);
+  });
+});

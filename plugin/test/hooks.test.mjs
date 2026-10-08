@@ -12,6 +12,7 @@ import {
   PROTOCOL_VERSION,
   agentName,
   api,
+  dodLines,
   heartbeat,
   NOTES_SHORT_MAX,
   isStale,
@@ -142,6 +143,19 @@ describe('templatesLine', () => {
     expect(templatesLine(many)).not.toContain('t10');
     expect(templatesLine([])).toBe('');
     expect(templatesLine({ error: 'not found' })).toBe('');
+  });
+});
+
+describe('dodLines', () => {
+  it('lists DoD items with ids and is empty without a list', () => {
+    expect(dodLines([{ id: 'd1', text: 'Tests pass' }, { id: 'd2', text: 'Docs updated' }])).toEqual([
+      'Definition of done (confirm via update_task dodConfirmed):',
+      '- Tests pass #d1',
+      '- Docs updated #d2',
+    ]);
+    expect(dodLines([])).toEqual([]);
+    expect(dodLines(undefined)).toEqual([]);
+    expect(dodLines([{ id: 1 }])).toEqual([]);
   });
 });
 
@@ -342,6 +356,33 @@ describe('session-start', () => {
     const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
     expect(failed).not.toContain('Templates:');
     expect(failed).toContain('#t1');
+  });
+
+  it("session-start lists the project's Definition of Done with ids", async () => {
+    routes['GET /api/projects'] = () => [
+      200,
+      [{ id: 'p1', name: 'myrepo', rootPath: null, definitionOfDone: [{ id: 'd1', text: 'Tests pass' }, { id: 'd2', text: 'Docs updated' }] }],
+    ];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/templates'] = () => [200, [{ id: 'x', projectId: 'p1', name: 'feature', description: null, subtasks: ['a'] }]];
+    const ctx = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    const lines = ctx.split('\n');
+    const header = lines.indexOf('Definition of done (confirm via update_task dodConfirmed):');
+    expect(header).toBeGreaterThan(lines.findIndex((l) => l.startsWith('Templates:')));
+    expect(lines.slice(header + 1, header + 3)).toEqual(['- Tests pass #d1', '- Docs updated #d2']);
+    expect(header).toBeLessThan(lines.findIndex((l) => l.startsWith('Protocol v')));
+    expect(ctx).toContain('+ dodConfirmed (ids of the Definition-of-Done items you verified');
+  });
+
+  it('session-start omits the DoD section when the list is empty or missing', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null, definitionOfDone: [] }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    const empty = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(empty).not.toContain('Definition of done (');
+    expect(empty).toContain('#t1');
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    const older = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(older).not.toContain('Definition of done (');
   });
 
   it('protocol tells the agent to follow project notes and record decisions with set_project_notes', async () => {
@@ -654,6 +695,18 @@ describe('capture-state', () => {
       tool_response: mcpResult(task({ status: 'done', summary: null, hint: 'Task done without a handoff.' })),
     });
     expect(readState('s2c').taskId).toBeUndefined();
+  });
+
+  it('update_task done with dodConfirmed (and a dodWarning) clears the current task', async () => {
+    writeState('s2d', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    const dodCheck = { checkedAt: minutesAgo(0), items: [{ id: 'd1', text: 'Tests pass', confirmed: true }, { id: 'd2', text: 'Docs', confirmed: false }] };
+    await runHook('capture-state.mjs', {
+      session_id: 's2d',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1', dodConfirmed: ['d1'] },
+      tool_response: mcpResult(task({ status: 'done', dodCheck, dodWarning: '1/2 DoD items unconfirmed: Docs.' })),
+    });
+    expect(readState('s2d').taskId).toBeUndefined();
   });
 
   it('add_links makes its task current (result taskId, else args.taskId)', async () => {

@@ -231,6 +231,29 @@ describe('migration 0008_task_templates', () => {
   });
 });
 
+describe('migration 0009_definition_of_done', () => {
+  it('adds projects.definition_of_done ([]) and tasks.dod_check (NULL) to a DB at 0008, keeps rows; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0009'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Finished earlier', 'done', 1, ts, ts);
+
+    const upTo0009 = MIGRATIONS.filter((m) => m.id < '0010');
+    expect(runMigrations(sqlite, upTo0009)).toEqual(['0009_definition_of_done']);
+    expect(runMigrations(sqlite, upTo0009)).toEqual([]);
+    expect(sqlite.prepare('SELECT definition_of_done FROM projects WHERE id = ?').pluck().get('p')).toBe('[]');
+    expect(sqlite.prepare('SELECT dod_check FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
+    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([{ title: 'Finished earlier', status: 'done' }]);
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'new', ts, ts);
+    expect(sqlite.prepare('SELECT definition_of_done FROM projects WHERE id = ?').pluck().get('q')).toBe('[]');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

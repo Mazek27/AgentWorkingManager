@@ -9,6 +9,8 @@ import {
   type LinksResult,
   type HandoffBrief,
   type CreateTaskInput,
+  type DodCheck,
+  type DodItem,
   type Status,
   type SummaryInput,
   type Task,
@@ -63,6 +65,23 @@ const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b:
   a.remaining === b.remaining &&
   a.files.length === b.files.length &&
   a.files.every((f, i) => f === b.files[i]);
+
+/**
+ * Throws ConflictError when `confirmed` has ids that are not in `items` (CONTRACT "Definition of done"); the message
+ * lists the valid `id=text` pairs so the agent can retry.
+ */
+export function assertKnownDodIds(confirmed: string[], items: DodItem[]): void {
+  const unknown = confirmed.filter((id) => !items.some((i) => i.id === id));
+  if (unknown.length === 0) return;
+  const current = items.length > 0 ? items.map((i) => `${i.id}=${i.text}`).join('; ') : '(none: the project has no Definition of Done)';
+  throw new ConflictError(`Unknown DoD item ids: ${unknown.join(', ')}. Current items: ${current}`);
+}
+
+/** A DoD check of `items` with `confirmed` ids ticked (ids must be known). */
+export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: string): DodCheck {
+  assertKnownDodIds(confirmed, items);
+  return { checkedAt, items: items.map(({ id, text }) => ({ id, text, confirmed: confirmed.includes(id) })) };
+}
 
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
@@ -232,6 +251,8 @@ export function createTasksService(
         const ts = now();
         const maxPos =
           db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, input.projectId)).get()?.m ?? 0;
+        // A task created as done gets a DoD snapshot like one set to done later (nothing confirmed yet).
+        const dod = input.status === 'done' ? deps.projects.mustGet(input.projectId).definitionOfDone : [];
         const task = db
           .insert(tasks)
           .values({
@@ -245,6 +266,7 @@ export function createTasksService(
             position: maxPos + 1,
             createdAt: ts,
             updatedAt: ts,
+            dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
           })
           .returning()
           .get();
@@ -293,6 +315,11 @@ export function createTasksService(
      * `summary` (any status) stores the handoff with author + time and records `task.handoff {changed, files,
      * remaining}` after `task.status_changed`; an identical summary is a no-op; `null` clears it
      * (`task.updated {changed: ['summary']}`). Status changes never touch the summary.
+     * Definition of done (CONTRACT "Definition of done"): becoming `done` snapshots the project's DoD into
+     * `dodCheck` with the `dodConfirmed` ids ticked (`task.status_changed` gets `dod {confirmed, total}`); on a
+     * task that is already done `dodConfirmed` replaces the confirmed set (`task.updated [dodCheck]`); leaving
+     * `done` clears it. Unknown ids, or `dodConfirmed` on a task that is not (becoming) done -> ConflictError.
+     * Unconfirmed items never block.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -311,6 +338,32 @@ export function createTasksService(
         }
         const changed: string[] = Object.keys(patch);
         const statusChanged = input.status !== undefined && input.status !== cur.status;
+        // Definition of done: undefined = leave dod_check as is.
+        let dodValue: DodCheck | null | undefined;
+        const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
+        if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
+          throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
+        }
+        if (statusChanged && input.status === 'done') {
+          const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
+          assertKnownDodIds(confirmed ?? [], dod);
+          if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed ?? [], now());
+          else if (cur.dodCheck !== null) dodValue = null;
+        } else if (statusChanged && cur.status === 'done') {
+          if (cur.dodCheck !== null) dodValue = null;
+        } else if (confirmed !== undefined) {
+          // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
+          const stored = cur.dodCheck;
+          if (stored) {
+            const next = dodCheckOf(stored.items, confirmed, now());
+            if (next.items.some((item, i) => item.confirmed !== stored.items[i].confirmed)) dodValue = next;
+          } else {
+            const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
+            assertKnownDodIds(confirmed, dod);
+            if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed, now());
+          }
+          if (dodValue !== undefined) changed.push('dodCheck');
+        }
         // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
         // it equals the stored one (task.handoff).
         let summaryValue: string | null | undefined;
@@ -360,13 +413,15 @@ export function createTasksService(
             ...(statusChanged ? { status: input.status } : {}),
             ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
             ...(linksChanged ? nextLinks : {}),
+            ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
             updatedAt: now(),
           })
           .where(eq(tasks.id, id))
           .run();
         const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
         if (statusChanged) {
-          deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status } });
+          const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
+          deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod } });
         }
         if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
         if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });

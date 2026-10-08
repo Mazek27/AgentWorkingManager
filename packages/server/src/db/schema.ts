@@ -1,6 +1,6 @@
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import { ACTIVITY_TYPES, QUESTION_STATUSES, STATUSES } from '@awm/shared';
+import { ACTIVITY_TYPES, QUESTION_STATUSES, STATUSES, type DodCheck, type DodItem } from '@awm/shared';
 
 // Runtime DDL lives in ./migrations.ts; keep both in sync.
 // Note: projects.name is UNIQUE COLLATE NOCASE in the DDL (not expressible here).
@@ -12,6 +12,8 @@ export const projects = sqliteTable('projects', {
   /** Web URL of the repository (http/https, no trailing `/` or `.git`); null = unknown. */
   repoUrl: text('repo_url'),
   description: text('description'),
+  /** Definition of Done: JSON DodItem[] in order (CONTRACT "Definition of done"); '[]' = none. */
+  definitionOfDone: text('definition_of_done', { mode: 'json' }).$type<DodItem[]>().notNull().$defaultFn(() => []),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -91,6 +93,8 @@ export const tasks = sqliteTable(
     /** Linked files / commits (JSON arrays, CONTRACT "Links"). Never selected for task lists. */
     files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** DoD snapshot taken when the task became done (JSON DodCheck); null = none recorded. */
+    dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
   },
   (t) => [index('tasks_project_idx').on(t.projectId)],
 );

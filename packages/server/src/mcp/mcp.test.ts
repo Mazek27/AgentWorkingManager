@@ -807,6 +807,59 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('definition of done', () => {
+    type WithDod = TaskDetail & { definitionOfDone: Array<{ id: string; text: string }>; dodWarning?: string; hint?: string };
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    const setup = async (project: string) => {
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'd1', project });
+      expect(reg.definitionOfDone).toEqual([]);
+      const p = services.projects.update(reg.projectId, { definitionOfDone: ['Tests pass', 'Docs updated'] });
+      const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'X' });
+      return { ...reg, items: p.definitionOfDone, taskId: task.id };
+    };
+
+    it('register_agent and get_task return definitionOfDone', async () => {
+      const { projectId, agentId, items, taskId } = await setup('dod-a');
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dod-a' });
+      expect(RegisterAgentResultSchema.parse(again).definitionOfDone).toEqual(items);
+      expect(Object.keys(again).slice(-2)).toEqual(['templates', 'definitionOfDone']);
+      const got = await call<WithDod>('get_task', { taskId, agentId });
+      expect(got.definitionOfDone).toEqual(items);
+      expect(got.dodCheck).toBeNull();
+      expect(projectId).toBeTruthy();
+    });
+
+    it('update_task done returns dodWarning when items are unconfirmed and none when all are confirmed', async () => {
+      const { agentId, items, taskId } = await setup('dod-b');
+      const partial = await call<WithDod>('update_task', { taskId, agentId, status: 'done', dodConfirmed: [items[0]!.id] });
+      expect(partial.dodCheck?.items.map((i) => i.confirmed)).toEqual([true, false]);
+      expect(partial.dodWarning).toBe(
+        '1/2 DoD items unconfirmed: Docs updated. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.',
+      );
+      expect(partial.hint).toBeDefined();
+      const all = await call<WithDod>('update_task', { taskId, agentId, dodConfirmed: items.map((i) => i.id) });
+      expect(all.dodWarning).toBeUndefined();
+      expect(all.dodCheck?.items.every((i) => i.confirmed)).toBe(true);
+      const notes = await call<WithDod>('update_task', { taskId, agentId, notes: 'later' });
+      expect(notes.dodWarning).toBeUndefined();
+    });
+
+    it('update_task with unknown dodConfirmed (or on a non-done task) returns isError', async () => {
+      const { agentId, items, taskId } = await setup('dod-c');
+      expect(await errorText('update_task', { taskId, agentId, status: 'done', dodConfirmed: ['nope'] })).toBe(
+        `Unknown DoD item ids: nope. Current items: ${items.map((i) => `${i.id}=${i.text}`).join('; ')}`,
+      );
+      expect(await errorText('update_task', { taskId, agentId, dodConfirmed: [items[0]!.id] })).toBe(
+        'dodConfirmed only applies when the task is or becomes done',
+      );
+      expect((await call<TaskDetail>('get_task', { taskId })).status).toBe('todo');
+    });
+  });
+
   it('answers GET with 405 (no standalone SSE stream in stateless mode)', async () => {
     const res = await fetch(url, { headers: { accept: 'text/event-stream' } });
     expect(res.status).toBe(405);
