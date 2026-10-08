@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import type { Activity } from '@awm/shared';
+import type { Activity, Status } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
+import { activityTone } from '../lib/activityTone';
 import { statusLabel, timeAgo } from '../lib/format';
 import { externalRefLabel } from '../lib/github';
-import type { Status } from '@awm/shared';
-import { EmptyState } from './EmptyState';
+import { Chip } from './ui/Chip';
+import { Dot } from './ui/Dot';
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -193,53 +194,57 @@ export function actorLabel(a: Activity): string {
   return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'you (UI)';
 }
 
+/**
+ * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
+ * `<strong>actor</strong> what happened` (+ ` on <task title>` linking to the task with `linkTasks`) and the
+ * relative time underneath. The task page's `ActivityCard` shares the helpers above.
+ */
 export function ActivityTimeline({
   activity,
   linkTasks = false,
+  taskTitles,
 }: {
   activity: Activity[];
-  /** Link entries to their task page (for project-level feeds). */
+  /** Link entries to their task page (project-level feeds). */
   linkTasks?: boolean;
+  /** Task titles by id for the links (the unfiltered task list); unknown ids (trashed, archived) fall back to `#<id>`. */
+  taskTitles?: ReadonlyMap<string, { title: string }>;
 }) {
   const now = useTick(30_000);
   if (activity.length === 0) {
-    return <EmptyState title="No activity yet" />;
+    return <p className="text-sm text-muted">No activity yet.</p>;
   }
   return (
-    <ol className="space-y-3">
+    <ol className="flex flex-col gap-3.5">
       {activity.map((a) => {
-        const description = describeActivity(a);
         const chip = protocolChip(a);
-        const text = chip ? (
-          <>
-            {description}{' '}
-            <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-              {chip}
-            </span>
-          </>
-        ) : (
-          description
-        );
         // Trashed tasks still open (read-only, with Restore); purged ones have no taskId any more.
-        const linkable = linkTasks && a.taskId;
+        const taskId = linkTasks ? a.taskId : null;
         return (
-          <li key={a.id} className="text-sm">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium">{actorLabel(a)}</span>
-              <span className="shrink-0 text-xs text-slate-500 dark:text-zinc-400">
-                {timeAgo(a.createdAt, now)}
+          <li key={a.id} className="flex gap-2.5 text-sm">
+            <Dot tone={activityTone(a)} className="mt-1.5" />
+            <div className="flex min-w-0 flex-col">
+              <span className="break-words">
+                <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}
+                {chip && (
+                  <>
+                    {' '}
+                    <Chip tone="amber">{chip}</Chip>
+                  </>
+                )}
+                {taskId && (
+                  <>
+                    {' on '}
+                    <Link to={`/projects/${a.projectId}/tasks/${taskId}`} className="text-accent-text hover:underline">
+                      {taskTitles?.get(taskId)?.title ?? `#${taskId}`}
+                    </Link>
+                  </>
+                )}
               </span>
+              <time dateTime={a.createdAt} className="text-xs text-muted" title={new Date(a.createdAt).toLocaleString()}>
+                {timeAgo(a.createdAt, now)}
+              </time>
             </div>
-            {linkable ? (
-              <Link
-                to={`/projects/${a.projectId}/tasks/${a.taskId}`}
-                className="block break-words text-slate-600 hover:underline dark:text-zinc-300"
-              >
-                {text}
-              </Link>
-            ) : (
-              <p className="break-words text-slate-600 dark:text-zinc-300">{text}</p>
-            )}
           </li>
         );
       })}
