@@ -4,6 +4,7 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createContext } from './context.js';
 import { createMessagesService } from './messages.js';
+import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
 import { createQuestionsService } from './questions.js';
@@ -17,6 +18,7 @@ export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from '.
 export { protocolNotice } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
+export type { NoteTarget, NoteVersionsService } from './note-versions.js';
 export type { OverviewService } from './overview.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { SubtasksService } from './subtasks.js';
@@ -32,11 +34,12 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects });
   const templates = createTemplatesService(ctx, { activity, agents, projects });
-  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates });
-  const subtasks = createSubtasksService(ctx, { activity, agents, tasks });
+  const noteVersions = createNoteVersionsService(ctx);
+  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, noteVersions });
+  const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx);
-  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview };
+  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions };
 }
 
 export type Services = ReturnType<typeof createServices>;

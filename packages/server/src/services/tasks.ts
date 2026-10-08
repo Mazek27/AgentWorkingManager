@@ -28,6 +28,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import type { NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
@@ -115,6 +116,7 @@ export function createTasksService(
     projects: ProjectsService;
     questions: QuestionsService;
     templates: TemplatesService;
+    noteVersions: NoteVersionsService;
   },
 ) {
   const { db } = ctx;
@@ -350,6 +352,8 @@ export function createTasksService(
 
     if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
     if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
+    // Notes history: keep the text being replaced or cleared (no-op when it was empty).
+    if (patch.notes !== undefined) deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor);
 
     db.update(tasks)
       .set({

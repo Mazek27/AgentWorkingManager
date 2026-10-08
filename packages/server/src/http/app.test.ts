@@ -1188,3 +1188,54 @@ describe('GET /api/overview', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('notes history over REST', () => {
+  type Version = { id: string; taskId: string; subtaskId: string | null; body: string; agentName: string | null; createdAt: string };
+
+  async function createTask(projectId: string, subtasks: string[] = []) {
+    const res = await app.request('/api/tasks', json('POST', { projectId, title: 'T', subtasks }));
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string; subtasks: Array<{ id: string }> };
+  }
+
+  it('GET /api/tasks/:id/note-versions returns newest-first after two PATCHes', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const empty = await app.request(`/api/tasks/${t.id}/note-versions`);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual([]);
+    for (const notes of ['one', 'two', 'three']) {
+      expect((await app.request(`/api/tasks/${t.id}`, json('PATCH', { notes }))).status).toBe(200);
+    }
+    const list = (await (await app.request(`/api/tasks/${t.id}/note-versions`)).json()) as Version[];
+    expect(list.map((v) => v.body)).toEqual(['two', 'one']);
+    expect(list[0]).toMatchObject({ taskId: t.id, subtaskId: null, agentName: null });
+  });
+
+  it('GET ?subtaskId= returns subtask versions; 404 for foreign subtask and unknown task; 400 invalid query', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id, ['a']);
+    const other = await createTask(p.id, ['x']);
+    const subId = t.subtasks[0]!.id;
+    await app.request(`/api/subtasks/${subId}`, json('PATCH', { notes: 'a1' }));
+    await app.request(`/api/subtasks/${subId}`, json('PATCH', { notes: null }));
+    const list = (await (await app.request(`/api/tasks/${t.id}/note-versions?subtaskId=${subId}`)).json()) as Version[];
+    expect(list.map((v) => [v.subtaskId, v.body])).toEqual([[subId, 'a1']]);
+    expect(await (await app.request(`/api/tasks/${t.id}/note-versions`)).json()).toEqual([]);
+    expect((await app.request(`/api/tasks/${t.id}/note-versions?subtaskId=${other.subtasks[0]!.id}`)).status).toBe(404);
+    expect((await app.request('/api/tasks/nope/note-versions')).status).toBe(404);
+    expect((await app.request(`/api/tasks/${t.id}/note-versions?subtaskId=`)).status).toBe(400);
+  });
+
+  it('x-awm-agent-id header is recorded as agentName on the version', async () => {
+    const { agent, project } = services.agents.register({ name: 'scribe', project: 'demo' });
+    const t = await createTask(project.id);
+    await app.request(`/api/tasks/${t.id}`, json('PATCH', { notes: 'draft' }));
+    await app.request(`/api/tasks/${t.id}`, {
+      ...json('PATCH', { notes: 'final' }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    const list = (await (await app.request(`/api/tasks/${t.id}/note-versions`)).json()) as Version[];
+    expect(list).toEqual([expect.objectContaining({ body: 'draft', agentName: 'scribe' })]);
+  });
+});

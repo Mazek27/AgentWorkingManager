@@ -799,6 +799,31 @@ export const AddNoteInput = z.object({
 });
 export type AddNoteInput = z.infer<typeof AddNoteInput>;
 
+/** Notes history (CONTRACT "Notes history"): versions kept per task / per subtask; older ones are pruned. */
+export const NOTE_VERSIONS_PER_TARGET = 20;
+
+/** A previous text of task or subtask notes, saved when it was replaced or cleared (never for add_note appends). */
+export const NoteVersionSchema = z.object({
+  id: Id,
+  taskId: Id,
+  /** null = the task's own notes. */
+  subtaskId: Id.nullable(),
+  /** The full notes text before the replace / clear. */
+  body: z.string(),
+  /** Who replaced it; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  /** When the text was replaced. */
+  createdAt: Timestamp,
+});
+export type NoteVersion = z.infer<typeof NoteVersionSchema>;
+
+/** `GET /api/tasks/:id/note-versions?subtaskId=`; omit `subtaskId` for the task's own notes. */
+export const ListNoteVersionsQuery = z.object({
+  subtaskId: Id.optional(),
+});
+export type ListNoteVersionsQuery = z.infer<typeof ListNoteVersionsQuery>;
+
 /** `ask_human`: a question to the human about a task (status is not changed). */
 export const AskHumanInput = z.object({
   question: z.string().min(1).max(2000),

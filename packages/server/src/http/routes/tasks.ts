@@ -1,8 +1,17 @@
 import { Hono } from 'hono';
-import { AddLinksInput, AddNoteInput, AddSubtasksInput, CreateTaskInput, MoveTaskInput, SyncSubtasksInput, UpdateTaskInput } from '@awm/shared';
+import {
+  AddLinksInput,
+  AddNoteInput,
+  AddSubtasksInput,
+  CreateTaskInput,
+  ListNoteVersionsQuery,
+  MoveTaskInput,
+  SyncSubtasksInput,
+  UpdateTaskInput,
+} from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
-import { parseBody } from '../validate.js';
+import { parseBody, parseQuery } from '../validate.js';
 
 export function taskRoutes(s: Services) {
   const app = new Hono();
@@ -50,6 +59,12 @@ export function taskRoutes(s: Services) {
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
     return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
+  app.get('/:id/note-versions', (c) => {
+    const { subtaskId } = parseQuery(c, ListNoteVersionsQuery);
+    return c.json(s.noteVersions.list(c.req.param('id'), subtaskId));
   });
 
   /** Appends linked files/commits to the task or one of its subtasks; returns the TaskDetail. */
