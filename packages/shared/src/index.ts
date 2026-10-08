@@ -188,6 +188,11 @@ export const TaskSchema = z.object({
   updatedAt: Timestamp,
   /** DoD snapshot recorded when the task became done (null = none recorded, e.g. no DoD or not done). */
   dodCheck: DodCheckSchema.nullable(),
+  /**
+   * When the task was archived (hidden from lists by default), else null. Only done tasks are archived;
+   * leaving done unarchives (CONTRACT "Archiving").
+   */
+  archivedAt: Timestamp.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -237,6 +242,8 @@ export const ACTIVITY_TYPES = [
   'template.created',
   'template.updated',
   'template.deleted',
+  'task.archived',
+  'task.unarchived',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -600,8 +607,33 @@ export type ReleaseTaskInput = z.infer<typeof ReleaseTaskInput>;
 export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
+  includeArchived: z.boolean().optional().describe('Include archived (old done) tasks. Default false.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
+
+// ---------------------------------------------------------------------------
+// Archiving (CONTRACT "Archiving")
+// ---------------------------------------------------------------------------
+
+/** Default age in days after which the server's sweep archives done tasks (`0` disables the sweep). */
+export const DEFAULT_ARCHIVE_AFTER_DAYS = 14;
+
+/** `POST /api/projects/:id/archive-done`: archive done tasks untouched for at least `olderThanDays` days (0 = all). */
+export const ArchiveDoneInput = z.object({
+  olderThanDays: z.number().int().min(0).max(3650),
+});
+export type ArchiveDoneInput = z.infer<typeof ArchiveDoneInput>;
+
+/** `GET /api/projects` / MCP `list_projects` item. */
+export const ProjectWithCountsSchema = ProjectSchema.extend({
+  /** Task counts per status, archived tasks excluded. */
+  taskCounts: SubtaskCountsSchema,
+  /** Archived tasks of the project. */
+  archivedCount: z.number().int(),
+  /** Open questions to the human across the project's tasks. */
+  openQuestions: z.number().int(),
+});
+export type ProjectWithCounts = z.infer<typeof ProjectWithCountsSchema>;
 
 // ---------------------------------------------------------------------------
 // Task list filters (CONTRACT "Task list filters")
@@ -648,6 +680,8 @@ export const TaskFilterBaseSchema = z.object({
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
   updatedTo: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Include archived tasks (default false): `true|false|1|0|yes|no|on|off`. */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -691,6 +725,8 @@ export const UpdateTaskInput = z.object({
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
   /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
+  /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
+  archived: z.boolean().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 

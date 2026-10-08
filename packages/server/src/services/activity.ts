@@ -23,10 +23,10 @@ export function createActivityService(ctx: ServiceContext) {
 
   return {
     /**
-     * Inserts an activity row and queues `activity.added`.
-     * Call it inside the caller's `ctx.mutate` so it shares that transaction.
+     * Inserts an activity row and queues `activity.added` (unless `emit: false`, used by bulk paths that emit
+     * one project-level event instead). Call it inside the caller's `ctx.mutate` so it shares that transaction.
      */
-    record(input: RecordActivityInput): Activity {
+    record(input: RecordActivityInput, opts: { emit?: boolean } = {}): Activity {
       const agentId = input.agentId ?? null;
       const agentName = agentId
         ? (db.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).get()?.name ?? null)
@@ -46,6 +46,7 @@ export function createActivityService(ctx: ServiceContext) {
         })
         .returning()
         .get();
+      if (opts.emit === false) return row;
       ctx.emit({
         type: 'activity.added',
         projectId: row.projectId,

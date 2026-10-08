@@ -2189,3 +2189,187 @@ describe('task list filters', () => {
     expect(() => svc.tasks.list('nope', { q: 'x' })).toThrow(NotFoundError);
   });
 });
+
+describe('archiving', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  /** Sets a task's updatedAt to `days` days ago (bypassing the services). */
+  const age = (taskId: string, days: number) =>
+    sqlite.prepare('UPDATE tasks SET updated_at = ? WHERE id = ?').run(new Date(Date.now() - days * DAY).toISOString(), taskId);
+  const types = (taskId: string) => svc.activity.listForTask(taskId, 50).map((a) => a.type);
+
+  it('update archived:true archives a done task, records task.archived, emits task.changed', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T', status: 'done' });
+    events = [];
+    const d = svc.tasks.update(t.id, { archived: true });
+    expect(d.archivedAt).not.toBeNull();
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.archived', payload: { auto: false }, agentId: null });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'activity.added', projectId: p.id, taskId: t.id });
+    // Same value again: no-op.
+    const before = types(t.id).length;
+    svc.tasks.update(t.id, { archived: true });
+    expect(types(t.id)).toHaveLength(before);
+  });
+
+  it('update archived:true on a non-done task throws ConflictError and writes nothing', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T' });
+    const before = types(t.id);
+    expect(() => svc.tasks.update(t.id, { archived: true, title: 'renamed' })).toThrow(
+      'Only done tasks can be archived (status: todo)',
+    );
+    expect(() => svc.tasks.update(t.id, { archived: true })).toThrow(ConflictError);
+    expect(svc.tasks.get(t.id)).toMatchObject({ title: 'T', archivedAt: null });
+    expect(types(t.id)).toEqual(before);
+  });
+
+  it('status + archived in one call: done+archive ok, todo+archive conflicts', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', status: 'in_progress' });
+    const d = svc.tasks.update(a.id, { status: 'done', archived: true });
+    expect(d).toMatchObject({ status: 'done' });
+    expect(d.archivedAt).not.toBeNull();
+    expect(types(a.id)).toEqual(expect.arrayContaining(['task.archived', 'task.status_changed']));
+    expect(() => svc.tasks.update(a.id, { status: 'todo', archived: true })).toThrow(ConflictError);
+    expect(svc.tasks.get(a.id)).toMatchObject({ status: 'done' });
+    expect(svc.tasks.get(a.id)!.archivedAt).not.toBeNull();
+  });
+
+  it('reopening an archived task unarchives it with reason reopened', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T', status: 'done' });
+    svc.tasks.update(t.id, { archived: true });
+    const d = svc.tasks.update(t.id, { status: 'in_progress' });
+    expect(d).toMatchObject({ status: 'in_progress', archivedAt: null });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'reopened' } });
+  });
+
+  it('archived:false unarchives (manual) and bumps updatedAt; repeated value is a no-op', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T', status: 'done' });
+    svc.tasks.update(t.id, { archived: true });
+    age(t.id, 30);
+    const d = svc.tasks.update(t.id, { archived: false });
+    expect(d).toMatchObject({ status: 'done', archivedAt: null });
+    expect(Date.now() - Date.parse(d.updatedAt)).toBeLessThan(DAY);
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'manual' } });
+    const before = types(t.id).length;
+    svc.tasks.update(t.id, { archived: false });
+    expect(types(t.id)).toHaveLength(before);
+    // Not re-archived by the next sweep: it was just touched.
+    expect(svc.tasks.archiveDone({ olderThanDays: 14 })).toEqual({ archived: 0 });
+  });
+
+  it('subtask changes and notes on an archived task keep it archived', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T', status: 'done', subtasks: ['s'] });
+    svc.tasks.update(t.id, { archived: true });
+    svc.subtasks.update(t.subtasks[0]!.id, { status: 'done' });
+    svc.tasks.addNote(t.id, { text: 'late note' });
+    expect(svc.tasks.get(t.id)!.archivedAt).not.toBeNull();
+  });
+
+  it('list excludes archived by default; includeArchived returns them', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: 'Open' });
+    const done = svc.tasks.create({ projectId: p.id, title: 'Done', status: 'done' });
+    svc.tasks.update(done.id, { archived: true });
+    expect(svc.tasks.list(p.id).map((t) => t.title)).toEqual(['Open']);
+    expect(svc.tasks.list(p.id, { status: ['done'] })).toEqual([]);
+    expect(svc.tasks.list(p.id, { includeArchived: true }).map((t) => t.title)).toEqual(['Open', 'Done']);
+    expect(svc.tasks.list(p.id, { includeArchived: true, status: ['done'] })[0]!.archivedAt).not.toBeNull();
+    // The detail stays reachable.
+    expect(svc.tasks.get(done.id)).toMatchObject({ title: 'Done' });
+  });
+
+  it('register claimableTasks never contain archived tasks', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const done = svc.tasks.create({ projectId: p.id, title: 'Done', status: 'done' });
+    svc.tasks.update(done.id, { archived: true });
+    svc.tasks.create({ projectId: p.id, title: 'Open' });
+    const r = register('alice', 'demo');
+    expect(r.claimableTasks.map((t) => t.title)).toEqual(['Open']);
+    expect(r.otherOpenCount).toBe(0);
+  });
+
+  it('projects.list taskCounts exclude archived and report archivedCount', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    svc.tasks.create({ projectId: p.id, title: 'Open' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', status: 'done' });
+    svc.tasks.create({ projectId: p.id, title: 'B', status: 'done' });
+    svc.tasks.update(a.id, { archived: true });
+    svc.projects.create({ name: 'empty' });
+    const list = svc.projects.list();
+    expect(list.find((x) => x.id === p.id)).toMatchObject({
+      taskCounts: { total: 2, todo: 1, in_progress: 0, done: 1, blocked: 0 },
+      archivedCount: 1,
+    });
+    expect(list.find((x) => x.name === 'empty')).toMatchObject({ archivedCount: 0 });
+  });
+
+  it('archiveDone archives only done tasks older than N days, per project or global', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const q = svc.projects.create({ name: 'other' });
+    const old = svc.tasks.create({ projectId: p.id, title: 'old', status: 'done' });
+    const fresh = svc.tasks.create({ projectId: p.id, title: 'fresh', status: 'done' });
+    const oldOpen = svc.tasks.create({ projectId: p.id, title: 'old open' });
+    const otherOld = svc.tasks.create({ projectId: q.id, title: 'other old', status: 'done' });
+    age(old.id, 20);
+    age(oldOpen.id, 20);
+    age(otherOld.id, 20);
+    expect(svc.tasks.archiveDone({ projectId: p.id, olderThanDays: 14 })).toEqual({ archived: 1 });
+    expect(svc.tasks.get(old.id)!.archivedAt).not.toBeNull();
+    expect(svc.tasks.get(fresh.id)!.archivedAt).toBeNull();
+    expect(svc.tasks.get(oldOpen.id)!.archivedAt).toBeNull();
+    expect(svc.tasks.get(otherOld.id)!.archivedAt).toBeNull();
+    expect(svc.activity.listForTask(old.id, 1)[0]).toMatchObject({
+      type: 'task.archived',
+      payload: { auto: false, olderThanDays: 14 },
+    });
+    // Global (the sweeper): auto flag, actor null.
+    expect(svc.tasks.archiveDone({ olderThanDays: 14, auto: true })).toEqual({ archived: 1 });
+    expect(svc.activity.listForTask(otherOld.id, 1)[0]).toMatchObject({
+      type: 'task.archived',
+      agentId: null,
+      payload: { auto: true, olderThanDays: 14 },
+    });
+    // 0 days = every done task.
+    expect(svc.tasks.archiveDone({ projectId: p.id, olderThanDays: 0 })).toEqual({ archived: 1 });
+    expect(svc.tasks.get(fresh.id)!.archivedAt).not.toBeNull();
+    expect(svc.tasks.archiveDone({ olderThanDays: 0 })).toEqual({ archived: 0 });
+  });
+
+  it('archiveDone emits one task.changed + one activity.added per project and N task.archived rows', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const ids = [1, 2, 3].map((i) => svc.tasks.create({ projectId: p.id, title: `T${i}`, status: 'done' }).id);
+    const agent = register('alice', 'demo');
+    events = [];
+    expect(svc.tasks.archiveDone({ projectId: p.id, olderThanDays: 0 }, { agentId: agent.agent.id })).toEqual({ archived: 3 });
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id }]);
+    expect(events.filter((e) => e.type === 'activity.added')).toEqual([{ type: 'activity.added', projectId: p.id }]);
+    const rows = svc.activity.listForProject(p.id, 50).filter((a) => a.type === 'task.archived');
+    expect(rows.map((r) => r.taskId).sort()).toEqual([...ids].sort());
+    expect(rows.map((r) => r.agentName)).toEqual(['alice', 'alice', 'alice']);
+  });
+
+  it('archiveDone works through more than one chunk', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const n = 503;
+    const ts = new Date(Date.now() - 30 * DAY).toISOString();
+    const insert = sqlite.prepare(
+      "INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, 'done', ?, ?, ?)",
+    );
+    for (let i = 0; i < n; i++) insert.run(`bulk${i}`, p.id, `T${i}`, i, ts, ts);
+    expect(svc.tasks.archiveDone({ olderThanDays: 14, auto: true })).toEqual({ archived: n });
+    expect(svc.projects.list().find((x) => x.id === p.id)).toMatchObject({ archivedCount: n, taskCounts: { total: 0 } });
+  });
+
+  it('archiveDone on unknown project throws NotFoundError', () => {
+    expect(() => svc.tasks.archiveDone({ projectId: 'nope', olderThanDays: 0 })).toThrow(NotFoundError);
+  });
+
+  it('UpdateTaskInput accepts archived', () => {
+    expect(UpdateTaskInput.parse({ archived: false })).toEqual({ archived: false });
+  });
+});

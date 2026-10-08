@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  ArchiveDoneInput,
   CreateProjectInput,
   CreateTemplateInput,
   ListHandoffsQuery,
@@ -67,6 +68,12 @@ export function projectRoutes(s: Services) {
   app.get('/:id/tasks', (c) => {
     const filter = parseQuery(c, TaskFilterSchema);
     return c.json(s.tasks.list(c.req.param('id'), filter));
+  });
+
+  /** Archives the project's done tasks untouched for `olderThanDays` days (0 = all); returns { archived }. */
+  app.post('/:id/archive-done', async (c) => {
+    const { olderThanDays } = await parseBody(c, ArchiveDoneInput);
+    return c.json(s.tasks.archiveDone({ projectId: c.req.param('id'), olderThanDays }, actorFrom(c, s)));
   });
 
   app.get('/:id/questions', (c) => {

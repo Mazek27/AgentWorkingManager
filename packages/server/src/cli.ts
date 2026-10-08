@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { Command, InvalidArgumentError } from 'commander';
-import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { MIGRATIONS } from './db/migrations.js';
@@ -28,6 +28,15 @@ function parseStaleAfter(value: string): number {
     throw new InvalidArgumentError(`Stale threshold must be 0 (off) or at least ${AGENT_LIVE_WINDOW_MS / 60_000} minutes.`);
   }
   return ms;
+}
+
+/** Archive threshold in whole days; `0` disables the archive sweep. */
+function parseArchiveAfterDays(value: string): number {
+  const days = Number(value);
+  if (value.trim() === '' || !Number.isInteger(days) || days < 0 || days > 3650) {
+    throw new InvalidArgumentError('Archive threshold must be an integer number of days 0-3650 (0 = off).');
+  }
+  return days;
 }
 
 function openBrowser(url: string): void {
@@ -72,14 +81,28 @@ program
     `mark agents stale after this many silent minutes; 0 disables (env AWM_STALE_AFTER_MIN, default ${AGENT_STALE_AFTER_MS / 60_000})`,
     parseStaleAfter,
   )
+  .option(
+    '--archive-after-days <n>',
+    `archive done tasks untouched for this many days; 0 disables (env AWM_ARCHIVE_AFTER_DAYS, default ${DEFAULT_ARCHIVE_AFTER_DAYS})`,
+    parseArchiveAfterDays,
+  )
   .option('--open', 'open the UI in the default browser')
-  .action(async (opts: { port?: number; host?: string; db?: string; staleAfter?: number; open?: boolean }) => {
+  .action(async (opts: { port?: number; host?: string; db?: string; staleAfter?: number; archiveAfterDays?: number; open?: boolean }) => {
     const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
     const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
     const dbPath = opts.db ?? defaultDbPath();
     const staleAfterMs =
       opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
-    const server = await startServer({ port, hostname, dbPath, ...(staleAfterMs === undefined ? {} : { staleAfterMs }) });
+    const archiveAfterDays =
+      opts.archiveAfterDays ??
+      (process.env.AWM_ARCHIVE_AFTER_DAYS ? parseArchiveAfterDays(process.env.AWM_ARCHIVE_AFTER_DAYS) : undefined);
+    const server = await startServer({
+      port,
+      hostname,
+      dbPath,
+      ...(staleAfterMs === undefined ? {} : { staleAfterMs }),
+      ...(archiveAfterDays === undefined ? {} : { archiveAfterDays }),
+    });
     if (opts.open) openBrowser(server.url);
   });
 

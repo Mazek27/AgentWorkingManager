@@ -1,4 +1,4 @@
-import { asc, count, eq } from 'drizzle-orm';
+import { asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
   shortenProjectNotes,
@@ -6,6 +6,7 @@ import {
   type DodItem,
   type Project,
   type ProjectNotes,
+  type ProjectWithCounts,
   type ProjectNotesShort,
   type SetProjectNotesInput,
   type UpdateProjectInput,
@@ -17,11 +18,8 @@ import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
 import { normalizeRepoUrl } from './links.js';
 
-export type ProjectWithTaskCounts = Project & {
-  taskCounts: StatusCounts;
-  /** Open questions to the human across the project's tasks. */
-  openQuestions: number;
-};
+/** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
+export type ProjectWithTaskCounts = ProjectWithCounts;
 
 export type ProjectsService = ReturnType<typeof createProjectsService>;
 
@@ -214,8 +212,18 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const grouped = db
         .select({ projectId: tasks.projectId, status: tasks.status, n: count() })
         .from(tasks)
+        .where(isNull(tasks.archivedAt))
         .groupBy(tasks.projectId, tasks.status)
         .all();
+      const archived = new Map(
+        db
+          .select({ projectId: tasks.projectId, n: count() })
+          .from(tasks)
+          .where(isNotNull(tasks.archivedAt))
+          .groupBy(tasks.projectId)
+          .all()
+          .map((r) => [r.projectId, r.n]),
+      );
       const byProject = new Map<string, StatusCounts>();
       for (const g of grouped) {
         const c = byProject.get(g.projectId) ?? emptyCounts();
@@ -232,7 +240,12 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           .all()
           .map((r) => [r.projectId, r.n]),
       );
-      return rows.map((p) => ({ ...p, taskCounts: byProject.get(p.id) ?? emptyCounts(), openQuestions: open.get(p.id) ?? 0 }));
+      return rows.map((p) => ({
+        ...p,
+        taskCounts: byProject.get(p.id) ?? emptyCounts(),
+        archivedCount: archived.get(p.id) ?? 0,
+        openQuestions: open.get(p.id) ?? 0,
+      }));
     },
     get,
     getByName,

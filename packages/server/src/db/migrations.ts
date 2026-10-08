@@ -192,4 +192,13 @@ ALTER TABLE projects ADD COLUMN definition_of_done TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE tasks ADD COLUMN dod_check TEXT;
 `,
   },
+  {
+    // Archiving (CONTRACT "Archiving"): nullable flag + timestamp. No backfill: existing rows are not archived;
+    // the server's first sweep archives old done tasks. Runs once, so the plain ALTER is safe.
+    id: '0010_task_archived_at',
+    sql: `
+ALTER TABLE tasks ADD COLUMN archived_at TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_archived_idx ON tasks(project_id, archived_at);
+`,
+  },
 ];

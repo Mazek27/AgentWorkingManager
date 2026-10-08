@@ -95,8 +95,10 @@ export const tasks = sqliteTable(
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** DoD snapshot taken when the task became done (JSON DodCheck); null = none recorded. */
     dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
+    /** When the task was archived (CONTRACT "Archiving"); null = not archived. Archived implies status done. */
+    archivedAt: text('archived_at'),
   },
-  (t) => [index('tasks_project_idx').on(t.projectId)],
+  (t) => [index('tasks_project_idx').on(t.projectId), index('tasks_project_archived_idx').on(t.projectId, t.archivedAt)],
 );
 
 export const subtasks = sqliteTable(
