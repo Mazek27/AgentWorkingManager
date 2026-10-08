@@ -1,11 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
-import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '../api/queries';
-import { taskHref } from '../components/TaskCard';
-import { TASK_SEARCH_ID, type FilterChange } from '../components/TaskFilterBar';
-import { projectTabHref } from '../lib/nav';
-import { BOARD_STATUSES } from '../lib/format';
+import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
+import { taskHref } from '@/lib/hrefs';
+import { projectTabHref } from '@/lib/nav';
+import { STATUS_ORDER } from '@/lib/status';
 import {
   NO_COUNTS,
   archivableCount,
@@ -13,17 +12,19 @@ import {
   navColumns,
   taskIndexOf,
   type TaskView,
-} from '../lib/projectTasks';
-import { isInteractiveTarget } from '../lib/shortcuts';
+} from '@/lib/projectTasks';
+import { isInteractiveTarget } from '@/lib/shortcuts';
 import {
   EMPTY_FILTERS,
+  TASK_SEARCH_ID,
   hasActiveFilters,
   parseFilters,
   toPageFilter,
   toSearchParams,
-} from '../lib/taskFilters';
-import { columnPageParams, listPageParams } from '../lib/taskPages';
-import { toggleTrashParam, trashCount } from '../lib/trash';
+  type FilterChange,
+} from '@/lib/taskFilters';
+import { columnPageParams, listPageParams } from '@/lib/taskPages';
+import { toggleTrashParam, trashCount } from '@/lib/trash';
 import { useHotkeys } from './useHotkeys';
 import { useListSelection } from './useListSelection';
 
@@ -103,7 +104,7 @@ export function useProjectTasks({
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
-  const columnLists = BOARD_STATUSES.map((st) => columns[st]);
+  const columnLists = STATUS_ORDER.map((st) => columns[st]);
   // The loaded rows: the List query's, or every column's in board order (each column is one status).
   const [todo, inProgress, blocked, done] = [columns.todo.items, columns.in_progress.items, columns.blocked.items, columns.done.items];
   const boardItems = useMemo(() => [...todo, ...inProgress, ...blocked, ...done], [todo, inProgress, blocked, done]);

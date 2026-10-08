@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useCreateTask, useMilestones, useTasks, useTemplates } from '@/api/queries';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { MultiSelect } from '@/components/ui/MultiSelect';
+import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
+import { countLabel, splitLines } from '@/lib/format';
+
+/**
+ * The "New task" form (title, description, template, milestone, subtasks, blocked by); shown in the project
+ * layout's dialog. "Blocked by" is a `MultiSelect` of the project's open tasks (Q-1).
+ */
+export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+  const create = useCreateTask(projectId);
+  const tasks = useTasks(projectId);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [subtasks, setSubtasks] = useState('');
+  const [blockedBy, setBlockedBy] = useState<string[]>([]);
+  const templates = useTemplates(projectId);
+  const [templateName, setTemplateName] = useState('');
+  const milestones = useMilestones(projectId);
+  const [milestoneId, setMilestoneId] = useState('');
+  const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
+  const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = title.trim();
+    if (!t) return;
+    const lines = splitLines(subtasks);
+    create.mutate(
+      {
+        title: t,
+        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(lines.length > 0 ? { subtasks: lines } : {}),
+        ...(blockedBy.length > 0 ? { blockedBy } : {}),
+        ...(template ? { template: template.name } : {}),
+        ...(milestoneId ? { milestoneId } : {}),
+      },
+      { onSuccess: onDone },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <FormField id="t-title" label="Title">
+        <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required maxLength={300} />
+      </FormField>
+      <FormField id="t-desc" label="Description">
+        <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormField>
+      {templates.data && templates.data.length > 0 && (
+        <FormField id="t-template" label="Template">
+          <Select
+            id="t-template"
+            value={templateName}
+            onValueChange={setTemplateName}
+            options={[
+              { value: '', label: 'None' },
+              ...templates.data.map((t) => ({ value: t.name, label: `${t.name} (${countLabel(t.subtasks.length, 'step')})` })),
+            ]}
+          />
+        </FormField>
+      )}
+      {milestones.data && milestones.data.length > 0 && (
+        <FormField id="t-milestone" label="Milestone">
+          <Select
+            id="t-milestone"
+            value={milestoneId}
+            onValueChange={setMilestoneId}
+            options={[{ value: '', label: 'None' }, ...milestones.data.map((m) => ({ value: m.id, label: m.name }))]}
+          />
+        </FormField>
+      )}
+      <FormField id="t-sub" label="Subtasks (one per line)">
+        <Textarea id="t-sub" rows={4} value={subtasks} onChange={(e) => setSubtasks(e.target.value)} />
+        {template && (
+          <div className="mt-1 text-xs text-muted">
+            <p>+ {countLabel(template.subtasks.length, 'template step')} after these:</p>
+            <ol className="ml-4 list-decimal">
+              {template.subtasks.map((step, i) => (
+                <li key={i}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </FormField>
+      {openTasks.length > 0 && (
+        <FormField id="t-deps" label="Blocked by (optional)">
+          <MultiSelect
+            id="t-deps"
+            options={openTasks.map((t) => ({ value: t.id, label: t.title }))}
+            value={blockedBy}
+            onValueChange={setBlockedBy}
+            noun="task"
+            placeholder="None"
+          />
+        </FormField>
+      )}
+      <MutationError error={create.error} />
+      <div className="flex justify-end gap-2">
+        <Button onClick={onDone}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={create.isPending || !title.trim()}>
+          {create.isPending ? 'Creating...' : 'Create task'}
+        </Button>
+      </div>
+    </form>
+  );
+}

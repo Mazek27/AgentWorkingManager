@@ -1,0 +1,75 @@
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { useAgents, useProjects } from '@/api/queries';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { useLiveStatus } from '@/hooks/useLiveUpdates';
+import { useNotifier } from '@/hooks/useNotifications';
+import { useTick } from '@/hooks/useTick';
+import { inboxCount, liveCount } from '@/lib/nav';
+import { NotificationSettings } from '@/components/shell/NotificationSettings';
+import { ShortcutHelp } from '@/components/shell/ShortcutHelp';
+import { ThemeToggle } from '@/components/shell/ThemeToggle';
+import { MobileTopBar } from '@/components/shell/MobileTopBar';
+import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
+import { Sidebar } from '@/components/shell/Sidebar';
+
+/**
+ * The app frame (replaces the old top header): sidebar on `md+`, a top bar with a navigation sheet below it,
+ * and the routed page in `<main>`. Wires the sidebar counts (`useProjects`, `useAgents` on the 15 s tick) and
+ * the SSE status; desktop notifications are driven from here.
+ */
+export function AppShell() {
+  useNotifier();
+  const projects = useProjects();
+  const agents = useAgents();
+  const now = useTick();
+  const { status } = useLiveStatus();
+  const { pathname, search } = useLocation();
+  const nav = useDisclosure();
+
+  // The sheet closes on navigation; Radix closes it on Escape and on the overlay.
+  const { setOpen: setNavOpen } = nav;
+  useEffect(() => setNavOpen(false), [pathname, search, setNavOpen]);
+
+  const inbox = inboxCount(projects.data ?? []);
+  const live = liveCount(agents.data ?? [], now);
+  const list = projects.data ?? [];
+
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <MobileTopBar inboxCount={inbox} open={nav.open} onToggle={nav.toggle} />
+      <MobileNavSheet
+        open={nav.open}
+        onOpenChange={nav.setOpen}
+        projects={list}
+        inboxCount={inbox}
+        liveCount={live}
+        status={status}
+        controls={
+          <>
+            <ThemeToggle />
+            <NotificationSettings />
+          </>
+        }
+      />
+      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 overflow-y-auto border-r border-line bg-surface md:block">
+        <Sidebar
+          projects={list}
+          inboxCount={inbox}
+          liveCount={live}
+          status={status}
+          controls={
+            <>
+              <ShortcutHelp />
+              <ThemeToggle />
+              <NotificationSettings />
+            </>
+          }
+        />
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

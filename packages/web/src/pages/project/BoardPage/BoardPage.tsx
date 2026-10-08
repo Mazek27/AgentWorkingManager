@@ -1,0 +1,108 @@
+import { useMemo } from 'react';
+import { useProjectQuestions } from '@/api/queries';
+import { BoardFilters } from '@/components/board/BoardFilters';
+import { KanbanBoard } from '@/components/board/KanbanBoard';
+import { EmptyState } from '@/components/common/EmptyState';
+import { LoadMore } from '@/components/common/LoadMore';
+import { Loading } from '@/components/common/Loading';
+import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
+import { useProjectLayout } from '@/components/shell/ProjectLayout';
+import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
+import { FilteredSummary } from '@/components/tasks/FilteredSummary';
+import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
+import { TrashView } from '@/components/tasks/TrashView';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { useProjectTasks } from '@/hooks/useProjectTasks';
+
+/**
+ * The Board tab (`/projects/:id`, spec 3.1): search + agent filter in the tab bar (more filters behind a
+ * disclosure), the single-line questions banner, then the kanban columns, each paged (infinite scroll at its end).
+ * Hotkeys, URL filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task"
+ * modal from the project layout.
+ */
+export function BoardPage() {
+  const { project, agents, openNewTask } = useProjectLayout();
+  const projectId = project.id;
+  const pt = useProjectTasks({ projectId, view: 'board', openNewTask });
+  const { feed, columns, visible, counts, filtersActive, reorderable, trash } = pt;
+  const totals = useMemo(
+    () => ({
+      todo: columns.todo.total,
+      in_progress: columns.in_progress.total,
+      blocked: columns.blocked.total,
+      done: columns.done.total,
+    }),
+    [columns.todo.total, columns.in_progress.total, columns.blocked.total, columns.done.total],
+  );
+  const partial = {
+    todo: columns.todo.hasNextPage,
+    in_progress: columns.in_progress.hasNextPage,
+    blocked: columns.blocked.hasNextPage,
+    done: columns.done.hasNextPage,
+  };
+  const questions = useProjectQuestions(projectId, 'open');
+  const archive = useDisclosure();
+
+  return (
+    <MilestoneNamesContext.Provider value={pt.milestoneNames}>
+      <div className="flex flex-col gap-[18px]">
+        <BoardFilters
+          filters={pt.filters}
+          counts={counts}
+          agents={agents}
+          milestones={pt.milestones.data ?? []}
+          onChange={pt.changeFilters}
+          trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
+        />
+
+        {!trash.open && <QuestionsBanner questions={questions.data ?? []} taskIndex={pt.taskIndex} />}
+
+        {trash.open ? (
+          <div>
+            <TrashView projectId={projectId} query={trash.query} />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {feed.isPending && <Loading />}
+            {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
+            {feed.loaded && (
+              <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
+            )}
+            {!reorderable && visible.length > 1 && (
+              <p className="text-xs text-muted">
+                Clear the filters{pt.filters.archived ? ' and hide archived tasks' : ''} to move cards.
+              </p>
+            )}
+            {feed.loaded && (feed.total > 0 || !filtersActive) && (
+              <div className={feed.isPlaceholderData ? 'opacity-60' : undefined}>
+                <KanbanBoard
+                  projectId={projectId}
+                  tasks={visible}
+                  taskIndex={pt.taskIndex}
+                  disabled={!reorderable}
+                  selectedId={pt.selection.selectedId}
+                  archivable={pt.archivableCount}
+                  onArchive={archive.onOpen}
+                  totals={totals}
+                  partial={partial}
+                  onLoadMore={(status) => columns[status].fetchNextPage()}
+                  columnEnd={(status) => (
+                    <LoadMore
+                      hasNextPage={columns[status].hasNextPage}
+                      isFetchingNextPage={columns[status].isFetchingNextPage}
+                      isFetching={columns[status].isFetching}
+                      isError={columns[status].isFetchNextPageError}
+                      onLoadMore={columns[status].fetchNextPage}
+                    />
+                  )}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
+      </div>
+    </MilestoneNamesContext.Provider>
+  );
+}

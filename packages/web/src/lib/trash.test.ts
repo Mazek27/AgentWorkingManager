@@ -3,7 +3,7 @@ import type { Trash } from '@awm/shared';
 import {
   deleteSubtaskText,
   deleteTaskText,
-  deletedBannerText,
+  DELETED_BANNER_NOTE,
   showTrashToggle,
   toggleTrashParam,
   trashCount,
@@ -41,9 +41,8 @@ describe('trash toggle', () => {
   });
 });
 
-describe('deletedBannerText', () => {
-  it('says how long the task has been in the trash', () => {
-    const now = Date.parse('2026-10-08T12:00:00.000Z');
-    expect(deletedBannerText('2026-10-08T10:00:00.000Z', now)).toMatch(/^In the trash since 2h ago\./);
+describe('DELETED_BANNER_NOTE', () => {
+  it('tells what the trash means for the task', () => {
+    expect(DELETED_BANNER_NOTE).toBe('It is hidden from the board and from agents; restore it to edit it again.');
   });
 });

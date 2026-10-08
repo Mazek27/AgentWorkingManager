@@ -3,7 +3,7 @@
  * legacy `/webhooks` redirect, and the sidebar counts (Inbox badge, "N live").
  */
 import type { Agent, Project } from '@awm/shared';
-import { agentState } from './format';
+import { agentState } from './agents';
 
 export type ProjectTab = 'board' | 'list' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
 
@@ -67,13 +67,6 @@ export function activeProjectTab(pathname: string): ProjectTab | null {
   if (!seg) return null;
   if (seg.rest.length > 1) return null;
   return TAB_BY_SEGMENT.get(seg.rest[0] ?? '') ?? null;
-}
-
-/** Legacy path → its replacement, or null when the pathname is current (`/projects/x/webhooks` → settings). */
-export function legacyRedirect(pathname: string): string | null {
-  const seg = projectSegments(pathname);
-  if (!seg || seg.rest.length !== 1 || seg.rest[0] !== 'webhooks') return null;
-  return webhooksRedirect(seg.projectId);
 }
 
 /** The global sidebar items; `/` matches exactly, the others by prefix (`/inbox?question=x` stays active). */
