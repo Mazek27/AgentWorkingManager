@@ -10,12 +10,12 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects` | — | `Project[]` with extra `taskCounts: {total, todo, in_progress, done, blocked}` and `openQuestions` (open questions across the project, see "Questions") |
 | POST | `/api/projects` | `CreateProjectInput` (optional `repoUrl`, see "Links") | `Project` (201; every `Project` has `repoUrl: string \| null`) |
 | GET | `/api/projects/:id` | — | `Project` |
-| PATCH | `/api/projects/:id` | `UpdateProjectInput` (`repoUrl` http(s) URL, `null` clears; other schemes 400) | `Project` |
+| PATCH | `/api/projects/:id` | `UpdateProjectInput` (`repoUrl` http(s) URL, `null` clears; other schemes 400; `definitionOfDone: string[]` replaces the Definition of Done, see "Definition of done": 400 on more than 20 items, an item over 200 chars or empty after trimming, or duplicates (case-insensitive)) | `Project` (every `Project` has `definitionOfDone: DodItem[]`) |
 | GET | `/api/projects/:id/notes` | — | `ProjectNotes` `{projectId, notes: string \| null, version, updatedAt, updatedByName}` (see "Project notes"); never written = `version` 0, `notes` null; 404 unknown project |
 | PUT | `/api/projects/:id/notes` | `SetProjectNotesInput` `{text (max 10000), mode?: 'replace' \| 'append' (default replace), baseVersion?}` | `ProjectNotes`; 400 invalid, 404 unknown project, 409 stale `baseVersion` or an append past 10000 chars |
 | GET | `/api/projects/:id/templates` | — | `TaskTemplate[]` `{id, projectId, name, description, subtasks: string[], createdAt, updatedAt}` ordered by name (case-insensitive), see "Task templates"; 404 unknown project |
 | POST | `/api/projects/:id/templates` | `CreateTemplateInput` `{name (trimmed, 1..50), description? (max 2000), subtasks (1..50 titles, each trimmed 1..300)}` | `TaskTemplate` (201); 400 invalid, 404 unknown project, 409 name taken in the project (case-insensitive) |
-| GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
+| GET | `/api/projects/:id/tasks?status=` | — | `TaskWithCounts[]` ordered by `position, createdAt` (each with `dodCheck`, see "Definition of done", and with `blockedBy` + `isReady`, see "Dependencies", and `orphaned`, see "Agent staleness", and `openQuestions`, see "Questions") |
 | GET | `/api/projects/:id/agents` | — | `Agent[]` (each with `staleAt`) |
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
 | GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
@@ -23,7 +23,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects/:id/questions?status=` | — (`ListQuestionsQuery`: `open \| answered \| cancelled`) | `Question[]` newest first, max 100 (see "Questions"); 404 unknown project, 400 bad status |
 | POST | `/api/tasks` | `CreateTaskInput` (no `agentId` from UI; optional `blockedBy`; optional `template` name, see "Task templates") | `TaskDetail` (201); 404 unknown template (`Template not found: <name> (available: a, b)` / `(none defined)`), nothing created |
 | GET | `/api/tasks/:id` | — | `TaskDetail` (task + counts + assignedAgent + blockedBy/isReady + subtasks (each with `files` / `commits`) + last 50 activity + `blockedByTasks` / `blocks` + `openQuestions` + `questions`, newest first + `summary`, see "Handoff summary" + the task's own `files` / `commits`, see "Links") |
-| PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears; `summary {changed, files?, remaining?}` writes the handoff, `null` clears it; `files` / `commits` replace the linked lists, `[]` clears) | `TaskDetail`; 400 invalid summary or SHA. No `hint` over REST. |
+| PATCH | `/api/tasks/:id` | `UpdateTaskInput` (`blockedBy` replaces the set, `[]` clears; `summary {changed, files?, remaining?}` writes the handoff, `null` clears it; `files` / `commits` replace the linked lists, `[]` clears; `dodConfirmed: string[]` = verified DoD item ids, see "Definition of done") | `TaskDetail`; 400 invalid summary or SHA; 409 unknown `dodConfirmed` ids or `dodConfirmed` on a task that is not (becoming) done. No `hint` / `dodWarning` over REST. |
 | POST | `/api/tasks/:id/links` | `AddLinksInput` `{subtaskId?, files?, commits?}` (at least one entry) | `TaskDetail` (200); appends, see "Links"; 400 invalid (bad SHA, empty, too many per call), 404 unknown task / subtask not in the task, 409 per-entity cap |
 | DELETE | `/api/tasks/:id` | — | 204 |
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
@@ -41,7 +41,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
 | GET | `/api/events` | — | SSE stream |
 
-Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; a task template name already used in the project (`Template name already exists: <name>`), see "Task templates"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
+Errors: `{ "error": string, "details"?: unknown }` with 400 (validation), 404 (not found), 409 (conflict: duplicate project name; `PATCH /api/tasks/:id` changing `assignedAgentId` with a valid `x-awm-agent-id` while another live agent holds the task, see "Claiming"; dependency on itself, on a task of another project, or closing a cycle; answering or cancelling a question that is not open; a message to an agent of another project or to the sender itself; linking more than 200 files / 100 commits to one task or subtask (`Too many files linked (max 200)`); a project-notes write with a stale `baseVersion` or an append that would exceed 10000 chars, see "Project notes"; a task template name already used in the project (`Template name already exists: <name>`), see "Task templates"; unknown `dodConfirmed` ids (`Unknown DoD item ids: x. Current items: id=text; ...`) or `dodConfirmed` on a task that is not (becoming) done, see "Definition of done"; with a valid `x-awm-agent-id`, starting a task that is not ready via `POST`/`PATCH /api/tasks`, `PATCH /api/subtasks/:id` or `PUT .../subtasks/sync`, see "Dependencies"), 500. An unknown `blockedBy` id is 404 `Task not found: <id>`; more than 20 ids is 400.
 
 ## SSE (`/api/events`)
 
@@ -72,8 +72,9 @@ Web maps events to TanStack Query invalidations:
 ## Activity payloads
 
 - `task.created` `{title, subtaskCount, template?}` (`template` = the canonical stored name, only when the task was created from a template; `subtaskCount` includes the template's steps)
-- `task.status_changed` / `subtask.status_changed` `{from, to}`
-- `task.updated` / `subtask.updated` `{changed: string[]}` (field names)
+- `task.status_changed` / `subtask.status_changed` `{from, to}`; a task becoming `done` with a DoD snapshot adds `dod: {confirmed, total}` (see "Definition of done")
+- `task.updated` / `subtask.updated` `{changed: string[]}` (field names; `'dodCheck'` when the confirmations of a done task's DoD check change)
+- `project.updated` `{changed: string[]}` (field names: `name`, `rootPath`, `repoUrl`, `description`, `definitionOfDone`)
 - `subtask.created` `{title}` (one row per subtask) — when created via `create_task` with subtasks, still one `task.created` + N `subtask.created`
 - `task.deleted` / `subtask.deleted` `{title}`
 - `agent.registered` `{name, clientProtocol: number | null, protocolStatus: 'current' | 'outdated' | 'newer'}` (`clientProtocol` = the `protocolVersion` the agent passed, null if none; rows from before protocol versioning have only `{name}` and get no chip in the UI)
@@ -100,6 +101,7 @@ Web maps events to TanStack Query invalidations:
 - Setting a task to `done` is allowed even with open subtasks (agent decides), but the UI shows a warning badge.
 - When a subtask changes status and the parent task is `todo`, the server promotes the task to `in_progress` (records a `task.status_changed`).
 - When all subtasks become `done` the task is **not** auto-completed (agent must write the handoff summary and mark done).
+- Unconfirmed Definition-of-Done items (see "Definition of done") never block `done`; the UI shows an amber `DoD c/t` chip.
 - A handoff `summary` (see "Handoff summary") is optional for `done` and allowed on any status; status changes never touch it.
 - Orphaning (see "Agent staleness") never changes a task's status, assignee or `updatedAt`.
 - Questions (see "Questions") never change a task's status; setting a task to `done` cancels its open questions.
@@ -201,6 +203,28 @@ Named per-project subtask lists (`task_templates`), e.g. `feature` → implement
 - **Writes** record `template.created {name, stepCount}`, `template.updated {name, changed}` (field names: `name`, `description`, `subtasks`), `template.deleted {name}` (`taskId` null) and emit `template.changed {projectId}` + `activity.added` after commit. An update that changes nothing writes no activity and emits nothing. A name taken (also by another process, via the unique index) → 409 / `isError` `Template name already exists: <name>`.
 - **Discovery**: `register_agent` returns `templates` (names only, sorted case-insensitively); the plugin's SessionStart hook reads `GET /api/projects/:id/templates` and adds `Templates: a, b — create_task template: "<name>" appends their steps.` (max 10 names) before the protocol reminder.
 
+### Definition of done
+
+Per-project completion checklist; marking a task `done` records which items were confirmed. It never blocks.
+
+- **Stored** (migration `0009_definition_of_done`): `projects.definition_of_done` (JSON `DodItem[]`, `NOT NULL DEFAULT '[]'`) and `tasks.dod_check` (JSON `DodCheck`, `NULL` = no check recorded). Existing projects get `[]`, existing tasks (also done ones) `null` (no warning).
+- **`DodItem`** `{id, text}`; **`DodCheck`** `{checkedAt, items: [{id, text, confirmed}]}` (a snapshot of the texts; `checkedAt` = when it was taken or its confirmations last changed). `Project.definitionOfDone` is on every `Project`; `dodCheck` is on every `TaskWithCounts` / `TaskDetail` (lists included). `dodSummary(check)` in shared returns `{confirmed, total, missing: string[]}` or null.
+- **Edit** only over REST / UI: `PATCH /api/projects/:id` `definitionOfDone: string[]` replaces the list (`DodTextsInput`: each trimmed 1..`DOD_ITEM_TEXT_MAX` = 200 chars, at most `MAX_DOD_ITEMS` = 20, unique case-insensitively; else 400). Order = input order; an item whose trimmed text equals an existing item's text keeps that item's id, others get new ids. A resulting list equal to the current one is a no-op (no activity, no event); otherwise `project.updated {changed: ['definitionOfDone']}` + `project.changed`. No MCP tool edits it. `[]` clears it.
+- **Confirm** with `dodConfirmed: string[]` (item ids, de-duplicated, max 20) on `update_task` / `PATCH /api/tasks/:id`, in the same IMMEDIATE transaction as the rest of the update (`nextStatus = status ?? current status`):
+
+  | Case | `dodCheck` | Error (409 / `isError`, nothing written) |
+  |---|---|---|
+  | becomes `done`, project DoD non-empty | snapshot of the current project DoD, `confirmed` = id in `dodConfirmed` (absent = none) | unknown id: `Unknown DoD item ids: x. Current items: id1=text1; id2=text2` |
+  | becomes `done`, project DoD empty | stays `null` | non-empty `dodConfirmed` (unknown ids; `Current items: (none: ...)`) |
+  | already `done`, `dodConfirmed` given | confirmed set **replaced** on the snapshot (ids validated against the snapshot's items); without a snapshot and with a non-empty project DoD a snapshot is taken now | unknown id |
+  | not done and not becoming done, `dodConfirmed` given | — | `dodConfirmed only applies when the task is or becomes done` |
+  | `done` -> other status | `null` (history stays in the activity log); becoming done again takes a fresh snapshot | — |
+
+  A task created with `status: "done"` (`create_task` / `POST /api/tasks`) gets a snapshot with nothing confirmed. Later DoD edits never change an existing snapshot; ids from `register_agent` may go stale when an item's text is edited (the 409 lists the current items; unchanged texts keep their ids).
+- **Activity / events** (no new types): becoming done with a snapshot records `task.status_changed {from, to, dod: {confirmed, total}}`; changed confirmations on a done task add `'dodCheck'` to `task.updated.changed` (the same row as other changed fields); an equal confirmed set is a no-op. Events: the usual `task.changed` / `project.changed` + `activity.added`.
+- **Never blocks**: done with unconfirmed items is always allowed. MCP `update_task` adds `dodWarning: "<n>/<total> DoD items unconfirmed: <text>; <text>. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note."` (next to `hint`) when the call set `status: "done"` or passed `dodConfirmed`, the task is done and its check has unconfirmed items. REST adds nothing; the UI shows an amber `DoD c/t` chip on the task card and page, and checkboxes on the task page (each toggle PATCHes the full confirmed set; a human can confirm items an agent left open).
+- **Discovery**: `register_agent` returns `definitionOfDone` (`[{id, text}]`, always present, after `templates`); MCP `get_task` adds `definitionOfDone` (the project's current list) to the task. The plugin's SessionStart hook reads it from `GET /api/projects` and, when non-empty, adds `Definition of done (confirm via update_task dodConfirmed):` + `- <text> #<id>` lines after the templates line.
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
@@ -213,16 +237,16 @@ Algorithm (one transaction): match items to existing subtasks by exact title (ca
 
 ## Protocol versioning
 
-The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **9**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
+The agent-facing protocol (call order, tool names/args/statuses the instructions mention, result fields agents must act on) has one integer version, `AWM_PROTOCOL_VERSION` in `@awm/shared` (currently **11**; unversioned legacy clients count as **0**). The server speaks exactly one version; there is no negotiation and an outdated client is never rejected.
 
 | Version | Lives in | Bumped when |
 |---|---|---|
 | `AWM_PROTOCOL_VERSION` (int) | `packages/shared/src/index.ts` | Agent behaviour must change. Not for wording fixes or optional new tools. |
-| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 9)`). |
+| Server semver | `packages/server/package.json` | Releases. Exposed as MCP `serverInfo.version`, `/api/meta.serverVersion`, `awm --version` (`0.1.0 (protocol 11)`). |
 | Plugin semver | `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/package.json` (kept equal) | Any plugin change; **minor** bump when the plugin adopts a new protocol. |
 | Plugin protocol | `PROTOCOL_VERSION` in `plugin/hooks/scripts/lib.mjs` | Same commit as an `AWM_PROTOCOL_VERSION` bump (the plugin is zero-dependency and cannot import shared). |
 
-The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v9.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
+The MCP instructions (`MCP_INSTRUCTIONS`, served live, first line `AWM agent protocol v11.`) are the authority; the CLAUDE.md block, the plugin's SessionStart text and its skills are cached copies tagged with the version they implement. `packages/server/src/protocol.test.ts` records a sha256 of each protocol text per version and checks that the plugin constant equals `AWM_PROTOCOL_VERSION`, so any text change forces a conscious bump decision.
 
 To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; update the protocol texts (`MCP_INSTRUCTIONS`, `claude-md-block.ts`, `protocolLines()` in the plugin, the `awm-start`/`awm-plan` skills, README "Agent protocol"); add a fingerprint entry for the new version; minor-bump the plugin; add a row to the table at the end of this section.
 
@@ -237,7 +261,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 9 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 11 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
@@ -265,3 +289,4 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 | 8 | Linked files and commits: after each commit agents call `add_links` (SHA + key files, repo-relative) on the task or a subtask (`subtaskId`); `get_task` returns `files` / `commits` on the task and each subtask; `update_task` / `update_subtask` `files` / `commits` replace; a handoff's `files` are linked to the task. Plugin 0.10.0 (protocol step 6; `capture-state` makes the `add_links` task current). |
 | 9 | Project notes: `register_agent` returns `projectNotes` (short form, first ≤1500 chars; `get_project_notes` when `truncated`), which agents read and follow; agents record project-wide decisions and conventions with `set_project_notes` `mode: "append"` (`replace` with `baseVersion` only to condense or correct). Plugin 0.11.0 (protocol line 11; SessionStart shows the notes' short form before the task list). |
 | 10 | Task templates: `register_agent` returns `templates` (names of the project's templates); agents pass `template: "<name>"` to `create_task` when one fits, which appends that template's steps after their own `subtasks` (`list_templates` shows them; `set_template` / `delete_template` manage them). Plugin 0.12.0 (protocol line 2; SessionStart lists the template names before the protocol reminder). |
+| 11 | Definition of done: `register_agent` / `get_task` return the project's `definitionOfDone` (`[{id, text}]`); agents finishing a task pass `update_task` `dodConfirmed` = the ids of the items they actually verified (never unchecked ones; unmet items explained in the notes); done is never blocked, but `update_task` returns `dodWarning` for unconfirmed items. Plugin 0.13.0 (protocol line 7; SessionStart lists the DoD items with ids after the templates line; `awm-plan` ends plans with a "Verify Definition of Done" step). |
