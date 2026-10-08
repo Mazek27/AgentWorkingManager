@@ -85,7 +85,7 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
     <div className="space-y-3">
       <div ref={listRef} className="max-h-96 overflow-y-auto">
         {messages.isPending && <Loading />}
-        {messages.error && <p className="text-sm text-red-600">{messages.error.message}</p>}
+        {messages.error && <p className="text-sm text-red-600 dark:text-red-400">{messages.error.message}</p>}
         {messages.data && ordered.length === 0 && (
           <EmptyState title="No messages yet" description="Agents coordinate here; you can write to them too." />
         )}
@@ -126,7 +126,7 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
             onKeyDown={onKeyDown}
           />
         </div>
-        {post.error && <p className="text-sm text-red-600">{post.error.message}</p>}
+        {post.error && <p className="text-sm text-red-600 dark:text-red-400">{post.error.message}</p>}
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
             {left <= COUNTER_FROM ? `${left} characters left` : ''}

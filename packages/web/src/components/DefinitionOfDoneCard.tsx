@@ -57,7 +57,7 @@ export function DefinitionOfDoneCard({ project }: { project: Project }) {
             aria-controls="dod-body"
             onClick={() => setExpanded((v) => !v)}
           >
-            <span aria-hidden="true" className="inline-block w-3 text-slate-400">
+            <span aria-hidden="true" className="inline-block w-3 text-slate-400 dark:text-zinc-500">
               {expanded ? '▾' : '▸'}
             </span>
             Definition of done ({items.length})
@@ -89,8 +89,8 @@ export function DefinitionOfDoneCard({ project }: { project: Project }) {
                   if (e.key === 'Escape') setEditing(false);
                 }}
               />
-              {problem && <p className="text-sm text-red-600">{problem}</p>}
-              {update.error && <p className="text-sm text-red-600">{update.error.message}</p>}
+              {problem && <p className="text-sm text-red-600 dark:text-red-400">{problem}</p>}
+              {update.error && <p className="text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
               <div className="flex gap-2">
                 <button type="submit" className={btnPrimary} disabled={update.isPending || !!problem}>
                   {update.isPending ? 'Saving...' : 'Save'}

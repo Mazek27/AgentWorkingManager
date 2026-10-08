@@ -174,7 +174,7 @@ export function NoteHistory({
           {versions.isPending ? (
             <p className="text-xs text-slate-500 dark:text-zinc-400">Loading...</p>
           ) : versions.error ? (
-            <p role="alert" className="text-xs text-red-600">
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
               {versions.error.message}
             </p>
           ) : list.length === 0 ? (

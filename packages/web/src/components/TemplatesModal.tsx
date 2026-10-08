@@ -78,7 +78,7 @@ function TemplateForm({
           maxLength={50}
           placeholder="feature"
         />
-        {nameConflict && <p className="mt-1 text-xs text-red-600">{error.message}</p>}
+        {nameConflict && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error.message}</p>}
       </div>
       <div>
         <label className={label} htmlFor="tpl-desc">
@@ -104,9 +104,9 @@ function TemplateForm({
           onChange={(e) => setSteps(e.target.value)}
           placeholder={'Run tests\nUpdate docs\nTypecheck'}
         />
-        {tooMany && <p className="mt-1 text-xs text-red-600">At most {TEMPLATE_STEPS_MAX} steps.</p>}
+        {tooMany && <p className="mt-1 text-xs text-red-600 dark:text-red-400">At most {TEMPLATE_STEPS_MAX} steps.</p>}
       </div>
-      {error && !nameConflict && <p className="text-sm text-red-600">{error.message}</p>}
+      {error && !nameConflict && <p className="text-sm text-red-600 dark:text-red-400">{error.message}</p>}
       <div className="flex items-center justify-between gap-2">
         <div>
           {template && (
@@ -170,7 +170,7 @@ export function TemplatesModal({ projectId, open, onClose }: { projectId: string
             Standard step lists. A task created with a template gets your own subtasks first, then the template's steps.
           </p>
           {templates.isPending && <Loading />}
-          {templates.error && <p className="text-sm text-red-600">{templates.error.message}</p>}
+          {templates.error && <p className="text-sm text-red-600 dark:text-red-400">{templates.error.message}</p>}
           {templates.data && templates.data.length === 0 && <p className={`text-sm ${mutedText}`}>No templates yet.</p>}
           {templates.data && templates.data.length > 0 && (
             <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-zinc-800 dark:border-zinc-800">

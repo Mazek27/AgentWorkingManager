@@ -72,7 +72,7 @@ function SubtaskDetails({ subtask, projectId, project }: { subtask: Subtask; pro
         }
         onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
       />
-      {update.error && <p className="text-xs text-red-600">{update.error.message}</p>}
+      {update.error && <p className="text-xs text-red-600 dark:text-red-400">{update.error.message}</p>}
     </div>
   );
 }
@@ -159,7 +159,7 @@ export function SubtaskRow({
         <button
           type="button"
           onClick={onDelete}
-          className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+          className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400 dark:hover:bg-red-950"
           title="Delete subtask"
           aria-label="Delete subtask"
         >
