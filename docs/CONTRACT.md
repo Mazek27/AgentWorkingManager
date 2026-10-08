@@ -21,6 +21,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects/:id/activity?limit=50` | — | `Activity[]` newest first |
 | GET | `/api/projects/:id/metrics?from=&to=&includeSubtasks=&includeArchived=` | — (`MetricsQuery`: `from` / `to` ISO-8601, default the last 30 days ending now; `includeSubtasks` / `includeArchived` `stringbool`, default false) | `ProjectMetrics` (see "Metrics"; read-only); 400 invalid query, `from >= to` or a window over 366 days, 404 unknown project |
 | GET | `/api/projects/:id/timeline?from=&to=&gapMin=` | — (`TimelineQuery`: `from` / `to` ISO-8601, default the last 24 hours ending now; `gapMin` int 1..120, default 30 = `SESSION_GAP_MS`) | `Timeline` (see "Session timeline"; read-only); 400 invalid query, `from >= to` or a window over 31 days, 404 unknown project |
+| GET | `/api/projects/:id/export?format=&since=&until=&includeSubtasks=&includeArchived=` | — (`ExportQuery`: `format` `json` (default) or `md`; `since` / `until` `YYYY-MM-DD` (inclusive UTC day) or ISO-8601; `includeSubtasks` (default false) / `includeArchived` (default true) `stringbool`; empty values = absent) | `json`: `ProjectChangelog`; `md`: `200 text/markdown; charset=utf-8` (see "Changelog export"; read-only; both send `Cache-Control: no-store`); 400 invalid query or `since` after `until`, 404 unknown project (JSON `{error}` for `format=md` too) |
 | GET | `/api/projects/:id/messages?limit=50` | — (`ListMessagesQuery`: `limit` 1..200, default 50) | `Message[]` newest first, direct messages included (see "Messages"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/handoffs?limit=5` | — (`ListHandoffsQuery`: `limit` 1..20, default 5) | `HandoffBrief[]` newest first (see "Handoff summary"); 404 unknown project, 400 bad limit |
 | GET | `/api/projects/:id/questions?status=` | — (`ListQuestionsQuery`: `open \| answered \| cancelled`) | `Question[]` newest first, max 100 (see "Questions"); 404 unknown project, 400 bad status |
@@ -87,8 +88,8 @@ Desktop notifications (web only; preferences in `localStorage['awm.notifications
 Web maps events to TanStack Query invalidations:
 
 - `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it), `['overview']`
-- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]` (prefix of the task's and its subtasks' notes-history queries `['note-versions', taskId, subtaskId ?? 'task']`; fetched only while a History panel is open), `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`
-- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]`, `['overview']`
+- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]` (prefix of the task's and its subtasks' notes-history queries `['note-versions', taskId, subtaskId ?? 'task']`; fetched only while a History panel is open), `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`, `['changelog', projectId]` (prefix of every Export preview `['changelog', projectId, search]`; fetched only while the dialog is open)
+- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]`, `['overview']`, `['changelog', projectId]`
 - `activity.added` → `['task', taskId]`, `['activity', projectId]`, `['metrics', projectId]` (prefix of every metrics query `['metrics', projectId, range, 'tasks' | 'subtasks']`; the `activity` hint is consumed separately by desktop notifications), `['timeline', projectId]` (prefix of every timeline query `['timeline', projectId, range]`)
 - `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`, `['overview']`, `['metrics', projectId]`, `['timeline', projectId]` (`lastSeenAt` extends the latest session and decides whether a timeline bar is still open)
 - `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`, `['overview']`
@@ -319,6 +320,36 @@ Old done tasks are hidden (flag, not delete), so lists and agent context stay sm
 - **Sessions** follow the metrics rule ("Metrics", Sessions: `agent.registered` starts one, `agent.stale` ends one, the latest is extended to `lastSeenAt` within the gap; sweep rows `agent.stale` / `task.orphaned` and auto-archive rows are never activity) with gap `gapMs` = `gapMin` minutes (default `SESSION_GAP_MS`, 30 min). Only rows in the window are read, so a session crossing `from` starts at its first in-window row; sessions are clipped to `[from, to]`. A single-row session has `start == end` (the UI draws a minimum-width bar). Each session has `eventCount` and `taskIds` (distinct, most recent first, at most 10). **Open**: the lane's agent is live (seen within `AGENT_LIVE_WINDOW_MS`), `to >= now` and its last session ended within the gap of now; that session's `end` is `now` and the UI grows it with its own clock.
 - **Markers** (per lane, on the actor's rows in the window): `task.status_changed` to `done` / `blocked`, `subtask.status_changed` to `blocked` (`subtaskId` set), and `question.asked` (`kind: 'question'`); `{at, kind, taskId, subtaskId}`.
 - **Lanes** `{agentId, name, live, lastSeenAt, staleAt, eventCount, sessions, markers}`: one per actor with a session or marker in the window, plus agents of the project seen in the window that wrote nothing (empty `sessions`; read-only calls write no activity, so such agents show no bars). Name = the agent's current name, else the rows' denormalised `agent_name`. UI changes form one lane `{agentId: null, name: "You (UI)"}` (`METRICS_UI_AGENT_NAME`, drawn muted). Order: lanes with an open session first, then newest last session end, the UI lane last. Two concurrent Claude sessions registered under the same name share one agent row, so they share one lane.
+
+### Changelog export
+
+`GET /api/projects/:id/export` (web: "Export" dialog on the project page, which always asks for `format=md`; CLI `awm export`, which reads the database directly) turns a project's done tasks into release notes. Pure read: no table, no column, no activity, no events, no MCP tool. One read transaction loads the done tasks (with subtask counts), their summary / links, the task-level status rows of the project's activity (`task.created`, `task.status_changed`, `task.claimed`, `task.released`, `task.deleted`) and, with `includeSubtasks`, their done subtasks; `changelog.build` / `taskCompletions` (`services/changelog.ts`, `services/metrics.ts`) do the rest.
+
+- **Included**: tasks whose status is `done` now (reopened tasks drop out, deleted ones are gone), archived ones too unless `includeArchived=false` (flagged `archived`).
+- **`completedAt` / `completedBy`**: the metrics completion rule ("Metrics", Completions): the latest transition to `done` of the status replay (creation in `done` counts; reopened and done again = the last time) and that row's denormalised `agentName` (null = the UI). Without such a row (legacy data) `completedAt` = the task's `createdAt` and `completedBy` null. `updatedAt` is never used.
+- **Range**: `since <= completedAt <= until` (`ProjectChangelog.since` / `until` are the resolved bounds, null = open; `resolveChangelogRange` in shared). A date-only `since` is `T00:00:00.000Z`, a date-only `until` `T23:59:59.999Z` (inclusive UTC days, server-TZ independent).
+- **`summary`** (`summarySource`): the handoff's `changed` (`'handoff'`, see "Handoff summary"), else the last timestamped note paragraph (`[<ISO>Z] ` prefix stripped; notes replaced without timestamps = the whole trimmed notes; `'notes'`), else null. Truncated to `EXPORT_SUMMARY_MAX_CHARS` = 2000 (`…`). A reopened task keeps its old handoff and a note written after `done` wins over earlier ones (documented limitations). `remaining` = the handoff's `remaining` (`''` without one); `commits` / `files` = the task's own linked lists ("Links").
+- **`openSubtasks`** = subtasks not `done` (done-with-open-subtasks is allowed); with `includeSubtasks=true` each entry has `subtasks`: its done subtasks `{title, status: 'done'}` in board order.
+- **Order**: `completedAt` desc, then task id. `total` = number of entries; no pagination.
+- **Markdown** (`renderChangelogMarkdown`, deterministic: no `generatedAt`, `
+` line endings, trailing newline):
+
+```
+# Changelog: <project name>
+
+_Completed 2026-09-01 to 2026-10-07 · 12 tasks_
+
+## 2026-10-07
+
+- **Add dark mode** (claude-3)
+  Switched Tailwind to class strategy; toggle in header.
+  Commits: `1a2b3c4`, `5d6e7f8`
+  - [x] Wire toggle
+- **Fix SSE reconnect**
+  _(2 subtasks not done)_
+```
+
+  Header variants `Completed <since> to <until>` / `Completed since <since>` / `Completed through <until>` / `Completed (all time)` (a bound on a whole UTC day boundary shows as the date, otherwise as the ISO time); one `## YYYY-MM-DD` group per UTC completion day, newest first; `(agent)` omitted when `completedBy` is null; `*` in titles escaped; summary lines indented 2 spaces, runs of blank lines collapsed; `Commits:` with 7-char SHAs only when linked; `_(n subtasks not done)_` only when `openSubtasks > 0`; no summary = title line only; no entries = `_No completed tasks in this range._`.
 
 ## Agent attribution from REST (for hooks)
 
