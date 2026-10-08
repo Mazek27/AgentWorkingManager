@@ -77,7 +77,8 @@ therefore the plugin; **[MCP-cfg]** = changes transport/config only; no tag = se
    connect). New sessions pick it up automatically.
 3. Hook scripts (`plugin/hooks/scripts/*.mjs`) take effect immediately (run per event);
    `hooks.json`, skills and `plugin/.mcp.json` need `/reload-plugins` or a new session.
-4. Projects set up with `awm init`: run `awm init <repo>` again to replace the CLAUDE.md block.
+4. Projects set up with `awm init`: run `awm init <repo>` again to replace the CLAUDE.md block (and
+   refresh hooks installed with `--hooks`; new hook events in `hooks.json` need `awm init <repo> --hooks <sets>`).
 
 ### 1. Multi-agent coordination
 

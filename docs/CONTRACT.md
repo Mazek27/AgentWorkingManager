@@ -415,6 +415,8 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 
 `--check` never writes; a refused `awm init` writes neither CLAUDE.md nor `.mcp.json`.
 
+**Hooks (`awm init --hooks`).** Not part of the agent protocol: entries in `<repo>/.claude/settings.local.json` that run `plugin/hooks/scripts/*.mjs` from the AWM checkout, generated from `plugin/hooks/hooks.json` and marked by the command suffix `--awm-source=init`. `--check` also prints the hooks state: `none` (exit unaffected), `current`, `outdated` (installed entries differ from what `awm init` with the same `--url` would write now; exit 1 when the block is `current`), or unverifiable (plugin dir not found, invalid JSON; exit unaffected). `awm init` (any mode) reads and validates CLAUDE.md, `.mcp.json` and `settings.local.json` before writing any of them. `--remove` undoes `mcpServers.awm`, the block and the marked hooks (a corrupt block refuses with exit 2 and writes nothing).
+
 | Protocol | Changes |
 |---|---|
 | 0 | Legacy: unversioned CLAUDE.md block, plugin <= 0.2.0. |
