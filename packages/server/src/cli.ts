@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { Command, InvalidArgumentError } from 'commander';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
+import { runExport } from './cli/export.js';
 import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit } from './cli/init.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { MIGRATIONS } from './db/migrations.js';
@@ -153,6 +154,40 @@ program
     if (previous.state === 'modified') console.log('replaced locally modified block');
     if (previous.state === 'newer') console.log(`Downgraded AWM block (--force): protocol v${previous.version} -> v${AWM_PROTOCOL_VERSION}`);
   });
+
+program
+  .command('export')
+  .description('Print a Markdown (or JSON) changelog of the done tasks of a project; reads the database directly')
+  .argument('[project]', 'project name (case-insensitive) or id; optional when there is exactly one project')
+  .option('-f, --format <format>', 'md or json', 'md')
+  .option('--since <date>', 'completed on or after this date (YYYY-MM-DD, UTC) or ISO-8601 time')
+  .option('--until <date>', 'completed on or before this date (YYYY-MM-DD, inclusive, UTC) or ISO-8601 time')
+  .option('--subtasks', 'list the done subtasks of each task')
+  .option('--no-archived', 'leave out archived tasks (included by default)')
+  .option('-o, --out <file>', 'write to this file instead of stdout')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(
+    async (
+      project: string | undefined,
+      opts: { format: string; since?: string; until?: string; subtasks?: boolean; archived: boolean; out?: string; db?: string },
+    ) => {
+      const result = await runExport({
+        project,
+        format: opts.format,
+        since: opts.since,
+        until: opts.until,
+        subtasks: opts.subtasks,
+        archived: opts.archived,
+        out: opts.out,
+        dbPath: opts.db ?? defaultDbPath(),
+      });
+      if (result.outPath) {
+        console.error(`Wrote ${result.total} task(s) of ${result.projectName} to ${result.outPath}`);
+      } else {
+        process.stdout.write(result.output);
+      }
+    },
+  );
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : err);
