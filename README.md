@@ -37,6 +37,31 @@ Dev mode:
 pnpm dev            # server on :4000 (tsx watch) + Vite UI on :5173 (proxies /api and /mcp to :4000)
 ```
 
+## Web UI
+
+- **Theme**: the header button cycles System / Light / Dark (remembered per browser in `localStorage['awm.theme']`; System follows the OS setting live).
+- **Keyboard shortcuts** (press `?` or the header `?` button for the list; off while typing in a field or while a dialog is open):
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Select the next / previous task (project list, or within a board column) or project (projects page) |
+| `h` / `l` | Board: select in the previous / next column |
+| `o` / `Enter` | Open the selected task or project |
+| `n` | New task (project page) / New project (projects page) |
+| `/` | Focus the task search (`Esc` clears it, a second `Esc` leaves the box) |
+| `Esc` | Close the dialog, or clear the selection |
+| `?` | Show / hide the shortcut help |
+
+### View from your phone (LAN)
+
+The UI ships a web app manifest and icons, so "Add to Home Screen" gives an "AWM" icon that opens the board full screen.
+
+1. Start the server bound to your computer's LAN address: `pnpm awm serve --host 192.168.1.20` (your IP; `ipconfig` / `ip addr`).
+   Do **not** use `--host 0.0.0.0` for this: the `Host` allowlist (DNS-rebinding guard) only accepts localhost and a *specific* bind address, so a phone opening `http://<LAN-IP>:4000` gets `403 Forbidden host`.
+2. On a phone in the same Wi-Fi open `http://<LAN-IP>:4000` and use "Add to Home Screen" (iOS Safari: Share menu; Android Chrome: menu).
+
+Caveats: there is no authentication, so only do this on a network you trust (anyone on it can read and change every task). Over plain HTTP Chrome offers a home-screen shortcut rather than a full install, desktop notifications are unavailable, and there is no service worker / offline mode (the board needs the live server anyway).
+
 ## CLI reference
 
 ```
@@ -215,8 +240,8 @@ project 1 --- * task 1 --- * subtask
 
 ## Security notes
 
-- The server binds to `127.0.0.1` by default and has **no authentication**. Use `--host` (e.g. `0.0.0.0`) only on networks you trust; anyone who can reach the port can read and change all tasks.
-- `/api` and `/mcp` enforce a `Host` allowlist (localhost, 127.0.0.1, [::1] and the bind host; guards against DNS rebinding) and a CSRF check: state-changing requests that carry an `Origin` header must come from an allowed host or the Vite dev server (`localhost:5173`). Requests without `Origin` (curl, MCP clients) pass.
+- The server binds to `127.0.0.1` by default and has **no authentication**. Use `--host <LAN-IP>` only on networks you trust; anyone who can reach the port can read and change all tasks.
+- Every request (UI, `/api`, `/mcp`) must carry an allowed `Host` header: localhost, 127.0.0.1, [::1] and the bind host when it is a specific address (`0.0.0.0` / `::` add nothing, so other machines are refused; see "View from your phone"). This guards against DNS rebinding. `/api` and `/mcp` also enforce a CSRF check: state-changing requests that carry an `Origin` header must come from an allowed host or the Vite dev server (`localhost:5173`). Requests without `Origin` (curl, MCP clients) pass.
 - Data is stored unencrypted in the SQLite file (`~/.awm/awm.db` by default); don't put secrets in task notes.
 
 ## Development
