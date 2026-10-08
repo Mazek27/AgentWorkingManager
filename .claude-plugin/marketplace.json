@@ -8,8 +8,8 @@
     {
       "name": "awm",
       "source": "./plugin",
-      "description": "AWM task board integration: MCP server config, task-tracking and inbox hooks and the awm-start / awm-plan skills",
-      "version": "0.18.0"
+      "description": "AWM task board integration: MCP server config, task-tracking and inbox hooks and the awm-start / awm-plan / awm-update skills (plugin and server version check)",
+      "version": "0.19.0"
     }
   ]
 }
