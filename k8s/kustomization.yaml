@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: awm
+# Only the replaceable resources live here. The namespace and the PVC with the SQLite database are in
+# k8s/persistent/ and are applied separately (`pnpm k8s:init`, or the Skaffold before-deploy hook), so
+# `skaffold delete` / Ctrl+C in `skaffold dev` never removes the database.
+resources:
+  - deployment.yaml
+  - service.yaml
+images:
+  # Plain `kubectl apply -k k8s/` uses the locally built image (`docker build -t awm:local .`).
+  # Skaffold matches by image name and overrides the tag with its own content hash.
+  - name: awm
+    newTag: local

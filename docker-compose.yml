@@ -1,0 +1,17 @@
+services:
+  awm:
+    build: .
+    image: awm:local
+    container_name: awm
+    ports:
+      - "127.0.0.1:4000:4000"   # loopback only (no API token); host port must equal AWM_PORT (Host allowlist)
+    environment:
+      AWM_PORT: "4000"
+      AWM_AUTH: "off"      # local tool: no API token
+      # AWM_LOG: "1"
+    volumes:
+      - awm-data:/data
+    restart: unless-stopped
+
+volumes:
+  awm-data:

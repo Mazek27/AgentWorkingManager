@@ -1,0 +1,45 @@
+# Local dev loop on Docker Desktop Kubernetes:
+#   skaffold dev        # build image, deploy k8s/, watch files, rebuild + redeploy on change, stream logs
+#   skaffold run        # one-shot build + deploy
+#   skaffold delete     # remove Deployment + Service only
+# The namespace and the PVC with the SQLite database (k8s/persistent/) are applied by the before-deploy hook
+# below and are NOT part of the deployed manifests, so neither `skaffold delete` nor Ctrl+C in `skaffold dev`
+# touches the database. Remove them by hand: kubectl delete -f k8s/persistent (destroys the DB).
+# Install: https://skaffold.dev/docs/install/  (or: choco install skaffold / scoop install skaffold)
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: awm
+build:
+  local:
+    push: false              # Docker Desktop shares the image with the cluster
+    useBuildkit: true
+  tagPolicy:
+    sha256: {}               # tag by content; Skaffold rewrites the image ref in the manifests
+  artifacts:
+    - image: awm
+      context: .
+      docker:
+        dockerfile: Dockerfile
+      sync: {}               # no file sync: TS must be compiled, always rebuild
+manifests:
+  kustomize:
+    paths: [k8s]
+deploy:
+  kubectl:
+    hooks:
+      before:
+        - host:
+            command: ["kubectl", "apply", "-f", "k8s/persistent"]   # namespace + PVC, kept across deploys/cleanup
+  statusCheck: true
+portForward:
+  - resourceType: service
+    resourceName: awm
+    namespace: awm
+    port: 4000
+    localPort: 4000          # keep 4000: the server's Host allowlist includes the port
+profiles:
+  - name: no-forward         # when the LoadBalancer already exposes localhost:4000
+    patches:
+      - op: remove
+        path: /portForward
