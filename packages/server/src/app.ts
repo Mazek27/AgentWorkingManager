@@ -19,6 +19,7 @@ import { healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { questionRoutes } from './http/routes/questions.js';
+import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
@@ -129,6 +130,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
+  api.route('/documents', documentRoutes(services));
   api.route('/agents', agentRoutes(services));
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));

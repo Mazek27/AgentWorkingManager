@@ -17,7 +17,11 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
+/** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
+export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
+/** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
+export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs', import.meta.url)).replace(/\\/g, '/');
 const API_TIMEOUT_MS = 3000;
 
 /**
@@ -106,25 +110,27 @@ async function errorText(res) {
 }
 
 /**
- * fetch() against the AWM REST API with a 3 s timeout and the API token (`authToken()`) when one is set.
- * Returns parsed JSON (null for 204). Throws on network errors, and ApiError (with the server's `error` text in
- * the message) on HTTP errors.
+ * fetch() against the AWM REST API with a timeout (`init.timeoutMs`, default 3 s for hooks) and the API token
+ * (`authToken()`) when one is set. Returns parsed JSON (null for 204). Throws on network errors / timeouts, and
+ * ApiError (with the server's `error` text in the message) on HTTP errors.
  */
 export async function api(path, init = {}) {
+  const { timeoutMs = API_TIMEOUT_MS, ...opts } = init;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const headers = { accept: 'application/json', ...(init.headers || {}) };
+    const headers = { accept: 'application/json', ...(opts.headers || {}) };
     const token = authToken();
     if (token) headers.authorization = `Bearer ${token}`;
-    if (init.body !== undefined && typeof init.body !== 'string') {
-      init = { ...init, body: JSON.stringify(init.body) };
+    let body = opts.body;
+    if (body !== undefined && typeof body !== 'string') {
+      body = JSON.stringify(body);
       headers['content-type'] = 'application/json';
     }
-    const res = await fetch(baseUrl() + path, { ...init, headers, signal: ctrl.signal });
+    const res = await fetch(baseUrl() + path, { ...opts, body, headers, signal: ctrl.signal });
     if (!res.ok) {
       const detail = await errorText(res);
-      throw new ApiError(res.status, `${init.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+      throw new ApiError(res.status, `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
     }
     if (res.status === 204) return null;
     const text = await res.text();
@@ -366,8 +372,8 @@ export function dodLines(items) {
   return ['Definition of done (confirm via update_task dodConfirmed):', ...list.map((i) => `- ${i.text} #${i.id}`)];
 }
 
-/** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName). */
-export function protocolLines(name) {
+/** Agent protocol reminder injected at session start; `name` is this session's agent name (see agentName), `docScript` the awm-doc.mjs path to show. */
+export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
@@ -382,6 +388,7 @@ export function protocolLines(name) {
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
     '11. Project notes hold durable decisions/conventions: follow them (projectNotes in register_agent; get_project_notes when truncated); record new ones with set_project_notes mode "append" (one or two sentences; not task progress).',
     '12. Descriptions, notes (task, subtask, add_note), summary changed/remaining and release_task notes are Markdown (GFM, rendered on the board): short paragraphs, "-" lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths/commands/ids/SHAs, fenced code blocks for multi-line code/output; titles stay plain text.',
+    `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
   ];
 }
 

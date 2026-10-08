@@ -1,0 +1,102 @@
+import { and, count, desc, eq, getTableColumns, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  NOTE_ENTRIES_IN_DETAIL,
+  NOTE_ENTRIES_PAGE_DEFAULT,
+  type ListNoteEntriesQuery,
+  type NoteEntriesPage,
+  type NoteEntry,
+} from '@awm/shared';
+import { noteEntries, subtasks } from '../db/schema.js';
+import { newId, now } from '../util.js';
+import type { Actor, ServiceContext } from './context.js';
+import { assertLiveSubtaskOf, authorOf, mustGetLiveTaskRef } from './task-queries.js';
+
+export type NoteEntriesService = ReturnType<typeof createNoteEntriesService>;
+
+// rowid breaks ties between entries written in the same millisecond (qualified: the queries join subtasks).
+const newestFirst = [desc(noteEntries.createdAt), desc(sql`${noteEntries}.rowid`)];
+
+/**
+ * Visible entries of a task (with a `LEFT JOIN subtasks`): the task's own and those of its live subtasks; a trashed
+ * subtask hides its entries. `subtaskId` narrows to one subtask.
+ */
+const visible = (taskId: string, subtaskId?: string): SQL =>
+  and(
+    eq(noteEntries.taskId, taskId),
+    subtaskId === undefined ? undefined : eq(noteEntries.subtaskId, subtaskId),
+    isNull(subtasks.deletedAt),
+  )!;
+
+/**
+ * Note entries (CONTRACT "Note entries"): one row per add_note / release_task note. Writes record no activity and
+ * emit nothing themselves: `tasks.addNote` / `tasks.release` record `note.added` and emit `task.changed` in the
+ * same `ctx.mutate`.
+ */
+export function createNoteEntriesService(ctx: ServiceContext) {
+  const { db } = ctx;
+
+  const page = (where: SQL, limit: number): NoteEntry[] =>
+    db
+      .select(getTableColumns(noteEntries))
+      .from(noteEntries)
+      .leftJoin(subtasks, eq(subtasks.id, noteEntries.subtaskId))
+      .where(where)
+      .orderBy(...newestFirst)
+      .limit(limit)
+      .all();
+
+  const total = (where: SQL): number =>
+    db
+      .select({ n: count() })
+      .from(noteEntries)
+      .leftJoin(subtasks, eq(subtasks.id, noteEntries.subtaskId))
+      .where(where)
+      .get()?.n ?? 0;
+
+  return {
+    /**
+     * Inserts one entry. The task must be live and `subtaskId` a live subtask of it (NotFoundError with the restore
+     * hint otherwise). Call it inside the caller's `ctx.mutate`.
+     */
+    add(taskId: string, input: { text: string; subtaskId?: string }, actor?: Actor): NoteEntry {
+      mustGetLiveTaskRef(db, taskId);
+      if (input.subtaskId !== undefined) assertLiveSubtaskOf(db, taskId, input.subtaskId);
+      return db
+        .insert(noteEntries)
+        .values({
+          id: newId(),
+          taskId,
+          subtaskId: input.subtaskId ?? null,
+          body: input.text,
+          ...authorOf(db, actor),
+          createdAt: now(),
+        })
+        .returning()
+        .get();
+    },
+
+    /**
+     * Entries of a live task, newest first; `before` (exclusive) pages back, `subtaskId` limits to one live subtask.
+     * `total` counts every visible entry of the filter, ignoring `before`. Read-only.
+     */
+    list(taskId: string, query: Partial<ListNoteEntriesQuery> = {}): NoteEntriesPage {
+      mustGetLiveTaskRef(db, taskId);
+      if (query.subtaskId !== undefined) assertLiveSubtaskOf(db, taskId, query.subtaskId);
+      const where = visible(taskId, query.subtaskId);
+      const entries = page(
+        and(where, query.before ? lt(noteEntries.createdAt, query.before) : undefined)!,
+        query.limit ?? NOTE_ENTRIES_PAGE_DEFAULT,
+      );
+      return { entries, total: total(where) };
+    },
+
+    /**
+     * TaskDetail fields: the newest NOTE_ENTRIES_IN_DETAIL visible entries (oldest first) and the count of all.
+     * No liveness check: the trash view (`get(id, {includeDeleted})`) shows a deleted task's entries.
+     */
+    forDetail(taskId: string): { noteEntries: NoteEntry[]; noteEntriesTotal: number } {
+      const where = visible(taskId);
+      return { noteEntries: page(where, NOTE_ENTRIES_IN_DETAIL).reverse(), noteEntriesTotal: total(where) };
+    },
+  };
+}

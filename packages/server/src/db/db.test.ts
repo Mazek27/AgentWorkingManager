@@ -20,12 +20,15 @@ describe('openDb / migrations', () => {
         'message_cursors',
         'messages',
         'milestones',
+        'document_versions',
+        'note_entries',
         'note_versions',
         'project_notes',
         'projects',
         'questions',
         'subtasks',
         'task_dependencies',
+        'task_documents',
         'task_templates',
         'tasks',
         'webhook_deliveries',
@@ -511,6 +514,64 @@ describe('migration 0015_soft_delete', () => {
     expect(sqlite.prepare('SELECT title, deleted_at FROM subtasks').get()).toEqual({ title: 'Step', deleted_at: null });
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
     expect(indexes).toContain('tasks_project_deleted_idx');
+    sqlite.close();
+  });
+});
+
+describe('migration 0018_note_entries_documents', () => {
+  it('adds note_entries, task_documents and document_versions to a DB at 0017 with notes intact; unique name per target; cascades; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0018'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t', 'p', 'Existing', 'in_progress', '[2026-01-01T00:00:00Z] old note', 1, ts, ts);
+    addTask.run('u', 'p', 'Other', 'todo', null, 2, ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('s', 'u', 'Step', 'todo', 'sub notes', 1, ts, ts);
+
+    const upTo0018 = MIGRATIONS.filter((m) => m.id < '0019');
+    expect(runMigrations(sqlite, upTo0018)).toEqual(['0018_note_entries_documents']);
+    expect(runMigrations(sqlite, upTo0018)).toEqual([]);
+    // No backfill: the old notes text stays where it was.
+    expect(sqlite.prepare('SELECT notes FROM tasks WHERE id = ?').pluck().get('t')).toBe('[2026-01-01T00:00:00Z] old note');
+    expect(sqlite.prepare('SELECT notes FROM subtasks WHERE id = ?').pluck().get('s')).toBe('sub notes');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM note_entries').pluck().get()).toBe(0);
+
+    const entry = sqlite.prepare('INSERT INTO note_entries (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)');
+    entry.run('e1', 't', null, 'a', ts);
+    entry.run('e2', 'u', 's', 'b', ts);
+    expect(() => entry.run('e3', 'nope', null, 'x', ts)).toThrow(/FOREIGN KEY/);
+
+    const doc = sqlite.prepare(
+      'INSERT INTO task_documents (id, project_id, task_id, subtask_id, name, content, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    doc.run('d1', 'p', 't', null, 'spec.md', '# Spec', 6, ts, ts);
+    doc.run('d2', 'p', 'u', 's', 'spec.md', '# Sub', 5, ts, ts);
+    doc.run('d3', 'p', 'u', null, 'spec.md', '# Task', 6, ts, ts); // same name on the task and on its subtask
+    expect(() => doc.run('d4', 'p', 't', null, 'spec.md', 'dup', 3, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => doc.run('d5', 'p', 'u', 's', 'spec.md', 'dup', 3, ts, ts)).toThrow(/UNIQUE/);
+    expect(sqlite.prepare('SELECT version FROM task_documents WHERE id = ?').pluck().get('d1')).toBe(1);
+    sqlite
+      .prepare('INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('v1', 'd2', 1, 'old', 3, ts);
+    expect(() =>
+      sqlite
+        .prepare('INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run('v2', 'd2', 1, 'again', 5, ts),
+    ).toThrow(/UNIQUE/);
+
+    sqlite.prepare('DELETE FROM subtasks WHERE id = ?').run('s');
+    expect(sqlite.prepare('SELECT id FROM note_entries ORDER BY id').pluck().all()).toEqual(['e1']);
+    expect(sqlite.prepare('SELECT id FROM task_documents ORDER BY id').pluck().all()).toEqual(['d1', 'd3']);
+    expect(sqlite.prepare('SELECT COUNT(*) FROM document_versions').pluck().get()).toBe(0);
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT id FROM note_entries').pluck().all()).toEqual([]);
+    expect(sqlite.prepare('SELECT id FROM task_documents').pluck().all()).toEqual(['d3']);
     sqlite.close();
   });
 });

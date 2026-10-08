@@ -7,7 +7,7 @@ import {
   type ChangelogSummarySource,
   type ProjectChangelog,
 } from '@awm/shared';
-import { activity, subtasks, tasks } from '../db/schema.js';
+import { activity, noteEntries, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import { taskCompletions } from './metrics.js';
 import type { ProjectsService } from './projects.js';
@@ -18,7 +18,7 @@ export function truncateSummary(text: string, max: number = EXPORT_SUMMARY_MAX_C
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** Start of a paragraph written by `appendNote`: `[2026-10-07T20:15:00Z] ` at the start or after a blank line. */
+/** Start of a paragraph appended to notes by add_note before protocol 15: `[2026-10-07T20:15:00Z] `. */
 const NOTE_ENTRY_RE = /(?:^|\n\n)\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z](?: |$)/g;
 
 /**
@@ -32,6 +32,15 @@ export function pickSummary(notes: string | null | undefined): string | null {
   for (const m of text.matchAll(NOTE_ENTRY_RE)) last = m;
   const body = last ? text.slice(last.index! + last[0].length).trim() : text;
   return body ? truncateSummary(body) : null;
+}
+
+/**
+ * Summary when a task has no handoff: its newest task-level note entry, else (boards from before note entries) the
+ * last timestamped paragraph of `notes` (`pickSummary`). Capped; null when there is neither.
+ */
+export function noteSummary(lastEntryBody: string | null | undefined, notes: string | null | undefined): string | null {
+  const body = lastEntryBody?.trim();
+  return body ? truncateSummary(body) : pickSummary(notes);
 }
 
 /** Activity types the status replay needs for task completions (task-level rows only). */
@@ -86,11 +95,20 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
             .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
             .all()
         : [];
-      return { project, done, extras, rows, doneSubtasks };
+      // Task-level entries of the done tasks, oldest first: the Map below keeps the newest per task.
+      const lastEntries = db
+        .select({ taskId: noteEntries.taskId, body: noteEntries.body })
+        .from(noteEntries)
+        .innerJoin(tasks, eq(tasks.id, noteEntries.taskId))
+        .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done'), isNull(noteEntries.subtaskId)))
+        .orderBy(asc(noteEntries.createdAt), asc(sql`${noteEntries}.rowid`))
+        .all();
+      return { project, done, extras, rows, doneSubtasks, lastEntries };
     })();
 
     const completions = taskCompletions({ rows: data.rows, tasks: data.done });
     const extras = new Map(data.extras.map((e) => [e.id, e]));
+    const lastEntry = new Map(data.lastEntries.map((e) => [e.taskId, e.body]));
     const subsByTask = new Map<string, Array<{ title: string; status: 'done' }>>();
     for (const s of data.doneSubtasks) {
       const list = subsByTask.get(s.taskId) ?? [];
@@ -112,7 +130,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         summary = truncateSummary(handoff.changed.trim());
         summarySource = 'handoff';
       } else {
-        summary = pickSummary(t.notes);
+        summary = noteSummary(lastEntry.get(t.id), t.notes);
         summarySource = summary === null ? null : 'notes';
       }
       entries.push({

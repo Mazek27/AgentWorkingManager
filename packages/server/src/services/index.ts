@@ -4,10 +4,12 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createContext } from './context.js';
+import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
+import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
@@ -24,10 +26,12 @@ export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
+export type { NoteEntriesService } from './note-entries.js';
 export type { NoteTarget, NoteVersionsService } from './note-versions.js';
 export type { OverviewService } from './overview.js';
 export type { MetricsOptions, MetricsService } from './metrics.js';
@@ -56,7 +60,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const templates = createTemplatesService(ctx, { activity, agents, projects });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
-  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, milestones, noteVersions });
+  const noteEntries = createNoteEntriesService(ctx);
+  const documents = createDocumentsService(ctx, { activity, agents });
+  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, milestones, noteVersions, noteEntries, documents });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx);
@@ -79,6 +85,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     activity,
     overview,
     noteVersions,
+    noteEntries,
+    documents,
     metrics,
     timeline,
     changelog,

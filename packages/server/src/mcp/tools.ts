@@ -6,11 +6,17 @@ import {
   AddLinksInput,
   AddNoteInput,
   AskHumanInput,
+  AttachDocumentMcpInput,
   AddSubtasksInput,
   ClaimTaskInput,
   CreateTaskInput,
   CreateTasksInput,
   CreateTasksItem,
+  DOCUMENT_GET_MAX_CHARS,
+  DOCUMENT_MCP_MAX_CHARS,
+  DOCUMENT_VERSIONS_KEPT,
+  DocumentName,
+  GetDocumentMcpInput,
   ListTasksInput,
   MAX_BULK_TASKS,
   MESSAGE_TEXT_MAX,
@@ -36,12 +42,13 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  type DocumentChunk,
   type DodCheck,
   type Question,
 } from '@awm/shared';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
-import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
@@ -110,7 +117,7 @@ const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, s
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, documents } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -201,7 +208,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Get task',
       description:
-        `Returns one task with its subtasks, notes, summary (the latest handoff {changed, files, remaining}, or null), ` +
+        `Returns one task with its subtasks, notes (the replaceable scratchpad), noteEntries (the newest ${MCP_TASK_NOTE_ENTRIES_LIMIT} add_note entries, oldest first; noteEntriesTotal counts all), summary (the latest handoff {changed, files, remaining}, or null), ` +
+        'documents (metadata of attached documents; read one with get_document), ' +
         'files and commits (linked to the task; each subtask carries its own), ' +
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
@@ -289,8 +297,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the task notes (the previous text stays in the UI history); ' +
-        'use add_note to append. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task. ' +
@@ -301,7 +309,7 @@ export function registerTools(server: McpServer, services: Services): void {
         ...agentIdField,
         ...UpdateTaskInput.shape,
         description: UpdateTaskInput.shape.description.describe(`What and why; null clears it. ${MARKDOWN_TEXT}`),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the task notes (use add_note to append). ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
         summary: UpdateTaskInput.shape.summary.describe(
           'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
@@ -430,14 +438,14 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Update subtask',
       description:
         'Updates a subtask (title, status, notes, position, files, commits). Set status "in_progress" before working on it and "done" right after. ' +
-        '"notes" REPLACES the subtask notes (the previous text stays in the UI history); use add_note with subtaskId to append. ' +
+        '"notes" REPLACES the subtask notes scratchpad (versioned; the previous text stays in the UI history); add_note with subtaskId records separate note entries. ' +
         'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
         '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
       inputSchema: {
         subtaskId: Id,
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
-        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes (use add_note to append). ${MARKDOWN_TEXT}`),
+        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
@@ -482,8 +490,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Add note',
       description:
-        'Appends a timestamped note to a task (or to one of its subtasks when subtaskId is given). ' +
-        'Use for blockers, decisions and progress worth recording. Keep it concise. Returns the task.',
+        'Adds one note entry (author + time) to a task, or to one of its subtasks when subtaskId is given. ' +
+        'Use for blockers, decisions and progress worth recording; keep it short (long Markdown goes into attach_document). Returns the task.',
       inputSchema: {
         taskId: Id,
         ...AddNoteInput.shape,
@@ -493,6 +501,89 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'attach_document',
+    {
+      title: 'Attach document',
+      description:
+        'Attaches long Markdown (a spec, plan, report or long note) to a task, or to one of its subtasks with subtaskId, as a named document. ' +
+        `Inline content is limited to ${DOCUMENT_MCP_MAX_CHARS} chars; for an existing .md file or anything longer use the plugin script awm-doc.mjs. ` +
+        'Attaching the same name again stores a new version (identical content returns unchanged: true). Mention the document in a short add_note. ' +
+        'Returns { id, taskId, subtaskId, name, size, version, agentName, updatedAt, unchanged }.',
+      inputSchema: {
+        taskId: Id,
+        name: DocumentName.describe('File name ending in .md, e.g. "spec.md" (no path). The same name stores a new version.'),
+        content: z.string().min(1).describe(`The document, at most ${DOCUMENT_MCP_MAX_CHARS} chars. ${MARKDOWN_TEXT}`),
+        subtaskId: Id.optional().describe('Attach to this subtask of the task instead of the task itself.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => documents.attach(taskId, AttachDocumentMcpInput.parse(rest), actorOf(agentId))),
+  );
+
+  server.registerTool(
+    'list_documents',
+    {
+      title: 'List documents',
+      description:
+        "Lists a task's documents (metadata only: name, version, size, author; task-level first), or one subtask's with subtaskId. " +
+        'Returns { documents }; read one with get_document.',
+      inputSchema: {
+        taskId: Id,
+        subtaskId: Id.optional().describe('Only the documents of this subtask.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, subtaskId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return { documents: documents.list(taskId, subtaskId) };
+      }),
+  );
+
+  server.registerTool(
+    'get_document',
+    {
+      title: 'Get document',
+      description:
+        'Returns one document with its Markdown content: the current version, or an older one with version ' +
+        `(up to ${DOCUMENT_VERSIONS_KEPT} previous versions are kept). Long documents come in chunks of up to ` +
+        `${DOCUMENT_GET_MAX_CHARS} chars: the result has { content, offset, totalChars, truncated, nextOffset }; ` +
+        'call again with offset: nextOffset until nextOffset is null (or download the file via GET /api/documents/:id?raw=1).',
+      inputSchema: {
+        documentId: Id,
+        version: GetDocumentMcpInput.shape.version.describe('An older version number (default: the current one).'),
+        offset: GetDocumentMcpInput.shape.offset.describe('Char offset to start at (default 0); use the previous nextOffset.'),
+        maxChars: GetDocumentMcpInput.shape.maxChars.describe(`Max chars to return (default and max ${DOCUMENT_GET_MAX_CHARS}).`),
+        ...agentIdField,
+      },
+    },
+    ({ documentId, version, offset, maxChars, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const doc = documents.get(documentId, version);
+        const total = doc.content.length;
+        if (offset >= total) throw new ConflictError(`offset ${offset} is past the end (${total} chars)`);
+        let end = Math.min(offset + maxChars, total);
+        if (end < total) {
+          const last = doc.content.charCodeAt(end - 1);
+          const next = doc.content.charCodeAt(end);
+          // never split a surrogate pair; a 1-char window over a pair takes the whole pair
+          if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end = end - 1 > offset ? end - 1 : end + 1;
+        }
+        const chunk: DocumentChunk = {
+          ...doc,
+          content: doc.content.slice(offset, end),
+          offset,
+          totalChars: total,
+          truncated: end < total,
+          nextOffset: end < total ? end : null,
+        };
+        return chunk;
+      }),
   );
 
   server.registerTool(

@@ -190,10 +190,12 @@ describe('awm task', () => {
 
   it('task show prints the detail; --json is the TaskDetail', async () => {
     const { todo } = seed();
+    services.tasks.addNote(todo.id, { text: 'first line\nsecond line' });
     const c = cli({ cwd: '/work/demo' });
     await taskShow(c.ctx, todo.id.slice(0, 5), {});
     expect(c.out()).toContain(`${todo.id}  todo  Todo task`);
     expect(c.out()).toMatch(/Subtasks:\n {2}\[ \] \S+ {2}a\n {2}\[ \] \S+ {2}b/);
+    expect(c.out()).toMatch(/Note entries:\n {2}\[\S+\] human: first line second line/);
     const j = cli({ cwd: '/work/demo' });
     await taskShow(j.ctx, todo.id, { json: true });
     expect((JSON.parse(j.out()) as TaskDetail).subtasks).toHaveLength(2);
@@ -246,7 +248,7 @@ describe('awm task', () => {
     expect(a.out()).toBe(`released ${todo.id.slice(0, 8)} (todo)\n`);
     expect(sent.at(-1)).toMatchObject({ method: 'POST', path: `/api/tasks/${todo.id}/release`, agent: agent.id, body: { note: 'bye' } });
     expect(services.tasks.get(todo.id)).toMatchObject({ status: 'todo', assignedAgentId: null });
-    expect(services.tasks.get(todo.id)!.notes).toContain('bye');
+    expect(services.tasks.get(todo.id)!.noteEntries.map((e) => e.body)).toEqual(['bye']);
   });
 
   it('task done writes note first then status, warns on open subtasks, is idempotent on done', async () => {
@@ -257,7 +259,7 @@ describe('awm task', () => {
     expect(c.out()).toBe(`done ${todo.id.slice(0, 8)} "Todo task"\n`);
     expect(c.err()).toBe('warning: 2 subtasks still open\n');
     expect(services.tasks.get(todo.id)).toMatchObject({ status: 'done' });
-    expect(services.tasks.get(todo.id)!.notes).toContain('finished');
+    expect(services.tasks.get(todo.id)!.noteEntries.map((e) => e.body)).toEqual(['finished']);
 
     sent = [];
     const again = cli({ cwd: '/work/demo' });
@@ -272,14 +274,14 @@ describe('awm task', () => {
     const c = cli({ cwd: '/work/demo', env: { AWM_AGENT_ID: agent.id } });
     expect(await runCliCommand(c.ctx, () => taskNote(c.ctx, todo.id, 'plain note', {}))).toBe(0);
     expect(c.out()).toBe(`noted ${todo.id.slice(0, 8)}\n`);
-    expect(services.tasks.get(todo.id)!.notes).toContain('plain note');
+    expect(services.tasks.get(todo.id)!.noteEntries.map((e) => e.body)).toEqual(['plain note']);
     expect(services.tasks.get(todo.id)!.activity[0]).toMatchObject({ type: 'note.added', agentName: 'cli-agent' });
 
     const sub = detail.subtasks[0]!;
     const s = cli({ cwd: '/work/demo', stdin: 'multi\nline "quoted"\n' });
     expect(await runCliCommand(s.ctx, () => taskNote(s.ctx, todo.id, '-', { subtask: sub.id }))).toBe(0);
     expect(sent.at(-1)!.body).toEqual({ text: 'multi\nline "quoted"', subtaskId: sub.id });
-    expect(services.tasks.get(todo.id)!.subtasks[0]!.notes).toContain('multi\nline "quoted"');
+    expect(services.tasks.get(todo.id)!.noteEntries.at(-1)).toMatchObject({ body: 'multi\nline "quoted"', subtaskId: sub.id });
 
     const e = cli({ cwd: '/work/demo', stdin: '  \n' });
     expect(await runCliCommand(e.ctx, () => taskNote(e.ctx, todo.id, '-', {}))).toBe(2);

@@ -8,17 +8,23 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
   CreateTasksResultSchema,
+  DOCUMENT_GET_MAX_CHARS,
+  DOCUMENT_MCP_MAX_CHARS,
   RegisterAgentResultSchema,
+  type AttachDocumentResult,
   type CreateTasksResult,
+  type DocumentMeta,
   type RegisterAgentResult,
   type ServerEvent,
   type Subtask,
   type TaskDetail,
+  type TaskDocument,
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
+import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
 import { MARKDOWN_TEXT } from './tools.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -67,9 +73,10 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 28 tools', async () => {
+  it('exposes the server instructions and 31 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
+    expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
     expect(client.getInstructions()).toContain('agent name unique to this session');
     expect(client.getInstructions()).toContain('ask_human');
     expect(client.getInstructions()).toContain('read_messages');
@@ -87,14 +94,17 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'add_note',
         'add_subtasks',
         'ask_human',
+        'attach_document',
         'cancel_question',
         'claim_task',
         'create_task',
         'create_tasks',
         'delete_milestone',
         'delete_template',
+        'get_document',
         'get_project_notes',
         'get_task',
+        'list_documents',
         'list_projects',
         'list_milestones',
         'list_tasks',
@@ -140,6 +150,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       ['update_task', 'summary'],
       ['update_subtask', 'notes'],
       ['add_note', 'text'],
+      ['attach_document', 'content'],
       ['release_task', 'note'],
     ];
     for (const [tool, ...path] of fields) expect(prop(tool, ...path), `${tool}.${path.join('.')}`).toContain(MARKDOWN_TEXT);
@@ -183,7 +194,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(detail.activity[0]?.agentName).toBe('claude-code');
 
     const noted = await call<TaskDetail>('add_note', { taskId: created.id, agentId, text: 'Chose stateless mode.' });
-    expect(noted.notes).toMatch(/\] Chose stateless mode\.$/);
+    expect(noted.notes).toBeNull();
+    expect(noted.noteEntries.at(-1)).toMatchObject({ body: 'Chose stateless mode.', agentName: 'claude-code' });
 
     const added = await call<{ subtasks: Subtask[] }>('add_subtasks', { taskId: created.id, agentId, titles: ['docs'] });
     expect(added.subtasks).toHaveLength(1);
@@ -303,7 +315,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(regB.claimableTasks.map((x) => x.id)).toContain(t.id);
     const claimed = await call<TaskDetail>('claim_task', { taskId: t.id, agentId: b.agentId });
     expect(claimed.assignedAgentId).toBe(b.agentId);
-    expect(claimed.notes).toMatch(/Left off after step 1\.$/);
+    expect(claimed.noteEntries.map((e) => e.body)).toEqual(['Left off after step 1.']);
 
     const notMine = (await client.callTool({ name: 'release_task', arguments: { taskId: t.id, agentId: a.agentId } })) as CallToolResult;
     expect(notMine.isError).toBe(true);
@@ -1038,6 +1050,113 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('note entries', () => {
+    it('add_note adds one entry per call; task results embed the newest entries with the total', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'entries', project: 'entries-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Entries' });
+      const noted = await call<TaskDetail>('add_note', { taskId: t.id, agentId, text: 'first' });
+      expect(noted.noteEntries).toEqual([expect.objectContaining({ body: 'first', agentName: 'entries', subtaskId: null })]);
+      expect(noted.notes).toBeNull();
+      for (let i = 0; i < 24; i++) services.tasks.addNote(t.id, { text: `n${i}` });
+      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(detail.noteEntries).toHaveLength(MCP_TASK_NOTE_ENTRIES_LIMIT);
+      expect(detail.noteEntries.at(-1)!.body).toBe('n23');
+      expect(detail.noteEntriesTotal).toBe(25);
+      expect(services.tasks.get(t.id)!.noteEntries).toHaveLength(25);
+    });
+  });
+
+  describe('documents', () => {
+    const failText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('attach_document / list_documents / get_document round trip; get_task lists metas only', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'docs', project: 'docs-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Docs', subtasks: ['a'] });
+      const meta = await call<AttachDocumentResult>('attach_document', { taskId: t.id, agentId, name: 'spec.md', content: '# Spec' });
+      expect(meta).toMatchObject({ name: 'spec.md', version: 1, agentName: 'docs', unchanged: false });
+      const again = await call<AttachDocumentResult>('attach_document', { taskId: t.id, agentId, name: 'spec.md', content: '# Spec' });
+      expect(again).toMatchObject({ id: meta.id, version: 1, unchanged: true });
+      await call('attach_document', { taskId: t.id, agentId, name: 'spec.md', content: '# Spec v2' });
+      await call('attach_document', { taskId: t.id, agentId, name: 'step.md', content: 'sub', subtaskId: t.subtasks[0]!.id });
+
+      const listed = await call<{ documents: DocumentMeta[] }>('list_documents', { taskId: t.id, agentId });
+      expect(listed.documents.map((d) => [d.name, d.version])).toEqual([
+        ['spec.md', 2],
+        ['step.md', 1],
+      ]);
+      const subOnly = await call<{ documents: DocumentMeta[] }>('list_documents', { taskId: t.id, subtaskId: t.subtasks[0]!.id });
+      expect(subOnly.documents.map((d) => d.name)).toEqual(['step.md']);
+      expect(await call<TaskDocument>('get_document', { documentId: meta.id, agentId })).toMatchObject({ version: 2, content: '# Spec v2' });
+      expect(await call<TaskDocument>('get_document', { documentId: meta.id, version: 1 })).toMatchObject({ version: 1, content: '# Spec' });
+
+      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(detail.documents.map((d) => d.name)).toEqual(['spec.md', 'step.md']);
+      expect(detail.documents[0]).not.toHaveProperty('content');
+    });
+
+    describe('get_document chunks', () => {
+      type Chunk = TaskDocument & { offset: number; totalChars: number; truncated: boolean; nextOffset: number | null };
+      const setup = async (content: string) => {
+        const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'docs-chunk', project: 'docs-chunk-p' });
+        const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Chunks' });
+        const meta = services.documents.attach(t.id, { name: 'big.md', content });
+        return { agentId, id: meta.id, taskId: t.id };
+      };
+
+      it('a small document is one chunk with totalChars and no nextOffset', async () => {
+        const { id } = await setup('# Small');
+        expect(await call<Chunk>('get_document', { documentId: id })).toMatchObject({
+          content: '# Small', offset: 0, totalChars: 7, truncated: false, nextOffset: null, version: 1,
+        });
+      });
+
+      it('a document over 60000 chars comes in chunks that concatenate to the original', async () => {
+        const content = 'abcdefghij'.repeat(7000);
+        const { id } = await setup(content);
+        const first = await call<Chunk>('get_document', { documentId: id });
+        expect(first.content).toHaveLength(DOCUMENT_GET_MAX_CHARS);
+        expect(first).toMatchObject({ offset: 0, totalChars: 70000, truncated: true, nextOffset: DOCUMENT_GET_MAX_CHARS });
+        const second = await call<Chunk>('get_document', { documentId: id, offset: first.nextOffset! });
+        expect(second).toMatchObject({ truncated: false, nextOffset: null, offset: DOCUMENT_GET_MAX_CHARS });
+        expect(first.content + second.content).toBe(content);
+      });
+
+      it('honours maxChars and version with offset; rejects offsets past the end', async () => {
+        const { id, taskId } = await setup('0123456789');
+        services.documents.attach(taskId, { name: 'big.md', content: 'ABCDEFGHIJKL' });
+        expect(await call<Chunk>('get_document', { documentId: id, maxChars: 4, offset: 2, version: 1 })).toMatchObject({
+          content: '2345', nextOffset: 6, truncated: true, totalChars: 10, version: 1,
+        });
+        expect(await call<Chunk>('get_document', { documentId: id, maxChars: 5 })).toMatchObject({ content: 'ABCDE', nextOffset: 5, version: 2 });
+        expect(await failText('get_document', { documentId: id, offset: 12 })).toBe('offset 12 is past the end (12 chars)');
+        expect(await failText('get_document', { documentId: id, maxChars: DOCUMENT_GET_MAX_CHARS + 1 })).toMatch(/Input validation|Invalid input|too big/i);
+      });
+
+      it('never splits a surrogate pair at the chunk boundary', async () => {
+        const { id } = await setup('ab\u{1F600}cd');
+        const first = await call<Chunk>('get_document', { documentId: id, maxChars: 3 });
+        expect(first).toMatchObject({ content: 'ab', nextOffset: 2, truncated: true });
+        const second = await call<Chunk>('get_document', { documentId: id, maxChars: 1, offset: 2 });
+        expect(second).toMatchObject({ content: '\u{1F600}', nextOffset: 4 });
+      });
+    });
+
+    it('errors: inline content over the cap points to awm-doc.mjs; bad name; unknown task / document', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'docs-err', project: 'docs-err-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Docs' });
+      const big = { taskId: t.id, agentId, name: 'big.md', content: 'x'.repeat(DOCUMENT_MCP_MAX_CHARS + 1) };
+      expect(await failText('attach_document', big)).toMatch(/awm-doc\.mjs/);
+      expect(await failText('attach_document', { taskId: t.id, agentId, name: '../x.md', content: 'x' })).toMatch(/Input validation|Invalid input/);
+      expect(await failText('attach_document', { taskId: 'nope', agentId, name: 'a.md', content: 'x' })).toBe('Task not found: nope');
+      expect(await failText('get_document', { documentId: 'nope', agentId })).toBe('Document not found: nope');
+      expect(await failText('list_documents', { taskId: 'nope', agentId })).toBe('Task not found: nope');
+    });
+  });
+
   describe('notes history', () => {
     it('update_task / update_subtask replace notes with unchanged result shapes; the old text is kept server-side', async () => {
       const { tools } = await client.listTools();
@@ -1048,6 +1167,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'hist', project: 'hist-p' });
       const t = await call<TaskDetail>('create_task', { projectId, title: 'History', subtasks: ['a'], agentId });
+      await call('update_task', { taskId: t.id, agentId, notes: 'Draft.' });
       await call('add_note', { taskId: t.id, agentId, text: 'progress' });
       const updated = await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'Final summary.' });
       expect(updated.notes).toBe('Final summary.');
@@ -1058,7 +1178,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
       const [v] = services.noteVersions.list(t.id);
       expect(v).toMatchObject({ agentName: 'hist', subtaskId: null });
-      expect(v!.body).toMatch(/\] progress$/);
+      expect(v!.body).toBe('Draft.');
       expect(services.noteVersions.list(t.id, t.subtasks[0]!.id).map((x) => x.body)).toEqual(['x']);
     });
   });

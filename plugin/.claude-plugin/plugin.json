@@ -1,7 +1,7 @@
 {
   "name": "awm",
-  "version": "0.20.0",
-  "description": "AgentWorkingManager task board for Claude Code: AWM MCP server, hooks that inject open tasks at session start, mirror TodoWrite to subtasks, remind about stale tasks, missing handoffs and unread project messages, remind at git commits and link each commit (SHA + files) to the current task, and snapshot progress before compaction, and check plugin/server versions after a finished task, plus awm-start, awm-plan and awm-update skills.",
+  "version": "0.21.0",
+  "description": "AgentWorkingManager task board for Claude Code: AWM MCP server, hooks that inject open tasks at session start, mirror TodoWrite to subtasks, remind about stale tasks, missing handoffs and unread project messages, remind at git commits and link each commit (SHA + files) to the current task, and snapshot progress before compaction, and check plugin/server versions after a finished task, plus awm-start, awm-plan and awm-update skills, plus the awm-doc.mjs script that uploads Markdown files as task documents.",
   "author": {
     "name": "karlu"
   },

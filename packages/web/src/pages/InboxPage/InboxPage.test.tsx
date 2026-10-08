@@ -44,6 +44,9 @@ const task = {
   title: 'GitHub import: map labels to templates',
   status: 'in_progress',
   notes: 'First paragraph.\n\nLabel fetch works with pagination.',
+  noteEntries: [],
+  noteEntriesTotal: 0,
+  documents: [],
   subtasks: [
     { id: 's1', title: 'Read label list', status: 'done', deletedAt: null },
     { id: 's2', title: 'Mapping UI', status: 'in_progress', deletedAt: null },

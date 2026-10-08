@@ -53,6 +53,9 @@ const task = {
   summary: null,
   files: ['packages/web/src/components/GithubImportModal.tsx'],
   commits: ['a41c9e2a41c9e2'],
+  noteEntries: [],
+  noteEntriesTotal: 0,
+  documents: [],
   subtasks: [
     {
       id: 's1',
@@ -176,7 +179,7 @@ describe('TaskPage (static)', () => {
     // Notes header links and append row.
     expect(html).toContain('History · 3 versions');
     expect(html).toContain('>Edit<');
-    expect(html).toContain('placeholder="Append a note for the agent"');
+    expect(html).toContain('placeholder="Add a note for the agent"');
     // Handoff placeholder with the DoD count.
     expect(html).toContain('Handoff and Definition of Done');
     expect(html).toContain('border-dashed');

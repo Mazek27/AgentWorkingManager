@@ -12,6 +12,7 @@ import {
   api,
   isStale,
   baseUrl,
+  DOC_SCRIPT_PATH,
   dodLines,
   emit,
   ensureRegistered,
@@ -218,7 +219,7 @@ await main(async (input) => {
   }
   if (templates) lines.push(templates);
   lines.push(...dod);
-  lines.push(...protocolLines(agentName(input.session_id)));
+  lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.
   const tasksPart = project ? ` · ${ready} ready task${ready === 1 ? '' : 's'}` : '';
