@@ -33,6 +33,7 @@ describe('openDb / migrations', () => {
       ]),
     );
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(sqlite.pragma('synchronous', { simple: true })).toBe(1); // NORMAL
     expect(runMigrations(sqlite)).toEqual([]);
   });
 });
@@ -424,6 +425,33 @@ describe('migration 0014_github_issues', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM tasks WHERE external_ref IS NULL').pluck().get()).toBe(2);
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
     expect(indexes).toContain('tasks_project_external_ref_uq');
+    sqlite.close();
+  });
+});
+
+describe('migration 0017_tasks_project_position_idx', () => {
+  it('adds the (project_id, position) index to a DB at 0016 with data; max(position) uses it; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0017'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 7, ts, ts);
+
+    const upTo0017 = MIGRATIONS.filter((m) => m.id < '0018');
+    expect(runMigrations(sqlite, upTo0017)).toEqual(['0017_tasks_project_position_idx']);
+    expect(runMigrations(sqlite, upTo0017)).toEqual([]);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_position_idx');
+    const plan = sqlite
+      .prepare('EXPLAIN QUERY PLAN SELECT max(position) FROM tasks WHERE project_id = ?')
+      .all('p')
+      .map((r) => (r as { detail: string }).detail)
+      .join('\n');
+    expect(plan).toContain('tasks_project_position_idx');
+    expect(sqlite.prepare('SELECT max(position) FROM tasks WHERE project_id = ?').pluck().get('p')).toBe(7);
     sqlite.close();
   });
 });

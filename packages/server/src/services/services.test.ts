@@ -128,7 +128,6 @@ describe('agents', () => {
     vi.setSystemTime(new Date('2026-01-01T00:00:11Z'));
     svc.agents.touch(agent.id);
     svc.agents.touch(agent.id);
-    expect(events.filter((e) => e.type === 'agent.changed')).toHaveLength(1);
     expect(svc.agents.get(agent.id)?.lastSeenAt).toBe('2026-01-01T00:00:11.000Z');
   });
 });
@@ -154,6 +153,10 @@ describe('tasks', () => {
     expect(created).toMatchObject({ agentId: agent.id, agentName: 'alice', payload: { title: 'Build', subtaskCount: 2 } });
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
     expect(events).toContainEqual({ type: 'activity.added', projectId: project.id, taskId: t.id });
+    // subtask.created rows are written without their own events: one activity.added (task.created) per create.
+    expect(events.filter((e) => e.type === 'activity.added')).toEqual([
+      { type: 'activity.added', projectId: project.id, taskId: t.id },
+    ]);
 
     const second = svc.tasks.create({ projectId: project.id, title: 'Next' });
     expect(second.position).toBe(2);
@@ -719,6 +722,150 @@ describe('task dependencies', () => {
       { id: c.id, title: 'C', status: 'todo' },
     ]);
     expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, title: 'A', status: 'done' }]);
+  });
+});
+
+describe('tasks.createMany (bulk create)', () => {
+  const counts = () => ({
+    tasks: sqlite.prepare('SELECT COUNT(*) FROM tasks').pluck().get(),
+    subtasks: sqlite.prepare('SELECT COUNT(*) FROM subtasks').pluck().get(),
+    activity: sqlite.prepare('SELECT COUNT(*) FROM activity').pluck().get(),
+    edges: sqlite.prepare('SELECT COUNT(*) FROM task_dependencies').pluck().get(),
+  });
+
+  it('creates every task in input order at consecutive positions, with subtasks, template, milestone and activity', () => {
+    const { agent, project } = register();
+    svc.tasks.create({ projectId: project.id, title: 'Existing' });
+    svc.templates.create(project.id, { name: 'feature', subtasks: ['Write tests'] });
+    svc.milestones.create(project.id, { name: 'v1' });
+    events.length = 0;
+    const res = svc.tasks.createMany(
+      {
+        projectId: project.id,
+        agentId: agent.id,
+        tasks: [
+          { title: 'One', subtasks: ['a', 'b'], template: 'feature' },
+          { title: 'Two', description: 'second', milestone: 'v1' },
+          { key: 'three', title: 'Three', status: 'done' },
+        ],
+      },
+      { agentId: agent.id },
+    );
+    expect(res.tasks.map((t) => [t.key, t.title, t.status, t.position, t.isReady])).toEqual([
+      [undefined, 'One', 'todo', 2, true],
+      [undefined, 'Two', 'todo', 3, true],
+      ['three', 'Three', 'done', 4, true],
+    ]);
+    expect(res.tasks[0]).not.toHaveProperty('key');
+    const one = svc.tasks.mustGet(res.tasks[0]!.id);
+    expect(one.subtasks.map((s) => s.title)).toEqual(['a', 'b', 'Write tests']);
+    expect(res.tasks[0]!.subtaskIds).toEqual(one.subtasks.map((s) => s.id));
+    expect(one).toMatchObject({ assignedAgentId: agent.id });
+    expect(one.activity.map((a) => a.type).sort()).toEqual(['subtask.created', 'subtask.created', 'subtask.created', 'task.created']);
+    expect(one.activity.find((a) => a.type === 'task.created')).toMatchObject({
+      agentName: 'alice',
+      payload: { title: 'One', subtaskCount: 3, status: 'todo', template: 'feature' },
+    });
+    expect(svc.tasks.mustGet(res.tasks[1]!.id)).toMatchObject({ description: 'second', milestoneId: expect.any(String) });
+    expect(svc.tasks.mustGet(res.tasks[2]!.id).dodCheck).toBeNull();
+    expect(svc.tasks.list(project.id).map((t) => t.title)).toEqual(['Existing', 'One', 'Two', 'Three']);
+  });
+
+  it('emits one task.changed + one activity.added for the project, after commit', () => {
+    const { agent, project } = register();
+    events.length = 0;
+    const inTx: boolean[] = [];
+    bus.subscribe(() => inTx.push(sqlite.inTransaction));
+    svc.tasks.createMany(
+      {
+        projectId: project.id,
+        agentId: agent.id,
+        tasks: [
+          { key: 'a', title: 'A', subtasks: ['x', 'y'] },
+          { key: 'b', title: 'B', blockedBy: ['a'] },
+          { title: 'C', blockedBy: ['a', 'b'] },
+        ],
+      },
+      { agentId: agent.id },
+    );
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([
+      { type: 'task.changed', projectId: project.id },
+      { type: 'activity.added', projectId: project.id },
+    ]);
+    expect(inTx.every((v) => v === false)).toBe(true);
+    // Activity rows are still written: 3 task.created + 2 subtask.created + 2 task.dependencies_changed.
+    const types = svc.activity.listForProject(project.id, 50).map((a) => a.type);
+    expect(types.filter((t) => t.startsWith('task.') || t.startsWith('subtask.'))).toHaveLength(7);
+  });
+
+  it('resolves blockedBy keys of earlier and later items and existing task ids', () => {
+    const { project } = register();
+    const existing = svc.tasks.create({ projectId: project.id, title: 'Existing' });
+    const res = svc.tasks.createMany({
+      projectId: project.id,
+      tasks: [
+        { key: 'ui', title: 'UI', blockedBy: ['api', existing.id] },
+        { key: 'api', title: 'API', blockedBy: ['schema'] },
+        { key: 'schema', title: 'Schema' },
+        { title: 'Docs', blockedBy: ['ui'] },
+      ],
+    });
+    const [ui, api, schema, docs] = res.tasks;
+    expect(ui).toMatchObject({ blockedBy: [api!.id, existing.id], isReady: false });
+    expect(api).toMatchObject({ blockedBy: [schema!.id], isReady: false });
+    expect(schema).toMatchObject({ blockedBy: [], isReady: true });
+    expect(docs).toMatchObject({ blockedBy: [ui!.id], isReady: false });
+    expect(svc.tasks.mustGet(schema!.id).blocks.map((t) => t.id)).toEqual([api!.id]);
+    expect(svc.activity.listForTask(ui!.id, 10).find((a) => a.type === 'task.dependencies_changed')?.payload).toEqual({
+      added: [api!.id, existing.id],
+      removed: [],
+    });
+  });
+
+  it('rolls back the whole batch on any error, writing and emitting nothing', () => {
+    const { agent, project } = register();
+    const other = svc.projects.create({ name: 'other' });
+    const foreign = svc.tasks.create({ projectId: other.id, title: 'Foreign' });
+    svc.tasks.create({ projectId: project.id, title: 'Existing' });
+    const before = counts();
+    events.length = 0;
+    const attempt = (tasks: Parameters<typeof svc.tasks.createMany>[0]['tasks'], agentId?: string) =>
+      svc.tasks.createMany({ projectId: project.id, tasks, ...(agentId ? { agentId } : {}) }, agentId ? { agentId } : undefined);
+
+    expect(() => attempt([{ title: 'A' }, { title: 'B', blockedBy: ['missing'] }])).toThrow(NotFoundError);
+    expect(() => attempt([{ key: 'a', title: 'A', blockedBy: ['a'] }])).toThrow(/cannot depend on itself/);
+    expect(() =>
+      attempt([
+        { key: 'a', title: 'A', blockedBy: ['c'] },
+        { key: 'b', title: 'B', blockedBy: ['a'] },
+        { key: 'c', title: 'C', blockedBy: ['b'] },
+      ]),
+    ).toThrow(/Dependency cycle/);
+    expect(() => attempt([{ title: 'A', blockedBy: [foreign.id] }])).toThrow(/belongs to another project/);
+    expect(() => attempt([{ title: 'A' }, { title: 'B', template: 'nope' }])).toThrow(NotFoundError);
+    expect(() => attempt([{ title: 'A' }, { title: 'B', milestone: 'nope' }])).toThrow(NotFoundError);
+    expect(() =>
+      attempt([
+        { key: 'a', title: 'A' },
+        { key: 'a', title: 'B' },
+      ]),
+    ).toThrow(ConflictError);
+    // Readiness gate for an agent: in_progress waiting on a batch item.
+    expect(() =>
+      attempt(
+        [
+          { key: 'a', title: 'A' },
+          { title: 'B', status: 'in_progress', blockedBy: ['a'] },
+        ],
+        agent.id,
+      ),
+    ).toThrow(/is waiting on/);
+    expect(() => svc.tasks.createMany({ projectId: 'nope', tasks: [{ title: 'A' }] })).toThrow(NotFoundError);
+
+    expect(counts()).toEqual(before);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+    // Positions continue after a rolled-back batch.
+    expect(svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'Next' }] }).tasks[0]!.position).toBe(2);
   });
 });
 

@@ -18,7 +18,8 @@ beforeEach(() => {
   sqlite = opened.sqlite;
   bus = new EventBus();
   svc = createServices(opened.db, bus, { webhooks: { random: () => 0.5 } });
-  clock = Date.parse('2026-10-08T12:00:00.000Z');
+  // Ahead of the real clock: deliveries are queued with the wall-clock time and must be due at `clock`.
+  clock = Date.now() + 60_000;
 });
 
 afterEach(async () => {
