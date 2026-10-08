@@ -426,7 +426,12 @@ export function createTasksService(
         deps.activity.record({
           ...base,
           type: 'task.created',
-          payload: { title: task.title, subtaskCount: titles.length, ...(template ? { template: template.name } : {}) },
+          payload: {
+            title: task.title,
+            subtaskCount: titles.length,
+            status: task.status,
+            ...(template ? { template: template.name } : {}),
+          },
         });
         titles.forEach((title, i) => {
           const sub = db
@@ -434,7 +439,7 @@ export function createTasksService(
             .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts })
             .returning()
             .get();
-          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title } });
+          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } });
         });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);

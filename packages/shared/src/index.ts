@@ -916,6 +916,127 @@ export function overviewGroupOf(task: Pick<TaskWithCounts, 'status' | 'openQuest
 }
 
 // ---------------------------------------------------------------------------
+// Metrics (CONTRACT "Metrics")
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** An agent's session ends after this long without any activity row of that agent. */
+export const SESSION_GAP_MS = 30 * 60 * 1000;
+/** Window of `GET /api/projects/:id/metrics` when `from` is omitted: this long before `to`. */
+export const METRICS_DEFAULT_WINDOW_MS = 30 * DAY_MS;
+/** Longest accepted metrics window (`to - from`); the UI's "all" asks for exactly this. */
+export const METRICS_MAX_WINDOW_MS = 366 * DAY_MS;
+/** At most this many tasks in `ProjectMetrics.tasks` (most recent activity first); totals cover all. */
+export const METRICS_TASKS_MAX = 200;
+/** Name of the pseudo agent (`agentId: null`) that stands for changes made in the UI. */
+export const METRICS_UI_AGENT_NAME = 'You (UI)';
+
+/** `GET /api/projects/:id/metrics` query; see `resolveMetricsWindow` for the defaults and limits. */
+export const MetricsQuery = z.object({
+  /** Window start, ISO-8601 (offset allowed). Default: `to` - 30 days. */
+  from: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Window end, ISO-8601 (offset allowed). Default: now. */
+  to: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
+  /** Add per-subtask time in status to each task (default false). */
+  includeSubtasks: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** Keep archived tasks in the per-task list (default false; totals always include them). */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type MetricsQuery = z.output<typeof MetricsQuery>;
+
+/**
+ * Resolves the metrics window: `to` defaults to now, `from` to `to` - METRICS_DEFAULT_WINDOW_MS.
+ * Returns an error message when `from >= to` or the window is longer than METRICS_MAX_WINDOW_MS.
+ */
+export function resolveMetricsWindow(
+  query: { from?: string; to?: string },
+  nowMs: number,
+): { from: string; to: string } | { error: string } {
+  const toMs = query.to ? Date.parse(query.to) : nowMs;
+  const fromMs = query.from ? Date.parse(query.from) : toMs - METRICS_DEFAULT_WINDOW_MS;
+  if (!(fromMs < toMs)) return { error: 'from must be before to' };
+  if (toMs - fromMs > METRICS_MAX_WINDOW_MS) return { error: 'window must not exceed 366 days' };
+  return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
+}
+
+const Ms = z.number().int().nonnegative();
+
+/** Milliseconds spent in each status within the window. */
+export const StatusMsSchema = z.object({ todo: Ms, in_progress: Ms, done: Ms, blocked: Ms });
+export type StatusMs = z.infer<typeof StatusMsSchema>;
+
+export const SubtaskMetricsSchema = z.object({
+  id: Id,
+  title: z.string(),
+  /** Current status (for a deleted subtask: its status when it was deleted). */
+  status: StatusSchema,
+  deleted: z.boolean(),
+  statusMs: StatusMsSchema,
+});
+export type SubtaskMetrics = z.infer<typeof SubtaskMetricsSchema>;
+
+export const TaskMetricsSchema = z.object({
+  id: Id,
+  title: z.string(),
+  /** Current status (for a deleted task: its status when it was deleted). */
+  status: StatusSchema,
+  deleted: z.boolean(),
+  archived: z.boolean(),
+  statusMs: StatusMsSchema,
+  /** Newest activity row of the task up to `to` (or its creation time). */
+  lastActivityAt: Timestamp,
+  /** Only with `includeSubtasks=true`: subtasks with time in the window, in board order (deleted ones last). */
+  subtasks: z.array(SubtaskMetricsSchema).optional(),
+});
+export type TaskMetrics = z.infer<typeof TaskMetricsSchema>;
+
+export const AgentMetricsSchema = z.object({
+  /** null = the UI pseudo agent (METRICS_UI_AGENT_NAME). */
+  agentId: Id.nullable(),
+  name: z.string(),
+  /** Sessions overlapping the window. */
+  sessions: z.number().int().nonnegative(),
+  /** Sum / longest of the session durations clipped to the window. */
+  totalSessionMs: Ms,
+  longestSessionMs: Ms,
+  /** Tasks / subtasks whose latest transition to `done` (by this actor) lies in the window and that are still done. */
+  tasksCompleted: z.number().int().nonnegative(),
+  subtasksCompleted: z.number().int().nonnegative(),
+  /** Newest activity row of the actor (or the agent's lastSeenAt, if later); null if none. */
+  lastActiveAt: Timestamp.nullable(),
+});
+export type AgentMetrics = z.infer<typeof AgentMetricsSchema>;
+
+/** `GET /api/projects/:id/metrics`: derived from the activity log on read; durations in ms. */
+export const ProjectMetricsSchema = z.object({
+  projectId: Id,
+  /** Effective window (`from` is never before the project's creation). */
+  from: Timestamp,
+  to: Timestamp,
+  generatedAt: Timestamp,
+  totals: z.object({
+    /** Summed over every task with time in the window (archived and deleted tasks included). */
+    statusMs: StatusMsSchema,
+    tasksCompleted: z.number().int().nonnegative(),
+    subtasksCompleted: z.number().int().nonnegative(),
+    /** Cycle time of the tasks completed in the window: first `in_progress` -> latest `done`. */
+    cycleMs: z.object({
+      count: z.number().int().nonnegative(),
+      medianMs: Ms.nullable(),
+      avgMs: Ms.nullable(),
+    }),
+    /** Tasks with time in the window (before the archive filter and the cap). */
+    taskCount: z.number().int().nonnegative(),
+  }),
+  /** Most recent activity first, archived tasks only with `includeArchived`, at most METRICS_TASKS_MAX. */
+  tasks: z.array(TaskMetricsSchema),
+  /** Actors with a session or a completion in the window: longest total session time first. */
+  agents: z.array(AgentMetricsSchema),
+});
+export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
+
+// ---------------------------------------------------------------------------
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
