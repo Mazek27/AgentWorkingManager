@@ -117,7 +117,7 @@ ACTIVITY_TYPES  += 'document.attached', 'document.deleted'
 
 | Function | Behavior |
 |---|---|
-| `add(taskId, {text, subtaskId?}, actor)` | Inside the caller's transaction: validates the task is live and the subtask belongs to it (409 otherwise), inserts a row. Returns the `NoteEntry`. |
+| `add(taskId, {text, subtaskId?}, actor)` | Inside the caller's transaction: validates the task is live and the subtask is a live subtask of it (404 `Subtask not found` otherwise, as `add_note` / `add_links` answer today), inserts a row. Returns the `NoteEntry`. |
 | `list(taskId, query)` | Entries of a live task, newest first, paged by `before`; `subtaskId` filters to one subtask, absent = all. |
 | `forDetail(taskId)` | Newest `NOTE_ENTRIES_IN_DETAIL` (returned oldest first) + total, for `TaskDetail`. |
 
@@ -129,7 +129,7 @@ and its export are removed.
 
 | Function | Behavior |
 |---|---|
-| `attach(taskId, input, actor)` | One IMMEDIATE transaction (`context.ts:40`). Checks live task / subtask (404, 409); the size cap is enforced by `AttachDocumentInput` at the boundary (400, no new error class). No row with `(task, subtask, name)`: insert version 1. Existing row: copy its current content into `document_versions`, update content / size / author, `version + 1`, prune versions beyond `DOCUMENT_VERSIONS_KEPT` (oldest first). Identical content: no new version, return the existing meta with `unchanged: true`. Records `document.attached {documentId, name, size, version, subtaskId}`, emits `task.changed`. |
+| `attach(taskId, input, actor)` | One IMMEDIATE transaction (`context.ts:40`). Checks live task / subtask (404); the size cap is enforced by `AttachDocumentInput` at the boundary (400, no new error class). No row with `(task, subtask, name)`: insert version 1. Existing row: copy its current content into `document_versions`, update content / size / author, `version + 1`, prune versions beyond `DOCUMENT_VERSIONS_KEPT` (oldest first). Identical content: no new version, return the existing meta with `unchanged: true`. Records `document.attached {documentId, name, size, version, subtaskId}`, emits `task.changed`. |
 | `list(taskId, subtaskId?)` | Metas of a live task, by `subtask_id NULLS FIRST, name`. |
 | `get(documentId, version?)` | Content of the current or a kept version; 404 when the task is deleted or the version was pruned. |
 | `versions(documentId)` | `DocumentVersionMeta[]`, newest first, including the current one. |
@@ -204,20 +204,22 @@ Attribution through `x-awm-agent-id` (`http/actor.ts`). The body limit (`AWM_MAX
 
 ## 8. Web UI
 
-- **Now (backend PR)**: `components/task/NotesSection.tsx` (not touched by `refactor/web-components`) renders
+- **Now (backend PR)**: `components/task/NotesSection.tsx` (moved to `task/NotesSection/` by `refactor/web-components`,
+  so the edit stays an import + one element; the list itself lives in a new file) renders
   `TaskDetail.noteEntries` read-only under the scratchpad notes: author, relative time, `MarkdownText` body, "N
   older entries" hint when `noteEntriesTotal` is larger. The append row (`useAddNote`) stays and now creates an
-  entry. Documents get only a count line ("3 documents") so they are discoverable.
+  entry. Documents get only a count line ("3 documents") so they are discoverable. `describeActivity` in
+  `ActivityTimeline.tsx` gets one-line texts for `document.attached` / `document.deleted` now: its `switch` is
+  exhaustive over `ActivityType`, so the new activity types do not typecheck without them.
 - **Later (UI task, `blockedBy` the refactor task `#NBTnV952C2xO`)**: Documents card (list, Markdown preview, raw /
-  download via `?raw=1`, versions, delete), subtask entries in `SubtaskRow`, entry paging via `note-entries`,
-  `ActivityTimeline` texts for `document.attached` / `document.deleted`.
+  download via `?raw=1`, versions, delete), subtask entries in `SubtaskRow`, entry paging via `note-entries`.
 
 ## 9. Status rules / edge cases
 
 - Entries and documents do not change task or subtask status. Attaching to a `done` or archived task is allowed
   (handoff artifacts often come last); attaching to a deleted task answers 404 "not found (deleted)".
-- A subtask moved to the trash hides its entries and documents; `sync_subtasks` with `prune` deletes them
-  (cascade), the same as `note_versions`.
+- A subtask moved to the trash (also by `sync_subtasks` with `prune`) hides its entries and documents; restoring it
+  shows them again, and `awm purge` deletes them (cascade), the same as `note_versions`.
 - Two agents uploading the same name concurrently: the IMMEDIATE transaction serializes them; both become versions.
 - Same name on the task and on one of its subtasks are different documents (the unique index includes `subtask_id`).
 - Old boards: `notes` text written by `appendNote` before v14 keeps showing as notes; nothing is lost or moved.
@@ -225,7 +227,7 @@ Attribution through `x-awm-agent-id` (`http/actor.ts`). The body limit (`AWM_MAX
 
 ## 10. Tests
 
-- `note-entries.test.ts`: add to task / subtask, subtask of another task -> 409, deleted task -> 404, list paging
+- `note-entries.test.ts`: add to task / subtask, subtask of another task -> 404, deleted task -> 404, list paging
   and `subtaskId` filter, `forDetail` cap and total, cascade on purge, `release` with note writes an entry.
 - `documents.test.ts`: first attach v1, re-attach v2 with version row, identical content -> `unchanged`, prune to
   20, size limit, invalid names (`../x.md`, `a.txt`, empty), same name on task vs subtask, delete, deleted task
