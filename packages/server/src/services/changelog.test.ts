@@ -1,0 +1,286 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EXPORT_SUMMARY_MAX_CHARS, ProjectChangelogSchema, resolveChangelogRange, type ProjectChangelog, type ServerEvent } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
+import { renderChangelogMarkdown } from './changelog-markdown.js';
+import { pickSummary } from './changelog.js';
+import { createServices, type Services } from './index.js';
+
+let svc: Services;
+let events: ServerEvent[];
+let sqlite: ReturnType<typeof openDb>['sqlite'];
+
+beforeEach(() => {
+  const opened = openDb(':memory:');
+  sqlite = opened.sqlite;
+  const bus = new EventBus();
+  events = [];
+  bus.subscribe((e) => events.push(e));
+  svc = createServices(opened.db, bus);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-03-01T10:00:00Z'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  sqlite.close();
+});
+
+const at = (iso: string) => vi.setSystemTime(new Date(iso));
+const setup = () => svc.agents.register({ name: 'alice', project: 'demo' });
+
+describe('pickSummary', () => {
+  it('returns the last timestamped note without its prefix', () => {
+    expect(pickSummary('[2026-01-01T00:00:00Z] first\n\n[2026-01-02T00:00:00Z] final summary\nline 2')).toBe('final summary\nline 2');
+  });
+
+  it('falls back to the whole untimestamped notes', () => {
+    expect(pickSummary('  Replaced notes\n\nsecond paragraph  ')).toBe('Replaced notes\n\nsecond paragraph');
+  });
+
+  it('uses the last timestamped paragraph after replaced notes', () => {
+    expect(pickSummary('Replaced\n\n[2026-01-02T00:00:00Z] appended')).toBe('appended');
+  });
+
+  it('is null for empty notes', () => {
+    expect(pickSummary(null)).toBeNull();
+    expect(pickSummary('   ')).toBeNull();
+    expect(pickSummary('[2026-01-02T00:00:00Z] ')).toBeNull();
+  });
+
+  it('truncates at the cap', () => {
+    const s = pickSummary('x'.repeat(EXPORT_SUMMARY_MAX_CHARS + 50))!;
+    expect(s).toHaveLength(EXPORT_SUMMARY_MAX_CHARS);
+    expect(s.endsWith('…')).toBe(true);
+  });
+});
+
+describe('resolveChangelogRange', () => {
+  it('date-only bounds are inclusive UTC days; datetimes are normalised', () => {
+    expect(resolveChangelogRange('2026-01-01', '2026-01-31')).toEqual({
+      since: '2026-01-01T00:00:00.000Z',
+      until: '2026-01-31T23:59:59.999Z',
+    });
+    expect(resolveChangelogRange('2026-01-01T12:00:00+02:00')).toEqual({ since: '2026-01-01T10:00:00.000Z', until: null });
+    expect(resolveChangelogRange()).toEqual({ since: null, until: null });
+  });
+});
+
+describe('changelog service', () => {
+  it('lists only done tasks, newest completion first, with agent and handoff summary', () => {
+    const { agent, project } = setup();
+    const a = svc.tasks.create({ projectId: project.id, title: 'A' });
+    const b = svc.tasks.create({ projectId: project.id, title: 'B' });
+    svc.tasks.create({ projectId: project.id, title: 'open' });
+    at('2026-03-02T09:00:00Z');
+    svc.tasks.update(a.id, { status: 'done', summary: { changed: 'Did A', files: ['a.ts'], remaining: 'docs' } }, { agentId: agent.id });
+    at('2026-03-03T09:00:00Z');
+    svc.tasks.update(b.id, { status: 'done' });
+    const c = svc.changelog.build(project.id);
+    ProjectChangelogSchema.parse(c);
+    expect(c.total).toBe(2);
+    expect(c.entries.map((e) => e.title)).toEqual(['B', 'A']);
+    expect(c.entries[1]).toMatchObject({
+      completedAt: '2026-03-02T09:00:00.000Z',
+      completedBy: 'alice',
+      summary: 'Did A',
+      summarySource: 'handoff',
+      remaining: 'docs',
+      files: ['a.ts'],
+    });
+    // Completed from the UI: no agent, no summary.
+    expect(c.entries[0]).toMatchObject({ completedBy: null, summary: null, summarySource: null });
+    expect(c.entries[0]).not.toHaveProperty('subtasks');
+  });
+
+  it('falls back to the last note when there is no handoff', () => {
+    const { agent, project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.addNote(t.id, { text: 'progress' }, { agentId: agent.id });
+    svc.tasks.addNote(t.id, { text: 'Final: shipped it' }, { agentId: agent.id });
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'Final: shipped it', summarySource: 'notes' });
+  });
+
+  it('uses the latest done transition after a reopen', () => {
+    const { agent, project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { status: 'done' });
+    at('2026-03-05T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'todo' });
+    expect(svc.changelog.build(project.id).total).toBe(0);
+    at('2026-03-06T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    const c = svc.changelog.build(project.id);
+    expect(c.entries).toHaveLength(1);
+    expect(c.entries[0]).toMatchObject({ completedAt: '2026-03-06T00:00:00.000Z', completedBy: 'alice' });
+  });
+
+  it('created-as-done counts with its creation row; without a status row it falls back to createdAt', () => {
+    const { agent, project } = setup();
+    at('2026-03-02T00:00:00Z');
+    const viaAgent = svc.tasks.create({ projectId: project.id, title: 'agent', status: 'done' }, { agentId: agent.id });
+    at('2026-03-03T00:00:00Z');
+    const legacy = svc.tasks.create({ projectId: project.id, title: 'legacy', status: 'done' }, { agentId: agent.id });
+    // Legacy data: no activity rows for the task at all.
+    sqlite.prepare('delete from activity where task_id = ?').run(legacy.id);
+    const byId = new Map(svc.changelog.build(project.id).entries.map((e) => [e.taskId, e]));
+    expect(byId.get(viaAgent.id)).toMatchObject({ completedAt: '2026-03-02T00:00:00.000Z', completedBy: 'alice' });
+    expect(byId.get(legacy.id)).toMatchObject({ completedAt: legacy.createdAt, completedBy: null });
+  });
+
+  it('filters by since / until (inclusive UTC days)', () => {
+    const { project } = setup();
+    for (const [title, day] of [
+      ['d1', '2026-03-01T23:59:00Z'],
+      ['d2', '2026-03-02T00:00:00Z'],
+      ['d3', '2026-03-03T23:59:59Z'],
+      ['d4', '2026-03-04T00:00:00Z'],
+    ] as const) {
+      at(day);
+      svc.tasks.create({ projectId: project.id, title, status: 'done' });
+    }
+    const titles = (since?: string, until?: string) => svc.changelog.build(project.id, { since, until }).entries.map((e) => e.title);
+    expect(titles('2026-03-02', '2026-03-03')).toEqual(['d3', 'd2']);
+    expect(titles('2026-03-03')).toEqual(['d4', 'd3']);
+    expect(titles(undefined, '2026-03-01')).toEqual(['d1']);
+    expect(titles('2026-03-02T00:00:00.001Z', '2026-03-03T23:59:59Z')).toEqual(['d3']);
+  });
+
+  it('counts open subtasks and lists only done subtasks with includeSubtasks', () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['one', 'two', 'three'] });
+    const subs = svc.tasks.get(t.id)!.subtasks;
+    svc.subtasks.update(subs[1]!.id, { status: 'done' });
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ openSubtasks: 2 });
+    expect(svc.changelog.build(project.id, { includeSubtasks: true }).entries[0]!.subtasks).toEqual([{ title: 'two', status: 'done' }]);
+  });
+
+  it('includes archived tasks by default; includeArchived false leaves them out', () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'old', status: 'done' });
+    svc.tasks.update(t.id, { archived: true });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ title: 'old', archived: true });
+    expect(svc.changelog.build(project.id, { includeArchived: false }).total).toBe(0);
+  });
+
+  it('carries linked commits', () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', status: 'done' });
+    svc.tasks.addLinks(t.id, { commits: ['abcdef1234567890abcdef1234567890abcdef12'] });
+    expect(svc.changelog.build(project.id).entries[0]!.commits).toEqual(['abcdef1234567890abcdef1234567890abcdef12']);
+  });
+
+  it('unknown project throws NotFoundError', () => {
+    expect(() => svc.changelog.build('nope')).toThrow(NotFoundError);
+  });
+
+  it('writes no activity and emits no events', () => {
+    const { project } = setup();
+    svc.tasks.create({ projectId: project.id, title: 'T', status: 'done' });
+    const count = () => (sqlite.prepare('select count(*) as n from activity').get() as { n: number }).n;
+    const before = count();
+    events.length = 0;
+    svc.changelog.build(project.id, { includeSubtasks: true });
+    expect(count()).toBe(before);
+    expect(events).toEqual([]);
+  });
+});
+
+describe('renderChangelogMarkdown', () => {
+  const base = (over: Partial<ProjectChangelog> = {}): ProjectChangelog => ({
+    project: { id: 'p', name: 'Demo' },
+    since: null,
+    until: null,
+    generatedAt: '2026-03-10T00:00:00.000Z',
+    total: 0,
+    entries: [],
+    ...over,
+  });
+  const entry = (over: Partial<ProjectChangelog['entries'][number]>) => ({
+    taskId: 't',
+    title: 'Task',
+    completedAt: '2026-03-02T10:00:00.000Z',
+    completedBy: null,
+    summary: null,
+    summarySource: null,
+    remaining: '',
+    commits: [],
+    files: [],
+    openSubtasks: 0,
+    archived: false,
+    ...over,
+  });
+
+  it('groups by UTC date, newest first, with agent suffix, summary, commits and markers', () => {
+    const md = renderChangelogMarkdown(
+      base({
+        since: '2026-03-01T00:00:00.000Z',
+        until: '2026-03-07T23:59:59.999Z',
+        total: 3,
+        entries: [
+          entry({
+            taskId: 'a',
+            title: 'Add *dark* mode',
+            completedAt: '2026-03-03T23:30:00.000Z',
+            completedBy: 'claude-3',
+            summary: 'Switched Tailwind.\n\n\n\nToggle in header.',
+            summarySource: 'handoff',
+            commits: ['abcdef1234567890', 'fedcba9'],
+            subtasks: [{ title: 'Wire toggle', status: 'done' }],
+          }),
+          entry({ taskId: 'b', title: 'Fix SSE reconnect', completedAt: '2026-03-03T01:00:00.000Z', openSubtasks: 2 }),
+          entry({ taskId: 'c', title: 'Older', openSubtasks: 1 }),
+        ],
+      }),
+    );
+    expect(md).toBe(
+      [
+        '# Changelog: Demo',
+        '',
+        '_Completed 2026-03-01 to 2026-03-07 · 3 tasks_',
+        '',
+        '## 2026-03-03',
+        '',
+        '- **Add \\*dark\\* mode** (claude-3)',
+        '  Switched Tailwind.',
+        '',
+        '  Toggle in header.',
+        '  Commits: `abcdef1`, `fedcba9`',
+        '  - [x] Wire toggle',
+        '- **Fix SSE reconnect**',
+        '  _(2 subtasks not done)_',
+        '',
+        '## 2026-03-02',
+        '',
+        '- **Older**',
+        '  _(1 subtask not done)_',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('renders the empty-range line', () => {
+    expect(renderChangelogMarkdown(base())).toBe(
+      '# Changelog: Demo\n\n_Completed (all time) · 0 tasks_\n\n_No completed tasks in this range._\n',
+    );
+  });
+
+  it('header variants', () => {
+    const header = (since: string | null, until: string | null) => renderChangelogMarkdown(base({ since, until })).split('\n')[2];
+    expect(header('2026-03-01T00:00:00.000Z', null)).toBe('_Completed since 2026-03-01 · 0 tasks_');
+    expect(header(null, '2026-03-07T23:59:59.999Z')).toBe('_Completed through 2026-03-07 · 0 tasks_');
+    expect(header('2026-03-01T12:30:00.000Z', null)).toBe('_Completed since 2026-03-01T12:30:00Z · 0 tasks_');
+  });
+
+  it('is deterministic (no generatedAt) and ends with a newline', () => {
+    const c = base({ total: 1, entries: [entry({ title: 'X', summary: 'S' })] });
+    const md = renderChangelogMarkdown(c);
+    expect(renderChangelogMarkdown({ ...c, generatedAt: '2030-01-01T00:00:00.000Z' })).toBe(md);
+    expect(md.endsWith('\n')).toBe(true);
+    expect(md).not.toContain('\r');
+    expect(md).toContain('_Completed (all time) · 1 task_');
+  });
+});

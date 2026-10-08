@@ -2,6 +2,7 @@ import type { Db } from '../db/index.js';
 import type { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
+import { createChangelogService } from './changelog.js';
 import { createContext } from './context.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
@@ -17,6 +18,7 @@ import { createTimelineService } from './timeline.js';
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
+export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export { protocolNotice } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -45,7 +47,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const overview = createOverviewService(ctx);
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
-  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics, timeline };
+  const changelog = createChangelogService(ctx, { projects });
+  return { projects, agents, tasks, subtasks, questions, messages, templates, activity, overview, noteVersions, metrics, timeline, changelog };
 }
 
 export type Services = ReturnType<typeof createServices>;
