@@ -30,4 +30,12 @@ export const keys = {
   changelog: (projectId: string) => ['changelog', projectId] as const,
   /** One changelog preview (`search` = its query string): child of changelog(projectId). */
   changelogFor: (projectId: string, search: string) => ['changelog', projectId, search] as const,
+  /** Outgoing webhooks of a project. */
+  webhooks: (projectId: string) => ['webhooks', projectId] as const,
+  /** Prefix of every delivery-log query of a webhook (any status filter). */
+  webhookDeliveries: (webhookId: string) => ['webhookDeliveries', webhookId] as const,
+  /** One delivery-log query: child of webhookDeliveries(webhookId). */
+  webhookDeliveriesFor: (webhookId: string, status: string) => ['webhookDeliveries', webhookId, status] as const,
+  /** One delivery with its envelope (`GET /api/webhook-deliveries/:id`). */
+  webhookDelivery: (id: string) => ['webhookDelivery', id] as const,
 };

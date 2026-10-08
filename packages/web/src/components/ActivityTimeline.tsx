@@ -116,6 +116,14 @@ export function describeActivity(a: Activity): string {
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':
       return p.reason === 'reopened' ? 'reopened task (unarchived)' : 'unarchived task';
+    case 'webhook.created':
+      return `added webhook "${str(p.name)}" (${str(p.format) || 'json'} to ${str(p.host)})`;
+    case 'webhook.updated':
+      return `updated webhook "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'webhook.deleted':
+      return `deleted webhook "${str(p.name)}"`;
+    case 'webhook.disabled':
+      return `disabled webhook "${str(p.name)}": ${str(p.reason) || 'too many failed deliveries'}`;
   }
 }
 
@@ -152,10 +160,11 @@ export function protocolChip(a: Activity): string | null {
   return null;
 }
 
-/** Who did it: the agent name, "AWM" for the server's own sweeps, else the human in the UI. */
+/** Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable, else the human in the UI. */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
-  return a.type === 'task.archived' && a.payload.auto === true ? 'AWM' : 'you (UI)';
+  if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
+  return a.type === 'webhook.disabled' ? 'AWM' : 'you (UI)';
 }
 
 const LINKABLE_EXCLUDED = new Set<Activity['type']>(['task.deleted']);
