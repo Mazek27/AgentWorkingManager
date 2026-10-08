@@ -1,0 +1,342 @@
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared';
+import { createApp } from '../app.js';
+import { openDb } from '../db/index.js';
+import { EventBus } from '../events.js';
+import { createMcpHandler } from '../mcp/index.js';
+import { createServices, type Services } from '../services/index.js';
+import { type CliContext, CliError, createApi, resolveBaseUrl } from './client.js';
+import { pickProject, resolveTask } from './resolve.js';
+import { runStatus } from './status-cmd.js';
+import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
+
+let app: Hono;
+let services: Services;
+let close: () => void;
+/** Every request the CLI sent: `METHOD path` plus the agent header. */
+let sent: Array<{ method: string; path: string; agent: string | null; body: unknown }>;
+
+beforeEach(() => {
+  const { sqlite, db } = openDb(':memory:');
+  const bus = new EventBus();
+  services = createServices(db, bus);
+  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir', heartbeatMs: 30 });
+  sent = [];
+  close = () => sqlite.close();
+});
+afterEach(() => close());
+
+interface Captured {
+  ctx: CliContext;
+  out: () => string;
+  err: () => string;
+}
+
+/** A CLI context whose fetch goes through `app.request` (no network). */
+function cli(opts: { cwd?: string; env?: Record<string, string>; stdin?: string; offline?: boolean; platform?: NodeJS.Platform } = {}): Captured {
+  let out = '';
+  let err = '';
+  const ctx: CliContext = {
+    fetch: async (url, init = {}) => {
+      if (opts.offline) throw new TypeError('fetch failed');
+      const u = new URL(url);
+      const headers = new Headers(init.headers);
+      headers.set('host', u.host);
+      sent.push({
+        method: init.method ?? 'GET',
+        path: u.pathname + u.search,
+        agent: headers.get('x-awm-agent-id'),
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
+      return app.request(url, { ...init, headers });
+    },
+    cwd: opts.cwd ?? '/work/elsewhere',
+    env: opts.env ?? {},
+    stdout: (t) => {
+      out += t;
+    },
+    stderr: (t) => {
+      err += t;
+    },
+    readStdin: async () => opts.stdin ?? '',
+    columns: 200,
+    platform: opts.platform ?? 'linux',
+  };
+  return { ctx, out: () => out, err: () => err };
+}
+
+const writes = () => sent.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`);
+
+/** Project `demo` (rootPath /work/demo) with tasks, plus an agent. */
+function seed() {
+  const project = services.projects.create({ name: 'demo', rootPath: '/work/demo' });
+  const todo = services.tasks.create({ projectId: project.id, title: 'Todo task', subtasks: ['a', 'b'] });
+  const doing = services.tasks.create({ projectId: project.id, title: 'Doing task', status: 'in_progress' });
+  const blocked = services.tasks.create({ projectId: project.id, title: 'Blocked task', status: 'blocked' });
+  const done = services.tasks.create({ projectId: project.id, title: 'Done task', status: 'done' });
+  const { agent } = services.agents.register({ name: 'cli-agent', project: 'demo' });
+  return { project, todo, doing, blocked, done, agent };
+}
+
+const proj = (over: Partial<ProjectWithCounts>): ProjectWithCounts =>
+  ({
+    id: 'p',
+    name: 'p',
+    rootPath: null,
+    taskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 },
+    ...over,
+  }) as ProjectWithCounts;
+
+describe('resolveBaseUrl', () => {
+  it('precedence --url > AWM_URL > AWM_PORT default, strips trailing slash and /mcp', () => {
+    expect(resolveBaseUrl({}, {})).toBe('http://localhost:4000');
+    expect(resolveBaseUrl({}, { AWM_PORT: '4100' })).toBe('http://localhost:4100');
+    expect(resolveBaseUrl({}, { AWM_URL: 'http://127.0.0.1:5000/mcp', AWM_PORT: '4100' })).toBe('http://127.0.0.1:5000');
+    expect(resolveBaseUrl({ url: 'http://h:1/' }, { AWM_URL: 'http://x' })).toBe('http://h:1');
+  });
+});
+
+describe('project resolution', () => {
+  const a = proj({ id: 'a', name: 'outer', rootPath: '/work/repo' });
+  const b = proj({ id: 'b', name: 'inner', rootPath: '/work/repo/packages/web/' });
+  const c = proj({ id: 'c', name: 'Pkg', rootPath: null });
+
+  it('resolveProject matches by rootPath ancestor before folder name', () => {
+    const env = {};
+    expect(pickProject([a, b, c], { cwd: '/work/repo/packages/web/src', env })?.id).toBe('b');
+    expect(pickProject([a, b, c], { cwd: '/work/repo/packages', env })?.id).toBe('a');
+    expect(pickProject([a, b, c], { cwd: '/work/repo', env })?.id).toBe('a');
+    // a sibling with a common string prefix is not an ancestor
+    expect(pickProject([a], { cwd: '/work/repo2', env })).toBeUndefined();
+    // folder name fallback (case-insensitive), only when no rootPath matches
+    expect(pickProject([a, b, c], { cwd: '/elsewhere/pkg', env })?.id).toBe('c');
+    expect(pickProject([proj({ id: 'd', name: 'repo', rootPath: '/other' }), a], { cwd: '/work/repo', env })?.id).toBe('a');
+  });
+
+  it('normalises Windows paths case-insensitively', () => {
+    const w = proj({ id: 'w', name: 'win', rootPath: 'C:\\Users\\Me\\Repo' });
+    expect(pickProject([w], { cwd: 'c:/users/me/repo/src', env: {}, platform: 'win32' })?.id).toBe('w');
+  });
+
+  it('--project / AWM_PROJECT match id or name case-insensitively and win over cwd', () => {
+    expect(pickProject([a, b], { cwd: '/work/repo', env: {} }, 'INNER')?.id).toBe('b');
+    expect(pickProject([a, b], { cwd: '/work/repo', env: { AWM_PROJECT: 'b' } })?.id).toBe('b');
+    expect(pickProject([a, b], { cwd: '/work/repo', env: { AWM_PROJECT: 'nope' } })).toBeUndefined();
+  });
+
+  it('resolveProject errors with known project names when nothing matches', async () => {
+    seed();
+    services.projects.create({ name: 'other' });
+    const { ctx, err } = cli({ cwd: '/somewhere/unrelated' });
+    expect(await runCliCommand(ctx, () => taskList(ctx, {}))).toBe(1);
+    expect(err()).toBe('No AWM project for /somewhere/unrelated; pass --project <name>. Known: demo, other\n');
+    const unknown = cli();
+    expect(await runCliCommand(unknown.ctx, () => taskList(unknown.ctx, { project: 'zzz' }))).toBe(1);
+    expect(unknown.err()).toContain('Unknown AWM project "zzz". Known: demo, other');
+    expect(services.projects.list()).toHaveLength(2); // never creates one
+  });
+});
+
+describe('resolveTask', () => {
+  it('resolves a unique prefix and rejects ambiguous / too-short prefixes', async () => {
+    const { project, todo } = seed();
+    const { ctx } = cli();
+    const api = createApi(ctx, {});
+    const p = async () => services.projects.list().find((x) => x.id === project.id)!;
+    expect((await resolveTask(api, todo.id.slice(0, 6), p)).id).toBe(todo.id);
+    // full id: looked up directly, any project
+    expect((await resolveTask(api, todo.id, async () => Promise.reject(new Error('unused')))).id).toBe(todo.id);
+    await expect(resolveTask(api, 'abc', p)).rejects.toThrow('need at least 4 characters');
+    await expect(resolveTask(api, '~~~~', p)).rejects.toThrow('Task not found: no task id in project demo starts with "~~~~"');
+
+    // ambiguity: a stub API returning two ids with the same prefix
+    const shared = 'Zz9Q';
+    const fake = (ids: string[]) =>
+      createApi({ ...ctx, fetch: async () => new Response(JSON.stringify(ids.map((id) => ({ id })))) }, {});
+    await expect(resolveTask(fake([`${shared}aaaaaaaa`, `${shared}bbbbbbbb`]), shared, p)).rejects.toThrow(
+      `Ambiguous id "${shared}": ${shared}aaaaaaaa, ${shared}bbbbbbbb`,
+    );
+  });
+});
+
+describe('awm task', () => {
+  it('task list defaults to open tasks; --all and --status override; --json is raw', async () => {
+    seed();
+    const c = cli({ cwd: '/work/demo/src' });
+    expect(await runCliCommand(c.ctx, () => taskList(c.ctx, {}))).toBe(0);
+    const lines = c.out().trimEnd().split('\n');
+    expect(lines[0]).toBe('project demo (3 tasks)');
+    expect(lines.slice(1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['todo', 'in_progress', 'blocked']);
+    expect(lines[1]).toMatch(/^\S{8} {2}todo +0\/2 {2}- +Todo task$/);
+    expect(sent[sent.length - 1]!.path).toMatch(/status=todo%2Cin_progress%2Cblocked$/);
+
+    const all = cli({ cwd: '/work/demo' });
+    await taskList(all.ctx, { all: true });
+    expect(all.out()).toContain('project demo (4 tasks)');
+    expect(all.out()).toContain('Done task');
+
+    const st = cli({ cwd: '/work/demo' });
+    await taskList(st.ctx, { status: 'done', json: true });
+    const raw = JSON.parse(st.out()) as TaskWithCounts[];
+    expect(raw.map((t) => t.title)).toEqual(['Done task']);
+    expect(raw[0]!.subtaskCounts).toBeDefined();
+
+    const empty = cli({ env: { AWM_PROJECT: 'demo' } });
+    services.projects.create({ name: 'blank' });
+    await taskList(empty.ctx, { project: 'blank' });
+    expect(empty.out()).toBe('No open tasks.\n');
+  });
+
+  it('task show prints the detail; --json is the TaskDetail', async () => {
+    const { todo } = seed();
+    const c = cli({ cwd: '/work/demo' });
+    await taskShow(c.ctx, todo.id.slice(0, 5), {});
+    expect(c.out()).toContain(`${todo.id}  todo  Todo task`);
+    expect(c.out()).toMatch(/Subtasks:\n {2}\[ \] \S+ {2}a\n {2}\[ \] \S+ {2}b/);
+    const j = cli({ cwd: '/work/demo' });
+    await taskShow(j.ctx, todo.id, { json: true });
+    expect((JSON.parse(j.out()) as TaskDetail).subtasks).toHaveLength(2);
+  });
+
+  it('task claim as agent calls POST claim and sends x-awm-agent-id', async () => {
+    const { todo, agent } = seed();
+    const c = cli({ cwd: '/work/demo', env: { AWM_AGENT_ID: agent.id } });
+    expect(await runCliCommand(c.ctx, () => taskClaim(c.ctx, todo.id.slice(0, 6), {}))).toBe(0);
+    expect(c.out()).toBe(`claimed ${todo.id.slice(0, 8)} "Todo task"\n`);
+    expect(writes()).toEqual([`POST /api/tasks/${todo.id}/claim`]);
+    expect(sent.every((r) => r.agent === agent.id)).toBe(true);
+    expect(services.tasks.get(todo.id)).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+
+    // a second, live agent gets the server's 409 text
+    const { agent: other } = services.agents.register({ name: 'other', project: 'demo' });
+    const o = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(o.ctx, () => taskClaim(o.ctx, todo.id, { agent: other.id }))).toBe(1);
+    expect(o.err()).toMatch(/^Task is held by cli-agent \(last seen .+\)\n$/);
+  });
+
+  it('task claim as human sets in_progress without assignee and refuses done/blocked', async () => {
+    const { todo, blocked, done } = seed();
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskClaim(c.ctx, todo.id, {}))).toBe(0);
+    expect(c.out()).toBe(`started ${todo.id.slice(0, 8)} "Todo task" (unassigned; set AWM_AGENT_ID to claim as an agent)\n`);
+    expect(writes()).toEqual([`PATCH /api/tasks/${todo.id}`]);
+    expect(services.tasks.get(todo.id)).toMatchObject({ status: 'in_progress', assignedAgentId: null });
+
+    sent = [];
+    const b = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(b.ctx, () => taskClaim(b.ctx, blocked.id, {}))).toBe(1);
+    expect(b.err()).toBe('Task is blocked; set it to todo or in_progress first\n');
+    const d = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(d.ctx, () => taskClaim(d.ctx, done.id, {}))).toBe(1);
+    expect(d.err()).toBe('Task is done\n');
+    expect(writes()).toEqual([]);
+  });
+
+  it('task release requires an agent id', async () => {
+    const { todo, agent } = seed();
+    const h = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(h.ctx, () => taskRelease(h.ctx, todo.id, {}))).toBe(2);
+    expect(h.err()).toContain('release needs an agent id (--agent / AWM_AGENT_ID)');
+    expect(sent).toEqual([]);
+
+    services.tasks.claim(todo.id, agent.id);
+    const a = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(a.ctx, () => taskRelease(a.ctx, todo.id, { agent: agent.id, note: 'bye' }))).toBe(0);
+    expect(a.out()).toBe(`released ${todo.id.slice(0, 8)} (todo)\n`);
+    expect(sent.at(-1)).toMatchObject({ method: 'POST', path: `/api/tasks/${todo.id}/release`, agent: agent.id, body: { note: 'bye' } });
+    expect(services.tasks.get(todo.id)).toMatchObject({ status: 'todo', assignedAgentId: null });
+    expect(services.tasks.get(todo.id)!.notes).toContain('bye');
+  });
+
+  it('task done writes note first then status, warns on open subtasks, is idempotent on done', async () => {
+    const { todo, done } = seed();
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskDone(c.ctx, todo.id, { note: 'finished' }))).toBe(0);
+    expect(writes()).toEqual([`POST /api/tasks/${todo.id}/notes`, `PATCH /api/tasks/${todo.id}`]);
+    expect(c.out()).toBe(`done ${todo.id.slice(0, 8)} "Todo task"\n`);
+    expect(c.err()).toBe('warning: 2 subtasks still open\n');
+    expect(services.tasks.get(todo.id)).toMatchObject({ status: 'done' });
+    expect(services.tasks.get(todo.id)!.notes).toContain('finished');
+
+    sent = [];
+    const again = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(again.ctx, () => taskDone(again.ctx, done.id, { note: 'x' }))).toBe(0);
+    expect(again.out()).toBe(`already done ${done.id.slice(0, 8)}\n`);
+    expect(writes()).toEqual([]);
+  });
+
+  it('task note appends to task and to a subtask; reads stdin for "-"', async () => {
+    const { todo, agent } = seed();
+    const detail = services.tasks.get(todo.id)!;
+    const c = cli({ cwd: '/work/demo', env: { AWM_AGENT_ID: agent.id } });
+    expect(await runCliCommand(c.ctx, () => taskNote(c.ctx, todo.id, 'plain note', {}))).toBe(0);
+    expect(c.out()).toBe(`noted ${todo.id.slice(0, 8)}\n`);
+    expect(services.tasks.get(todo.id)!.notes).toContain('plain note');
+    expect(services.tasks.get(todo.id)!.activity[0]).toMatchObject({ type: 'note.added', agentName: 'cli-agent' });
+
+    const sub = detail.subtasks[0]!;
+    const s = cli({ cwd: '/work/demo', stdin: 'multi\nline "quoted"\n' });
+    expect(await runCliCommand(s.ctx, () => taskNote(s.ctx, todo.id, '-', { subtask: sub.id }))).toBe(0);
+    expect(sent.at(-1)!.body).toEqual({ text: 'multi\nline "quoted"', subtaskId: sub.id });
+    expect(services.tasks.get(todo.id)!.subtasks[0]!.notes).toContain('multi\nline "quoted"');
+
+    const e = cli({ cwd: '/work/demo', stdin: '  \n' });
+    expect(await runCliCommand(e.ctx, () => taskNote(e.ctx, todo.id, '-', {}))).toBe(2);
+    expect(e.err()).toBe('Note text is empty\n');
+
+    const bad = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(bad.ctx, () => taskNote(bad.ctx, todo.id, 'x', { subtask: 'nope' }))).toBe(1);
+    expect(bad.err()).toMatch(/not found/i);
+  });
+
+  it('unreachable server -> exit code 2 with hint; HTTP error -> server message, exit 1', async () => {
+    const off = cli({ offline: true, env: { AWM_URL: 'http://127.0.0.1:4999/mcp' } });
+    expect(await runCliCommand(off.ctx, () => taskList(off.ctx, {}))).toBe(2);
+    expect(off.err()).toBe('AWM server not reachable at http://127.0.0.1:4999 (start it with: awm serve)\n');
+
+    seed();
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskShow(c.ctx, 'abcdefghijkl', {}))).toBe(1);
+    expect(c.err()).toBe('Task not found: abcdefghijkl\n');
+    const v = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(v.ctx, () => taskList(v.ctx, { status: 'nope' }))).toBe(1);
+    expect(v.err()).toMatch(/^Validation failed: status(\.0)?: Invalid option/);
+    expect(new CliError('x').exitCode).toBe(1);
+  });
+});
+
+describe('awm status', () => {
+  it('status prints counts, omits zero parts, prints "idle" when all zero', async () => {
+    seed();
+    const c = cli({ cwd: '/work/demo/packages' });
+    expect(await runStatus(c.ctx, {})).toBe(0);
+    expect(c.out()).toBe('awm demo: 1 doing, 1 todo, 1 blocked\n');
+    expect(sent.map((r) => r.path)).toEqual(['/api/projects']);
+
+    services.projects.create({ name: 'quiet', rootPath: '/work/quiet' });
+    const q = cli({ cwd: '/work/quiet' });
+    await runStatus(q.ctx, {});
+    expect(q.out()).toBe('awm quiet: idle\n');
+
+    const j = cli({ cwd: '/work/demo' });
+    await runStatus(j.ctx, { json: true });
+    expect(JSON.parse(j.out())).toEqual({ project: 'demo', todo: 1, in_progress: 1, blocked: 1, done: 1 });
+  });
+
+  it('status prints nothing and exits 0 when server unreachable or project unknown', async () => {
+    const off = cli({ offline: true, cwd: '/work/demo' });
+    expect(await runStatus(off.ctx, {})).toBe(0);
+    expect(off.out() + off.err()).toBe('');
+
+    seed();
+    const none = cli({ cwd: '/nowhere' });
+    expect(await runStatus(none.ctx, {})).toBe(0);
+    expect(none.out() + none.err()).toBe('');
+
+    const verbose = cli({ offline: true });
+    expect(await runStatus(verbose.ctx, { verbose: true })).toBe(2);
+    expect(verbose.out()).toBe('');
+    expect(verbose.err()).toContain('AWM server not reachable');
+  });
+});
