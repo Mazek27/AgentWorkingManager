@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type {
@@ -15,6 +15,8 @@ import type {
   Message,
   Milestone,
   MilestoneWithCounts,
+  MilestonesPage,
+  TaskPage,
   NoteVersion,
   Overview,
   ProjectMetrics,
@@ -65,6 +67,7 @@ export type { ProjectWithCounts };
 export function useProjects() {
   return useQuery({
     queryKey: keys.projects(),
+import { ACTIVITY_PAGE, activityPageQuery, nextActivityCursor } from '../lib/activityFeed';
     queryFn: () => apiFetch<ProjectWithCounts[]>('/api/projects'),
   });
 }
@@ -104,7 +107,8 @@ export function useTasks(projectId: string, filter?: TaskFilter) {
 export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true`),
+    // The activity feed has its own paged query (useTaskActivity), so the detail skips it.
+    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true&activityLimit=0`),
   });
 }
 
@@ -133,16 +137,33 @@ export function useNoteVersions(taskId: string, subtaskId: string | undefined, e
 }
 
 /**
- * The project's activity feed, newest first (`GET /api/projects/:id/activity`, `limit` max 500). `limit` is part
- * of the key (the List tab's "Earlier activity" grows it) under the `keys.activity(projectId)` prefix that
- * `activity.added` invalidates; the previous page stays on screen while a larger one loads.
+ * The project's activity feed, newest first, `ACTIVITY_PAGE` entries per page (`GET /api/projects/:id/activity`,
+ * `before` = id of the last entry loaded). Lives under the `keys.activity(projectId)` prefix that `activity.added`
+ * invalidates (a refetch reloads the loaded pages).
  */
-export function useProjectActivity(projectId: string, limit = 50) {
-  return useQuery({
-    queryKey: [...keys.activity(projectId), limit] as const,
-    queryFn: () =>
-      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity?limit=${limit}`),
-    placeholderData: keepPreviousData,
+export function useProjectActivity(projectId: string) {
+  return useInfiniteQuery({
+    queryKey: [...keys.activity(projectId), 'pages'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<Activity[]>(`/api/projects/${encodeURIComponent(projectId)}/activity${activityPageQuery(pageParam)}`),
+    getNextPageParam: (last) => nextActivityCursor(last),
+  });
+}
+
+/**
+ * Activity of one task, newest first, paged like the project feed (`GET /api/tasks/:id/activity`; a task in the
+ * trash needs `includeDeleted`). Child of `keys.task(id)`, so task / activity events refetch it.
+ */
+export function useTaskActivity(taskId: string, includeDeleted = false) {
+  return useInfiniteQuery({
+    queryKey: keys.taskActivity(taskId, includeDeleted),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<Activity[]>(
+        `/api/tasks/${encodeURIComponent(taskId)}/activity${activityPageQuery(pageParam, ACTIVITY_PAGE, includeDeleted ? '&includeDeleted=true' : '')}`,
+      ),
+    getNextPageParam: (last) => nextActivityCursor(last),
   });
 }
 
@@ -362,6 +383,39 @@ export interface UpdateTaskVars {
   id: string;
   projectId: string;
   patch: UpdateTaskInput;
+/** Milestones per page of the Milestones tab. */
+export const MILESTONES_PAGE = 10;
+
+/** One page (1-based) of the Milestones tab; the previous page stays on screen while the next loads. */
+export function useMilestonesPage(projectId: string, page: number) {
+  return useQuery({
+    queryKey: keys.milestonesPage(projectId, page),
+    queryFn: () =>
+      apiFetch<MilestonesPage>(
+        `/api/projects/${encodeURIComponent(projectId)}/milestones/page?limit=${MILESTONES_PAGE}&offset=${(page - 1) * MILESTONES_PAGE}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Tasks per page of an expanded milestone row. */
+export const MILESTONE_TASKS_PAGE = 10;
+
+/** Tasks of one milestone, a page at a time; lazy: fetches only while `enabled` (the row is expanded). */
+export function useMilestoneTasks(projectId: string, milestoneId: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: keys.milestoneTasks(projectId, milestoneId),
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiFetch<TaskPage>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/page?milestone=${encodeURIComponent(milestoneId)}&limit=${MILESTONE_TASKS_PAGE}` +
+          (pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
 }
 
 export function useUpdateTask() {

@@ -14,6 +14,8 @@ export const keys = {
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
+  /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
+  taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
@@ -21,6 +23,10 @@ export const keys = {
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
+  /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
+  milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
+  /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
+  milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */
   metrics: (projectId: string) => ['metrics', projectId] as const,
   /** One metrics query: child of metrics(projectId). */

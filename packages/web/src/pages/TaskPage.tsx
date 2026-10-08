@@ -293,7 +293,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
               github={<GithubControls task={task} project={project.data} />}
               error={update.error}
             />
-            <ActivityCard activity={task.activity} />
+            <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
         </div>
       </fieldset>
