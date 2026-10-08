@@ -109,7 +109,7 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: s
   { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
   { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
   { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
-  { keys: ['1', '2', '3', '4'], action: 'Range 1 h / 6 h / 24 h / 7 d', where: 'Timeline' },
+  { keys: ['1', '2', '3', '4'], action: 'Range 6h / 24h / 7d / 30d', where: 'Timeline' },
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },
   { keys: ['?'], action: 'Show / hide this help', where: 'Anywhere' },
 ];
