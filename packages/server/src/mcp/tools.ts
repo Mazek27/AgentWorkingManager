@@ -33,12 +33,11 @@ import {
   type DodCheck,
   type Question,
   type RegisterAgentResult,
-  type TaskDetail,
 } from '@awm/shared';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
+import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_QUESTIONS_LIMIT, taskResult, trim } from './results.js';
 
-export const MCP_TASK_ACTIVITY_LIMIT = 20;
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
   'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
@@ -54,8 +53,6 @@ export function dodWarning(check: DodCheck | null): string | undefined {
     'Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.'
   );
 }
-/** get_task returns at most this many questions (newest first, cancelled ones omitted). */
-export const MCP_TASK_QUESTIONS_LIMIT = 10;
 
 const Id = z.string().min(1);
 const agentIdField = {
@@ -95,14 +92,6 @@ async function runAsync(fn: () => Promise<Record<string, unknown>>): Promise<Cal
 }
 
 const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefined);
-
-// structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity and
-// questions trimmed (cancelled questions are noise for agents).
-const trim = (detail: TaskDetail): TaskDetail => ({
-  ...detail,
-  activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT),
-  questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
-});
 
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
@@ -229,7 +218,7 @@ export function registerTools(server: McpServer, services: Services): void {
         touch(agentId);
         const detail = tasks.get(taskId);
         if (!detail) throw new NotFoundError('Task', taskId);
-        return { ...trim(detail), definitionOfDone: projects.mustGet(detail.projectId).definitionOfDone };
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
       }),
   );
 

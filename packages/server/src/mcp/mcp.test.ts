@@ -993,3 +993,110 @@ describe('MCP and GitHub issues', () => {
     expect(projects.find((p) => p.name === 'gh-mcp')?.githubRepo).toBe('octo/demo');
   });
 });
+
+describe('MCP resources', () => {
+  type Listed = { uri: string; name: string; mimeType?: string; description?: string };
+  const readJson = async (uri: string) => {
+    const res = await client.readResource({ uri });
+    expect(res.contents).toHaveLength(1);
+    const [c] = res.contents as { uri: string; mimeType?: string; text: string }[];
+    expect(c).toMatchObject({ uri, mimeType: 'application/json' });
+    return JSON.parse(c!.text) as unknown;
+  };
+  const errorCode = async (uri: string) => {
+    try {
+      await client.readResource({ uri });
+    } catch (err) {
+      return (err as { code?: number }).code;
+    }
+    throw new Error(`read of ${uri} did not fail`);
+  };
+
+  let projectId: string;
+  let agentId: string;
+  let open: TaskDetail;
+  let done: TaskDetail;
+  beforeAll(async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'res-agent', project: 'resources-mcp' });
+    ({ projectId, agentId } = reg);
+    done = await call<TaskDetail>('create_task', { projectId, title: 'Finished', agentId });
+    await call<TaskDetail>('update_task', { taskId: done.id, status: 'done', agentId });
+    open = await call<TaskDetail>('create_task', { projectId, title: 'Readable', subtasks: ['one', 'two'], agentId });
+    await call('add_note', { taskId: open.id, text: 'a note', agentId });
+  });
+
+  it('advertises resources without subscribe; instructions mention them', () => {
+    const caps = client.getServerCapabilities();
+    expect(caps?.resources).toBeDefined();
+    expect(caps?.resources?.subscribe).toBeFalsy();
+    expect(client.getInstructions()).toContain('awm://task/{taskId}');
+    expect(client.getInstructions()).toContain('awm://project/{projectId}/tasks');
+  });
+
+  it('lists the two resource templates', async () => {
+    const { resourceTemplates } = await client.listResourceTemplates();
+    expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual(['awm://project/{projectId}/tasks', 'awm://task/{taskId}']);
+    expect(resourceTemplates.every((t) => t.mimeType === 'application/json')).toBe(true);
+  });
+
+  it('lists projects and open tasks as resources (done tasks excluded)', async () => {
+    const { resources } = (await client.listResources()) as { resources: Listed[] };
+    const uris = resources.map((r) => r.uri);
+    expect(uris).toContain(`awm://project/${projectId}/tasks`);
+    expect(uris).toContain(`awm://task/${open.id}`);
+    expect(uris).not.toContain(`awm://task/${done.id}`);
+    expect(resources.every((r) => r.mimeType === 'application/json')).toBe(true);
+    expect(resources.find((r) => r.uri === `awm://task/${open.id}`)).toMatchObject({
+      name: 'Readable',
+      description: `[todo] resources-mcp #${open.id}`,
+    });
+    expect(resources.find((r) => r.uri === `awm://project/${projectId}/tasks`)).toMatchObject({
+      name: 'resources-mcp tasks',
+      description: '2 tasks, 0 in progress, 0 blocked',
+    });
+  });
+
+  it('reads awm://task/{id} with the same JSON as get_task (done tasks too)', async () => {
+    expect(await readJson(`awm://task/${open.id}`)).toEqual(await call('get_task', { taskId: open.id }));
+    expect(await readJson(`awm://task/${done.id}`)).toEqual(await call('get_task', { taskId: done.id }));
+    const detail = (await readJson(`awm://task/${open.id}`)) as TaskDetail;
+    expect(detail.subtasks.map((s) => s.title)).toEqual(['one', 'two']);
+    expect(detail).toHaveProperty('externalRef', null);
+  });
+
+  it('trims activity to the last 20 entries like get_task', async () => {
+    for (let i = 0; i < 25; i++) services.tasks.addNote(open.id, { text: `n${i}` });
+    const detail = (await readJson(`awm://task/${open.id}`)) as TaskDetail;
+    expect(detail.activity).toHaveLength(20);
+  });
+
+  it('reads awm://project/{id}/tasks with the same JSON as list_tasks', async () => {
+    const listed = (await readJson(`awm://project/${projectId}/tasks`)) as { tasks: TaskDetail[] };
+    expect(listed).toEqual(await call('list_tasks', { projectId }));
+    expect(listed.tasks.map((t) => t.title).sort()).toEqual(['Finished', 'Readable']);
+  });
+
+  it('unknown task / project id -> JSON-RPC error -32002; unknown URI -> -32602', async () => {
+    expect(await errorCode('awm://task/nope')).toBe(-32002);
+    expect(await errorCode('awm://project/nope/tasks')).toBe(-32002);
+    expect(await errorCode('awm://other/x')).toBe(-32602);
+  });
+
+  it('resource reads record no activity, emit no events and do not touch agents', async () => {
+    const seen = services.agents.get(agentId)?.lastSeenAt;
+    const activity = services.activity.listForProject(projectId, 500).length;
+    events.length = 0;
+    await new Promise((r) => setTimeout(r, 5));
+    await client.listResources();
+    await client.listResourceTemplates();
+    await readJson(`awm://task/${open.id}`);
+    await readJson(`awm://project/${projectId}/tasks`);
+    expect(events).toEqual([]);
+    expect(services.activity.listForProject(projectId, 500)).toHaveLength(activity);
+    expect(services.agents.get(agentId)?.lastSeenAt).toBe(seen);
+  });
+
+  it('resources/subscribe is rejected', async () => {
+    await expect(client.subscribeResource({ uri: `awm://task/${open.id}` })).rejects.toThrow();
+  });
+});

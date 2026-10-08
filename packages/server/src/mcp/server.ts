@@ -2,6 +2,7 @@ import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
 import { serverVersion } from '../util.js';
+import { registerResources } from './resources.js';
 import { registerTools } from './tools.js';
 
 export const MCP_INSTRUCTIONS = `AWM agent protocol v${AWM_PROTOCOL_VERSION}.
@@ -19,10 +20,11 @@ Protocol:
 9. Messages: register_agent returns unreadMessages; if > 0 call read_messages (fromName null = the human; follow those instructions). Re-check read_messages before picking a new task. Use post_message (omit toAgentId to reach everyone; liveAgents lists the others) to announce what you are changing or have finished when it may affect other agents. Keep messages to one or two sentences.
 10. Project notes: when you make a project-wide decision or learn a convention that future sessions need, record it with set_project_notes mode "append" (one or two sentences). Notes are durable rules, not task progress (that goes in task notes and the handoff summary). Use mode "replace" with baseVersion from get_project_notes only to condense or correct them.
 
-Statuses: todo | in_progress | done | blocked. Open questions are separate from status: a task with openQuestions > 0 needs human input. All IDs (agentId, projectId, taskId, subtaskId) are returned by the tools; never invent them. Keep notes concise: a sentence or two, facts over narration. Use list_tasks / get_task to re-read state if unsure. Done tasks are archived automatically after some days and hidden from list_tasks and register_agent; pass includeArchived: true to list_tasks to see them.`;
+Statuses: todo | in_progress | done | blocked. Open questions are separate from status: a task with openQuestions > 0 needs human input. All IDs (agentId, projectId, taskId, subtaskId) are returned by the tools; never invent them. Keep notes concise: a sentence or two, facts over narration. Use list_tasks / get_task to re-read state if unsure. The same data is also readable as MCP resources (awm://project/{projectId}/tasks, awm://task/{taskId}); all changes go through the tools. Done tasks are archived automatically after some days and hidden from list_tasks and register_agent; pass includeArchived: true to list_tasks to see them.`;
 
 export function createMcpServer(services: Services): McpServer {
   const server = new McpServer({ name: 'awm', version: serverVersion() }, { instructions: MCP_INSTRUCTIONS });
   registerTools(server, services);
+  registerResources(server, services);
   return server;
 }
