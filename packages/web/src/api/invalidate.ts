@@ -23,6 +23,11 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.milestones(ev.projectId));
       // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
+      // Note entries and documents are written with task.changed (add_note, attach / delete document).
+      if (ev.taskId) {
+        inv(keys.noteEntries(ev.taskId));
+        inv(keys.documents(ev.taskId));
+      }
       // A deleted or finished task removes its open questions.
       inv(keys.questions(ev.projectId));
       inv(keys.overview());

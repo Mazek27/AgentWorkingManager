@@ -41,6 +41,11 @@ export function latestNoteParagraph(notes: string | null | undefined): string {
   return blocks[blocks.length - 1] ?? '';
 }
 
+/** The newest note entry's body (trimmed) of a task, else its latest legacy notes paragraph; '' when there is neither. */
+export function latestNoteText(task: { noteEntries: ReadonlyArray<{ body: string }>; notes: string | null | undefined }): string {
+  return task.noteEntries.at(-1)?.body.trim() || latestNoteParagraph(task.notes);
+}
+
 /**
  * Id of the next (`dir` 1, default) or previous (`dir` -1) entry after `currentId`, wrapping around at either
  * end. With no current entry (null or not in the list) the first entry is next and the last is previous.

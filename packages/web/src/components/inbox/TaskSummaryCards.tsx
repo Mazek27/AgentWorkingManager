@@ -1,6 +1,6 @@
 import type { Status, TaskDetail } from '@awm/shared';
 import { statusLabel } from '../../lib/format';
-import { latestNoteParagraph } from '../../lib/inbox';
+import { latestNoteText } from '../../lib/inbox';
 import { card, eyebrow } from '../../lib/ui';
 
 /** Glyph per subtask status: ✓ green done, ● accent in progress (row 600), ● amber blocked, ○ grey to do. */
@@ -18,7 +18,7 @@ export function TaskSummaryCards({ task }: { task: TaskDetail | undefined }) {
   if (!task) return null;
   const subtasks = task.subtasks.filter((s) => !s.deletedAt);
   const done = subtasks.filter((s) => s.status === 'done').length;
-  const note = latestNoteParagraph(task.notes);
+  const note = latestNoteText(task);
   const hidden = subtasks.length - MAX_SUBTASKS;
   return (
     <div className="grid max-w-[720px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">

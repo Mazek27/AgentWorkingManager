@@ -19,6 +19,10 @@ export const keys = {
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
+  /** Note entries of a task (`GET /api/tasks/:id/note-entries`; for the Documents / entries UI). */
+  noteEntries: (taskId: string) => ['note-entries', taskId] as const,
+  /** Document metas of a task (`GET /api/tasks/:id/documents`; for the Documents UI). */
+  documents: (taskId: string) => ['documents', taskId] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */

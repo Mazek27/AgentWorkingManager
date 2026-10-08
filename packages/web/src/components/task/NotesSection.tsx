@@ -6,6 +6,7 @@ import { btn, btnLink, card, input } from '../../lib/ui';
 import { MarkdownText, MarkdownToggle } from '../MarkdownText';
 import { NoteHistory } from '../NoteHistory';
 import { NotesEditor } from '../NotesEditor';
+import { NoteEntriesList } from './NoteEntriesList';
 
 /** "History · 3 versions" / "History · 1 version" / "History" while the count is unknown. */
 export function historyLabel(count: number | undefined): string {
@@ -13,7 +14,7 @@ export function historyLabel(count: number | undefined): string {
   return `History · ${count} version${count === 1 ? '' : 's'}`;
 }
 
-/** "Append a note for the agent" input + Add note (POST add-note; appends a timestamped paragraph). */
+/** "Append a note for the agent" input + Add note (POST add-note; writes one note entry). */
 function AppendNoteRow({ task }: { task: TaskDetail }) {
   const add = useAddNote();
   const [text, setText] = useState('');
@@ -98,12 +99,13 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
         <div className={`${card} px-4 py-3.5 text-sm text-fg-body`}>
           <MarkdownText source={notes} />
         </div>
-      ) : (
+      ) : task.noteEntries.length === 0 ? (
         <p className="text-sm text-muted">No notes yet.</p>
-      )}
+      ) : null}
       <div id="task-note-history">
         <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} className="" open={historyOpen} />
       </div>
+      <NoteEntriesList entries={task.noteEntries} total={task.noteEntriesTotal} documents={task.documents} subtasks={task.subtasks} />
       {!readOnly && <AppendNoteRow task={task} />}
     </section>
   );
