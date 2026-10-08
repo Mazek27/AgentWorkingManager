@@ -7,7 +7,9 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
+  CreateTasksResultSchema,
   RegisterAgentResultSchema,
+  type CreateTasksResult,
   type RegisterAgentResult,
   type ServerEvent,
   type Subtask,
@@ -64,7 +66,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 27 tools', async () => {
+  it('exposes the server instructions and 28 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('agent name unique to this session');
@@ -87,6 +89,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'cancel_question',
         'claim_task',
         'create_task',
+        'create_tasks',
         'delete_milestone',
         'delete_template',
         'get_project_notes',
@@ -307,6 +310,55 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(again.claimableTasks.map((t) => t.id)).toEqual([a.id]);
     expect(again.otherOpenCount).toBe(2);
     expect(RegisterAgentResultSchema.parse(again)).toEqual(again);
+  });
+
+  it('create_tasks creates a batch with key-based blockedBy in one transaction; errors roll back everything', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'bulk-agent', project: 'bulk' });
+    const existing = await call<TaskDetail>('create_task', { projectId, title: 'Existing' });
+    const start = events.length;
+    const res = await call<CreateTasksResult>('create_tasks', {
+      projectId,
+      agentId,
+      tasks: [
+        { key: 'ui', title: 'UI', blockedBy: ['api'] },
+        { key: 'api', title: 'API', subtasks: ['route', 'tests'], blockedBy: [existing.id] },
+        { title: 'Docs' },
+      ],
+    });
+    expect(CreateTasksResultSchema.parse(res)).toEqual(res);
+    const [ui, api, docs] = res.tasks;
+    expect(res.tasks.map((t) => [t.key, t.title, t.position, t.isReady])).toEqual([
+      ['ui', 'UI', 2, false],
+      ['api', 'API', 3, false],
+      [undefined, 'Docs', 4, true],
+    ]);
+    expect(ui!.blockedBy).toEqual([api!.id]);
+    expect(api!.blockedBy).toEqual([existing.id]);
+    expect(api!.subtaskIds).toHaveLength(2);
+    expect(docs).not.toHaveProperty('key');
+    expect((await call<TaskDetail>('get_task', { taskId: ui!.id })).assignedAgentId).toBe(agentId);
+    const batchEvents = events.slice(start).filter((e) => e.type === 'task.changed' || e.type === 'activity.added');
+    expect(batchEvents).toEqual([
+      { type: 'task.changed', projectId },
+      { type: 'activity.added', projectId },
+    ]);
+
+    const before = (await call<{ tasks: unknown[] }>('list_tasks', { projectId })).tasks.length;
+    for (const tasks of [
+      [{ key: 'a', title: 'A', blockedBy: ['nope'] }],
+      [
+        { key: 'a', title: 'A', blockedBy: ['b'] },
+        { key: 'b', title: 'B', blockedBy: ['a'] },
+      ],
+      [
+        { key: 'a', title: 'A' },
+        { key: 'a', title: 'A again' },
+      ],
+    ]) {
+      const bad = (await client.callTool({ name: 'create_tasks', arguments: { projectId, agentId, tasks } })) as CallToolResult;
+      expect(bad.isError, JSON.stringify(tasks)).toBe(true);
+    }
+    expect((await call<{ tasks: unknown[] }>('list_tasks', { projectId })).tasks).toHaveLength(before);
   });
 
   it('cycle and not-ready in_progress return isError', async () => {

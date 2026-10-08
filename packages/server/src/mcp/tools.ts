@@ -9,7 +9,10 @@ import {
   AddSubtasksInput,
   ClaimTaskInput,
   CreateTaskInput,
+  CreateTasksInput,
+  CreateTasksItem,
   ListTasksInput,
+  MAX_BULK_TASKS,
   MESSAGE_TEXT_MAX,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
@@ -263,6 +266,45 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const input = CreateTaskInput.parse(args);
         return trim(tasks.create(input, actorOf(input.agentId)));
+      }),
+  );
+
+  server.registerTool(
+    'create_tasks',
+    {
+      title: 'Create several tasks',
+      description:
+        'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
+        'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
+        'milestone) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
+        `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
+        'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
+      inputSchema: {
+        projectId: CreateTasksInput.shape.projectId,
+        agentId: CreateTasksInput.shape.agentId.describe('Your agentId; every task is assigned to you.'),
+        tasks: z
+          .array(
+            CreateTasksItem.extend({
+              key: CreateTasksItem.shape.key.describe('Batch-local name of this task; other items may list it in blockedBy.'),
+              blockedBy: CreateTasksItem.shape.blockedBy.describe(
+                'Keys of other items in this batch (earlier or later) and/or existing task ids that must be done first.',
+              ),
+              subtasks: CreateTasksItem.shape.subtasks.describe('Planned steps, in order (titles).'),
+              template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
+              milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
+              milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
+            }),
+          )
+          .min(1)
+          .max(MAX_BULK_TASKS)
+          .describe('The tasks to create, in order.'),
+      },
+    },
+    (args) =>
+      run(() => {
+        const input = CreateTasksInput.parse(args);
+        return tasks.createMany(input, actorOf(input.agentId));
       }),
   );
 

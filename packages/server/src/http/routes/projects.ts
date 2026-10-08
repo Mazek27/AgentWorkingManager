@@ -4,6 +4,7 @@ import {
   ArchiveDoneInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateTasksBody,
   CreateTemplateInput,
   CreateWebhookInput,
   ExportQuery,
@@ -94,6 +95,17 @@ export function projectRoutes(s: Services) {
   app.get('/:id/tasks', (c) => {
     const filter = parseQuery(c, TaskFilterSchema);
     return c.json(s.tasks.list(c.req.param('id'), filter));
+  });
+
+  /**
+   * Bulk create (CONTRACT "Bulk create"): all tasks in one transaction, `blockedBy` may use batch `key`s. Like
+   * `POST /api/tasks`, only a verified `x-awm-agent-id` header assigns the tasks to that agent.
+   */
+  app.post('/:id/tasks/bulk', async (c) => {
+    const { tasks } = await parseBody(c, CreateTasksBody);
+    const actor = actorFrom(c, s);
+    const input = { projectId: c.req.param('id'), tasks, ...(actor ? { agentId: actor.agentId } : {}) };
+    return c.json(s.tasks.createMany(input, actor), 201);
   });
 
   /** The project's trash (CONTRACT "Soft delete"): deleted tasks and deleted subtasks of live tasks, newest first. */
