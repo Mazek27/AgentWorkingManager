@@ -77,10 +77,10 @@ Two independent numbers:
 
 | Version | Where | Meaning |
 |---|---|---|
-| Plugin semver (`0.21.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol or gains a feature. |
+| Plugin semver (`0.22.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol or gains a feature. |
 | AWM protocol (`15`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
 
-Recent pairs: plugin 0.20.0 = protocol 14 (the hooks register the agent themselves, worktree project name), plugin 0.21.0 = protocol 15 (long Markdown goes into task documents, `add_note` writes one note entry). The full history is the "Protocol versioning" table in `docs/CONTRACT.md`.
+Recent pairs: plugin 0.20.0 = protocol 14 (the hooks register the agent themselves, worktree project name), plugin 0.21.0 = protocol 15 (long Markdown goes into task documents, `add_note` writes one note entry), plugin 0.22.0 = protocol 15 (the Stop hook asks to file a finished task's open follow-ups as board tasks). The full history is the "Protocol versioning" table in `docs/CONTRACT.md`.
 
 At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
 
@@ -113,7 +113,7 @@ Per-session state is stored in `~/.awm/sessions/<session_id>.json`:
 { "agentId": "...", "projectId": "...", "projectName": "...", "agentName": "claude-code-3f2a9c", "taskId": "...", "taskTitle": "...",
   "lastRemindedAt": "...", "tipShown": true, "inboxNotifiedId": "...", "handoffRemindedTaskId": "...",
   "lastCommitRemindedAt": "...", "updatedAt": "...",
-  "versionBaseline": { "pluginVersion": "0.21.0", "serverVersion": "0.1.0", "serverProtocol": 15 },
+  "versionBaseline": { "pluginVersion": "0.22.0", "serverVersion": "0.1.0", "serverProtocol": 15 },
   "versionCheckDue": true, "versionNotifiedKey": "...",
   "followUpsDue": { "<taskId>": { "title": "...", "remaining": "..." } }, "followUpsNudged": ["<taskId>"],
   "claudeTasks": { "3": "Write tests" }, "claudeTaskStatus": { "3": "in_progress" } }
