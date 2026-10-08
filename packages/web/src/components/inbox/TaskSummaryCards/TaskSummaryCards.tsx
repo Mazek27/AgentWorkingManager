@@ -1,5 +1,5 @@
 import type { TaskDetail } from '@awm/shared';
-import { latestNoteParagraph } from '@/lib/inbox';
+import { latestNoteText } from '@/lib/inbox';
 import { cardVariants } from '@/components/ui/Card';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { STATUS_STYLE, statusLabel } from '@/lib/status';
@@ -11,7 +11,7 @@ export function TaskSummaryCards({ task }: { task: TaskDetail | undefined }) {
   if (!task) return null;
   const subtasks = task.subtasks.filter((s) => !s.deletedAt);
   const done = subtasks.filter((s) => s.status === 'done').length;
-  const note = latestNoteParagraph(task.notes);
+  const note = latestNoteText(task);
   const hidden = subtasks.length - MAX_SUBTASKS;
   return (
     <div className="grid max-w-[720px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">

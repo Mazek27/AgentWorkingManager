@@ -4,7 +4,7 @@ import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { renderChangelogMarkdown } from './changelog-markdown.js';
-import { pickSummary } from './changelog.js';
+import { noteSummary, pickSummary } from './changelog.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -56,6 +56,14 @@ describe('pickSummary', () => {
   });
 });
 
+describe('noteSummary', () => {
+  it('uses the newest entry body, else pickSummary of the legacy notes', () => {
+    expect(noteSummary('  entry body ', '[2026-01-01T00:00:00Z] old')).toBe('entry body');
+    expect(noteSummary(undefined, '[2026-01-01T00:00:00Z] old')).toBe('old');
+    expect(noteSummary('   ', null)).toBeNull();
+  });
+});
+
 describe('resolveChangelogRange', () => {
   it('date-only bounds are inclusive UTC days; datetimes are normalised', () => {
     expect(resolveChangelogRange('2026-01-01', '2026-01-31')).toEqual({
@@ -101,6 +109,25 @@ describe('changelog service', () => {
     svc.tasks.addNote(t.id, { text: 'Final: shipped it' }, { agentId: agent.id });
     svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
     expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'Final: shipped it', summarySource: 'notes' });
+  });
+
+  it('prefers the newest task-level note entry over subtask entries and the notes text', () => {
+    const { agent, project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s'] });
+    svc.tasks.update(t.id, { notes: '[2026-01-01T00:00:00Z] legacy paragraph' });
+    svc.tasks.addNote(t.id, { text: 'Final: entry' }, { agentId: agent.id });
+    at('2026-03-01T11:00:00Z');
+    svc.tasks.addNote(t.id, { text: 'subtask detail', subtaskId: t.subtasks[0]!.id }, { agentId: agent.id });
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'Final: entry', summarySource: 'notes' });
+  });
+
+  it('falls back to the notes text of boards from before note entries', () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.update(t.id, { notes: '[2026-01-01T00:00:00Z] old\n\n[2026-01-02T00:00:00Z] legacy final' });
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'legacy final', summarySource: 'notes' });
   });
 
   it('uses the latest done transition after a reopen', () => {

@@ -108,7 +108,7 @@ describe('REST', () => {
 
     const note = await app.request(`/api/tasks/${task.id}/notes`, json('POST', { text: 'hello' }));
     expect(note.status).toBe(200);
-    expect(((await note.json()) as { notes: string }).notes).toContain('hello');
+    expect(((await note.json()) as { noteEntries: Array<{ body: string }> }).noteEntries.map((e) => e.body)).toEqual(['hello']);
 
     const added = await app.request(`/api/tasks/${task.id}/subtasks`, json('POST', { titles: ['c'] }));
     expect(added.status).toBe(201);
@@ -454,8 +454,9 @@ describe('claim/release REST', () => {
     services.tasks.claim(task.id, agent.id);
     const res = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST', { note: 'over to you' }));
     expect(res.status).toBe(200);
-    const detail = (await res.json()) as Detail & { notes: string | null };
-    expect(detail.notes).toContain('over to you');
+    const detail = (await res.json()) as Detail & { notes: string | null; noteEntries: Array<{ body: string }> };
+    expect(detail.notes).toBeNull();
+    expect(detail.noteEntries.map((e) => e.body)).toEqual(['over to you']);
     expect(detail.activity.map((a) => a.type)).toEqual(expect.arrayContaining(['task.released', 'note.added']));
     const bad = await app.request(`/api/tasks/${task.id}/release`, asAgent(agent.id, 'POST', { note: '' }));
     expect(bad.status).toBe(400);

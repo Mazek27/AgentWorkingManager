@@ -319,4 +319,52 @@ CREATE INDEX IF NOT EXISTS tasks_project_milestone_idx ON tasks(project_id, mile
 CREATE INDEX IF NOT EXISTS tasks_project_position_idx ON tasks(project_id, position);
 `,
   },
+  {
+    // Note entries + task documents (CONTRACT "Note entries", "Documents"): one row per appended note instead of a
+    // growing notes column, and named Markdown documents with kept previous versions. New tables only, no backfill
+    // (old `[ts] text` paragraphs stay in tasks.notes / subtasks.notes). All cascade from their task / subtask, so
+    // `awm purge` removes them; agent columns have no FK (like activity / note_versions).
+    id: '0018_note_entries_documents',
+    sql: `
+CREATE TABLE IF NOT EXISTS note_entries (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS note_entries_target_idx ON note_entries(task_id, subtask_id, created_at);
+
+CREATE TABLE IF NOT EXISTS task_documents (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  content TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  agent_id TEXT,
+  agent_name TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS task_documents_target_name_uq ON task_documents(task_id, coalesce(subtask_id, ''), name);
+CREATE INDEX IF NOT EXISTS task_documents_project_idx ON task_documents(project_id);
+
+CREATE TABLE IF NOT EXISTS document_versions (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES task_documents(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS document_versions_doc_version_uq ON document_versions(document_id, version);
+`,
+  },
 ];

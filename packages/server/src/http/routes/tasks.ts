@@ -3,8 +3,11 @@ import {
   AddLinksInput,
   AddNoteInput,
   AddSubtasksInput,
+  AttachDocumentInput,
   CreateTaskInput,
   GetTaskQuery,
+  ListDocumentsQuery,
+  ListNoteEntriesQuery,
   ListNoteVersionsQuery,
   MoveTaskInput,
   ReleaseTaskBody,
@@ -102,6 +105,22 @@ export function taskRoutes(s: Services) {
   app.get('/:id/note-versions', (c) => {
     const { subtaskId } = parseQuery(c, ListNoteVersionsQuery);
     return c.json(s.noteVersions.list(c.req.param('id'), subtaskId));
+  });
+
+  /** Note entries of the task, newest first (`?subtaskId=&before=&limit=`); CONTRACT "Note entries". */
+  app.get('/:id/note-entries', (c) => c.json(s.noteEntries.list(c.req.param('id'), parseQuery(c, ListNoteEntriesQuery))));
+
+  /** Document metas of the task, or of one subtask with `?subtaskId=`; CONTRACT "Documents". */
+  app.get('/:id/documents', (c) => {
+    const { subtaskId } = parseQuery(c, ListDocumentsQuery);
+    return c.json(s.documents.list(c.req.param('id'), subtaskId));
+  });
+
+  /** Attaches a Markdown document: 201 for a new document or version, 200 with `unchanged: true` for identical content. */
+  app.post('/:id/documents', async (c) => {
+    const input = await parseBody(c, AttachDocumentInput);
+    const result = s.documents.attach(c.req.param('id'), input, actorFrom(c, s));
+    return c.json(result, result.unchanged ? 200 : 201);
   });
 
   /** Appends linked files/commits to the task or one of its subtasks; returns the TaskDetail. */

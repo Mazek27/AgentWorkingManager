@@ -3,6 +3,7 @@ import type { TaskDetail } from '@awm/shared';
 import { useNoteVersions, useUpdateTask } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
+import { NoteEntriesList } from '@/components/task/NoteEntriesList';
 import { NoteHistory } from '@/components/task/NoteHistory';
 import { NotesEditor } from '@/components/task/NotesEditor';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -19,8 +20,8 @@ export function historyLabel(count: number | undefined): string {
 
 /**
  * Notes of the task (spec 3.6): heading with "History · N versions" / "Edit" links (+ the Rendered / Raw toggle),
- * the rendered notes in a card, the version history when opened, the replace-all editor when editing, and the
- * append row underneath.
+ * the rendered notes in a card, the version history when opened, the replace-all editor when editing, the note
+ * entries (newest 100, oldest first) with the document links, and the add-note row underneath.
  */
 export function NotesSection({ task, readOnly = false }: { task: TaskDetail; readOnly?: boolean }) {
   const update = useUpdateTask();
@@ -62,12 +63,13 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
         <Card className="px-4 py-3.5 text-sm text-fg-body">
           <MarkdownText source={notes} />
         </Card>
-      ) : (
+      ) : task.noteEntries.length === 0 ? (
         <p className="text-sm text-muted">No notes yet.</p>
-      )}
+      ) : null}
       <div id="task-note-history">
         <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} open={historyOpen} />
       </div>
+      <NoteEntriesList entries={task.noteEntries} total={task.noteEntriesTotal} documents={task.documents} subtasks={task.subtasks} />
       {!readOnly && <AppendNoteRow task={task} />}
     </TaskSection>
   );

@@ -44,6 +44,14 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'note.added':
       what = `added a note to${on}`;
       break;
+    case 'document.attached': {
+      const v = typeof d.version === 'number' ? ` (v${d.version})` : '';
+      what = `attached document "${str(d, 'name') ?? '?'}"${v} to${on}`;
+      break;
+    }
+    case 'document.deleted':
+      what = `deleted document "${str(d, 'name') ?? '?'}" from${on}`;
+      break;
     case 'question.asked':
       what = `asked a question on${on}`;
       break;

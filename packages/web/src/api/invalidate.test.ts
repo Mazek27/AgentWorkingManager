@@ -110,3 +110,14 @@ describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAge
     expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
   });
 });
+
+describe('invalidateForEvent: note entries and documents', () => {
+  it("task.changed refreshes the task's note-entries and documents queries", () => {
+    const invalidated = invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' });
+    expect(invalidated).toContainEqual(['note-entries', 't']);
+    expect(invalidated).toContainEqual(['documents', 't']);
+    expect(keys.noteEntries('t')).toEqual(['note-entries', 't']);
+    expect(keys.documents('t')).toEqual(['documents', 't']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
+  });
+});

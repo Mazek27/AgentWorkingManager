@@ -4,6 +4,7 @@ import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared'
 
 export const SHORT_ID_LENGTH = 8;
 export const DEFAULT_COLUMNS = 100;
+const CLI_NOTE_ENTRIES = 5;
 
 export const shortId = (id: string): string => id.slice(0, SHORT_ID_LENGTH);
 
@@ -61,6 +62,15 @@ export function taskDetailText(task: TaskDetail): string {
     for (const s of task.subtasks) lines.push(`  [${SUBTASK_MARK[s.status] ?? '?'}] ${s.id}  ${oneLine(s.title)}`);
   }
   if (task.notes) lines.push('', 'Notes:', task.notes.trim());
+  // `?? []`: the CLI may talk to an older running server whose TaskDetail has no noteEntries.
+  const shown = (task.noteEntries ?? []).slice(-CLI_NOTE_ENTRIES);
+  if (shown.length) {
+    lines.push(
+      '',
+      task.noteEntriesTotal > shown.length ? `Note entries (newest ${shown.length} of ${task.noteEntriesTotal}):` : 'Note entries:',
+    );
+    for (const e of shown) lines.push(`  [${e.createdAt}] ${e.agentName ?? 'human'}: ${oneLine(e.body)}`);
+  }
   if (task.summary) {
     lines.push('', `Handoff: ${task.summary.changed}`);
     if (task.summary.remaining) lines.push(`Remaining: ${task.summary.remaining}`);

@@ -21,7 +21,7 @@ export interface QuickAddFormProps {
   className?: string;
 }
 
-/** One-line "add" form of the task page (Add a subtask, Append a note): input + submit + the mutation error. */
+/** One-line "add" form of the task page (Add a subtask, Add a note): input + submit + the mutation error. */
 export function QuickAddForm({
   id,
   label,

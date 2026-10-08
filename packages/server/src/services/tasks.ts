@@ -37,6 +37,8 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import type { DocumentsService } from './documents.js';
+import type { NoteEntriesService } from './note-entries.js';
 import type { NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
@@ -92,13 +94,6 @@ export interface ArchiveDoneOptions {
   auto?: boolean;
 }
 
-/** Appends a timestamped paragraph per CONTRACT: `[2026-10-07T20:15:00Z] text`. */
-export function appendNote(existing: string | null, text: string): string {
-  const stamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const entry = `[${stamp}] ${text}`;
-  return existing ? `${existing}\n\n${entry}` : entry;
-}
-
 /** Trims and de-duplicates `files` (order kept), trims the texts. */
 export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
   const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
@@ -152,6 +147,8 @@ export function createTasksService(
     templates: TemplatesService;
     milestones: MilestonesService;
     noteVersions: NoteVersionsService;
+    noteEntries: NoteEntriesService;
+    documents: DocumentsService;
   },
 ) {
   const { db } = ctx;
@@ -208,6 +205,8 @@ export function createTasksService(
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
+      ...deps.noteEntries.forDetail(id),
+      documents: deps.documents.forDetail(id),
     };
   }
 
@@ -820,7 +819,7 @@ export function createTasksService(
 
     /**
      * Gives your task back: unassigns it and moves `in_progress` back to `todo` (`blocked`/`todo` stay).
-     * With `note`, appends it to the task notes. Subtasks are left untouched.
+     * With `note`, writes it as a note entry (`note.added {entryId}`). Subtasks are left untouched.
      */
     release(id: string, agentId: string, note?: string): { taskId: string; status: Status } {
       const status = ctx.mutate(() => {
@@ -829,21 +828,16 @@ export function createTasksService(
         if (cur.status === 'done') throw new ConflictError('Task is done');
         if (cur.assignedAgentId !== agentId) throw new ConflictError('Task is not assigned to you');
         const to: Status = cur.status === 'in_progress' ? 'todo' : cur.status;
-        db.update(tasks)
-          .set({
-            assignedAgentId: null,
-            status: to,
-            ...(note ? { notes: appendNote(cur.notes, note) } : {}),
-            updatedAt: now(),
-          })
-          .where(eq(tasks.id, id))
-          .run();
+        db.update(tasks).set({ assignedAgentId: null, status: to, updatedAt: now() }).where(eq(tasks.id, id)).run();
         const base = { projectId: cur.projectId, taskId: id, agentId };
         deps.activity.record({ ...base, type: 'task.released', payload: { statusFrom: cur.status, statusTo: to } });
         if (to !== cur.status) {
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to } });
         }
-        if (note) deps.activity.record({ ...base, type: 'note.added', payload: { text: note, subtaskId: null } });
+        if (note) {
+          const entry = deps.noteEntries.add(id, { text: note }, { agentId });
+          deps.activity.record({ ...base, type: 'note.added', payload: { text: note, subtaskId: null, entryId: entry.id } });
+        }
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
         return to;
       });
@@ -1009,32 +1003,27 @@ export function createTasksService(
       return result;
     },
 
-    /** Appends to task.notes, or to the subtask's notes when `subtaskId` is given (must belong to the task). */
+    /**
+     * Writes one note entry on the task, or on its subtask `subtaskId` (a live subtask of the task, else NotFoundError),
+     * bumps `updatedAt` (and the subtask's), records `note.added {text, subtaskId, entryId}` and emits `task.changed`
+     * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries").
+     */
     addNote(id: string, input: AddNoteInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
         const task = mustGetTask(id);
-        const ts = now();
-        if (input.subtaskId) {
-          const sub = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
-          if (!sub || sub.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
-          if (sub.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
-          db.update(subtasks)
-
-            .set({ notes: appendNote(sub.notes, input.text), updatedAt: ts })
-            .where(eq(subtasks.id, sub.id))
-            .run();
-          db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
-          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
-        } else {
-          db.update(tasks).set({ notes: appendNote(task.notes, input.text), updatedAt: ts }).where(eq(tasks.id, id)).run();
+        const entry = deps.noteEntries.add(id, input, actor);
+        db.update(tasks).set({ updatedAt: entry.createdAt }).where(eq(tasks.id, id)).run();
+        if (entry.subtaskId) {
+          db.update(subtasks).set({ updatedAt: entry.createdAt }).where(eq(subtasks.id, entry.subtaskId)).run();
+          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
         }
         deps.activity.record({
           projectId: task.projectId,
           taskId: id,
-          subtaskId: input.subtaskId ?? null,
+          subtaskId: entry.subtaskId,
           agentId: actor?.agentId,
           type: 'note.added',
-          payload: { text: input.text, subtaskId: input.subtaskId ?? null },
+          payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
       });

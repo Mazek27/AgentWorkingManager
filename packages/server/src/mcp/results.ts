@@ -6,6 +6,8 @@ import type { DodItem, Subtask, TaskDetail } from '@awm/shared';
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
 /** get_task returns at most this many questions (newest first, cancelled ones omitted). */
 export const MCP_TASK_QUESTIONS_LIMIT = 10;
+/** Task results (get_task, add_note, update_task, …) embed at most this many note entries, the newest; noteEntriesTotal counts all. */
+export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
@@ -26,6 +28,7 @@ export const trim = (detail: TaskDetail): TaskDetail => ({
   subtasks: leanSubtasks(detail.subtasks),
   activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT),
   questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
+  noteEntries: detail.noteEntries.slice(-MCP_TASK_NOTE_ENTRIES_LIMIT),
 });
 
 
