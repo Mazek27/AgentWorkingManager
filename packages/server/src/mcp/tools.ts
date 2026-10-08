@@ -6,11 +6,15 @@ import {
   AddLinksInput,
   AddNoteInput,
   AskHumanInput,
+  AttachDocumentMcpInput,
   AddSubtasksInput,
   ClaimTaskInput,
   CreateTaskInput,
   CreateTasksInput,
   CreateTasksItem,
+  DOCUMENT_MCP_MAX_CHARS,
+  DOCUMENT_VERSIONS_KEPT,
+  DocumentName,
   ListTasksInput,
   MAX_BULK_TASKS,
   MESSAGE_TEXT_MAX,
@@ -111,7 +115,7 @@ const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, s
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, documents } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -235,6 +239,7 @@ export function registerTools(server: McpServer, services: Services): void {
       title: 'Get task',
       description:
         `Returns one task with its subtasks, notes (the replaceable scratchpad), noteEntries (the newest ${MCP_TASK_NOTE_ENTRIES_LIMIT} add_note entries, oldest first; noteEntriesTotal counts all), summary (the latest handoff {changed, files, remaining}, or null), ` +
+        'documents (metadata of attached documents; read one with get_document), ' +
         'files and commits (linked to the task; each subtask carries its own), ' +
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
@@ -526,6 +531,67 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  server.registerTool(
+    'attach_document',
+    {
+      title: 'Attach document',
+      description:
+        'Attaches long Markdown (a spec, plan, report or long note) to a task, or to one of its subtasks with subtaskId, as a named document. ' +
+        `Inline content is limited to ${DOCUMENT_MCP_MAX_CHARS} chars; for an existing .md file or anything longer use the plugin script awm-doc.mjs. ` +
+        'Attaching the same name again stores a new version (identical content returns unchanged: true). Mention the document in a short add_note. ' +
+        'Returns { id, taskId, subtaskId, name, size, version, agentName, updatedAt, unchanged }.',
+      inputSchema: {
+        taskId: Id,
+        name: DocumentName.describe('File name ending in .md, e.g. "spec.md" (no path). The same name stores a new version.'),
+        content: z.string().min(1).describe(`The document, at most ${DOCUMENT_MCP_MAX_CHARS} chars. ${MARKDOWN_TEXT}`),
+        subtaskId: Id.optional().describe('Attach to this subtask of the task instead of the task itself.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => documents.attach(taskId, AttachDocumentMcpInput.parse(rest), actorOf(agentId))),
+  );
+
+  server.registerTool(
+    'list_documents',
+    {
+      title: 'List documents',
+      description:
+        "Lists a task's documents (metadata only: name, version, size, author; task-level first), or one subtask's with subtaskId. " +
+        'Returns { documents }; read one with get_document.',
+      inputSchema: {
+        taskId: Id,
+        subtaskId: Id.optional().describe('Only the documents of this subtask.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, subtaskId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return { documents: documents.list(taskId, subtaskId) };
+      }),
+  );
+
+  server.registerTool(
+    'get_document',
+    {
+      title: 'Get document',
+      description:
+        'Returns one document with its Markdown content: the current version, or an older one with version ' +
+        `(up to ${DOCUMENT_VERSIONS_KEPT} previous versions are kept).`,
+      inputSchema: {
+        documentId: Id,
+        version: z.number().int().min(1).optional().describe('An older version number (default: the current one).'),
+        ...agentIdField,
+      },
+    },
+    ({ documentId, version, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return documents.get(documentId, version);
+      }),
   );
 
   server.registerTool(
