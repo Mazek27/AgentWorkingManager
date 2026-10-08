@@ -4,7 +4,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General' },
   { id: 'dod', label: 'Definition of Done' },
   { id: 'templates', label: 'Templates' },
-  { id: 'milestones', label: 'Milestones' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'github', label: 'GitHub' },
   { id: 'export', label: 'Export and trash' },
