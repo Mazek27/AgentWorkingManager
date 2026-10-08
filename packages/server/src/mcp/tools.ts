@@ -339,7 +339,7 @@ export function registerTools(server: McpServer, services: Services): void {
         ...agentIdField,
         ...UpdateTaskInput.shape,
         description: UpdateTaskInput.shape.description.describe(`What and why; null clears it. ${MARKDOWN_TEXT}`),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the task notes (use add_note to append). ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
         summary: UpdateTaskInput.shape.summary.describe(
           'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
@@ -475,7 +475,7 @@ export function registerTools(server: McpServer, services: Services): void {
         subtaskId: Id,
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
-        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes (use add_note to append). ${MARKDOWN_TEXT}`),
+        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>

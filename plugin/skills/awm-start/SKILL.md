@@ -13,7 +13,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: the per-session agent name given in the AWM session-start context (`claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the folder name (basename) of the current working directory
    - `rootPath`: the current working directory (absolute path)
-   - `protocolVersion`: `13` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `14` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId`. If the result has `protocolNotice`, tell the user in one line, then continue. If this session already registered (an `agentId` appears earlier in the conversation or in the session-start context), reuse that `agentId` instead of registering again.
 
@@ -42,6 +42,7 @@ Connect this session to the AWM task board, show what is open, and start working
 - Project-wide decision or newly learned convention that future sessions need: `set_project_notes` with your `projectId`, `mode: "append"` and one or two sentences (task progress belongs in task notes and the `summary`). Use `mode: "replace"` with `baseVersion` from `get_project_notes` only to condense or correct them.
 - Stopping early (unfinished): `release_task` with a `note` on where you left off, so another agent can claim the task.
 - Formatting: task `description`s, notes (`update_task`, `update_subtask`, `add_note`), the handoff `summary` (`changed`, `remaining`) and `release_task` notes are Markdown (GFM), rendered on the board. Use short paragraphs, `-` lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths, commands, ids and SHAs, and fenced code blocks for multi-line code or output. Titles stay plain text.
+- Long Markdown (over ~2000 characters, or an existing `.md` file such as a spec, plan or report): do not paste it into tool arguments. Attach it as a document with `attach_document` (`taskId`, `name` ending in `.md`, `content` up to 20000 characters, `subtaskId?`) or, for a file, run the plugin script `awm-doc.mjs` (exact command line in the AWM session-start context, protocol step 13), then mention the document in a short `add_note`. `list_documents` / `get_document` read documents back. `add_note` is for short progress notes; each call is one entry.
 - Coordination: when your change may affect other agents (shared files, schema, a finished prerequisite), `post_message` with your `projectId` and `agentId` in one or two sentences (omit `toAgentId` to reach everyone; use an id from `liveAgents` / `read_messages` for one agent). Call `read_messages` before picking a new task and whenever AWM says you have unread messages.
 
 ## IDs

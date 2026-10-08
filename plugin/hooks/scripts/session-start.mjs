@@ -7,6 +7,7 @@ import {
   api,
   isStale,
   baseUrl,
+  DOC_SCRIPT_PATH,
   dodLines,
   emit,
   heartbeat,
@@ -174,7 +175,7 @@ await main(async (input) => {
   if (mismatch) lines.push(mismatch);
   if (templates) lines.push(templates);
   lines.push(...dod);
-  lines.push(...protocolLines(agentName(input.session_id)));
+  lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } });
 });

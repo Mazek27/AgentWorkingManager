@@ -75,6 +75,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   it('exposes the server instructions and 31 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
+    expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
     expect(client.getInstructions()).toContain('agent name unique to this session');
     expect(client.getInstructions()).toContain('ask_human');
     expect(client.getInstructions()).toContain('read_messages');
