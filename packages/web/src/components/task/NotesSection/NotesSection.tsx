@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import type { TaskDetail } from '@awm/shared';
 import { useNoteVersions, useUpdateTask } from '@/api/queries';
-import { btnLink, card } from '@/lib/ui';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { NoteHistory } from '@/components/task/NoteHistory';
 import { NotesEditor } from '@/components/task/NotesEditor';
+import { TaskSection } from '@/components/task/TaskSection';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Tip } from '@/components/ui/Tooltip';
+import { countLabel } from '@/lib/format';
 import { AppendNoteRow } from './AppendNoteRow';
 
 /** "History · 3 versions" / "History · 1 version" / "History" while the count is unknown. */
 export function historyLabel(count: number | undefined): string {
-  if (count === undefined) return 'History';
-  return `History · ${count} version${count === 1 ? '' : 's'}`;
+  return count === undefined ? 'History' : `History · ${countLabel(count, 'version')}`;
 }
 
 /**
@@ -26,34 +29,28 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
   const [editing, setEditing] = useState(false);
   const notes = task.notes?.trim() ?? '';
 
+  const actions = (
+    <div className="flex flex-wrap items-center gap-3.5">
+      {notes && <MarkdownToggle />}
+      <Tip content={historyOpen ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}>
+        <Button variant="link" aria-expanded={historyOpen} aria-controls="task-note-history" onClick={() => setHistoryOpen((v) => !v)}>
+          {historyLabel(versions.data?.length)}
+        </Button>
+      </Tip>
+      {!readOnly && !editing && (
+        <Tip content="Replace the notes text">
+          <Button variant="link" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        </Tip>
+      )}
+    </div>
+  );
+
   return (
-    <section aria-labelledby="notes-heading" className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="notes-heading" className="text-base font-semibold">
-          Notes
-        </h2>
-        <div className="flex flex-wrap items-center gap-3.5">
-          {notes && <MarkdownToggle />}
-          <button
-            type="button"
-            className={btnLink}
-            aria-expanded={historyOpen}
-            aria-controls="task-note-history"
-            onClick={() => setHistoryOpen((v) => !v)}
-            title={historyOpen ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}
-          >
-            {historyLabel(versions.data?.length)}
-          </button>
-          {!readOnly && !editing && (
-            <button type="button" className={btnLink} onClick={() => setEditing(true)} title="Replace the notes text">
-              Edit
-            </button>
-          )}
-        </div>
-      </div>
+    <TaskSection headingId="notes-heading" title="Notes" actions={actions}>
       {editing ? (
         <NotesEditor
-          open
           notes={task.notes}
           idPrefix="task"
           pending={update.isPending}
@@ -62,16 +59,16 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
           onSave={(next) => update.mutateAsync({ id: task.id, projectId: task.projectId, patch: { notes: next } })}
         />
       ) : notes ? (
-        <div className={`${card} px-4 py-3.5 text-sm text-fg-body`}>
+        <Card className="px-4 py-3.5 text-sm text-fg-body">
           <MarkdownText source={notes} />
-        </div>
+        </Card>
       ) : (
         <p className="text-sm text-muted">No notes yet.</p>
       )}
       <div id="task-note-history">
-        <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} className="" open={historyOpen} />
+        <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} open={historyOpen} />
       </div>
       {!readOnly && <AppendNoteRow task={task} />}
-    </section>
+    </TaskSection>
   );
 }

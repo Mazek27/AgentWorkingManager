@@ -1,25 +1,16 @@
 import { useState } from 'react';
-import { STATUSES } from '@awm/shared';
 import type { Project, Status, Subtask } from '@awm/shared';
-import { commitHref, shortSha } from '@/lib/links';
-import { input } from '@/lib/ui';
-import { InlineText } from '@/components/common/InlineText';
 import { DragHandle } from '@/components/common/DragHandle';
-import { Chip } from '@/components/ui/Chip';
-import { NEXT_STATUS, STATUS_STYLE, statusLabel } from '@/lib/status';
+import { InlineText } from '@/components/common/InlineText';
+import { Badge } from '@/components/ui/Badge';
+import { Tip } from '@/components/ui/Tooltip';
 import { linkCountText } from '@/lib/links';
+import { statusLabel } from '@/lib/status';
+import { cn } from '@/lib/utils';
+import { SubtaskCommit } from './SubtaskCommit';
 import { SubtaskDetails } from './SubtaskDetails';
 
-export function SubtaskRow({
-  subtask,
-  projectId,
-  project,
-  onStatusChange,
-  onRename,
-  onDelete,
-  readOnly = false,
-  variant = 'default',
-}: {
+export interface SubtaskRowProps {
   subtask: Subtask;
   projectId: string;
   /** For file/commit link targets (rootPath, repoUrl). */
@@ -31,139 +22,36 @@ export function SubtaskRow({
   onDelete: () => void;
   /** The task is in the trash: no inline title editing (the page disables the buttons). */
   readOnly?: boolean;
-  /**
-   * `checkbox` (task page, spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
-   * "In progress" chip, the latest commit links on the right; the status select, Block, notes, links and the
-   * trash button live in the expanded details.
-   */
-  variant?: 'default' | 'checkbox';
-}) {
+}
+
+/**
+ * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
+ * "In progress" badge, the latest commit links on the right; the status select, Move to trash, notes and links
+ * live in the expanded details.
+ */
+export function SubtaskRow({ subtask, projectId, project, onStatusChange, onRename, onDelete, readOnly = false }: SubtaskRowProps) {
   const [expanded, setExpanded] = useState(false);
   const { status } = subtask;
-  const blocked = status === 'blocked';
+  const done = status === 'done';
+  const inProgress = status === 'in_progress';
   const linkCount = linkCountText(subtask);
+  const detailsId = `sub-${subtask.id}-details`;
+  const detailsTip = expanded ? 'Hide details' : `Status, notes and links${linkCount ? ` (${linkCount})` : ''}`;
 
-  if (variant === 'checkbox') {
-    const done = status === 'done';
-    const inProgress = status === 'in_progress';
-    const lastCommit = subtask.commits[subtask.commits.length - 1];
-    const commitUrl = lastCommit ? commitHref(lastCommit, project?.repoUrl) : null;
-    const detailsId = `sub-${subtask.id}-details`;
-    return (
-      <div className={inProgress ? 'bg-accent-row' : ''}>
-        <div className="flex items-center gap-3 px-4 py-[11px]">
-          <DragHandle className="-ml-2" />
+  return (
+    <div className={inProgress ? 'bg-accent-row' : undefined}>
+      <div className="flex items-center gap-3 px-4 py-[11px]">
+        <DragHandle className="-ml-2" />
+        <Tip content={done ? 'Done - untick to reopen' : `${statusLabel(status)} - tick to mark done`}>
           <input
             type="checkbox"
             className="size-4 shrink-0 accent-accent"
             checked={done}
             disabled={readOnly}
             aria-label={`Done: ${subtask.title}`}
-            title={done ? 'Done - untick to reopen' : `${statusLabel(status)} - tick to mark done`}
             onChange={(e) => onStatusChange(e.target.checked ? 'done' : 'todo')}
           />
-          <div className="min-w-0 flex-1">
-            <InlineText
-              value={subtask.title}
-              required
-              maxLength={300}
-              label="Subtask title"
-              activation="dblclick"
-              editButton
-              disabled={readOnly}
-              onSave={(title) => {
-                if (title) onRename(title);
-              }}
-              className={`break-words text-sm ${done ? 'text-muted line-through' : inProgress ? 'font-semibold' : ''}`}
-              inputClassName="py-0.5"
-            />
-          </div>
-          {inProgress && (
-            <Chip tone="accent" semantic>
-              In progress
-            </Chip>
-          )}
-          {blocked && (
-            <Chip tone="amber" semantic>
-              Blocked
-            </Chip>
-          )}
-          {lastCommit &&
-            (commitUrl ? (
-              <a
-                href={commitUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="font-mono text-xs text-accent-text hover:underline"
-                title={subtask.commits.length > 1 ? `${subtask.commits.length} commits (latest ${lastCommit})` : lastCommit}
-              >
-                {shortSha(lastCommit)}
-              </a>
-            ) : (
-              <span className="font-mono text-xs text-muted" title={lastCommit}>
-                {shortSha(lastCommit)}
-              </span>
-            ))}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            className={`shrink-0 text-xs hover:text-fg ${subtask.notes || linkCount ? 'text-accent-text' : 'text-muted'}`}
-            title={expanded ? 'Hide details' : `Status, notes and links${linkCount ? ` (${linkCount})` : ''}`}
-          >
-            {expanded ? 'Hide' : 'Details'}
-          </button>
-        </div>
-        {expanded && (
-          <div id={detailsId} className="px-4 pb-3">
-            <div className="flex flex-wrap items-center gap-2 pl-7 text-xs">
-              <label className="inline-flex items-center gap-1.5 text-muted">
-                Status
-                <select
-                  aria-label="Subtask status"
-                  className={`${input} w-auto py-1 text-xs`}
-                  value={status}
-                  disabled={readOnly}
-                  onChange={(e) => onStatusChange(e.target.value as Status)}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={onDelete}
-                disabled={readOnly}
-                className="ml-auto text-red-text underline-offset-2 hover:underline disabled:opacity-50"
-                title="Move subtask to the trash"
-              >
-                Move to trash
-              </button>
-            </div>
-            <SubtaskDetails subtask={subtask} projectId={projectId} project={project} linkVariant="table" />
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="px-3 py-2">
-      <div className="flex items-center gap-2">
-        <DragHandle className="-ml-2" />
-        <button
-          type="button"
-          onClick={() => onStatusChange(NEXT_STATUS[status])}
-          title={`${statusLabel(status)} - click for ${statusLabel(NEXT_STATUS[status])}`}
-          aria-label={`Status: ${statusLabel(status)}. Click to change.`}
-          className={`flex size-5 shrink-0 items-center justify-center rounded border text-xs font-bold leading-none ${STATUS_STYLE[status].mark.className}`}
-        >
-          {STATUS_STYLE[status].mark.glyph || ' '}
-        </button>
+        </Tip>
         <div className="min-w-0 flex-1">
           <InlineText
             value={subtask.title}
@@ -176,49 +64,44 @@ export function SubtaskRow({
             onSave={(title) => {
               if (title) onRename(title);
             }}
-            className={`break-words text-sm ${status === 'done' ? 'text-muted line-through' : ''}`}
+            className={cn('break-words text-sm', done ? 'text-muted line-through' : inProgress && 'font-semibold')}
             inputClassName="py-0.5"
           />
         </div>
-        {linkCount && (
-          <span
-            className="hidden whitespace-nowrap rounded bg-chip px-1.5 py-0.5 text-xs text-muted sm:inline"
-            title="Linked files and commits"
-          >
-            {linkCount}
-          </span>
+        {inProgress && (
+          <Badge tone="accent" semantic>
+            In progress
+          </Badge>
         )}
-        <span className="hidden text-xs text-muted sm:inline">
-          {statusLabel(status)}
-        </span>
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded}
-          className={`rounded border px-1.5 py-0.5 text-xs ${subtask.notes || linkCount ? 'border-accent-glow text-accent-text' : 'border-line text-muted'} hover:bg-chip`}
-          title={expanded ? 'Hide notes and links' : 'Show notes and linked files/commits'}
-        >
-          {expanded ? 'Hide' : 'Details'}
-        </button>
-        <button
-          type="button"
-          onClick={() => onStatusChange(blocked ? 'todo' : 'blocked')}
-          className={`rounded border px-1.5 py-0.5 text-xs ${blocked ? 'border-amber bg-amber-chip text-amber-text' : 'border-line text-muted hover:bg-chip'}`}
-          title={blocked ? 'Unblock' : 'Mark as blocked'}
-        >
-          {blocked ? 'Unblock' : 'Block'}
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-red-bg hover:text-red-text"
-          title="Move subtask to the trash"
-          aria-label="Move subtask to the trash"
-        >
-          x
-        </button>
+        {status === 'blocked' && (
+          <Badge tone="amber" semantic>
+            Blocked
+          </Badge>
+        )}
+        <SubtaskCommit commits={subtask.commits} repoUrl={project?.repoUrl} />
+        <Tip content={detailsTip}>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            className={cn('shrink-0 text-xs hover:text-fg', subtask.notes || linkCount ? 'text-accent-text' : 'text-muted')}
+          >
+            {expanded ? 'Hide' : 'Details'}
+          </button>
+        </Tip>
       </div>
-      {expanded && <SubtaskDetails subtask={subtask} projectId={projectId} project={project} />}
+      {expanded && (
+        <SubtaskDetails
+          id={detailsId}
+          subtask={subtask}
+          projectId={projectId}
+          project={project}
+          readOnly={readOnly}
+          onStatusChange={onStatusChange}
+          onDelete={onDelete}
+        />
+      )}
     </div>
   );
 }

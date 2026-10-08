@@ -1,65 +1,105 @@
-import type { Project, Subtask } from '@awm/shared';
+import { useState } from 'react';
+import type { Project, Status, Subtask } from '@awm/shared';
 import { useAddLinks, useUpdateSubtask } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
+import { MutationError } from '@/components/common/MutationError';
 import { LinkList } from '@/components/task/LinkList';
 import { NoteHistory } from '@/components/task/NoteHistory';
 import { NotesEditor } from '@/components/task/NotesEditor';
+import { STATUS_OPTIONS } from '@/components/task/statusOptions';
+import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { Tip } from '@/components/ui/Tooltip';
+import { removeLinkPatch } from '@/lib/links';
 
-const without = (list: string[], value: string) => list.filter((x) => x !== value);
-
-/** Notes and linked files/commits of a subtask (add via add-links, unlink via PATCH with the filtered list). */
+/**
+ * Expanded details of a subtask row: status select and Move to trash, then the notes (rendered, Edit notes,
+ * history) and the linked files / commits (add via add-links, unlink via PATCH with the filtered list).
+ */
 export function SubtaskDetails({
+  id,
   subtask,
   projectId,
   project,
-  linkVariant = 'chips',
+  readOnly,
+  onStatusChange,
+  onDelete,
 }: {
+  id: string;
   subtask: Subtask;
   projectId: string;
   project?: Project;
-  linkVariant?: 'chips' | 'table';
+  readOnly: boolean;
+  onStatusChange: (status: Status) => void;
+  onDelete: () => void;
 }) {
   const addLinks = useAddLinks();
   const update = useUpdateSubtask();
+  const [editingNotes, setEditingNotes] = useState(false);
+  const ids = { id: subtask.id, taskId: subtask.taskId, projectId };
+  const notes = subtask.notes?.trim();
+
   return (
-    <div className="mt-1 space-y-2 pl-7">
-      {subtask.notes?.trim() && (
-        <div className="rounded-ctl bg-bg p-2 text-xs text-fg-body">
-          <div className="mb-1 flex justify-end">
-            <MarkdownToggle />
+    <div id={id} className="px-4 pb-3">
+      <div className="flex flex-wrap items-center gap-2 pl-7 text-xs">
+        <label className="inline-flex items-center gap-1.5 text-muted">
+          Status
+          <Select
+            aria-label="Subtask status"
+            // leading-normal: the native select it replaces had `line-height: normal` (36px tall at 12px).
+            className="text-xs leading-normal"
+            value={subtask.status}
+            options={STATUS_OPTIONS}
+            disabled={readOnly}
+            onValueChange={onStatusChange}
+          />
+        </label>
+        <Tip content="Move subtask to the trash">
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={readOnly}
+            className="ml-auto text-red-text underline-offset-2 hover:underline disabled:opacity-50"
+          >
+            Move to trash
+          </button>
+        </Tip>
+      </div>
+      <div className="mt-1 space-y-2 pl-7">
+        {notes && (
+          <div className="rounded-ctl bg-bg p-2 text-xs text-fg-body">
+            <div className="mb-1 flex justify-end">
+              <MarkdownToggle />
+            </div>
+            <MarkdownText source={notes} />
           </div>
-          <MarkdownText source={subtask.notes.trim()} />
-        </div>
-      )}
-      <NotesEditor
-        notes={subtask.notes}
-        idPrefix={`sub-${subtask.id}`}
-        pending={update.isPending}
-        buttonClassName="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-chip"
-        onSave={(notes) =>
-          update.mutateAsync({ id: subtask.id, taskId: subtask.taskId, projectId, patch: { notes } })
-        }
-      />
-      <NoteHistory taskId={subtask.taskId} projectId={projectId} subtaskId={subtask.id} currentNotes={subtask.notes} className="" />
-      <LinkList
-        files={subtask.files}
-        commits={subtask.commits}
-        project={project}
-        idPrefix={`sub-${subtask.id}`}
-        removing={update.isPending}
-        variant={linkVariant}
-        onRemove={(kind, value) =>
-          update.mutate({
-            id: subtask.id,
-            taskId: subtask.taskId,
-            projectId,
-            patch: kind === 'files' ? { files: without(subtask.files, value) } : { commits: without(subtask.commits, value) },
-          })
-        }
-        onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
-      />
-      {update.error && <p className="text-xs text-red-text">{update.error.message}</p>}
+        )}
+        {editingNotes ? (
+          <NotesEditor
+            notes={subtask.notes}
+            idPrefix={`sub-${subtask.id}`}
+            pending={update.isPending}
+            onClose={() => setEditingNotes(false)}
+            onSave={(next) => update.mutateAsync({ ...ids, patch: { notes: next } })}
+          />
+        ) : (
+          <Button variant="subtle" className="border-line text-muted hover:bg-chip" onClick={() => setEditingNotes(true)}>
+            Edit notes
+          </Button>
+        )}
+        <NoteHistory taskId={subtask.taskId} projectId={projectId} subtaskId={subtask.id} currentNotes={subtask.notes} />
+        <LinkList
+          files={subtask.files}
+          commits={subtask.commits}
+          project={project}
+          idPrefix={`sub-${subtask.id}`}
+          removing={update.isPending}
+          onRemove={(kind, value) => update.mutate({ ...ids, patch: removeLinkPatch(subtask, kind, value) })}
+          onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
+        />
+        <MutationError error={update.error} size="xs" />
+      </div>
     </div>
   );
 }

@@ -1,12 +1,14 @@
-import { useState } from 'react';
 import type { Project, Subtask, TaskDetail } from '@awm/shared';
 import { useDeleteSubtask, useMoveSubtask, useUpdateSubtask } from '@/api/queries';
-import { deleteSubtaskText } from '@/lib/trash';
-import { card } from '@/lib/ui';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { ProgressBar } from '@/components/ui/ProgressBar';
+import { MutationError } from '@/components/common/MutationError';
 import { SortableList } from '@/components/common/SortableList';
 import { SubtaskRow } from '@/components/task/SubtaskRow';
+import { TaskSection } from '@/components/task/TaskSection';
+import { Card } from '@/components/ui/Card';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { useConfirm } from '@/hooks/useConfirm';
+import { deleteSubtaskText } from '@/lib/trash';
 import { AddSubtaskRow } from './AddSubtaskRow';
 
 /**
@@ -17,19 +19,18 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
   const updateSub = useUpdateSubtask();
   const delSub = useDeleteSubtask();
   const moveSub = useMoveSubtask();
-  const [deleting, setDeleting] = useState<Subtask | null>(null);
+  const deleting = useConfirm<Subtask>();
+  const ids = { taskId: task.id, projectId: task.projectId };
+  const { total, done } = task.subtaskCounts;
 
   return (
-    <section aria-labelledby="subtasks-heading" className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="subtasks-heading" className="text-base font-semibold">
-          Subtasks
-        </h2>
-        {task.subtaskCounts.total > 0 && (
-          <ProgressBar done={task.subtaskCounts.done} total={task.subtaskCounts.total} className="w-[200px]" />
-        )}
-      </div>
-      <div className={`${card} overflow-hidden`}>
+    <TaskSection
+      headingId="subtasks-heading"
+      title="Subtasks"
+      headerClassName="flex-nowrap gap-4"
+      actions={total > 0 ? <ProgressBar done={done} total={total} className="w-[200px]" /> : null}
+    >
+      <Card className="overflow-hidden">
         {task.subtasks.length === 0 ? (
           <p className="border-b border-divider px-4 py-[11px] text-sm text-muted">No subtasks yet.</p>
         ) : (
@@ -40,46 +41,37 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
             as="ul"
             itemAs="li"
             className="divide-y divide-divider border-b border-divider"
-            onMove={(id, beforeId) => moveSub.mutate({ id, beforeId, taskId: task.id, projectId: task.projectId })}
+            onMove={(id, beforeId) => moveSub.mutate({ id, beforeId, ...ids })}
           >
             {(s) => (
               <SubtaskRow
-                variant="checkbox"
                 subtask={s}
                 projectId={task.projectId}
                 project={project}
-                onStatusChange={(status) =>
-                  updateSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId, patch: { status } })
-                }
-                onRename={(title) => updateSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId, patch: { title } })}
-                onDelete={() => {
-                  delSub.reset();
-                  setDeleting(s);
-                }}
+                onStatusChange={(status) => updateSub.mutate({ id: s.id, ...ids, patch: { status } })}
+                onRename={(title) => updateSub.mutate({ id: s.id, ...ids, patch: { title } })}
+                onDelete={() => deleting.ask(s)}
                 readOnly={readOnly}
               />
             )}
           </SortableList>
         )}
         {!readOnly && <AddSubtaskRow task={task} />}
-      </div>
-      {updateSub.error && <p className="text-sm text-red-text">{updateSub.error.message}</p>}
-      {moveSub.error && <p className="text-sm text-red-text">Could not reorder: {moveSub.error.message}</p>}
+      </Card>
+      <MutationError error={updateSub.error} />
+      <MutationError error={moveSub.error} prefix="Could not reorder: " />
       <ConfirmDialog
-        open={deleting !== null}
+        {...deleting.dialogProps}
         title="Move subtask to the trash"
         confirmLabel="Move to trash"
         pendingLabel="Moving..."
-        pending={delSub.isPending}
-        error={delSub.error}
-        onCancel={() => setDeleting(null)}
+        mutation={delSub}
         onConfirm={() => {
-          if (!deleting) return;
-          delSub.mutate({ id: deleting.id, taskId: task.id, projectId: task.projectId }, { onSuccess: () => setDeleting(null) });
+          if (deleting.target) delSub.mutate({ id: deleting.target.id, ...ids }, { onSuccess: deleting.close });
         }}
       >
-        {deleteSubtaskText(deleting?.title ?? '')}
+        {deleteSubtaskText(deleting.target?.title ?? '')}
       </ConfirmDialog>
-    </section>
+    </TaskSection>
   );
 }

@@ -41,11 +41,12 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
 
 
 const noop = () => {};
+const trash = { isPending: false, error: null, reset: noop };
 
 
 describe('FooterActions', () => {
   const footer = (t: TaskDetail) =>
-    renderToStaticMarkup(<FooterActions task={t} onArchiveToggle={noop} onTrash={noop} />);
+    renderToStaticMarkup(<FooterActions task={t} trash={trash} onArchiveToggle={noop} onTrash={noop} />);
   const archiveButton = (html: string) => [...html.matchAll(/<button[^>]*>[^<]*archive[^<]*<\/button>/gi)].map((m) => m[0])[0] ?? '';
 
   it('disables Archive unless the task is done', () => {
@@ -66,5 +67,19 @@ describe('FooterActions', () => {
     const html = footer(task());
     expect(html).toContain('Move to trash');
     expect(html).toContain('border-red-button');
+    expect(html).toContain('data-tip="Hidden from the board and from agents; restore it from the project&#x27;s Trash"');
+  });
+
+  it('keeps the tooltip of a disabled Archive in a focusable wrapper', () => {
+    const html = footer(task({ status: 'todo' }));
+    expect(html).toMatch(/<span tabindex="0" class="inline-flex" data-tip="Only done tasks can be archived"[^>]*><button[^>]*disabled=""/);
+    expect(footer(task({ status: 'done' }))).toContain('data-tip="Hide the task from the list and from agents (reversible)"');
+  });
+
+  it('shows the pending label while the trash mutation runs', () => {
+    const html = renderToStaticMarkup(
+      <FooterActions task={task()} trash={{ ...trash, isPending: true }} onArchiveToggle={noop} onTrash={noop} />,
+    );
+    expect(html).toContain('>Moving...<');
   });
 });

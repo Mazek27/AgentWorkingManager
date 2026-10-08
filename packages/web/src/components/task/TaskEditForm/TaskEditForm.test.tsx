@@ -1,7 +1,6 @@
 import type { Agent, TaskDetail } from '@awm/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
 import { TaskEditForm } from './TaskEditForm';
 
 const agent: Agent = {
@@ -115,12 +114,7 @@ const task = {
 
 describe('TaskEditForm (static)', () => {
   it('renders a title input, a description textarea and Save / Cancel', () => {
-    const client = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <TaskEditForm task={task} onClose={() => {}} />
-      </QueryClientProvider>,
-    );
+    const html = renderStatic(<TaskEditForm task={task} onClose={() => {}} />);
     expect(html).toContain('<form aria-label="Edit task"');
     expect(html).toMatch(/<input[^>]*id="task-edit-title"[^>]*value="GitHub import: map labels to templates"/);
     expect(html).toContain('<textarea');
@@ -129,15 +123,13 @@ describe('TaskEditForm (static)', () => {
     expect(html).toContain('>Cancel<');
     expect(html).toContain('Ctrl+Enter to save, Esc to cancel');
     expect(html).not.toContain('role="alert"');
+    // Labels above the fields; the title is bold (the text-lg override never applied, see WCR-5 notes).
+    expect(html).toContain('<label class="mb-1 block text-xs font-medium text-muted" for="task-edit-title">Title</label>');
+    expect(html).toMatch(/<input class="[^"]*text-sm[^"]*font-semibold" id="task-edit-title"/);
   });
 
   it('disables Save for a blank title', () => {
-    const client = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <TaskEditForm task={{ ...task, title: '   ' } as TaskDetail} onClose={() => {}} />
-      </QueryClientProvider>,
-    );
+    const html = renderStatic(<TaskEditForm task={{ ...task, title: '   ' } as TaskDetail} onClose={() => {}} />);
     expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
     expect(html).toContain('aria-invalid="true"');
   });

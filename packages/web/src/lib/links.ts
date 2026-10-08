@@ -1,5 +1,5 @@
 import type { Links, Project } from '@awm/shared';
-import { countLabel } from '@/lib/format';
+import { countLabel, splitLines } from '@/lib/format';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
@@ -58,4 +58,16 @@ export function linkCountText({ files, commits }: Links): string {
 export function removeLinkPatch(links: Links, kind: keyof Links, value: string): Partial<Links> {
   const rest = links[kind].filter((x) => x !== value);
   return kind === 'files' ? { files: rest } : { commits: rest };
+}
+
+/**
+ * The "Add links" form input (one path / SHA per line) as `Links`, or the error to show for SHAs that are not
+ * 7-40 hex chars. `links` is empty (no files, no commits) when both fields are blank.
+ */
+export function parseLinkInput(files: string, commits: string): { links: Links; error: null } | { links: null; error: string } {
+  const f = splitLines(files);
+  const c = splitLines(commits);
+  const bad = c.filter((s) => !SHA_RE.test(s));
+  if (bad.length > 0) return { links: null, error: `Not a commit SHA (7-40 hex chars): ${bad.join(', ')}` };
+  return { links: { files: f, commits: c }, error: null };
 }

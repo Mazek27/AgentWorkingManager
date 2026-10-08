@@ -1,11 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { NoteVersion } from '@awm/shared';
 import { MarkdownText } from '@/components/common/MarkdownText';
-import { copyText } from '@/lib/clipboard';
-import { timeAgo } from '@/lib/format';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Tip } from '@/components/ui/Tooltip';
 import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/noteHistory';
-import { smallBtn } from './smallBtn';
+import { SmallButton } from './SmallButton';
+import { useCopyFeedback } from './useCopyFeedback';
 
+/** One earlier version: who replaced it and when, Show all / Copy / Restore, and its (preview of the) text. */
 export function NoteVersionItem({
   version,
   now,
@@ -20,53 +22,29 @@ export function NoteVersionItem({
   onRestore: (version: NoteVersion) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  const { copied, copy } = useCopyFeedback();
   const bodyId = useId();
   const preview = notePreview(version.body);
   const same = isSameAsCurrent(version.body, current);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(null), 1500);
-    return () => clearTimeout(id);
-  }, [copied]);
 
   return (
     <li className="py-2 text-sm first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 flex-1 text-xs text-muted">
           replaced by <span className="font-medium text-fg-body">{replacedByLabel(version)}</span>{' '}
-          <time dateTime={version.createdAt} title={new Date(version.createdAt).toLocaleString()}>
-            {timeAgo(version.createdAt, now)}
-          </time>
+          <RelativeTime iso={version.createdAt} now={now} />
         </span>
         {preview.truncated && (
-          <button
-            type="button"
-            className={smallBtn}
-            aria-expanded={expanded}
-            aria-controls={bodyId}
-            onClick={() => setExpanded((v) => !v)}
-          >
+          <SmallButton aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
             {expanded ? 'Show less' : 'Show all'}
-          </button>
+          </SmallButton>
         )}
-        <button
-          type="button"
-          className={smallBtn}
-          onClick={() => void copyText(version.body).then((ok) => setCopied(ok ? 'ok' : 'failed'))}
-        >
-          Copy
-        </button>
-        <button
-          type="button"
-          className={smallBtn}
-          disabled={same || restoring}
-          title={same ? 'Same as the current notes' : 'Replace the current notes with this version'}
-          onClick={() => onRestore(version)}
-        >
-          Restore
-        </button>
+        <SmallButton onClick={() => copy(version.body)}>Copy</SmallButton>
+        <Tip content={same ? 'Same as the current notes' : 'Replace the current notes with this version'} wrap={same}>
+          <SmallButton disabled={same || restoring} onClick={() => onRestore(version)}>
+            Restore
+          </SmallButton>
+        </Tip>
         <span aria-live="polite" className="text-xs text-muted">
           {copied === 'ok' ? 'Copied' : copied === 'failed' ? 'Copy failed' : ''}
         </span>

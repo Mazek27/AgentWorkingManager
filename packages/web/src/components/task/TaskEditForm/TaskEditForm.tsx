@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent } from 'react';
 import type { TaskDetail } from '@awm/shared';
 import { useUpdateTask } from '@/api/queries';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
+import { editorKeyDown } from '@/lib/editorKeys';
 import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDraft } from '@/lib/taskEdit';
-import { btn, btnPrimary, input, label } from '@/lib/ui';
 
 /**
  * Edit mode of the task page header: title input + description textarea with Save / Cancel. The draft and the base
@@ -36,59 +41,44 @@ export function TaskEditForm({ task, onClose }: { task: TaskDetail; onClose: () 
     e.preventDefault();
     save();
   };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      save();
-    }
-  };
 
   return (
-    <form aria-label="Edit task" className="flex max-w-[760px] flex-col gap-3" onSubmit={onSubmit} onKeyDown={onKeyDown}>
-      <div>
-        <label htmlFor="task-edit-title" className={label}>
-          Title
-        </label>
-        <input
+    <form
+      aria-label="Edit task"
+      className="flex max-w-[760px] flex-col gap-3"
+      onSubmit={onSubmit}
+      onKeyDown={editorKeyDown({ onSave: save, onCancel: onClose })}
+    >
+      <FormField id="task-edit-title" label="Title">
+        <Input
           id="task-edit-title"
           ref={titleRef}
-          className={`${input} text-lg font-semibold`}
+          className="font-semibold"
           value={title}
           maxLength={TITLE_MAX_LENGTH}
           required
           aria-invalid={!canSaveDraft(draft)}
           onChange={(e) => setTitle(e.target.value)}
         />
-      </div>
-      <div>
-        <label htmlFor="task-edit-description" className={label}>
-          Description (Markdown)
-        </label>
-        <textarea
+      </FormField>
+      <FormField id="task-edit-description" label="Description (Markdown)">
+        <Textarea
           id="task-edit-description"
-          className={input}
           value={description}
           maxLength={DESCRIPTION_MAX_LENGTH}
           rows={Math.min(14, Math.max(4, description.split('\n').length + 1))}
           placeholder="Add description (Markdown)"
           onChange={(e) => setDescription(e.target.value)}
         />
-      </div>
-      {update.error && (
-        <p role="alert" className="text-sm text-red-text">
-          {update.error.message}
-        </p>
-      )}
+      </FormField>
+      <MutationError error={update.error} />
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className={btnPrimary} disabled={!canSave}>
+        <Button type="submit" variant="primary" disabled={!canSave}>
           {update.isPending ? 'Saving...' : 'Save'}
-        </button>
-        <button type="button" className={btn} onClick={onClose} disabled={update.isPending}>
+        </Button>
+        <Button onClick={onClose} disabled={update.isPending}>
           Cancel
-        </button>
+        </Button>
         <span className="text-xs text-muted">Ctrl+Enter to save, Esc to cancel</span>
       </div>
     </form>

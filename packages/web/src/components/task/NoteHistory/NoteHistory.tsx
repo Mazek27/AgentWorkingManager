@@ -1,11 +1,27 @@
 import { useId, useState } from 'react';
 import type { NoteVersion } from '@awm/shared';
 import { useNoteVersions, useUpdateSubtask, useUpdateTask } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
+import { MutationError } from '@/components/common/MutationError';
+import { Card } from '@/components/ui/Card';
+import { Tip } from '@/components/ui/Tooltip';
+import { useConfirm } from '@/hooks/useConfirm';
+import { useTick } from '@/hooks/useTick';
+import { absoluteTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { NoteVersionItem } from './NoteVersionItem';
-import { smallBtn } from './smallBtn';
+import { SmallButton } from './SmallButton';
+
+export interface NoteHistoryProps {
+  taskId: string;
+  projectId: string;
+  subtaskId?: string;
+  /** The notes as shown now (disables Restore of an identical version). */
+  currentNotes: string | null;
+  /** Controlled open state (no built-in toggle button). */
+  open?: boolean;
+}
 
 /**
  * Previous versions of task notes (no `subtaskId`) or of one subtask's notes (CONTRACT "Notes history").
@@ -15,28 +31,11 @@ import { smallBtn } from './smallBtn';
  * Controlled form (task page): pass `open`; the toggle button is then the caller's ("History · N versions")
  * and only the list is rendered.
  */
-export function NoteHistory({
-  taskId,
-  projectId,
-  subtaskId,
-  currentNotes,
-  className = 'mt-2',
-  open: controlledOpen,
-}: {
-  taskId: string;
-  projectId: string;
-  subtaskId?: string;
-  /** The notes as shown now (disables Restore of an identical version). */
-  currentNotes: string | null;
-  /** Outer spacing (the subtask details container already spaces its children). */
-  className?: string;
-  /** Controlled open state (no built-in toggle button). */
-  open?: boolean;
-}) {
+export function NoteHistory({ taskId, projectId, subtaskId, currentNotes, open: controlledOpen }: NoteHistoryProps) {
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : ownOpen;
-  const [restoring, setRestoring] = useState<NoteVersion | null>(null);
+  const restoring = useConfirm<NoteVersion>();
   const listId = useId();
   const now = useTick(30_000);
   const versions = useNoteVersions(taskId, subtaskId, open);
@@ -45,9 +44,9 @@ export function NoteHistory({
   const mutation = subtaskId ? updateSubtask : updateTask;
 
   const restore = () => {
-    if (!restoring) return;
-    const notes = restoring.body;
-    const done = { onSuccess: () => setRestoring(null) };
+    if (!restoring.target) return;
+    const notes = restoring.target.body;
+    const done = { onSuccess: restoring.close };
     if (subtaskId) updateSubtask.mutate({ id: subtaskId, taskId, projectId, patch: { notes } }, done);
     else updateTask.mutate({ id: taskId, projectId, patch: { notes } }, done);
   };
@@ -55,31 +54,24 @@ export function NoteHistory({
   const list = versions.data ?? [];
   if (controlled && !open) return null;
   return (
-    <div className={className}>
+    <div>
       {!controlled && (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={smallBtn}
-            aria-expanded={open}
-            aria-controls={listId}
-            onClick={() => setOwnOpen((v) => !v)}
-            title={open ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}
-          >
-            {open ? 'Hide history' : 'History'}
-            {open && versions.data ? <span className="ml-1 opacity-60">{list.length}</span> : null}
-          </button>
+          <Tip content={open ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}>
+            <SmallButton aria-expanded={open} aria-controls={listId} onClick={() => setOwnOpen((v) => !v)}>
+              {open ? 'Hide history' : 'History'}
+              {open && versions.data ? <span className="ml-1 opacity-60">{list.length}</span> : null}
+            </SmallButton>
+          </Tip>
           {open && list.length > 0 && <MarkdownToggle />}
         </div>
       )}
       {open && (
-        <div id={listId} className={`${controlled ? '' : 'mt-2'} rounded-card border border-line bg-surface p-3`}>
+        <Card id={listId} className={cn(!controlled && 'mt-2', 'p-3')}>
           {versions.isPending ? (
             <p className="text-xs text-muted">Loading...</p>
           ) : versions.error ? (
-            <p role="alert" className="text-xs text-red-text">
-              {versions.error.message}
-            </p>
+            <MutationError error={versions.error} size="xs" />
           ) : list.length === 0 ? (
             <p className="text-xs text-muted">No earlier versions.</p>
           ) : (
@@ -91,29 +83,24 @@ export function NoteHistory({
                   now={now}
                   current={currentNotes}
                   restoring={mutation.isPending}
-                  onRestore={(version) => {
-                    mutation.reset();
-                    setRestoring(version);
-                  }}
+                  onRestore={restoring.ask}
                 />
               ))}
             </ul>
           )}
-        </div>
+        </Card>
       )}
       <ConfirmDialog
-        open={restoring !== null}
+        {...restoring.dialogProps}
         title="Restore notes"
         confirmLabel="Restore"
         pendingLabel="Restoring..."
         danger={false}
-        pending={mutation.isPending}
-        error={mutation.error}
-        onCancel={() => setRestoring(null)}
+        mutation={mutation}
         onConfirm={restore}
       >
         {`Replace the current ${subtaskId ? 'subtask ' : ''}notes with the version from ${
-          restoring ? new Date(restoring.createdAt).toLocaleString() : ''
+          restoring.target ? absoluteTime(restoring.target.createdAt) : ''
         }? The current text is kept in the history, so this can be undone.`}
       </ConfirmDialog>
     </div>

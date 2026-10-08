@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitHref, fileHref, linkCountText, linkRows, removeLinkPatch } from './links';
+import { commitHref, fileHref, linkCountText, linkRows, parseLinkInput, removeLinkPatch } from './links';
 
 const project = { rootPath: null, repoUrl: 'https://github.com/o/r' };
 
@@ -38,5 +38,16 @@ describe('removeLinkPatch', () => {
     expect(removeLinkPatch(links, 'files', 'a')).toEqual({ files: ['b'] });
     expect(removeLinkPatch(links, 'commits', 'c')).toEqual({ commits: [] });
     expect(removeLinkPatch(links, 'files', 'zzz')).toEqual({ files: ['a', 'b'] });
+  });
+});
+
+describe('parseLinkInput', () => {
+  it('splits the fields into files and commits', () => {
+    expect(parseLinkInput(' a.ts \n\nb.ts', 'abcdef1\n')).toEqual({ links: { files: ['a.ts', 'b.ts'], commits: ['abcdef1'] }, error: null });
+    expect(parseLinkInput('', '  ')).toEqual({ links: { files: [], commits: [] }, error: null });
+  });
+
+  it('rejects anything that is not a commit SHA', () => {
+    expect(parseLinkInput('a.ts', 'abcdef1\nnope\n123')).toEqual({ links: null, error: 'Not a commit SHA (7-40 hex chars): nope, 123' });
   });
 });

@@ -1078,6 +1078,38 @@ WCR-5 and run in parallel.
   10.3); no `lib/ui` import, no `Modal` / `Chip` / old `ConfirmDialog` `onCancel` use, no DOM `title=` in owned files;
   TaskPage.tsx ≤ 60 lines; task page (open, done, trashed, orphaned, with a question) matches WCR-0.
 - **Model:** opus.
+- **As implemented (deviations / notes for later WPs):**
+  - Done per scope: `TaskSection` (Activity, Files, Handoff, Notes, Subtasks; `actions` + `headerClassName`),
+    ActivityCard = `Card` + `ActivityTimeline`; `useConfirm` + `ConfirmDialog mutation` in FooterActions (the trash
+    mutation is passed as `trash`, `trashPending` / `trashError` props gone), SubtaskList, TaskGithubControls (× 2),
+    NoteHistory; Selects for PropertyCard status / milestone, SubtaskDetails status and "Add dependency"
+    (`variant="link"`, `addingDep` state gone); `editorKeyDown` in NotesEditor / TaskEditForm; `removeLinkPatch`;
+    `RelativeTime` (Updated, archived chip, orphaned banner, handoff, note versions), `AgentDot`, `Tip`,
+    `MutationError`, `Badge`, Button / Input / Textarea / Label / Card / `FormField`. No `lib/ui`, `Modal`, `Chip`,
+    `onCancel` or DOM `title=` left in `components/task` / `pages/TaskPage`.
+  - Dead code deleted: the SubtaskRow `default` variant (only `checkbox` was used; prop `variant` gone), with it the
+    LinkList `chips` variant and `LinkChip` (LinkList is the table only), NoteHistory `className`, `smallBtn.ts`.
+  - **NotesEditor** is the open editor only (`notes`, `onSave`, `onClose`, `pending`, `error`, `idPrefix`): the
+    built-in "Edit notes" button was only used by SubtaskDetails, which now renders its own
+    `Button variant="subtle"` (instead of the spec's `buttonVariant` / `buttonSize` props).
+  - New in the domain: `task/RemoveButton` (the red-on-hover `x` of link rows and dependencies), `task/QuickAddForm`
+    (Add a subtask / Append a note), private `PropertyCard/{AssigneeValue,BlockedByValue}`,
+    `SubtaskRow/{SubtaskCommit,SubtaskDetails}` (details = status / trash toolbar + notes + links),
+    `LinkList/LinkRowItem`, `NoteHistory/{SmallButton,useCopyFeedback}`, `task/statusOptions.ts`,
+    `task/linkLeading.ts`. Libs: `parseLinkInput` (lib/links), `normalizeNotes` (lib/taskEdit), both tested.
+  - **Class-merge finding (for WCR-11 and the other domains):** the WCR-5 table calls `${btnLink} text-xs` dead,
+    but `text-xs` only lost the *font size* to `text-[13px]`; its line height (`calc(1/0.75)`, 17.33px) still
+    applied. Likewise `Input size="sm"` / `className="text-[13px]"` now drop `text-sm` and with it the 20px line the
+    13px input kept (34.19 instead of 34.56px). Kept 1:1 with explicit classes: `XS_LEADING` on "Add dependency",
+    "Create GitHub issue", "Unlink"; `leading-[calc(1.25/0.875)]` on the Add-a-subtask input; `leading-normal` on
+    the subtask status Select (the native select had `line-height: normal`, 36px). A primitive-level fix (e.g. the
+    `sm` input size keeping the line height) belongs to `ui/Input` (frozen here).
+  - Visual check (`~/.awm/refactor-screens`, views task / task-edit / task-trash-confirm + subtask details and notes
+    history, light + dark, layout boxes compared with `getBoundingClientRect` against the pre-change tree): element
+    geometry identical except the Select triggers: the chevron icon and a ~3px smaller text inset than the native
+    select (accepted "select chevron"), and the subtask status trigger hugs the selected label (74px for "Done")
+    where the native select was as wide as its longest option (102px). Other pixel diffs were live data
+    (relative times, agent count).
 
 #### WCR-7 — Inbox + questions
 
