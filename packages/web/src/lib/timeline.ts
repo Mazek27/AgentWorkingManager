@@ -1,5 +1,13 @@
 import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
-import { formatDuration } from './metrics';
+import { countLabel, formatClock, formatDay, formatDuration, formatWindowTime } from '@/lib/format';
+
+/** The displayed window of the chart (`chartWindow`): epoch ms bounds plus the clock the bars run up to. */
+export type Win = { fromMs: number; toMs: number; nowMs: number };
+/** Selected bar: lane key (agent id, `ui`) + session start, so a refetch that reorders lanes keeps it. */
+export type ActiveSession = { lane: string; session: string; pinned: boolean };
+
+/** Stable key of a lane: the agent id, `ui` for the UI pseudo agent. */
+export const laneKey = (lane: Pick<TimelineLane, 'agentId'>): string => lane.agentId ?? 'ui';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -33,7 +41,7 @@ export function timelineSearch(range: TimelineRange, now: number = Date.now()): 
 }
 
 /** Displayed window: slides with the client clock while the response covers "up to now" (live), else fixed. */
-export function chartWindow(timeline: Pick<Timeline, 'from' | 'to' | 'now'>, tickNow: number): { fromMs: number; toMs: number; nowMs: number } {
+export function chartWindow(timeline: Pick<Timeline, 'from' | 'to' | 'now'>, tickNow: number): Win {
   const fromMs = Date.parse(timeline.from);
   const toMs = Date.parse(timeline.to);
   const serverNow = Date.parse(timeline.now);
@@ -57,26 +65,11 @@ export function sessionEnd(session: Pick<TimelineSession, 'end' | 'open'>, nowMs
 /** `left` / `width` (percent) of a bar; zero-length bars get their minimum width from CSS. */
 export function barLayout(
   session: Pick<TimelineSession, 'start' | 'end' | 'open'>,
-  win: { fromMs: number; toMs: number; nowMs: number },
+  win: Win,
 ): { left: number; width: number } {
   const left = toPercent(Date.parse(session.start), win.fromMs, win.toMs);
   const right = toPercent(sessionEnd(session, win.nowMs), win.fromMs, win.toMs);
   return { left, width: Math.max(0, right - left) };
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Local `HH:MM`. */
-export function formatClock(ms: number): string {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** Local `Mon 12`. */
-export function formatDay(ms: number): string {
-  const d = new Date(ms);
-  return `${WEEKDAYS[d.getDay()]} ${d.getDate()}`;
 }
 
 /** Tick step for a window: that of the shortest range covering it (that of the longest range beyond it). */
@@ -119,7 +112,7 @@ export function sessionLabel(name: string, session: Pick<TimelineSession, 'start
   const start = Date.parse(session.start);
   const end = sessionEnd(session, nowMs);
   const span = `${formatClock(start)}-${session.open ? 'now' : formatClock(end)}`;
-  const events = `${session.eventCount} ${session.eventCount === 1 ? 'event' : 'events'}`;
+  const events = countLabel(session.eventCount, 'event');
   return `${name}, ${span} (${formatDuration(end - start)}), ${events}`;
 }
 
@@ -135,22 +128,17 @@ export function sessionDurationMs(session: Pick<TimelineSession, 'start' | 'end'
 export function laneSummary(lane: Pick<TimelineLane, 'agentId' | 'sessions'>, nowMs: number): string {
   const n = lane.sessions.length;
   if (n === 0) return 'No sessions';
-  const count = `${n} ${n === 1 ? 'session' : 'sessions'}`;
+  const count = countLabel(n, 'session');
   if (lane.agentId === null) return count;
   const total = lane.sessions.reduce((sum, s) => sum + sessionDurationMs(s, nowMs), 0);
   return `${count} · ${formatDuration(total)}`;
-}
-
-/** `Mon 12 14:02` for windows over a day (a clock alone would be ambiguous), else `14:02`. */
-export function formatWindowTime(ms: number, win: { fromMs: number; toMs: number }): string {
-  return win.toMs - win.fromMs > DAY ? `${formatDay(ms)} ${formatClock(ms)}` : formatClock(ms);
 }
 
 /**
  * Heading of the selected-session panel: `main · 12:26 to now` / `main · 12:26 to 13:38` (with the day in
  * windows over 24 h).
  */
-export function sessionTitle(name: string, session: Pick<TimelineSession, 'start' | 'end' | 'open'>, win: { fromMs: number; toMs: number; nowMs: number }): string {
+export function sessionTitle(name: string, session: Pick<TimelineSession, 'start' | 'end' | 'open'>, win: Win): string {
   const start = formatWindowTime(Date.parse(session.start), win);
   const end = session.open ? 'now' : formatWindowTime(sessionEnd(session, win.nowMs), win);
   return `${name} · ${start} to ${end}`;
@@ -158,7 +146,7 @@ export function sessionTitle(name: string, session: Pick<TimelineSession, 'start
 
 /** Subline of the selected-session panel: `1h 12m · 23 writes · still running`. */
 export function sessionSubline(session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>, nowMs: number): string {
-  const writes = `${session.eventCount} ${session.eventCount === 1 ? 'write' : 'writes'}`;
+  const writes = countLabel(session.eventCount, 'write');
   const parts = [formatDuration(sessionDurationMs(session, nowMs)), writes];
   if (session.open) parts.push('still running');
   return parts.join(' · ');

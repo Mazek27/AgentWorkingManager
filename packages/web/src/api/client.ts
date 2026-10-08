@@ -1,4 +1,4 @@
-import { UNAUTHORIZED_EVENT } from '../lib/auth';
+import { UNAUTHORIZED_EVENT } from '@/lib/auth';
 
 export class ApiError extends Error {
   readonly status: number;

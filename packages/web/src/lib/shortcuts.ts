@@ -126,3 +126,34 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: s
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },
   { keys: ['?'], action: 'Show / hide this help', where: 'Anywhere' },
 ];
+
+/** One entry of a page's shortcut footer (`ShortcutsFooter`). */
+export interface FooterShortcut {
+  /** Keys, joined by ` / ` (`['j', 'k']` -> `j / k`). */
+  keys: ReadonlyArray<string>;
+  /** What the keys do (`select`, `open`, `new project`). */
+  label: string;
+}
+
+/** Projects page: `j / k select · Enter open · n new project`. */
+export const PROJECTS_SHORTCUTS: ReadonlyArray<FooterShortcut> = [
+  { keys: ['j', 'k'], label: 'select' },
+  { keys: ['Enter'], label: 'open' },
+  { keys: ['n'], label: 'new project' },
+];
+
+/** List tab: `j / k select · o / Enter open · n new task · / search · t timeline`. */
+export const LIST_SHORTCUTS: ReadonlyArray<FooterShortcut> = [
+  { keys: ['j', 'k'], label: 'select' },
+  { keys: ['o', 'Enter'], label: 'open' },
+  { keys: ['n'], label: 'new task' },
+  { keys: ['/'], label: 'search' },
+  { keys: ['t'], label: 'timeline' },
+];
+
+/** Inbox list pane (`variant="text"`): `j / k next, previous · 1–9 pick an option · Ctrl Enter send`. */
+export const INBOX_SHORTCUTS: ReadonlyArray<FooterShortcut> = [
+  { keys: ['j', 'k'], label: 'next, previous' },
+  { keys: ['1–9'], label: 'pick an option' },
+  { keys: ['Ctrl Enter'], label: 'send' },
+];

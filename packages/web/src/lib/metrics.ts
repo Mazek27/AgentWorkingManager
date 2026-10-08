@@ -1,14 +1,6 @@
 import { METRICS_MAX_WINDOW_MS, STATUSES, type Status, type StatusMs } from '@awm/shared';
-
-/** Duration as `<1m`, `42m`, `1h 05m`, `3d 04h`. */
-export function formatDuration(ms: number): string {
-  const totalMin = Math.floor(Math.max(0, ms) / 60_000);
-  if (totalMin < 1) return '<1m';
-  if (totalMin < 60) return `${totalMin}m`;
-  const totalH = Math.floor(totalMin / 60);
-  if (totalH < 24) return `${totalH}h ${String(totalMin % 60).padStart(2, '0')}m`;
-  return `${Math.floor(totalH / 24)}d ${String(totalH % 24).padStart(2, '0')}h`;
-}
+import { countLabel, formatDuration } from '@/lib/format';
+import { STATUS_ORDER, statusLabel } from '@/lib/status';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -37,17 +29,6 @@ export function metricsSearch(range: MetricsRange, includeSubtasks: boolean, now
   if (includeSubtasks) params.set('includeSubtasks', 'true');
   const s = params.toString();
   return s ? `?${s}` : '';
-}
-
-/** Order of the stacked status bar. */
-export const METRICS_STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'done'] as const satisfies readonly Status[];
-
-/** Percent share of each status (0 when the total is 0); rounded to one decimal. */
-export function statusShares(ms: StatusMs): Record<Status, number> {
-  const total = STATUSES.reduce((sum, s) => sum + ms[s], 0);
-  const out = { todo: 0, in_progress: 0, done: 0, blocked: 0 } as Record<Status, number>;
-  if (total > 0) for (const s of STATUSES) out[s] = Math.round((ms[s] / total) * 1000) / 10;
-  return out;
 }
 
 /** Total time of a task / subtask / the project across the four statuses. */
@@ -80,7 +61,7 @@ const SHARE_LABELS: Record<Status, string> = { todo: 'todo', in_progress: 'in pr
 export function sharesText(ms: StatusMs): string {
   const total = totalMs(ms);
   if (total <= 0) return '';
-  return METRICS_STATUS_ORDER.filter((s) => ms[s] > 0)
+  return STATUS_ORDER.filter((s) => ms[s] > 0)
     .map((s) => `${Math.round((ms[s] / total) * 100)}% ${SHARE_LABELS[s]}`)
     .join(' · ');
 }
@@ -96,14 +77,13 @@ export function proportionPct(ms: number, maxMs: number): number {
  * which also counts archived, deleted and capped tasks); `All 24 tasks, longest first.` when everything is listed.
  */
 export function tasksFooter(shown: number, total: number): string {
-  const tasks = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
-  return shown < total ? `Showing ${shown} of ${tasks(total)}, longest first.` : `All ${tasks(total)}, longest first.`;
+  const tasks = countLabel(total, 'task');
+  return shown < total ? `Showing ${shown} of ${tasks}, longest first.` : `All ${tasks}, longest first.`;
 }
 
-/** Bar segment colours per status (metrics palette: lighter todo / blocked than the dots; tokens follow the theme). */
-export const METRICS_BAR_CLASSES: Record<Status, string> = {
-  todo: 'bg-dot-idle',
-  in_progress: 'bg-accent',
-  blocked: 'bg-amber-bar',
-  done: 'bg-green',
-};
+/** Tooltip / accessible name of a stacked status bar: `To do: 1h 05m · In progress: 3h 20m` (empty when no time). */
+export function barTitle(ms: StatusMs): string {
+  return STATUS_ORDER.filter((s) => ms[s] > 0)
+    .map((s) => `${statusLabel(s)}: ${formatDuration(ms[s])}`)
+    .join(' · ');
+}

@@ -39,3 +39,8 @@ export function buildTaskEditPatch(
   if (next.description !== (base.description ?? '')) patch.description = next.description === '' ? null : next.description;
   return Object.keys(patch).length > 0 ? patch : null;
 }
+
+/** Notes as the replace-all notes editor saves them: trailing whitespace dropped, blank = `null` (clears them). */
+export function normalizeNotes(text: string): string | null {
+  return text.trim() ? text.replace(/\s+$/, '') : null;
+}

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { moveSelection, resolveSelection, type NavKey, type Selection } from '../lib/shortcuts';
+import { moveSelection, resolveSelection, type NavKey, type Selection } from '@/lib/shortcuts';
 
 /**
  * Keyboard selection (j / k, h / l) over the visible items, grouped in columns (a list is one column). Tracked by

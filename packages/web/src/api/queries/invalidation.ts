@@ -1,0 +1,39 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { Question } from '@awm/shared';
+import { invalidateForEvent } from '@/api/invalidate';
+
+// Invalidation helpers shared by the mutation modules (SSE will also invalidate; double invalidation is fine).
+
+export function invalidateTask(qc: QueryClient, projectId: string, taskId: string) {
+  invalidateForEvent(qc, { type: 'task.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId, taskId });
+}
+
+export function invalidateSubtask(qc: QueryClient, projectId: string, taskId: string) {
+  // A subtask change may also promote the parent task, which changes counts/status.
+  invalidateForEvent(qc, { type: 'subtask.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'task.changed', projectId, taskId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId, taskId });
+}
+
+export function invalidateTemplates(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'template.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+export function invalidateMilestones(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'milestone.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+// Questions: the server's question.changed event drives the refresh; invalidate here too so the
+// answering tab updates even without SSE.
+export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'projectId' | 'taskId'>) {
+  invalidateForEvent(qc, { type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
+  invalidateForEvent(qc, { type: 'activity.added', projectId: q.projectId, taskId: q.taskId });
+}
+
+export function invalidateWebhooks(qc: QueryClient, projectId: string, webhookId?: string) {
+  invalidateForEvent(qc, { type: 'webhook.changed', projectId, ...(webhookId ? { webhookId } : {}) });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
