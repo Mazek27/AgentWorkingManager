@@ -1,11 +1,14 @@
 import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
+import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
+import { type LoopbackPeerCheck, authRoutes, createAuthGuard } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
@@ -21,6 +24,7 @@ import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { sseRoutes } from './http/sse.js';
 import type { McpHandler } from './mcp/index.js';
+import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
 
 export interface CreateAppOptions {
@@ -29,8 +33,17 @@ export interface CreateAppOptions {
   mcp: McpHandler;
   /** Port the server listens on (part of the Host allowlist). */
   port: number;
-  /** Bind address; a non-loopback value is added to the Host allowlist. */
+  /**
+   * Bind address; a specific non-loopback value is added to the Host allowlist, a wildcard (`0.0.0.0` / `::`)
+   * adds the machine's interface IP literals.
+   */
   hostname?: string;
+  /** Interface addresses for a wildcard bind (default `os.networkInterfaces`); injectable for tests. */
+  networkInterfaces?: () => InterfaceMap;
+  /** Token authentication for `/api` and `/mcp` (default: none). */
+  auth?: AuthConfig;
+  /** Whether the request comes from a loopback peer (default: the TCP peer address); injectable for tests. */
+  isLoopbackPeer?: LoopbackPeerCheck;
   /** Directory with the built web UI. Defaults to `<server pkg>/../web/dist`. */
   staticDir?: string;
   /** SSE heartbeat interval (default 25 s); injectable for tests. */
@@ -61,13 +74,13 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   app.onError(onError);
 
-  const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'];
   const bindHost = opts.hostname?.toLowerCase();
-  const extraHosts =
-    bindHost && !loopback.includes(bindHost) && bindHost !== '0.0.0.0' && bindHost !== '::'
-      ? [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost]
-      : [];
+  let extraHosts: string[] = [];
+  if (bindHost && isWildcardHost(bindHost)) extraHosts = interfaceHosts((opts.networkInterfaces ?? networkInterfaces)());
+  else if (bindHost && !isLoopbackHost(bindHost)) extraHosts = [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
+  const auth = opts.auth ?? AUTH_OFF;
+  const authGuard = createAuthGuard(auth, opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {});
   app.use('*', hostGuard);
 
   app.use(
@@ -79,8 +92,12 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   app.use('/api/*', originGuard);
   app.use('/mcp', originGuard);
+  // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
+  app.use('/api/*', authGuard);
+  app.use('/mcp', authGuard);
 
   const api = new Hono();
+  api.route('/auth', authRoutes(auth));
   api.route('/meta', metaRoutes());
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
@@ -99,7 +116,9 @@ export function createApp(opts: CreateAppOptions): Hono {
   app.all('/mcp', (c) => mcp.handle(c.req.raw));
 
   const staticDir = opts.staticDir ?? defaultStaticDir();
-  const isReserved = (p: string) => p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/');
+  // `/.well-known/*` answers 404 JSON (not the SPA), so MCP OAuth discovery after a 401 fails fast.
+  const isReserved = (p: string) =>
+    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/.well-known' || p.startsWith('/.well-known/');
 
   if (existsSync(path.join(staticDir, 'index.html'))) {
     const files = serveStatic({ root: staticDir });

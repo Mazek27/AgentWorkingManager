@@ -6,7 +6,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
-import { type CliContext, CliError, createApi, resolveBaseUrl } from './client.js';
+import { type CliContext, CliError, createApi, resolveBaseUrl, resolveToken } from './client.js';
 import { pickProject, resolveTask } from './resolve.js';
 import { runStatus } from './status-cmd.js';
 import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
@@ -52,7 +52,7 @@ function cli(opts: { cwd?: string; env?: Record<string, string>; stdin?: string;
       return app.request(url, { ...init, headers });
     },
     cwd: opts.cwd ?? '/work/elsewhere',
-    env: opts.env ?? {},
+    env: { AWM_HOME: '/nonexistent-awm-home', ...opts.env },
     stdout: (t) => {
       out += t;
     },
@@ -338,5 +338,59 @@ describe('awm status', () => {
     expect(await runStatus(verbose.ctx, { verbose: true })).toBe(2);
     expect(verbose.out()).toBe('');
     expect(verbose.err()).toContain('AWM server not reachable');
+  });
+});
+
+describe('API token', () => {
+  const TOKEN = 'cli-token-0123456789';
+
+  /** Swaps `app` for one that requires TOKEN from every (non-loopback) client. */
+  function protect() {
+    const bus = new EventBus();
+    app = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+      auth: { token: TOKEN, source: 'flag', requireLoopback: false },
+      isLoopbackPeer: () => false,
+    });
+  }
+
+  it('resolveToken: --token > AWM_TOKEN > $AWM_HOME/token, none otherwise', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const home = mkdtempSync(path.join(tmpdir(), 'awm-cli-token-'));
+    try {
+      expect(resolveToken({}, { AWM_HOME: home })).toBeUndefined();
+      writeFileSync(path.join(home, 'token'), 'from-file-0123456789\n');
+      expect(resolveToken({}, { AWM_HOME: home })).toBe('from-file-0123456789');
+      expect(resolveToken({}, { AWM_HOME: home, AWM_TOKEN: 'from-env' })).toBe('from-env');
+      expect(resolveToken({ token: 'from-flag' }, { AWM_HOME: home, AWM_TOKEN: 'from-env' })).toBe('from-flag');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('task list sends the token; without one a 401 explains how to set it', async () => {
+    seed();
+    protect();
+    const anon = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(anon.ctx, () => taskList(anon.ctx, {}))).toBe(1);
+    expect(anon.err()).toContain('requires a token: set AWM_TOKEN or pass --token');
+
+    const wrong = cli({ cwd: '/work/demo', env: { AWM_TOKEN: 'wrong-token-0123456789' } });
+    expect(await runCliCommand(wrong.ctx, () => taskList(wrong.ctx, {}))).toBe(1);
+    expect(wrong.err()).toContain('rejected the token');
+
+    const ok = cli({ cwd: '/work/demo', env: { AWM_TOKEN: TOKEN } });
+    expect(await runCliCommand(ok.ctx, () => taskList(ok.ctx, {}))).toBe(0);
+    expect(ok.out()).toContain('Todo task');
+    const flag = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(flag.ctx, () => taskList(flag.ctx, { token: TOKEN }))).toBe(0);
+    expect(await runStatus(flag.ctx, { token: TOKEN })).toBe(0);
+    expect(flag.out()).toContain('awm demo:');
   });
 });

@@ -2,7 +2,7 @@ import { type CliContext, CliError, type CommonOptions, STATUS_TIMEOUT_MS, creat
 import { statusLine } from './format.js';
 import { resolveProject } from './resolve.js';
 
-export interface StatusOptions extends Pick<CommonOptions, 'url' | 'project'> {
+export interface StatusOptions extends Pick<CommonOptions, 'url' | 'project' | 'token'> {
   json?: boolean;
   verbose?: boolean;
 }

@@ -1,12 +1,15 @@
 import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
 import { createApp } from './app.js';
+import { type AuthConfig, resolveAuth } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
 import { createMcpHandler } from './mcp/index.js';
+import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
@@ -42,14 +45,45 @@ export interface StartServerOptions {
   /** Run the webhook dispatcher (default true). */
   webhooks?: boolean;
   /**
-   * Enable the GitHub routes on a non-loopback bind (default env `AWM_GITHUB_REMOTE=1`); on loopback they are
-   * always enabled (CONTRACT "GitHub integration").
+   * Enable the GitHub routes on a non-loopback bind without authentication (default env `AWM_GITHUB_REMOTE=1`);
+   * on loopback or with a token they are always enabled (CONTRACT "GitHub integration").
    */
   githubRemote?: boolean;
+  /** API token (`--token`); else env `AWM_TOKEN`, else `$AWM_HOME/token` (CONTRACT "Authentication"). */
+  token?: string;
+  /** Turn token authentication off (`--no-auth`; env `AWM_AUTH=off`). */
+  noAuth?: boolean;
+  /** `$AWM_HOME` override for the token file (default env `AWM_HOME`, else `~/.awm`). */
+  awmHome?: string;
 }
 
-/** Whether `host` is a loopback bind address. */
-export const isLoopbackHost = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(host.toLowerCase());
+export { isLoopbackHost } from './net.js';
+
+/** Startup log lines about authentication (the token itself only when it was just generated). */
+export function authLogLines(auth: AuthConfig, host: string, port: number): string[] {
+  if (auth.source === 'disabled') {
+    return isLoopbackHost(host)
+      ? ['auth: off (--no-auth)']
+      : ['WARNING auth: off (--no-auth / AWM_AUTH=off): anyone who can reach this port can read and change every task.'];
+  }
+  if (auth.token === null) return ['auth: off (loopback only)'];
+  const who = auth.requireLoopback ? 'every client (AWM_TOKEN_LOOPBACK=1)' : 'non-loopback clients';
+  const lines = [`auth: token required for ${who} (source: ${auth.source}${auth.filePath ? `, ${auth.filePath}` : ''})`];
+  if (isLoopbackHost(host) && !auth.requireLoopback) lines.push('auth: bound to loopback, so the token is not checked (set AWM_TOKEN_LOOPBACK=1 to require it)');
+  if (auth.source === 'generated') {
+    const lan = isWildcardHost(host) ? interfaceHosts(networkInterfaces()) : [];
+    const lanHost = isWildcardHost(host)
+      ? (lan.find((h) => !h.startsWith('[')) ?? lan[0] ?? 'localhost')
+      : isLoopbackHost(host)
+        ? 'localhost'
+        : host.includes(':') && !host.startsWith('[')
+          ? `[${host}]`
+          : host;
+    lines.push(`auth: generated a new token and saved it to ${auth.filePath}`);
+    lines.push(`auth: UI: http://${lanHost}:${port}/#token=${auth.token}`);
+  }
+  return lines;
+}
 
 /** `AWM_PUBLIC_URL` / `publicUrl` when it is an http(s) URL, else undefined (with a warning). */
 function publicUrlFrom(value: string | undefined): string | undefined {
@@ -67,6 +101,8 @@ function publicUrlFrom(value: string | undefined): string | undefined {
 export interface RunningServer {
   port: number;
   url: string;
+  /** Where the API token came from (`none` / `disabled` = no authentication). */
+  authSource: AuthConfig['source'];
   close(): Promise<void>;
 }
 
@@ -83,7 +119,14 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   };
   const configuredPublicUrl = publicUrlFrom(opts.publicUrl ?? process.env.AWM_PUBLIC_URL);
   const webhookConfig: WebhooksConfig = { allowPrivate: policy.allowPrivate, selfPort: policy.selfPort, publicUrl: configuredPublicUrl ?? null };
-  const githubEnabled = isLoopbackHost(host) || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
+  const auth = resolveAuth({
+    hostname: host,
+    ...(opts.token === undefined ? {} : { token: opts.token }),
+    ...(opts.noAuth ? { noAuth: true } : {}),
+    ...(opts.awmHome === undefined ? {} : { home: opts.awmHome }),
+  });
+  // Every request that reaches the GitHub routes is from a loopback peer or authenticated once a token is set.
+  const githubEnabled = isLoopbackHost(host) || auth.token !== null || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
   const services = createServices(db, bus, {
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
     webhooks: webhookConfig,
@@ -97,6 +140,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     mcp,
     port: requestedPort,
     hostname: host,
+    auth,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
   });
@@ -157,6 +201,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     process.on('SIGTERM', onSignal);
   }
 
-  if (!opts.quiet) console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
-  return { port, url, close };
+  if (!opts.quiet) {
+    console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
+    for (const line of authLogLines(auth, host, port)) (line.startsWith('WARNING') ? console.warn : console.log)(line);
+  }
+  return { port, url, authSource: auth.source, close };
 }

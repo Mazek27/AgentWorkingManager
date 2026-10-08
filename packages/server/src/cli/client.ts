@@ -2,6 +2,7 @@
  * REST client side of the `awm task` / `awm status` commands: base URL resolution, one `apiCall`
  * helper and the injectable context that lets tests drive the CLI through `app.request`.
  */
+import { awmHome, readTokenFile, tokenFilePath } from '../auth/config.js';
 
 /** Everything the CLI touches outside its own logic; `defaultCliContext()` wires it to the process. */
 export interface CliContext {
@@ -23,6 +24,8 @@ export interface CommonOptions {
   url?: string;
   project?: string;
   agent?: string;
+  /** API token (else env `AWM_TOKEN`, else `$AWM_HOME/token`). */
+  token?: string;
 }
 
 /** A user-facing failure: `message` goes to stderr, `exitCode` 1 = domain/HTTP error, 2 = usage or server unreachable. */
@@ -51,11 +54,26 @@ export function resolveAgentId(opts: Pick<CommonOptions, 'agent'>, env: CliConte
   return id || undefined;
 }
 
+/**
+ * API token for `Authorization: Bearer`: `--token` > `AWM_TOKEN` > the `$AWM_HOME/token` file (written by
+ * `awm serve` on a non-loopback bind); undefined when none is set (loopback servers need none).
+ */
+export function resolveToken(opts: Pick<CommonOptions, 'token'>, env: CliContext['env']): string | undefined {
+  const explicit = (opts.token ?? env.AWM_TOKEN ?? '').trim();
+  if (explicit) return explicit;
+  try {
+    return readTokenFile(tokenFilePath(awmHome(env))) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PATCH';
   path: string;
   body?: unknown;
   agentId?: string;
+  token?: string;
   timeoutMs?: number;
 }
 
@@ -69,21 +87,24 @@ export interface Api {
 export function createApi(ctx: CliContext, opts: CommonOptions, timeoutMs = DEFAULT_TIMEOUT_MS): Api {
   const baseUrl = resolveBaseUrl(opts, ctx.env);
   const agentId = resolveAgentId(opts, ctx.env);
+  const token = resolveToken(opts, ctx.env);
   return {
     baseUrl,
     agentId,
-    call: <T>(req: ApiRequest) => apiCall<T>(ctx, baseUrl, { timeoutMs, agentId, ...req }),
+    call: <T>(req: ApiRequest) => apiCall<T>(ctx, baseUrl, { timeoutMs, agentId, token, ...req }),
   };
 }
 
 /**
  * One JSON request. Network failures and timeouts -> `CliError(..., 2)` with a start hint; HTTP errors ->
- * `CliError(<server error text>, 1)`. Sends `x-awm-agent-id` when an agent id is set.
+ * `CliError(<server error text>, 1)` (401 -> a hint to set the token). Sends `x-awm-agent-id` when an agent id
+ * is set and `Authorization: Bearer` when a token is.
  */
 export async function apiCall<T>(ctx: CliContext, baseUrl: string, req: ApiRequest): Promise<T> {
   const headers: Record<string, string> = {};
   if (req.body !== undefined) headers['content-type'] = 'application/json';
   if (req.agentId) headers['x-awm-agent-id'] = req.agentId;
+  if (req.token) headers.authorization = `Bearer ${req.token}`;
   let res: Response;
   try {
     res = await ctx.fetch(baseUrl + req.path, {
@@ -96,6 +117,10 @@ export async function apiCall<T>(ctx: CliContext, baseUrl: string, req: ApiReque
     throw new CliError(`AWM server not reachable at ${baseUrl} (start it with: awm serve)`, 2);
   }
   const text = await res.text().catch(() => '');
+  if (res.status === 401) {
+    const why = req.token ? 'rejected the token' : 'requires a token';
+    throw new CliError(`AWM server at ${baseUrl} ${why}: set AWM_TOKEN or pass --token (the server keeps it in ~/.awm/token)`, 1);
+  }
   if (!res.ok) throw new CliError(errorMessage(res.status, text), 1);
   if (!text) return undefined as T;
   try {

@@ -69,14 +69,14 @@ export interface GitHubClientOptions {
   env?: NodeJS.ProcessEnv;
   /** `gh auth token` (default: runs the gh CLI without a shell); null = no token. */
   ghToken?: () => Promise<string | null>;
-  /** False = every call fails with 503 (non-loopback bind without AWM_GITHUB_REMOTE=1). Default true. */
+  /** False = every call fails with 503 (non-loopback bind with auth off and without AWM_GITHUB_REMOTE=1). Default true. */
   enabled?: boolean;
   disabledReason?: string;
   timeoutMs?: number;
 }
 
 export const DISABLED_REASON =
-  'GitHub integration is disabled because the server listens on a non-loopback host; set AWM_GITHUB_REMOTE=1 to enable it';
+  'GitHub integration is disabled because the server listens on a non-loopback host without authentication; use a token (no --no-auth) or set AWM_GITHUB_REMOTE=1 to enable it';
 export const NOT_CONFIGURED_REASON =
   'GitHub is not configured: set AWM_GITHUB_TOKEN (or GH_TOKEN / GITHUB_TOKEN) or run `gh auth login`';
 

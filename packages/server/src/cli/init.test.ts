@@ -251,3 +251,77 @@ describe('runInit', () => {
     expect(await md()).toBe(crlf(`# Only CRLF\n\n${CLAUDE_MD_BLOCK}\n`));
   });
 });
+
+describe('runInit token header', () => {
+  const TOKEN = 'init-token-0123456789';
+  const mcpJson = async () => JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8')) as { mcpServers: Record<string, any> };
+
+  it('init --token writes literal Authorization header (and warns)', async () => {
+    const res = await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
+    expect((await mcpJson()).mcpServers.awm).toEqual({
+      type: 'http',
+      url: 'http://localhost:4000/mcp',
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    });
+    expect(res.tokenHeader.state).toBe('literal');
+    expect(res.warnings.join('\n')).toContain('plain text');
+    await expect(runInit({ targetDir: dir, token: { mode: 'literal', token: 'short' } })).rejects.toBeInstanceOf(InitRefusedError);
+  });
+
+  it('init --token without value reads $AWM_HOME/token', async () => {
+    const home = path.join(dir, 'home');
+    await expect(runInit({ targetDir: dir, token: { mode: 'literal' }, awmHome: home })).rejects.toThrow(/no token file/);
+    expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false); // nothing written on refusal
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(home, { recursive: true });
+    await writeFile(path.join(home, 'token'), `${TOKEN}\n`);
+    await runInit({ targetDir: dir, token: { mode: 'literal' }, awmHome: home });
+    expect((await mcpJson()).mcpServers.awm.headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
+  });
+
+  it('init --token-env writes Bearer ${AWM_TOKEN} (or the given variable)', async () => {
+    const res = await runInit({ targetDir: dir, token: { mode: 'env' } });
+    expect((await mcpJson()).mcpServers.awm.headers).toEqual({ Authorization: 'Bearer ${AWM_TOKEN}' });
+    expect(res.tokenHeader).toMatchObject({ state: 'env', variable: 'AWM_TOKEN' });
+    await runInit({ targetDir: dir, token: { mode: 'env', variable: 'MY_AWM' } });
+    expect((await mcpJson()).mcpServers.awm.headers).toEqual({ Authorization: 'Bearer ${MY_AWM}' });
+    await expect(runInit({ targetDir: dir, token: { mode: 'env', variable: 'bad-name' } })).rejects.toBeInstanceOf(InitRefusedError);
+  });
+
+  it('re-running init without flags preserves headers; --no-token removes them', async () => {
+    await writeFile(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'http://old/mcp', headers: { Authorization: 'Bearer ${AWM_TOKEN}', 'X-Extra': '1' } }, other: { type: 'stdio' } } }),
+    );
+    await runInit({ targetDir: dir, url: 'http://box:4000/mcp' });
+    let cfg = await mcpJson();
+    expect(cfg.mcpServers.awm).toEqual({
+      type: 'http',
+      url: 'http://box:4000/mcp',
+      headers: { Authorization: 'Bearer ${AWM_TOKEN}', 'X-Extra': '1' },
+    });
+    expect(cfg.mcpServers.other).toEqual({ type: 'stdio' });
+    await runInit({ targetDir: dir, url: 'http://box:4000/mcp', token: { mode: 'none' } });
+    cfg = await mcpJson();
+    expect(cfg.mcpServers.awm.headers).toEqual({ 'X-Extra': '1' });
+    await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'u', headers: { authorization: 'Bearer x' } } } }));
+    await runInit({ targetDir: dir, token: { mode: 'none' } });
+    expect((await mcpJson()).mcpServers.awm).toEqual({ type: 'http', url: 'http://localhost:4000/mcp' });
+  });
+
+  it('init --check reports the token header state (informational)', async () => {
+    expect((await runCheck({ targetDir: dir })).tokenHeader.state).toBe('no-server');
+    await runInit({ targetDir: dir });
+    let check = await runCheck({ targetDir: dir });
+    expect(check).toMatchObject({ exitCode: 0, tokenHeader: { state: 'none' } });
+    await runInit({ targetDir: dir, token: { mode: 'env' } });
+    check = await runCheck({ targetDir: dir, env: {} });
+    expect(check.exitCode).toBe(0);
+    expect(check.tokenHeader.message).toContain('${AWM_TOKEN} (not set in this shell)');
+    expect((await runCheck({ targetDir: dir, env: { AWM_TOKEN: 'x' } })).tokenHeader.message).toContain('(set in this shell)');
+    await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { awm: { url: 'u', headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' } } } }));
+    expect((await runCheck({ targetDir: dir })).tokenHeader).toMatchObject({ state: 'env', variable: 'AWM_TOKEN' });
+    await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
+    expect((await runCheck({ targetDir: dir })).tokenHeader.state).toBe('literal');
+  });
+});

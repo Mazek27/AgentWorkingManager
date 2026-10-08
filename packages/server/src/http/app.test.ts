@@ -1497,3 +1497,46 @@ describe('GET /api/projects/:id/timeline', () => {
     expect((await bad('from=&to=&gapMin=')).status).toBe(200);
   });
 });
+
+describe('Host allowlist for a wildcard bind', () => {
+  const ifaces = {
+    lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true, netmask: '255.0.0.0', mac: '00:00:00:00:00:00', cidr: null }],
+    eth0: [
+      { address: '192.168.1.20', family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: 'aa:bb:cc:dd:ee:ff', cidr: null },
+      { address: 'fe80::1', family: 'IPv6', internal: false, netmask: 'ffff::', mac: 'aa:bb:cc:dd:ee:ff', cidr: null, scopeid: 2 },
+      { address: 'fd00::20', family: 'IPv6', internal: false, netmask: 'ffff::', mac: 'aa:bb:cc:dd:ee:ff', cidr: null, scopeid: 0 },
+    ],
+  } as unknown as ReturnType<typeof import('node:os').networkInterfaces>;
+
+  it('wildcard bind allows interface IP Host header', async () => {
+    const wild = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      hostname: '0.0.0.0',
+      staticDir: '/nonexistent-awm-static-dir',
+      networkInterfaces: () => ifaces,
+    });
+    const status = async (host: string) => (await wild.request('/api/meta', { headers: { host } })).status;
+    expect(await status('192.168.1.20:4000')).toBe(200);
+    expect(await status('[fd00::20]:4000')).toBe(200);
+    expect(await status('localhost:4000')).toBe(200);
+    expect(await status('[fe80::1]:4000')).toBe(403); // link-local skipped
+    expect(await status('192.168.1.99:4000')).toBe(403);
+    expect(await status('evil.example:4000')).toBe(403);
+  });
+
+  it('a loopback or specific bind adds no interface addresses', async () => {
+    const local = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      hostname: '127.0.0.1',
+      staticDir: '/nonexistent-awm-static-dir',
+      networkInterfaces: () => ifaces,
+    });
+    expect((await local.request('/api/meta', { headers: { host: '192.168.1.20:4000' } })).status).toBe(403);
+  });
+});
