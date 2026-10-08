@@ -31,6 +31,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | POST | `/api/tasks/:id/subtasks` | `AddSubtasksInput` | `Subtask[]` (201, the created ones) |
 | PUT | `/api/tasks/:id/subtasks/sync` | `SyncSubtasksInput` | `TaskDetail` (see "Subtask sync") |
 | POST | `/api/tasks/:id/notes` | `AddNoteInput` | `TaskDetail` |
+| GET | `/api/tasks/:id/note-versions` | query `subtaskId?` (`ListNoteVersionsQuery`; omit for the task's own notes) | `NoteVersion[]` `{id, taskId, subtaskId: string \| null, body, agentId, agentName, createdAt}`, newest first, at most 20; see "Notes history". 400 invalid query (e.g. empty `subtaskId`), 404 unknown task or a subtask that is missing / belongs to another task |
 | PATCH | `/api/subtasks/:id` | `UpdateSubtaskInput` (`files` / `commits` replace the subtask's linked lists) | `Subtask` (with `files`, `commits`) |
 | POST | `/api/subtasks/:id/move` | `MoveSubtaskInput` `{beforeId?: id \| null}` | `Subtask` (200); moves it in front of a sibling, see "Reordering"; 400 invalid body, 404 unknown subtask (never 409) |
 | DELETE | `/api/subtasks/:id` | — | 204 |
@@ -84,8 +85,8 @@ Desktop notifications (web only; preferences in `localStorage['awm.notifications
 Web maps events to TanStack Query invalidations:
 
 - `project.changed` → `['projects']`, `['project', projectId]` (prefix of `['project', projectId, 'notes']`, the project notes query, so a notes write refetches it), `['overview']`
-- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`
-- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['overview']`
+- `task.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]` (prefix of the task's and its subtasks' notes-history queries `['note-versions', taskId, subtaskId ?? 'task']`; fetched only while a History panel is open), `['questions', projectId]` (a deleted or finished task drops its open questions), `['overview']`
+- `subtask.changed` → `['tasks', projectId]`, `['task', taskId]`, `['note-versions', taskId]`, `['overview']`
 - `activity.added` → `['task', taskId]`, `['activity', projectId]` (the `activity` hint is consumed separately by desktop notifications)
 - `agent.changed` → `['agents']`, `['agents', projectId]`, `['tasks', projectId]`, `['overview']`
 - `question.changed` → `['projects']`, `['tasks', projectId]`, `['task', taskId]`, `['questions', projectId]`, `['overview']`
@@ -95,6 +96,17 @@ Web maps events to TanStack Query invalidations:
 ## Notes semantics
 
 `add_note` / `POST /api/tasks/:id/notes` appends to `task.notes` (or `subtask.notes` when `subtaskId` is given) as a new paragraph prefixed with an ISO timestamp, e.g. `\n\n[2026-10-07T20:15:00Z] text`, and records an `note.added` activity with `{text, subtaskId}`. Notes and descriptions (task, subtask, project) are Markdown source: the server stores them verbatim and the web UI renders a safe GFM subset (no raw HTML, no images, links limited to http/https/mailto and `#anchor`), with a Rendered / Raw toggle.
+
+`notes` on `update_task` / `PATCH /api/tasks/:id` and `update_subtask` / `PATCH /api/subtasks/:id` REPLACES the notes (`null` clears); the replaced text is kept as a notes version (below), so finishing a task with a summary in `notes` no longer loses the earlier `add_note` paragraphs.
+
+### Notes history
+
+- **Snapshot.** When an update replaces task or subtask notes with different text or clears them (`null`), the previous text is saved as a `NoteVersion` `{id, taskId, subtaskId (null = the task's own notes), body, agentId, agentName, createdAt}` in table `note_versions`, in the same IMMEDIATE transaction as the update (a failed update saves nothing; concurrent replacers serialize, each saving exactly the text it overwrote). Nothing is saved when the previous notes were null or blank, or when the value is unchanged (already a no-op). `body` is the full previous text, including every appended paragraph; `agentId` / `agentName` = who replaced it (the MCP `agentId` or a valid `x-awm-agent-id`; null = the UI); `createdAt` = when it was replaced. Applies to every path through `update`: MCP `update_task` / `update_subtask`, the PATCH routes and the UI's restore.
+- **Not versioned.** `add_note` / `POST /api/tasks/:id/notes` appends (each append is a timestamped paragraph plus `note.added` activity), `release_task` notes, `sync_subtasks` (never writes notes), descriptions, titles. No backfill: text replaced before this feature is gone.
+- **Retention.** At most `NOTE_VERSIONS_PER_TARGET` = 20 versions per task (own notes) and per subtask; older ones are pruned in the same transaction. Versions are deleted with their task / subtask (FK cascade: task delete, subtask delete, `sync_subtasks` with `prune`); activity rows still outlive them.
+- **Read.** `GET /api/tasks/:id/note-versions[?subtaskId=]`, newest first (`createdAt` desc, insertion order for ties). Never returned over MCP and not on `TaskDetail` (keeps agent results small).
+- **Restore** is a plain `PATCH /api/tasks/:id {notes}` / `PATCH /api/subtasks/:id {notes}` with an old `body`; the current text is saved first, so a restore can be undone.
+- **Activity / events** (no new types): a replace still records `task.updated` / `subtask.updated {changed: [..., 'notes']}` (field names only, never notes text) and emits `task.changed` / `subtask.changed`, which refresh the history (see the invalidation map).
 
 ## Activity payloads
 
