@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { STATUSES } from '@awm/shared';
+import { STATUSES, dodSummary } from '@awm/shared';
 import type { Project, Status, TaskDetail } from '@awm/shared';
 import {
   useAddLinks,
@@ -18,6 +18,7 @@ import {
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
 import { DependencyChips } from '../components/DependencyChips';
+import { DodChip } from '../components/DodChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { HandoffCard } from '../components/HandoffCard';
 import { LinkList } from '../components/LinkList';
@@ -30,7 +31,7 @@ import { SubtaskRow } from '../components/SubtaskRow';
 import { NeedsInputBadge } from '../components/TaskCard';
 import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel, timeAgo } from '../lib/format';
-import { btn, btnDanger, btnPrimary, card, input, label } from '../lib/ui';
+import { btn, btnDanger, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
 function EditableTitle({ task }: { task: TaskDetail }) {
   const update = useUpdateTask();
@@ -270,6 +271,63 @@ function HandoffSection({ task }: { task: TaskDetail }) {
   );
 }
 
+/**
+ * Definition of done of the task. Done with a recorded check: the snapshot as checkboxes (toggling one PATCHes
+ * the full confirmed set). Done without a check while the project has a DoD: the current items as checkboxes
+ * (the first toggle records the check). Not done: the project's DoD read-only. Nothing when there is no DoD.
+ */
+function DodSection({ task, project }: { task: TaskDetail; project?: Project }) {
+  const update = useUpdateTask();
+  const projectItems = project?.definitionOfDone ?? [];
+  const check = task.dodCheck;
+  if (!check && projectItems.length === 0) return null;
+  const done = task.status === 'done';
+  const s = dodSummary(check);
+  const incomplete = !!s && s.missing.length > 0;
+  const confirmedIds = check ? check.items.filter((i) => i.confirmed).map((i) => i.id) : [];
+  const rows = done && check ? check.items : projectItems.map((i) => ({ ...i, confirmed: false }));
+  const toggle = (id: string, on: boolean) =>
+    update.mutate({
+      id: task.id,
+      projectId: task.projectId,
+      patch: { dodConfirmed: on ? [...confirmedIds, id] : confirmedIds.filter((x) => x !== id) },
+    });
+
+  return (
+    <section aria-labelledby="dod-heading">
+      <h2
+        id="dod-heading"
+        className={`mb-2 text-sm font-semibold ${incomplete ? 'text-amber-800 dark:text-amber-200' : ''}`}
+      >
+        Definition of done{s ? ` ${s.confirmed}/${s.total}` : ''}
+      </h2>
+      {done && !check && <p className={`${mutedText} mb-2 text-sm`}>No DoD check recorded. Tick the items that were verified.</p>}
+      {!done && <p className={`${mutedText} mb-2 text-sm`}>Confirmed when the task is marked done.</p>}
+      <ul className={`${card} divide-y divide-slate-200 dark:divide-zinc-800`}>
+        {rows.map((item) => (
+          <li key={item.id} className="px-3 py-1.5 text-sm">
+            {done ? (
+              <label className="flex cursor-pointer items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={item.confirmed}
+                  disabled={update.isPending}
+                  onChange={(e) => toggle(item.id, e.target.checked)}
+                />
+                <span className={`break-words ${item.confirmed ? '' : 'text-amber-800 dark:text-amber-200'}`}>{item.text}</span>
+              </label>
+            ) : (
+              <span className="break-words text-slate-600 dark:text-zinc-300">{item.text}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
+    </section>
+  );
+}
+
 /** Open questions (answer boxes), oldest first so they read in the order they were asked. */
 function QuestionsSection({ task, focus }: { task: TaskDetail; focus: boolean }) {
   const open = task.questions.filter((q) => q.status === 'open').reverse();
@@ -354,6 +412,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
                 done with open subtasks
               </span>
             )}
+            {task.status === 'done' && <DodChip check={task.dodCheck} />}
             {task.status === 'done' && !task.summary && (
               <span
                 className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
@@ -455,6 +514,8 @@ function TaskBody({ task }: { task: TaskDetail }) {
         <LinksSection task={task} project={project.data} />
 
         <HandoffSection task={task} />
+
+        <DodSection task={task} project={project.data} />
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">Notes</h2>
