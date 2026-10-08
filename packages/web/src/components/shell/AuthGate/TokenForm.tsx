@@ -1,6 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
-import { btnPrimary, card, input, label, mutedText } from '@/lib/ui';
+import { mutedText } from '@/lib/ui';
+import { FormField } from '@/components/common/FormField';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 import { login } from './login';
 
 export function TokenForm({ initialError, onAuthorized }: { initialError: string | null; onAuthorized: () => void }) {
@@ -27,33 +31,31 @@ export function TokenForm({ initialError, onAuthorized }: { initialError: string
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg px-4 text-fg">
-      <form onSubmit={submit} className={`${card} w-full max-w-sm p-6`}>
+      <Card as="form" onSubmit={submit} className="w-full max-w-sm p-6">
         <h1 className="text-base font-semibold">This AWM server requires a token</h1>
         <p className={`mt-1 text-sm ${mutedText}`}>
           Paste the API token (on the server machine: <code>~/.awm/token</code>, or the <code>#token=</code> link printed by{' '}
           <code>awm serve</code>).
         </p>
-        <label htmlFor="awm-token" className={`${label} mt-4`}>
-          Token
-        </label>
-        <input
-          id="awm-token"
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          className={input}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-        />
+        <FormField id="awm-token" label="Token" className="mt-4">
+          <Input
+            id="awm-token"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </FormField>
         {error && (
           <p role="alert" className="mt-2 text-sm text-red-text">
             {error}
           </p>
         )}
-        <button type="submit" className={`${btnPrimary} mt-4 w-full`} disabled={busy || token.trim() === ''}>
+        <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || token.trim() === ''}>
           {busy ? 'Checking...' : 'Unlock'}
-        </button>
-      </form>
+        </Button>
+      </Card>
     </div>
   );
 }

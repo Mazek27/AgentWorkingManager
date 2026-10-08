@@ -1,7 +1,10 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask } from '@awm/shared';
-import { btnDanger } from '@/lib/ui';
-import { timeAgo } from '@/lib/format';
+import { countLabel } from '@/lib/format/text';
+import { MutationError } from '@/components/common/MutationError';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { taskPath } from '@/lib/hrefs';
 
 export type OrphanedTask = OverviewTask & { assignedAgent: Agent };
@@ -31,28 +34,24 @@ export function OrphanedBanner({
           <span>
             {i === 0 && (
               <strong className="font-semibold">
-                {n} orphaned task{n === 1 ? '' : 's'}.
+                {countLabel(n, 'orphaned task')}.
               </strong>
             )}{' '}
-            {t.assignedAgent.name} stopped responding {timeAgo(t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt, now)} while
+            {t.assignedAgent.name} stopped responding <RelativeTime iso={t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt} now={now} /> while
             holding{' '}
             <Link to={taskPath(t.projectId, t.id)} className="font-medium underline-offset-2 hover:underline">
               “{t.title}”
             </Link>{' '}
             in {t.projectName}.
           </span>
-          <button
-            type="button"
-            className={btnDanger}
-            disabled={pending}
-            title="Remove the assignee (status is kept); any agent can then claim the task"
-            onClick={() => onUnassign(t)}
-          >
-            Unassign
-          </button>
+          <Tip content="Remove the assignee (status is kept); any agent can then claim the task" wrap={pending}>
+            <Button variant="danger" disabled={pending} onClick={() => onUnassign(t)}>
+              Unassign
+            </Button>
+          </Tip>
         </div>
       ))}
-      {error && <p className="text-sm">{error.message}</p>}
+      <MutationError error={error} />
     </div>
   );
 }

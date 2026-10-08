@@ -1,5 +1,4 @@
-import { LiveDot } from '@/components/common/LiveDot';
-import { agentState, agentStateTitle } from '@/lib/agents';
+import { AgentDot } from '@/components/common/AgentDot';
 import { shortAgo } from '@/lib/format';
 import type { RowAgent } from './OverviewTaskRow';
 
@@ -20,7 +19,7 @@ export function AgentMeta({
   const when = at ?? agent?.lastSeenAt;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-muted">
-      {agent && <LiveDot state={agentState(agent, now)} title={agentStateTitle(agent, now)} emphasis />}
+      {agent && <AgentDot agent={agent} now={now} emphasis />}
       <span>
         {label}
         {when ? ` · ${shortAgo(when, now)}` : ''}

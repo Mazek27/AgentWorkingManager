@@ -3,8 +3,11 @@ import { Link, useLocation } from 'react-router';
 import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import { isNavActive, projectIdFromPath } from '@/lib/nav';
 import { eyebrow } from '@/lib/ui';
-import { Chip } from '@/components/ui/Chip';
+import { countLabel } from '@/lib/format/text';
+import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
+import { navItemVariants } from '@/components/ui/NavItem';
+import { Tip } from '@/components/ui/Tooltip';
 import type { DotTone } from '@/lib/tones';
 import { Brand } from '@/components/shell/Brand';
 
@@ -37,10 +40,14 @@ export const LIVE_STATUS_UI: Record<LiveStatus, { tone: DotTone; label: string }
   closed: { tone: 'offline', label: 'Offline' },
 };
 
-const itemBase =
-  'flex min-h-7 items-center justify-between gap-2 rounded-ctl px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
-export const navItemClass = (active: boolean) =>
-  `${itemBase} ${active ? 'bg-accent-bg font-semibold text-accent-text' : 'text-fg hover:bg-bg'}`;
+/** A row link of the sidebar (`aria-current` on the active one). */
+function NavLink({ to, active, className, children }: { to: string; active: boolean; className?: string; children: ReactNode }) {
+  return (
+    <Link to={to} className={navItemVariants({ active, className })} aria-current={active ? 'page' : undefined}>
+      {children}
+    </Link>
+  );
+}
 
 /**
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents, the projects group with purple dots for open
@@ -52,63 +59,63 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, onN
   const live = LIVE_STATUS_UI[status];
   return (
     <nav aria-label={label} className="flex h-full flex-col gap-6 px-3.5 py-5" onClick={onNavigate ? (e) => { if ((e.target as HTMLElement).closest('a')) onNavigate(); } : undefined}>
-      <Link to="/" className="px-2 text-fg" title="Agent Working Manager">
-        <Brand />
-      </Link>
+      <Tip content="Agent Working Manager">
+        <Link to="/" className="px-2 text-fg">
+          <Brand />
+        </Link>
+      </Tip>
 
       <div className="flex flex-col gap-0.5">
-        <Link to="/inbox" className={navItemClass(isNavActive(pathname, '/inbox'))} aria-current={isNavActive(pathname, '/inbox') ? 'page' : undefined}>
+        <NavLink to="/inbox" active={isNavActive(pathname, '/inbox')}>
           <span>Inbox</span>
           {inboxCount > 0 && (
-            <Chip tone="purple" semantic title={`${inboxCount} open question${inboxCount === 1 ? '' : 's'}`}>
+            <Badge tone="purple" semantic tip={countLabel(inboxCount, 'open question')}>
               {inboxCount}
-            </Chip>
+            </Badge>
           )}
-        </Link>
-        <Link to="/overview" className={navItemClass(isNavActive(pathname, '/overview'))} aria-current={isNavActive(pathname, '/overview') ? 'page' : undefined}>
+        </NavLink>
+        <NavLink to="/overview" active={isNavActive(pathname, '/overview')}>
           Overview
-        </Link>
-        <Link to="/agents" className={navItemClass(isNavActive(pathname, '/agents'))} aria-current={isNavActive(pathname, '/agents') ? 'page' : undefined}>
+        </NavLink>
+        <NavLink to="/agents" active={isNavActive(pathname, '/agents')}>
           <span>Agents</span>
           <span className="text-xs text-muted">{liveCount} live</span>
-        </Link>
+        </NavLink>
       </div>
 
       <div className="flex min-h-0 flex-col gap-0.5">
         <p className={`${eyebrow} px-2.5 pb-1.5`}>Projects</p>
-        <Link to="/" className={navItemClass(isNavActive(pathname, '/'))} aria-current={isNavActive(pathname, '/') ? 'page' : undefined}>
+        <NavLink to="/" active={isNavActive(pathname, '/')}>
           All projects
-        </Link>
+        </NavLink>
         <ul className="flex flex-col gap-0.5">
-          {projects.map((p) => {
-            const active = p.id === activeProjectId;
-            return (
-              <li key={p.id}>
+          {projects.map((p) => (
+            <li key={p.id}>
+              <Tip content={p.name}>
                 <Link
                   to={`/projects/${encodeURIComponent(p.id)}`}
-                  className={navItemClass(active)}
-                  aria-current={active ? 'page' : undefined}
-                  title={p.name}
+                  className={navItemVariants({ active: p.id === activeProjectId })}
+                  aria-current={p.id === activeProjectId ? 'page' : undefined}
                 >
                   <span className="truncate">{p.name}</span>
-                  {p.openQuestions > 0 && (
-                    <Dot tone="purple" title={`${p.openQuestions} open question${p.openQuestions === 1 ? '' : 's'}`} />
-                  )}
+                  {p.openQuestions > 0 && <Dot tone="purple" label={countLabel(p.openQuestions, 'open question')} />}
                 </Link>
-              </li>
-            );
-          })}
+              </Tip>
+            </li>
+          ))}
         </ul>
-        <Link to="/?new=1" className={`${itemBase} text-muted hover:bg-bg hover:text-fg`}>
+        <Link to="/?new=1" className={navItemVariants({ className: 'text-muted hover:text-fg' })}>
           + New project
         </Link>
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-2 px-2.5">
-        <span className="inline-flex items-center gap-2 text-xs text-muted" title={`Live updates: ${live.label}`}>
-          <Dot tone={live.tone} />
-          {live.label}
-        </span>
+        <Tip content={`Live updates: ${live.label}`}>
+          <span className="inline-flex items-center gap-2 text-xs text-muted">
+            <Dot tone={live.tone} />
+            {live.label}
+          </span>
+        </Tip>
         {controls && <span className="flex items-center gap-0.5">{controls}</span>}
       </div>
     </nav>

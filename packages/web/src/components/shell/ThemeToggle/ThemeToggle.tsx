@@ -1,6 +1,7 @@
 import { useTheme } from '@/hooks/useTheme';
 import { nextTheme, themeLabel } from '@/lib/theme';
-import { btnIcon } from '@/lib/ui';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 
 const GLYPH = { system: '◐', light: '☀', dark: '☾' } as const;
 
@@ -9,14 +10,10 @@ export function ThemeToggle() {
   const { pref, resolved, setPref } = useTheme();
   const next = nextTheme(pref);
   return (
-    <button
-      type="button"
-      onClick={() => setPref(next)}
-      aria-label={`Theme: ${themeLabel(pref)}`}
-      title={`Theme: ${themeLabel(pref)}${pref === 'system' ? ` (${resolved})` : ''}. Click for ${themeLabel(next)}.`}
-      className={`${btnIcon} text-sm`}
-    >
-      <span aria-hidden="true">{GLYPH[pref]}</span>
-    </button>
+    <Tip content={`Theme: ${themeLabel(pref)}${pref === 'system' ? ` (${resolved})` : ''}. Click for ${themeLabel(next)}.`}>
+      <Button variant="icon" onClick={() => setPref(next)} aria-label={`Theme: ${themeLabel(pref)}`} className="text-sm">
+        <span aria-hidden="true">{GLYPH[pref]}</span>
+      </Button>
+    </Tip>
   );
 }

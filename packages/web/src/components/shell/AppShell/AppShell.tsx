@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useProjects } from '@/api/queries';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { useTick } from '@/hooks/useTick';
@@ -9,6 +10,7 @@ import { NotificationSettings } from '@/components/shell/NotificationSettings';
 import { ShortcutHelp } from '@/components/shell/ShortcutHelp';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { MobileTopBar } from '@/components/shell/MobileTopBar';
+import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
 import { Sidebar } from '@/components/shell/Sidebar';
 
 /**
@@ -23,18 +25,11 @@ export function AppShell() {
   const now = useTick();
   const { status } = useLiveStatus();
   const { pathname, search } = useLocation();
-  const [navOpen, setNavOpen] = useState(false);
+  const nav = useDisclosure();
 
-  // The sheet closes on navigation and on Escape.
-  useEffect(() => setNavOpen(false), [pathname, search]);
-  useEffect(() => {
-    if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setNavOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navOpen]);
+  // The sheet closes on navigation; Radix closes it on Escape and on the overlay.
+  const { setOpen: setNavOpen } = nav;
+  useEffect(() => setNavOpen(false), [pathname, search, setNavOpen]);
 
   const inbox = inboxCount(projects.data ?? []);
   const live = liveCount(agents.data ?? [], now);
@@ -42,28 +37,21 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <MobileTopBar inboxCount={inbox} open={navOpen} onToggle={() => setNavOpen((o) => !o)} />
-      {navOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-black/40" onClick={() => setNavOpen(false)} />
-          <div id="mobile-nav" className="absolute inset-y-0 left-0 w-[min(280px,85vw)] overflow-y-auto border-r border-line bg-surface shadow-xl">
-            <Sidebar
-              label="Main (menu)"
-              projects={list}
-              inboxCount={inbox}
-              liveCount={live}
-              status={status}
-              controls={
-                <>
-                  <ThemeToggle />
-                  <NotificationSettings />
-                </>
-              }
-              onNavigate={() => setNavOpen(false)}
-            />
-          </div>
-        </div>
-      )}
+      <MobileTopBar inboxCount={inbox} open={nav.open} onToggle={nav.toggle} />
+      <MobileNavSheet
+        open={nav.open}
+        onOpenChange={nav.setOpen}
+        projects={list}
+        inboxCount={inbox}
+        liveCount={live}
+        status={status}
+        controls={
+          <>
+            <ThemeToggle />
+            <NotificationSettings />
+          </>
+        }
+      />
       <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 overflow-y-auto border-r border-line bg-surface md:block">
         <Sidebar
           projects={list}

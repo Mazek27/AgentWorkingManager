@@ -1153,6 +1153,27 @@ WCR-5 and run in parallel.
   MessageItem, lib tests); mobile sheet opens / closes (button, Esc, navigation); Projects, Overview, Agents, Notes,
   sidebar (desktop + mobile) match WCR-0.
 - **Model:** sonnet.
+- **As implemented (deviations / notes for WCR-11):**
+  - New: `shell/MobileNavSheet` (Sidebar in a left `Sheet`; Radix owns Esc / overlay, the AppShell Escape effect and
+    overlay button are gone; `onOpenAutoFocus` focuses the sheet because Radix would focus the theme button and its
+    tooltip then swallowed the first Esc), `notes/NotesConflictAlert`. `staleLast`, `sortAgentRows` moved to
+    `lib/agents.ts` (+ tests); Agents page uses `currentTaskByAgent` from `lib/overview` (local `currentTasks` deleted).
+  - Migrated: Sidebar (`navItemVariants`, Badge/Tip, `navItemClass` deleted), MobileTopBar / NotificationSettings
+    (`Icon`, Dialog, Button), ProjectTabs (`tabsListVariants` / `tabsTriggerVariants` underline, links), ThemeToggle,
+    ShortcutHelp (Dialog, `Keycap size="md"`), ProjectLayout (Dialog + `useDisclosure`, `Button asChild`),
+    ProjectHeader, AuthGate form (Card, FormField, Input, Button), ProjectsPage (`PageHeader`, `useSearchParamState('new')`,
+    `ShortcutsFooter shortcuts={PROJECTS_SHORTCUTS}`), NewProjectForm, ProjectCard (Badge, Tip, `cardVariants`; dead
+    `py-0.5` dropped), Overview (`PageHeader`, `useScrollToHash`, `Button asChild`), Agents (`PageHeader align="end"`,
+    `useSearchParamState('state')`, OrphanedBanner `RelativeTime` / `MutationError`), notes (`Toggle variant="button"`,
+    `editorKeyDown`, `isConflict`, `MutationError`, `Label strong`, `Select`, `Textarea`, MessageItem `RelativeTime`).
+    The dead `lib/ui` overrides listed under WCR-5 for ProjectNotesPanel were dropped (the Raw Markdown toggle keeps
+    `py-[7px]` so it stays 1:1).
+  - Not done: NotesPage keeps its own Messages card markup instead of `SectionCard` (the `intro` line sits 12px under
+    the heading, the original 2px); `OverviewTaskRow` / `AgentMeta` still print `shortAgo` text, not `RelativeTime`
+    (the tests assert `name · 4m`); `Dot` / `LiveDot` `title` aliases are no longer used in these domains.
+  - Visual check (views projects, projects-new-modal, shortcut-help, overview, agents, notes, not-found, light + dark):
+    only live-data differences, plus the accepted Select chevron in the Notes "To" field. Mobile sheet checked at
+    390px: opens by button, closes on Esc, on navigation and on the overlay.
 
 #### WCR-11 — Cleanup, docs, visual check, PR
 

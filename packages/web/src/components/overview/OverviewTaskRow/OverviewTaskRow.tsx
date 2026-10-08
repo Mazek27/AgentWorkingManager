@@ -1,8 +1,9 @@
 import type { Agent, OverviewGroup, OverviewTask, Question } from '@awm/shared';
 import { Link } from 'react-router';
-import { btnGhostPurple } from '@/lib/ui';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Chip } from '@/components/ui/Chip';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { agentState } from '@/lib/agents';
 import { shortAgo } from '@/lib/format';
 import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
@@ -47,24 +48,24 @@ export function OverviewTaskRow({
         <span className="truncate text-xs text-muted">{task.projectName}</span>
         <span className="font-semibold break-words group-hover:underline">{task.title}</span>
         {needsInput && question && (
-          <span className="text-[13px] text-fg-body" title={question.question}>
-            “{question.question}”
-          </span>
+          <Tip content={question.question}>
+            <span className="text-[13px] text-fg-body">“{question.question}”</span>
+          </Tip>
         )}
       </Link>
       {group === 'in_progress' && c.total > 0 && <ProgressBar done={c.done} total={c.total} className="w-[140px]" />}
       {idle && (
-        <Chip tone="amber" title={`${idle.name} has not called the server for ${shortAgo(idle.lastSeenAt, now)}`}>
+        <Badge tone="amber" tip={`${idle.name} has not called the server for ${shortAgo(idle.lastSeenAt, now)}`}>
           agent idle
-        </Chip>
+        </Badge>
       )}
       {task.orphaned && (
-        <Chip
+        <Badge
           tone="red"
-          title={`${assignedAgent?.name ?? 'The assigned agent'} stopped responding; another agent may claim this task.`}
+          tip={`${assignedAgent?.name ?? 'The assigned agent'} stopped responding; another agent may claim this task.`}
         >
           orphaned
-        </Chip>
+        </Badge>
       )}
       {needsInput ? (
         <AgentMeta
@@ -77,9 +78,9 @@ export function OverviewTaskRow({
         <AgentMeta agent={rowAgent} name={rowAgent?.name} at={rowAgent?.lastSeenAt} now={now} />
       )}
       {needsInput && question && (
-        <Link to={inboxQuestionHref(question.id)} className={btnGhostPurple}>
-          Answer
-        </Link>
+        <Button asChild variant="ghostPurple">
+          <Link to={inboxQuestionHref(question.id)}>Answer</Link>
+        </Button>
       )}
     </li>
   );

@@ -1,6 +1,6 @@
 import type { Message } from '@awm/shared';
 import { isOwnMessage, messageRecipient, messageSender } from '@/lib/notes';
-import { timeAgo } from '@/lib/format';
+import { RelativeTime } from '@/components/common/RelativeTime';
 
 /**
  * One message: `<strong>main</strong> to everyone · 1h ago` over the text. The human's own messages
@@ -15,7 +15,7 @@ export function MessageItem({ message, now }: { message: Message; now: number })
           <strong className="font-semibold">{messageSender(message)}</strong>{' '}
           <span className="text-muted">{messageRecipient(message)}</span>
         </span>
-        <span className="shrink-0 text-muted">{timeAgo(message.createdAt, now)}</span>
+        <RelativeTime iso={message.createdAt} now={now} className="shrink-0 text-muted" />
       </span>
       <span className="whitespace-pre-wrap break-words">{message.text}</span>
     </li>

@@ -138,3 +138,20 @@ export function agentsSummary(agents: ReadonlyArray<AgentLike & Pick<Agent, 'nam
 export function agentsLine(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): string {
   return agentsSummary(agents, now).text;
 }
+
+/** Stale agents last; otherwise the input order (the server sends newest seen first). */
+export function staleLast<T extends Pick<Agent, 'staleAt'>>(agents: ReadonlyArray<T>): T[] {
+  return [...agents.filter((a) => !a.staleAt), ...agents.filter((a) => a.staleAt)];
+}
+
+const STATE_RANK: Record<AgentRowState, number> = { waiting: 0, live: 1, idle: 2, stale: 3 };
+
+/** Agents-table rows ordered waiting -> live -> idle -> stale, newest-seen first within a state, then by name. */
+export function sortAgentRows<T extends { state: AgentRowState; agent: Pick<Agent, 'lastSeenAt' | 'name'> }>(rows: readonly T[]): T[] {
+  return [...rows].sort(
+    (a, b) =>
+      STATE_RANK[a.state] - STATE_RANK[b.state] ||
+      Date.parse(b.agent.lastSeenAt) - Date.parse(a.agent.lastSeenAt) ||
+      a.agent.name.localeCompare(b.agent.name),
+  );
+}
