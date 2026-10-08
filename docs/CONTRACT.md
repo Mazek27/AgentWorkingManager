@@ -405,6 +405,23 @@ Import GitHub issues as tasks and export a task as a new issue, over REST / the 
 - **Export** (`POST /api/tasks/:id/github/export`): 409 when the task is already linked, its project has no repository, or an export of it is in flight (in-memory lock: double click / two tabs). Creates an issue in the repository with the task title and a body of: the description, the subtasks as a `- [x]` / `- [ ]` checklist, then a footer `---` / `Exported from AWM [awm:<taskId>]` (the marker commit messages use) / `Commits: <sha> ...` (task and subtask commits, max 50, only when there are any); the body is cut to 60000 chars. Then it links the task (`externalRef`, `task.linked {externalRef, url, via: 'export'}`, `task.changed`). If the task got linked or deleted meanwhile, the new issue stays unlinked and the 409 names its URL (the `[awm:<taskId>]` marker allows manual recovery). Labels, assignees and milestones are not exported.
 - **Unlink** (`DELETE /api/tasks/:id/external-ref`): clears `externalRef` and records `task.unlinked`; no GitHub call; a no-op without activity when not linked.
 
+## MCP resources
+
+Read-only MCP resources on the `/mcp` endpoint (`packages/server/src/mcp/resources.ts`), next to the tools; tools stay the only write path and are unchanged. Not part of the REST / web contract and not protocol-versioned (optional reads; `MCP_INSTRUCTIONS` mentions them in one sentence, no protocol bump).
+
+| Name | URI template | Read result (`contents[0]`, `mimeType: application/json`, `text` = pretty JSON) |
+|---|---|---|
+| `project-tasks` | `awm://project/{projectId}/tasks` | `{ tasks: TaskWithCounts[] }`, identical to `list_tasks` without `status` / `includeArchived` (archived tasks excluded) |
+| `task` | `awm://task/{taskId}` | identical to `get_task`: `TaskDetail` with activity trimmed to the newest 20 (`MCP_TASK_ACTIVITY_LIMIT`), questions to 10 non-cancelled, plus `definitionOfDone`; carries `externalRef`; done and archived tasks are readable too |
+
+- `resources/templates/list`: the two templates above (with `title`, `description`, `mimeType`).
+- `resources/list`: one entry per project (`name` `<project> tasks`, `description` `<total> tasks, <in_progress> in progress, <blocked> blocked`), then the open tasks (`todo` / `in_progress` / `blocked`) across all projects, newest `updatedAt` first, at most 100 (`RESOURCE_LIST_LIMIT`; service `tasks.listOpenRefs(limit)`), each `name` = task title, `description` `[<status>] <project> #<taskId>`. No pagination cursor.
+- Errors: unknown project / task id -> JSON-RPC error `-32002` (resource not found, message `Project not found: <id>` / `Task not found: <id>`, `data.uri`); a URI matching no template -> `-32602` (the SDK's `Resource <uri> not found`); an empty or undecodable id -> `-32602`. Resources have no `isError` results.
+- Side effects: none. Reads carry no `agentId`, so they write no activity, emit no SSE events and do not refresh any agent's `last_seen_at` (not a heartbeat).
+- Stateless transport: no `subscribe` capability (`resources/subscribe` is rejected) and no `notifications/resources/updated` / `list_changed` (the SDK advertises `listChanged: true` but nothing is ever sent). The list is a snapshot per request; clients re-list / re-read on demand (Claude Code: `/mcp` reconnect).
+- Not exposed as resources: webhooks (configuration holds secrets) and GitHub issue data / import / export (they spend the user's token). Tasks only show the read-only `externalRef`.
+- Same `/mcp` Host allowlist and CSRF guard as the tools.
+
 ## Agent attribution from REST (for hooks)
 
 Any `/api` mutation may carry header `x-awm-agent-id: <agentId>`. When present and the agent exists, the server uses it as the actor (activity `agentId`/`agentName` set, `last_seen_at` refreshed). Unknown ids are ignored (actor = null). Requests without the header behave as before (actor = null, "you (UI)"). Exception: `POST /api/tasks/:id/claim` and `/release` need a valid header and answer 400 without one. `POST /api/tasks` still ignores `agentId` in the body, but a valid header assigns the new task to that agent (`assignedAgentId`).
