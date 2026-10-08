@@ -9,12 +9,12 @@ export function AgentChip({ agent, showTime = true }: { agent: Agent; showTime?:
   return (
     <span className="inline-flex items-center gap-1.5 text-sm">
       <LiveDot state={state} title={agentStateTitle(agent, now)} />
-      <span className={state === 'stale' ? 'font-medium text-slate-500 dark:text-zinc-400' : 'font-medium'}>
+      <span className={state === 'stale' ? 'font-medium text-muted' : 'font-medium'}>
         {agent.name}
       </span>
-      {state === 'stale' && <span className="text-xs text-rose-600 dark:text-rose-400">stale</span>}
+      {state === 'stale' && <span className="text-xs text-red-text">stale</span>}
       {showTime && (
-        <span className="text-xs text-slate-500 dark:text-zinc-400">
+        <span className="text-xs text-muted">
           {timeAgo(agent.lastSeenAt, now)}
         </span>
       )}

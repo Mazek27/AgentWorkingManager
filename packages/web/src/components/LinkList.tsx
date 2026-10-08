@@ -6,9 +6,9 @@ import { SHA_RE, commitHref, fileHref, shortSha } from '../lib/links';
 import { btn, btnPrimary, card, input, label } from '../lib/ui';
 
 const chip =
-  'inline-flex max-w-full items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
-const linkText = 'min-w-0 break-all text-blue-700 hover:underline dark:text-blue-400';
-const heading = 'mb-1 text-xs font-medium text-slate-600 dark:text-zinc-400';
+  'inline-flex max-w-full items-center gap-1 rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-xs text-fg-body';
+const linkText = 'min-w-0 break-all text-accent-text hover:underline';
+const heading = 'mb-1 text-xs font-medium text-muted';
 
 function Chip({
   text,
@@ -35,7 +35,7 @@ function Chip({
       {onRemove && (
         <button
           type="button"
-          className="shrink-0 rounded px-0.5 text-slate-400 dark:text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50 dark:hover:bg-red-950"
+          className="shrink-0 rounded px-0.5 text-muted hover:bg-red-bg hover:text-red-text disabled:opacity-50"
           aria-label={`Unlink ${title}`}
           title="Unlink"
           disabled={disabled}
@@ -113,7 +113,7 @@ function AddLinksForm({ onAdd, idPrefix }: { onAdd: (links: Links) => Promise<un
           onChange={(e) => setCommits(e.target.value)}
         />
       </div>
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-red-text">{error}</p>}
       <div className="flex gap-2">
         <button
           type="submit"
@@ -232,7 +232,7 @@ export function LinkList({
   return (
     <div className="space-y-2 text-sm">
       {files.length === 0 && commits.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-zinc-400">No linked files or commits.</p>
+        <p className="text-sm text-muted">No linked files or commits.</p>
       )}
       {files.length > 0 && (
         <div>

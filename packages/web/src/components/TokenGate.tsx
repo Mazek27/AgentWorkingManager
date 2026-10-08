@@ -33,7 +33,7 @@ function TokenGate({ initialError, onAuthorized }: { initialError: string | null
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4 text-fg">
       <form onSubmit={submit} className={`${card} w-full max-w-sm p-6`}>
         <h1 className="text-base font-semibold">This AWM server requires a token</h1>
         <p className={`mt-1 text-sm ${mutedText}`}>
@@ -53,7 +53,7 @@ function TokenGate({ initialError, onAuthorized }: { initialError: string | null
           onChange={(e) => setToken(e.target.value)}
         />
         {error && (
-          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="mt-2 text-sm text-red-text">
             {error}
           </p>
         )}

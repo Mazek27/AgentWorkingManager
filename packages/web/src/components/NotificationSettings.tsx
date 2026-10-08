@@ -96,7 +96,7 @@ export function NotificationSettings() {
       <Modal open={open} onClose={() => setOpen(false)} title="Desktop notifications">
         <div className="space-y-4">
           {SUPPORT_TEXT[support] && (
-            <p className={`text-sm ${support === 'default' ? mutedText : 'text-amber-700 dark:text-amber-400'}`}>
+            <p className={`text-sm ${support === 'default' ? mutedText : 'text-amber-text'}`}>
               {SUPPORT_TEXT[support]}
             </p>
           )}

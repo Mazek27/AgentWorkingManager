@@ -28,10 +28,10 @@ const MARK: Record<Status, string> = {
 };
 
 const MARK_CLASSES: Record<Status, string> = {
-  todo: 'border-slate-300 text-transparent dark:border-zinc-600',
-  in_progress: 'border-blue-500 bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  done: 'border-emerald-500 bg-emerald-500 text-white',
-  blocked: 'border-amber-500 bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  todo: 'border-line-input text-transparent',
+  in_progress: 'border-accent bg-accent-chip text-accent-text',
+  done: 'border-green bg-green text-white',
+  blocked: 'border-amber bg-amber-chip text-amber-text',
 };
 
 const without = (list: string[], value: string) => list.filter((x) => x !== value);
@@ -53,7 +53,7 @@ function SubtaskDetails({
   return (
     <div className="mt-1 space-y-2 pl-7">
       {subtask.notes?.trim() && (
-        <div className="rounded bg-slate-50 p-2 text-xs text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+        <div className="rounded-ctl bg-bg p-2 text-xs text-fg-body">
           <div className="mb-1 flex justify-end">
             <MarkdownToggle />
           </div>
@@ -64,7 +64,7 @@ function SubtaskDetails({
         notes={subtask.notes}
         idPrefix={`sub-${subtask.id}`}
         pending={update.isPending}
-        buttonClassName="rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        buttonClassName="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-chip"
         onSave={(notes) =>
           update.mutateAsync({ id: subtask.id, taskId: subtask.taskId, projectId, patch: { notes } })
         }
@@ -87,7 +87,7 @@ function SubtaskDetails({
         }
         onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
       />
-      {update.error && <p className="text-xs text-red-600 dark:text-red-400">{update.error.message}</p>}
+      {update.error && <p className="text-xs text-red-text">{update.error.message}</p>}
     </div>
   );
 }
@@ -258,26 +258,26 @@ export function SubtaskRow({
             onSave={(title) => {
               if (title) onRename(title);
             }}
-            className={`break-words text-sm ${status === 'done' ? 'text-slate-400 line-through dark:text-zinc-500' : ''}`}
+            className={`break-words text-sm ${status === 'done' ? 'text-muted line-through' : ''}`}
             inputClassName="py-0.5"
           />
         </div>
         {linkCount && (
           <span
-            className="hidden whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 sm:inline dark:bg-zinc-800 dark:text-zinc-400"
+            className="hidden whitespace-nowrap rounded bg-chip px-1.5 py-0.5 text-xs text-muted sm:inline"
             title="Linked files and commits"
           >
             {linkCount}
           </span>
         )}
-        <span className="hidden text-xs text-slate-400 sm:inline dark:text-zinc-500">
+        <span className="hidden text-xs text-muted sm:inline">
           {statusLabel(status)}
         </span>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className={`rounded border px-1.5 py-0.5 text-xs ${subtask.notes || linkCount ? 'border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300' : 'border-slate-200 text-slate-500 dark:border-zinc-700 dark:text-zinc-400'} hover:bg-slate-100 dark:hover:bg-zinc-800`}
+          className={`rounded border px-1.5 py-0.5 text-xs ${subtask.notes || linkCount ? 'border-accent-glow text-accent-text' : 'border-line text-muted'} hover:bg-chip`}
           title={expanded ? 'Hide notes and links' : 'Show notes and linked files/commits'}
         >
           {expanded ? 'Hide' : 'Details'}
@@ -285,7 +285,7 @@ export function SubtaskRow({
         <button
           type="button"
           onClick={() => onStatusChange(blocked ? 'todo' : 'blocked')}
-          className={`rounded border px-1.5 py-0.5 text-xs ${blocked ? 'border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200' : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
+          className={`rounded border px-1.5 py-0.5 text-xs ${blocked ? 'border-amber bg-amber-chip text-amber-text' : 'border-line text-muted hover:bg-chip'}`}
           title={blocked ? 'Unblock' : 'Mark as blocked'}
         >
           {blocked ? 'Unblock' : 'Block'}
@@ -293,7 +293,7 @@ export function SubtaskRow({
         <button
           type="button"
           onClick={onDelete}
-          className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:text-red-400 dark:hover:bg-red-950"
+          className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-red-bg hover:text-red-text"
           title="Move subtask to the trash"
           aria-label="Move subtask to the trash"
         >
