@@ -19,6 +19,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
+import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
 import { MARKDOWN_TEXT } from './tools.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -183,7 +184,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(detail.activity[0]?.agentName).toBe('claude-code');
 
     const noted = await call<TaskDetail>('add_note', { taskId: created.id, agentId, text: 'Chose stateless mode.' });
-    expect(noted.notes).toMatch(/\] Chose stateless mode\.$/);
+    expect(noted.notes).toBeNull();
+    expect(noted.noteEntries.at(-1)).toMatchObject({ body: 'Chose stateless mode.', agentName: 'claude-code' });
 
     const added = await call<{ subtasks: Subtask[] }>('add_subtasks', { taskId: created.id, agentId, titles: ['docs'] });
     expect(added.subtasks).toHaveLength(1);
@@ -303,7 +305,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(regB.claimableTasks.map((x) => x.id)).toContain(t.id);
     const claimed = await call<TaskDetail>('claim_task', { taskId: t.id, agentId: b.agentId });
     expect(claimed.assignedAgentId).toBe(b.agentId);
-    expect(claimed.notes).toMatch(/Left off after step 1\.$/);
+    expect(claimed.noteEntries.map((e) => e.body)).toEqual(['Left off after step 1.']);
 
     const notMine = (await client.callTool({ name: 'release_task', arguments: { taskId: t.id, agentId: a.agentId } })) as CallToolResult;
     expect(notMine.isError).toBe(true);
@@ -1038,6 +1040,22 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('note entries', () => {
+    it('add_note adds one entry per call; task results embed the newest entries with the total', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'entries', project: 'entries-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Entries' });
+      const noted = await call<TaskDetail>('add_note', { taskId: t.id, agentId, text: 'first' });
+      expect(noted.noteEntries).toEqual([expect.objectContaining({ body: 'first', agentName: 'entries', subtaskId: null })]);
+      expect(noted.notes).toBeNull();
+      for (let i = 0; i < 24; i++) services.tasks.addNote(t.id, { text: `n${i}` });
+      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(detail.noteEntries).toHaveLength(MCP_TASK_NOTE_ENTRIES_LIMIT);
+      expect(detail.noteEntries.at(-1)!.body).toBe('n23');
+      expect(detail.noteEntriesTotal).toBe(25);
+      expect(services.tasks.get(t.id)!.noteEntries).toHaveLength(25);
+    });
+  });
+
   describe('notes history', () => {
     it('update_task / update_subtask replace notes with unchanged result shapes; the old text is kept server-side', async () => {
       const { tools } = await client.listTools();
@@ -1048,6 +1066,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'hist', project: 'hist-p' });
       const t = await call<TaskDetail>('create_task', { projectId, title: 'History', subtasks: ['a'], agentId });
+      await call('update_task', { taskId: t.id, agentId, notes: 'Draft.' });
       await call('add_note', { taskId: t.id, agentId, text: 'progress' });
       const updated = await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'Final summary.' });
       expect(updated.notes).toBe('Final summary.');
@@ -1058,7 +1077,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
       const [v] = services.noteVersions.list(t.id);
       expect(v).toMatchObject({ agentName: 'hist', subtaskId: null });
-      expect(v!.body).toMatch(/\] progress$/);
+      expect(v!.body).toBe('Draft.');
       expect(services.noteVersions.list(t.id, t.subtasks[0]!.id).map((x) => x.body)).toEqual(['x']);
     });
   });

@@ -42,7 +42,7 @@ import {
 } from '@awm/shared';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { protocolNotice, type Services } from '../services/index.js';
-import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
@@ -234,7 +234,7 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Get task',
       description:
-        `Returns one task with its subtasks, notes, summary (the latest handoff {changed, files, remaining}, or null), ` +
+        `Returns one task with its subtasks, notes (the replaceable scratchpad), noteEntries (the newest ${MCP_TASK_NOTE_ENTRIES_LIMIT} add_note entries, oldest first; noteEntriesTotal counts all), summary (the latest handoff {changed, files, remaining}, or null), ` +
         'files and commits (linked to the task; each subtask carries its own), ' +
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
@@ -515,8 +515,8 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Add note',
       description:
-        'Appends a timestamped note to a task (or to one of its subtasks when subtaskId is given). ' +
-        'Use for blockers, decisions and progress worth recording. Keep it concise. Returns the task.',
+        'Adds one note entry (author + time) to a task, or to one of its subtasks when subtaskId is given. ' +
+        'Use for blockers, decisions and progress worth recording; keep it short (long Markdown goes into attach_document). Returns the task.',
       inputSchema: {
         taskId: Id,
         ...AddNoteInput.shape,
