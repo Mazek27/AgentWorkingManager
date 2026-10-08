@@ -69,14 +69,14 @@ describe('runPurge', () => {
     expect(purgeSummary(dry)).toEqual([
       'Alpha: would remove 1 task and 2 subtasks',
       'Beta: would remove 1 task and 2 subtasks',
-      'Would remove 2 tasks and 4 subtasks in the trash (dry run: nothing was changed).',
+      'Would remove 2 tasks and 4 subtasks from the trash (dry run: nothing was changed).',
     ]);
     expect(count('SELECT COUNT(*) FROM tasks')).toBe(4);
 
     const aged = runPurge({ dbPath, olderThanDays: 30, dryRun: false });
     expect(purgeSummary(aged, 30)).toEqual([
       'Alpha: removed 1 task and 2 subtasks',
-      'Removed 1 task and 2 subtasks deleted at least 30 days ago; their activity entries are kept without links.',
+      'Removed 1 task and 2 subtasks from the trash deleted at least 30 days ago; their activity entries are kept without links.',
     ]);
     expect(count('SELECT COUNT(*) FROM tasks WHERE id = ?', trashed[0])).toBe(0);
     expect(count('SELECT COUNT(*) FROM tasks WHERE id = ?', trashed[1])).toBe(1);
