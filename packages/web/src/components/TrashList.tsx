@@ -3,7 +3,7 @@ import type { DeletedSubtask, TaskWithCounts, Trash } from '@awm/shared';
 import { useRestoreSubtask, useRestoreTask } from '../api/queries';
 import { useTick } from '../hooks/useTick';
 import { timeAgo } from '../lib/format';
-import { btn, card, mutedText } from '../lib/ui';
+import { btn, card, divided, mutedText } from '../lib/ui';
 import { EmptyState } from './EmptyState';
 import { StatusBadge } from './StatusBadge';
 
@@ -11,9 +11,9 @@ function TaskRow({ task, now }: { task: TaskWithCounts; now: number }) {
   const restore = useRestoreTask();
   const subs = task.subtaskCounts.total;
   return (
-    <li className="px-3 py-2">
+    <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={`/projects/${task.projectId}/tasks/${task.id}`} className="min-w-0 flex-1 break-words text-sm font-medium hover:underline">
+        <Link to={`/projects/${task.projectId}/tasks/${task.id}`} className="min-w-0 flex-1 break-words text-sm font-semibold hover:text-accent">
           {task.title}
         </Link>
         <StatusBadge status={task.status} />
@@ -32,7 +32,7 @@ function TaskRow({ task, now }: { task: TaskWithCounts; now: number }) {
           {restore.isPending ? 'Restoring...' : 'Restore'}
         </button>
       </div>
-      {restore.error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{restore.error.message}</p>}
+      {restore.error && <p className="mt-1 text-xs text-red-text">{restore.error.message}</p>}
     </li>
   );
 }
@@ -40,13 +40,13 @@ function TaskRow({ task, now }: { task: TaskWithCounts; now: number }) {
 function SubtaskRow({ subtask, projectId, now }: { subtask: DeletedSubtask; projectId: string; now: number }) {
   const restore = useRestoreSubtask();
   return (
-    <li className="px-3 py-2">
+    <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 break-words text-sm">
           {subtask.title}{' '}
           <span className={`text-xs ${mutedText}`}>
             in{' '}
-            <Link to={`/projects/${projectId}/tasks/${subtask.taskId}`} className="hover:underline">
+            <Link to={`/projects/${projectId}/tasks/${subtask.taskId}`} className="text-accent-text hover:underline">
               {subtask.taskTitle}
             </Link>
           </span>
@@ -61,7 +61,7 @@ function SubtaskRow({ subtask, projectId, now }: { subtask: DeletedSubtask; proj
           {restore.isPending ? 'Restoring...' : 'Restore'}
         </button>
       </div>
-      {restore.error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{restore.error.message}</p>}
+      {restore.error && <p className="mt-1 text-xs text-red-text">{restore.error.message}</p>}
     </li>
   );
 }
@@ -81,7 +81,7 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
               <h2 id="trash-tasks-heading" className="mb-2 text-sm font-semibold">
                 Tasks
               </h2>
-              <ul className={`${card} divide-y divide-slate-200 dark:divide-zinc-800`}>
+              <ul className={`${card} ${divided} overflow-hidden`}>
                 {trash.tasks.map((t) => (
                   <TaskRow key={t.id} task={t} now={now} />
                 ))}
@@ -93,7 +93,7 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
               <h2 id="trash-subtasks-heading" className="mb-2 text-sm font-semibold">
                 Subtasks
               </h2>
-              <ul className={`${card} divide-y divide-slate-200 dark:divide-zinc-800`}>
+              <ul className={`${card} ${divided} overflow-hidden`}>
                 {trash.subtasks.map((s) => (
                   <SubtaskRow key={s.id} subtask={s} projectId={projectId} now={now} />
                 ))}
