@@ -10,8 +10,8 @@ export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_KEY = 'awm.theme';
 export const THEME_PREFS: readonly ThemePref[] = ['system', 'light', 'dark'];
-/** Browser UI color (`<meta name="theme-color">`): the header background of each theme. */
-export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#ffffff', dark: '#18181b' };
+/** Browser UI color (`<meta name="theme-color">`): the page canvas (`--awm-bg` in index.css) of each theme. */
+export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#F6F7F9', dark: '#0F1115' };
 export const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 /** Anything that is not a known preference (absent, garbage) means `system`. */

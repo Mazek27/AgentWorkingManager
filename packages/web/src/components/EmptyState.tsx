@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+/** Dashed placeholder box (`border dot-idle; radius 12px; transparent`). */
 export function EmptyState({
   title,
   description,
@@ -10,16 +11,14 @@ export function EmptyState({
   children?: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 px-6 py-10 text-center dark:border-zinc-700">
+    <div className="rounded-card border border-dashed border-dot-idle px-6 py-10 text-center">
       <p className="text-sm font-medium">{title}</p>
-      {description && (
-        <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">{description}</p>
-      )}
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       {children && <div className="mt-4">{children}</div>}
     </div>
   );
 }
 
 export function Loading() {
-  return <p className="py-6 text-sm text-slate-500 dark:text-zinc-400">Loading...</p>;
+  return <p className="py-6 text-sm text-muted">Loading...</p>;
 }
