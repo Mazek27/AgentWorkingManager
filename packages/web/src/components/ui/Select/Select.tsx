@@ -190,7 +190,7 @@ export function Select<V extends string>({
     >
       <SelectTrigger variant={variant} size={size} className={className} {...trigger}>
         {fit === 'widest' && variant !== 'link' ? (
-          <span className="grid">
+          <span className="grid text-left">
             {placeholder !== undefined && <SizingLabel>{placeholder}</SizingLabel>}
             {options.map((o) => (
               <SizingLabel key={o.value}>{o.label}</SizingLabel>
