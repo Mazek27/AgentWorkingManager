@@ -971,3 +971,25 @@ describe('MCP and outgoing webhooks', () => {
     });
   });
 });
+
+describe('MCP and GitHub issues', () => {
+  it('task results carry externalRef, update_task ignores it, list_projects carries githubRepo; no GitHub tools', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.some((t) => t.name.includes('github'))).toBe(false);
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'gh-agent', project: 'gh-mcp' });
+    services.projects.update(projectId, { githubRepo: 'octo/demo' });
+    const linked = services.tasks.create({ projectId, title: 'Imported' }, undefined, { externalRef: 'github:octo/demo#7' });
+    const plain = await call<TaskDetail>('create_task', { projectId, title: 'Plain', agentId });
+    expect(plain.externalRef).toBeNull();
+    expect((await call<TaskDetail>('get_task', { taskId: linked.id })).externalRef).toBe('github:octo/demo#7');
+    const { tasks } = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId });
+    expect(tasks.map((t) => [t.title, t.externalRef])).toEqual([
+      ['Imported', 'github:octo/demo#7'],
+      ['Plain', null],
+    ]);
+    const updated = await call<TaskDetail>('update_task', { taskId: plain.id, agentId, externalRef: 'github:octo/demo#8', notes: 'x' });
+    expect(updated.externalRef).toBeNull();
+    const { projects } = await call<{ projects: { name: string; githubRepo: string | null }[] }>('list_projects');
+    expect(projects.find((p) => p.name === 'gh-mcp')?.githubRepo).toBe('octo/demo');
+  });
+});

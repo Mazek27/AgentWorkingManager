@@ -4,6 +4,8 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createContext } from './context.js';
+import { createGitHubClient, type GitHubClient } from '../github/client.js';
+import { createGithubService } from './github.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteVersionsService } from './note-versions.js';
@@ -20,6 +22,7 @@ export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { GithubService } from './github.js';
 export { protocolNotice } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -36,6 +39,8 @@ export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
   webhooks?: WebhooksConfig;
+  /** GitHub REST client (default: `createGitHubClient()`, token from env / `gh auth token`, resolved lazily). */
+  github?: GitHubClient;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -55,6 +60,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const changelog = createChangelogService(ctx, { projects });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
     projects,
     agents,
@@ -70,6 +76,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeline,
     changelog,
     webhooks,
+    github,
   };
 }
 

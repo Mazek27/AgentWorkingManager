@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
 import { createApp } from './app.js';
+import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { EventBus } from './events.js';
 import { createMcpHandler } from './mcp/index.js';
@@ -40,7 +41,15 @@ export interface StartServerOptions {
   publicUrl?: string;
   /** Run the webhook dispatcher (default true). */
   webhooks?: boolean;
+  /**
+   * Enable the GitHub routes on a non-loopback bind (default env `AWM_GITHUB_REMOTE=1`); on loopback they are
+   * always enabled (CONTRACT "GitHub integration").
+   */
+  githubRemote?: boolean;
 }
+
+/** Whether `host` is a loopback bind address. */
+export const isLoopbackHost = (host: string) => ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(host.toLowerCase());
 
 /** `AWM_PUBLIC_URL` / `publicUrl` when it is an http(s) URL, else undefined (with a warning). */
 function publicUrlFrom(value: string | undefined): string | undefined {
@@ -74,9 +83,11 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   };
   const configuredPublicUrl = publicUrlFrom(opts.publicUrl ?? process.env.AWM_PUBLIC_URL);
   const webhookConfig: WebhooksConfig = { allowPrivate: policy.allowPrivate, selfPort: policy.selfPort, publicUrl: configuredPublicUrl ?? null };
+  const githubEnabled = isLoopbackHost(host) || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
   const services = createServices(db, bus, {
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
     webhooks: webhookConfig,
+    github: createGitHubClient({ enabled: githubEnabled }),
   });
   const mcp = createMcpHandler(services);
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
@@ -108,7 +119,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     ...(opts.quiet ? { log: () => {} } : {}),
   });
   const port = (server.address() as AddressInfo).port;
-  const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+  const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
   const url = `http://${urlHost}:${port}`;
   policy.selfPort = port;
