@@ -1,6 +1,6 @@
 // Runs each hook script as a child process against a tiny in-process fake AWM server.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -17,7 +17,10 @@ import {
   commitShaFrom,
   compareVersions,
   dodLines,
+  findProject,
+  identityFromGit,
   installedPluginVersion,
+  projectIdentity,
   pluginVersion,
   versionChanges,
   versionsLine,
@@ -25,6 +28,7 @@ import {
   heartbeat,
   NOTES_SHORT_MAX,
   isStale,
+  normalizePath,
   protocolLines,
   protocolMismatchLine,
   shortenNotes,
@@ -356,6 +360,9 @@ describe('session-start', () => {
     expect(ctx).toContain('summary {changed, files, remaining}');
     expect(ctx).not.toContain('You were working on');
     expect(ctx).not.toContain('Open follow-ups');
+    // Register is 404 (older server): neutral banner, no "registered" line.
+    expect(json.systemMessage).toBe(`AWM: project myrepo · 2 ready tasks · board ${fakeUrl}`);
+    expect(ctx).not.toContain('You are registered on the AWM board as agent');
   });
 
   it('requests tasks without includeArchived (archived tasks are never listed)', async () => {
@@ -535,14 +542,17 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('No tasks yet for project "MyRepo"');
     expect(ctx).toContain('Protocol');
-    expect(requests.map((r) => r.url).sort()).toEqual(['/api/meta', '/api/projects']);
+    // The register attempt (404 here: an older server) is the only extra request.
+    expect(requests.map((r) => r.url).sort()).toEqual(['/api/agents/register', '/api/meta', '/api/projects']);
+    expect(json.systemMessage).toBe(`AWM: no project "MyRepo" yet · board ${fakeUrl}`);
   });
 
   it('tells the agent to register with a per-session name', async () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('1. register_agent (name "claude-code-3f2a9c", project = folder name, rootPath = cwd, protocolVersion');
+    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion');
+    expect(ctx).toContain('1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.');
   });
 
   it('protocol uses a per-session agent name and mentions claim_task and release_task', async () => {
@@ -647,7 +657,7 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('1. register_agent (name "claude-code", project');
+    expect(ctx).toContain('register_agent (name "claude-code", project');
   });
 
   it('emits one line when the server is unreachable', async () => {
@@ -655,6 +665,7 @@ describe('session-start', () => {
     expect(code).toBe(0);
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toBe('AWM server not reachable at http://127.0.0.1:1 — start it with `pnpm serve` in the AWM repo; MCP tools will fail until then.');
+    expect(json.systemMessage).toBe("AWM: board not reachable at http://127.0.0.1:1 — tasks won't be tracked until it is up");
   });
 
   it('no version line when /api/meta matches', async () => {
@@ -700,7 +711,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(`Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`);
-    expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION})`);
+    expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION}; idempotent`);
     expect(ctx).toContain('relay protocolNotice to the user once');
     expect(ctx.endsWith(protocolLines('claude-code-s1').join('\n'))).toBe(true);
   });
@@ -719,6 +730,329 @@ describe('session-start', () => {
       c.stdin.end('not json');
     });
     expect(child).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Project identity (git common dir: worktrees share their repository's project)
+// ---------------------------------------------------------------------------
+
+const HAS_GIT = (() => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+/** Temp repo `<base>/MainRepo` with one commit and a linked worktree at `.claude/worktrees/feat-x`. */
+function repoWithWorktree() {
+  const base = mkdtempSync(join(tmpdir(), 'awm-git-'));
+  const repo = join(base, 'MainRepo');
+  mkdirSync(repo);
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+  git('init', '-q');
+  git('-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
+  const wt = join(repo, '.claude', 'worktrees', 'feat-x');
+  git('worktree', 'add', '-q', wt);
+  return { base, repo: realpathSync.native(repo), wt };
+}
+
+describe('projectIdentity', () => {
+  it('identityFromGit: main checkout of <root>/.git (also for worktrees), bare foo.git, else the top level', () => {
+    expect(identityFromGit('C:/src/AgentWorkingManager/.git\nC:/src/AgentWorkingManager/.claude/worktrees/feat-x\n')).toEqual({
+      name: 'AgentWorkingManager',
+      rootPath: 'C:/src/AgentWorkingManager',
+    });
+    expect(identityFromGit('/home/u/repo/.git/\n/home/u/repo\n')).toEqual({ name: 'repo', rootPath: '/home/u/repo' });
+    expect(identityFromGit('/srv/git/tool.git\n/home/u/tool-wt\n')).toEqual({ name: 'tool', rootPath: '/srv/git/tool.git' });
+    expect(identityFromGit('/home/u/super/.git/modules/sub\n/home/u/super/sub\n')).toEqual({ name: 'sub', rootPath: '/home/u/super/sub' });
+  });
+
+  it('identityFromGit: null for no output or an old git echoing --path-format', () => {
+    expect(identityFromGit('')).toBeNull();
+    expect(identityFromGit(undefined)).toBeNull();
+    expect(identityFromGit('--path-format=absolute\n.git\n/home/u/repo\n')).toBeNull();
+  });
+
+  it('falls back to the cwd folder name when git gives nothing', () => {
+    expect(projectIdentity('C:\\work\\MyRepo', () => '')).toEqual({ name: 'MyRepo', rootPath: 'C:\\work\\MyRepo' });
+    expect(projectIdentity('/w/x', () => 'fatal: not a git repository')).toEqual({ name: 'x', rootPath: '/w/x' });
+    expect(projectIdentity('/nonexistent-awm-dir/proj')).toEqual({ name: 'proj', rootPath: '/nonexistent-awm-dir/proj' });
+  });
+
+  it('findProject: identity name first (case-insensitive), else rootPath = identity root or cwd', () => {
+    const list = [
+      { id: 'p1', name: 'other', rootPath: 'C:/src/Repo' },
+      { id: 'p2', name: 'repo', rootPath: null },
+    ];
+    expect(findProject(list, { name: 'Repo', rootPath: 'C:/src/Repo' }, 'C:/src/Repo/.claude/worktrees/x').id).toBe('p2');
+    expect(findProject([list[0]], { name: 'Repo', rootPath: 'c:\\src\\repo\\' }, 'c:/elsewhere').id).toBe('p1');
+    expect(findProject([list[0]], { name: 'x', rootPath: 'c:/nope' }, 'C:\\src\\Repo').id).toBe('p1');
+    expect(findProject(null, { name: 'Repo', rootPath: '' }, '')).toBeUndefined();
+  });
+
+  it.skipIf(!HAS_GIT)('a linked worktree resolves to its repository (real git)', () => {
+    const { base, repo, wt } = repoWithWorktree();
+    try {
+      const fromWorktree = projectIdentity(wt);
+      expect(fromWorktree.name).toBe('MainRepo');
+      expect(normalizePath(fromWorktree.rootPath)).toBe(normalizePath(repo));
+      expect(projectIdentity(join(repo, '.claude'))).toEqual(fromWorktree);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// session-start: the hook registers the agent itself (POST /api/agents/register)
+// ---------------------------------------------------------------------------
+
+const regResult = (over = {}) => ({
+  agentId: 'aNew',
+  projectId: 'p1',
+  projectName: 'MyRepo',
+  protocolVersion: PROTOCOL_VERSION,
+  claimableTasks: [],
+  otherOpenCount: 0,
+  unreadMessages: 0,
+  liveAgents: [],
+  recentHandoffs: [],
+  projectNotes: null,
+  templates: [],
+  milestones: [],
+  definitionOfDone: [],
+  ...over,
+});
+
+const REGISTERED = (name, id, pid) =>
+  `You are registered on the AWM board as agent "${name}" (agentId ${id}, projectId ${pid}) by the AWM plugin: reuse this agentId and projectId (pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.`;
+
+describe('session-start registration', () => {
+  const cwd = 'C:\\work\\MyRepo';
+
+  it('registers the session agent itself and builds the context from the register result', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['POST /api/agents/register'] = () => [
+      200,
+      regResult({
+        protocolNotice: 'Server speaks protocol 99.',
+        unreadMessages: 2,
+        recentHandoffs: [{ taskId: 't7', title: 'API', status: 'done', agentName: 'x', createdAt: minutesAgo(5), changed: 'c', remaining: 'wire the UI' }],
+        projectNotes: { text: 'Use pnpm.', truncated: true, version: 3 },
+        templates: ['bugfix', 'feature'],
+        definitionOfDone: [{ id: 'd1', text: 'Tests pass' }],
+      }),
+    ];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo', assignedAgentId: null })]];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1abcdef', cwd, hook_event_name: 'SessionStart', source: 'startup' });
+
+    const reg = requests.find((r) => r.url === '/api/agents/register');
+    expect(reg.method).toBe('POST');
+    expect(reg.body).toEqual({ name: 'claude-code-s1abcd', project: 'MyRepo', rootPath: cwd, protocolVersion: PROTOCOL_VERSION });
+    expect(readState('s1abcdef')).toMatchObject({ agentId: 'aNew', projectId: 'p1', projectName: 'MyRepo', agentName: 'claude-code-s1abcd' });
+
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    expect(lines[0]).toBe(`AWM task board (${fakeUrl}) — project "MyRepo" (projectId p1)`);
+    expect(lines[1]).toBe(REGISTERED('claude-code-s1abcd', 'aNew', 'p1'));
+    expect(lines[2]).toBe('Protocol notice (relay it to the user once): Server speaks protocol 99.');
+    expect(lines.slice(3, 6)).toEqual(['Project notes (v3):', 'Use pnpm.', '… (truncated; get_project_notes for the rest)']);
+    expect(lines).toContain('- [todo] Build plugin (1/3 subtasks) #t1');
+    expect(lines).toContain("- 'API' #t7: wire the UI");
+    expect(lines).toContain('Inbox: 2 unread AWM message(s) — call read_messages.');
+    expect(lines).toContain('Templates: bugfix, feature — create_task template: "<name>" appends their steps.');
+    expect(lines).toContain('- Tests pass #d1');
+    expect(lines.join('\n')).not.toContain('You are already registered');
+    // Notes, handoffs, templates and unread count come with the register result.
+    expect(requests.filter((r) => /notes|handoffs|templates|inbox|heartbeat/.test(r.url))).toEqual([]);
+    expect(json.systemMessage).toBe(`AWM: registered as claude-code-s1abcd · project MyRepo · 1 ready task · board ${fakeUrl}`);
+  });
+
+  it('registers under the name of a project matched by rootPath (no duplicate project)', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p9', name: 'other-name', rootPath: 'c:/work/myrepo/' }]];
+    routes['POST /api/agents/register'] = () => [200, regResult({ projectId: 'p9', projectName: 'other-name' })];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(requests.find((r) => r.url === '/api/agents/register').body.project).toBe('other-name');
+    expect(json.hookSpecificOutput.additionalContext).toContain('project "other-name" (projectId p9)');
+  });
+
+  it('keeps a live agent of the same project: heartbeat, no register', async () => {
+    writeState('s1', { agentId: 'me', projectId: 'p1', agentName: 'claude-code-s1' });
+    routes['POST /api/agents/me/heartbeat'] = () => [204, undefined];
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    routes['GET /api/agents/me/inbox'] = () => [200, { unread: 0, latest: null }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    expect(requests.some((r) => r.url === '/api/agents/register')).toBe(false);
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx.split('\n')[1]).toBe(REGISTERED('claude-code-s1', 'me', 'p1'));
+    expect(ctx).not.toContain('You are already registered');
+    expect(json.systemMessage).toBe(`AWM: registered as claude-code-s1 · project MyRepo · 0 ready tasks · board ${fakeUrl}`);
+  });
+
+  it('re-registers when the stored agent belongs to another project or the server forgot it', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['POST /api/agents/register'] = () => [200, regResult()];
+
+    writeState('s1', { agentId: 'old', projectId: 'pOther' });
+    routes['POST /api/agents/old/heartbeat'] = () => [204, undefined];
+    await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(requests.filter((r) => r.url === '/api/agents/register')).toHaveLength(1);
+    expect(readState('s1')).toMatchObject({ agentId: 'aNew', projectId: 'p1' });
+
+    writeState('s2', { agentId: 'gone', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['POST /api/agents/gone/heartbeat'] = () => [404, { error: 'Agent not found: gone' }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's2', cwd });
+    expect(requests.filter((r) => r.url === '/api/agents/register')).toHaveLength(2);
+    expect(readState('s2').agentId).toBe('aNew');
+    expect(json.hookSpecificOutput.additionalContext).toContain("You were working on task #t1 'Build plugin' as agent aNew");
+
+    // An older server (register 404) cannot replace it: the dead agentId is forgotten.
+    delete routes['POST /api/agents/register'];
+    writeState('s3', { agentId: 'gone', projectId: 'p1' });
+    const old = await runHook('session-start.mjs', { session_id: 's3', cwd });
+    expect(readState('s3').agentId).toBeUndefined();
+    expect(old.json.hookSpecificOutput.additionalContext).not.toContain('agent gone');
+    expect(old.json.systemMessage).toBe(`AWM: project MyRepo · 0 ready tasks · board ${fakeUrl}`);
+  });
+
+  it('register failing with a server error falls back to the plain context', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo', assignedAgentId: null })]];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(json.hookSpecificOutput.additionalContext).not.toContain('You are registered on the AWM board as agent');
+    expect(json.hookSpecificOutput.additionalContext).toContain('#t1');
+    expect(requests.some((r) => r.url === '/api/projects/p1/notes')).toBe(true);
+    expect(json.systemMessage).toBe(`AWM: project MyRepo · 1 ready task · board ${fakeUrl}`);
+  });
+
+  it.skipIf(!HAS_GIT)("a worktree session registers with the repository's project, not the worktree folder", async () => {
+    const { base, repo, wt } = repoWithWorktree();
+    try {
+      routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MainRepo', rootPath: null }]];
+      routes['POST /api/agents/register'] = () => [200, regResult({ projectName: 'MainRepo' })];
+      routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo', assignedAgentId: null })]];
+      const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd: wt });
+      const body = requests.find((r) => r.url === '/api/agents/register').body;
+      expect(body.project).toBe('MainRepo');
+      expect(normalizePath(body.rootPath)).toBe(normalizePath(repo));
+      const ctx = json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('project "MainRepo" (projectId p1)');
+      expect(ctx).toContain('#t1');
+      expect(ctx).not.toContain('feat-x');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// prompt-context (UserPromptSubmit)
+// ---------------------------------------------------------------------------
+
+describe('prompt-context', () => {
+  const cwd = 'C:\\work\\MyRepo';
+  const prompt = (sid, text = 'hi') => ({ session_id: sid, cwd, hook_event_name: 'UserPromptSubmit', prompt: text });
+  const NO_TASK = 'no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.';
+
+  it('is silent when the server is unreachable, without a session id, or on an older server without an agent', async () => {
+    writeState('s1', { agentId: 'a1' });
+    const down = await runHook('prompt-context.mjs', prompt('s1'), { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('');
+    expect((await runHook('prompt-context.mjs', prompt('fresh'), { url: 'http://127.0.0.1:1' })).stdout).toBe('');
+    expect((await runHook('prompt-context.mjs', { cwd, prompt: 'hi' })).stdout).toBe('');
+    expect(requests).toEqual([]);
+    routes['GET /api/projects'] = () => [200, []];
+    expect((await runHook('prompt-context.mjs', prompt('fresh'))).stdout).toBe('');
+    expect(requests.map((r) => r.url).sort()).toEqual(['/api/agents/register', '/api/projects']);
+  });
+
+  it('registers a session without an agent (self-healing) and says no task is claimed', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['POST /api/agents/register'] = () => [200, regResult({ unreadMessages: 1 })];
+    const { json } = await runHook('prompt-context.mjs', prompt('abcdef99'));
+    expect(requests.find((r) => r.url === '/api/agents/register').body).toMatchObject({ name: 'claude-code-abcdef', project: 'myrepo' });
+    expect(readState('abcdef99')).toMatchObject({ agentId: 'aNew', projectId: 'p1', agentName: 'claude-code-abcdef' });
+    expect(json.hookSpecificOutput).toEqual({
+      hookEventName: 'UserPromptSubmit',
+      additionalContext: `AWM: you are agent "claude-code-abcdef" (agentId aNew, projectId p1); ${NO_TASK} 1 unread AWM message(s): read_messages.`,
+    });
+    expect(json.systemMessage).toBe('AWM: registered as claude-code-abcdef · project MyRepo');
+  });
+
+  it('names the current task and its step in progress with one parallel round of requests', async () => {
+    writeState('s1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-s1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ subtasks: [{ id: 'x1', title: 'Write tests', status: 'done' }, { id: 'x2', title: 'Wire the hook', status: 'in_progress' }] }),
+    ];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 0, latest: null }];
+    const { json } = await runHook('prompt-context.mjs', prompt('s1'));
+    const text = json.hookSpecificOutput.additionalContext;
+    expect(text).toBe(
+      "AWM: you are agent \"claude-code-s1\" (agentId a1). Current task #t1 'Build plugin' [in_progress]; step in progress: 'Wire the hook'. Keep subtask statuses current.",
+    );
+    expect(text.length).toBeLessThanOrEqual(300);
+    expect(json.systemMessage).toBeUndefined();
+    expect(requests.map((r) => `${r.method} ${r.url}`).sort()).toEqual(['GET /api/agents/a1/inbox', 'GET /api/tasks/t1', 'POST /api/agents/a1/heartbeat']);
+  });
+
+  it('says when no step is in progress and appends unread messages from the inbox', async () => {
+    writeState('s1', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    routes['GET /api/tasks/t1'] = () => [200, task({ title: 'x'.repeat(200), subtasks: [{ id: 'x1', title: 'Next', status: 'todo' }] })];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 3, latest: null }];
+    const text = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    expect(text).toMatch(/^AWM: you are agent \(agentId a1\)\. Current task #t1 'x+…' \[in_progress\]; no step in progress\. /);
+    expect(text).toContain(`'${'x'.repeat(79)}…'`);
+    expect(text.endsWith(' 3 unread AWM message(s): read_messages.')).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(300);
+  });
+
+  it('a done or deleted task is forgotten; a task held by another agent is not current', async () => {
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+
+    writeState('s1', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ status: 'done' })];
+    let text = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    expect(text).toBe(`AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}`);
+    expect(readState('s1').taskId).toBeUndefined();
+
+    writeState('s2', { agentId: 'a1', projectId: 'p1', taskId: 't2' });
+    text = (await runHook('prompt-context.mjs', prompt('s2'))).json.hookSpecificOutput.additionalContext;
+    expect(text).toContain(NO_TASK);
+    expect(readState('s2').taskId).toBeUndefined();
+
+    writeState('s3', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ assignedAgentId: 'o1' })];
+    text = (await runHook('prompt-context.mjs', prompt('s3'))).json.hookSpecificOutput.additionalContext;
+    expect(text).toContain(NO_TASK);
+    expect(readState('s3').taskId).toBe('t1');
+  });
+
+  it('re-registers when the server forgot the agent', async () => {
+    writeState('s1', { agentId: 'gone', projectId: 'p1' });
+    routes['POST /api/agents/gone/heartbeat'] = () => [404, { error: 'Agent not found: gone' }];
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+    routes['POST /api/agents/register'] = () => [200, regResult()];
+    const { json } = await runHook('prompt-context.mjs', prompt('s1'));
+    expect(json.hookSpecificOutput.additionalContext).toBe(`AWM: you are agent "claude-code-s1" (agentId aNew, projectId p1); ${NO_TASK}`);
+    expect(readState('s1').agentId).toBe('aNew');
+  });
+
+  it('dedupe: the same prompt twice runs once, another prompt runs again', async () => {
+    const DEDUPE = { env: { AWM_DEDUPE_MS: '5000' } };
+    writeState('s1', { agentId: 'a1', projectId: 'p1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    const [a, b] = await Promise.all([runHook('prompt-context.mjs', prompt('s1'), DEDUPE), runHook('prompt-context.mjs', prompt('s1'), DEDUPE)]);
+    expect([a.stdout, b.stdout].filter(Boolean)).toHaveLength(1);
+    const c = await runHook('prompt-context.mjs', prompt('s1', 'next question'), DEDUPE);
+    expect(c.json.hookSpecificOutput.additionalContext).toContain('agentId a1');
   });
 });
 
@@ -1500,7 +1834,7 @@ describe('hooks.json', () => {
         }
       }
     }
-    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs']));
+    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs']));
   });
 });
 
