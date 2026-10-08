@@ -29,6 +29,7 @@ import type {
   TaskFilter,
   TaskTemplate,
   TaskWithCounts,
+  Trash,
   UpdateProjectInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
@@ -93,10 +94,19 @@ export function useTasks(projectId: string, filter?: TaskFilter) {
   });
 }
 
+/** One task; a task in the trash is returned too (with `deletedAt`), so its page can offer Restore. */
 export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}`),
+    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true`),
+  });
+}
+
+/** The project's trash (CONTRACT "Soft delete"); refreshed by task / subtask events. */
+export function useTrash(projectId: string) {
+  return useQuery({
+    queryKey: keys.trash(projectId),
+    queryFn: () => apiFetch<Trash>(`/api/projects/${encodeURIComponent(projectId)}/trash`),
   });
 }
 
@@ -342,11 +352,43 @@ export function useDeleteTask() {
   return useMutation({
     mutationFn: ({ id }: DeleteTaskVars) =>
       apiFetch<void>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    // The task moves to the trash (its page still opens, read-only), so its query is refreshed, not removed.
     onSettled: (_data, _err, vars) => {
-      qc.removeQueries({ queryKey: keys.task(vars.id) });
-      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
-      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId });
+      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId, taskId: vars.id });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId, taskId: vars.id });
     },
+  });
+}
+
+export interface RestoreTaskVars {
+  id: string;
+  projectId: string;
+}
+
+export function useRestoreTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: RestoreTaskVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+    onSettled: (_data, _err, vars) => {
+      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId, taskId: vars.id });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId, taskId: vars.id });
+    },
+  });
+}
+
+export interface RestoreSubtaskVars {
+  id: string;
+  taskId: string;
+  projectId: string;
+}
+
+export function useRestoreSubtask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: RestoreSubtaskVars) =>
+      apiFetch<Subtask>(`/api/subtasks/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+    onSettled: (_data, _err, vars) => invalidateSubtask(qc, vars.projectId, vars.taskId),
   });
 }
 

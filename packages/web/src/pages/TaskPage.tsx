@@ -13,6 +13,7 @@ import {
   useGithubStatus,
   useMoveSubtask,
   useProject,
+  useRestoreTask,
   useUnlinkExternalRef,
   useTask,
   useTasks,
@@ -38,14 +39,15 @@ import { QuestionPrompt } from '../components/QuestionPrompt';
 import { StatusBadge } from '../components/StatusBadge';
 import { SortableList } from '../components/SortableList';
 import { SubtaskRow } from '../components/SubtaskRow';
-import { NeedsInputBadge, deleteTaskText } from '../components/TaskCard';
+import { NeedsInputBadge } from '../components/TaskCard';
+import { deleteSubtaskText, deleteTaskText, deletedBannerText } from '../lib/trash';
 import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel, timeAgo } from '../lib/format';
 import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '../lib/github';
 import { btn, btnDanger, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
 /** Title (click to edit; blank reverts) and description (multiline, Ctrl+Enter; blank clears). */
-function EditableHeader({ task }: { task: TaskDetail }) {
+function EditableHeader({ task, readOnly = false }: { task: TaskDetail; readOnly?: boolean }) {
   const update = useUpdateTask();
   const save = (patch: { title?: string; description?: string | null }) =>
     update.mutate({ id: task.id, projectId: task.projectId, patch });
@@ -57,6 +59,7 @@ function EditableHeader({ task }: { task: TaskDetail }) {
         required
         maxLength={300}
         label="Task title"
+        disabled={readOnly}
         className="text-xl font-semibold"
         inputClassName="text-xl font-semibold"
         onSave={(title) => title && save({ title })}
@@ -67,6 +70,7 @@ function EditableHeader({ task }: { task: TaskDetail }) {
         multiline
         maxLength={10000}
         label="Task description"
+        disabled={readOnly}
         placeholder="Add description (Markdown)"
         className="mt-2 text-sm text-slate-700 dark:text-zinc-300"
         onSave={(description) => save({ description })}
@@ -435,6 +439,9 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const now = useTick();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingSub, setDeletingSub] = useState<Subtask | null>(null);
+  const restore = useRestoreTask();
+  // A task in the trash is shown read-only: the fieldset below disables every control; Restore sits outside it.
+  const readOnly = task.deletedAt !== null;
 
   const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
   const doneWithOpen = task.status === 'done' && openSubtasks > 0;
@@ -448,255 +455,280 @@ function TaskBody({ task }: { task: TaskDetail }) {
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
-        <section>
-          <EditableHeader task={task} />
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <StatusBadge status={task.status} />
-            <OrphanedPill task={task} />
-            <NeedsInputBadge count={task.openQuestions} />
-            <select
-              aria-label="Change status"
-              className={`${input} w-auto`}
-              value={task.status}
-              onChange={(e) =>
-                update.mutate({
-                  id: task.id,
-                  projectId: task.projectId,
-                  patch: { status: e.target.value as Status },
-                })
-              }
+        {task.deletedAt && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <span>{deletedBannerText(task.deletedAt, now)}</span>
+            <button
+              type="button"
+              className={btn}
+              disabled={restore.isPending}
+              onClick={() => restore.mutate({ id: task.id, projectId: task.projectId })}
             >
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {statusLabel(s)}
-                </option>
-              ))}
-            </select>
-            {!task.isReady && task.status !== 'done' && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                  task.status === 'in_progress'
-                    ? 'bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800'
-                    : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700'
-                }`}
-                title="Agents cannot start this task until every task it is blocked by is done; you can."
+              {restore.isPending ? 'Restoring...' : 'Restore'}
+            </button>
+            {restore.error && <p className="w-full text-sm text-red-600 dark:text-red-400">{restore.error.message}</p>}
+          </div>
+        )}
+        <fieldset disabled={readOnly} className="min-w-0 space-y-6">
+          <section>
+            <EditableHeader task={task} readOnly={readOnly} />
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <StatusBadge status={task.status} />
+              <OrphanedPill task={task} />
+              <NeedsInputBadge count={task.openQuestions} />
+              <select
+                aria-label="Change status"
+                className={`${input} w-auto`}
+                value={task.status}
+                onChange={(e) =>
+                  update.mutate({
+                    id: task.id,
+                    projectId: task.projectId,
+                    patch: { status: e.target.value as Status },
+                  })
+                }
               >
-                {task.status === 'in_progress' ? 'started early' : 'waiting on dependencies'}
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {statusLabel(s)}
+                  </option>
+                ))}
+              </select>
+              {!task.isReady && task.status !== 'done' && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                    task.status === 'in_progress'
+                      ? 'bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800'
+                      : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700'
+                  }`}
+                  title="Agents cannot start this task until every task it is blocked by is done; you can."
+                >
+                  {task.status === 'in_progress' ? 'started early' : 'waiting on dependencies'}
+                </span>
+              )}
+              {doneWithOpen && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
+                  done with open subtasks
+                </span>
+              )}
+              {task.status === 'done' && <DodChip check={task.dodCheck} />}
+              {task.archivedAt && (
+                <span
+                  className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-400"
+                  title="Hidden from the task list and from agents; Unarchive (or reopening it) restores it"
+                >
+                  Archived {timeAgo(task.archivedAt, now)}
+                </span>
+              )}
+              {task.status === 'done' && !task.summary && (
+                <span
+                  className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
+                  title="The task was finished without a handoff summary (changed / files / remaining)"
+                >
+                  no handoff
+                </span>
+              )}
+              <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
+                {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
+                {task.assignedAgentId && (
+                  <button
+                    type="button"
+                    className="text-xs text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    disabled={update.isPending}
+                    title="Remove the assignee (status is kept); any agent can then claim the task"
+                    onClick={() =>
+                      update.mutate({ id: task.id, projectId: task.projectId, patch: { assignedAgentId: null } })
+                    }
+                  >
+                    Unassign
+                  </button>
+                )}
               </span>
-            )}
-            {doneWithOpen && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800">
-                done with open subtasks
-              </span>
-            )}
-            {task.status === 'done' && <DodChip check={task.dodCheck} />}
-            {task.archivedAt && (
-              <span
-                className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-400"
-                title="Hidden from the task list and from agents; Unarchive (or reopening it) restores it"
+              <GithubControls task={task} project={project.data} />
+            </div>
+            {task.orphaned && task.assignedAgent && (
+              <div
+                role="status"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
               >
-                Archived {timeAgo(task.archivedAt, now)}
-              </span>
-            )}
-            {task.status === 'done' && !task.summary && (
-              <span
-                className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
-                title="The task was finished without a handoff summary (changed / files / remaining)"
-              >
-                no handoff
-              </span>
-            )}
-            <span className="inline-flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
-              {task.assignedAgent ? <AgentChip agent={task.assignedAgent} /> : 'Unassigned'}
-              {task.assignedAgentId && (
+                <span>
+                  Orphaned: {task.assignedAgent.name} stopped responding{' '}
+                  {timeAgo(task.assignedAgent.staleAt ?? task.assignedAgent.lastSeenAt, now)}. Another agent can take it over.
+                </span>
                 <button
                   type="button"
-                  className="text-xs text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  className={btn}
                   disabled={update.isPending}
-                  title="Remove the assignee (status is kept); any agent can then claim the task"
                   onClick={() =>
                     update.mutate({ id: task.id, projectId: task.projectId, patch: { assignedAgentId: null } })
                   }
                 >
                   Unassign
                 </button>
-              )}
-            </span>
-            <GithubControls task={task} project={project.data} />
-          </div>
-          {task.orphaned && task.assignedAgent && (
-            <div
-              role="status"
-              className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
-            >
-              <span>
-                Orphaned: {task.assignedAgent.name} stopped responding{' '}
-                {timeAgo(task.assignedAgent.staleAt ?? task.assignedAgent.lastSeenAt, now)}. Another agent can take it over.
-              </span>
-              <button
-                type="button"
-                className={btn}
-                disabled={update.isPending}
-                onClick={() =>
-                  update.mutate({ id: task.id, projectId: task.projectId, patch: { assignedAgentId: null } })
-                }
-              >
-                Unassign
-              </button>
-            </div>
-          )}
-          {update.error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
-        </section>
-
-        <QuestionsSection task={task} focus={search.get('focus') === 'question'} />
-
-        <DependenciesSection task={task} />
-
-        <section>
-          <div className="mb-2 flex items-center justify-between gap-4">
-            <h2 className="text-sm font-semibold">Subtasks</h2>
-            {task.subtaskCounts.total > 0 && (
-              <div className="w-40">
-                <ProgressBar done={task.subtaskCounts.done} total={task.subtaskCounts.total} />
               </div>
             )}
-          </div>
-          {task.subtasks.length === 0 ? (
-            <p className="mb-3 text-sm text-slate-500 dark:text-zinc-400">No subtasks.</p>
-          ) : (
-            <SortableList
-              items={task.subtasks}
-              label="Subtask"
-              as="ul"
-              itemAs="li"
-              className={`${card} mb-3 divide-y divide-slate-200 dark:divide-zinc-800`}
-              onMove={(id, beforeId) => moveSub.mutate({ id, beforeId, taskId: task.id, projectId: task.projectId })}
-            >
-              {(s) => (
-                <SubtaskRow
-                  subtask={s}
-                  projectId={task.projectId}
-                  project={project.data}
-                  onStatusChange={(status) =>
-                    updateSub.mutate({
-                      id: s.id,
-                      taskId: task.id,
-                      projectId: task.projectId,
-                      patch: { status },
-                    })
-                  }
-                  onRename={(title) =>
-                    updateSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId, patch: { title } })
-                  }
-                  onDelete={() => {
-                    delSub.reset();
-                    setDeletingSub(s);
-                  }}
-                />
+            {update.error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{update.error.message}</p>}
+          </section>
+
+          <QuestionsSection task={task} focus={search.get('focus') === 'question'} />
+
+          <DependenciesSection task={task} />
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-4">
+              <h2 className="text-sm font-semibold">Subtasks</h2>
+              {task.subtaskCounts.total > 0 && (
+                <div className="w-40">
+                  <ProgressBar done={task.subtaskCounts.done} total={task.subtaskCounts.total} />
+                </div>
               )}
-            </SortableList>
-          )}
-          {updateSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{updateSub.error.message}</p>}
-          {moveSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveSub.error.message}</p>}
-          <AddSubtasksForm task={task} />
-        </section>
-
-        <LinksSection task={task} project={project.data} />
-
-        <HandoffSection task={task} />
-
-        <DodSection task={task} project={project.data} />
-
-        <section>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Notes</h2>
-            {task.notes?.trim() && <MarkdownToggle />}
-          </div>
-          {task.notes?.trim() ? (
-            <div className={`${card} p-3 text-sm`}>
-              <MarkdownText source={task.notes.trim()} />
             </div>
-          ) : (
-            <p className="text-sm text-slate-500 dark:text-zinc-400">No notes yet.</p>
+            {task.subtasks.length === 0 ? (
+              <p className="mb-3 text-sm text-slate-500 dark:text-zinc-400">No subtasks.</p>
+            ) : (
+              <SortableList
+                items={task.subtasks}
+                label="Subtask"
+                disabled={readOnly}
+                as="ul"
+                itemAs="li"
+                className={`${card} mb-3 divide-y divide-slate-200 dark:divide-zinc-800`}
+                onMove={(id, beforeId) => moveSub.mutate({ id, beforeId, taskId: task.id, projectId: task.projectId })}
+              >
+                {(s) => (
+                  <SubtaskRow
+                    subtask={s}
+                    projectId={task.projectId}
+                    project={project.data}
+                    onStatusChange={(status) =>
+                      updateSub.mutate({
+                        id: s.id,
+                        taskId: task.id,
+                        projectId: task.projectId,
+                        patch: { status },
+                      })
+                    }
+                    onRename={(title) =>
+                      updateSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId, patch: { title } })
+                    }
+                    onDelete={() => {
+                      delSub.reset();
+                      setDeletingSub(s);
+                    }}
+                    readOnly={readOnly}
+                  />
+                )}
+              </SortableList>
+            )}
+            {updateSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{updateSub.error.message}</p>}
+            {moveSub.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">Could not reorder: {moveSub.error.message}</p>}
+            <AddSubtasksForm task={task} />
+          </section>
+
+          <LinksSection task={task} project={project.data} />
+
+          <HandoffSection task={task} />
+
+          <DodSection task={task} project={project.data} />
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Notes</h2>
+              {task.notes?.trim() && <MarkdownToggle />}
+            </div>
+            {task.notes?.trim() ? (
+              <div className={`${card} p-3 text-sm`}>
+                <MarkdownText source={task.notes.trim()} />
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-zinc-400">No notes yet.</p>
+            )}
+            <div className="mt-2">
+              <NotesEditor
+                notes={task.notes}
+                idPrefix="task"
+                pending={updateNotes.isPending}
+                error={updateNotes.error}
+                onSave={(notes) => updateNotes.mutateAsync({ id: task.id, projectId: task.projectId, patch: { notes } })}
+              />
+            </div>
+            <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} />
+            <AddNoteForm task={task} />
+          </section>
+
+          <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
+
+          {!readOnly && (
+            <section>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={btn}
+                  disabled={update.isPending || (!task.archivedAt && task.status !== 'done')}
+                  title={
+                    task.archivedAt
+                      ? 'Show the task in the list again'
+                      : task.status === 'done'
+                        ? 'Hide the task from the list and from agents (reversible)'
+                        : 'Only done tasks can be archived'
+                  }
+                  onClick={() =>
+                    update.mutate({ id: task.id, projectId: task.projectId, patch: { archived: !task.archivedAt } })
+                  }
+                >
+                  {task.archivedAt ? 'Unarchive' : 'Archive'}
+                </button>
+                <button
+                  type="button"
+                  className={btnDanger}
+                  onClick={() => {
+                    del.reset();
+                    setConfirmDelete(true);
+                  }}
+                  disabled={del.isPending}
+                  title="Hidden from the board and from agents; restore it from the project's Trash"
+                >
+                  {del.isPending ? 'Moving...' : 'Move to trash'}
+                </button>
+              </div>
+              <ConfirmDialog
+                open={confirmDelete}
+                title="Move task to the trash"
+                confirmLabel="Move to trash"
+                pendingLabel="Moving..."
+                pending={del.isPending}
+                error={del.error}
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={onDelete}
+              >
+                {deleteTaskText(task.title, task.subtaskCounts)}
+              </ConfirmDialog>
+              <ConfirmDialog
+                open={deletingSub !== null}
+                title="Move subtask to the trash"
+                confirmLabel="Move to trash"
+                pendingLabel="Moving..."
+                pending={delSub.isPending}
+                error={delSub.error}
+                onCancel={() => setDeletingSub(null)}
+                onConfirm={() => {
+                  if (!deletingSub) return;
+                  delSub.mutate(
+                    { id: deletingSub.id, taskId: task.id, projectId: task.projectId },
+                    { onSuccess: () => setDeletingSub(null) },
+                  );
+                }}
+              >
+                {deleteSubtaskText(deletingSub?.title ?? '')}
+              </ConfirmDialog>
+            </section>
           )}
-          <div className="mt-2">
-            <NotesEditor
-              notes={task.notes}
-              idPrefix="task"
-              pending={updateNotes.isPending}
-              error={updateNotes.error}
-              onSave={(notes) => updateNotes.mutateAsync({ id: task.id, projectId: task.projectId, patch: { notes } })}
-            />
-          </div>
-          <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} />
-          <AddNoteForm task={task} />
-        </section>
-
-        <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
-
-        <section>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={btn}
-              disabled={update.isPending || (!task.archivedAt && task.status !== 'done')}
-              title={
-                task.archivedAt
-                  ? 'Show the task in the list again'
-                  : task.status === 'done'
-                    ? 'Hide the task from the list and from agents (reversible)'
-                    : 'Only done tasks can be archived'
-              }
-              onClick={() =>
-                update.mutate({ id: task.id, projectId: task.projectId, patch: { archived: !task.archivedAt } })
-              }
-            >
-              {task.archivedAt ? 'Unarchive' : 'Archive'}
-            </button>
-            <button
-              type="button"
-              className={btnDanger}
-              onClick={() => {
-                del.reset();
-                setConfirmDelete(true);
-              }}
-              disabled={del.isPending}
-            >
-              {del.isPending ? 'Deleting...' : 'Delete task'}
-            </button>
-          </div>
-          <ConfirmDialog
-            open={confirmDelete}
-            title="Delete task"
-            confirmLabel="Delete"
-            pendingLabel="Deleting..."
-            pending={del.isPending}
-            error={del.error}
-            onCancel={() => setConfirmDelete(false)}
-            onConfirm={onDelete}
-          >
-            {deleteTaskText(task.title, task.subtaskCounts)}
-          </ConfirmDialog>
-          <ConfirmDialog
-            open={deletingSub !== null}
-            title="Delete subtask"
-            confirmLabel="Delete"
-            pendingLabel="Deleting..."
-            pending={delSub.isPending}
-            error={delSub.error}
-            onCancel={() => setDeletingSub(null)}
-            onConfirm={() => {
-              if (!deletingSub) return;
-              delSub.mutate(
-                { id: deletingSub.id, taskId: task.id, projectId: task.projectId },
-                { onSuccess: () => setDeletingSub(null) },
-              );
-            }}
-          >
-            {`Delete subtask "${deletingSub?.title ?? ''}"? Activity history is kept.`}
-          </ConfirmDialog>
-        </section>
+        </fieldset>
       </div>
+
 
       <aside>
         <h2 className="mb-3 text-sm font-semibold">Activity</h2>

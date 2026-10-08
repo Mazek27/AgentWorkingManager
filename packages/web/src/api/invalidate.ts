@@ -22,6 +22,8 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       inv(keys.overview());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
+      // Delete / restore (and purge) move tasks in and out of the trash.
+      inv(keys.trash(ev.projectId));
       break;
     case 'question.changed':
       inv(keys.projects());
@@ -36,6 +38,7 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       inv(keys.overview());
       inv(keys.changelog(ev.projectId));
+      inv(keys.trash(ev.projectId));
       break;
     case 'activity.added':
       if (ev.taskId) inv(keys.task(ev.taskId));

@@ -6,6 +6,7 @@ import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
 import { useTick } from '../hooks/useTick';
 import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { externalRefChip, externalRefLabel } from '../lib/github';
+import { deleteTaskText } from '../lib/trash';
 import { card, selectedRing } from '../lib/ui';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DodChip } from './DodChip';
@@ -48,14 +49,6 @@ export function NeedsInputBadge({ count }: { count: number }) {
   );
 }
 
-/** Confirm text for deleting a task: its subtasks (and how many are open) go with it, activity stays. */
-export function deleteTaskText(title: string, counts: { total: number; done: number }): string {
-  const open = counts.total - counts.done;
-  const subs =
-    counts.total > 0 ? ` and its ${counts.total} subtask${counts.total === 1 ? '' : 's'}${open > 0 ? ` (${open} open)` : ''}` : '';
-  return `Delete task "${title}"${subs}? Activity history is kept.`;
-}
-
 /** Trash button + confirm dialog for a task card (a sibling of the card link, never inside it). */
 function DeleteTaskButton({ task }: { task: CardTask }) {
   const del = useDeleteTask();
@@ -68,17 +61,17 @@ function DeleteTaskButton({ task }: { task: CardTask }) {
           del.reset();
           setOpen(true);
         }}
-        aria-label={`Delete task ${task.title}`}
-        title="Delete task"
+        aria-label={`Move task ${task.title} to the trash`}
+        title="Move to trash"
         className="shrink-0 self-start rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 dark:text-zinc-500 dark:hover:bg-red-950"
       >
         x
       </button>
       <ConfirmDialog
         open={open}
-        title="Delete task"
-        confirmLabel="Delete"
-        pendingLabel="Deleting..."
+        title="Move to trash"
+        confirmLabel="Move to trash"
+        pendingLabel="Moving..."
         pending={del.isPending}
         error={del.error}
         onCancel={() => setOpen(false)}

@@ -4,6 +4,7 @@ import type { Agent, Status } from '@awm/shared';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { statusLabel } from '../lib/format';
 import { EMPTY_FILTERS, hasActiveFilters, type UiFilters } from '../lib/taskFilters';
+import { showTrashToggle, trashLabel } from '../lib/trash';
 import { btn, input } from '../lib/ui';
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
@@ -75,12 +76,15 @@ export function TaskFilterBar({
   agents,
   onChange,
   hideStatus = false,
+  trash,
 }: {
   filters: UiFilters;
   counts: FilterCounts;
   agents: Agent[];
   onChange: FilterChange;
   hideStatus?: boolean;
+  /** "Trash (n)" toggle at the end of the row (CONTRACT "Soft delete"); shown while n > 0 or open. */
+  trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
   const active = hasActiveFilters(filters);
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
@@ -138,6 +142,17 @@ export function TaskFilterBar({
         >
           Show archived{filters.archived && <span className="opacity-60"> {counts.archived}</span>}
         </button>
+        {trash && showTrashToggle(trash.count, trash.open) && (
+          <button
+            type="button"
+            aria-pressed={trash.open}
+            onClick={trash.onToggle}
+            className={pill(trash.open)}
+            title="Deleted tasks and subtasks; restore them from here"
+          >
+            {trashLabel(trash.count)}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
