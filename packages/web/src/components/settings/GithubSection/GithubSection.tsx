@@ -1,67 +1,13 @@
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
-import { useGithubStatus, useUpdateProject } from '@/api/queries';
-import { githubUnavailableReason, parseRepoInput } from '@/lib/github';
-import { btn, btnLink, btnPrimary, inputMono, mutedText } from '@/lib/ui';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { githubUnavailableReason } from '@/lib/github';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { GithubImportModal } from '@/components/github/GithubImportModal';
-import { SettingsSection } from '@/components/common/SectionCard';
-
-/** Inline `owner/repo` editor (`PATCH /api/projects/:id` `githubRepo`; a pasted github.com URL works too). */
-function RepoForm({ project, onDone }: { project: Project; onDone: () => void }) {
-  const update = useUpdateProject();
-  const [value, setValue] = useState(project.githubRepo ?? effectiveGithubRepo(project) ?? '');
-  const repo = parseRepoInput(value);
-  const unchanged = repo !== null && repo === project.githubRepo;
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!repo || unchanged) return;
-    update.mutate({ id: project.id, patch: { githubRepo: repo } }, { onSuccess: onDone });
-  };
-
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-2" aria-label="GitHub repository">
-      <label htmlFor="github-repo" className="text-xs font-semibold text-fg-body">
-        GitHub repository
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <input
-          id="github-repo"
-          className={`${inputMono} max-w-sm`}
-          placeholder="owner/repo"
-          value={value}
-          autoFocus
-          maxLength={200}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" className={btnPrimary} disabled={!repo || unchanged || update.isPending}>
-          {update.isPending ? 'Saving...' : 'Save'}
-        </button>
-        {project.githubRepo && (
-          <button
-            type="button"
-            className={btn}
-            disabled={update.isPending}
-            title="Forget the explicit repository (a github.com repository URL still counts)"
-            onClick={() => update.mutate({ id: project.id, patch: { githubRepo: null } }, { onSuccess: onDone })}
-          >
-            Clear
-          </button>
-        )}
-        <button type="button" className={btn} onClick={onDone}>
-          Cancel
-        </button>
-      </div>
-      {value.trim() !== '' && !repo && <p className="text-xs text-red-text">Expected owner/repo (or a github.com URL).</p>}
-      {update.error && (
-        <p role="alert" className="text-xs text-red-text">
-          {update.error.message}
-        </p>
-      )}
-    </form>
-  );
-}
+import { RepoForm } from '@/components/github/RepoForm';
+import { useFreshGithubStatus } from '@/components/github/useFreshGithubStatus';
 
 /**
  * "GitHub" section of the Settings tab (CONTRACT "GitHub integration"): the linked `owner/repo` (explicit
@@ -69,35 +15,26 @@ function RepoForm({ project, onDone }: { project: Project; onDone: () => void })
  * `GithubImportModal`, and the reason while GitHub actions are unavailable (`GET /api/github/status`).
  */
 export function GithubSection({ project }: { project: Project }) {
-  const status = useGithubStatus();
-  const { refetch } = status;
-  // The status is cached forever; check again when the tab opens (e.g. after `gh auth login`).
-  useEffect(() => {
-    void refetch();
-  }, [refetch]);
-  const [importOpen, setImportOpen] = useState(false);
+  const status = useFreshGithubStatus();
+  const importDialog = useDisclosure();
   const [editing, setEditing] = useState(false);
   const repo = effectiveGithubRepo(project);
   const unavailable = status.error ? status.error.message : githubUnavailableReason(status.data);
   const reason = !repo ? 'Set the repository first.' : unavailable;
 
   return (
-    <SettingsSection
+    <SectionCard
       id="github"
       title="GitHub"
       action={
-        <button
-          type="button"
-          className={btn}
-          disabled={!!reason}
-          title={reason ?? 'Import issues of the repository as tasks'}
-          onClick={() => setImportOpen(true)}
-        >
-          Import issues
-        </button>
+        <Tip content={reason ?? 'Import issues of the repository as tasks'} wrap>
+          <Button disabled={!!reason} onClick={importDialog.onOpen}>
+            Import issues
+          </Button>
+        </Tip>
       }
     >
-      <p className={`text-[13px] ${mutedText}`}>
+      <p className="text-[13px] text-muted">
         {repo ? (
           <>
             Linked to{' '}
@@ -110,18 +47,18 @@ export function GithubSection({ project }: { project: Project }) {
           'No repository linked. Set owner/repo to import issues as tasks and export tasks as issues.'
         )}{' '}
         {!editing && (
-          <button type="button" className={btnLink} onClick={() => setEditing(true)}>
+          <Button variant="link" onClick={() => setEditing(true)}>
             {repo ? 'Change' : 'Set repository'}
-          </button>
+          </Button>
         )}
       </p>
-      {editing && <RepoForm key={project.githubRepo ?? ''} project={project} onDone={() => setEditing(false)} />}
+      {editing && <RepoForm key={project.githubRepo ?? ''} project={project} allowClear onDone={() => setEditing(false)} />}
       {repo && unavailable && (
         <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">
           {unavailable}
         </p>
       )}
-      <GithubImportModal project={project} open={importOpen} onClose={() => setImportOpen(false)} />
-    </SettingsSection>
+      <GithubImportModal project={project} {...importDialog.dialogProps} />
+    </SectionCard>
   );
 }

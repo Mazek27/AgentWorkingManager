@@ -1,8 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
-import { GeneralSection } from '@/components/settings/GeneralSection';
+import { renderStatic } from '@/test/renderStatic';
+import { GeneralSection } from './GeneralSection';
 
 const project: Project = {
   id: 'p1',
@@ -16,12 +15,7 @@ const project: Project = {
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
 
-const render = (p: Project) =>
-  renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      <GeneralSection project={p} />
-    </QueryClientProvider>,
-  );
+const render = (p: Project) => renderStatic(<GeneralSection project={p} />);
 
 describe('GeneralSection', () => {
   it('is the #general section with a Save button that is disabled while the form matches the project', () => {
@@ -42,8 +36,7 @@ describe('GeneralSection', () => {
       ['g-repo', 'Repository URL'],
       ['g-desc', 'Description (Markdown)'],
     ]) {
-      expect(html).toContain(`<label for="${id}"`);
-      expect(html).toContain(`>${label}</label>`);
+      expect(html).toMatch(new RegExp(`<label[^>]*for="${id}"[^>]*>${label.replace(/[()]/g, '\\$&')}</label>`));
     }
     expect(html).toContain('value="AgentWorkingManager"');
     expect(html).toContain('value="C:\\code\\AgentWorkingManager"');

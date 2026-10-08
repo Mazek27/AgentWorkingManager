@@ -2,9 +2,12 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { DOD_ITEM_TEXT_MAX, MAX_DOD_ITEMS, type Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
-import { btn, btnPrimary, input, mutedText } from '@/lib/ui';
-import { SettingsSection } from '@/components/common/SectionCard';
+import { editorKeyDown } from '@/lib/editorKeys';
 import { splitLines } from '@/lib/format';
+import { MutationError } from '@/components/common/MutationError';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { Textarea } from '@/components/ui/Textarea';
 import { dodProblem } from './dodProblem';
 
 /**
@@ -34,56 +37,41 @@ export function DodSection({ project }: { project: Project }) {
   };
 
   return (
-    <SettingsSection
+    <SectionCard
       id="dod"
       title="Definition of Done"
       action={
         !editing && (
-          <button type="button" className={btn} onClick={startEdit}>
-            {items.length > 0 ? 'Edit list' : 'Set up'}
-          </button>
+          <Button onClick={startEdit}>{items.length > 0 ? 'Edit list' : 'Set up'}</Button>
         )
       }
       intro="Agents confirm each item when they mark a task done."
     >
       {editing ? (
         <form onSubmit={submit} className="flex flex-col gap-2">
-          <label htmlFor="dod-editor" className={`${mutedText} text-xs`}>
+          <label htmlFor="dod-editor" className="text-xs text-muted">
             One item per line (max {MAX_DOD_ITEMS}, {DOD_ITEM_TEXT_MAX} chars each).
           </label>
-          <textarea
+          <Textarea
             id="dod-editor"
-            className={input}
             rows={Math.min(12, Math.max(4, parsed.length + 1))}
             value={draft}
             autoFocus
             placeholder={'e.g. Tests pass\nDocs updated'}
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setEditing(false);
-            }}
+            onKeyDown={editorKeyDown({ onCancel: () => setEditing(false) })}
           />
-          {problem && (
-            <p role="alert" className="text-sm text-red-text">
-              {problem}
-            </p>
-          )}
-          {update.error && (
-            <p role="alert" className="text-sm text-red-text">
-              {update.error.message}
-            </p>
-          )}
+          <MutationError error={problem} />
+          <MutationError error={update.error} />
           <div className="flex gap-2">
-            <button type="submit" className={btnPrimary} disabled={update.isPending || !!problem}>
+            <Button type="submit" variant="primary" disabled={update.isPending || !!problem}>
               {update.isPending ? 'Saving...' : 'Save'}
-            </button>
-            <button type="button" className={btn} onClick={() => setEditing(false)}>
-              Cancel
-            </button>
+            </Button>
+            <Button onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </form>
       ) : items.length === 0 ? (
-        <p className={`${mutedText} text-sm`}>
+        <p className="text-sm text-muted">
           No Definition of Done yet. Add completion criteria (e.g. "Tests pass") that agents confirm when they finish a task.
         </p>
       ) : (
@@ -95,6 +83,6 @@ export function DodSection({ project }: { project: Project }) {
           ))}
         </ol>
       )}
-    </SettingsSection>
+    </SectionCard>
   );
 }

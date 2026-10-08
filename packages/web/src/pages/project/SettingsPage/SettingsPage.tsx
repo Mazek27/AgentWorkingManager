@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '@/api/queries';
+import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { DodSection } from '@/components/settings/DodSection';
 import { ExportSection } from '@/components/settings/ExportSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
@@ -25,10 +25,7 @@ export function SettingsPage() {
   const webhooks = useWebhooks(project.id);
 
   // Every section exists at first render, so the hash can be honoured at once (and on every hash change).
-  useEffect(() => {
-    if (!hash) return;
-    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
-  }, [hash]);
+  useScrollToHash();
 
   const legacy = legacySettingsRedirect(project.id, hash);
   if (legacy) return <Navigate to={legacy} replace />;

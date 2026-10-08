@@ -6,9 +6,15 @@ import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EMPTY_CHANGELOG_PARAMS, changelogFileName, isChangelogRangeInvalid, type ChangelogParams } from '@/lib/changelog';
 import { copyText } from '@/lib/clipboard';
-import { btn, btnPrimary, input, label, mutedText } from '@/lib/ui';
+import { cn } from '@/lib/utils';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Eyebrow } from '@/components/ui/Eyebrow';
+import { Input } from '@/components/ui/Input';
 import { download } from './download';
 
+/** The export dialog's body: date range, Markdown preview, Copy and Download. */
 export function ExportBody({ projectId, projectName }: { projectId: string; projectName: string }) {
   const [params, setParams] = useState<ChangelogParams>(EMPTY_CHANGELOG_PARAMS);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -26,32 +32,24 @@ export function ExportBody({ projectId, projectName }: { projectId: string; proj
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <label className={label} htmlFor="export-since">
-            Since
-          </label>
-          <input
+        <FormField id="export-since" label="Since">
+          <Input
             id="export-since"
             type="date"
-            className={input}
             value={params.since}
             max={params.until || undefined}
             onChange={(e) => set({ since: e.target.value })}
           />
-        </div>
-        <div>
-          <label className={label} htmlFor="export-until">
-            Until
-          </label>
-          <input
+        </FormField>
+        <FormField id="export-until" label="Until">
+          <Input
             id="export-until"
             type="date"
-            className={input}
             value={params.until}
             min={params.since || undefined}
             onChange={(e) => set({ until: e.target.value })}
           />
-        </div>
+        </FormField>
         <label className="flex items-center gap-2 pb-1.5 text-sm">
           <input
             type="checkbox"
@@ -61,24 +59,22 @@ export function ExportBody({ projectId, projectName }: { projectId: string; proj
           Include done subtasks
         </label>
       </div>
-      <p className={`text-xs ${mutedText}`}>
+      <p className="text-xs text-muted">
         Done tasks (archived ones included) by completion day, UTC; both dates inclusive and optional. Summary = the
         task&apos;s handoff, else its last note.
       </p>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.05em] text-muted">Preview</span>
+        <Eyebrow as="span">Preview</Eyebrow>
         <MarkdownToggle />
       </div>
       <div
-        className={`max-h-[50vh] overflow-auto rounded-ctl border border-line p-3 ${changelog.isPlaceholderData ? 'opacity-60' : ''}`}
+        className={cn('max-h-[50vh] overflow-auto rounded-ctl border border-line p-3', changelog.isPlaceholderData && 'opacity-60')}
         aria-busy={changelog.isFetching}
       >
         {invalid && <p className="text-sm text-red-text">Since must not be after Until.</p>}
         {!invalid && changelog.isPending && <Loading />}
-        {!invalid && changelog.error && (
-          <p className="text-sm text-red-text">{changelog.error.message}</p>
-        )}
+        {!invalid && <MutationError error={changelog.error} />}
         {text !== undefined && <MarkdownText source={text} className="text-sm" />}
       </div>
 
@@ -88,9 +84,7 @@ export function ExportBody({ projectId, projectName }: { projectId: string; proj
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          className={btn}
+        <Button
           disabled={text === undefined}
           onClick={async () => {
             if (text === undefined) return;
@@ -98,15 +92,14 @@ export function ExportBody({ projectId, projectName }: { projectId: string; proj
           }}
         >
           {copyState === 'copied' ? 'Copied' : 'Copy'}
-        </button>
-        <button
-          type="button"
-          className={btnPrimary}
+        </Button>
+        <Button
+          variant="primary"
           disabled={text === undefined}
           onClick={() => text !== undefined && download(text, changelogFileName(projectName))}
         >
           Download .md
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -1,17 +1,8 @@
-import type { ReactNode } from 'react';
 import type { MilestoneWithCounts } from '@awm/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
 import { MilestoneForm } from './MilestoneForm';
 import { milestoneProgressText } from './milestoneProgressText';
-
-const withProviders = (client: QueryClient, url: string, ui: ReactNode) => (
-  <QueryClientProvider client={client}>
-    <MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>
-  </QueryClientProvider>
-);
 
 const milestone: MilestoneWithCounts = {
   id: 'm1',
@@ -32,15 +23,13 @@ describe('milestone form', () => {
   });
 
   it('create form has no Delete, the edit form is prefilled and has Delete', () => {
-    const create = renderToStaticMarkup(
-      withProviders(new QueryClient(), '/', <MilestoneForm projectId="p1" milestone={null} onDone={() => {}} />),
-    );
+    const create = renderStatic(<MilestoneForm projectId="p1" milestone={null} onDone={() => {}} />);
     expect(create).toContain('Create milestone');
     expect(create).not.toContain('>Delete<');
-    const edit = renderToStaticMarkup(
-      withProviders(new QueryClient(), '/', <MilestoneForm projectId="p1" milestone={milestone} onDone={() => {}} />),
-    );
+    const edit = renderStatic(<MilestoneForm projectId="p1" milestone={milestone} onDone={() => {}} />);
     expect(edit).toContain('value="v1.0"');
+    expect(edit).toContain('value="First release"');
+    expect(edit).toMatch(/<input[^>]*type="date"[^>]*value="2026-12-01"|<input[^>]*value="2026-12-01"[^>]*type="date"/);
     expect(edit).toContain('>Delete<');
   });
 });

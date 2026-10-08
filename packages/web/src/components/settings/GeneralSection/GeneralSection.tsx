@@ -1,30 +1,20 @@
 import { useState } from 'react';
-import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import type { Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
 import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, type GeneralDraft } from '@/lib/settings';
-import { btn, btnPrimary, input, inputMono } from '@/lib/ui';
-import { SettingsSection } from '@/components/common/SectionCard';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
 
-const fieldLabel = 'text-xs font-semibold text-fg-body';
-const errorText = 'text-xs text-red-text';
-
-function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className={fieldLabel}>
-        {label}
-      </label>
-      {children}
-      {hint && !error && <span className="text-xs text-muted">{hint}</span>}
-      {error && (
-        <span id={`${id}-error`} role="alert" className={errorText}>
-          {error}
-        </span>
-      )}
-    </div>
-  );
-}
+/** 2 rows, growing with the text up to 8. */
+const descriptionRows = (text: string) => {
+  const lines = text.split('\n').length;
+  return lines > 2 ? Math.min(8, lines) : 2;
+};
 
 /**
  * General settings: name, root path, repository URL and description -> `PATCH /api/projects/:id` with only the
@@ -39,6 +29,7 @@ export function GeneralSection({ project }: { project: Project }) {
   const problem = generalProblem(draft);
   const errors = fieldErrorsOf(update.error);
   const dirty = patch !== null;
+  const nameError = errors.name ?? (dirty && problem ? problem : undefined);
 
   const set = (key: keyof GeneralDraft) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setSaved(false);
@@ -66,62 +57,54 @@ export function GeneralSection({ project }: { project: Project }) {
   };
 
   return (
-    <SettingsSection id="general" title="General">
+    <SectionCard id="general" title="General">
       <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label="General settings">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
-          <Field id="g-name" label="Name" error={errors.name ?? (dirty && problem ? problem : undefined)}>
-            <input id="g-name" className={input} value={draft.name} maxLength={200} required onChange={set('name')} aria-invalid={!!errors.name || undefined} />
-          </Field>
-          <Field id="g-root" label="Root path" error={errors.rootPath}>
-            <input
+          <FormField id="g-name" label="Name" labelVariant="strong" error={nameError}>
+            <Input id="g-name" value={draft.name} maxLength={200} required onChange={set('name')} aria-invalid={!!errors.name || undefined} />
+          </FormField>
+          <FormField id="g-root" label="Root path" labelVariant="strong" error={errors.rootPath}>
+            <Input
               id="g-root"
-              className={inputMono}
+              mono
               value={draft.rootPath}
               maxLength={1000}
               placeholder="/path/to/the/checkout"
               onChange={set('rootPath')}
               aria-invalid={!!errors.rootPath || undefined}
             />
-          </Field>
+          </FormField>
         </div>
-        <Field id="g-repo" label="Repository URL" hint="Used to link files and commits on tasks." error={errors.repoUrl}>
-          <input
+        <FormField id="g-repo" label="Repository URL" labelVariant="strong" hint="Used to link files and commits on tasks." error={errors.repoUrl}>
+          <Input
             id="g-repo"
             type="url"
-            className={inputMono}
+            mono
             value={draft.repoUrl}
             maxLength={500}
             placeholder="https://github.com/owner/repo"
             onChange={set('repoUrl')}
             aria-invalid={!!errors.repoUrl || undefined}
           />
-        </Field>
-        <Field id="g-desc" label="Description (Markdown)" error={errors.description}>
-          <textarea
+        </FormField>
+        <FormField id="g-desc" label="Description (Markdown)" labelVariant="strong" error={errors.description}>
+          <Textarea
             id="g-desc"
-            className={`${input} resize-y`}
-            rows={draft.description.split('\n').length > 2 ? Math.min(8, draft.description.split('\n').length) : 2}
+            className="resize-y"
+            rows={descriptionRows(draft.description)}
             value={draft.description}
             maxLength={5000}
             placeholder="What this project is about."
             onChange={set('description')}
             aria-invalid={!!errors.description || undefined}
           />
-        </Field>
-        {errors.form && (
-          <p role="alert" className="text-sm text-red-text">
-            {errors.form}
-          </p>
-        )}
+        </FormField>
+        <MutationError error={errors.form} />
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" className={btnPrimary} disabled={!dirty || !!problem || update.isPending}>
+          <Button type="submit" variant="primary" disabled={!dirty || !!problem || update.isPending}>
             {update.isPending ? 'Saving...' : 'Save changes'}
-          </button>
-          {dirty && !update.isPending && (
-            <button type="button" className={btn} onClick={discard}>
-              Discard
-            </button>
-          )}
+          </Button>
+          {dirty && !update.isPending && <Button onClick={discard}>Discard</Button>}
           {saved && !dirty && (
             <span role="status" className="text-[13px] text-muted">
               Saved.
@@ -129,6 +112,6 @@ export function GeneralSection({ project }: { project: Project }) {
           )}
         </div>
       </form>
-    </SettingsSection>
+    </SectionCard>
   );
 }

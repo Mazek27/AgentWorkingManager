@@ -1,22 +1,21 @@
-import { Modal } from '@/components/ui/Modal';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { ExportBody } from './ExportBody';
 
-/** Changelog export of the project's done tasks: date range, Markdown preview, Copy and Download. */
-export function ExportModal({
-  projectId,
-  projectName,
-  open,
-  onClose,
-}: {
+export interface ExportModalProps {
   projectId: string;
   projectName: string;
   open: boolean;
-  onClose: () => void;
-}) {
+  onOpenChange: (open: boolean) => void;
+}
+
+/** Changelog export of the project's done tasks: date range, Markdown preview, Copy and Download. */
+export function ExportModal({ projectId, projectName, open, onOpenChange }: ExportModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Export changelog" wide>
-      {/* Mounted only while open: inputs reset on reopen and the preview is fetched only then. */}
-      {open && <ExportBody projectId={projectId} projectName={projectName} />}
-    </Modal>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Export changelog" size="wide">
+        {/* Mounted only while open: inputs reset on reopen and the preview is fetched only then. */}
+        <ExportBody projectId={projectId} projectName={projectName} />
+      </DialogContent>
+    </Dialog>
   );
 }

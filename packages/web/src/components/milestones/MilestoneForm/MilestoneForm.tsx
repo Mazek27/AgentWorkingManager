@@ -1,36 +1,38 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import type { MilestoneWithCounts } from '@awm/shared';
-import { ApiError } from '@/api/client';
 import { useCreateMilestone, useDeleteMilestone, useUpdateMilestone } from '@/api/queries';
-import { btn, btnDanger, btnPrimary, input, label } from '@/lib/ui';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { countLabel } from '@/lib/format';
+import { FormField } from '@/components/common/FormField';
+import { NameField } from '@/components/common/NameField';
+import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { Input } from '@/components/ui/Input';
 
-/** Create / edit / delete form of a milestone (Milestones tab; 409 on a taken name shown inline). */
-export function MilestoneForm({
-  projectId,
-  milestone,
-  onDone,
-}: {
+export interface MilestoneFormProps {
   projectId: string;
+  /** null = create. */
   milestone: MilestoneWithCounts | null;
   onDone: () => void;
-}) {
+}
+
+function deleteText(m: MilestoneWithCounts): string {
+  const total = m.taskCounts.total;
+  return total > 0
+    ? `Delete milestone "${m.name}"? Its ${countLabel(total, 'task')} stay and are left without a milestone.`
+    : `Delete milestone "${m.name}"?`;
+}
+
+/** Create / edit / delete form of a milestone (Milestones tab; 409 on a taken name shown inline). */
+export function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormProps) {
   const create = useCreateMilestone(projectId);
   const update = useUpdateMilestone();
   const remove = useDeleteMilestone();
   const [name, setName] = useState(milestone?.name ?? '');
   const [description, setDescription] = useState(milestone?.description ?? '');
   const [dueDate, setDueDate] = useState(milestone?.dueDate ?? '');
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const error = create.error ?? update.error ?? remove.error;
-  const nameConflict = error instanceof ApiError && error.status === 409;
-  const pending = create.isPending || update.isPending || remove.isPending;
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     const n = name.trim();
-    if (!n) return;
     const d = description.trim();
     if (milestone) {
       update.mutate(
@@ -42,89 +44,42 @@ export function MilestoneForm({
     }
   };
 
-  const del = () => {
-    if (!milestone) return;
-    remove.mutate(
-      { id: milestone.id, projectId },
-      {
-        onSuccess: () => {
-          setConfirmDelete(false);
-          onDone();
-        },
-      },
-    );
-  };
-
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div>
-        <label className={label} htmlFor="ms-name">
-          Name
-        </label>
-        <input
-          id="ms-name"
-          className={input}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          autoFocus
-          required
-          maxLength={80}
-          placeholder="v1.0"
-        />
-        {nameConflict && <p className="mt-1 text-xs text-red-text">{error.message}</p>}
-      </div>
-      <div>
-        <label className={label} htmlFor="ms-desc">
-          Description (optional)
-        </label>
-        <input
-          id="ms-desc"
-          className={input}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={2000}
-        />
-      </div>
-      <div>
-        <label className={label} htmlFor="ms-due">
-          Due date (optional)
-        </label>
-        <input id="ms-due" type="date" className={`${input} w-auto`} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-      </div>
-      {error && !nameConflict && <p className="text-sm text-red-text">{error.message}</p>}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          {milestone && (
-            <button type="button" className={btnDanger} onClick={() => setConfirmDelete(true)} disabled={pending}>
-              Delete
-            </button>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <button type="button" className={btn} onClick={onDone}>
-            Back
-          </button>
-          <button type="submit" className={btnPrimary} disabled={pending || !name.trim()}>
-            {pending ? 'Saving...' : milestone ? 'Save' : 'Create milestone'}
-          </button>
-        </div>
-      </div>
-      {milestone && (
-        <ConfirmDialog
-          open={confirmDelete}
-          title="Delete milestone"
-          confirmLabel="Delete"
-          pendingLabel="Deleting..."
-          pending={remove.isPending}
-          error={remove.error}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={del}
-        >
-          {milestone.taskCounts.total > 0
-            ? `Delete milestone "${milestone.name}"? Its ${milestone.taskCounts.total} task${milestone.taskCounts.total === 1 ? '' : 's'} stay and are left without a milestone.`
-            : `Delete milestone "${milestone.name}"?`}
-        </ConfirmDialog>
-      )}
-    </form>
+    <NamedEntityForm
+      onSubmit={submit}
+      submitLabel={milestone ? 'Save' : 'Create milestone'}
+      canSubmit={name.trim() !== ''}
+      pending={create.isPending || update.isPending || remove.isPending}
+      error={error}
+      onBack={onDone}
+      deletion={
+        milestone
+          ? {
+              title: 'Delete milestone',
+              description: deleteText(milestone),
+              mutation: remove,
+              onConfirm: (close) =>
+                remove.mutate(
+                  { id: milestone.id, projectId },
+                  {
+                    onSuccess: () => {
+                      close();
+                      onDone();
+                    },
+                  },
+                ),
+            }
+          : undefined
+      }
+    >
+      <NameField id="ms-name" value={name} onChange={setName} maxLength={80} placeholder="v1.0" error={error} />
+      <FormField id="ms-desc" label="Description (optional)">
+        <Input id="ms-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+      </FormField>
+      <FormField id="ms-due" label="Due date (optional)">
+        {/* Full width as before: the old `w-auto` override never won against `w-full`. */}
+        <Input id="ms-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+      </FormField>
+    </NamedEntityForm>
   );
 }

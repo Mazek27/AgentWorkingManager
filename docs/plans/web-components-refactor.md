@@ -1111,6 +1111,35 @@ WCR-5 and run in parallel.
   owned files free of `lib/ui`, `Modal`, `Chip`, DOM `title=`; Settings (every section, a disabled webhook, the
   webhook form, GitHub import) and Milestones match WCR-0.
 - **Model:** opus.
+- **As implemented (deviations / notes):**
+  - Milestones / Templates / Webhooks are `EntityListSection`s (the Milestones card keeps `headingId="h-milestones"`,
+    `className="min-w-0 max-w-[860px]"`; Webhooks `newVariant="primary"`, wide dialog). A webhook **load** error is
+    now the red `MutationError` line ("Could not load webhooks: ...") instead of the dashed `EmptyState` box.
+    `MilestoneForm` / `TemplateForm` are `NamedEntityForm` + `NameField` + `FormField`; private `MilestoneRow`.
+  - `WebhookForm` split (D-16): `EventsField`, `StatusFilterField` (`ToggleGroup type="multiple" variant="chip"`),
+    `SecretField`, `HeadersField` (+ `fieldProps.ts`); Format is a `Select`; server errors `MutationError detailed`
+    (its list is `list-disc pl-5`, the old one `list-inside`: error state only). `WebhookCard`: `useConfirm`,
+    `useDisclosure` (deliveries log), `Badge`, `Tip` (re-enable `wrap`), `MutationError`; private `TestResult`.
+    `DeliveryLog`: status `Select`, private `DeliveryRow` (`Badge tone={DELIVERY_STATUS_TONES[s]}`,
+    `RelativeTime`, `localClockTime`); `DeliveryStatusChip` and `DELIVERY_STATUS_CLASSES` deleted.
+  - Dead overrides dropped to stay 1:1: DeliveryLog Retry is a default-size `Button` (not `xs`: the old
+    `px-2 py-0.5 text-xs` never applied), the DeliveryLog / IssuePicker selects and the milestone due date stay
+    full width (`w-auto` never applied).
+  - `github/RepoForm` is the single editor (`allowClear`, `onDone?`): the import dialog now uses the Settings look
+    (strong label, `mono` 12px input `max-w-sm`, "Expected owner/repo (or a github.com URL).", Save disabled while
+    unchanged). `github/useFreshGithubStatus.ts` replaces both refetch-on-mount effects. `IssuePicker` split:
+    private `IssueFilters` (state `Select`, labels `Input`, Refresh).
+  - `ExportModal` / `GithubImportModal` take `open` + `onOpenChange` (spread `useDisclosure().dialogProps`); bodies
+    mount only while open (Radix portal), as before.
+  - `GeneralSection.test.tsx` moved into its folder (`renderStatic`; label assertions are regexes since Radix
+    `Label` puts `class` before `for`). New tests: TemplateForm, TemplatesSection, WebhookForm, WebhookCard,
+    DeliveryLog, RepoForm; MilestoneForm test on `renderStatic`. Web tests 463 → 475.
+  - Visual check: settings-* (6), settings-export-modal, milestones × light/dark: only live-data diffs. Extra
+    states with mocked API data (webhook cards incl. a server-disabled one, deliveries log, add / edit webhook,
+    templates list / new / edit, new milestone, GitHub section / Change / import dialog, DoD editor): 0 px except
+    the native select → Radix trigger (chevron; the content-sized "State" trigger is ~8px narrower).
+  - Not done here (frozen files, WCR-11): delete the `SettingsSection` alias in `common/SectionCard` (no users
+    left in WCR-8 files).
 
 #### WCR-9 — Tasks list, board, activity, metrics, timeline
 
