@@ -19,6 +19,9 @@ const pill = (active: boolean) =>
 
 const smallInput = input.replace('block w-full', 'block');
 
+/** Id of the search box (focused by the `/` shortcut). */
+export const TASK_SEARCH_ID = 'task-search';
+
 /** Search box: local text, written to the URL 250 ms after the last keystroke (replace, not push). */
 function SearchBox({ value, onChange }: { value: string; onChange: FilterChange }) {
   const [text, setText] = useState(value);
@@ -38,19 +41,22 @@ function SearchBox({ value, onChange }: { value: string; onChange: FilterChange 
 
   return (
     <input
+      id={TASK_SEARCH_ID}
       type="search"
       aria-label="Search tasks"
-      placeholder="Search tasks"
+      placeholder="Search tasks (/)"
       className={`${smallInput} min-w-0 flex-1 basis-48`}
       maxLength={TASK_FILTER_Q_MAX}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && text) {
-          e.preventDefault();
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        // First Esc clears the text, the next one leaves the box (so j / k work again).
+        if (text) {
           setText('');
           onChange({ q: '' }, { replace: true });
-        }
+        } else e.currentTarget.blur();
       }}
     />
   );

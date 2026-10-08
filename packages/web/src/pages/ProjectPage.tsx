@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { Agent, Project, TaskRef } from '@awm/shared';
 import {
   useArchiveDone,
@@ -25,12 +25,16 @@ import { KanbanBoard } from '../components/KanbanBoard';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
 import { SortableList } from '../components/SortableList';
-import { TaskCard } from '../components/TaskCard';
-import { TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
+import { TaskCard, taskHref } from '../components/TaskCard';
+import { TASK_SEARCH_ID, TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
 import { MarkdownText } from '../components/MarkdownText';
 import { TemplatesModal } from '../components/TemplatesModal';
+import { useHotkeys } from '../hooks/useHotkeys';
+import { useListSelection } from '../hooks/useListSelection';
 import { useProjectView, type ProjectView } from '../hooks/useProjectView';
-import { splitLines } from '../lib/format';
+import { groupByStatus } from '../lib/board';
+import { isInteractiveTarget } from '../lib/shortcuts';
+import { BOARD_STATUSES, splitLines } from '../lib/format';
 import {
   EMPTY_FILTERS,
   hasActiveFilters,
@@ -335,6 +339,40 @@ export function ProjectPage() {
     [filtered.data, filters],
   );
 
+  // Keyboard navigation (see lib/shortcuts): the list is one column, the board one column per status.
+  const navigate = useNavigate();
+  const navColumns = useMemo(() => {
+    if (!board) return [visible.map((t) => t.id)];
+    const cols = groupByStatus(visible);
+    return BOARD_STATUSES.map((s) => cols[s]);
+  }, [board, visible]);
+  const selection = useListSelection(navColumns, `${projectId}|${view}|${searchParams.toString()}`);
+  const openSelected = (e: KeyboardEvent) => {
+    // Enter on a focused link / button keeps its own meaning.
+    if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
+    const task = visible.find((t) => t.id === selection.selectedId);
+    if (!task) return false;
+    navigate(taskHref(task));
+  };
+  useHotkeys(
+    {
+      j: () => void selection.move('down'),
+      k: () => void selection.move('up'),
+      ...(board ? { h: () => void selection.move('left'), l: () => void selection.move('right') } : {}),
+      o: openSelected,
+      Enter: openSelected,
+      n: () => setOpen(true),
+      '/': () => {
+        const search = document.getElementById(TASK_SEARCH_ID);
+        if (!(search instanceof HTMLInputElement)) return false;
+        search.focus();
+        search.select();
+      },
+      Escape: () => (selection.clear() ? undefined : false),
+    },
+    { enabled: !!project.data },
+  );
+
   if (project.isPending) return <Loading />;
   if (project.error) {
     return (
@@ -461,7 +499,13 @@ export function ProjectPage() {
             filtered.data &&
             (visible.length > 0 || !filtersActive) && (
               <div className={filtered.isPlaceholderData ? 'opacity-60' : ''}>
-                <KanbanBoard projectId={projectId} tasks={visible} taskIndex={taskIndex} disabled={!reorderable} />
+                <KanbanBoard
+                  projectId={projectId}
+                  tasks={visible}
+                  taskIndex={taskIndex}
+                  disabled={!reorderable}
+                  selectedId={selection.selectedId}
+                />
               </div>
             )
           ) : (
@@ -476,7 +520,7 @@ export function ProjectPage() {
                 className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}
                 onMove={(id, beforeId) => moveTask.mutate({ id, beforeId })}
               >
-                {(t) => <TaskCard task={t} taskIndex={taskIndex} />}
+                {(t) => <TaskCard task={t} taskIndex={taskIndex} selected={t.id === selection.selectedId} />}
               </SortableList>
             </>
           )}

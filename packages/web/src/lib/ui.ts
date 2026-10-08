@@ -13,3 +13,6 @@ export const card =
 
 export const mutedText = 'text-slate-500 dark:text-zinc-400';
 export const label = 'mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400';
+
+/** Ring of the keyboard-selected card (j / k). */
+export const selectedRing = 'ring-2 ring-blue-500 dark:ring-blue-400';
