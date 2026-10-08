@@ -61,3 +61,13 @@ describe('invalidateForEvent: changelog', () => {
     expect(keys.changelogFor('p', '?format=md').slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
+
+describe('invalidateForEvent: webhooks', () => {
+  it('webhook.changed refreshes the project list of webhooks and every delivery log of that webhook', () => {
+    const calls = invalidatedBy({ type: 'webhook.changed', projectId: 'p', webhookId: 'w' });
+    expect(calls).toEqual([['webhooks', 'p'], ['webhookDeliveries', 'w']]);
+    const prefix = keys.webhookDeliveries('w');
+    expect(keys.webhookDeliveriesFor('w', 'failed').slice(0, prefix.length)).toEqual([...prefix]);
+    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p']]);
+  });
+});

@@ -433,6 +433,9 @@ export function ProjectPage() {
           <button type="button" className={btn} onClick={() => setTemplatesOpen(true)}>
             Templates
           </button>
+          <Link to={`/projects/${projectId}/webhooks`} className={btn} title="Send events to Slack, Discord, ntfy or any URL">
+            Webhooks
+          </Link>
           <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
             New task
           </button>

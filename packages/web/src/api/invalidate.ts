@@ -50,6 +50,11 @@ export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
     case 'template.changed':
       inv(keys.templates(ev.projectId));
       break;
+    case 'webhook.changed':
+      // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
+      inv(keys.webhooks(ev.projectId));
+      if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
+      break;
     case 'agent.changed':
       inv(keys.agents());
       inv(keys.agentsFor(ev.projectId));
