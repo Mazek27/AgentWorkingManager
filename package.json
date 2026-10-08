@@ -10,7 +10,11 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "serve": "pnpm --filter @awm/server start",
-    "awm": "node packages/server/dist/cli.js"
+    "awm": "node packages/server/dist/cli.js",
+    "k8s:init": "kubectl apply -f k8s/persistent",
+    "k8s:dev": "skaffold dev --port-forward=user",
+    "k8s:deploy": "skaffold run",
+    "k8s:delete": "skaffold delete"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
