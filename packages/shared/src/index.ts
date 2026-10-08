@@ -894,6 +894,44 @@ export function overviewGroupOf(task: Pick<TaskWithCounts, 'status' | 'openQuest
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
+/** Activity types whose `activity.added` event carries an `ActivityHint` (CONTRACT "SSE"). */
+export const HINTED_ACTIVITY_TYPES = [
+  'task.status_changed',
+  'subtask.status_changed',
+  'agent.registered',
+  'question.asked',
+  'task.orphaned',
+  'agent.stale',
+] as const satisfies readonly ActivityType[];
+export type HintedActivityType = (typeof HINTED_ACTIVITY_TYPES)[number];
+
+/** Max length of the titles / question text copied into an `ActivityHint` (longer values end with `…`). */
+export const ACTIVITY_HINT_TEXT_MAX = 120;
+
+/**
+ * Small summary of the activity row behind an `activity.added` event, enough for a desktop notification
+ * without a fetch. Only set for HINTED_ACTIVITY_TYPES.
+ */
+export const ActivityHintSchema = z.object({
+  /** The activity row id (also part of the event dedupe key). */
+  id: Id,
+  type: ActivityTypeSchema,
+  /** Status before / after (`*.status_changed` only). */
+  from: StatusSchema.optional(),
+  status: StatusSchema.optional(),
+  /** Task title (rows with a task). */
+  title: z.string().max(ACTIVITY_HINT_TEXT_MAX).optional(),
+  /** Subtask title (rows with a subtask). */
+  subtaskTitle: z.string().max(ACTIVITY_HINT_TEXT_MAX).optional(),
+  /** Question text (`question.asked` only). */
+  question: z.string().max(ACTIVITY_HINT_TEXT_MAX).optional(),
+  /** Acting agent; null = the UI. For `agent.*` / `task.orphaned` the agent the row is about. */
+  agentName: z.string().nullable(),
+  /** `agent.registered` only: true when this call created the agent (first registration of the name). */
+  isNew: z.boolean().optional(),
+});
+export type ActivityHint = z.infer<typeof ActivityHintSchema>;
+
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
@@ -910,6 +948,8 @@ export const ServerEventSchema = z.object({
   subtaskId: Id.optional(),
   /** Set on `question.changed`. */
   questionId: Id.optional(),
+  /** Set on `activity.added` for HINTED_ACTIVITY_TYPES. */
+  activity: ActivityHintSchema.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACTIVITY_HINT_TEXT_MAX,
   AWM_PROTOCOL_VERSION,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
   OverviewSchema,
+  ServerEventSchema,
   UpdateTaskInput,
   shortenProjectNotes,
   type ServerEvent,
@@ -11,6 +13,8 @@ import {
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
+import { createActivityService } from './activity.js';
+import { createContext } from './context.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -2725,5 +2729,161 @@ describe('overview', () => {
 
   it('is empty for an empty database', () => {
     expect(svc.overview.get()).toEqual({ agents: [], tasks: [] });
+  });
+});
+
+describe('activity.added hints (desktop notifications)', () => {
+  const added = () => events.filter((e) => e.type === 'activity.added');
+  const hinted = () => added().filter((e) => e.activity);
+  const rowOf = (projectId: string, type: string) =>
+    svc.activity.listForProject(projectId, 100).find((a) => a.type === type)!;
+
+  it('task.status_changed by an agent carries {id, type, from, status, title, agentName}', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Fix login' });
+    events.length = 0;
+    svc.tasks.update(t.id, { status: 'blocked' }, { agentId: agent.id });
+    const row = rowOf(project.id, 'task.status_changed');
+    const ev = added().find((e) => e.activity?.type === 'task.status_changed');
+    expect(ev).toEqual({
+      type: 'activity.added',
+      projectId: project.id,
+      taskId: t.id,
+      activity: {
+        id: row.id,
+        type: 'task.status_changed',
+        from: 'todo',
+        status: 'blocked',
+        title: 'Fix login',
+        agentName: 'alice',
+      },
+    });
+    expect(ServerEventSchema.parse(ev)).toEqual(ev);
+  });
+
+  it('subtask.status_changed hint has subtaskTitle and the event has subtaskId', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Task', subtasks: ['Step one'] });
+    const sub = t.subtasks[0]!;
+    events.length = 0;
+    svc.subtasks.update(sub.id, { status: 'blocked' }, { agentId: agent.id });
+    expect(added()).toContainEqual(
+      expect.objectContaining({
+        taskId: t.id,
+        subtaskId: sub.id,
+        activity: expect.objectContaining({
+          type: 'subtask.status_changed',
+          status: 'blocked',
+          title: 'Task',
+          subtaskTitle: 'Step one',
+          agentName: 'alice',
+        }),
+      }),
+    );
+  });
+
+  it('agent.registered hint has agentName and isNew (true only for the first registration), no taskId', () => {
+    const first = register();
+    const ev = hinted().find((e) => e.activity?.type === 'agent.registered');
+    expect(ev).toEqual({
+      type: 'activity.added',
+      projectId: first.project.id,
+      activity: { id: expect.any(String), type: 'agent.registered', agentName: 'alice', isNew: true },
+    });
+    events.length = 0;
+    register();
+    expect(hinted().map((e) => e.activity?.isNew)).toEqual([false]);
+  });
+
+  it('question.asked hint carries the clipped question text', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Q task' });
+    events.length = 0;
+    svc.questions.ask(t.id, { question: 'x'.repeat(300) }, { agentId: agent.id });
+    const hint = hinted().find((e) => e.activity?.type === 'question.asked')?.activity;
+    expect(hint).toMatchObject({ title: 'Q task', agentName: 'alice' });
+    expect(hint?.question).toHaveLength(ACTIVITY_HINT_TEXT_MAX);
+    expect(hint?.question?.endsWith('…')).toBe(true);
+  });
+
+  it('a UI-originated status change has agentName null', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    events.length = 0;
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(hinted().map((e) => e.activity)).toEqual([expect.objectContaining({ status: 'done', agentName: null })]);
+  });
+
+  it('long titles are clipped to ACTIVITY_HINT_TEXT_MAX', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'y'.repeat(300) });
+    svc.tasks.update(t.id, { status: 'blocked' }, { agentId: agent.id });
+    expect(hinted().at(-1)?.activity?.title).toHaveLength(ACTIVITY_HINT_TEXT_MAX);
+  });
+
+  it('other activity types (task.updated, note.added) emit without a hint', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    events.length = 0;
+    svc.tasks.update(t.id, { description: 'new' }, { agentId: agent.id });
+    svc.tasks.addNote(t.id, { text: 'hello' }, { agentId: agent.id });
+    expect(added().length).toBeGreaterThan(0);
+    expect(hinted()).toEqual([]);
+  });
+
+  it('stale sweep: agent.stale and task.orphaned are hinted with the stale agent', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.claim(svc.tasks.create({ projectId: project.id, title: 'Held' }).id, agent.id);
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 60 * 60_000).toISOString(), agent.id);
+    events.length = 0;
+    svc.agents.sweepStale(15 * 60_000);
+    expect(hinted().map((e) => [e.activity?.type, e.taskId, e.activity?.title, e.activity?.agentName])).toEqual([
+      ['agent.stale', undefined, undefined, 'alice'],
+      ['task.orphaned', t.id, 'Held', 'alice'],
+    ]);
+  });
+
+  it('several status changes in one transaction are not deduped (the key has the activity id)', () => {
+    const { agent, project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
+    events.length = 0;
+    svc.subtasks.sync(
+      t.id,
+      { items: ['a', 'b', 'c'].map((title) => ({ title, status: 'blocked' as const })) },
+      { agentId: agent.id },
+    );
+    const statusHints = hinted().filter((e) => e.activity?.type === 'subtask.status_changed');
+    expect(statusHints.map((e) => e.activity?.subtaskTitle)).toEqual(['a', 'b', 'c']);
+    expect(new Set(statusHints.map((e) => e.activity?.id)).size).toBe(3);
+  });
+
+  it('a rolled-back transaction emits no hinted event; a committed one emits each', () => {
+    const opened = openDb(':memory:');
+    const localBus = new EventBus();
+    const got: ServerEvent[] = [];
+    localBus.subscribe((e) => got.push(e));
+    const local = createServices(opened.db, localBus);
+    const ctx = createContext(opened.db, localBus);
+    const activity = createActivityService(ctx);
+    const { project, agent } = local.agents.register({ name: 'alice', project: 'demo' });
+    const t = local.tasks.create({ projectId: project.id, title: 'T' });
+    const twoChanges = () => {
+      const base = { projectId: project.id, taskId: t.id, agentId: agent.id, type: 'task.status_changed' as const };
+      activity.record({ ...base, payload: { from: 'todo', to: 'blocked' } });
+      activity.record({ ...base, payload: { from: 'blocked', to: 'done' } });
+    };
+    got.length = 0;
+    expect(() =>
+      ctx.mutate(() => {
+        twoChanges();
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(got).toEqual([]);
+    ctx.mutate(twoChanges);
+    expect(got.map((e) => e.activity?.status)).toEqual(['blocked', 'done']);
+    opened.sqlite.close();
   });
 });

@@ -173,12 +173,15 @@ export function createAgentsService(
               })
               .returning()
               .get();
-        deps.activity.record({
-          projectId: project.id,
-          agentId: agent.id,
-          type: 'agent.registered',
-          payload: { name: agent.name, clientProtocol: input.protocolVersion ?? null, protocolStatus: status },
-        });
+        deps.activity.record(
+          {
+            projectId: project.id,
+            agentId: agent.id,
+            type: 'agent.registered',
+            payload: { name: agent.name, clientProtocol: input.protocolVersion ?? null, protocolStatus: status },
+          },
+          { isNew: !existing },
+        );
         ctx.emit({ type: 'agent.changed', projectId: project.id });
         // Re-registering un-marks a stale agent: its open tasks are no longer orphaned.
         if (existing?.staleAt) emitOpenTasks(agent);
