@@ -7,6 +7,7 @@ import {
   AWM_PROTOCOL_VERSION,
   MetaSchema,
   OverviewSchema,
+  ProjectChangelogSchema,
   ProjectMetricsSchema,
   SESSION_GAP_MS,
   ServerEventSchema,
@@ -1321,6 +1322,64 @@ describe('GET /api/projects/:id/metrics', () => {
     expect((await bad('from=yesterday')).status).toBe(400);
     expect((await bad('includeSubtasks=maybe')).status).toBe(400);
     expect((await bad('from=&to=')).status).toBe(200);
+  });
+});
+
+describe('GET /api/projects/:id/export', () => {
+  const seed = () => {
+    const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
+    const t = services.tasks.create({ projectId: project.id, title: 'Ship it', subtasks: ['a', 'b'] });
+    const sub = services.tasks.get(t.id)!.subtasks[0]!;
+    services.subtasks.update(sub.id, { status: 'done' });
+    services.tasks.update(t.id, { status: 'done', summary: { changed: 'Shipped.', files: [], remaining: '' } }, { agentId: agent.id });
+    services.tasks.create({ projectId: project.id, title: 'Open' });
+    return project;
+  };
+
+  it('returns the json changelog by default, no-store', async () => {
+    const project = seed();
+    const res = await app.request(`/api/projects/${project.id}/export`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = ProjectChangelogSchema.parse(await res.json());
+    expect(body.project).toEqual({ id: project.id, name: 'demo' });
+    expect(body.entries.map((e) => [e.title, e.completedBy, e.summary, e.openSubtasks])).toEqual([['Ship it', 'alice', 'Shipped.', 1]]);
+    expect(body.entries[0]).not.toHaveProperty('subtasks');
+  });
+
+  it('format=md returns text/markdown', async () => {
+    const project = seed();
+    const res = await app.request(`/api/projects/${project.id}/export?format=md&includeSubtasks=true`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const md = await res.text();
+    expect(md).toContain('# Changelog: demo');
+    expect(md).toContain('- **Ship it** (alice)\n  Shipped.\n  _(1 subtask not done)_\n  - [x] a\n');
+  });
+
+  it('includeSubtasks=false parses as false; empty values are absent', async () => {
+    const project = seed();
+    const body = ProjectChangelogSchema.parse(await (await app.request(`/api/projects/${project.id}/export?includeSubtasks=false&since=&format=`)).json());
+    expect(body.entries[0]).not.toHaveProperty('subtasks');
+  });
+
+  it('404 (JSON error) for an unknown project, also for format=md', async () => {
+    const res = await app.request('/api/projects/nope/export?format=md');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toHaveProperty('error');
+  });
+
+  it('400 for a bad format, a bad date and since after until', async () => {
+    const p = await createProject();
+    const bad = (q: string) => app.request(`/api/projects/${p.id}/export?${q}`);
+    expect((await bad('format=html')).status).toBe(400);
+    expect((await bad('since=yesterday')).status).toBe(400);
+    expect((await bad('until=2026-02-30')).status).toBe(400);
+    expect((await bad('since=2026-03-02&until=2026-03-01')).status).toBe(400);
+    expect((await bad('includeArchived=maybe')).status).toBe(400);
+    expect((await bad('since=2026-03-01&until=2026-03-01')).status).toBe(200);
   });
 });
 

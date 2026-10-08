@@ -4,6 +4,7 @@ import {
   ArchiveDoneInput,
   CreateProjectInput,
   CreateTemplateInput,
+  ExportQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
@@ -16,6 +17,7 @@ import {
   resolveMetricsWindow,
   resolveTimelineWindow,
 } from '@awm/shared';
+import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
@@ -123,6 +125,20 @@ export function projectRoutes(s: Services) {
     if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
     const gapMs = query.gapMin !== undefined ? query.gapMin * 60_000 : SESSION_GAP_MS;
     return c.json(s.timeline.get(c.req.param('id'), { ...window, gapMs }, nowMs));
+  });
+
+  /** Changelog of done tasks (CONTRACT "Changelog export"); read-only. 400 bad query, 404 unknown project. */
+  app.get('/:id/export', (c) => {
+    const { format, since, until, includeSubtasks, includeArchived } = parseQuery(c, ExportQuery);
+    const changelog = s.changelog.build(c.req.param('id'), { since, until, includeSubtasks, includeArchived });
+    if (format === 'md') {
+      return c.body(renderChangelogMarkdown(changelog), 200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json(changelog);
   });
 
   app.get('/:id/activity', (c) => {

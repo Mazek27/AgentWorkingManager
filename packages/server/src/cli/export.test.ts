@@ -1,0 +1,86 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ProjectChangelogSchema } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { EventBus } from '../events.js';
+import { createServices } from '../services/index.js';
+import { ExportError, runExport } from './export.js';
+
+let dir: string;
+let dbPath: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'awm-export-'));
+  dbPath = path.join(dir, 'awm.db');
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** Seeds projects (each with one done task named after it) and closes the database. */
+function seed(...names: string[]): Record<string, string> {
+  const { sqlite, db } = openDb(dbPath);
+  try {
+    const s = createServices(db, new EventBus());
+    const ids: Record<string, string> = {};
+    for (const name of names) {
+      const p = s.projects.create({ name });
+      ids[name] = p.id;
+      s.tasks.create({ projectId: p.id, title: `${name} task`, status: 'done' });
+    }
+    return ids;
+  } finally {
+    sqlite.close();
+  }
+}
+
+describe('runExport', () => {
+  it('resolves the project by name (case-insensitive) and by id', async () => {
+    const ids = seed('Alpha', 'Beta');
+    const byName = await runExport({ project: 'alpha', dbPath });
+    expect(byName.output).toContain('# Changelog: Alpha');
+    expect(byName.output).toContain('- **Alpha task**');
+    expect(byName.format).toBe('md');
+    const byId = await runExport({ project: ids.Beta, dbPath });
+    expect(byId.output).toContain('# Changelog: Beta');
+  });
+
+  it('works without a project when there is exactly one', async () => {
+    seed('Solo');
+    const r = await runExport({ dbPath });
+    expect(r).toMatchObject({ projectName: 'Solo', total: 1 });
+  });
+
+  it('without a project and several of them, lists the names', async () => {
+    seed('Alpha', 'Beta');
+    await expect(runExport({ dbPath })).rejects.toThrow('Several projects; pass one of: Alpha, Beta');
+    await expect(runExport({ project: 'gamma', dbPath })).rejects.toThrow(ExportError);
+  });
+
+  it('a missing database is an error and is not created', async () => {
+    const missing = path.join(dir, 'nope.db');
+    await expect(runExport({ dbPath: missing })).rejects.toThrow(/Database not found/);
+    expect(existsSync(missing)).toBe(false);
+  });
+
+  it('--format json output parses; bad options are rejected', async () => {
+    seed('Solo');
+    const r = await runExport({ dbPath, format: 'json', since: '2000-01-01', subtasks: true });
+    const body = ProjectChangelogSchema.parse(JSON.parse(r.output));
+    expect(body.since).toBe('2000-01-01T00:00:00.000Z');
+    expect(body.entries[0]!.subtasks).toEqual([]);
+    await expect(runExport({ dbPath, format: 'html' })).rejects.toThrow(ExportError);
+    await expect(runExport({ dbPath, since: '2026-03-02', until: '2026-03-01' })).rejects.toThrow(/since must not be after until/);
+  });
+
+  it('--out writes the file', async () => {
+    seed('Solo');
+    const out = path.join(dir, 'CHANGELOG.md');
+    const r = await runExport({ dbPath, out });
+    expect(r.outPath).toBe(out);
+    expect(await readFile(out, 'utf8')).toBe(r.output);
+  });
+});
