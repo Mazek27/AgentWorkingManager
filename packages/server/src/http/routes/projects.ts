@@ -8,10 +8,13 @@ import {
   ListMessagesQuery,
   ListQuestionsQuery,
   MetricsQuery,
+  SESSION_GAP_MS,
   SetProjectNotesInput,
   TaskFilterSchema,
+  TimelineQuery,
   UpdateProjectInput,
   resolveMetricsWindow,
+  resolveTimelineWindow,
 } from '@awm/shared';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
@@ -110,6 +113,16 @@ export function projectRoutes(s: Services) {
     if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
     const { includeSubtasks, includeArchived } = query;
     return c.json(s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived }, nowMs));
+  });
+
+  /** Per-agent sessions for a Gantt view (CONTRACT "Session timeline"); read-only. 400 bad window, 404 unknown project. */
+  app.get('/:id/timeline', (c) => {
+    const query = parseQuery(c, TimelineQuery);
+    const nowMs = Date.now();
+    const window = resolveTimelineWindow(query, nowMs);
+    if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
+    const gapMs = query.gapMin !== undefined ? query.gapMin * 60_000 : SESSION_GAP_MS;
+    return c.json(s.timeline.get(c.req.param('id'), { ...window, gapMs }, nowMs));
   });
 
   app.get('/:id/activity', (c) => {
