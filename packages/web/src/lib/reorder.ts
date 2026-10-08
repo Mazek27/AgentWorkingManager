@@ -21,3 +21,22 @@ export function beforeIdForDrop(ids: string[], id: string, toIndex: number): str
   next.splice(toIndex, 0, id);
   return next[toIndex + 1] ?? null;
 }
+
+/**
+ * The move request for a drop of `id` at `toIndex` of the loaded `ids` (see beforeIdForDrop). While more rows exist
+ * after the loaded ones (`complete` false), a drop on the last loaded row cannot say "after it" (`beforeId: null` is
+ * the list's real end): the item right before the last row swaps with it as that row moving up; any other such drop
+ * is `'load-more'` (load the next page, then drop again). Undefined when nothing moves.
+ */
+export function dropMove(
+  ids: string[],
+  id: string,
+  toIndex: number,
+  complete = true,
+): { id: string; beforeId: string | null } | 'load-more' | undefined {
+  const beforeId = beforeIdForDrop(ids, id, toIndex);
+  if (beforeId === undefined) return undefined;
+  if (beforeId !== null || complete) return { id, beforeId };
+  const last = ids[ids.length - 1]!;
+  return ids.indexOf(id) === ids.length - 2 ? { id: last, beforeId: id } : 'load-more';
+}

@@ -1,12 +1,14 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useMilestones, useTasks, useTrash } from '../api/queries';
+import type { Status } from '@awm/shared';
+import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '../api/queries';
 import { taskHref } from '../components/TaskCard';
 import { TASK_SEARCH_ID, type FilterChange } from '../components/TaskFilterBar';
 import { projectTabHref } from '../lib/nav';
+import { BOARD_STATUSES } from '../lib/format';
 import {
+  NO_COUNTS,
   archivableCount,
-  countTasks,
   moreFiltersCount,
   navColumns,
   taskIndexOf,
@@ -16,20 +18,31 @@ import { isInteractiveTarget } from '../lib/shortcuts';
 import {
   EMPTY_FILTERS,
   hasActiveFilters,
-  matchesLocal,
   parseFilters,
-  toApiQuery,
+  toPageFilter,
   toSearchParams,
 } from '../lib/taskFilters';
+import { columnPageParams, listPageParams } from '../lib/taskPages';
 import { toggleTrashParam, trashCount } from '../lib/trash';
 import { useHotkeys } from './useHotkeys';
 import { useListSelection } from './useListSelection';
 
+/** The state of the tab's task list as a whole (the List query, or every Board column together). */
+export interface TaskFeed {
+  /** Every query of the tab has rows to show. */
+  loaded: boolean;
+  isPending: boolean;
+  error: Error | null;
+  isPlaceholderData: boolean;
+  /** Tasks matching the filters (all pages; the sum of the columns on the board). */
+  total: number;
+}
+
 /**
- * Everything the Board and List tabs share (spec 3.1 / 3.10): the filters (URL state), the unfiltered and the
- * server-filtered task queries, the locally narrowed `visible` list, counts, the task index (dependency and
- * question titles), milestone names, the trash view toggle, the keyboard selection and the page hotkeys
- * (j / k [h / l on the board], o / Enter, n, t, `/`, Esc).
+ * Everything the Board and List tabs share (spec 3.1 / 3.10): the filters (URL state), the paged task queries
+ * (List: one; Board: one per status column, CONTRACT "Pagination"), the loaded `visible` rows, counts and the task
+ * index (dependency and question titles) from `GET /tasks/index`, milestone names, the trash view toggle, the
+ * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, `/`, Esc).
  */
 export function useProjectTasks({
   projectId,
@@ -46,12 +59,19 @@ export function useProjectTasks({
   const urlFilters = useMemo(() => parseFilters(searchParams), [searchParams]);
   // On the board the columns are the status filter, so a `status` in the URL is ignored there (and kept for List).
   const filters = useMemo(() => (board ? { ...urlFilters, status: null } : urlFilters), [board, urlFilters]);
-  // Unfiltered list (archived ones too while "Show archived" is on): counts, dependency / question titles
-  // (taskIndex), "Archive done". Without the toggle it is the query NewTaskForm shares.
-  const tasks = useTasks(projectId, filters.archived ? { includeArchived: true } : undefined);
-  const apiQuery = useMemo(() => toApiQuery(filters), [filters]);
-  // Server-filtered list (the unfiltered query itself when no server-side filter is active).
-  const filtered = useTasks(projectId, apiQuery);
+  // Counts, "Archive done" and dependency / question titles over the whole project (archived ones too while
+  // "Show archived" is on).
+  const index = useTaskIndex(projectId, filters.archived);
+  const pageFilter = useMemo(() => toPageFilter(filters), [filters]);
+  const trashOpen = searchParams.get('trash') === '1';
+  const list = useTaskPages(projectId, listPageParams(pageFilter), { enabled: !board && !trashOpen });
+  const boardOn = { enabled: board && !trashOpen };
+  const columns: Record<Status, PagedTasks> = {
+    todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo'), boardOn),
+    in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress'), boardOn),
+    blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked'), boardOn),
+    done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
+  };
   const milestones = useMilestones(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
@@ -59,14 +79,13 @@ export function useProjectTasks({
   );
   // Trash view (`?trash=1`): replaces the task list / board; the filters stay in the URL for when it closes.
   const trashQuery = useTrash(projectId);
-  const trashOpen = searchParams.get('trash') === '1';
   const toggleTrash = useCallback(() => setSearchParams((prev) => toggleTrashParam(prev)), [setSearchParams]);
   const trash = useMemo(
     () => ({ query: trashQuery, open: trashOpen, toggle: toggleTrash, count: trashCount(trashQuery.data) }),
     [trashQuery, trashOpen, toggleTrash],
   );
 
-  const counts = useMemo(() => countTasks(tasks.data ?? []), [tasks.data]);
+  const counts = index.data?.counts ?? NO_COUNTS;
   const archivable = archivableCount(counts);
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
@@ -83,16 +102,26 @@ export function useProjectTasks({
   const reorderable = !filtersActive && !filters.archived;
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
-  const taskIndex = useMemo(() => taskIndexOf(tasks.data ?? []), [tasks.data]);
-  const visible = useMemo(
-    () => (filtered.data ?? []).filter((t) => matchesLocal(t, filters)),
-    [filtered.data, filters],
-  );
+  const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
+  const columnLists = BOARD_STATUSES.map((st) => columns[st]);
+  // The loaded rows: the List query's, or every column's in board order (each column is one status).
+  const [todo, inProgress, blocked, done] = [columns.todo.items, columns.in_progress.items, columns.blocked.items, columns.done.items];
+  const boardItems = useMemo(() => [...todo, ...inProgress, ...blocked, ...done], [todo, inProgress, blocked, done]);
+  const visible = board ? boardItems : list.items;
+  const feed: TaskFeed = board
+    ? {
+        loaded: columnLists.every((c) => c.loaded),
+        isPending: columnLists.some((c) => c.isPending),
+        error: columnLists.find((c) => c.error)?.error ?? null,
+        isPlaceholderData: columnLists.some((c) => c.isPlaceholderData),
+        total: columnLists.reduce((n, c) => n + c.total, 0),
+      }
+    : { loaded: list.loaded, isPending: list.isPending, error: list.error, isPlaceholderData: list.isPlaceholderData, total: list.total };
 
   // Keyboard navigation (see lib/shortcuts): the list is one column, the board one column per status.
   const navigate = useNavigate();
-  const columns = useMemo(() => navColumns(view, visible, trashOpen), [view, visible, trashOpen]);
-  const selection = useListSelection(columns, `${projectId}|${view}|${searchParams.toString()}`);
+  const navCols = useMemo(() => navColumns(view, visible, trashOpen), [view, visible, trashOpen]);
+  const selection = useListSelection(navCols, `${projectId}|${view}|${searchParams.toString()}`);
   const selectedTask = useMemo(
     () => (selection.selectedId ? (visible.find((t) => t.id === selection.selectedId) ?? null) : null),
     [visible, selection.selectedId],
@@ -130,11 +159,16 @@ export function useProjectTasks({
     /** Active filters behind the board's "More filters" disclosure (incl. the trash view). */
     moreFilters,
     reorderable,
-    /** Unfiltered project tasks (plus archived ones while "Show archived" is on). */
-    tasks,
-    /** Server-filtered tasks; `visible` adds the local filters (orphaned, needs input). */
-    filtered,
+    /** The task list as a whole (loading, error, placeholder while new filters load, filtered total). */
+    feed,
+    /** The List tab's paged query (infinite scroll). */
+    list,
+    /** The Board's paged query per status column (infinite scroll; `total` = the column count). */
+    columns,
+    /** Loaded rows of the tab (the List's, or the columns' in board order). */
     visible,
+    /** `GET /tasks/index` (counts, titles). */
+    index,
     taskIndex,
     counts,
     archivableCount: archivable,

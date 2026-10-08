@@ -1,4 +1,4 @@
-import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
+import type { Status, TaskIndexCounts, TaskRef, TaskWithCounts } from '@awm/shared';
 import { BOARD_STATUSES } from './format';
 import { groupByStatus } from './board';
 import type { UiFilters } from './taskFilters';
@@ -7,31 +7,20 @@ import type { UiFilters } from './taskFilters';
 export type TaskView = 'board' | 'list';
 
 /**
- * Project totals for the filter bar (never narrowed by the other filters). `archived`: archived tasks in the
- * fetched list (only fetched while "Show archived" is on).
+ * Project totals for the filter bar (never narrowed by the other filters): the task index counts (`GET /tasks/index`).
+ * `archived`: archived tasks, counted only while "Show archived" is on.
  */
-export type TaskCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number; archived: number };
+export type TaskCounts = TaskIndexCounts;
 
-export function countTasks(
-  tasks: ReadonlyArray<Pick<TaskWithCounts, 'status' | 'orphaned' | 'openQuestions' | 'archivedAt'>>,
-): TaskCounts {
-  const c: TaskCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
-  for (const t of tasks) {
-    c.all += 1;
-    c[t.status] += 1;
-    if (t.orphaned) c.orphaned += 1;
-    if (t.openQuestions > 0) c.needsInput += 1;
-    if (t.archivedAt) c.archived += 1;
-  }
-  return c;
-}
+/** All zeros: the counts until the task index arrives. */
+export const NO_COUNTS: TaskCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
 
 /** Done tasks that "Archive done" would archive now (the archived ones are already hidden). */
 export function archivableCount(counts: Pick<TaskCounts, 'done' | 'archived'>): number {
   return Math.max(0, counts.done - counts.archived);
 }
 
-/** Dependency / question titles by task id, from the unfiltered list. */
+/** Dependency / question titles by task id, from the task index (or any unfiltered list). */
 export function taskIndexOf(tasks: ReadonlyArray<Pick<TaskWithCounts, 'id' | 'title' | 'status'>>): Map<string, TaskRef> {
   return new Map(tasks.map((t) => [t.id, { id: t.id, title: t.title, status: t.status }]));
 }
