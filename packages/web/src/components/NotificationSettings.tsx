@@ -5,7 +5,7 @@ import { useNotificationPrefs, useNotifySupport, showNotification } from '../hoo
 import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '../lib/notify';
 import type { NotificationPrefs, NotifySupport } from '../lib/notify';
 import { beep, primeAudio } from '../lib/sound';
-import { btn, mutedText } from '../lib/ui';
+import { btn, btnIcon, mutedText } from '../lib/ui';
 import { Modal } from './Modal';
 
 const SUPPORT_TEXT: Partial<Record<NotifySupport, string>> = {
@@ -44,7 +44,7 @@ function Check({
   );
 }
 
-/** Bell button in the header + settings dialog for desktop notifications (prefs live in this browser). */
+/** Bell button in the sidebar footer + settings dialog for desktop notifications (prefs live in this browser). */
 export function NotificationSettings() {
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useNotificationPrefs();
@@ -89,7 +89,7 @@ export function NotificationSettings() {
         }}
         aria-label={`Notification settings (${active ? 'on' : 'off'})`}
         title={`Desktop notifications: ${active ? 'on' : 'off'}`}
-        className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+        className={btnIcon}
       >
         <BellIcon off={!active} />
       </button>

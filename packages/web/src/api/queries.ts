@@ -138,6 +138,14 @@ export function useProjectActivity(projectId: string) {
   });
 }
 
+/** Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. */
+export function useAgents() {
+  return useQuery({
+    queryKey: keys.agents(),
+    queryFn: () => apiFetch<Agent[]>('/api/agents'),
+  });
+}
+
 export function useProjectAgents(projectId: string) {
   return useQuery({
     queryKey: keys.agentsFor(projectId),

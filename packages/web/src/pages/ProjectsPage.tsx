@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -107,7 +107,7 @@ function ProjectCard({ project, selected = false }: { project: ProjectWithCounts
       to={`/projects/${project.id}`}
       aria-current={selected ? 'true' : undefined}
       data-selected={selected || undefined}
-      className={`${card} block p-4 transition-shadow hover:shadow-md ${selected ? selectedRing : ''}`}
+      className={`${card} block min-w-0 p-4 transition-shadow hover:shadow-md ${selected ? selectedRing : ''}`}
     >
       <h2 className="font-semibold">{project.name}</h2>
       {project.rootPath && (
@@ -154,7 +154,22 @@ function ProjectCard({ project, selected = false }: { project: ProjectWithCounts
 
 export function ProjectsPage() {
   const { data, isPending, error } = useProjects();
-  const [open, setOpen] = useState(false);
+  // `?new=1` (the sidebar's "+ New project") opens the form; closing it drops the param.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const open = searchParams.get('new') === '1';
+  const setOpen = useCallback(
+    (next: boolean) =>
+      setSearchParams(
+        (prev) => {
+          const sp = new URLSearchParams(prev);
+          if (next) sp.set('new', '1');
+          else sp.delete('new');
+          return sp;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
   const navigate = useNavigate();
   // j / k walk the grid in reading order (one column for the selection helper).
   const columns = useMemo(() => [(data ?? []).map((p) => p.id)], [data]);

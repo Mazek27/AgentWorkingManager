@@ -103,12 +103,12 @@ export function moveSelection(columns: readonly (readonly string[])[], current: 
 
 /** Cheat-sheet rows (the `?` dialog). */
 export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: string }> = [
-  { keys: ['j', 'k'], action: 'Select next / previous task (or project)', where: 'Project list, board, projects' },
+  { keys: ['j', 'k'], action: 'Select next / previous task (or project)', where: 'List, Board, Projects' },
   { keys: ['h', 'l'], action: 'Select in the previous / next column', where: 'Board' },
-  { keys: ['o', 'Enter'], action: 'Open the selected task (or project)', where: 'Project, projects' },
-  { keys: ['n'], action: 'New task (New project on the projects page)', where: 'Project, projects' },
-  { keys: ['/'], action: 'Focus the task search', where: 'Project' },
-  { keys: ['t'], action: 'Open the session timeline', where: 'Project' },
+  { keys: ['o', 'Enter'], action: 'Open the selected task (or project)', where: 'List, Board, Projects' },
+  { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
+  { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
+  { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
   { keys: ['1', '2', '3', '4'], action: 'Range 1 h / 6 h / 24 h / 7 d', where: 'Timeline' },
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },
   { keys: ['?'], action: 'Show / hide this help', where: 'Anywhere' },

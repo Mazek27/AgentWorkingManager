@@ -1,22 +1,34 @@
 import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 import { ApiError } from './api/client';
-import { Layout } from './components/Layout';
+import { AppShell } from './components/shell/AppShell';
 import { AuthGate } from './components/TokenGate';
 import { LiveProvider } from './hooks/useLiveUpdates';
 import { EmptyState, Loading } from './components/EmptyState';
+import { webhooksRedirect } from './lib/nav';
 
 // Route-level code splitting: each page (and what only it uses, e.g. dnd-kit) is its own chunk.
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
+const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
+const ProjectLayout = lazy(() => import('./components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
 const ProjectPage = lazy(() => import('./pages/ProjectPage').then((m) => ({ default: m.ProjectPage })));
 const TaskPage = lazy(() => import('./pages/TaskPage').then((m) => ({ default: m.TaskPage })));
 const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })));
-const WebhooksPage = lazy(() => import('./pages/WebhooksPage').then((m) => ({ default: m.WebhooksPage })));
+const MetricsPage = lazy(() => import('./pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
+const NotesPage = lazy(() => import('./pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
+const SettingsPage = lazy(() => import('./pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
+
+/** `/projects/:id/webhooks` (retired page) → the Settings tab, Webhooks section. */
+function WebhooksRedirect() {
+  const { projectId = '' } = useParams();
+  return <Navigate to={webhooksRedirect(projectId)} replace />;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +41,10 @@ const queryClient = new QueryClient({
   },
 });
 
+/**
+ * Routes (docs/plans/ui-redesign-a.md section 2.4): global pages under the AppShell sidebar; `/projects/:id/*`
+ * tabs nested in ProjectLayout (index = Board); the task page outside the tab layout.
+ */
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -36,13 +52,22 @@ export default function App() {
         <LiveProvider>
           <BrowserRouter>
             <Routes>
-              <Route element={<Layout />}>
+              <Route element={<AppShell />}>
                 <Route path="/" element={page(<ProjectsPage />)} />
                 <Route path="/overview" element={page(<OverviewPage />)} />
-                <Route path="/projects/:projectId" element={page(<ProjectPage />)} />
+                <Route path="/inbox" element={page(<InboxPage />)} />
+                <Route path="/agents" element={page(<AgentsPage />)} />
+                <Route path="/webhooks" element={<Navigate to="/" replace />} />
+                <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
+                  <Route index element={page(<ProjectPage view="board" />)} />
+                  <Route path="list" element={page(<ProjectPage view="list" />)} />
+                  <Route path="timeline" element={page(<TimelinePage />)} />
+                  <Route path="metrics" element={page(<MetricsPage />)} />
+                  <Route path="notes" element={page(<NotesPage />)} />
+                  <Route path="settings" element={page(<SettingsPage />)} />
+                </Route>
+                <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />
                 <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
-                <Route path="/projects/:projectId/timeline" element={page(<TimelinePage />)} />
-                <Route path="/projects/:projectId/webhooks" element={page(<WebhooksPage />)} />
                 <Route path="*" element={<EmptyState title="Page not found" />} />
               </Route>
             </Routes>
