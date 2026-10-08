@@ -282,4 +282,14 @@ ALTER TABLE tasks ADD COLUMN external_ref TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_external_ref_uq ON tasks(project_id, external_ref) WHERE external_ref IS NOT NULL;
 `,
   },
+  {
+    // Soft delete (CONTRACT "Soft delete"): tasks / subtasks are moved to the trash instead of being deleted.
+    // Additive only; existing rows get NULL (= live). The subtasks FK cascade now fires only on `awm purge`.
+    id: '0015_soft_delete',
+    sql: `
+ALTER TABLE tasks ADD COLUMN deleted_at TEXT;
+ALTER TABLE subtasks ADD COLUMN deleted_at TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_deleted_idx ON tasks(project_id, deleted_at);
+`,
+  },
 ];

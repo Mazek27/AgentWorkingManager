@@ -10,6 +10,7 @@ import {
   type Question,
   type QuestionStatus,
   type Status,
+  type DeletedSubtask,
   type Subtask,
   type Task,
   type TaskFilter,
@@ -24,6 +25,11 @@ import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
+
+/** Condition on `tasks`: the task is live (not in the trash; CONTRACT "Soft delete"). */
+export const liveTask = isNull(tasks.deletedAt);
+/** Condition on `subtasks`: the subtask itself is live (callers also need its task to be live). */
+export const liveSubtask = isNull(subtasks.deletedAt);
 
 /** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */
 export function templateNamesOf(db: Db, projectId: string): string[] {
@@ -41,7 +47,7 @@ function subtaskCounts(db: Db, where: SQL): Map<string, StatusCounts> {
     .select({ taskId: subtasks.taskId, status: subtasks.status, n: count() })
     .from(subtasks)
     .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
-    .where(where)
+    .where(and(where, liveSubtask))
     .groupBy(subtasks.taskId, subtasks.status)
     .all();
   const map = new Map<string, StatusCounts>();
@@ -58,14 +64,17 @@ const prereq = alias(tasks, 'prereq');
 // Insertion order of edges (created_at ties broken by rowid).
 const edgeOrder = [asc(taskDependencies.createdAt), asc(sql`${taskDependencies}.rowid`)];
 
-/** Prerequisite ids and readiness per dependent task matching `where` (a condition on `tasks`). */
+/**
+ * Prerequisite ids and readiness per dependent task matching `where` (a condition on `tasks`). Deleted prerequisites
+ * are ignored (their edges stay and count again after a restore).
+ */
 function dependencyState(db: Db, where: SQL): Map<string, { blockedBy: string[]; isReady: boolean }> {
   const rows = db
     .select({ taskId: taskDependencies.taskId, depId: prereq.id, depStatus: prereq.status })
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
     .innerJoin(prereq, eq(prereq.id, taskDependencies.dependsOnTaskId))
-    .where(where)
+    .where(and(where, isNull(prereq.deletedAt)))
     .orderBy(...edgeOrder)
     .all();
   const map = new Map<string, { blockedBy: string[]; isReady: boolean }>();
@@ -105,15 +114,20 @@ export function taskLinksOf(db: Db, taskId: string): Links {
 
 /**
  * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,
- * ordered by position, createdAt, id.
+ * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
+ * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
  */
-export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
+export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
   const rows = db
     .select({ task: listColumns, agent: agents })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
     .where(where)
-    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .orderBy(
+      ...(order === 'deleted'
+        ? [desc(tasks.deletedAt), desc(sql`${tasks}.rowid`)]
+        : [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)]),
+    )
     .all();
   if (rows.length === 0) return [];
   const scope = where ?? inArray(tasks.id, rows.map((r) => r.task.id));
@@ -150,32 +164,35 @@ export function questionsOf(db: Db, taskId: string, status?: QuestionStatus): Qu
 
 const refColumns = { id: tasks.id, title: tasks.title, status: tasks.status };
 
-/** Prerequisites (`blockedByTasks`, insertion order) and dependents (`blocks`) of a task, for TaskDetail. */
+/**
+ * Prerequisites (`blockedByTasks`, insertion order) and dependents (`blocks`) of a task, for TaskDetail. Deleted
+ * tasks on the other end are left out.
+ */
 export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRef[]; blocks: TaskRef[] } {
   const blockedByTasks = db
     .select(refColumns)
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
-    .where(eq(taskDependencies.taskId, taskId))
+    .where(and(eq(taskDependencies.taskId, taskId), liveTask))
     .orderBy(...edgeOrder)
     .all();
   const blocks = db
     .select(refColumns)
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
-    .where(eq(taskDependencies.dependsOnTaskId, taskId))
+    .where(and(eq(taskDependencies.dependsOnTaskId, taskId), liveTask))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   return { blockedByTasks, blocks };
 }
 
-/** Prerequisites of `taskId` that are not `done` (insertion order). */
+/** Live prerequisites of `taskId` that are not `done` (insertion order); deleted ones never block. */
 export function unmetDependencies(db: Db, taskId: string): TaskRef[] {
   return db
     .select(refColumns)
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
-    .where(and(eq(taskDependencies.taskId, taskId), ne(tasks.status, 'done')))
+    .where(and(eq(taskDependencies.taskId, taskId), ne(tasks.status, 'done'), liveTask))
     .orderBy(...edgeOrder)
     .all();
 }
@@ -204,16 +221,34 @@ export function assertReady(db: Db, task: Pick<Task, 'id'>, actor: Actor): void 
   );
 }
 
-/** Tasks of a project (optionally only `statuses`); archived tasks only with `includeArchived`. */
+/** Live tasks of a project (optionally only `statuses`); archived tasks only with `includeArchived`. */
 export function tasksInProject(db: Db, projectId: string, statuses?: Status[], includeArchived = false): TaskWithCounts[] {
   return queryTasks(
     db,
     and(
       eq(tasks.projectId, projectId),
+      liveTask,
       statuses ? inArray(tasks.status, statuses) : undefined,
       includeArchived ? undefined : isNull(tasks.archivedAt),
     ),
   );
+}
+
+/** Deleted tasks of a project (archived ones included), newest deleted first (the trash). */
+export function deletedTasksInProject(db: Db, projectId: string): TaskWithCounts[] {
+  return queryTasks(db, and(eq(tasks.projectId, projectId), isNotNull(tasks.deletedAt)), 'deleted');
+}
+
+/** Deleted subtasks of the project's live tasks with their task's title, newest deleted first (the trash). */
+export function deletedSubtasksInProject(db: Db, projectId: string): DeletedSubtask[] {
+  return db
+    .select({ sub: subtasks, taskTitle: tasks.title })
+    .from(subtasks)
+    .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+    .where(and(eq(tasks.projectId, projectId), liveTask, isNotNull(subtasks.deletedAt)))
+    .orderBy(desc(subtasks.deletedAt), desc(sql`${subtasks}.rowid`))
+    .all()
+    .map(({ sub, taskTitle }) => ({ ...sub, taskTitle }));
 }
 
 /** `%term%` for LIKE with `\`, `%` and `_` escaped (use with `ESCAPE '\'`). */
@@ -235,14 +270,15 @@ function termMatch(term: string): SQL {
     likeEsc(tasks.title, p),
     likeEsc(tasks.description, p),
     likeEsc(tasks.notes, p),
-    sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
+    sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND ${matchSub.deletedAt} IS NULL AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
   )!;
 }
 
 /**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list,
  * agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
- * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`.
+ * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
+ * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * Values are bound parameters.
  */
 export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
@@ -257,16 +293,18 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
         : eq(tasks.assignedAgentId, filter.agent),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
-    filter.includeArchived ? undefined : isNull(tasks.archivedAt),
+    filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,
+    filter.includeArchived || filter.deleted ? undefined : isNull(tasks.archivedAt),
     ...terms.map(termMatch),
   )!;
 }
 
+/** Live subtasks of a task, in board order (whether the task itself is live is up to the caller). */
 export function subtasksOf(db: Db, taskId: string): Subtask[] {
   return db
     .select()
     .from(subtasks)
-    .where(eq(subtasks.taskId, taskId))
+    .where(and(eq(subtasks.taskId, taskId), liveSubtask))
     .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
     .all();
 }
@@ -319,7 +357,7 @@ export function recentHandoffs(db: Db, projectId: string, limit: number): Handof
   const rows = db
     .select(briefColumns)
     .from(tasks)
-    .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.summary), sql`json_valid(${tasks.summary})`))
+    .where(and(eq(tasks.projectId, projectId), liveTask, isNotNull(tasks.summary), sql`json_valid(${tasks.summary})`))
     .orderBy(desc(sql`json_extract(${tasks.summary}, '$.createdAt')`), desc(sql`${tasks}.rowid`))
     .limit(limit)
     .all();
@@ -335,7 +373,8 @@ export function dependencyHandoffs(db: Db, taskId: string, limit: number): Hando
     .select(briefColumns)
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
-    .where(and(eq(taskDependencies.taskId, taskId), isNotNull(tasks.summary)))
+    .where(and(eq(taskDependencies.taskId, taskId), liveTask, isNotNull(tasks.summary)))
+
     .orderBy(...edgeOrder)
     .all();
   return rows

@@ -64,7 +64,9 @@ export function describeActivity(a: Activity): string {
       return `moved task from ${statusText(p.from)} to ${statusText(p.to)}${posText}${dodText}`;
     }
     case 'task.deleted':
-      return `deleted task "${str(p.title)}"`;
+      return `moved task "${str(p.title)}" to the trash`;
+    case 'task.restored':
+      return `restored task "${str(p.title)}"`;
     case 'subtask.created':
       return `added subtask "${str(p.title)}"`;
     case 'subtask.updated':
@@ -73,7 +75,14 @@ export function describeActivity(a: Activity): string {
     case 'subtask.status_changed':
       return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;
     case 'subtask.deleted':
-      return `deleted subtask "${str(p.title)}"`;
+      return `moved subtask "${str(p.title)}" to the trash`;
+    case 'subtask.restored':
+      return `restored subtask "${str(p.title)}"`;
+    case 'trash.purged': {
+      const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+      const plural = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+      return `purged ${plural(n(p.tasks), 'task')} and ${plural(n(p.subtasks), 'subtask')} from the trash`;
+    }
     case 'note.added':
       return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
     case 'task.claimed':
@@ -166,14 +175,15 @@ export function protocolChip(a: Activity): string | null {
   return null;
 }
 
-/** Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable, else the human in the UI. */
+/**
+ * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable and `awm purge`, else the human in
+ * the UI.
+ */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
-  return a.type === 'webhook.disabled' ? 'AWM' : 'you (UI)';
+  return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'you (UI)';
 }
-
-const LINKABLE_EXCLUDED = new Set<Activity['type']>(['task.deleted']);
 
 export function ActivityTimeline({
   activity,
@@ -202,7 +212,8 @@ export function ActivityTimeline({
         ) : (
           description
         );
-        const linkable = linkTasks && a.taskId && !LINKABLE_EXCLUDED.has(a.type);
+        // Trashed tasks still open (read-only, with Restore); purged ones have no taskId any more.
+        const linkable = linkTasks && a.taskId;
         return (
           <li key={a.id} className="text-sm">
             <div className="flex items-baseline justify-between gap-2">

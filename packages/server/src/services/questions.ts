@@ -1,4 +1,4 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import {
   MAX_OPEN_QUESTIONS_PER_TASK,
   type AnswerQuestionInput,
@@ -8,7 +8,7 @@ import {
   type Task,
 } from '@awm/shared';
 import { questions, subtasks, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -51,6 +51,15 @@ export function createQuestionsService(
     const q = get(id);
     if (!q) throw new NotFoundError('Question', id);
     return q;
+  };
+
+  /**
+   * Questions of a deleted task keep their rows (status unchanged) but are hidden: answering, cancelling and waiting
+   * fail with the task's NotFoundError until the task is restored (CONTRACT "Soft delete").
+   */
+  const assertTaskLive = (q: Pick<Question, 'taskId'>) => {
+    const t = db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, q.taskId)).get();
+    if (t?.deletedAt) throw new NotFoundError('Task', q.taskId, DELETED_TASK_HINT);
   };
 
   const emitChanged = (q: Pick<Question, 'id' | 'projectId' | 'taskId'>) => {
@@ -103,9 +112,11 @@ export function createQuestionsService(
       const id = ctx.mutate(() => {
         const task = db.select().from(tasks).where(eq(tasks.id, taskId)).get();
         if (!task) throw new NotFoundError('Task', taskId);
+        if (task.deletedAt) throw new NotFoundError('Task', taskId, DELETED_TASK_HINT);
         if (input.subtaskId) {
           const sub = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
           if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', input.subtaskId);
+          if (sub.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
         }
         if (task.status === 'done') throw new ConflictError('Task is done');
         const open =
@@ -160,6 +171,7 @@ export function createQuestionsService(
     answer(id: string, input: AnswerQuestionInput, actor?: Actor): Question {
       ctx.mutate(() => {
         const cur = mustGet(id);
+        assertTaskLive(cur);
         resolve(cur, { status: 'answered', answer: input.answer, answeredByAgentId: actor?.agentId ?? null }, actor, {
           type: 'question.answered',
           payload: { questionId: id, answer: input.answer },
@@ -171,7 +183,11 @@ export function createQuestionsService(
 
     /** Withdraws an open question. 409 when not open. */
     cancel(id: string, actor?: Actor, reason: CancelReason = 'cancelled'): Question {
-      ctx.mutate(() => cancelInTx(mustGet(id), actor, reason));
+      ctx.mutate(() => {
+        const cur = mustGet(id);
+        assertTaskLive(cur);
+        cancelInTx(cur, actor, reason);
+      });
       touch(actor);
       return mustGet(id);
     },
@@ -185,8 +201,8 @@ export function createQuestionsService(
     },
 
     /**
-     * Queues `question.changed` for every open question of the task (wakes waiters before the task is
-     * deleted; the rows go by CASCADE). Must run inside the caller's `ctx.mutate`.
+     * Queues `question.changed` for every open question of the task (wakes waiters when the task is moved to the
+     * trash or restored; the rows stay). Must run inside the caller's `ctx.mutate`.
      */
     emitOpenForTask(task: Pick<Task, 'id' | 'projectId'>): void {
       for (const q of questionsOf(db, task.id, 'open')) {
@@ -199,12 +215,19 @@ export function createQuestionsService(
       return questionsOf(db, taskId);
     },
 
-    /** Newest first, at most PROJECT_QUESTIONS_LIMIT. Throws NotFoundError for an unknown project. */
+    /**
+     * Newest first, at most PROJECT_QUESTIONS_LIMIT; questions of deleted tasks are left out. Throws NotFoundError
+     * for an unknown project.
+     */
     listForProject(projectId: string, status?: QuestionStatus): Question[] {
       deps.projects.mustGet(projectId);
       return queryQuestions(
         db,
-        and(eq(questions.projectId, projectId), status ? eq(questions.status, status) : undefined),
+        and(
+          eq(questions.projectId, projectId),
+          status ? eq(questions.status, status) : undefined,
+          sql`exists (select 1 from ${tasks} where ${tasks.id} = ${questions.taskId} and ${tasks.deletedAt} is null)`,
+        ),
         PROJECT_QUESTIONS_LIMIT,
       );
     },
@@ -213,12 +236,14 @@ export function createQuestionsService(
      * Waits until the question is no longer open, `timeoutMs` passes or `signal` aborts. Never holds a
      * transaction: the first read and the bus subscription happen in the same tick (no event can be
      * missed), then it sleeps until a committed `question.changed` for this question arrives and re-reads
-     * the row. Resolves `{question, timedOut}`; rejects NotFoundError if the question (or its task) is gone.
+     * the row. Resolves `{question, timedOut}`; rejects NotFoundError if the question (or its task) is gone or the
+     * task is moved to the trash.
      */
     waitForAnswer(id: string, timeoutMs: number, signal?: AbortSignal): Promise<WaitResult> {
       let first: Question;
       try {
         first = mustGet(id);
+        assertTaskLive(first);
       } catch (err) {
         return Promise.reject(err);
       }
@@ -240,6 +265,12 @@ export function createQuestionsService(
         const check = (final: boolean) => {
           const q = get(id);
           if (!q) return finish({ error: new NotFoundError('Question', id) });
+          try {
+            assertTaskLive(q);
+          } catch (err) {
+            return finish({ error: err });
+          }
+
           if (q.status !== 'open') return finish({ result: { question: q, timedOut: false } });
           if (final) finish({ result: { question: q, timedOut: true } });
         };

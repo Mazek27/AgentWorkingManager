@@ -176,6 +176,11 @@ export const SubtaskSchema = z.object({
   files: z.array(z.string()),
   /** Linked commit SHAs (lowercase), in link order. */
   commits: z.array(z.string()),
+  /**
+   * When the subtask was moved to the trash, else null (CONTRACT "Soft delete"). Visible only while this is null
+   * and the parent task is live. MCP results omit it while null.
+   */
+  deletedAt: Timestamp.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -211,6 +216,11 @@ export const TaskSchema = z.object({
    * GitHub import / export (read-only for clients; parse with `parseExternalRef`).
    */
   externalRef: z.string().nullable(),
+  /**
+   * When the task was moved to the trash (CONTRACT "Soft delete"), else null. Deleted tasks are hidden from every
+   * list, count and mutation; restore brings them back unchanged. MCP results omit it while null.
+   */
+  deletedAt: Timestamp.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -268,6 +278,9 @@ export const ACTIVITY_TYPES = [
   'webhook.disabled',
   'task.linked',
   'task.unlinked',
+  'task.restored',
+  'subtask.restored',
+  'trash.purged',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -639,8 +652,37 @@ export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
   includeArchived: z.boolean().optional().describe('Include archived (old done) tasks. Default false.'),
+  deleted: z
+    .boolean()
+    .optional()
+    .describe('true = list only deleted tasks (the trash), newest deleted first. Default false.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
+
+// ---------------------------------------------------------------------------
+// Soft delete (CONTRACT "Soft delete")
+// ---------------------------------------------------------------------------
+
+/** MCP `restore_task`: restore the task, or with `subtaskId` one deleted subtask of the (live) task. */
+export const RestoreTaskInput = z.object({ subtaskId: Id.optional() });
+export type RestoreTaskInput = z.infer<typeof RestoreTaskInput>;
+
+/** A deleted subtask of a live task, with its task's title (trash listing). */
+export const DeletedSubtaskSchema = SubtaskSchema.extend({ taskTitle: z.string() });
+export type DeletedSubtask = z.infer<typeof DeletedSubtaskSchema>;
+
+/** `GET /api/projects/:id/trash`: deleted tasks and deleted subtasks of live tasks, newest deleted first. */
+export const TrashSchema = z.object({
+  tasks: z.array(TaskWithCountsSchema),
+  subtasks: z.array(DeletedSubtaskSchema),
+});
+export type Trash = z.infer<typeof TrashSchema>;
+
+/** `GET /api/tasks/:id?includeDeleted=true`: return a deleted task too (the UI's trash view). */
+export const GetTaskQuery = z.object({
+  includeDeleted: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.stringbool().optional()),
+});
+export type GetTaskQuery = z.infer<typeof GetTaskQuery>;
 
 // ---------------------------------------------------------------------------
 // Archiving (CONTRACT "Archiving")
@@ -713,6 +755,8 @@ export const TaskFilterBaseSchema = z.object({
   updatedTo: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Include archived tasks (default false): `true|false|1|0|yes|no|on|off`. */
   includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** Only deleted tasks (the trash), newest deleted first; archived ones included. Default false. */
+  deleted: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>

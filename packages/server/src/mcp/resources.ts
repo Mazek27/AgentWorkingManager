@@ -6,7 +6,7 @@ import type { Variables } from '@modelcontextprotocol/sdk/shared/uriTemplate.js'
 import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { NotFoundError } from '../errors.js';
 import type { Services } from '../services/index.js';
-import { MCP_TASK_ACTIVITY_LIMIT, taskResult } from './results.js';
+import { MCP_TASK_ACTIVITY_LIMIT, lean, taskResult } from './results.js';
 
 export const PROJECT_TASKS_URI = 'awm://project/{projectId}/tasks';
 export const TASK_URI = 'awm://task/{taskId}';
@@ -69,7 +69,7 @@ export function registerResources(server: McpServer, services: Services): void {
     },
     (uri, vars) => {
       const projectId = variable(vars, 'projectId');
-      return readOrFail(uri, () => ({ tasks: tasks.list(projectId) }));
+      return readOrFail(uri, () => ({ tasks: tasks.list(projectId).map(lean) }));
     },
   );
 
@@ -94,8 +94,7 @@ export function registerResources(server: McpServer, services: Services): void {
     (uri, vars) => {
       const taskId = variable(vars, 'taskId');
       return readOrFail(uri, () => {
-        const detail = tasks.get(taskId);
-        if (!detail) throw new NotFoundError('Task', taskId);
+        const detail = tasks.mustGet(taskId);
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
       });
     },

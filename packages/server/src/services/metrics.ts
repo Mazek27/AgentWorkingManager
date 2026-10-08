@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import {
   METRICS_TASKS_MAX,
   METRICS_UI_AGENT_NAME,
@@ -59,6 +59,8 @@ interface Track {
   ms: StatusMs;
   closed: boolean;
   deleted: boolean;
+  /** A subtask closed because its task was deleted (reopened when the task is restored). */
+  closedWithTask: boolean;
   /** A real transition happened inside the window. */
   touched: boolean;
   /** Latest transition to done (creation in `done` counts) and who made it. */
@@ -122,6 +124,7 @@ function replayStatus(input: ReplayInput) {
     ms: zeroMs(),
     closed: false,
     deleted: false,
+    closedWithTask: false,
     touched: false,
     doneAt: status === 'done' ? since : null,
     doneBy: status === 'done' ? actor : null,
@@ -163,6 +166,16 @@ function replayStatus(input: ReplayInput) {
     if (deleted && inWindow(t)) tr.touched = true;
   };
 
+  /** Reopens a track closed by a delete (soft delete: `task.restored` / `subtask.restored`). */
+  const reopen = (tr: Track, t: number) => {
+    if (!tr.closed || !tr.deleted) return;
+    tr.closed = false;
+    tr.deleted = false;
+    tr.closedWithTask = false;
+    tr.since = Math.max(tr.since, t);
+    if (inWindow(t)) tr.touched = true;
+  };
+
   /** Newest row per task up to `to`, for ordering the task list. */
   const lastActivity = new Map<string, number>();
 
@@ -188,8 +201,16 @@ function replayStatus(input: ReplayInput) {
       } else if (row.type === 'task.deleted') {
         const tr = implicit(taskTracks, row, taskId, taskId, t);
         close(tr, t, true);
-        // The cascade writes no subtask.deleted rows.
-        for (const sub of subTracks.values()) if (sub.taskId === taskId) close(sub, t, true);
+        // Deleting a task writes no subtask.deleted rows; its subtasks disappear with it.
+        for (const sub of subTracks.values()) {
+          if (sub.taskId !== taskId || sub.closed) continue;
+          close(sub, t, true);
+          sub.closedWithTask = true;
+        }
+      } else if (row.type === 'task.restored') {
+        const tr = taskTracks.get(taskId);
+        if (tr) reopen(tr, t);
+        for (const sub of subTracks.values()) if (sub.taskId === taskId && sub.closedWithTask) reopen(sub, t);
       }
     } else if (row.taskId && row.subtaskId) {
       const id = row.subtaskId;
@@ -202,6 +223,9 @@ function replayStatus(input: ReplayInput) {
         if (to) transition(implicit(subTracks, row, id, row.taskId, t), to, t, actor);
       } else if (row.type === 'subtask.deleted') {
         close(implicit(subTracks, row, id, row.taskId, t), t, true);
+      } else if (row.type === 'subtask.restored') {
+        const tr = subTracks.get(id);
+        if (tr) reopen(tr, t);
       }
     }
   }
@@ -459,8 +483,9 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
       const taskRows = db
         .select({ id: tasks.id, title: tasks.title, status: tasks.status, createdAt: tasks.createdAt, archivedAt: tasks.archivedAt })
         .from(tasks)
-        .where(eq(tasks.projectId, projectId))
+        .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))
         .all();
+      // Live rows only: trashed tasks / subtasks were closed by their delete row in the replay.
       const subtaskRows = db
         .select({
           id: subtasks.id,
@@ -472,9 +497,10 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
         })
         .from(subtasks)
         .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
-        .where(eq(tasks.projectId, projectId))
+        .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(subtasks.deletedAt)))
         .all();
       const agentRows = db
+
         .select({ id: agents.id, name: agents.name, lastSeenAt: agents.lastSeenAt })
         .from(agents)
         .where(eq(agents.projectId, projectId))

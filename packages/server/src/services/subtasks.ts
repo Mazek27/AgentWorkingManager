@@ -1,7 +1,7 @@
 import { asc, eq, max } from 'drizzle-orm';
 import type { AddSubtasksInput, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
-import { NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -27,18 +27,24 @@ export function createSubtasksService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
+  /** The subtask row, deleted ones included (callers check `deletedAt`). */
   const get = (id: string): Subtask | null => db.select().from(subtasks).where(eq(subtasks.id, id)).get() ?? null;
 
+  /** The live task; a deleted one is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): Task => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
     if (!t) throw new NotFoundError('Task', id);
+    if (t.deletedAt) throw new NotFoundError('Task', id, DELETED_TASK_HINT);
     return t;
   };
 
+  /** A live subtask of a live task (a deleted parent reports the task's NotFoundError). */
   const mustGetWithTask = (id: string): { sub: Subtask; task: Task } => {
     const sub = get(id);
     if (!sub) throw new NotFoundError('Subtask', id);
-    return { sub, task: mustGetTask(sub.taskId) };
+    const task = mustGetTask(sub.taskId);
+    if (sub.deletedAt) throw new NotFoundError('Subtask', id, DELETED_SUBTASK_HINT);
+    return { sub, task };
   };
 
   /**
@@ -184,10 +190,16 @@ export function createSubtasksService(
       return result;
     },
 
+    /**
+     * Moves the subtask to the trash (CONTRACT "Soft delete"): sets `deletedAt`, bumps the task's `updatedAt`,
+     * records `subtask.deleted {title}`. Never a status change (no parent promotion).
+     */
     delete(id: string, actor?: Actor): void {
       ctx.mutate(() => {
         const { sub, task } = mustGetWithTask(id);
-        db.delete(subtasks).where(eq(subtasks.id, id)).run();
+        const ts = now();
+        db.update(subtasks).set({ deletedAt: ts }).where(eq(subtasks.id, id)).run();
+        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
         deps.activity.record({
           projectId: task.projectId,
           taskId: task.id,
@@ -197,15 +209,49 @@ export function createSubtasksService(
           payload: { title: sub.title },
         });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
+        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
       });
       touch(actor);
+    },
+
+    /**
+     * Brings a deleted subtask back (same position, status and notes). Missing / purged -> NotFoundError; parent
+     * task deleted -> ConflictError (restore the task first); not deleted -> ConflictError. Records
+     * `subtask.restored {title}`; never promotes the parent.
+     */
+    restore(id: string, actor?: Actor): Subtask {
+      const result = ctx.mutate(() => {
+        const sub = get(id);
+        if (!sub) throw new NotFoundError('Subtask', id);
+        const task = db.select().from(tasks).where(eq(tasks.id, sub.taskId)).get();
+        if (!task) throw new NotFoundError('Task', sub.taskId);
+        if (task.deletedAt) throw new ConflictError('Parent task is deleted; restore the task first');
+        if (!sub.deletedAt) throw new ConflictError('Subtask is not deleted');
+        const ts = now();
+        db.update(subtasks).set({ deletedAt: null }).where(eq(subtasks.id, id)).run();
+        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
+        deps.activity.record({
+          projectId: task.projectId,
+          taskId: task.id,
+          subtaskId: id,
+          agentId: actor?.agentId,
+          type: 'subtask.restored',
+          payload: { title: sub.title },
+        });
+        ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
+        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        return get(id)!;
+      });
+      touch(actor);
+      return result;
     },
 
     /**
      * Mirrors a todo list onto the task's subtasks in one transaction (CONTRACT "Subtask sync"):
      * items match existing subtasks by trimmed, case-sensitive title in order (each subtask matches at most once);
      * matched rows get their status updated, unmatched items are appended in item order, and unmatched
-     * subtasks are deleted only with `prune`. A no-op sync writes nothing and emits nothing.
+     * subtasks are moved to the trash only with `prune`. Only live subtasks are matched (a trashed one is never
+     * resurrected; a matching item creates a new row). A no-op sync writes nothing and emits nothing.
      */
     sync(taskId: string, input: SyncSubtasksInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -241,7 +287,8 @@ export function createSubtasksService(
           statusChanged = true;
         }
 
-        const maxPos = existing.reduce((m, sub) => Math.max(m, sub.position), 0);
+        // Trashed subtasks keep their slot: new rows go after every row, deleted ones included.
+        const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
         toCreate.forEach(({ title, status }, i) => {
           const sub = db
             .insert(subtasks)
@@ -257,7 +304,7 @@ export function createSubtasksService(
 
         if (input.prune) {
           for (const sub of unmatched) {
-            db.delete(subtasks).where(eq(subtasks.id, sub.id)).run();
+            db.update(subtasks).set({ deletedAt: ts }).where(eq(subtasks.id, sub.id)).run();
             deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.deleted', payload: { title: sub.title } });
             emitSub(sub.id);
             changedRows++;
@@ -268,9 +315,8 @@ export function createSubtasksService(
         if (changedRows > 0) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId });
       });
       touch(actor);
-      const detail = deps.tasks.get(taskId);
-      if (!detail) throw new NotFoundError('Task', taskId);
-      return detail;
+      return deps.tasks.mustGet(taskId);
+
     },
   };
 }

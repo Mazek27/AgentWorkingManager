@@ -427,6 +427,31 @@ describe('migration 0014_github_issues', () => {
   });
 });
 
+describe('migration 0015_soft_delete', () => {
+  it('adds deleted_at to tasks and subtasks of a DB at 0014 with data; existing rows stay live; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0015'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('s0', 't0', 'Step', 'todo', 1, ts, ts);
+
+    const upTo0015 = MIGRATIONS.filter((m) => m.id < '0016');
+    expect(runMigrations(sqlite, upTo0015)).toEqual(['0015_soft_delete']);
+    expect(runMigrations(sqlite, upTo0015)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, deleted_at FROM tasks').get()).toEqual({ title: 'Existing', deleted_at: null });
+    expect(sqlite.prepare('SELECT title, deleted_at FROM subtasks').get()).toEqual({ title: 'Step', deleted_at: null });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_deleted_idx');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

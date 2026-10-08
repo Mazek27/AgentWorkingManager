@@ -1,4 +1,4 @@
-import { asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
   shortenProjectNotes,
@@ -214,14 +214,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const grouped = db
         .select({ projectId: tasks.projectId, status: tasks.status, n: count() })
         .from(tasks)
-        .where(isNull(tasks.archivedAt))
+        .where(and(isNull(tasks.archivedAt), isNull(tasks.deletedAt)))
         .groupBy(tasks.projectId, tasks.status)
         .all();
       const archived = new Map(
         db
           .select({ projectId: tasks.projectId, n: count() })
           .from(tasks)
-          .where(isNotNull(tasks.archivedAt))
+          .where(and(isNotNull(tasks.archivedAt), isNull(tasks.deletedAt)))
           .groupBy(tasks.projectId)
           .all()
           .map((r) => [r.projectId, r.n]),
@@ -237,8 +237,10 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         db
           .select({ projectId: questions.projectId, n: count() })
           .from(questions)
-          .where(eq(questions.status, 'open'))
+          .innerJoin(tasks, eq(tasks.id, questions.taskId))
+          .where(and(eq(questions.status, 'open'), isNull(tasks.deletedAt)))
           .groupBy(questions.projectId)
+
           .all()
           .map((r) => [r.projectId, r.n]),
       );

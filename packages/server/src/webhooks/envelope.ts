@@ -30,24 +30,36 @@ const titleFrom = (payload: Record<string, unknown>) => (typeof payload.title ==
 
 /**
  * Envelope v1 of an activity row (CONTRACT "Webhooks"): current task / subtask title and status, read in the
- * activity's own transaction. A deleted task or subtask (`*.deleted`, or gone by now) keeps its id with the
- * payload title (if any) and `status: null`.
+ * activity's own transaction. A deleted task or subtask (in the trash, or purged by now) keeps its id with its
+ * title (the payload title once purged, if any) and `status: null`; a subtask of a trashed task counts as deleted.
  */
 export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id' | 'name'>, publicUrl: string | null): WebhookEnvelope {
   let task: WebhookEnvelope['task'] = null;
   let subtask: WebhookEnvelope['subtask'] = null;
+  let taskDeleted = false;
   if (row.taskId) {
-    const t = db.select({ title: tasks.title, status: tasks.status }).from(tasks).where(eq(tasks.id, row.taskId)).get();
+    const t = db
+      .select({ title: tasks.title, status: tasks.status, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, row.taskId))
+      .get();
     const fallback = row.subtaskId ? null : titleFrom(row.payload);
-    task = t
-      ? { id: row.taskId, title: t.title, status: StatusSchema.parse(t.status) }
-      : { id: row.taskId, title: fallback ?? '(deleted task)', status: null };
+    taskDeleted = !t || t.deletedAt !== null;
+    task =
+      t && !t.deletedAt
+        ? { id: row.taskId, title: t.title, status: StatusSchema.parse(t.status) }
+        : { id: row.taskId, title: t?.title ?? fallback ?? '(deleted task)', status: null };
   }
   if (row.subtaskId) {
-    const s = db.select({ title: subtasks.title, status: subtasks.status }).from(subtasks).where(eq(subtasks.id, row.subtaskId)).get();
-    subtask = s
-      ? { id: row.subtaskId, title: s.title, status: StatusSchema.parse(s.status) }
-      : { id: row.subtaskId, title: titleFrom(row.payload) ?? '(deleted subtask)', status: null };
+    const s = db
+      .select({ title: subtasks.title, status: subtasks.status, deletedAt: subtasks.deletedAt })
+      .from(subtasks)
+      .where(eq(subtasks.id, row.subtaskId))
+      .get();
+    subtask =
+      s && !s.deletedAt && !taskDeleted
+        ? { id: row.subtaskId, title: s.title, status: StatusSchema.parse(s.status) }
+        : { id: row.subtaskId, title: s?.title ?? titleFrom(row.payload) ?? '(deleted subtask)', status: null };
   }
   return capSize({
     version: 1,

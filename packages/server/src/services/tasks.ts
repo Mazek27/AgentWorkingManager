@@ -19,10 +19,11 @@ import {
   type TaskSummary,
   type TaskDetail,
   type TaskWithCounts,
+  type Trash,
   type UpdateTaskInput,
 } from '@awm/shared';
 import { projects, subtasks, taskDependencies, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -35,9 +36,12 @@ import type { QuestionsService } from './questions.js';
 import type { TemplatesService } from './templates.js';
 import {
   assertReady,
+  deletedSubtasksInProject,
+  deletedTasksInProject,
   dependencyHandoffs,
   dependencyRefs,
   dependentIds,
+  liveTask,
   parseSummary,
   queryTasks,
   questionsOf,
@@ -137,14 +141,23 @@ export function createTasksService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
+  /** NotFoundError for a task that is missing, with the restore hint when it is in the trash. */
+  const notFound = (id: string): NotFoundError => {
+    const row = db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, id)).get();
+    return new NotFoundError('Task', id, row?.deletedAt ? DELETED_TASK_HINT : undefined);
+  };
+
+  /** The live task row; a deleted task is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): TaskRow => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
     if (!t) throw new NotFoundError('Task', id);
+    if (t.deletedAt) throw new NotFoundError('Task', id, DELETED_TASK_HINT);
     return t;
   };
 
-  function get(id: string): TaskDetail | null {
-    const [task] = queryTasks(db, eq(tasks.id, id));
+  /** The task's detail; null when missing or deleted (unless `includeDeleted`, for the UI's trash view). */
+  function get(id: string, opts: { includeDeleted?: boolean } = {}): TaskDetail | null {
+    const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask));
     if (!task) return null;
     return {
       ...task,
@@ -157,9 +170,9 @@ export function createTasksService(
     };
   }
 
-  const mustGetDetail = (id: string): TaskDetail => {
-    const d = get(id);
-    if (!d) throw new NotFoundError('Task', id);
+  const mustGetDetail = (id: string, opts: { includeDeleted?: boolean } = {}): TaskDetail => {
+    const d = get(id, opts);
+    if (!d) throw notFound(id);
     return d;
   };
 
@@ -170,18 +183,23 @@ export function createTasksService(
     return holder && !deps.agents.isStale(holder, nowMs) ? holder : null;
   };
 
-  /** Current prerequisite ids of a task. */
+  /**
+   * Current live prerequisite ids of a task. Edges to deleted tasks are hidden: `blockedBy` replaces only the live
+   * ones, so a hidden edge comes back when its task is restored.
+   */
   const prerequisiteIds = (taskId: string): string[] =>
     db
       .select({ id: taskDependencies.dependsOnTaskId })
       .from(taskDependencies)
-      .where(eq(taskDependencies.taskId, taskId))
+      .innerJoin(tasks, eq(tasks.id, taskDependencies.dependsOnTaskId))
+      .where(and(eq(taskDependencies.taskId, taskId), liveTask))
       .all()
       .map((r) => r.id);
 
   /**
    * First cycle the edges `task -> ids` would close, as a path starting and ending at `task.id`, or null.
-   * Walks every edge in the task's project, with the task's own edges replaced by `ids`.
+   * Walks every edge in the task's project (edges of deleted tasks too, so a restore can never close a cycle),
+   * with the task's own live edges replaced by `ids`.
    */
   const findCycle = (task: Task, ids: string[]): string[] | null => {
     const edges = new Map<string, string[]>();
@@ -192,7 +210,8 @@ export function createTasksService(
       .where(eq(tasks.projectId, task.projectId))
       .all();
     for (const { from, to } of rows) edges.set(from, [...(edges.get(from) ?? []), to]);
-    edges.set(task.id, ids);
+    const live = new Set(prerequisiteIds(task.id));
+    edges.set(task.id, [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids]);
     const visited = new Set<string>();
     const walk = (node: string, path: string[]): string[] | null => {
       if (node === task.id) return path;
@@ -226,6 +245,7 @@ export function createTasksService(
     for (const id of wanted) {
       const dep = found.find((t) => t.id === id);
       if (!dep) throw new NotFoundError('Task', id);
+      if (dep.deletedAt) throw new NotFoundError('Task', id, DELETED_TASK_HINT);
       if (dep.projectId !== task.projectId) throw new ConflictError(`Task #${id} belongs to another project`);
     }
     const current = prerequisiteIds(task.id);
@@ -395,13 +415,25 @@ export function createTasksService(
   };
 
   return {
-    /** Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project. */
+    /**
+     * Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project.
+     * `deleted: true` lists only deleted tasks, newest deleted first.
+     */
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
-      return queryTasks(db, taskFilterWhere(projectId, filter));
+      return queryTasks(db, taskFilterWhere(projectId, filter), filter.deleted ? 'deleted' : 'board');
     },
 
     get,
+
+    /** Like `get`, but a missing task is a NotFoundError (with the restore hint when it is deleted). */
+    mustGet: mustGetDetail,
+
+    /** The project's trash: deleted tasks and deleted subtasks of live tasks, newest deleted first. */
+    trash(projectId: string): Trash {
+      deps.projects.mustGet(projectId);
+      return { tasks: deletedTasksInProject(db, projectId), subtasks: deletedSubtasksInProject(db, projectId) };
+    },
 
     /**
      * Open tasks (todo / in_progress / blocked) across all projects, newest `updatedAt` first, at most `limit`.
@@ -418,7 +450,7 @@ export function createTasksService(
         })
         .from(tasks)
         .innerJoin(projects, eq(tasks.projectId, projects.id))
-        .where(inArray(tasks.status, [...OPEN_STATUSES]))
+        .where(and(inArray(tasks.status, [...OPEN_STATUSES]), liveTask))
         .orderBy(desc(tasks.updatedAt), asc(tasks.id))
         .limit(limit)
         .all();
@@ -661,6 +693,7 @@ export function createTasksService(
         opts.projectId ? eq(tasks.projectId, opts.projectId) : undefined,
         eq(tasks.status, 'done'),
         isNull(tasks.archivedAt),
+        liveTask,
         lte(tasks.updatedAt, cutoff),
       );
       const payload = { auto: opts.auto === true, olderThanDays: opts.olderThanDays };
@@ -702,16 +735,17 @@ export function createTasksService(
     },
 
     /**
-     * Subtasks, questions and dependency edges are removed by ON DELETE CASCADE; activity rows are kept.
-     * Each task that waited on the deleted one records `task.dependencies_changed {removed: [id], reason: 'deleted'}`.
-     * Open questions emit `question.changed` (no activity) so waiters wake and see them gone.
+     * Moves the task to the trash (CONTRACT "Soft delete"): sets `deletedAt` (and `updatedAt`); status, assignee,
+     * notes, position, subtasks, questions, links and dependency edges are kept untouched. The task then answers
+     * NotFound everywhere except `get(id, {includeDeleted})`, the trash and `restore`. Tasks waiting on it stop
+     * counting it as a prerequisite (`task.changed` for each, no activity). Open questions emit `question.changed`
+     * so waiters wake (and get NotFound). Already deleted / missing -> NotFoundError.
      */
     delete(id: string, actor?: Actor): void {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
-        const dependents = dependentIds(db, id);
-        deps.questions.emitOpenForTask(cur);
-        db.delete(tasks).where(eq(tasks.id, id)).run();
+        const ts = now();
+        db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(eq(tasks.id, id)).run();
         deps.activity.record({
           projectId: cur.projectId,
           taskId: id,
@@ -720,18 +754,36 @@ export function createTasksService(
           payload: { title: cur.title },
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-        for (const depId of dependents) {
-          deps.activity.record({
-            projectId: cur.projectId,
-            taskId: depId,
-            agentId: actor?.agentId,
-            type: 'task.dependencies_changed',
-            payload: { added: [], removed: [id], reason: 'deleted' },
-          });
-          ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: depId });
-        }
+        deps.questions.emitOpenForTask(cur);
+        emitDependents(cur);
       });
       touch(actor);
+    },
+
+    /**
+     * Brings a deleted task back exactly as it was (status, assignee, notes, position, subtasks except the ones
+     * deleted on their own). Missing (never existed / purged) -> NotFoundError; live -> ConflictError.
+     * Records `task.restored {title}`.
+     */
+    restore(id: string, actor?: Actor): TaskDetail {
+      ctx.mutate(() => {
+        const cur = db.select().from(tasks).where(eq(tasks.id, id)).get();
+        if (!cur) throw new NotFoundError('Task', id);
+        if (!cur.deletedAt) throw new ConflictError('Task is not deleted');
+        db.update(tasks).set({ deletedAt: null, updatedAt: now() }).where(eq(tasks.id, id)).run();
+        deps.activity.record({
+          projectId: cur.projectId,
+          taskId: id,
+          agentId: actor?.agentId,
+          type: 'task.restored',
+          payload: { title: cur.title },
+        });
+        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        deps.questions.emitOpenForTask(cur);
+        emitDependents(cur);
+      });
+      touch(actor);
+      return mustGetDetail(id);
     },
 
     /**
@@ -746,6 +798,7 @@ export function createTasksService(
         if (input.subtaskId) {
           const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
           if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
+          if (found.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
           sub = found;
         }
         const target = sub ?? task;
@@ -792,7 +845,9 @@ export function createTasksService(
         if (input.subtaskId) {
           const sub = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
           if (!sub || sub.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
+          if (sub.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
           db.update(subtasks)
+
             .set({ notes: appendNote(sub.notes, input.text), updatedAt: ts })
             .where(eq(subtasks.id, sub.id))
             .run();

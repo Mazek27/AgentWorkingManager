@@ -39,8 +39,8 @@ export interface SessionOptions {
   lastSeenAt?: (agentId: string) => number | undefined;
 }
 
-/** Server-written rows attributed to an agent that are not the agent's own work. */
-const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned']);
+/** Rows that are not an actor's own work: server sweeps attributed to an agent, and `awm purge` maintenance. */
+const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned', 'trash.purged']);
 
 /** Key of an actor in the builder's result: the agent id, `''` for the UI. */
 export const actorKey = (agentId: string | null) => agentId ?? '';
