@@ -30,13 +30,14 @@ import type {
   UpdateTaskInput,
   UpdateTemplateInput,
 } from '@awm/shared';
-import { apiFetch, jsonBody } from './client';
+import { apiFetch, apiFetchText, jsonBody } from './client';
 import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
 import { taskFilterQueryString } from '../lib/taskFilters';
 import { moveBefore } from '../lib/reorder';
 import { metricsSearch, type MetricsRange } from '../lib/metrics';
 import { timelineSearch, type TimelineRange } from '../lib/timeline';
+import { changelogSearch, type ChangelogParams } from '../lib/changelog';
 
 export type { ProjectWithCounts };
 
@@ -152,6 +153,17 @@ export function useTimeline(projectId: string, range: TimelineRange) {
     queryKey: keys.timelineFor(projectId, range),
     queryFn: () => apiFetch<Timeline>(`/api/projects/${encodeURIComponent(projectId)}/timeline${timelineSearch(range)}`),
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Markdown changelog preview (`GET /api/projects/:id/export?format=md`); fetched only while the Export modal is open. */
+export function useChangelogMarkdown(projectId: string, params: ChangelogParams, enabled: boolean) {
+  const search = changelogSearch(params);
+  return useQuery({
+    queryKey: keys.changelogFor(projectId, search),
+    queryFn: () => apiFetchText(`/api/projects/${encodeURIComponent(projectId)}/export${search}`),
+    enabled,
     placeholderData: keepPreviousData,
   });
 }

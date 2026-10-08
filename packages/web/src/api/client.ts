@@ -10,12 +10,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+/** Fetches `path`; a network failure or a non-2xx answer throws ApiError (message from the JSON `{error}` body). */
+async function request(path: string, init: RequestInit | undefined, accept: string): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (init?.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  headers.set('Accept', 'application/json');
+  headers.set('Accept', accept);
 
   let res: Response;
   try {
@@ -36,10 +37,20 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
     throw new ApiError(res.status, message, details);
   }
+  return res;
+}
 
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init, 'application/json');
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Like apiFetch, for text responses (e.g. `text/markdown`); errors are mapped the same way. */
+export async function apiFetchText(path: string, init?: RequestInit): Promise<string> {
+  const res = await request(path, init, 'text/markdown, text/plain, */*');
+  return res.text();
 }
 
 export function jsonBody(value: unknown): RequestInit {

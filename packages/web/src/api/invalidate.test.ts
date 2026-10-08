@@ -50,3 +50,14 @@ describe('invalidateForEvent: timeline', () => {
     expect(keys.timelineFor('p', '6h').slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
+
+describe('invalidateForEvent: changelog', () => {
+  it('task.changed and subtask.changed refresh every changelog preview of the project', () => {
+    for (const type of ['task.changed', 'subtask.changed'] as const) {
+      expect(invalidatedBy({ type, projectId: 'p', taskId: 't' })).toContainEqual(['changelog', 'p']);
+    }
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['changelog', 'p']);
+    const prefix = keys.changelog('p');
+    expect(keys.changelogFor('p', '?format=md').slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});
