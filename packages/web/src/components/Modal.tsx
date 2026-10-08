@@ -24,7 +24,10 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(e) => {
+        // React propagates `close` through the component tree: ignore a nested dialog's (e.g. a ConfirmDialog).
+        if (e.target === e.currentTarget) onClose();
+      }}
       onClick={(e) => {
         // Click on the backdrop (the dialog element itself) closes.
         if (e.target === e.currentTarget) onClose();

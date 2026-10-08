@@ -1,12 +1,16 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
+import { useDeleteTask } from '../api/queries';
 import { useTick } from '../hooks/useTick';
 import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
+import { ConfirmDialog } from './ConfirmDialog';
 import { DodChip } from './DodChip';
 import { LiveDot } from './LiveDot';
 import { OrphanedPill } from './OrphanedPill';
 import { ProgressBar } from './ProgressBar';
+import { DragHandle } from './SortableList';
 import { StatusBadge } from './StatusBadge';
 
 const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium';
@@ -35,70 +39,131 @@ export function NeedsInputBadge({ count }: { count: number }) {
   );
 }
 
-export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?: Map<string, TaskRef> }) {
+/** Confirm text for deleting a task: its subtasks (and how many are open) go with it, activity stays. */
+export function deleteTaskText(title: string, counts: { total: number; done: number }): string {
+  const open = counts.total - counts.done;
+  const subs =
+    counts.total > 0 ? ` and its ${counts.total} subtask${counts.total === 1 ? '' : 's'}${open > 0 ? ` (${open} open)` : ''}` : '';
+  return `Delete task "${title}"${subs}? Activity history is kept.`;
+}
+
+/** Trash button + confirm dialog for a task card (a sibling of the card link, never inside it). */
+function DeleteTaskButton({ task }: { task: TaskWithCounts }) {
+  const del = useDeleteTask();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          del.reset();
+          setOpen(true);
+        }}
+        aria-label={`Delete task ${task.title}`}
+        title="Delete task"
+        className="shrink-0 self-start rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:bg-red-950"
+      >
+        x
+      </button>
+      <ConfirmDialog
+        open={open}
+        title="Delete task"
+        confirmLabel="Delete"
+        pendingLabel="Deleting..."
+        pending={del.isPending}
+        error={del.error}
+        onCancel={() => setOpen(false)}
+        onConfirm={() =>
+          del.mutate({ id: task.id, projectId: task.projectId }, { onSuccess: () => setOpen(false) })
+        }
+      >
+        {deleteTaskText(task.title, task.subtaskCounts)}
+      </ConfirmDialog>
+    </>
+  );
+}
+
+export function TaskCard({
+  task,
+  taskIndex,
+  deletable = true,
+}: {
+  task: TaskWithCounts;
+  taskIndex?: Map<string, TaskRef>;
+  /** Show the delete button (with confirm). */
+  deletable?: boolean;
+}) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
   return (
-    <Link
-      to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
-      className={`${card} block p-3 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-medium">{task.title}</h3>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {waiting && (
-            <span
-              className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
-              title={waiting.title}
-            >
-              {waiting.text}
-            </span>
-          )}
-          {waiting && task.status === 'in_progress' && (
-            <span
-              className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
-              title="Started before all of its dependencies were done"
-            >
-              started early
-            </span>
-          )}
-          {task.status === 'done' && openSubtasks > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-              open subtasks
-            </span>
-          )}
-          {task.status === 'done' && <DodChip check={task.dodCheck} />}
-          {task.archivedAt && (
-            <span
-              className={`${chip} bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400`}
-              title={`Archived ${timeAgo(task.archivedAt, now)}`}
-            >
-              archived
-            </span>
-          )}
-          <OrphanedPill task={task} />
-          <NeedsInputBadge count={task.openQuestions} />
-          <StatusBadge status={task.status} />
+    <div className={`${card} flex items-stretch gap-1 transition-shadow hover:shadow-md ${task.archivedAt ? 'opacity-60' : ''}`}>
+      <DragHandle className="my-2 ml-1 self-start py-1" />
+      <Link
+        to={`/projects/${task.projectId}/tasks/${task.id}${task.openQuestions > 0 ? '?focus=question' : ''}`}
+        className="block min-w-0 flex-1 p-3"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="text-sm font-medium">{task.title}</h3>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {waiting && (
+              <span
+                className={`${chip} max-w-[16rem] truncate bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300`}
+                title={waiting.title}
+              >
+                {waiting.text}
+              </span>
+            )}
+            {waiting && task.status === 'in_progress' && (
+              <span
+                className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}
+                title="Started before all of its dependencies were done"
+              >
+                started early
+              </span>
+            )}
+            {task.status === 'done' && openSubtasks > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                open subtasks
+              </span>
+            )}
+            {task.status === 'done' && <DodChip check={task.dodCheck} />}
+            {task.archivedAt && (
+              <span
+                className={`${chip} bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400`}
+                title={`Archived ${timeAgo(task.archivedAt, now)}`}
+              >
+                archived
+              </span>
+            )}
+            <OrphanedPill task={task} />
+            <NeedsInputBadge count={task.openQuestions} />
+            <StatusBadge status={task.status} />
+          </div>
         </div>
-      </div>
-      {c.total > 0 && (
-        <div className="mt-2">
-          <ProgressBar done={c.done} total={c.total} />
+        {c.total > 0 && (
+          <div className="mt-2">
+            <ProgressBar done={c.done} total={c.total} />
+          </div>
+        )}
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
+          {agent ? (
+            <span className="inline-flex items-center gap-1.5">
+              <LiveDot state={agentState(agent, now)} title={agentStateTitle(agent, now)} />
+              {agent.name}
+            </span>
+          ) : (
+            <span>Unassigned</span>
+          )}
+          <span>{timeAgo(task.updatedAt, now)}</span>
+        </div>
+      </Link>
+      {deletable && (
+        <div className="py-2 pr-1">
+          <DeleteTaskButton task={task} />
         </div>
       )}
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
-        {agent ? (
-          <span className="inline-flex items-center gap-1.5">
-            <LiveDot state={agentState(agent, now)} title={agentStateTitle(agent, now)} />
-            {agent.name}
-          </span>
-        ) : (
-          <span>Unassigned</span>
-        )}
-        <span>{timeAgo(task.updatedAt, now)}</span>
-      </div>
-    </Link>
+    </div>
   );
 }

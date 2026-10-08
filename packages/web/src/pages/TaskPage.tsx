@@ -2,13 +2,14 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { STATUSES, dodSummary } from '@awm/shared';
-import type { Project, Status, TaskDetail } from '@awm/shared';
+import type { Project, Status, Subtask, TaskDetail } from '@awm/shared';
 import {
   useAddLinks,
   useAddNote,
   useAddSubtasks,
   useDeleteSubtask,
   useDeleteTask,
+  useMoveSubtask,
   useProject,
   useTask,
   useTasks,
@@ -17,67 +18,54 @@ import {
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { AgentChip } from '../components/AgentChip';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DependencyChips } from '../components/DependencyChips';
 import { DodChip } from '../components/DodChip';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { HandoffCard } from '../components/HandoffCard';
+import { InlineText } from '../components/InlineText';
 import { LinkList } from '../components/LinkList';
+import { NotesEditor } from '../components/NotesEditor';
 import { ProgressBar } from '../components/ProgressBar';
 import { OrphanedPill } from '../components/OrphanedPill';
 import { QuestionHistory } from '../components/QuestionHistory';
 import { QuestionPrompt } from '../components/QuestionPrompt';
 import { StatusBadge } from '../components/StatusBadge';
+import { SortableList } from '../components/SortableList';
 import { SubtaskRow } from '../components/SubtaskRow';
-import { NeedsInputBadge } from '../components/TaskCard';
+import { NeedsInputBadge, deleteTaskText } from '../components/TaskCard';
 import { useTick } from '../hooks/useTick';
 import { splitLines, statusLabel, timeAgo } from '../lib/format';
 import { btn, btnDanger, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
-function EditableTitle({ task }: { task: TaskDetail }) {
+/** Title (click to edit; blank reverts) and description (multiline, Ctrl+Enter; blank clears). */
+function EditableHeader({ task }: { task: TaskDetail }) {
   const update = useUpdateTask();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(task.title);
-
-  const save = () => {
-    const v = value.trim();
-    setEditing(false);
-    if (v && v !== task.title) {
-      update.mutate({ id: task.id, projectId: task.projectId, patch: { title: v } });
-    } else {
-      setValue(task.title);
-    }
-  };
-
-  if (editing) {
-    return (
-      <input
-        className={`${input} text-xl font-semibold`}
-        value={value}
-        autoFocus
-        maxLength={300}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') save();
-          if (e.key === 'Escape') {
-            setValue(task.title);
-            setEditing(false);
-          }
-        }}
-      />
-    );
-  }
+  const save = (patch: { title?: string; description?: string | null }) =>
+    update.mutate({ id: task.id, projectId: task.projectId, patch });
   return (
-    <h1
-      className="cursor-text rounded text-xl font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800"
-      title="Click to edit"
-      onClick={() => {
-        setValue(task.title);
-        setEditing(true);
-      }}
-    >
-      {task.title}
-    </h1>
+    <>
+      <InlineText
+        as="h1"
+        value={task.title}
+        required
+        maxLength={300}
+        label="Task title"
+        className="text-xl font-semibold"
+        inputClassName="text-xl font-semibold"
+        onSave={(title) => title && save({ title })}
+      />
+      {update.error && <p className="mt-1 text-sm text-red-600">{update.error.message}</p>}
+      <InlineText
+        value={task.description}
+        multiline
+        maxLength={10000}
+        label="Task description"
+        placeholder="Add description"
+        className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-300"
+        onSave={(description) => save({ description })}
+      />
+    </>
   );
 }
 
@@ -354,25 +342,27 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const del = useDeleteTask();
   const updateSub = useUpdateSubtask();
   const delSub = useDeleteSubtask();
+  const moveSub = useMoveSubtask();
+  const updateNotes = useUpdateTask();
   const project = useProject(task.projectId);
   const now = useTick();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingSub, setDeletingSub] = useState<Subtask | null>(null);
 
   const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
   const doneWithOpen = task.status === 'done' && openSubtasks > 0;
 
-  const onDelete = () => {
-    if (!window.confirm(`Delete task "${task.title}" and its subtasks?`)) return;
+  const onDelete = () =>
     del.mutate(
       { id: task.id, projectId: task.projectId },
       { onSuccess: () => navigate(`/projects/${task.projectId}`) },
     );
-  };
 
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <section>
-          <EditableTitle key={task.id + task.title} task={task} />
+          <EditableHeader task={task} />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <StatusBadge status={task.status} />
             <OrphanedPill task={task} />
@@ -468,11 +458,6 @@ function TaskBody({ task }: { task: TaskDetail }) {
             </div>
           )}
           {update.error && <p className="mt-2 text-sm text-red-600">{update.error.message}</p>}
-          {task.description && (
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-zinc-300">
-              {task.description}
-            </p>
-          )}
         </section>
 
         <QuestionsSection task={task} focus={search.get('focus') === 'question'} />
@@ -491,10 +476,16 @@ function TaskBody({ task }: { task: TaskDetail }) {
           {task.subtasks.length === 0 ? (
             <p className="mb-3 text-sm text-slate-500 dark:text-zinc-400">No subtasks.</p>
           ) : (
-            <ul className={`${card} mb-3 divide-y divide-slate-200 dark:divide-zinc-800`}>
-              {task.subtasks.map((s) => (
+            <SortableList
+              items={task.subtasks}
+              label="Subtask"
+              as="ul"
+              itemAs="li"
+              className={`${card} mb-3 divide-y divide-slate-200 dark:divide-zinc-800`}
+              onMove={(id, beforeId) => moveSub.mutate({ id, beforeId, taskId: task.id, projectId: task.projectId })}
+            >
+              {(s) => (
                 <SubtaskRow
-                  key={s.id}
                   subtask={s}
                   projectId={task.projectId}
                   project={project.data}
@@ -506,16 +497,19 @@ function TaskBody({ task }: { task: TaskDetail }) {
                       patch: { status },
                     })
                   }
+                  onRename={(title) =>
+                    updateSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId, patch: { title } })
+                  }
                   onDelete={() => {
-                    if (window.confirm(`Delete subtask "${s.title}"?`)) {
-                      delSub.mutate({ id: s.id, taskId: task.id, projectId: task.projectId });
-                    }
+                    delSub.reset();
+                    setDeletingSub(s);
                   }}
                 />
-              ))}
-            </ul>
+              )}
+            </SortableList>
           )}
           {updateSub.error && <p className="mb-2 text-sm text-red-600">{updateSub.error.message}</p>}
+          {moveSub.error && <p className="mb-2 text-sm text-red-600">Could not reorder: {moveSub.error.message}</p>}
           <AddSubtasksForm task={task} />
         </section>
 
@@ -534,6 +528,15 @@ function TaskBody({ task }: { task: TaskDetail }) {
           ) : (
             <p className="text-sm text-slate-500 dark:text-zinc-400">No notes yet.</p>
           )}
+          <div className="mt-2">
+            <NotesEditor
+              notes={task.notes}
+              idPrefix="task"
+              pending={updateNotes.isPending}
+              error={updateNotes.error}
+              onSave={(notes) => updateNotes.mutateAsync({ id: task.id, projectId: task.projectId, patch: { notes } })}
+            />
+          </div>
           <AddNoteForm task={task} />
         </section>
 
@@ -558,11 +561,48 @@ function TaskBody({ task }: { task: TaskDetail }) {
             >
               {task.archivedAt ? 'Unarchive' : 'Archive'}
             </button>
-            <button type="button" className={btnDanger} onClick={onDelete} disabled={del.isPending}>
+            <button
+              type="button"
+              className={btnDanger}
+              onClick={() => {
+                del.reset();
+                setConfirmDelete(true);
+              }}
+              disabled={del.isPending}
+            >
               {del.isPending ? 'Deleting...' : 'Delete task'}
             </button>
           </div>
-          {del.error && <p className="mt-2 text-sm text-red-600">{del.error.message}</p>}
+          <ConfirmDialog
+            open={confirmDelete}
+            title="Delete task"
+            confirmLabel="Delete"
+            pendingLabel="Deleting..."
+            pending={del.isPending}
+            error={del.error}
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={onDelete}
+          >
+            {deleteTaskText(task.title, task.subtaskCounts)}
+          </ConfirmDialog>
+          <ConfirmDialog
+            open={deletingSub !== null}
+            title="Delete subtask"
+            confirmLabel="Delete"
+            pendingLabel="Deleting..."
+            pending={delSub.isPending}
+            error={delSub.error}
+            onCancel={() => setDeletingSub(null)}
+            onConfirm={() => {
+              if (!deletingSub) return;
+              delSub.mutate(
+                { id: deletingSub.id, taskId: task.id, projectId: task.projectId },
+                { onSuccess: () => setDeletingSub(null) },
+              );
+            }}
+          >
+            {`Delete subtask "${deletingSub?.title ?? ''}"? Activity history is kept.`}
+          </ConfirmDialog>
         </section>
       </div>
 

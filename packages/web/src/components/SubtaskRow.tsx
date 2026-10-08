@@ -2,7 +2,10 @@ import { useState } from 'react';
 import type { Project, Status, Subtask } from '@awm/shared';
 import { useAddLinks, useUpdateSubtask } from '../api/queries';
 import { statusLabel } from '../lib/format';
+import { InlineText } from './InlineText';
 import { LinkList, linkCountText } from './LinkList';
+import { NotesEditor } from './NotesEditor';
+import { DragHandle } from './SortableList';
 
 const NEXT: Record<Status, Status> = {
   todo: 'in_progress',
@@ -38,6 +41,15 @@ function SubtaskDetails({ subtask, projectId, project }: { subtask: Subtask; pro
           {subtask.notes.trim()}
         </p>
       )}
+      <NotesEditor
+        notes={subtask.notes}
+        idPrefix={`sub-${subtask.id}`}
+        pending={update.isPending}
+        buttonClassName="rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        onSave={(notes) =>
+          update.mutateAsync({ id: subtask.id, taskId: subtask.taskId, projectId, patch: { notes } })
+        }
+      />
       <LinkList
         files={subtask.files}
         commits={subtask.commits}
@@ -64,6 +76,7 @@ export function SubtaskRow({
   projectId,
   project,
   onStatusChange,
+  onRename,
   onDelete,
 }: {
   subtask: Subtask;
@@ -71,6 +84,9 @@ export function SubtaskRow({
   /** For file/commit link targets (rootPath, repoUrl). */
   project?: Project;
   onStatusChange: (status: Status) => void;
+  /** Saves a new title (never blank). */
+  onRename: (title: string) => void;
+  /** Asks the parent to confirm and delete. */
   onDelete: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -79,8 +95,9 @@ export function SubtaskRow({
   const linkCount = linkCountText(subtask);
 
   return (
-    <li className="px-3 py-2">
+    <div className="px-3 py-2">
       <div className="flex items-center gap-2">
+        <DragHandle className="-ml-2" />
         <button
           type="button"
           onClick={() => onStatusChange(NEXT[status])}
@@ -90,11 +107,21 @@ export function SubtaskRow({
         >
           {MARK[status] || ' '}
         </button>
-        <span
-          className={`min-w-0 flex-1 break-words text-sm ${status === 'done' ? 'text-slate-400 line-through dark:text-zinc-500' : ''}`}
-        >
-          {subtask.title}
-        </span>
+        <div className="min-w-0 flex-1">
+          <InlineText
+            value={subtask.title}
+            required
+            maxLength={300}
+            label="Subtask title"
+            activation="dblclick"
+            editButton
+            onSave={(title) => {
+              if (title) onRename(title);
+            }}
+            className={`break-words text-sm ${status === 'done' ? 'text-slate-400 line-through dark:text-zinc-500' : ''}`}
+            inputClassName="py-0.5"
+          />
+        </div>
         {linkCount && (
           <span
             className="hidden whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 sm:inline dark:bg-zinc-800 dark:text-zinc-400"
@@ -134,6 +161,6 @@ export function SubtaskRow({
         </button>
       </div>
       {expanded && <SubtaskDetails subtask={subtask} projectId={projectId} project={project} />}
-    </li>
+    </div>
   );
 }
