@@ -556,6 +556,120 @@ export const SetMilestoneInput = z.object({
 export type SetMilestoneInput = z.infer<typeof SetMilestoneInput>;
 
 // ---------------------------------------------------------------------------
+// Note entries and task documents (CONTRACT "Note entries", "Documents")
+// ---------------------------------------------------------------------------
+
+/** Max UTF-8 bytes of one document's content (REST / the plugin script `awm-doc.mjs`). */
+export const DOCUMENT_MAX_BYTES = 262_144;
+/** Max chars of `attach_document` content over MCP; longer files go through the plugin script. */
+export const DOCUMENT_MCP_MAX_CHARS = 20_000;
+/** Previous versions kept per document; older ones are pruned. */
+export const DOCUMENT_VERSIONS_KEPT = 20;
+/** Newest note entries embedded in TaskDetail (`noteEntriesTotal` counts all of them). */
+export const NOTE_ENTRIES_IN_DETAIL = 100;
+/** `GET /api/tasks/:id/note-entries` default / max `limit`. */
+export const NOTE_ENTRIES_PAGE_DEFAULT = 50;
+export const NOTE_ENTRIES_PAGE_MAX = 200;
+
+/** UTF-8 byte length of `text` (a lone surrogate counts 3 bytes, as TextEncoder writes U+FFFD); runs anywhere. */
+export function utf8Bytes(text: string): number {
+  let n = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+  }
+  return n;
+}
+
+/**
+ * Document name: a file name ending in `.md` (case-insensitive), 1-120 chars after trimming. No path separators,
+ * none of the characters Windows forbids in file names (`:*?"<>|`) and no control characters: the name is sent
+ * back in a `Content-Disposition` header (`?raw=1`).
+ */
+export const DocumentName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[^/\\:*?"<>|\x00-\x1f\x7f]+\.md$/i, 'name must be a file name ending in .md (no path, no control characters)');
+
+/** One note written by add_note / a release_task note / `POST /api/tasks/:id/notes` (one row per call). */
+export const NoteEntrySchema = z.object({
+  id: Id,
+  taskId: Id,
+  /** null = a task-level entry. */
+  subtaskId: Id.nullable(),
+  /** Markdown. */
+  body: z.string(),
+  /** Author; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+});
+export type NoteEntry = z.infer<typeof NoteEntrySchema>;
+
+/** A document's metadata (lists, TaskDetail, attach results). Never carries the content. */
+export const DocumentMetaSchema = z.object({
+  id: Id,
+  taskId: Id,
+  /** null = attached to the task itself. */
+  subtaskId: Id.nullable(),
+  name: z.string(),
+  /** UTF-8 bytes of the content. */
+  size: z.number().int(),
+  /** 1 for the first upload, +1 per re-upload with different content under the same name. */
+  version: z.number().int(),
+  /** Who wrote this version; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+  /** When this version was written. */
+  updatedAt: Timestamp,
+});
+export type DocumentMeta = z.infer<typeof DocumentMetaSchema>;
+
+/** `get_document` / `GET /api/documents/:id`: a version's metadata plus its Markdown. */
+export const TaskDocumentSchema = DocumentMetaSchema.extend({ content: z.string() });
+export type TaskDocument = z.infer<typeof TaskDocumentSchema>;
+
+/** One entry of `GET /api/documents/:id/versions` (newest first, the current version included). */
+export const DocumentVersionMetaSchema = z.object({
+  version: z.number().int(),
+  size: z.number().int(),
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  /** When this version was written. */
+  createdAt: Timestamp,
+});
+export type DocumentVersionMeta = z.infer<typeof DocumentVersionMetaSchema>;
+
+/** `POST /api/tasks/:id/documents`: the same `name` on the same task / subtask stores a new version. */
+export const AttachDocumentInput = z.object({
+  name: DocumentName,
+  content: z
+    .string()
+    .min(1)
+    .refine((s) => utf8Bytes(s) <= DOCUMENT_MAX_BYTES, `content must be at most ${DOCUMENT_MAX_BYTES} bytes (UTF-8)`),
+  subtaskId: Id.optional(),
+});
+export type AttachDocumentInput = z.infer<typeof AttachDocumentInput>;
+
+/** MCP `attach_document`: inline content is capped lower; files go through the plugin script. */
+export const AttachDocumentMcpInput = AttachDocumentInput.extend({
+  content: z
+    .string()
+    .min(1)
+    .max(
+      DOCUMENT_MCP_MAX_CHARS,
+      `content over ${DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin script awm-doc.mjs instead`,
+    ),
+});
+
+/** Result of an attach: the document's metadata; `unchanged: true` when the content equalled the current version. */
+export const AttachDocumentResultSchema = DocumentMetaSchema.extend({ unchanged: z.boolean() });
+export type AttachDocumentResult = z.infer<typeof AttachDocumentResultSchema>;
+
+// ---------------------------------------------------------------------------
 // Handoff summaries (CONTRACT "Handoff summary")
 // ---------------------------------------------------------------------------
 
@@ -1039,6 +1153,29 @@ export const ListNoteVersionsQuery = z.object({
   subtaskId: Id.optional(),
 });
 export type ListNoteVersionsQuery = z.infer<typeof ListNoteVersionsQuery>;
+
+/** `GET /api/tasks/:id/note-entries`: newest first; `before` (exclusive, ISO) pages back; `subtaskId` = one subtask. */
+export const ListNoteEntriesQuery = z.object({
+  subtaskId: Id.optional(),
+  before: FilterDatetime.optional(),
+  limit: z.coerce.number().int().min(1).max(NOTE_ENTRIES_PAGE_MAX).default(NOTE_ENTRIES_PAGE_DEFAULT),
+});
+export type ListNoteEntriesQuery = z.output<typeof ListNoteEntriesQuery>;
+
+/** `GET /api/tasks/:id/note-entries` response; `total` counts every visible entry of the filter (ignores `before`). */
+export const NoteEntriesPageSchema = z.object({ entries: z.array(NoteEntrySchema), total: z.number().int() });
+export type NoteEntriesPage = z.infer<typeof NoteEntriesPageSchema>;
+
+/** `GET /api/tasks/:id/documents?subtaskId=`; omitted = the task's and all its live subtasks' documents. */
+export const ListDocumentsQuery = z.object({ subtaskId: Id.optional() });
+export type ListDocumentsQuery = z.infer<typeof ListDocumentsQuery>;
+
+/** `GET /api/documents/:id?version=&raw=`: a kept older version; `raw=1` answers the Markdown as a download. */
+export const GetDocumentQuery = z.object({
+  version: z.coerce.number().int().min(1).optional(),
+  raw: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type GetDocumentQuery = z.output<typeof GetDocumentQuery>;
 
 /** `ask_human`: a question to the human about a task (status is not changed). */
 export const AskHumanInput = z.object({
