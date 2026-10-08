@@ -1,10 +1,24 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START_RE } from './claude-md-block.js';
+import {
+  type HookSet,
+  type Settings,
+  hookEntries,
+  installedAwmScripts,
+  loadHookTemplate,
+  removeAwmHooks,
+  resolvePluginDir,
+  selectHooks,
+  upsertAwmHooks,
+} from './hooks.js';
 
 export const DEFAULT_MCP_URL = 'http://localhost:4000/mcp';
+
+/** Project-local Claude Code settings file that `awm init --hooks` writes (never the shared settings.json). */
+export const SETTINGS_FILE = path.join('.claude', 'settings.local.json');
 
 /** State of the AWM block in a CLAUDE.md (see CONTRACT "Protocol versioning"). */
 export type BlockState = 'missing' | 'current' | 'outdated' | 'modified' | 'newer' | 'corrupt';
@@ -25,7 +39,16 @@ export interface InitOptions {
   url?: string;
   /** Replace a block written by a newer awm (never repairs a corrupt one). */
   force?: boolean;
+  /**
+   * Hook sets to install into `.claude/settings.local.json`; `'none'` removes AWM hooks. Undefined refreshes
+   * already installed AWM hooks (and adds none).
+   */
+  hooks?: HookSet[] | 'none';
+  /** AWM plugin directory (default: env AWM_PLUGIN_DIR, else found from this module's location). */
+  pluginDir?: string;
 }
+
+export type HooksAction = 'created' | 'updated' | 'unchanged' | 'removed' | 'skipped';
 
 export interface InitResult {
   mcpJsonPath: string;
@@ -34,15 +57,38 @@ export interface InitResult {
   claudeMdAction: 'created' | 'updated' | 'appended' | 'unchanged';
   /** The block's state before this run. */
   previous: BlockInspection;
+  settingsPath: string;
+  /** What happened to the AWM hooks in settings.local.json (`skipped` = none requested or installed). */
+  hooksAction: HooksAction;
+  /** Scripts of the AWM hooks present after this run. */
+  hookScripts: string[];
+  /** Non-fatal hints (printed by the CLI). */
+  warnings: string[];
 }
+
+/** Per file: `removed` = AWM content cut out, `deleted` = the file held only AWM content, `absent` = nothing to do. */
+export type RemoveAction = 'removed' | 'deleted' | 'absent';
+
+export interface RemoveResult {
+  mcpJsonPath: string;
+  claudeMdPath: string;
+  settingsPath: string;
+  mcpJson: RemoveAction;
+  claudeMd: RemoveAction;
+  settings: RemoveAction;
+}
+
+export type HooksState = 'none' | 'current' | 'outdated' | 'unknown';
 
 export interface CheckResult {
   claudeMdPath: string;
   state: BlockState;
   version?: number;
-  /** 0 = current, 1 = missing/outdated/modified (`awm init` fixes it), 2 = newer/corrupt (needs attention). */
+  /** 0 = current, 1 = missing/outdated/modified block or outdated hooks (`awm init` fixes it), 2 = newer/corrupt. */
   exitCode: 0 | 1 | 2;
   message: string;
+  settingsPath: string;
+  hooks: { state: HooksState; scripts: string[]; message: string };
 }
 
 /** `awm init` refused to touch CLAUDE.md (corrupt block, or newer block without --force). */
@@ -133,16 +179,146 @@ function checkMessage(info: BlockInspection): string {
   }
 }
 
-/** `awm init --check`: reports the CLAUDE.md block state without writing anything. */
-export async function runCheck(opts: { targetDir: string }): Promise<CheckResult> {
-  const claudeMdPath = path.join(path.resolve(opts.targetDir), 'CLAUDE.md');
+/**
+ * Inverse of `upsertBlock`: cuts the AWM block and one adjacent blank line (null = no file; unchanged when
+ * there is no block). Throws InitRefusedError for a corrupt block. Keeps CRLF line endings.
+ */
+export function removeBlock(existing: string | null): string | null {
+  if (existing === null) return null;
+  const info = inspectBlock(existing);
+  if (info.state === 'missing') return existing;
+  if (info.state === 'corrupt') {
+    throw new InitRefusedError(`AWM block in CLAUDE.md is corrupt (${info.reason}); fix it by hand, then rerun awm init --remove.`);
+  }
+  const crlf = existing.includes('\r\n');
+  const text = toLf(existing);
+  let before = text.slice(0, info.start);
+  let after = text.slice(info.end);
+  if (after.startsWith('\n')) after = after.slice(1);
+  if (before === '') after = after.replace(/^\n+/, '');
+  else if (before.endsWith('\n\n') || (before.endsWith('\n') && after === '')) before = before.slice(0, -1);
+  const next = before + after;
+  return crlf ? next.replace(/\n/g, '\r\n') : next;
+}
+
+/** Parses a JSON object file (null = missing or blank). Throws a readable error for invalid JSON / non-objects. */
+async function readJsonObject(file: string): Promise<Settings | null> {
+  const raw = await readIfExists(file);
+  if (raw === null || raw.trim() === '') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Cannot parse existing ${file}: ${(err as Error).message}`);
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${file} must contain a JSON object`);
+  }
+  return parsed as Settings;
+}
+
+/** Deletes settings.local.json and then `.claude/` when that left it empty. */
+async function deleteSettingsFile(settingsPath: string): Promise<void> {
+  await rm(settingsPath, { force: true });
+  await rmdir(path.dirname(settingsPath)).catch(() => undefined); // not empty / gone: keep
+}
+
+const jsonText = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isEmptyObject = (v: Settings) => Object.keys(v).length === 0;
+
+/** Non-default MCP URL (passed to the hooks as --awm-url), else undefined. */
+const hookUrl = (url: string) => (url === DEFAULT_MCP_URL ? undefined : url);
+
+/** Hints for installed hooks: hooks disabled in the settings, settings.local.json not git-ignored. */
+async function hookWarnings(targetDir: string, settings: Settings): Promise<string[]> {
+  const warnings: string[] = [];
+  if (settings.disableAllHooks === true) {
+    warnings.push(`${SETTINGS_FILE} has "disableAllHooks": true, so Claude Code will not run the AWM hooks.`);
+  }
+  const gitignore = await readIfExists(path.join(targetDir, '.gitignore'));
+  if (gitignore !== null && !gitignore.includes('settings.local.json')) {
+    warnings.push(`.gitignore does not mention settings.local.json; the AWM hooks hold machine-specific paths (add .claude/settings.local.json).`);
+  }
+  return warnings;
+}
+
+interface HooksPlan {
+  next: Settings | null;
+  action: HooksAction;
+  scripts: string[];
+  warnings: string[];
+}
+
+/** Computes the new settings.local.json content for `opts.hooks` (throws before anything is written). */
+function planHooks(current: Settings | null, opts: InitOptions, url: string): HooksPlan {
+  const base = current ?? {};
+  const installed = installedAwmScripts(base);
+  if (opts.hooks === 'none') {
+    if (installed.length === 0) return { next: current, action: 'skipped', scripts: [], warnings: [] };
+    return { next: removeAwmHooks(base), action: 'removed', scripts: [], warnings: [] };
+  }
+  let pluginDir: string;
+  if (opts.hooks === undefined) {
+    if (installed.length === 0) return { next: current, action: 'skipped', scripts: [], warnings: [] };
+    try {
+      pluginDir = resolvePluginDir(opts.pluginDir);
+    } catch (err) {
+      const why = (err as Error).message;
+      return { next: current, action: 'skipped', scripts: installed, warnings: [`AWM hooks left unchanged: ${why}`] };
+    }
+  } else {
+    pluginDir = resolvePluginDir(opts.pluginDir);
+  }
+  const template = loadHookTemplate(pluginDir);
+  const selected =
+    opts.hooks === undefined ? template.filter((t) => installed.includes(t.script)) : selectHooks(template, opts.hooks);
+  const next = upsertAwmHooks(base, hookEntries(pluginDir, selected, { url: hookUrl(url) }));
+  const scripts = [...new Set(selected.map((t) => t.script))];
+  const action: HooksAction = current === null ? 'created' : sameJson(current, next) ? 'unchanged' : 'updated';
+  return { next, action, scripts, warnings: [] };
+}
+
+/** State of the AWM hooks in `settings` compared with what `awm init` would write now. */
+function checkHooks(settings: Settings | null, opts: { pluginDir?: string; url?: string }): CheckResult['hooks'] {
+  const installed = installedAwmScripts(settings ?? {});
+  if (installed.length === 0) return { state: 'none', scripts: [], message: 'no AWM hooks (awm init --hooks adds them)' };
+  const list = installed.join(', ');
+  let pluginDir: string;
+  try {
+    pluginDir = resolvePluginDir(opts.pluginDir);
+  } catch (err) {
+    return { state: 'unknown', scripts: installed, message: `AWM hooks ${list}; cannot verify: ${(err as Error).message}` };
+  }
+  const template = loadHookTemplate(pluginDir).filter((t) => installed.includes(t.script));
+  const expected = upsertAwmHooks(settings ?? {}, hookEntries(pluginDir, template, { url: hookUrl(opts.url ?? DEFAULT_MCP_URL) }));
+  return sameJson(settings, expected)
+    ? { state: 'current', scripts: installed, message: `AWM hooks current (${list})` }
+    : { state: 'outdated', scripts: installed, message: `AWM hooks outdated (${list}; run awm init to refresh)` };
+}
+
+/** `awm init --check`: reports the CLAUDE.md block state and the AWM hooks without writing anything. */
+export async function runCheck(opts: { targetDir: string; pluginDir?: string; url?: string }): Promise<CheckResult> {
+  const targetDir = path.resolve(opts.targetDir);
+  const claudeMdPath = path.join(targetDir, 'CLAUDE.md');
+  const settingsPath = path.join(targetDir, SETTINGS_FILE);
   const info = inspectBlock(await readIfExists(claudeMdPath));
+  let hooks: CheckResult['hooks'];
+  try {
+    hooks = checkHooks(await readJsonObject(settingsPath), opts);
+  } catch (err) {
+    hooks = { state: 'unknown', scripts: [], message: (err as Error).message };
+  }
+  const blockExit = CHECK_EXIT[info.state];
+  const exitCode = blockExit === 0 && hooks.state === 'outdated' ? 1 : blockExit;
   return {
     claudeMdPath,
     state: info.state,
     ...(info.version === undefined ? {} : { version: info.version }),
-    exitCode: CHECK_EXIT[info.state],
+    exitCode,
     message: checkMessage(info),
+    settingsPath,
+    hooks,
   };
 }
 
@@ -150,37 +326,29 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   const targetDir = path.resolve(opts.targetDir);
   const url = opts.url ?? DEFAULT_MCP_URL;
 
-  // Compute CLAUDE.md first so a refusal leaves every file untouched.
+  // Read and compute everything first, so a refusal or a parse error leaves every file untouched.
   const claudeMdPath = path.join(targetDir, 'CLAUDE.md');
   const existing = await readIfExists(claudeMdPath);
   const previous = inspectBlock(existing);
   const next = upsertBlock(existing, { force: opts.force });
 
+  const mcpJsonPath = path.join(targetDir, '.mcp.json');
+  const config = (await readJsonObject(mcpJsonPath)) ?? {};
+
+  const settingsPath = path.join(targetDir, SETTINGS_FILE);
+  const settings = await readJsonObject(settingsPath);
+  const hooks = planHooks(settings, opts, url);
+
   await mkdir(targetDir, { recursive: true });
 
   // (a) .mcp.json — merge, preserving other servers.
-  const mcpJsonPath = path.join(targetDir, '.mcp.json');
-  let config: Record<string, unknown> = {};
-  const rawMcp = await readIfExists(mcpJsonPath);
-  if (rawMcp !== null && rawMcp.trim() !== '') {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(rawMcp);
-    } catch (err) {
-      throw new Error(`Cannot parse existing ${mcpJsonPath}: ${(err as Error).message}`);
-    }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(`${mcpJsonPath} must contain a JSON object`);
-    }
-    config = parsed as Record<string, unknown>;
-  }
   const servers =
     config.mcpServers && typeof config.mcpServers === 'object' && !Array.isArray(config.mcpServers)
       ? (config.mcpServers as Record<string, unknown>)
       : {};
   servers.awm = { type: 'http', url };
   config.mcpServers = servers;
-  await writeFile(mcpJsonPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+  await writeFile(mcpJsonPath, jsonText(config), 'utf8');
 
   // (b) CLAUDE.md — upsert the marked block.
   let claudeMdAction: InitResult['claudeMdAction'];
@@ -189,5 +357,89 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   else claudeMdAction = previous.state === 'missing' ? 'appended' : 'updated';
   if (next !== existing) await writeFile(claudeMdPath, next, 'utf8');
 
-  return { mcpJsonPath, claudeMdPath, claudeMdAction, previous };
+  // (c) .claude/settings.local.json — AWM hook entries (only when something changes).
+  const warnings = [...hooks.warnings];
+  if (hooks.next !== null && !sameJson(settings, hooks.next)) {
+    if (settings !== null && isEmptyObject(hooks.next)) {
+      await deleteSettingsFile(settingsPath);
+    } else {
+      await mkdir(path.dirname(settingsPath), { recursive: true });
+      await writeFile(settingsPath, jsonText(hooks.next), 'utf8');
+    }
+  }
+  if (hooks.next !== null && hooks.scripts.length > 0 && hooks.action !== 'skipped') {
+    warnings.push(...(await hookWarnings(targetDir, hooks.next)));
+  }
+
+  return {
+    mcpJsonPath,
+    claudeMdPath,
+    claudeMdAction,
+    previous,
+    settingsPath,
+    hooksAction: hooks.action,
+    hookScripts: hooks.scripts,
+    warnings,
+  };
+}
+
+/**
+ * `awm init --remove`: undoes what `awm init` wrote — `mcpServers.awm` in .mcp.json, the CLAUDE.md block and the
+ * AWM hooks in .claude/settings.local.json. A file left empty (`{}` / blank) is deleted; foreign content stays.
+ * Reads everything first, so a corrupt block or invalid JSON leaves every file untouched.
+ */
+export async function runRemove(opts: { targetDir: string }): Promise<RemoveResult> {
+  const targetDir = path.resolve(opts.targetDir);
+  const mcpJsonPath = path.join(targetDir, '.mcp.json');
+  const claudeMdPath = path.join(targetDir, 'CLAUDE.md');
+  const settingsPath = path.join(targetDir, SETTINGS_FILE);
+
+  const md = await readIfExists(claudeMdPath);
+  const nextMd = removeBlock(md);
+  const config = await readJsonObject(mcpJsonPath);
+  const settings = await readJsonObject(settingsPath);
+
+  // .mcp.json
+  let mcpJson: RemoveAction = 'absent';
+  const servers = config?.mcpServers;
+  if (config && servers && typeof servers === 'object' && !Array.isArray(servers) && 'awm' in servers) {
+    const next = structuredClone(config);
+    const nextServers = next.mcpServers as Record<string, unknown>;
+    delete nextServers.awm;
+    if (Object.keys(nextServers).length === 0) delete next.mcpServers;
+    if (isEmptyObject(next)) {
+      await rm(mcpJsonPath, { force: true });
+      mcpJson = 'deleted';
+    } else {
+      await writeFile(mcpJsonPath, jsonText(next), 'utf8');
+      mcpJson = 'removed';
+    }
+  }
+
+  // CLAUDE.md
+  let claudeMd: RemoveAction = 'absent';
+  if (md !== null && nextMd !== null && nextMd !== md) {
+    if (nextMd.trim() === '') {
+      await rm(claudeMdPath, { force: true });
+      claudeMd = 'deleted';
+    } else {
+      await writeFile(claudeMdPath, nextMd, 'utf8');
+      claudeMd = 'removed';
+    }
+  }
+
+  // .claude/settings.local.json
+  let settingsAction: RemoveAction = 'absent';
+  if (settings && installedAwmScripts(settings).length > 0) {
+    const next = removeAwmHooks(settings);
+    if (isEmptyObject(next)) {
+      await deleteSettingsFile(settingsPath);
+      settingsAction = 'deleted';
+    } else {
+      await writeFile(settingsPath, jsonText(next), 'utf8');
+      settingsAction = 'removed';
+    }
+  }
+
+  return { mcpJsonPath, claudeMdPath, settingsPath, mcpJson, claudeMd, settings: settingsAction };
 }
