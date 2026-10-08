@@ -1,16 +1,19 @@
-import type { Timeline, TimelineMarkerKind, TimelineSession } from '@awm/shared';
+import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
 import { formatDuration } from './metrics';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-/** Window choices of the timeline page (URL `?range=`); the axis tick step grows with the range. */
+/**
+ * Window choices of the timeline page (URL `?range=`, hotkeys `1`-`4`); the axis tick step grows with the range.
+ * `30d` stays under the server's 31-day cap (`TIMELINE_MAX_WINDOW_MS`): only `from` is sent, `to` is the server's now.
+ */
 export const TIMELINE_RANGES = [
-  { id: '1h', label: '1 h', ms: HOUR, tickMs: 10 * MIN },
-  { id: '6h', label: '6 h', ms: 6 * HOUR, tickMs: HOUR },
-  { id: '24h', label: '24 h', ms: DAY, tickMs: 3 * HOUR },
-  { id: '7d', label: '7 d', ms: 7 * DAY, tickMs: DAY },
+  { id: '6h', label: '6h', ms: 6 * HOUR, tickMs: HOUR },
+  { id: '24h', label: '24h', ms: DAY, tickMs: 3 * HOUR },
+  { id: '7d', label: '7d', ms: 7 * DAY, tickMs: DAY },
+  { id: '30d', label: '30d', ms: 30 * DAY, tickMs: 5 * DAY },
 ] as const;
 export type TimelineRange = (typeof TIMELINE_RANGES)[number]['id'];
 export const DEFAULT_TIMELINE_RANGE: TimelineRange = '24h';
@@ -76,14 +79,15 @@ export function formatDay(ms: number): string {
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()}`;
 }
 
-/** Tick step for a window: that of the shortest range covering it (daily beyond 7 days). */
+/** Tick step for a window: that of the shortest range covering it (that of the longest range beyond it). */
 export function tickStep(spanMs: number): number {
-  return TIMELINE_RANGES.find((r) => r.ms >= spanMs)?.tickMs ?? DAY;
+  return TIMELINE_RANGES.find((r) => r.ms >= spanMs)?.tickMs ?? TIMELINE_RANGES[TIMELINE_RANGES.length - 1]!.tickMs;
 }
 
 /**
- * Axis ticks inside `[fromMs, toMs]` at multiples of `tickStep(span)` in local time (midnights for days).
- * A tick at local midnight is labelled with the day, others with the clock.
+ * Axis ticks inside `[fromMs, toMs]` at multiples of `tickStep(span)` in local time (local midnights for day
+ * steps, every `step / DAY` days from the first one). A tick at local midnight is labelled with the day, others
+ * with the clock.
  */
 export function axisTicks(fromMs: number, toMs: number): Array<{ at: number; left: number; label: string }> {
   const tickMs = tickStep(toMs - fromMs);
@@ -97,8 +101,9 @@ export function axisTicks(fromMs: number, toMs: number): Array<{ at: number; lef
     ticks.push({ at, left: toPercent(at, fromMs, toMs), label: midnight ? formatDay(at) : formatClock(at) });
   };
   if (tickMs >= DAY) {
-    // Calendar days (DST-safe).
-    for (const d = new Date(start); d.getTime() <= toMs; d.setDate(d.getDate() + 1)) push(d.getTime());
+    // Calendar days (DST-safe), `tickMs / DAY` apart.
+    const days = Math.max(1, Math.round(tickMs / DAY));
+    for (const d = new Date(start); d.getTime() <= toMs; d.setDate(d.getDate() + days)) push(d.getTime());
   } else {
     for (const day = new Date(start); day.getTime() <= toMs; day.setDate(day.getDate() + 1)) {
       const next = new Date(day);
@@ -118,15 +123,90 @@ export function sessionLabel(name: string, session: Pick<TimelineSession, 'start
   return `${name}, ${span} (${formatDuration(end - start)}), ${events}`;
 }
 
+/** Duration of a session (an open one up to `nowMs`). */
+export function sessionDurationMs(session: Pick<TimelineSession, 'start' | 'end' | 'open'>, nowMs: number): number {
+  return Math.max(0, sessionEnd(session, nowMs) - Date.parse(session.start));
+}
+
+/**
+ * Lane label subline: `4 sessions · 5h 40m` (count + summed duration). The UI lane (`agentId: null`) lists only
+ * the count: its "sessions" are moments of edits, not working time. No session: `No sessions`.
+ */
+export function laneSummary(lane: Pick<TimelineLane, 'agentId' | 'sessions'>, nowMs: number): string {
+  const n = lane.sessions.length;
+  if (n === 0) return 'No sessions';
+  const count = `${n} ${n === 1 ? 'session' : 'sessions'}`;
+  if (lane.agentId === null) return count;
+  const total = lane.sessions.reduce((sum, s) => sum + sessionDurationMs(s, nowMs), 0);
+  return `${count} · ${formatDuration(total)}`;
+}
+
+/** `Mon 12 14:02` for windows over a day (a clock alone would be ambiguous), else `14:02`. */
+export function formatWindowTime(ms: number, win: { fromMs: number; toMs: number }): string {
+  return win.toMs - win.fromMs > DAY ? `${formatDay(ms)} ${formatClock(ms)}` : formatClock(ms);
+}
+
+/**
+ * Heading of the selected-session panel: `main · 12:26 to now` / `main · 12:26 to 13:38` (with the day in
+ * windows over 24 h).
+ */
+export function sessionTitle(name: string, session: Pick<TimelineSession, 'start' | 'end' | 'open'>, win: { fromMs: number; toMs: number; nowMs: number }): string {
+  const start = formatWindowTime(Date.parse(session.start), win);
+  const end = session.open ? 'now' : formatWindowTime(sessionEnd(session, win.nowMs), win);
+  return `${name} · ${start} to ${end}`;
+}
+
+/** Subline of the selected-session panel: `1h 12m · 23 writes · still running`. */
+export function sessionSubline(session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>, nowMs: number): string {
+  const writes = `${session.eventCount} ${session.eventCount === 1 ? 'write' : 'writes'}`;
+  const parts = [formatDuration(sessionDurationMs(session, nowMs)), writes];
+  if (session.open) parts.push('still running');
+  return parts.join(' · ');
+}
+
+export type SessionTaskNote = { text: string; tone: 'green' | 'amber' | 'purple' };
+
+const NOTE_OF: Record<TimelineMarkerKind, SessionTaskNote> = {
+  done: { text: 'marked done', tone: 'green' },
+  blocked: { text: 'marked blocked', tone: 'amber' },
+  question: { text: 'asked a question', tone: 'purple' },
+};
+const NOTE_RANK: Record<TimelineMarkerKind, number> = { done: 3, blocked: 2, question: 1 };
+
+/**
+ * Right-hand notes of the "Tasks touched" list: what the lane's markers inside the session say about each task
+ * (`marked done` > `marked blocked` / `subtask blocked` > `asked a question` when a task has several).
+ */
+export function sessionTaskNotes(
+  lane: Pick<TimelineLane, 'markers'>,
+  session: Pick<TimelineSession, 'start' | 'end' | 'open'>,
+  nowMs: number,
+): Map<string, SessionTaskNote> {
+  const startMs = Date.parse(session.start);
+  const endMs = sessionEnd(session, nowMs);
+  const out = new Map<string, SessionTaskNote & { rank: number }>();
+  for (const m of lane.markers) {
+    if (!m.taskId) continue;
+    const at = Date.parse(m.at);
+    if (at < startMs || at > endMs) continue;
+    const rank = NOTE_RANK[m.kind];
+    const prev = out.get(m.taskId);
+    if (prev && prev.rank >= rank) continue;
+    const note = m.kind === 'blocked' && m.subtaskId ? { text: 'subtask blocked', tone: 'amber' as const } : NOTE_OF[m.kind];
+    out.set(m.taskId, { ...note, rank });
+  }
+  return new Map([...out].map(([id, { text, tone }]) => [id, { text, tone }]));
+}
+
 export const MARKER_LABELS: Record<TimelineMarkerKind, string> = {
   done: 'Done',
   blocked: 'Blocked',
   question: 'Question asked',
 };
 
-/** Marker colours (theme-aware via the `.dark` class; same palette as the status badges). */
+/** Marker colours (design tokens, theme-aware; same hues as the status chips and agent dots). */
 export const MARKER_CLASSES: Record<TimelineMarkerKind, string> = {
-  done: 'bg-emerald-500 dark:bg-emerald-400',
-  blocked: 'bg-amber-500 dark:bg-amber-400',
-  question: 'bg-violet-500 dark:bg-violet-400',
+  done: 'bg-green',
+  blocked: 'bg-amber',
+  question: 'bg-purple',
 };

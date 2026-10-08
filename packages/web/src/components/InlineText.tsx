@@ -97,7 +97,7 @@ export function InlineText({
             if (e.key === 'Escape') cancel();
           }}
         />
-        <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Ctrl+Enter to save, Esc to cancel</p>
+        <p className="mt-1 text-xs text-muted">Ctrl+Enter to save, Esc to cancel</p>
       </div>
     ) : (
       <input
@@ -114,11 +114,11 @@ export function InlineText({
 
   const display = (
     <Display
-      className={`${disabled ? '' : 'cursor-text'} rounded hover:bg-slate-100 dark:hover:bg-zinc-800 ${className}`}
+      className={`${disabled ? '' : 'cursor-text'} rounded hover:bg-chip ${className}`}
       title={disabled ? undefined : activation === 'dblclick' ? 'Double-click to edit' : 'Click to edit'}
       {...(activation === 'click' ? { onClick: start } : { onDoubleClick: start })}
     >
-      {value ? (children ?? value) : <span className="text-slate-400 dark:text-zinc-500">{placeholder}</span>}
+      {value ? (children ?? value) : <span className="text-muted">{placeholder}</span>}
     </Display>
   );
   if (!editButton) return display;
@@ -131,7 +131,7 @@ export function InlineText({
           onClick={start}
           aria-label={`Edit ${label.toLowerCase()}`}
           title="Edit"
-          className="shrink-0 rounded px-1 text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          className="shrink-0 rounded px-1 text-xs text-muted hover:bg-chip hover:text-fg"
         >
           {'✎'}
         </button>

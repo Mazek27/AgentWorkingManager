@@ -1,0 +1,57 @@
+import { Link } from 'react-router';
+import type { Agent, OverviewTask } from '@awm/shared';
+import { timeAgo } from '../../lib/format';
+import { btnDanger } from '../../lib/ui';
+
+export type OrphanedTask = OverviewTask & { assignedAgent: Agent };
+
+/**
+ * Red banner above the agents table: one line per orphaned task (`<agent> stopped responding <ago> while
+ * holding "<task>" in <project>`) with an Unassign button (`PATCH {assignedAgentId: null}`).
+ */
+export function OrphanedBanner({
+  tasks,
+  now,
+  pending,
+  error,
+  onUnassign,
+}: {
+  tasks: readonly OrphanedTask[];
+  now: number;
+  pending: boolean;
+  error: Error | null;
+  onUnassign: (task: OrphanedTask) => void;
+}) {
+  const n = tasks.length;
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-board border border-red-border bg-red-bg px-4 py-3 text-red-text">
+      {tasks.map((t, i) => (
+        <div key={t.id} className="flex flex-wrap items-center justify-between gap-3">
+          <span>
+            {i === 0 && (
+              <strong className="font-semibold">
+                {n} orphaned task{n === 1 ? '' : 's'}.
+              </strong>
+            )}{' '}
+            {t.assignedAgent.name} stopped responding {timeAgo(t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt, now)} while
+            holding{' '}
+            <Link to={`/projects/${t.projectId}/tasks/${t.id}`} className="font-medium underline-offset-2 hover:underline">
+              “{t.title}”
+            </Link>{' '}
+            in {t.projectName}.
+          </span>
+          <button
+            type="button"
+            className={btnDanger}
+            disabled={pending}
+            title="Remove the assignee (status is kept); any agent can then claim the task"
+            onClick={() => onUnassign(t)}
+          >
+            Unassign
+          </button>
+        </div>
+      ))}
+      {error && <p className="text-sm">{error.message}</p>}
+    </div>
+  );
+}

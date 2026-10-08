@@ -1,0 +1,46 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+import { useWebhooks } from '../../api/queries';
+import { DodSection } from '../../components/settings/DodSection';
+import { ExportSection } from '../../components/settings/ExportSection';
+import { GeneralSection } from '../../components/settings/GeneralSection';
+import { GithubSection } from '../../components/settings/GithubSection';
+import { MilestonesSection } from '../../components/settings/MilestonesSection';
+import { SettingsNav, activeSettingsSection } from '../../components/settings/SettingsNav';
+import { TemplatesSection } from '../../components/settings/TemplatesSection';
+import { WebhooksSection } from '../../components/settings/WebhooksSection';
+import { useProjectLayout } from '../../components/shell/ProjectLayout';
+import { disabledCount } from '../../lib/webhooks';
+
+/**
+ * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Definition of
+ * Done, Templates, Milestones, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
+ * retired /webhooks route) scrolls to the section.
+ */
+export function SettingsPage() {
+  const { project } = useProjectLayout();
+  const { hash } = useLocation();
+  // Shared with WebhooksSection (same query key): only the red "N disabled" nav suffix is derived here.
+  const webhooks = useWebhooks(project.id);
+
+  // Every section exists at first render, so the hash can be honoured at once (and on every hash change).
+  useEffect(() => {
+    if (!hash) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash]);
+
+  return (
+    <div className="flex flex-wrap items-start gap-8">
+      <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
+      <div className="flex min-w-0 max-w-[860px] flex-[999_1_520px] flex-col gap-5">
+        <GeneralSection key={project.id} project={project} />
+        <DodSection project={project} />
+        <TemplatesSection projectId={project.id} />
+        <MilestonesSection projectId={project.id} />
+        <WebhooksSection projectId={project.id} />
+        <GithubSection project={project} />
+        <ExportSection project={project} />
+      </div>
+    </div>
+  );
+}

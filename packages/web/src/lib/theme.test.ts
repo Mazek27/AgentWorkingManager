@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { THEME_KEY, nextTheme, parseThemePref, readThemePref, resolveTheme, writeThemePref } from './theme';
+import { THEME_COLORS, THEME_KEY, nextTheme, parseThemePref, readThemePref, resolveTheme, writeThemePref } from './theme';
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -45,6 +45,12 @@ describe('theme', () => {
     writeThemePref('system', s);
     expect(s.data.has(THEME_KEY)).toBe(false);
     expect(readThemePref(s)).toBe('system');
+  });
+
+  it('theme-color is the page canvas of each theme (matches --awm-bg in index.css and the index.html fallbacks)', () => {
+    expect(THEME_COLORS).toEqual({ light: '#F6F7F9', dark: '#0F1115' });
+    expect(THEME_COLORS.light).toMatch(/^#[0-9A-F]{6}$/);
+    expect(THEME_COLORS.dark).toMatch(/^#[0-9A-F]{6}$/);
   });
 
   it('falls back to system when storage is missing or throws', () => {

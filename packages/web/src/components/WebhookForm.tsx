@@ -39,8 +39,8 @@ function errorLines(err: unknown): string[] {
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-0.5 text-xs font-medium ${
     on
-      ? 'border-slate-900 bg-slate-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-      : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
+      ? 'border-primary-btn bg-primary-btn text-primary-btn-fg'
+      : 'border-line-input text-fg-body hover:bg-chip'
   }`;
 
 /**
@@ -128,7 +128,7 @@ export function WebhookForm({ projectId, webhook, onDone }: { projectId: string;
 
       <fieldset>
         <legend className={label}>Events ({s.events.length} selected)</legend>
-        <div className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-slate-200 p-2 dark:border-zinc-800">
+        <div className="max-h-56 space-y-2 overflow-y-auto rounded-ctl border border-line p-2">
           {GROUPS.map((g) => (
             <div key={g.label}>
               <p className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>{g.label}</p>
@@ -279,14 +279,14 @@ export function WebhookForm({ projectId, webhook, onDone }: { projectId: string;
       )}
 
       {touched && problems.length > 0 && (
-        <ul role="alert" className="list-inside list-disc text-sm text-red-600 dark:text-red-400">
+        <ul role="alert" className="list-inside list-disc text-sm text-red-text">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
       )}
       {serverErrors.length > 0 && (
-        <ul role="alert" className="list-inside list-disc text-sm text-red-600 dark:text-red-400">
+        <ul role="alert" className="list-inside list-disc text-sm text-red-text">
           {serverErrors.map((p, i) => (
             <li key={i}>{p}</li>
           ))}

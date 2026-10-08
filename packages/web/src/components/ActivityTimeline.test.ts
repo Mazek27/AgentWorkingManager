@@ -53,6 +53,6 @@ describe('describeActivity (soft delete)', () => {
       'purged 2 tasks and 1 subtask from the trash',
     );
     expect(actorLabel(row('trash.purged', { tasks: 0, subtasks: 0 }))).toBe('AWM');
-    expect(actorLabel(row('task.restored', { title: 'Old' }))).toBe('you (UI)');
+    expect(actorLabel(row('task.restored', { title: 'Old' }))).toBe('You');
   });
 });

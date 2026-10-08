@@ -56,6 +56,17 @@ export function shortcutKey(e: KeyEventLike): string | null {
   return e.key;
 }
 
+/**
+ * The Ctrl / Cmd chord of an event (`Ctrl+Enter`), or null for a plain key (those go through `shortcutKey`) or
+ * an Alt combination (AltGr is Ctrl+Alt on Windows). A chord fires while typing too: Ctrl+Enter sends from a
+ * textarea. Handled events and IME composition are ignored as for plain keys.
+ */
+export function chordKey(e: KeyEventLike): string | null {
+  if (e.defaultPrevented || e.isComposing) return null;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  return `Ctrl+${e.key}`;
+}
+
 /** Selection by id, remembering the index so a vanished item (SSE update, deletion) hands over to its neighbour. */
 export interface Selection {
   id: string;
@@ -103,13 +114,15 @@ export function moveSelection(columns: readonly (readonly string[])[], current: 
 
 /** Cheat-sheet rows (the `?` dialog). */
 export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: string }> = [
-  { keys: ['j', 'k'], action: 'Select next / previous task (or project)', where: 'Project list, board, projects' },
+  { keys: ['j', 'k'], action: 'Select the next / previous task, project or question', where: 'List, Board, Projects, Inbox' },
   { keys: ['h', 'l'], action: 'Select in the previous / next column', where: 'Board' },
-  { keys: ['o', 'Enter'], action: 'Open the selected task (or project)', where: 'Project, projects' },
-  { keys: ['n'], action: 'New task (New project on the projects page)', where: 'Project, projects' },
-  { keys: ['/'], action: 'Focus the task search', where: 'Project' },
-  { keys: ['t'], action: 'Open the session timeline', where: 'Project' },
-  { keys: ['1', '2', '3', '4'], action: 'Range 1 h / 6 h / 24 h / 7 d', where: 'Timeline' },
+  { keys: ['o', 'Enter'], action: 'Open the selected task, project or question', where: 'List, Board, Projects, Inbox' },
+  { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
+  { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
+  { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
+  { keys: ['1', '2', '3', '4'], action: 'Range 6h / 24h / 7d / 30d', where: 'Timeline' },
+  { keys: ['1-9'], action: 'Pick an option of the selected question (again to unpick)', where: 'Inbox' },
+  { keys: ['Ctrl+Enter'], action: 'Send the answer', where: 'Inbox' },
   { keys: ['Esc'], action: 'Close the dialog, clear the search, or clear the selection', where: 'Anywhere' },
   { keys: ['?'], action: 'Show / hide this help', where: 'Anywhere' },
 ];

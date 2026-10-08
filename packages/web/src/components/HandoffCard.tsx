@@ -3,7 +3,7 @@ import { useTick } from '../hooks/useTick';
 import { timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
 
-const heading = 'mb-1 text-xs font-medium text-slate-600 dark:text-zinc-400';
+const heading = 'mb-1 text-xs font-medium text-muted';
 
 /** Read-only rendering of a task's handoff summary (what changed, files touched, what remains). */
 export function HandoffCard({ summary }: { summary: TaskSummary }) {
@@ -18,7 +18,7 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
       {summary.files.length > 0 && (
         <div>
           <h3 className={heading}>Files ({summary.files.length})</h3>
-          <ul className="max-h-40 space-y-0.5 overflow-y-auto font-mono text-xs text-slate-700 dark:text-zinc-300">
+          <ul className="max-h-40 space-y-0.5 overflow-y-auto font-mono text-xs text-fg-body">
             {summary.files.map((f) => (
               <li key={f} className="break-all">
                 {f}
@@ -30,14 +30,14 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
       <div>
         <h3 className={heading}>Remaining</h3>
         {remaining ? (
-          <p className="whitespace-pre-wrap break-words rounded-md bg-amber-50 px-2 py-1 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <p className="whitespace-pre-wrap break-words rounded-ctl bg-amber-chip px-2 py-1 text-amber-text">
             {remaining}
           </p>
         ) : (
-          <p className="text-slate-500 dark:text-zinc-400">nothing</p>
+          <p className="text-muted">nothing</p>
         )}
       </div>
-      <p className="text-xs text-slate-500 dark:text-zinc-400">
+      <p className="text-xs text-muted">
         by {summary.agentName ?? 'you (UI)'} · {timeAgo(summary.createdAt, now)}
       </p>
     </div>

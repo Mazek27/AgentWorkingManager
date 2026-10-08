@@ -1,15 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import type { Agent } from '@awm/shared';
+import { useNavigate, useSearchParams } from 'react-router';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
+import { NewProjectCard } from '../components/projects/NewProjectCard';
+import { ProjectCard } from '../components/projects/ProjectCard';
+import { ShortcutsFooter } from '../components/projects/ShortcutsFooter';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useListSelection } from '../hooks/useListSelection';
-import { useScrollIntoViewWhen } from '../hooks/useScrollIntoViewWhen';
+import { useTick } from '../hooks/useTick';
+import { groupByProject } from '../lib/agents';
+import { inboxCount, liveCount } from '../lib/nav';
+import { projectsSubline } from '../lib/projects';
 import { isInteractiveTarget } from '../lib/shortcuts';
-import { useCreateProject, useProjects } from '../api/queries';
-import type { ProjectWithCounts } from '../api/queries';
-import { btn, btnPrimary, card, input, label, selectedRing } from '../lib/ui';
+import { useAgents, useCreateProject, useProjects } from '../api/queries';
+import { btn, btnPrimary, input, label } from '../lib/ui';
+
+const NO_AGENTS: Agent[] = [];
 
 function NewProjectForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
@@ -79,7 +87,7 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
           maxLength={5000}
         />
       </div>
-      {create.error && <p className="text-sm text-red-600 dark:text-red-400">{create.error.message}</p>}
+      {create.error && <p className="text-sm text-red-text">{create.error.message}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={btn} onClick={onDone}>
           Cancel
@@ -92,69 +100,31 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ProjectCard({ project, selected = false }: { project: ProjectWithCounts; selected?: boolean }) {
-  const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
-  const c = project.taskCounts;
-  const chips: Array<[string, number, string]> = [
-    ['todo', c.todo, 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'],
-    ['in progress', c.in_progress, 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200'],
-    ['blocked', c.blocked, 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200'],
-    ['done', c.done, 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'],
-  ];
-  return (
-    <Link
-      ref={ref}
-      to={`/projects/${project.id}`}
-      aria-current={selected ? 'true' : undefined}
-      data-selected={selected || undefined}
-      className={`${card} block p-4 transition-shadow hover:shadow-md ${selected ? selectedRing : ''}`}
-    >
-      <h2 className="font-semibold">{project.name}</h2>
-      {project.rootPath && (
-        <p className="mt-0.5 truncate font-mono text-xs text-slate-500 dark:text-zinc-400">
-          {project.rootPath}
-        </p>
-      )}
-      {project.description && (
-        <p className="mt-2 line-clamp-2 text-sm text-slate-600 dark:text-zinc-300">
-          {project.description}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="mr-1 text-slate-500 dark:text-zinc-400">
-          {c.total} task{c.total === 1 ? '' : 's'}
-        </span>
-        {chips
-          .filter(([, n]) => n > 0)
-          .map(([name, n, cls]) => (
-            <span key={name} className={`rounded-full px-2 py-0.5 font-medium ${cls}`}>
-              {n} {name}
-            </span>
-          ))}
-        {project.archivedCount > 0 && (
-          <span
-            className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"
-            title="Archived done tasks (not counted above)"
-          >
-            {project.archivedCount} archived
-          </span>
-        )}
-        {project.openQuestions > 0 && (
-          <span
-            className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-200"
-            title="Open questions from agents waiting for your answer"
-          >
-            {project.openQuestions} waiting
-          </span>
-        )}
-      </div>
-    </Link>
-  );
-}
-
+/**
+ * `/` (spec 3.2): header with the `N projects · N agents live · N questions waiting` subline, the project card
+ * grid (`minmax(340px, 1fr)`) closed by the dashed "New project" card, and the shortcuts footer. j / k select a
+ * card, Enter / o open it, n opens the New-project modal (also `?new=1`, used by the sidebar).
+ */
 export function ProjectsPage() {
   const { data, isPending, error } = useProjects();
-  const [open, setOpen] = useState(false);
+  const agentsQuery = useAgents();
+  const now = useTick();
+  // `?new=1` (the sidebar's "+ New project") opens the form; closing it drops the param.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const open = searchParams.get('new') === '1';
+  const setOpen = useCallback(
+    (next: boolean) =>
+      setSearchParams(
+        (prev) => {
+          const sp = new URLSearchParams(prev);
+          if (next) sp.set('new', '1');
+          else sp.delete('new');
+          return sp;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
   const navigate = useNavigate();
   // j / k walk the grid in reading order (one column for the selection helper).
   const columns = useMemo(() => [(data ?? []).map((p) => p.id)], [data]);
@@ -173,14 +143,25 @@ export function ProjectsPage() {
     Escape: () => (selection.clear() ? undefined : false),
   });
 
+  const agents = agentsQuery.data ?? NO_AGENTS;
+  const agentsByProject = useMemo(() => groupByProject(agents), [agents]);
+  const subline = projectsSubline({
+    projects: data?.length ?? 0,
+    agentsLive: liveCount(agents, now),
+    questionsWaiting: inboxCount(data ?? []),
+  });
+
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Projects</h1>
-        <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 className="text-2xl font-bold tracking-[-0.01em]">Projects</h1>
+          {data && <p className="text-muted">{subline}</p>}
+        </div>
+        <button type="button" className={btnPrimary} onClick={() => setOpen(true)} title="New project (n)">
           New project
         </button>
-      </div>
+      </header>
 
       {isPending && <Loading />}
       {error && <EmptyState title="Could not load projects" description={error.message} />}
@@ -188,15 +169,27 @@ export function ProjectsPage() {
         <EmptyState
           title="No projects yet"
           description="Create one here, or let an agent register itself via the MCP server."
-        />
+        >
+          <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+            New project
+          </button>
+        </EmptyState>
       )}
       {data && data.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-3.5">
           {data.map((p) => (
-            <ProjectCard key={p.id} project={p} selected={p.id === selection.selectedId} />
+            <ProjectCard
+              key={p.id}
+              project={p}
+              agents={agentsByProject.get(p.id) ?? []}
+              now={now}
+              selected={p.id === selection.selectedId}
+            />
           ))}
+          <NewProjectCard onClick={() => setOpen(true)} />
         </div>
       )}
+      {data && <ShortcutsFooter />}
 
       <Modal open={open} onClose={() => setOpen(false)} title="New project">
         <NewProjectForm onDone={() => setOpen(false)} />

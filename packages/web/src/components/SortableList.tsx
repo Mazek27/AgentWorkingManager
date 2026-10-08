@@ -131,7 +131,7 @@ export function DragHandle({ className = '', title = 'Drag to reorder (or focus,
       aria-label="Reorder"
       title={title}
       style={{ touchAction: 'none' }}
-      className={`shrink-0 cursor-grab select-none rounded px-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 ${className}`}
+      className={`shrink-0 cursor-grab select-none rounded px-1 text-dot-idle hover:bg-surface-muted hover:text-fg active:cursor-grabbing ${className}`}
     >
       {'⠿'}
     </button>

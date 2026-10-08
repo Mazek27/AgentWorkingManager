@@ -35,7 +35,7 @@ export function Modal({
         // Click on the backdrop (the dialog element itself) closes.
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`m-auto ${wide ? 'w-[min(48rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]'} rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100`}
+      className={`m-auto ${wide ? 'w-[min(48rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]'} rounded-card border border-line bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50`}
     >
       {open && (
         <div className="p-5">
@@ -45,7 +45,7 @@ export function Modal({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="rounded-ctl p-1 text-muted hover:bg-chip"
             >
               x
             </button>

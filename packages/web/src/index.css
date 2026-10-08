@@ -3,17 +3,175 @@
 /* `dark:` follows a `.dark` class on <html> (set by the no-flash script in index.html and useTheme), not the OS. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens ("Direction A", docs/plans/ui-redesign-a.md section 1). Raw values live on :root per theme; the
+ * `@theme inline` block below maps them to Tailwind utilities (`bg-surface`, `text-muted`, `border-line`,
+ * `rounded-card`, ...) that resolve to `var(--awm-*)` at runtime, so one class serves both themes and no `dark:`
+ * twin is needed for tokenised colours. The Tailwind palette and the `dark:` variant keep working for code that
+ * has not migrated yet.
+ */
 :root {
   color-scheme: light;
+  --awm-bg: #f6f7f9;
+  --awm-surface: #ffffff;
+  --awm-surface-muted: #e9ecf0;
+  --awm-chip: #eef0f3;
+  --awm-border: #e3e6eb;
+  --awm-border-input: #d5d9e0;
+  --awm-divider: #eef0f3;
+  --awm-fg: #16181d;
+  --awm-fg-body: #3d4350;
+  --awm-fg-muted: #5b6270;
+  --awm-fg-prose: #24272e;
+  --awm-dot-idle: #b4bac4;
+  --awm-col-todo: #8a919e;
+  --awm-accent: #2456d6;
+  --awm-accent-text: #1b3fa6;
+  --awm-accent-bg: #eef2fd;
+  --awm-accent-chip: #e4ebfb;
+  --awm-accent-glow: #c9d8f8;
+  --awm-accent-row: #f7f9fe;
+  --awm-purple: #6d46e0;
+  --awm-purple-text: #4c2db3;
+  --awm-purple-deep: #3a2290;
+  --awm-purple-chip: #ede7fe;
+  --awm-purple-panel: #f3effe;
+  --awm-purple-border: #d9cdfb;
+  --awm-purple-option: #b9a9f2;
+  --awm-amber: #b86e00;
+  --awm-amber-text: #7a4a00;
+  --awm-amber-chip: #fcefd3;
+  --awm-amber-bar: #e0a030;
+  --awm-amber-deep: #8a5200;
+  --awm-green: #12925a;
+  --awm-green-text: #0b5e3a;
+  --awm-green-deep: #0b6b41;
+  --awm-green-chip: #ddf3e8;
+  --awm-red: #c4343f;
+  --awm-red-text: #8a1c28;
+  --awm-red-bg: #fdeff0;
+  --awm-red-border: #f3c4c8;
+  --awm-red-button: #e3a1a8;
+  --awm-primary-btn: #16181d;
+  --awm-primary-btn-fg: #ffffff;
 }
 :root.dark {
   color-scheme: dark;
+  --awm-bg: #0f1115;
+  --awm-surface: #16181d;
+  --awm-surface-muted: #1f232b;
+  --awm-chip: #232833;
+  --awm-border: #262b35;
+  --awm-border-input: #333945;
+  --awm-divider: #1e222a;
+  --awm-fg: #e8eaee;
+  --awm-fg-body: #c6cad2;
+  --awm-fg-muted: #8a919e;
+  --awm-fg-prose: #d8dbe0;
+  --awm-dot-idle: #4b5260;
+  --awm-col-todo: #6b7280;
+  --awm-accent: #5b8cff;
+  --awm-accent-text: #9db7ff;
+  --awm-accent-bg: #16223f;
+  --awm-accent-chip: #1b2a4f;
+  --awm-accent-glow: #2a3f73;
+  --awm-accent-row: #161b26;
+  --awm-purple: #8b6cf0;
+  --awm-purple-text: #c4b5fa;
+  --awm-purple-deep: #ddd3fc;
+  --awm-purple-chip: #2a2050;
+  --awm-purple-panel: #1e1836;
+  --awm-purple-border: #3d2f6b;
+  --awm-purple-option: #4e3c8a;
+  --awm-amber: #e0a030;
+  --awm-amber-text: #f2c879;
+  --awm-amber-chip: #3a2a10;
+  --awm-amber-bar: #e0a030;
+  --awm-amber-deep: #f2c879;
+  --awm-green: #2fb375;
+  --awm-green-text: #8ee2b8;
+  --awm-green-deep: #8ee2b8;
+  --awm-green-chip: #12301f;
+  --awm-red: #e05a64;
+  --awm-red-text: #f3a3aa;
+  --awm-red-bg: #3a1418;
+  --awm-red-border: #5c2229;
+  --awm-red-button: #7a2e36;
+  --awm-primary-btn: #e8eaee;
+  --awm-primary-btn-fg: #16181d;
 }
 
-/* Same as the Layout root, so the overscroll / rubber-band area matches the theme. */
-body {
-  background-color: var(--color-slate-50);
+@theme inline {
+  --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Neutral */
+  --color-bg: var(--awm-bg);
+  --color-surface: var(--awm-surface);
+  --color-surface-muted: var(--awm-surface-muted);
+  --color-chip: var(--awm-chip);
+  --color-line: var(--awm-border);
+  --color-line-input: var(--awm-border-input);
+  --color-divider: var(--awm-divider);
+  --color-fg: var(--awm-fg);
+  --color-fg-body: var(--awm-fg-body);
+  --color-muted: var(--awm-fg-muted);
+  --color-prose: var(--awm-fg-prose);
+  --color-dot-idle: var(--awm-dot-idle);
+  --color-col-todo: var(--awm-col-todo);
+  --color-primary-btn: var(--awm-primary-btn);
+  --color-primary-btn-fg: var(--awm-primary-btn-fg);
+
+  /* Accent blue: progress, in progress, selection, links */
+  --color-accent: var(--awm-accent);
+  --color-accent-text: var(--awm-accent-text);
+  --color-accent-bg: var(--awm-accent-bg);
+  --color-accent-chip: var(--awm-accent-chip);
+  --color-accent-glow: var(--awm-accent-glow);
+  --color-accent-row: var(--awm-accent-row);
+
+  /* Purple: needs input / questions */
+  --color-purple: var(--awm-purple);
+  --color-purple-text: var(--awm-purple-text);
+  --color-purple-deep: var(--awm-purple-deep);
+  --color-purple-chip: var(--awm-purple-chip);
+  --color-purple-panel: var(--awm-purple-panel);
+  --color-purple-border: var(--awm-purple-border);
+  --color-purple-option: var(--awm-purple-option);
+
+  /* Amber: blocked, agent idle */
+  --color-amber: var(--awm-amber);
+  --color-amber-text: var(--awm-amber-text);
+  --color-amber-chip: var(--awm-amber-chip);
+  --color-amber-bar: var(--awm-amber-bar);
+  --color-amber-deep: var(--awm-amber-deep);
+
+  /* Green: done, live */
+  --color-green: var(--awm-green);
+  --color-green-text: var(--awm-green-text);
+  --color-green-deep: var(--awm-green-deep);
+  --color-green-chip: var(--awm-green-chip);
+
+  /* Red: destructive, stale */
+  --color-red: var(--awm-red);
+  --color-red-text: var(--awm-red-text);
+  --color-red-bg: var(--awm-red-bg);
+  --color-red-border: var(--awm-red-border);
+  --color-red-button: var(--awm-red-button);
+
+  /* Radii (section 1.3) */
+  --radius-card: 12px;
+  --radius-board: 10px;
+  --radius-ctl: 8px;
+  --radius-seg: 6px;
+  --radius-key: 5px;
 }
-:root.dark body {
-  background-color: var(--color-zinc-950);
+
+/* Fonts are bundled (@fontsource, imported in main.tsx); the stack falls back to system-ui / ui-monospace. */
+body {
+  background-color: var(--awm-bg);
+  color: var(--awm-fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
 }

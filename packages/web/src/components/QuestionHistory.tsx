@@ -19,13 +19,13 @@ export function QuestionHistory({ questions }: { questions: Question[] }) {
               <span className="font-medium">{q.askedByName ?? 'Agent'}:</span> {q.question}
             </p>
             {q.status === 'answered' ? (
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-slate-600 dark:text-zinc-300">
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-fg-body">
                 <span className="font-medium">Answer:</span> {q.answer}
               </p>
             ) : (
-              <p className="mt-0.5 text-slate-500 dark:text-zinc-400">Cancelled</p>
+              <p className="mt-0.5 text-muted">Cancelled</p>
             )}
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
+            <p className="text-xs text-muted">
               {q.status === 'answered' ? `answered ${q.answeredByAgentId ? 'by an agent' : 'by you'}` : 'closed'}{' '}
               {q.answeredAt ? timeAgo(q.answeredAt, now) : ''}
             </p>

@@ -33,8 +33,8 @@ export function MarkdownToggle({ className = '' }: { className?: string }) {
       }}
       className={`px-1.5 py-0.5 text-xs ${
         active
-          ? 'bg-slate-200 font-medium text-slate-900 dark:bg-zinc-700 dark:text-zinc-100'
-          : 'text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+          ? 'bg-surface-muted font-medium text-fg'
+          : 'text-muted hover:bg-chip'
       }`}
     >
       {text}
@@ -44,7 +44,7 @@ export function MarkdownToggle({ className = '' }: { className?: string }) {
     <span
       role="group"
       aria-label="Notes view"
-      className={`inline-flex shrink-0 overflow-hidden rounded border border-slate-200 dark:border-zinc-700 ${className}`}
+      className={`inline-flex shrink-0 overflow-hidden rounded border border-line ${className}`}
     >
       {option(!raw, false, 'Rendered')}
       {option(raw, true, 'Raw')}
