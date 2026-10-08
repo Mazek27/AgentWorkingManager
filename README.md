@@ -68,6 +68,7 @@ Caveats: there is no authentication, so only do this on a network you trust (any
 awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--stale-after <min>] [--archive-after-days <n>] [--open]
 awm migrate  [--db <path>]
 awm init     [targetDir] [--url <url>] [--check] [--force]
+awm export   [project] [-f, --format <md|json>] [--since <date>] [--until <date>] [--subtasks] [--no-archived] [-o, --out <file>] [--db <path>]
 awm --version
 ```
 
@@ -76,6 +77,7 @@ awm --version
 | `serve` | Start the server (REST API, MCP endpoint, web UI). `-p, --port <n>` port (env `AWM_PORT`, default 4000); `--host <addr>` interface to bind (env `AWM_HOST`, default `127.0.0.1`); `--db <path>` SQLite file (env `AWM_DB_PATH`, default `~/.awm/awm.db`); `--stale-after <min>` minutes without a call before an agent is marked stale and its open tasks orphaned (env `AWM_STALE_AFTER_MIN`, default 15; `0` disables staleness; otherwise at least 2); `--archive-after-days <n>` archive done tasks untouched for this many days, at start and hourly (env `AWM_ARCHIVE_AFTER_DAYS`, default 14; `0` disables it); `--open` open the UI in the default browser. |
 | `migrate` | Open the database, apply pending migrations and print a summary. `--db <path>` as above. (`serve` also migrates on start.) |
 | `init` | Configure a project for AWM: merge `.mcp.json` and add or upgrade the agent protocol block in `CLAUDE.md`. `targetDir` defaults to `.`; `--url` is the MCP endpoint (default `http://localhost:4000/mcp`). `--check` only reports the block state (`missing`, `current`, `outdated`, `modified`, `newer`, `corrupt`; exit 0 = current, 1 = `awm init` would fix it, 2 = needs attention) and writes nothing. `--force` replaces a block written by a newer awm. A corrupt block (start marker without end, or two start markers) is never touched. |
+| `export` | Print a changelog of a project's done tasks (release notes), read straight from the database (no running server needed; a missing `--db` file is an error, never created). `project` = name (case-insensitive) or id, optional when the database has exactly one project. `-f, --format` `md` (default: grouped by completion day, UTC, newest first; agent in parentheses; short SHAs of linked commits; `_(n subtasks not done)_` markers) or `json` (the `ProjectChangelog` of the REST endpoint). `--since` / `--until` `YYYY-MM-DD` (inclusive UTC days) or ISO-8601 times, on the completion time. `--subtasks` lists each task's done subtasks; `--no-archived` leaves archived tasks out (included by default). `-o, --out <file>` writes the file (one line on stderr) instead of stdout. Same output as the web Export dialog. Example: `pnpm awm export AgentWorkingManager --since 2026-10-01 -o CHANGELOG-oct.md`. |
 | `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 11)`. |
 
 Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, and `AWM_LOG=1` (log every HTTP request). Command-line options take precedence over env vars.
@@ -205,6 +207,8 @@ The project page's collapsible **Metrics** card (collapsed by default) answers "
 
 The **Timeline** button on the project page (or `t`) opens a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 1 h / 6 h / 24 h / 7 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)).
 
+The **Export** button on the project page turns done tasks (archived ones included) into a Markdown changelog / release notes: pick an optional date range (UTC days) and whether to list done subtasks, check the preview, then Copy or Download `.md`. Each entry is the task title, the completing agent, and its handoff summary (`changed`), else its last note. The same output comes from `awm export` and `GET /api/projects/:id/export?format=json|md&since=&until=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#changelog-export)).
+
 ## Data model
 
 ```
@@ -264,7 +268,7 @@ packages/
     src/services  business logic + activity log + event bus emits
     src/mcp       MCP server and tools
     src/http      REST routes, SSE, origin/host guards
-    src/cli       `awm init` (and CLAUDE.md block)
+    src/cli       `awm init` (and CLAUDE.md block), `awm export`
   web/      React + Vite + Tailwind + TanStack Query UI
 docs/CONTRACT.md  REST/SSE/activity contract
 plugin/           Claude Code plugin (MCP config, hooks, skills); .claude-plugin/marketplace.json lists it
