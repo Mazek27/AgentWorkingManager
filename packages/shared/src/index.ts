@@ -1303,10 +1303,14 @@ export const ListNoteVersionsQuery = z.object({
 });
 export type ListNoteVersionsQuery = z.infer<typeof ListNoteVersionsQuery>;
 
-/** `GET /api/tasks/:id/note-entries`: newest first; `before` (exclusive, ISO) pages back; `subtaskId` = one subtask. */
+/**
+ * `GET /api/tasks/:id/note-entries`: newest first; `subtaskId` = one subtask. Paging: `beforeId` = the oldest entry
+ * loaded so far (exclusive; exact also for entries of the same millisecond), or `before` (exclusive, ISO).
+ */
 export const ListNoteEntriesQuery = z.object({
   subtaskId: Id.optional(),
   before: FilterDatetime.optional(),
+  beforeId: Id.optional(),
   limit: z.coerce.number().int().min(1).max(NOTE_ENTRIES_PAGE_MAX).default(NOTE_ENTRIES_PAGE_DEFAULT),
 });
 export type ListNoteEntriesQuery = z.output<typeof ListNoteEntriesQuery>;

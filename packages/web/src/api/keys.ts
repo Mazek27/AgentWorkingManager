@@ -31,10 +31,19 @@ export const keys = {
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
-  /** Note entries of a task (`GET /api/tasks/:id/note-entries`; for the Documents / entries UI). */
+  /** Prefix of every paged note-entry list of a task (`task.changed` invalidates it). */
   noteEntries: (taskId: string) => ['note-entries', taskId] as const,
-  /** Document metas of a task (`GET /api/tasks/:id/documents`; for the Documents UI). */
+  /** Paged note entries of the task (all) or of one subtask (`GET /api/tasks/:id/note-entries`): child of noteEntries. */
+  noteEntryPages: (taskId: string, subtaskId?: string) => ['note-entries', taskId, subtaskId ?? 'all'] as const,
+  /** Prefix of the document queries of a task that change with it (`task.changed` invalidates it). */
   documents: (taskId: string) => ['documents', taskId] as const,
+  /** Kept versions of one document (`GET /api/documents/:id/versions`): child of documents(taskId). */
+  documentVersions: (taskId: string, documentId: string) => ['documents', taskId, 'versions', documentId] as const,
+  /**
+   * Content of one version of a document (`GET /api/documents/:id?version=`). Immutable, so outside the documents
+   * prefix: a new upload has a new version number (the meta in TaskDetail changes) and therefore a new key.
+   */
+  document: (documentId: string, version: number) => ['document', documentId, version] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */

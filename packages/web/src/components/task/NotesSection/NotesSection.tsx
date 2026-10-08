@@ -21,7 +21,7 @@ export function historyLabel(count: number | undefined): string {
 /**
  * Notes of the task (spec 3.6): heading with "History · N versions" / "Edit" links (+ the Rendered / Raw toggle),
  * the rendered notes in a card, the version history when opened, the replace-all editor when editing, the note
- * entries (newest 100, oldest first) with the document links, and the add-note row underneath.
+ * entries (oldest first; older ones load on demand), and the add-note row underneath.
  */
 export function NotesSection({ task, readOnly = false }: { task: TaskDetail; readOnly?: boolean }) {
   const update = useUpdateTask();
@@ -69,7 +69,7 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
       <div id="task-note-history">
         <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} open={historyOpen} />
       </div>
-      <NoteEntriesList entries={task.noteEntries} total={task.noteEntriesTotal} documents={task.documents} subtasks={task.subtasks} />
+      <NoteEntriesList taskId={task.id} entries={task.noteEntries} total={task.noteEntriesTotal} subtasks={task.subtasks} />
       {!readOnly && <AppendNoteRow task={task} />}
     </TaskSection>
   );

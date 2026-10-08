@@ -71,6 +71,25 @@ describe('note entries service', () => {
     expect(svc.noteEntries.list(task.id, { subtaskId: task.subtasks[0]!.id })).toMatchObject({ total: 1, entries: [{ body: 'sub' }] });
   });
 
+  it('list pages by beforeId without skipping entries written in the same millisecond', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { project, task } = setup();
+    at('2026-10-08T10:00:00.000Z');
+    for (let i = 0; i < 5; i++) svc.tasks.addNote(task.id, { text: `n${i}` });
+    const first = svc.noteEntries.list(task.id, { limit: 2 });
+    expect(first.entries.map((e) => e.body)).toEqual(['n4', 'n3']);
+    const second = svc.noteEntries.list(task.id, { limit: 2, beforeId: first.entries.at(-1)!.id });
+    expect(second.entries.map((e) => e.body)).toEqual(['n2', 'n1']);
+    const last = svc.noteEntries.list(task.id, { limit: 2, beforeId: second.entries.at(-1)!.id });
+    expect(last.entries.map((e) => e.body)).toEqual(['n0']);
+    expect(last.total).toBe(5);
+    // The cursor must be an entry of this task.
+    const other = svc.tasks.create({ projectId: project.id, title: 'O' });
+    const foreign = svc.noteEntries.add(other.id, { text: 'x' });
+    expect(() => svc.noteEntries.list(task.id, { beforeId: foreign.id })).toThrow(/^Note entry not found/);
+    expect(() => svc.noteEntries.list(task.id, { beforeId: 'nope' })).toThrow(NotFoundError);
+  });
+
   it(`TaskDetail embeds the newest ${NOTE_ENTRIES_IN_DETAIL} entries oldest first, with the total`, () => {
     const { task } = setup();
     for (let i = 0; i < NOTE_ENTRIES_IN_DETAIL + 5; i++) svc.tasks.addNote(task.id, { text: `n${i}` });

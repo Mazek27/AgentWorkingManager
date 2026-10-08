@@ -55,6 +55,16 @@ describe('SubtaskRow', () => {
     expect(html).toContain('>Details</button>');
   });
 
+  it('counts the note entries in the Details tooltip and marks Details', () => {
+    const html = renderStatic(
+      <SubtaskRow subtask={subtask({ files: ['a.ts'] })} projectId="p1" onStatusChange={noop} onRename={noop} onDelete={noop} entryCount={2} />,
+    );
+    expect(html).toContain('data-tip="Status, notes and links (2 note entries · 1 file)"');
+    expect(renderStatic(<SubtaskRow subtask={subtask()} projectId="p1" onStatusChange={noop} onRename={noop} onDelete={noop} entryCount={1} />)).toMatch(
+      /class="shrink-0 text-xs hover:text-fg text-accent-text"/,
+    );
+  });
+
   it('disables the checkbox when read-only', () => {
     expect(row(subtask(), true)).toMatch(/<input type="checkbox"[^>]*disabled=""/);
   });
