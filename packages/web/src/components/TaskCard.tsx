@@ -3,6 +3,7 @@ import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '../hooks/useTick';
 import { agentState, agentStateTitle, timeAgo } from '../lib/format';
 import { card } from '../lib/ui';
+import { DodChip } from './DodChip';
 import { LiveDot } from './LiveDot';
 import { OrphanedPill } from './OrphanedPill';
 import { ProgressBar } from './ProgressBar';
@@ -68,6 +69,7 @@ export function TaskCard({ task, taskIndex }: { task: TaskWithCounts; taskIndex?
               open subtasks
             </span>
           )}
+          {task.status === 'done' && <DodChip check={task.dodCheck} />}
           <OrphanedPill task={task} />
           <NeedsInputBadge count={task.openQuestions} />
           <StatusBadge status={task.status} />

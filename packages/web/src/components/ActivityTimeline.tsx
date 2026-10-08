@@ -23,8 +23,11 @@ export function describeActivity(a: Activity): string {
   switch (a.type) {
     case 'project.created':
       return `created project "${str(p.name)}"`;
-    case 'project.updated':
-      return 'updated the project';
+    case 'project.updated': {
+      const changed = Array.isArray(p.changed) ? p.changed : [];
+      if (changed.length === 1 && changed[0] === 'definitionOfDone') return 'updated the Definition of Done';
+      return `updated the project${changed.length > 0 ? ` (${changed.join(', ')})` : ''}`;
+    }
     case 'agent.registered':
       return `registered as ${str(p.name) || 'an agent'}`;
     case 'task.created': {
@@ -34,8 +37,12 @@ export function describeActivity(a: Activity): string {
     }
     case 'task.updated':
       return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
-    case 'task.status_changed':
-      return `moved task from ${statusText(p.from)} to ${statusText(p.to)}`;
+    case 'task.status_changed': {
+      const dod = p.dod as { confirmed?: unknown; total?: unknown } | undefined;
+      const dodText =
+        dod && typeof dod.confirmed === 'number' && typeof dod.total === 'number' ? ` · DoD ${dod.confirmed}/${dod.total}` : '';
+      return `moved task from ${statusText(p.from)} to ${statusText(p.to)}${dodText}`;
+    }
     case 'task.deleted':
       return `deleted task "${str(p.title)}"`;
     case 'subtask.created':

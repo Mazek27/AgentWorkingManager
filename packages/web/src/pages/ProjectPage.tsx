@@ -13,6 +13,7 @@ import {
   useUpdateProject,
 } from '../api/queries';
 import { ActivityTimeline } from '../components/ActivityTimeline';
+import { DefinitionOfDoneCard } from '../components/DefinitionOfDoneCard';
 import { MessagesPanel } from '../components/MessagesPanel';
 import { ProjectNotesPanel } from '../components/ProjectNotesPanel';
 import { AgentChip } from '../components/AgentChip';
@@ -314,6 +315,8 @@ export function ProjectPage() {
           </button>
         </div>
       </div>
+
+      <DefinitionOfDoneCard project={project.data} />
 
       <div className={`${card} mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2`}>
         <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-zinc-400">
