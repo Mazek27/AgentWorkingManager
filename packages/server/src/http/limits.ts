@@ -2,6 +2,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { isLoopbackAddress } from '../net.js';
+import { isHealthRequest } from './routes/meta.js';
 
 /** Request size and rate limits for `/api` and `/mcp` (CONTRACT "Limits"); `0` turns a limit off. */
 export interface LimitsConfig {
@@ -101,7 +102,7 @@ export type RateLimiter = MiddlewareHandler & {
 
 /**
  * Fixed-window per-IP limiter (one instance per group, so `/api` and `/mcp` have separate counters). Counts a
- * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE) and loopback
+ * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE), `GET /api/health` and loopback
  * peers (unless `limitLoopback`). Over the limit: 429 + `Retry-After` (REST `{error, details}`, `/mcp` JSON-RPC
  * shaped). Every counted response carries `RateLimit-Limit` / `-Remaining` / `-Reset`.
  */
@@ -119,6 +120,7 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
   const handler: MiddlewareHandler = async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
     if (group === 'api' && c.req.method === 'GET' && (c.req.path === '/api/events' || c.req.path === '/api/events/')) return next();
+    if (group === 'api' && isHealthRequest(c.req.method, c.req.path)) return next();
     const ip = ipOf(c);
     if (!opts.limitLoopback && isLoopbackAddress(ip)) return next();
 

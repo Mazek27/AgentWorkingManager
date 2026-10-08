@@ -5,6 +5,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput } from '@awm/shared';
 import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
+import { isHealthRequest } from './routes/meta.js';
 import { parseBody } from './validate.js';
 
 export type LoopbackPeerCheck = (c: Context) => boolean;
@@ -39,7 +40,7 @@ function unauthorized(c: Context, error = 'Unauthorized') {
 
 /**
  * Token check for `/api/*` and `/mcp` (CONTRACT "Authentication"); a no-op without a token. Passes `OPTIONS`,
- * `POST /api/auth` and (unless `requireLoopback`) loopback peers. Accepts `Authorization: Bearer <token>`, and on
+ * `POST /api/auth`, `GET /api/health` and (unless `requireLoopback`) loopback peers. Accepts `Authorization: Bearer <token>`, and on
  * `/api/*` also the `awm_token` cookie. Anything else -> 401 `{error: 'Unauthorized'}` + `WWW-Authenticate`.
  */
 export function createAuthGuard(cfg: AuthConfig, opts: { isLoopbackPeer?: LoopbackPeerCheck } = {}): MiddlewareHandler {
@@ -50,6 +51,7 @@ export function createAuthGuard(cfg: AuthConfig, opts: { isLoopbackPeer?: Loopba
     if (c.req.method === 'OPTIONS') return next();
     const p = c.req.path;
     if (p === '/api/auth' && c.req.method === 'POST') return next();
+    if (isHealthRequest(c.req.method, p)) return next();
     if (!cfg.requireLoopback && loopbackPeer(c)) return next();
     const presented = bearerToken(c.req.header('authorization')) ?? (p.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
     if (presented !== undefined && tokenMatches(presented, expected)) return next();
