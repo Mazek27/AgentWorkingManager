@@ -1,8 +1,17 @@
 import type { Status } from '@awm/shared';
+import type { DotTone } from '../components/ui/Dot';
 import { BOARD_STATUSES } from './format';
 
 /** Task ids per board column, each in the server (project) order. */
 export type BoardColumns = Record<Status, string[]>;
+
+/** Colour square of each column header (spec 3.1): todo grey, in progress accent, blocked amber, done green. */
+export const COLUMN_TONES: Record<Status, DotTone> = {
+  todo: 'todo',
+  in_progress: 'accent',
+  blocked: 'amber',
+  done: 'green',
+};
 
 export function groupByStatus(tasks: { id: string; status: Status }[]): BoardColumns {
   const cols: BoardColumns = { todo: [], in_progress: [], blocked: [], done: [] };
