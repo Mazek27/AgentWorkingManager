@@ -12,6 +12,7 @@ import {
   PROTOCOL_VERSION,
   agentName,
   api,
+  authToken,
   commitMarker,
   commitShaFrom,
   dodLines,
@@ -74,7 +75,7 @@ beforeEach(() => {
 function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
-      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_DEBUG: '', AWM_DEDUPE_MS: '0', ...env },
+      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_TOKEN: '', AWM_DEBUG: '', AWM_DEDUPE_MS: '0', ...env },
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -235,6 +236,76 @@ describe('api', () => {
       if (prev === undefined) delete process.env.AWM_URL;
       else process.env.AWM_URL = prev;
     }
+  });
+});
+
+describe('API token', () => {
+  /** Runs `fn` with AWM_URL = the fake server, AWM_HOME = the test dir and the given AWM_TOKEN (restored after). */
+  async function withEnv(token, fn) {
+    const prev = { AWM_URL: process.env.AWM_URL, AWM_HOME: process.env.AWM_HOME, AWM_TOKEN: process.env.AWM_TOKEN };
+    process.env.AWM_URL = fakeUrl;
+    process.env.AWM_HOME = awmHome;
+    if (token === undefined) delete process.env.AWM_TOKEN;
+    else process.env.AWM_TOKEN = token;
+    try {
+      return await fn();
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  it('api() sends Authorization from AWM_TOKEN, then from $AWM_HOME/token, none when both absent', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    await withEnv(undefined, async () => {
+      expect(authToken()).toBe('');
+      await api('/api/projects');
+      expect(requests.at(-1).headers.authorization).toBeUndefined();
+
+      writeFileSync(join(awmHome, 'token'), 'file-token-0123456789\n');
+      expect(authToken()).toBe('file-token-0123456789');
+      await api('/api/projects');
+      expect(requests.at(-1).headers.authorization).toBe('Bearer file-token-0123456789');
+    });
+    await withEnv('env-token-0123456789', async () => {
+      await api('/api/projects');
+      expect(requests.at(-1).headers.authorization).toBe('Bearer env-token-0123456789');
+    });
+    await withEnv('', async () => {
+      expect(authToken()).toBe('file-token-0123456789'); // an empty AWM_TOKEN falls back to the file
+    });
+  });
+
+  it('heartbeat and hook scripts send the token too', async () => {
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    await withEnv('env-token-0123456789', async () => {
+      expect(await heartbeat('a1')).toBe(true);
+    });
+    expect(requests.at(-1).headers.authorization).toBe('Bearer env-token-0123456789');
+    routes['GET /api/projects'] = () => [200, []];
+    await runHook('session-start.mjs', { session_id: 's1', cwd: '/w/x' }, { env: { AWM_TOKEN: 'hook-token-0123456789' } });
+    expect(requests.find((r) => r.url === '/api/projects').headers.authorization).toBe('Bearer hook-token-0123456789');
+  });
+
+  it('session-start prints the token hint on 401 and the not-reachable line on network error', async () => {
+    routes['GET /api/projects'] = () => [401, { error: 'Unauthorized' }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd: '/w/x' });
+    expect(json.hookSpecificOutput.additionalContext).toBe(
+      `AWM server at ${fakeUrl} requires a token — set AWM_TOKEN (see ~/.awm/token on the server).`,
+    );
+    const down = await runHook('session-start.mjs', { session_id: 's1', cwd: '/w/x' }, { url: 'http://127.0.0.1:1' });
+    expect(down.json.hookSpecificOutput.additionalContext).toMatch(/^AWM server not reachable at/);
+  });
+
+  it('.mcp.json declares the Authorization header with ${AWM_TOKEN:-}', () => {
+    const cfg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', '.mcp.json'), 'utf8'));
+    expect(cfg.mcpServers.awm).toEqual({
+      type: 'http',
+      url: 'http://localhost:4000/mcp',
+      headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' },
+    });
   });
 });
 
