@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState } from 'react';
+import { TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { Agent, Status } from '@awm/shared';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { statusLabel } from '../lib/format';
+import { EMPTY_FILTERS, hasActiveFilters, type UiFilters } from '../lib/taskFilters';
+import { btn, input } from '../lib/ui';
+
+export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number };
+
+/** `replace` = rewrite the current history entry (search typing) instead of pushing a new one. */
+export type FilterChange = (patch: Partial<UiFilters>, opts?: { replace?: boolean }) => void;
+
+const STATUS_TABS: Array<'all' | Status> = ['all', 'todo', 'in_progress', 'blocked', 'done'];
+
+const pill = (active: boolean) =>
+  `rounded-md px-2.5 py-1 text-sm ${active ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-200 dark:text-zinc-400 dark:hover:bg-zinc-800'}`;
+
+const smallInput = input.replace('block w-full', 'block');
+
+/** Search box: local text, written to the URL 250 ms after the last keystroke (replace, not push). */
+function SearchBox({ value, onChange }: { value: string; onChange: FilterChange }) {
+  const [text, setText] = useState(value);
+  const [synced, setSynced] = useState(value);
+  // The URL changed from elsewhere (Clear, Back/Forward): show it (keeps a trailing space being typed).
+  if (value !== synced) {
+    setSynced(value);
+    if (value.trim() !== text.trim()) setText(value);
+  }
+  const debounced = useDebouncedValue(text, 250);
+  const latest = useRef({ value, onChange });
+  latest.current = { value, onChange };
+  useEffect(() => {
+    // Only on a new debounced value, so Back/Forward is never overwritten by stale typing.
+    if (debounced.trim() !== latest.current.value.trim()) latest.current.onChange({ q: debounced }, { replace: true });
+  }, [debounced]);
+
+  return (
+    <input
+      type="search"
+      aria-label="Search tasks"
+      placeholder="Search tasks"
+      className={`${smallInput} min-w-0 flex-1 basis-48`}
+      maxLength={TASK_FILTER_Q_MAX}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && text) {
+          e.preventDefault();
+          setText('');
+          onChange({ q: '' }, { replace: true });
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Filter bar of the project task list: status tabs (+ Orphaned / Needs input toggles, shown when any task
+ * qualifies or the toggle is on), text search, agent, last-updated date range and Clear.
+ * State lives in the URL (see lib/taskFilters).
+ */
+export function TaskFilterBar({
+  filters,
+  counts,
+  agents,
+  onChange,
+}: {
+  filters: UiFilters;
+  counts: FilterCounts;
+  agents: Agent[];
+  onChange: FilterChange;
+}) {
+  const active = hasActiveFilters(filters);
+  const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
+
+  return (
+    <div className="mb-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Task status">
+          {STATUS_TABS.map((s) => {
+            const selected = (filters.status ?? 'all') === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => onChange({ status: s === 'all' ? null : s })}
+                className={pill(selected)}
+              >
+                {s === 'all' ? 'All' : statusLabel(s)} <span className="opacity-60">{counts[s]}</span>
+              </button>
+            );
+          })}
+        </div>
+        {(counts.orphaned > 0 || filters.orphaned) && (
+          <button
+            type="button"
+            aria-pressed={filters.orphaned}
+            onClick={() => onChange({ orphaned: !filters.orphaned })}
+            className={pill(filters.orphaned)}
+            title="Open tasks whose agent stopped responding"
+          >
+            Orphaned <span className="opacity-60">{counts.orphaned}</span>
+          </button>
+        )}
+        {(counts.needsInput > 0 || filters.needsInput) && (
+          <button
+            type="button"
+            aria-pressed={filters.needsInput}
+            onClick={() => onChange({ needsInput: !filters.needsInput })}
+            className={pill(filters.needsInput)}
+            title="Tasks with open questions to you"
+          >
+            Needs input <span className="opacity-60">{counts.needsInput}</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={filters.q} onChange={onChange} />
+        <select
+          aria-label="Agent"
+          className={`${smallInput} max-w-48`}
+          value={filters.agent}
+          onChange={(e) => onChange({ agent: e.target.value })}
+        >
+          <option value="">All agents</option>
+          <option value="none">Unassigned</option>
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+          {unknownAgent && <option value={filters.agent}>Unknown agent</option>}
+        </select>
+        <label className="flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
+          Updated
+          <input
+            type="date"
+            aria-label="Updated from"
+            className={smallInput}
+            value={filters.from}
+            max={filters.to || undefined}
+            onChange={(e) => onChange({ from: e.target.value })}
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400">
+          to
+          <input
+            type="date"
+            aria-label="Updated to"
+            className={smallInput}
+            value={filters.to}
+            min={filters.from || undefined}
+            onChange={(e) => onChange({ to: e.target.value })}
+          />
+        </label>
+        {active && (
+          <button type="button" className={btn} onClick={() => onChange(EMPTY_FILTERS)}>
+            Clear filters
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+

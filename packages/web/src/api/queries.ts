@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type {
   Activity,
@@ -13,10 +13,10 @@ import type {
   Question,
   QuestionStatus,
   SetProjectNotesInput,
-  Status,
   Subtask,
   SubtaskCounts,
   TaskDetail,
+  TaskFilter,
   TaskTemplate,
   TaskWithCounts,
   UpdateProjectInput,
@@ -27,6 +27,7 @@ import type {
 import { apiFetch, jsonBody } from './client';
 import { invalidateForEvent } from './invalidate';
 import { keys } from './keys';
+import { taskFilterQueryString } from '../lib/taskFilters';
 
 export type ProjectWithCounts = Project & { taskCounts: SubtaskCounts; openQuestions: number };
 
@@ -56,14 +57,19 @@ export function useProjectNotes(projectId: string) {
   });
 }
 
-export function useTasks(projectId: string, status?: Status) {
+/**
+ * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key
+ * extends keys.tasks(projectId), so every task/subtask/agent invalidation refetches filtered lists too.
+ */
+export function useTasks(projectId: string, filter?: TaskFilter) {
   return useQuery({
-    // keys.tasks(projectId) is a prefix of this key, so invalidation still matches.
-    queryKey: status ? [...keys.tasks(projectId), status] : keys.tasks(projectId),
-    queryFn: () => {
-      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-      return apiFetch<TaskWithCounts[]>(`/api/projects/${encodeURIComponent(projectId)}/tasks${qs}`);
-    },
+    queryKey: filter ? [...keys.tasks(projectId), filter] : keys.tasks(projectId),
+    queryFn: () =>
+      apiFetch<TaskWithCounts[]>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks${taskFilterQueryString(filter)}`,
+      ),
+    // Keep the previous result on screen while a new filter loads (no flicker while typing).
+    placeholderData: filter ? keepPreviousData : undefined,
   });
 }
 

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
-import type { Agent, Project, Status, TaskRef } from '@awm/shared';
+import { Link, useParams, useSearchParams } from 'react-router';
+import type { Agent, Project, TaskRef } from '@awm/shared';
 import {
   useCreateTask,
   useProject,
@@ -21,15 +21,20 @@ import { EmptyState, Loading } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
 import { TaskCard } from '../components/TaskCard';
+import { TaskFilterBar, type FilterChange, type FilterCounts } from '../components/TaskFilterBar';
 import { TemplatesModal } from '../components/TemplatesModal';
-import { splitLines, statusLabel } from '../lib/format';
+import { splitLines } from '../lib/format';
+import {
+  EMPTY_FILTERS,
+  hasActiveFilters,
+  matchesLocal,
+  parseFilters,
+  toApiQuery,
+  toSearchParams,
+} from '../lib/taskFilters';
 import { btn, btnPrimary, card, input, label, mutedText } from '../lib/ui';
 
-type Filter = 'all' | Status | 'orphaned';
 type AsideTab = 'activity' | 'messages';
-const FILTERS: Filter[] = ['all', 'todo', 'in_progress', 'blocked', 'done', 'orphaned'];
-
-const filterLabel = (f: Filter) => (f === 'all' ? 'All' : f === 'orphaned' ? 'Orphaned' : statusLabel(f));
 
 /** Stale agents last; otherwise the server order (newest seen first). */
 const staleLast = (agents: Agent[]) => [...agents.filter((a) => !a.staleAt), ...agents.filter((a) => a.staleAt)];
@@ -246,24 +251,38 @@ function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => v
 export function ProjectPage() {
   const { projectId = '' } = useParams();
   const project = useProject(projectId);
+  // Unfiltered list: tab counts, dependency/question titles (taskIndex); shared with NewTaskForm.
   const tasks = useTasks(projectId);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const apiQuery = useMemo(() => toApiQuery(filters), [filters]);
+  // Server-filtered list (the unfiltered query itself when no server-side filter is active).
+  const filtered = useTasks(projectId, apiQuery);
   const agents = useProjectAgents(projectId);
   const activity = useProjectActivity(projectId);
   const questions = useProjectQuestions(projectId, 'open');
-  const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [asideTab, setAsideTab] = useState<AsideTab>('activity');
 
+  // Project totals (not narrowed by the other filters); "N of M" below shows the filtered result.
   const counts = useMemo(() => {
-    const c: Record<Filter, number> = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0 };
+    const c: FilterCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0 };
     for (const t of tasks.data ?? []) {
       c.all += 1;
       c[t.status] += 1;
       if (t.orphaned) c.orphaned += 1;
+      if (t.openQuestions > 0) c.needsInput += 1;
     }
     return c;
   }, [tasks.data]);
+
+  // Search typing replaces the history entry; the other controls push, so Back undoes them.
+  const changeFilters = useCallback<FilterChange>(
+    (patch, opts) => setSearchParams((prev) => toSearchParams({ ...parseFilters(prev), ...patch }, prev), opts),
+    [setSearchParams],
+  );
+  const filtersActive = hasActiveFilters(filters);
 
   const taskIndex = useMemo(
     () => new Map<string, TaskRef>((tasks.data ?? []).map((t) => [t.id, { id: t.id, title: t.title, status: t.status }])),
@@ -271,11 +290,8 @@ export function ProjectPage() {
   );
 
   const visible = useMemo(
-    () =>
-      (tasks.data ?? []).filter((t) =>
-        filter === 'all' ? true : filter === 'orphaned' ? t.orphaned : t.status === filter,
-      ),
-    [tasks.data, filter],
+    () => (filtered.data ?? []).filter((t) => matchesLocal(t, filters)),
+    [filtered.data, filters],
   );
 
   if (project.isPending) return <Loading />;
@@ -350,31 +366,27 @@ export function ProjectPage() {
 
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem]">
         <section>
-          <div className="mb-3 flex flex-wrap gap-1" role="tablist">
-            {FILTERS.filter((f) => f !== 'orphaned' || counts.orphaned > 0 || filter === 'orphaned').map((f) => (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={filter === f}
-                onClick={() => setFilter(f)}
-                className={`rounded-md px-2.5 py-1 text-sm ${filter === f ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'text-slate-600 hover:bg-slate-200 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}
-              >
-                {filterLabel(f)}{' '}
-                <span className="opacity-60">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
+          <TaskFilterBar filters={filters} counts={counts} agents={agents.data ?? []} onChange={changeFilters} />
 
-          {tasks.isPending && <Loading />}
-          {tasks.error && <EmptyState title="Could not load tasks" description={tasks.error.message} />}
-          {tasks.data && visible.length === 0 && (
-            <EmptyState
-              title={filter === 'all' ? 'No tasks yet' : `No ${filterLabel(filter).toLowerCase()} tasks`}
-              description={filter === 'all' ? 'Create a task, or let an agent add some.' : undefined}
-            />
+          {filtered.isPending && <Loading />}
+          {filtered.error && <EmptyState title="Could not load tasks" description={filtered.error.message} />}
+          {filtered.data && filtersActive && (
+            <p className="mb-2 text-xs text-slate-500 dark:text-zinc-400" aria-live="polite">
+              {visible.length} of {counts.all} task{counts.all === 1 ? '' : 's'}
+            </p>
           )}
-          <div className="space-y-2">
+          {filtered.data && visible.length === 0 && (
+            filtersActive ? (
+              <EmptyState title="No tasks match these filters">
+                <button type="button" className={btn} onClick={() => changeFilters(EMPTY_FILTERS)}>
+                  Clear filters
+                </button>
+              </EmptyState>
+            ) : (
+              <EmptyState title="No tasks yet" description="Create a task, or let an agent add some." />
+            )
+          )}
+          <div className={`space-y-2 ${filtered.isPlaceholderData ? 'opacity-60' : ''}`}>
             {visible.map((t) => (
               <TaskCard key={t.id} task={t} taskIndex={taskIndex} />
             ))}
