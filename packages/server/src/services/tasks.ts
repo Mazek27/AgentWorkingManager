@@ -10,6 +10,8 @@ import {
   type MoveTaskInput,
   type HandoffBrief,
   type CreateTaskInput,
+  type CreateTasksInput,
+  type CreateTasksResult,
   type DodCheck,
   type DodItem,
   type Status,
@@ -253,9 +255,10 @@ export function createTasksService(
   /**
    * Replaces the task's prerequisites with `ids` (deduped). Must run inside `ctx.mutate`.
    * Unknown id -> NotFoundError; self, other project, too many, cycle -> ConflictError (nothing written).
-   * Records `task.dependencies_changed {added, removed}`; an unchanged set writes nothing.
+   * Records `task.dependencies_changed {added, removed}`; an unchanged set writes nothing. `emit: false` (bulk create)
+   * writes the row without its `activity.added` / `task.changed` events.
    */
-  const setDependencies = (task: Task, ids: string[], actor: Actor): void => {
+  const setDependencies = (task: Task, ids: string[], actor: Actor, opts: { emit?: boolean } = {}): void => {
     const wanted = [...new Set(ids)];
     if (wanted.includes(task.id)) throw new ConflictError(`Task #${task.id} cannot depend on itself`);
     if (wanted.length > MAX_DEPENDENCIES) {
@@ -285,14 +288,18 @@ export function createTasksService(
       db.insert(taskDependencies).values({ taskId: task.id, dependsOnTaskId: id, createdAt: ts }).run();
     }
     db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
-    deps.activity.record({
-      projectId: task.projectId,
-      taskId: task.id,
-      agentId: actor?.agentId,
-      type: 'task.dependencies_changed',
-      payload: { added, removed },
-    });
-    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    const emit = opts.emit !== false;
+    deps.activity.record(
+      {
+        projectId: task.projectId,
+        taskId: task.id,
+        agentId: actor?.agentId,
+        type: 'task.dependencies_changed',
+        payload: { added, removed },
+      },
+      { emit },
+    );
+    if (emit) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
   };
 
   /** Queues `task.changed` for every task waiting on `task` (their readiness may have changed). */
@@ -435,6 +442,82 @@ export function createTasksService(
     if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
   };
 
+  /** The project's highest task position (0 when it has none; deleted and archived tasks count). */
+  const maxPosition = (projectId: string): number =>
+    db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, projectId)).get()?.m ?? 0;
+
+  /**
+   * Inserts one task at `position` with its subtasks (explicit ones first, then the template's steps) and records
+   * `task.created` + one `subtask.created` per subtask; must run inside `ctx.mutate`. `subtask.created` rows never
+   * emit (the `task.created` event refreshes the same views); `emit: false` (bulk create) silences `task.created`
+   * too. Dependencies, the readiness gate and `task.changed` are the caller's job. An unknown template / milestone
+   * throws before anything is written.
+   */
+  const insertTask = (
+    project: { id: string; definitionOfDone: DodItem[] },
+    input: CreateTaskInput,
+    actorId: string | undefined,
+    position: number,
+    opts: { externalRef?: string; emit: boolean },
+  ): { task: TaskRow; subtaskIds: string[] } => {
+    // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
+    const template = input.template ? deps.templates.mustGetByName(project.id, input.template) : null;
+    const milestoneId = resolveMilestoneId(project.id, input) ?? null;
+    const ts = now();
+    // A task created as done gets a DoD snapshot like one set to done later (nothing confirmed yet).
+    const dod = input.status === 'done' ? project.definitionOfDone : [];
+    const task = db
+      .insert(tasks)
+      .values({
+        id: newId(),
+        projectId: project.id,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status ?? 'todo',
+        assignedAgentId: input.agentId ?? null,
+        notes: null,
+        position,
+        createdAt: ts,
+        updatedAt: ts,
+        dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
+        externalRef: opts.externalRef ?? null,
+        milestoneId,
+      })
+      .returning()
+      .get();
+    // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
+    const titles = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])];
+    const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
+    deps.activity.record(
+      {
+        ...base,
+        type: 'task.created',
+        payload: {
+          title: task.title,
+          subtaskCount: titles.length,
+          status: task.status,
+          ...(template ? { template: template.name } : {}),
+          ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
+          ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
+        },
+      },
+      { emit: opts.emit },
+    );
+    const subtaskIds = titles.map((title, i) => {
+      const sub = db
+        .insert(subtasks)
+        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts })
+        .returning()
+        .get();
+      deps.activity.record(
+        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } },
+        { emit: false },
+      );
+      return sub.id;
+    });
+    return { task, subtaskIds };
+  };
+
   return {
     /**
      * Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project.
@@ -484,58 +567,9 @@ export function createTasksService(
     create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string } = {}): TaskDetail {
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
-        deps.projects.mustGet(input.projectId);
+        const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
-        // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
-        const template = input.template ? deps.templates.mustGetByName(input.projectId, input.template) : null;
-        const milestoneId = resolveMilestoneId(input.projectId, input) ?? null;
-        const ts = now();
-        const maxPos =
-          db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, input.projectId)).get()?.m ?? 0;
-        // A task created as done gets a DoD snapshot like one set to done later (nothing confirmed yet).
-        const dod = input.status === 'done' ? deps.projects.mustGet(input.projectId).definitionOfDone : [];
-        const task = db
-          .insert(tasks)
-          .values({
-            id: newId(),
-            projectId: input.projectId,
-            title: input.title,
-            description: input.description ?? null,
-            status: input.status ?? 'todo',
-            assignedAgentId: input.agentId ?? null,
-            notes: null,
-            position: maxPos + 1,
-            createdAt: ts,
-            updatedAt: ts,
-            dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
-            externalRef: opts.externalRef ?? null,
-            milestoneId,
-          })
-          .returning()
-          .get();
-        // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
-        const titles = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])];
-        const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
-        deps.activity.record({
-          ...base,
-          type: 'task.created',
-          payload: {
-            title: task.title,
-            subtaskCount: titles.length,
-            status: task.status,
-            ...(template ? { template: template.name } : {}),
-            ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
-            ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
-          },
-        });
-        titles.forEach((title, i) => {
-          const sub = db
-            .insert(subtasks)
-            .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts })
-            .returning()
-            .get();
-          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } });
-        });
+        const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { ...opts, emit: true });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
@@ -544,6 +578,66 @@ export function createTasksService(
       });
       if (actorId) deps.agents.touch(actorId);
       return mustGetDetail(id);
+    },
+
+    /**
+     * Creates `input.tasks` in ONE transaction (all or nothing; CONTRACT "Bulk create") at consecutive positions after
+     * the project's last task, in input order, each like `create` (template, milestone, status, subtasks, agentId).
+     * `blockedBy` entries are item `key`s (of earlier or later items) or existing task ids; they are set once every
+     * task of the batch exists, with the usual dependency rules (unknown -> NotFoundError; self, other project, cycle
+     * -> ConflictError). Records the same activity rows as `create` but emits only one `task.changed {projectId}` +
+     * one `activity.added {projectId}`. Returns lean refs in input order.
+     */
+    createMany(input: CreateTasksInput, actor?: Actor): CreateTasksResult {
+      const actorId = actor?.agentId ?? input.agentId;
+      const keys = input.tasks.flatMap((t) => (t.key === undefined ? [] : [t.key]));
+      if (new Set(keys).size !== keys.length) throw new ConflictError('Task keys must be unique within the batch');
+      const created = ctx.mutate(() => {
+        const project = deps.projects.mustGet(input.projectId);
+        if (input.agentId) deps.agents.mustGet(input.agentId);
+        let position = maxPosition(project.id);
+        const keyToId = new Map<string, string>();
+        const rows = input.tasks.map(({ key, blockedBy: _refs, ...item }) => {
+          const row = insertTask(
+            project,
+            { ...item, projectId: project.id, agentId: input.agentId },
+            actorId,
+            ++position,
+            { emit: false },
+          );
+          if (key !== undefined) keyToId.set(key, row.task.id);
+          return { key, ...row };
+        });
+        // After every insert, so a key may name a later item; a key wins over an equal task id.
+        const creator = actorId ? { agentId: actorId } : undefined;
+        rows.forEach(({ task }, i) => {
+          const refs = input.tasks[i].blockedBy;
+          if (refs && refs.length > 0) {
+            setDependencies(task, refs.map((ref) => keyToId.get(ref) ?? ref), creator, { emit: false });
+          }
+        });
+        for (const { task } of rows) if (task.status === 'in_progress') assertReady(db, task, creator);
+        ctx.emit({ type: 'task.changed', projectId: project.id });
+        ctx.emit({ type: 'activity.added', projectId: project.id });
+        return rows;
+      });
+      if (actorId) deps.agents.touch(actorId);
+      const fresh = new Map(queryTasks(db, inArray(tasks.id, created.map((r) => r.task.id))).map((t) => [t.id, t]));
+      return {
+        tasks: created.map(({ key, task, subtaskIds }) => {
+          const t = fresh.get(task.id);
+          return {
+            ...(key !== undefined ? { key } : {}),
+            id: task.id,
+            title: task.title,
+            status: t?.status ?? task.status,
+            position: t?.position ?? task.position,
+            blockedBy: t?.blockedBy ?? [],
+            isReady: t?.isReady ?? true,
+            subtaskIds,
+          };
+        }),
+      };
     },
 
     /** Latest handoffs of the project, newest first (`GET /api/projects/:id/handoffs`). NotFoundError for an unknown project. */

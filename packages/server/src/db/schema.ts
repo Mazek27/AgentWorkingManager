@@ -142,6 +142,7 @@ export const tasks = sqliteTable(
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
+    index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
