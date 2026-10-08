@@ -1,6 +1,6 @@
 // Runs each hook script as a child process against a tiny in-process fake AWM server.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -12,7 +12,10 @@ import {
   PROTOCOL_VERSION,
   agentName,
   api,
+  commitMarker,
+  commitShaFrom,
   dodLines,
+  isGitCommit,
   heartbeat,
   NOTES_SHORT_MAX,
   isStale,
@@ -64,11 +67,15 @@ beforeEach(() => {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Spawns a hook script (async, so the in-process fake server can answer). */
-function runHook(name, payload, { url = fakeUrl } = {}) {
+/**
+ * Spawns a hook script (async, so the in-process fake server can answer). Dedupe is off (AWM_DEDUPE_MS=0)
+ * unless `env` sets it; `args` are extra argv (e.g. --awm-url=...).
+ */
+function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
-      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_DEBUG: '' },
+    const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
+      env: { ...process.env, AWM_URL: url, AWM_HOME: awmHome, AWM_DEBUG: '', AWM_DEDUPE_MS: '0', ...env },
+      cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -1277,5 +1284,331 @@ describe('precompact-note', () => {
 
     await runHook('precompact-note.mjs', { session_id: 'nobody', trigger: 'manual' });
     expect(requests).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Dedupe lock, --awm-url, hooks.json template form
+// ---------------------------------------------------------------------------
+
+describe('dedupe (plugin + awm init hooks)', () => {
+  const DEDUPE = { env: { AWM_DEDUPE_MS: '5000' } };
+  const stopPayload = (sid) => ({ session_id: sid, hook_event_name: 'Stop', stop_hook_active: false });
+
+  it('two parallel runs with the same payload -> one output, one request', async () => {
+    writeState('d1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const [a, b] = await Promise.all([
+      runHook('stop-reminder.mjs', stopPayload('d1'), DEDUPE),
+      runHook('stop-reminder.mjs', stopPayload('d1'), DEDUPE),
+    ]);
+    expect([a.stdout, b.stdout].filter(Boolean)).toHaveLength(1);
+    expect(requests.filter((r) => r.url === '/api/tasks/t1')).toHaveLength(1);
+    expect(requests.filter((r) => r.url === '/api/agents/a1/heartbeat')).toHaveLength(1);
+  });
+
+  it('different script or tool_use_id -> both run', async () => {
+    writeState('d2', { agentId: 'a1' });
+    const reg = (id) => ({
+      session_id: 'd2',
+      hook_event_name: 'PostToolUse',
+      tool_use_id: id,
+      tool_name: 'mcp__awm__register_agent',
+      tool_input: {},
+      tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'demo' }),
+    });
+    await runHook('capture-state.mjs', reg('u1'), DEDUPE);
+    expect(readdirSync(join(awmHome, 'locks'))).toHaveLength(1);
+    await runHook('capture-state.mjs', reg('u2'), DEDUPE);
+    await runHook('todo-sync.mjs', reg('u2'), DEDUPE);
+    expect(readdirSync(join(awmHome, 'locks'))).toHaveLength(3);
+  });
+
+  it('stale lock (> AWM_DEDUPE_MS) is taken over', async () => {
+    writeState('d3', { agentId: 'a1' });
+    const payload = stopPayload('d3');
+    await runHook('stop-reminder.mjs', payload, DEDUPE);
+    await runHook('stop-reminder.mjs', payload, DEDUPE); // within the window: skipped
+    expect(requests.filter((r) => r.url === '/api/agents/a1/heartbeat')).toHaveLength(1);
+    const lockDir = join(awmHome, 'locks');
+    const old = new Date(Date.now() - 10_000);
+    for (const f of readdirSync(lockDir)) utimesSync(join(lockDir, f), old, old);
+    await runHook('stop-reminder.mjs', payload, DEDUPE);
+    expect(requests.filter((r) => r.url === '/api/agents/a1/heartbeat')).toHaveLength(2);
+  });
+
+  it('AWM_DEDUPE_MS=0 disables the lock', async () => {
+    writeState('d4', { agentId: 'a1' });
+    await runHook('stop-reminder.mjs', stopPayload('d4'));
+    await runHook('stop-reminder.mjs', stopPayload('d4'));
+    expect(requests.filter((r) => r.url === '/api/agents/a1/heartbeat')).toHaveLength(2);
+    expect(existsSync(join(awmHome, 'locks'))).toBe(false);
+  });
+
+  it('Stop prunes locks older than an hour', async () => {
+    const lockDir = join(awmHome, 'locks');
+    mkdirSync(lockDir, { recursive: true });
+    writeFileSync(join(lockDir, 'old.lock'), '');
+    writeFileSync(join(lockDir, 'new.lock'), '');
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    utimesSync(join(lockDir, 'old.lock'), old, old);
+    await runHook('stop-reminder.mjs', stopPayload('d5'));
+    expect(readdirSync(lockDir).sort()).toEqual(['new.lock']);
+  });
+});
+
+describe('--awm-url', () => {
+  it('argv overrides AWM_URL', async () => {
+    writeState('u1', { agentId: 'a1' });
+    await runHook(
+      'stop-reminder.mjs',
+      { session_id: 'u1', stop_hook_active: false },
+      { url: 'http://127.0.0.1:1', args: ['--awm-source=init', `--awm-url=${fakeUrl}/mcp`] },
+    );
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toContain('POST /api/agents/a1/heartbeat');
+  });
+});
+
+describe('hooks.json', () => {
+  it('every command matches node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs" (awm init template form)', () => {
+    const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
+    const re = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([\w-]+\.mjs)"$/;
+    const scripts = [];
+    for (const groups of Object.values(json.hooks)) {
+      for (const g of groups) {
+        for (const h of g.hooks) {
+          expect(h.type).toBe('command');
+          const m = re.exec(h.command);
+          expect(m, h.command).not.toBeNull();
+          expect(existsSync(join(SCRIPTS, m[1]))).toBe(true);
+          scripts.push(m[1]);
+        }
+      }
+    }
+    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs']));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// stop-reminder: handoff rule
+// ---------------------------------------------------------------------------
+
+describe('stop-reminder handoff', () => {
+  const allDone = { total: 3, todo: 0, in_progress: 0, done: 3, blocked: 0 };
+
+  it('handoff block when all subtasks done and task in_progress, once per task', async () => {
+    writeState('h1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(1) }] })];
+    const first = await runHook('stop-reminder.mjs', { session_id: 'h1', stop_hook_active: false });
+    expect(first.json.decision).toBe('block');
+    expect(first.json.reason).toMatch(/^AWM: all 3 subtasks of task #t1 'Build plugin' are done but the task is still in_progress\./);
+    expect(first.json.reason).toContain('update_task status "done" with summary {changed, files, remaining}');
+    expect(first.json.reason).toContain('add_subtasks');
+    expect(readState('h1').handoffRemindedTaskId).toBe('t1');
+
+    const second = await runHook('stop-reminder.mjs', { session_id: 'h1', stop_hook_active: false });
+    expect(second.stdout).toBe('');
+  });
+
+  it('handoff wins over the stale reminder and combines with the inbox reason', async () => {
+    writeState('h2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(40) }] })];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 1, latest: { id: 'm1', fromName: null, text: 'hi' } }];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'h2', stop_hook_active: false });
+    expect(res.json.reason).toContain('are done but the task is still in_progress');
+    expect(res.json.reason).not.toContain('no update for');
+    expect(res.json.reason).toContain('1 unread message(s)');
+    expect(readState('h2').lastRemindedAt).toBeUndefined();
+  });
+
+  it('handoff rule idle for done/blocked tasks, open questions and when subtasks remain', async () => {
+    for (const [sid, over] of [
+      ['h3', { status: 'blocked', subtaskCounts: allDone }],
+      ['h4', { status: 'done', subtaskCounts: allDone }],
+      ['h5', { openQuestions: 1, subtaskCounts: allDone }],
+      ['h6', { subtaskCounts: { total: 3, todo: 0, in_progress: 1, done: 2, blocked: 0 } }],
+      ['h7', { subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 } }],
+    ]) {
+      writeState(sid, { taskId: 't1' });
+      routes['GET /api/tasks/t1'] = () => [200, task({ ...over, activity: [{ createdAt: minutesAgo(1) }] })];
+      const res = await runHook('stop-reminder.mjs', { session_id: sid, stop_hook_active: false });
+      expect(res.stdout, sid).toBe('');
+      if (existsSync(statePath(sid))) expect(readState(sid).handoffRemindedTaskId, sid).toBeUndefined();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// pretool-reminder
+// ---------------------------------------------------------------------------
+
+describe('commit helpers', () => {
+  it('isGitCommit / commitShaFrom / commitMarker', () => {
+    expect(isGitCommit('git commit -m "x"')).toBe(true);
+    expect(isGitCommit('git add . && git -C "C:/a b" commit -am x')).toBe(true);
+    expect(isGitCommit('git -c user.name=x commit --amend')).toBe(true);
+    expect(isGitCommit('git commit-tree abc')).toBe(false);
+    expect(isGitCommit('git log --grep commit')).toBe(false);
+    expect(isGitCommit('git status')).toBe(false);
+    expect(isGitCommit(undefined)).toBe(false);
+    expect(commitShaFrom('[main 1a2b3c4] msg\n 1 file changed')).toBe('1a2b3c4');
+    expect(commitShaFrom('[main (root-commit) abcdef0] msg')).toBe('abcdef0');
+    expect(commitShaFrom('[feature/x deadbeef] msg')).toBe('deadbeef');
+    expect(commitShaFrom('nothing to commit, working tree clean')).toBe('');
+    expect(commitMarker('feat: x [awm:pJ6YhdpE8pKQ]')).toBe('pJ6YhdpE8pKQ');
+    expect(commitMarker('feat: x')).toBe('');
+  });
+});
+
+describe('pretool-reminder', () => {
+  const commit = (sid, command = 'git add . && git commit -m "feat: x"') => ({
+    session_id: sid,
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: { command },
+  });
+
+  it('git commit with a current task -> additionalContext, then quiet for 10 min', async () => {
+    writeState('p1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    const first = await runHook('pretool-reminder.mjs', commit('p1'));
+    const ctx = first.json.hookSpecificOutput.additionalContext;
+    expect(first.json.hookSpecificOutput.hookEventName).toBe('PreToolUse');
+    expect(ctx).toMatch(/^AWM: before this commit, update task #t1 'Build plugin': update_subtask done/);
+    expect(ctx).toContain('summary {changed, files, remaining}');
+    expect(ctx).toContain('[awm:<taskId>]');
+    expect(readState('p1').lastCommitRemindedAt).toBeTruthy();
+    const second = await runHook('pretool-reminder.mjs', commit('p1'));
+    expect(second.stdout).toBe('');
+
+    writeState('p1', { agentId: 'a1', taskId: 't1', lastCommitRemindedAt: minutesAgo(11) });
+    const later = await runHook('pretool-reminder.mjs', commit('p1'));
+    expect(later.json.hookSpecificOutput.additionalContext).toContain('#t1');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('non-commit Bash / no agentId -> no output, no request', async () => {
+    writeState('p2', { agentId: 'a1', taskId: 't1' });
+    expect((await runHook('pretool-reminder.mjs', commit('p2', 'git status && git log --grep commit'))).stdout).toBe('');
+    expect((await runHook('pretool-reminder.mjs', commit('p3'))).stdout).toBe('');
+    expect((await runHook('pretool-reminder.mjs', { session_id: 'p2', tool_name: 'Bash' })).stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('registered but no task -> tip once (shared tipShown)', async () => {
+    writeState('p4', { agentId: 'a1' });
+    const first = await runHook('pretool-reminder.mjs', commit('p4'));
+    expect(first.json.hookSpecificOutput.additionalContext).toMatch(/^AWM: no current AWM task/);
+    expect(readState('p4').tipShown).toBe(true);
+    expect((await runHook('pretool-reminder.mjs', commit('p4'))).stdout).toBe('');
+  });
+
+  it('never emits permissionDecision or decision', async () => {
+    writeState('p5', { agentId: 'a1', taskId: 't1' });
+    const res = await runHook('pretool-reminder.mjs', commit('p5'));
+    expect(Object.keys(res.json)).toEqual(['hookSpecificOutput']);
+    expect(Object.keys(res.json.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// posttool-links (linked-files-commits phase 2)
+// ---------------------------------------------------------------------------
+
+describe('posttool-links', () => {
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  let repo;
+  let commitOut;
+  let sha;
+
+  /** A temp repo with one commit touching two files. */
+  function makeRepo(message = 'feat: add files') {
+    repo = join(awmHome, 'repo');
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    git(repo, 'init', '-q');
+    git(repo, 'config', 'user.email', 'test@example.com');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    writeFileSync(join(repo, 'src', 'b.ts'), 'b');
+    git(repo, 'add', '.');
+    commitOut = git(repo, 'commit', '-m', message);
+    sha = git(repo, 'rev-parse', 'HEAD');
+  }
+
+  const payload = (sid, over = {}) => ({
+    session_id: sid,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tu1',
+    cwd: repo,
+    tool_input: { command: 'git add . && git commit -m "feat: add files"' },
+    tool_response: { stdout: commitOut, stderr: '', interrupted: false, isImage: false },
+    ...over,
+  });
+
+  it('links the commit SHA and its files to the current task with the agent header', async () => {
+    makeRepo();
+    writeState('l1', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', payload('l1'));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(res.json.hookSpecificOutput).toEqual({
+      hookEventName: 'PostToolUse',
+      additionalContext: `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to task #t1 (no add_links needed for it).`,
+    });
+  });
+
+  it('an [awm:<taskId>] marker in the message wins over the current task', async () => {
+    makeRepo('fix: thing [awm:otherTask12]');
+    writeState('l2', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/otherTask12/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', payload('l2'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/otherTask12/links']);
+  });
+
+  it('no SHA in the output, a non-commit command or no task -> no request', async () => {
+    makeRepo();
+    writeState('l3', { agentId: 'a1', taskId: 't1' });
+    await runHook('posttool-links.mjs', payload('l3', { tool_response: { stdout: 'nothing to commit, working tree clean' } }));
+    await runHook('posttool-links.mjs', payload('l3', { tool_input: { command: 'git log -1' } }));
+    writeState('l4', { agentId: 'a1' });
+    await runHook('posttool-links.mjs', payload('l4'));
+    expect(requests).toHaveLength(0);
+  });
+
+  it('outside the repo (git fails): links the short SHA from the output only', async () => {
+    makeRepo();
+    writeState('l5', { taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    const outside = mkdtempSync(join(tmpdir(), 'awm-norepo-'));
+    try {
+      await runHook('posttool-links.mjs', payload('l5', { cwd: outside }));
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body).toEqual({ commits: [commitShaFrom(commitOut)] });
+    expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
+  });
+
+  it('a 400 for the files retries with the SHA only; other errors stay silent', async () => {
+    makeRepo();
+    writeState('l6', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = (body) => (body.files ? [400, { error: 'bad path' }] : [200, task()]);
+    const res = await runHook('posttool-links.mjs', payload('l6'));
+    expect(requests.map((r) => Object.keys(r.body).sort().join(','))).toEqual(['commits,files', 'commits']);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: linked commit ${sha.slice(0, 7)} to task #t1 (no add_links needed for it).`,
+    );
+
+    routes['POST /api/tasks/t1/links'] = () => [404, { error: 'Task not found' }];
+    const gone = await runHook('posttool-links.mjs', payload('l6'));
+    expect(gone.code).toBe(0);
+    expect(gone.stdout).toBe('');
+    const down = await runHook('posttool-links.mjs', payload('l6'), { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('');
   });
 });
