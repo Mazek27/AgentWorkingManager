@@ -5,6 +5,7 @@ import type { Agent, Project, TaskRef } from '@awm/shared';
 import {
   useArchiveDone,
   useCreateTask,
+  useGithubStatus,
   useMoveTask,
   useProject,
   useProjectActivity,
@@ -23,6 +24,7 @@ import { AgentChip } from '../components/AgentChip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, Loading } from '../components/EmptyState';
 import { ExportModal } from '../components/ExportModal';
+import { GithubImportModal } from '../components/GithubImportModal';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { Modal } from '../components/Modal';
 import { QuestionPrompt } from '../components/QuestionPrompt';
@@ -304,6 +306,8 @@ export function ProjectPage() {
   const [open, setOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false);
+  const githubStatus = useGithubStatus();
   const [asideTab, setAsideTab] = useState<AsideTab>('activity');
 
   // Project totals (not narrowed by the other filters); "N of M" below shows the filtered result.
@@ -399,6 +403,19 @@ export function ProjectPage() {
             </p>
           )}
           <RepoUrlEditor key={project.data.repoUrl ?? ''} project={project.data} />
+          {project.data.githubRepo && (
+            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+              <span className="shrink-0">GitHub:</span>
+              <a
+                href={`https://github.com/${project.data.githubRepo}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate font-mono text-blue-700 hover:underline dark:text-blue-400"
+              >
+                {project.data.githubRepo}
+              </a>
+            </p>
+          )}
           {project.data.description && (
             <MarkdownText source={project.data.description} className="mt-1 text-sm text-slate-600 dark:text-zinc-300" />
           )}
@@ -436,6 +453,16 @@ export function ProjectPage() {
           <Link to={`/projects/${projectId}/webhooks`} className={btn} title="Send events to Slack, Discord, ntfy or any URL">
             Webhooks
           </Link>
+          {githubStatus.data?.enabled !== false && (
+            <button
+              type="button"
+              className={btn}
+              onClick={() => setGithubOpen(true)}
+              title="Import issues of the project's GitHub repository as tasks"
+            >
+              Import from GitHub
+            </button>
+          )}
           <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
             New task
           </button>
@@ -584,6 +611,7 @@ export function ProjectPage() {
         <NewTaskForm projectId={projectId} onDone={() => setOpen(false)} />
       </Modal>
       <TemplatesModal projectId={projectId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <GithubImportModal project={project.data} open={githubOpen} onClose={() => setGithubOpen(false)} />
       <ExportModal
         projectId={projectId}
         projectName={project.data.name}
