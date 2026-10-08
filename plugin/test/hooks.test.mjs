@@ -1851,6 +1851,107 @@ describe('hooks.json', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Follow-ups of a finished task -> board tasks (capture-state + stop-reminder)
+// ---------------------------------------------------------------------------
+
+describe('follow-up tasks', () => {
+  const summary = (remaining) => ({ changed: 'x', files: [], remaining, agentId: 'a1', agentName: 'n', createdAt: minutesAgo(0) });
+  const finish = (sid, { id = 't1', title = 'Build plugin', remaining = 'Wire the UI', args = {}, tool = 'update_task', resultSummary } = {}) =>
+    runHook('capture-state.mjs', {
+      session_id: sid,
+      tool_name: `mcp__plugin_awm_awm__${tool}`,
+      tool_input: { taskId: id, status: 'done', agentId: 'a1', ...args },
+      tool_response: mcpResult(task({ id, title, status: 'done', summary: resultSummary === undefined ? summary(remaining) : resultSummary })),
+    });
+  const stop = (sid, over = {}) => runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, ...over });
+  const REASON =
+    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks) or need no work, and tell the user which tasks you created (ids). Then stop.";
+
+  it('capture-state records followUpsDue for update_task done with a non-empty remaining (result, else the call)', async () => {
+    writeState('f1', { agentId: 'a1', taskId: 't1' });
+    await finish('f1', { remaining: '  Wire the UI\n- docs  ' });
+    expect(readState('f1').followUpsDue).toEqual({ t1: { title: 'Build plugin', remaining: 'Wire the UI\n- docs' } });
+
+    await finish('f1', { id: 't2', title: 'Other', resultSummary: null, args: { summary: { changed: 'c', remaining: 'Add tests' } } });
+    expect(readState('f1').followUpsDue).toEqual({
+      t1: { title: 'Build plugin', remaining: 'Wire the UI\n- docs' },
+      t2: { title: 'Other', remaining: 'Add tests' },
+    });
+  });
+
+  it('capture-state ignores empty / none-like remaining, other tools, not-done results and nudged tasks', async () => {
+    for (const remaining of ['', '   ', 'none', 'None.', 'n/a', '-', '—']) {
+      writeState('f2', { agentId: 'a1' });
+      await finish('f2', { remaining });
+      expect(readState('f2').followUpsDue, remaining).toBeUndefined();
+    }
+    writeState('f3', { agentId: 'a1' });
+    await finish('f3', { tool: 'get_task' });
+    await runHook('capture-state.mjs', {
+      session_id: 'f3',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'in_progress' },
+      tool_response: mcpResult(task({ status: 'in_progress', summary: summary('later') })),
+    });
+    expect(readState('f3').followUpsDue).toBeUndefined();
+
+    writeState('f4', { agentId: 'a1', followUpsNudged: ['t1'] });
+    await finish('f4');
+    expect(readState('f4').followUpsDue).toBeUndefined();
+  });
+
+  it('stop-reminder asks once per task to file the follow-ups with one create_tasks call', async () => {
+    writeState('f5', { agentId: 'a1' });
+    // Versions match: the finished task's version check stays quiet, so the reason is the follow-up one alone.
+    routes['GET /api/meta'] = () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION }];
+    await finish('f5');
+    const first = await stop('f5');
+    expect(first.json).toEqual({ decision: 'block', reason: REASON });
+    expect(readState('f5').followUpsNudged).toEqual(['t1']);
+    expect(readState('f5').followUpsDue).toBeUndefined();
+    // The agent complied (create_tasks): the next Stop stays quiet.
+    expect((await stop('f5')).stdout).toBe('');
+    // Updating the same done task again does not re-arm it.
+    await finish('f5', { remaining: 'Wire the UI (edited)' });
+    expect((await stop('f5')).stdout).toBe('');
+  });
+
+  it('several finished tasks share one sentence; combined with the version and inbox reasons in one block', async () => {
+    writeState('f6', { agentId: 'a1', versionBaseline: { pluginVersion: '', serverVersion: '0.1.0', serverProtocol: PROTOCOL_VERSION } });
+    await finish('f6');
+    await finish('f6', { id: 't2', title: 'Docs', remaining: 'Screenshots' });
+    routes['GET /api/meta'] = () => [200, { name: 'awm', serverVersion: '0.2.0', protocolVersion: PROTOCOL_VERSION }];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 1, latest: { id: 'm1', fromName: null, text: 'hi' } }];
+    const { json } = await stop('f6');
+    expect(json.decision).toBe('block');
+    expect(json.reason).toContain(
+      "AWM: Tasks #t1 'Build plugin', #t2 'Docs' were finished with open follow-ups in their handoffs (remaining).",
+    );
+    expect(json.reason).toContain('references #t1 / #t2,');
+    expect(json.reason).toContain('server changed 0.1.0 -> 0.2.0');
+    expect(json.reason).toContain('1 unread message(s)');
+    expect(json.reason.indexOf('ONE create_tasks')).toBeLessThan(json.reason.indexOf('versions changed'));
+    expect(readState('f6').followUpsNudged).toEqual(['t1', 't2']);
+  });
+
+  it('no nudge with stop_hook_active or an unreachable server (kept for a later Stop)', async () => {
+    writeState('f7', { agentId: 'a1' });
+    await finish('f7');
+    expect((await stop('f7', { stop_hook_active: true })).stdout).toBe('');
+    expect((await runHook('stop-reminder.mjs', { session_id: 'f7', stop_hook_active: false }, { url: 'http://127.0.0.1:1' })).stdout).toBe('');
+    expect(readState('f7').followUpsDue.t1).toBeDefined();
+    expect(readState('f7').followUpsNudged).toBeUndefined();
+
+    // Without an agent the server is probed with GET /api/health.
+    writeState('f8', { followUpsDue: { t1: { title: 'Build plugin', remaining: 'x' } } });
+    expect((await runHook('stop-reminder.mjs', { session_id: 'f8', stop_hook_active: false }, { url: 'http://127.0.0.1:1' })).stdout).toBe('');
+    routes['GET /api/health'] = () => [200, { status: 'ok' }];
+    expect((await stop('f8')).json.reason).toBe(REASON);
+    expect(requests.some((r) => r.url === '/api/health')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // stop-reminder: handoff rule
 // ---------------------------------------------------------------------------
 

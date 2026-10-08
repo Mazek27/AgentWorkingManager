@@ -1,5 +1,6 @@
-// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session, and flag a
-// version check (versionCheckDue) when update_task finishes a task.
+// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session, flag a
+// version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
+// (followUpsDue) for the Stop hook.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
 import { loadState, main, saveState } from './lib.mjs';
 
@@ -48,6 +49,17 @@ function extractResult(resp) {
   return resp;
 }
 
+// `remaining` values that mean "nothing left" (after trim, case-insensitive, optional trailing period).
+const NONE_RE = /^(?:none|n\/a|na|nil|null|no|nothing|-+|—|–)\.?$/i;
+const REMAINING_MAX = 2000;
+
+/** The handoff's open follow-ups (`summary.remaining` of the result, else of the call), or '' when none. */
+function handoffRemaining(result, args) {
+  const pick = (s) => (isObj(s) && typeof s.remaining === 'string' ? s.remaining.trim() : '');
+  const text = pick(result && result.summary) || pick(args.summary);
+  return text && !NONE_RE.test(text) ? text.slice(0, REMAINING_MAX) : '';
+}
+
 await main(async (input) => {
   const m = TOOL_RE.exec(String(input.tool_name || ''));
   const sessionId = input.session_id;
@@ -74,6 +86,12 @@ await main(async (input) => {
       patch.lastRemindedAt = null;
       // A task loop ended: the next Stop checks plugin/server versions (awm-update skill).
       if (tool === 'update_task') patch.versionCheckDue = true;
+      // Open follow-ups in its handoff: the next Stop asks to file them as board tasks (once per task).
+      const remaining = tool === 'update_task' ? handoffRemaining(result, args) : '';
+      const nudged = Array.isArray(state.followUpsNudged) ? state.followUpsNudged : [];
+      if (remaining && !nudged.includes(result.id)) {
+        patch.followUpsDue = { ...(isObj(state.followUpsDue) ? state.followUpsDue : {}), [result.id]: { title: result.title, remaining } };
+      }
     } else if (!done) {
       if (result.id !== state.taskId) patch.lastRemindedAt = null;
       patch.taskId = result.id;
