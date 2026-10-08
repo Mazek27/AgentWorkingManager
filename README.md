@@ -203,6 +203,8 @@ The **Overview** page (`/overview`, header nav) shows all projects at once: agen
 
 The project page's collapsible **Metrics** card (collapsed by default) answers "how long did this sit in blocked", "how long did that agent work" and "who finished what" for the last 24 h / 7 d / 30 d / all (up to 366 days): tasks and subtasks completed, median / average cycle time (first in progress -> done), per-agent sessions (a session ends after 30 minutes without activity, on re-registration or when the agent goes stale), and a time-in-status bar per task (expand a row for its subtasks). Everything is derived from the activity log on read; nothing is stored. It is backed by `GET /api/projects/:id/metrics?from=&to=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#metrics)).
 
+The **Timeline** button on the project page (or `t`) opens a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 1 h / 6 h / 24 h / 7 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)).
+
 ## Data model
 
 ```
