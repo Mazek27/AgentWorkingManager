@@ -1,10 +1,12 @@
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
 import { Link } from 'react-router';
-import { agentRowState } from '@/lib/agents';
+import { agentRowState, agentStateTitle } from '@/lib/agents';
 import { agentLine } from '@/lib/overview';
-import { btnLink, card, divided } from '@/lib/ui';
+import { divided } from '@/lib/ui';
+import { Button } from '@/components/ui/Button';
+import { cardVariants } from '@/components/ui/Card';
+import { Tip } from '@/components/ui/Tooltip';
 import { LiveDot } from '@/components/common/LiveDot';
-import { agentStateTitle } from '@/lib/agents';
 import { taskHref } from '@/lib/hrefs';
 
 /**
@@ -33,14 +35,14 @@ export function AgentsAside({
         <h2 id="overview-agents" className="text-sm font-semibold">
           Agents
         </h2>
-        <Link to="/agents" className={btnLink}>
-          All agents
-        </Link>
+        <Button asChild variant="link">
+          <Link to="/agents">All agents</Link>
+        </Button>
       </div>
       {agents.length === 0 ? (
         <p className="text-sm text-muted">No agents connected.</p>
       ) : (
-        <ul className={`${card} ${divided} overflow-hidden`}>
+        <ul className={cardVariants({ className: `${divided} overflow-hidden` })}>
           {agents.map((a) => {
             const task = taskOf.get(a.id);
             const questions = questionsByAgent?.get(a.id);
@@ -53,7 +55,7 @@ export function AgentsAside({
                   <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
                     <LiveDot
                       state={state}
-                      title={state === 'waiting' ? 'Waiting on your answer' : agentStateTitle(a, now)}
+                      label={state === 'waiting' ? 'Waiting on your answer' : agentStateTitle(a, now)}
                       emphasis
                     />
                     <span className="truncate">{a.name}</span>
@@ -64,9 +66,11 @@ export function AgentsAside({
                 </div>
                 {line &&
                   (task ? (
-                    <Link to={taskHref(task)} className={`${lineClass} hover:underline`} title={task.title}>
-                      {line}
-                    </Link>
+                    <Tip content={task.title}>
+                      <Link to={taskHref(task)} className={`${lineClass} hover:underline`}>
+                        {line}
+                      </Link>
+                    </Tip>
                   ) : (
                     <span className={lineClass}>{line}</span>
                   ))}

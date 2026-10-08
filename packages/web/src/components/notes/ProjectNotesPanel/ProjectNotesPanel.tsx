@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import type { KeyboardEvent } from 'react';
 import { PROJECT_NOTES_MAX, PROJECT_NOTES_SHORT_MAX, type ProjectNotes } from '@awm/shared';
-import { ApiError } from '@/api/client';
 import { useProjectNotes, useSetProjectNotes } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
+import { MutationError } from '@/components/common/MutationError';
+import { NotesConflictAlert } from '@/components/notes/NotesConflictAlert';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Textarea } from '@/components/ui/Textarea';
+import { Toggle } from '@/components/ui/Toggle';
+import { Tip } from '@/components/ui/Tooltip';
 import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { useTick } from '@/hooks/useTick';
-import { editorName, notesMeta, shownCharsLine } from '@/lib/notes';
-import { btn, btnPrimary, card, input } from '@/lib/ui';
-
-/** Small secondary button (`padding 6px 12px`) of the card header. */
-const headerBtn = `${btn} px-3 py-1.5`;
-/** Small primary button of the card header ("Edit", "Save"). */
-const headerBtnPrimary = `${btnPrimary} min-h-0 px-3 py-1.5`;
+import { isConflict } from '@/lib/errors';
+import { editorKeyDown } from '@/lib/editorKeys';
+import { notesMeta, shownCharsLine } from '@/lib/notes';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
@@ -29,7 +30,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
   const [draft, setDraft] = useState('');
   const [baseVersion, setBaseVersion] = useState(0);
 
-  const conflict = save.error instanceof ApiError && save.error.status === 409;
+  const conflict = isConflict(save.error);
   const latest = notes.data;
 
   const startEdit = () => {
@@ -76,21 +77,13 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
     submit(n.version);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      if (!conflict) submit(baseVersion);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      cancel();
-    }
-  };
+  const onKeyDown = editorKeyDown({ onSave: () => !conflict && submit(baseVersion), onCancel: cancel });
 
   const meta = latest ? notesMeta(latest, now) : '';
   const shown = latest ? shownCharsLine(latest.notes) : '';
 
   return (
-    <section aria-labelledby="project-notes-heading" className={`${card} flex flex-col gap-3 p-5 ${className}`}>
+    <Card as="section" aria-labelledby="project-notes-heading" className={`flex flex-col gap-3 p-5 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h2 id="project-notes-heading" className="text-base font-semibold">
@@ -101,25 +94,21 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
         {!editing && latest && (
           <div className="flex gap-2">
             {latest.notes && (
-              <button
-                type="button"
-                className={`${headerBtn} ${raw ? 'bg-surface-muted font-semibold' : ''}`}
-                aria-pressed={raw}
-                title={raw ? 'Show rendered Markdown' : 'Show the Markdown source'}
-                onClick={() => setRaw(!raw)}
-              >
-                Raw Markdown
-              </button>
+              <Tip content={raw ? 'Show rendered Markdown' : 'Show the Markdown source'}>
+                <Toggle variant="button" pressed={raw} onPressedChange={setRaw} className="py-[7px]">
+                  Raw Markdown
+                </Toggle>
+              </Tip>
             )}
-            <button type="button" className={headerBtnPrimary} onClick={startEdit}>
+            <Button variant="primary" onClick={startEdit}>
               Edit
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
       {notes.isPending && <p className="text-sm text-muted">Loading...</p>}
-      {notes.error && <p className="text-sm text-red-text">{notes.error.message}</p>}
+      <MutationError error={notes.error} />
 
       {latest && !editing && (
         <>
@@ -150,9 +139,9 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
             submit(baseVersion);
           }}
         >
-          <textarea
+          <Textarea
             aria-label="Project notes"
-            className={`${input} font-mono text-xs`}
+            mono
             rows={14}
             value={draft}
             maxLength={PROJECT_NOTES_MAX}
@@ -173,38 +162,18 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
           </div>
 
           {conflict && (
-            <div role="alert" className="rounded-ctl border border-amber-bar/50 bg-amber-chip p-2.5 text-xs text-amber-text">
-              <p>
-                Notes were changed by {latest ? editorName(latest) : 'someone'} meanwhile
-                {latest ? ` (now v${latest.version})` : ''}.
-              </p>
-              <div className="mt-1.5 flex gap-2">
-                <button type="button" className={`${btn} px-2 py-0.5 text-xs`} onClick={() => void loadLatest()}>
-                  Load latest
-                </button>
-                <button
-                  type="button"
-                  className={`${btn} px-2 py-0.5 text-xs`}
-                  disabled={save.isPending}
-                  onClick={() => void overwrite()}
-                >
-                  Overwrite
-                </button>
-              </div>
-            </div>
+            <NotesConflictAlert latest={latest} pending={save.isPending} onLoadLatest={() => void loadLatest()} onOverwrite={() => void overwrite()} />
           )}
-          {save.error && !conflict && <p className="text-xs text-red-text">{save.error.message}</p>}
+          {!conflict && <MutationError error={save.error} size="xs" />}
 
           <div className="flex justify-end gap-2">
-            <button type="button" className={headerBtn} onClick={cancel}>
-              Cancel
-            </button>
-            <button type="submit" className={headerBtnPrimary} disabled={save.isPending || conflict}>
+            <Button onClick={cancel}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={save.isPending || conflict}>
               {save.isPending ? 'Saving...' : 'Save'}
-            </button>
+            </Button>
           </div>
         </form>
       )}
-    </section>
+    </Card>
   );
 }

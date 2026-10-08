@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
 import { useProject, useProjectAgents } from '@/api/queries';
 import { activeProjectTab, type ProjectTab } from '@/lib/nav';
-import { btn } from '@/lib/ui';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { NewTaskForm } from '@/components/tasks/NewTaskForm';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
@@ -25,9 +26,9 @@ export function ProjectLayout() {
   const project = useProject(projectId);
   const agents = useProjectAgents(projectId);
   const tab = activeProjectTab(pathname);
-  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const newTask = useDisclosure();
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
-  const openNewTask = useCallback(() => setNewTaskOpen(true), []);
+  const openNewTask = newTask.onOpen;
 
   const agentList = useMemo(() => agents.data ?? [], [agents.data]);
   const ctx = useMemo<ProjectOutletContext | null>(
@@ -39,9 +40,9 @@ export function ProjectLayout() {
   if (project.error || !ctx) {
     return (
       <EmptyState title="Could not load project" description={project.error?.message}>
-        <Link to="/" className={btn}>
-          Back to projects
-        </Link>
+        <Button asChild>
+          <Link to="/">Back to projects</Link>
+        </Button>
       </EmptyState>
     );
   }
@@ -58,9 +59,11 @@ export function ProjectLayout() {
       <TabBarSlotContext.Provider value={slotEl}>
         <Outlet context={ctx} />
       </TabBarSlotContext.Provider>
-      <Modal open={newTaskOpen} onClose={() => setNewTaskOpen(false)} title="New task">
-        <NewTaskForm projectId={projectId} onDone={() => setNewTaskOpen(false)} />
-      </Modal>
+      <Dialog {...newTask.dialogProps}>
+        <DialogContent title="New task">
+          <NewTaskForm projectId={projectId} onDone={newTask.onClose} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

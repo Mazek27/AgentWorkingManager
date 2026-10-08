@@ -1,5 +1,6 @@
 import type { OverviewGroup, OverviewTask } from '@awm/shared';
-import { card, divided } from '@/lib/ui';
+import { divided } from '@/lib/ui';
+import { cardVariants } from '@/components/ui/Card';
 import { OverviewTaskRow, type RowAgent, type RowQuestion } from '@/components/overview/OverviewTaskRow';
 import { overviewGroupLabel } from '@/lib/overview';
 
@@ -43,7 +44,7 @@ export function OverviewTaskList({
       <h2 id={`overview-${id}`} className={`text-sm font-semibold ${HEADING_CLASSES[group]}`}>
         {overviewGroupLabel(group)} · {tasks.length}
       </h2>
-      <ul className={`${card} ${divided} overflow-hidden`}>
+      <ul className={cardVariants({ className: `${divided} overflow-hidden` })}>
         {tasks.map((t) => {
           const q = group === 'needs_input' ? (questions?.get(t.id) ?? null) : null;
           // The asker when known among the overview agents; null = name only; undefined = fall back to the assignee.

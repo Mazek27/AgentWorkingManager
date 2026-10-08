@@ -1,12 +1,13 @@
-import { useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router';
+import { useMemo } from 'react';
 import { OVERVIEW_GROUPS } from '@awm/shared';
 import { useOverview, useQuestionsAcross } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
+import { PageHeader } from '@/components/common/PageHeader';
 import { AgentsAside } from '@/components/overview/AgentsAside';
 import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
+import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useTick } from '@/hooks/useTick';
 import { latestQuestionByTask, questionsByAgent } from '@/lib/inbox';
 import { currentTaskByAgent, groupOverviewTasks, overviewTileCounts, visibleAgents } from '@/lib/overview';
@@ -20,15 +21,8 @@ export function OverviewPage() {
   const { data, isPending, error } = useOverview();
   const open = useQuestionsAcross('open');
   const now = useTick();
-  const { hash, key } = useLocation();
-  const loaded = data !== undefined;
-
   // The stat tiles link to `#blocked` / `#progress`; a hash change alone does not scroll in the SPA.
-  useEffect(() => {
-    if (!loaded || !hash) return;
-    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
-  }, [hash, key, loaded]);
-
+  useScrollToHash(data !== undefined);
   const questions = useMemo(() => latestQuestionByTask(open.data), [open.data]);
   const byAgent = useMemo(() => questionsByAgent(open.data), [open.data]);
 
@@ -43,11 +37,7 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-0.5">
-        <h1 className="text-2xl font-bold tracking-[-0.01em]">Overview</h1>
-        <p className="text-muted">Agents and open work across all projects.</p>
-      </header>
-
+      <PageHeader title="Overview" subtitle="Agents and open work across all projects." />
       <StatTiles counts={counts} />
 
       <div className="flex flex-wrap items-start gap-6">

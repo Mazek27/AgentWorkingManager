@@ -4,11 +4,13 @@ import type { ProjectWithCounts } from '@/api/queries';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { agentsSummary, lastActiveAt } from '@/lib/agents';
 import { taskCountsRow } from '@/lib/projects';
-import { card, selectedRing } from '@/lib/ui';
-import { Chip } from '@/components/ui/Chip';
+import { selectedRing } from '@/lib/ui';
+import { Badge } from '@/components/ui/Badge';
+import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
-import { timeAgo } from '@/lib/format';
+import { Tip } from '@/components/ui/Tooltip';
+import { countLabel, timeAgo } from '@/lib/format';
 import type { DotTone } from '@/lib/tones';
 
 /** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
@@ -41,34 +43,31 @@ export function ProjectCard({
       to={`/projects/${encodeURIComponent(project.id)}`}
       aria-current={selected ? 'true' : undefined}
       data-selected={selected || undefined}
-      className={`${card} flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-        selected ? selectedRing : ''
-      }`}
+      className={cardVariants({
+        className: `flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          selected ? selectedRing : ''
+        }`,
+      })}
     >
       <span className="flex items-start justify-between gap-3">
         <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
         {project.openQuestions > 0 && (
-          <Chip
-            tone="purple"
-            semantic
-            className="shrink-0 px-2.5 py-0.5"
-            title="Open questions from agents waiting for your answer"
-          >
+          <Badge tone="purple" semantic className="shrink-0 px-2.5" tip="Open questions from agents waiting for your answer">
             {project.openQuestions} waiting
-          </Chip>
+          </Badge>
         )}
       </span>
       {project.rootPath && (
-        <span className="truncate font-mono text-xs text-muted" title={project.rootPath}>
-          {project.rootPath}
-        </span>
+        <Tip content={project.rootPath}>
+          <span className="truncate font-mono text-xs text-muted">{project.rootPath}</span>
+        </Tip>
       )}
       {project.description && <span className="line-clamp-2 text-fg-body">{project.description}</span>}
       <StatusStackBar
         values={c}
         palette="projects"
         size="sm"
-        title={`${c.total} task${c.total === 1 ? '' : 's'}: ${counts.join(', ') || 'none'}`}
+        label={`${countLabel(c.total, 'task')}: ${counts.join(', ') || 'none'}`}
       />
       <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-fg-body">
         {counts.length === 0 && <span className="text-muted">No tasks yet</span>}
@@ -76,9 +75,9 @@ export function ProjectCard({
           <span key={text}>{text}</span>
         ))}
         {project.archivedCount > 0 && (
-          <span className="text-muted" title="Archived done tasks (not counted above)">
-            {project.archivedCount} archived
-          </span>
+          <Tip content="Archived done tasks (not counted above)">
+            <span className="text-muted">{project.archivedCount} archived</span>
+          </Tip>
         )}
       </span>
       <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-divider pt-3 text-[13px] text-muted">

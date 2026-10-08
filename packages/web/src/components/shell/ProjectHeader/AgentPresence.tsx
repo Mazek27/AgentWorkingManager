@@ -1,16 +1,10 @@
 import type { Agent } from '@awm/shared';
 import { Dot } from '@/components/ui/Dot';
 import { useTick } from '@/hooks/useTick';
-import { agentState, agentStateTitle } from '@/lib/agents';
+import { agentState, agentStateTitle, staleLast } from '@/lib/agents';
 import type { DotTone } from '@/lib/tones';
 
 const PRESENCE_TONE: Record<ReturnType<typeof agentState>, DotTone> = { live: 'live', idle: 'idle', stale: 'stale' };
-
-/** Stale agents last; otherwise the server order (newest seen first). */
-export const staleLast = (agents: ReadonlyArray<Agent>): Agent[] => [
-  ...agents.filter((a) => !a.staleAt),
-  ...agents.filter((a) => a.staleAt),
-];
 
 /** White bordered pill listing the project's agents: 8px dot + name, idle / stale agents muted. */
 export function AgentPresence({ agents }: { agents: ReadonlyArray<Agent> }) {
@@ -25,7 +19,7 @@ export function AgentPresence({ agents }: { agents: ReadonlyArray<Agent> }) {
         const state = agentState(a, now);
         return (
           <span key={a.id} className={`inline-flex items-center gap-1.5 ${state === 'live' ? 'text-fg' : 'text-muted'}`}>
-            <Dot tone={PRESENCE_TONE[state]} title={agentStateTitle(a, now)} />
+            <Dot tone={PRESENCE_TONE[state]} label={agentStateTitle(a, now)} />
             {a.name}
           </span>
         );

@@ -1,11 +1,10 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
-import { sessionDuration, type AgentRowState } from '@/lib/agents';
+import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents';
 import { LiveDot } from '@/components/common/LiveDot';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Chip } from '@/components/ui/Chip';
-import { agentStateTitle } from '@/lib/agents';
-import { timeAgo } from '@/lib/format';
 import { inboxQuestionHref, taskPath } from '@/lib/hrefs';
 
 export interface AgentRowData {
@@ -58,7 +57,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       </span>
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
       <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-        <LiveDot state={state} title={agentStateTitle(agent, now)} emphasis />
+        <LiveDot state={state} label={agentStateTitle(agent, now)} emphasis />
         {ui.label}
       </span>
       <span className="flex min-w-0 flex-col gap-1">
@@ -66,8 +65,8 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           <>
             <span className="flex flex-wrap items-center gap-2">
               <span className="truncate">{task.title}</span>
-              {task.orphaned && <Chip tone="red">orphaned</Chip>}
-              {task.status === 'blocked' && !task.orphaned && <Chip tone="amber">blocked</Chip>}
+              {task.orphaned && <Badge tone="red">orphaned</Badge>}
+              {task.status === 'blocked' && !task.orphaned && <Badge tone="amber">blocked</Badge>}
             </span>
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
@@ -79,7 +78,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
         )}
       </span>
       <span className={state === 'live' || state === 'waiting' ? 'text-fg-body' : 'text-muted'}>{sessionDuration(agent, now)}</span>
-      <span className="text-muted">{timeAgo(agent.lastSeenAt, now)}</span>
+      <RelativeTime iso={agent.lastSeenAt} now={now} className="text-muted" />
     </Link>
   );
 }

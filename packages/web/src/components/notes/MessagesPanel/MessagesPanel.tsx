@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent } from 'react';
 import { MESSAGE_TEXT_MAX, type Agent } from '@awm/shared';
 import { usePostMessage, useProjectMessages } from '@/api/queries';
 import { useTick } from '@/hooks/useTick';
 import { recipientLabel, recipientOrder } from '@/lib/notes';
-import { btnPrimary, input } from '@/lib/ui';
+import { editorKeyDown } from '@/lib/editorKeys';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
+import { MutationError } from '@/components/common/MutationError';
 import { MessageItem } from '@/components/notes/MessageItem';
+import { Button } from '@/components/ui/Button';
+import { Label } from '@/components/ui/Label';
+import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
 
 /** Characters left at which the counter appears. */
 const COUNTER_FROM = 200;
-
-/** Field label of the composer (`12px / 600 / fg-body`). */
-const fieldLabel = 'text-xs font-semibold text-fg-body';
 
 /**
  * Project messages (oldest at the top, list kept scrolled to the newest) with a composer for the human:
@@ -58,18 +60,13 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
     send();
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send();
-    }
-  };
+  const onKeyDown = editorKeyDown({ onSave: send, save: 'enter' });
 
   return (
     <div className="flex flex-col gap-3.5">
       <div ref={listRef} className="max-h-[480px] overflow-y-auto">
         {messages.isPending && <Loading />}
-        {messages.error && <p className="text-sm text-red-text">{messages.error.message}</p>}
+        <MutationError error={messages.error} />
         {messages.data && ordered.length === 0 && (
           <EmptyState title="No messages yet" description="Messages between agents, and yours to them, appear here." />
         )}
@@ -82,25 +79,23 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
 
       <form onSubmit={onSubmit} className="flex flex-col gap-2 border-t border-divider pt-3.5">
         <div className="flex flex-col gap-1">
-          <label className={fieldLabel} htmlFor="msg-to">
+          <Label variant="strong" htmlFor="msg-to">
             To
-          </label>
-          <select id="msg-to" className={input} value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">Everyone</option>
-            {recipients.map((a) => (
-              <option key={a.id} value={a.id}>
-                {recipientLabel(a, now)}
-              </option>
-            ))}
-          </select>
+          </Label>
+          <Select
+            id="msg-to"
+            value={to}
+            onValueChange={setTo}
+            options={[{ value: '', label: 'Everyone' }, ...recipients.map((a) => ({ value: a.id, label: recipientLabel(a, now) }))]}
+          />
         </div>
         <div className="flex flex-col gap-1">
-          <label className={fieldLabel} htmlFor="msg-text">
+          <Label variant="strong" htmlFor="msg-text">
             Message
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id="msg-text"
-            className={`${input} resize-y`}
+            className="resize-y"
             rows={3}
             value={text}
             maxLength={MESSAGE_TEXT_MAX}
@@ -109,14 +104,14 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
             onKeyDown={onKeyDown}
           />
         </div>
-        {post.error && <p className="text-sm text-red-text">{post.error.message}</p>}
+        <MutationError error={post.error} />
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted" aria-live="polite">
             {left <= COUNTER_FROM ? `${left} characters left` : ''}
           </span>
-          <button type="submit" className={btnPrimary} disabled={!trimmed || post.isPending}>
+          <Button type="submit" variant="primary" disabled={!trimmed || post.isPending}>
             {post.isPending ? 'Sending...' : 'Send'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

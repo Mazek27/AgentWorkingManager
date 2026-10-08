@@ -1,9 +1,12 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { Agent } from '@awm/shared';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
-import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/common/PageHeader';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
+import { Tip } from '@/components/ui/Tooltip';
 import { NewProjectCard } from '@/components/projects/NewProjectCard';
 import { ProjectCard } from '@/components/projects/ProjectCard';
 import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
@@ -13,9 +16,9 @@ import { useTick } from '@/hooks/useTick';
 import { groupByProject } from '@/lib/agents';
 import { inboxCount, liveCount } from '@/lib/nav';
 import { projectsSubline } from '@/lib/projects';
-import { isInteractiveTarget } from '@/lib/shortcuts';
+import { PROJECTS_SHORTCUTS, isInteractiveTarget } from '@/lib/shortcuts';
 import { useAgents, useProjects } from '@/api/queries';
-import { btnPrimary } from '@/lib/ui';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { NewProjectForm } from '@/components/projects/NewProjectForm';
 
 const NO_AGENTS: Agent[] = [];
@@ -30,21 +33,9 @@ export function ProjectsPage() {
   const agentsQuery = useAgents();
   const now = useTick();
   // `?new=1` (the sidebar's "+ New project") opens the form; closing it drops the param.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const open = searchParams.get('new') === '1';
-  const setOpen = useCallback(
-    (next: boolean) =>
-      setSearchParams(
-        (prev) => {
-          const sp = new URLSearchParams(prev);
-          if (next) sp.set('new', '1');
-          else sp.delete('new');
-          return sp;
-        },
-        { replace: true },
-      ),
-    [setSearchParams],
-  );
+  const [newParam, setNewParam] = useSearchParamState('new', (raw) => (raw === '1' ? '1' : ''), { default: '' });
+  const open = newParam === '1';
+  const setOpen = (next: boolean) => setNewParam(next ? '1' : '');
   const navigate = useNavigate();
   // j / k walk the grid in reading order (one column for the selection helper).
   const columns = useMemo(() => [(data ?? []).map((p) => p.id)], [data]);
@@ -73,15 +64,17 @@ export function ProjectsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="text-2xl font-bold tracking-[-0.01em]">Projects</h1>
-          {data && <p className="text-muted">{subline}</p>}
-        </div>
-        <button type="button" className={btnPrimary} onClick={() => setOpen(true)} title="New project (n)">
-          New project
-        </button>
-      </header>
+      <PageHeader
+        title="Projects"
+        subtitle={data ? subline : undefined}
+        actions={
+          <Tip content="New project (n)">
+            <Button variant="primary" onClick={() => setOpen(true)}>
+              New project
+            </Button>
+          </Tip>
+        }
+      />
 
       {isPending && <Loading />}
       {error && <EmptyState title="Could not load projects" description={error.message} />}
@@ -90,9 +83,9 @@ export function ProjectsPage() {
           title="No projects yet"
           description="Create one here, or let an agent register itself via the MCP server."
         >
-          <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+          <Button variant="primary" onClick={() => setOpen(true)}>
             New project
-          </button>
+          </Button>
         </EmptyState>
       )}
       {data && data.length > 0 && (
@@ -109,11 +102,13 @@ export function ProjectsPage() {
           <NewProjectCard onClick={() => setOpen(true)} />
         </div>
       )}
-      {data && <ShortcutsFooter />}
+      {data && <ShortcutsFooter shortcuts={PROJECTS_SHORTCUTS} />}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="New project">
-        <NewProjectForm onDone={() => setOpen(false)} />
-      </Modal>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="New project">
+          <NewProjectForm onDone={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
