@@ -15,7 +15,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 const API_TIMEOUT_MS = 3000;
 
 /**

@@ -311,4 +311,12 @@ ALTER TABLE tasks ADD COLUMN milestone_id TEXT REFERENCES milestones(id) ON DELE
 CREATE INDEX IF NOT EXISTS tasks_project_milestone_idx ON tasks(project_id, milestone_id);
 `,
   },
+  {
+    // Every task create reads `max(position) WHERE project_id = ?`; this index answers it with one seek instead of a
+    // scan of the project's tasks (bulk create, CONTRACT "Bulk create"). Index only, no data change.
+    id: '0017_tasks_project_position_idx',
+    sql: `
+CREATE INDEX IF NOT EXISTS tasks_project_position_idx ON tasks(project_id, position);
+`,
+  },
 ];

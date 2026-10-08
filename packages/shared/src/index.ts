@@ -10,7 +10,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 11 as const;
+export const AWM_PROTOCOL_VERSION = 12 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -864,6 +864,61 @@ export const CreateTaskInput = z.object({
   milestone: MilestoneName.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+/** Max tasks per bulk create (`create_tasks` / `POST /api/projects/:id/tasks/bulk`). */
+export const MAX_BULK_TASKS = 200;
+/** Max length of a bulk-create item `key`. */
+export const BULK_TASK_KEY_MAX = 64;
+
+/** One task of a bulk create: `CreateTaskInput` without `projectId` / `agentId` (given once for the batch), plus `key`. */
+export const CreateTasksItem = CreateTaskInput.omit({ projectId: true, agentId: true }).extend({
+  /** Batch-local name other items can put in their `blockedBy` (unique within the batch). */
+  key: z.string().trim().min(1).max(BULK_TASK_KEY_MAX).optional(),
+  /** Task ids (same project) or `key`s of other items of the batch (earlier or later) that must be done first. */
+  blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
+});
+export type CreateTasksItem = z.infer<typeof CreateTasksItem>;
+
+const uniqueKeys = (items: { key?: string }[]) => {
+  const keys = items.flatMap((i) => (i.key === undefined ? [] : [i.key]));
+  return new Set(keys).size === keys.length;
+};
+
+export const CreateTasksInput = z.object({
+  projectId: Id,
+  /** Assigns every created task to this agent (like `create_task`). */
+  agentId: Id.optional(),
+  tasks: z
+    .array(CreateTasksItem)
+    .min(1)
+    .max(MAX_BULK_TASKS)
+    .refine(uniqueKeys, { message: 'task keys must be unique within the batch' }),
+});
+export type CreateTasksInput = z.infer<typeof CreateTasksInput>;
+
+/** `POST /api/projects/:id/tasks/bulk` body: the project comes from the path, the agent from `x-awm-agent-id`. */
+export const CreateTasksBody = CreateTasksInput.omit({ projectId: true, agentId: true });
+export type CreateTasksBody = z.infer<typeof CreateTasksBody>;
+
+/** A task created by a bulk create (lean: `get_task` / `GET /api/tasks/:id` return the full detail). */
+export const CreatedTaskRefSchema = z.object({
+  /** The item's `key`, when it had one. */
+  key: z.string().optional(),
+  id: Id,
+  title: z.string(),
+  status: StatusSchema,
+  position: z.number().int(),
+  /** Resolved prerequisite task ids (keys replaced by the new ids). */
+  blockedBy: z.array(Id),
+  isReady: z.boolean(),
+  /** Ids of the created subtasks, in order (explicit subtasks, then template steps). */
+  subtaskIds: z.array(Id),
+});
+export type CreatedTaskRef = z.infer<typeof CreatedTaskRefSchema>;
+
+/** Bulk create result: one entry per input item, in input order. */
+export const CreateTasksResultSchema = z.object({ tasks: z.array(CreatedTaskRefSchema) });
+export type CreateTasksResult = z.infer<typeof CreateTasksResultSchema>;
 
 export const UpdateTaskInput = z.object({
   title: z.string().min(1).max(300).optional(),

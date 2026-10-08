@@ -5,6 +5,8 @@ import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
+  CreateTasksResultSchema,
+  MAX_BULK_TASKS,
   MetaSchema,
   OverviewSchema,
   ProjectChangelogSchema,
@@ -303,6 +305,54 @@ describe('x-awm-agent-id header', () => {
     expect(patched.status).toBe(200);
     const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Act[];
     expect(acts[0]).toMatchObject({ type: 'project.updated', agentName: 'hook-agent' });
+  });
+
+  it('POST /api/projects/:id/tasks/bulk creates the batch (201, key-based blockedBy); header assigns; errors roll back', async () => {
+    const { agent, project } = services.agents.register({ name: 'bulk-agent', project: 'demo' });
+    const bulk = (body: unknown, init = asAgent(agent.id, 'POST', body)) =>
+      app.request(`/api/projects/${project.id}/tasks/bulk`, init);
+    const created = await bulk({
+      tasks: [
+        { key: 'b', title: 'B', blockedBy: ['a'] },
+        { key: 'a', title: 'A', subtasks: ['one'] },
+      ],
+      agentId: 'ignored-body-id',
+    });
+    expect(created.status).toBe(201);
+    const result = CreateTasksResultSchema.parse(await created.json());
+    const [b, a] = result.tasks;
+    expect(result.tasks.map((t) => [t.key, t.title, t.position])).toEqual([
+      ['b', 'B', 1],
+      ['a', 'A', 2],
+    ]);
+    expect(b).toMatchObject({ blockedBy: [a!.id], isReady: false });
+    expect(a!.subtaskIds).toHaveLength(1);
+    const detail = (await (await app.request(`/api/tasks/${a!.id}`)).json()) as Detail;
+    expect(detail.assignedAgentId).toBe(agent.id);
+    expect(detail.activity.find((x) => x.type === 'task.created')?.agentName).toBe('bulk-agent');
+
+    // UI (no header): unassigned.
+    const ui = await bulk({ tasks: [{ title: 'UI' }] }, json('POST', { tasks: [{ title: 'UI' }] }));
+    expect(ui.status).toBe(201);
+    const uiTask = CreateTasksResultSchema.parse(await ui.json()).tasks[0]!;
+    expect(((await (await app.request(`/api/tasks/${uiTask.id}`)).json()) as Detail).assignedAgentId).toBeNull();
+
+    const listed = async () => ((await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as unknown[]).length;
+    const before = await listed();
+    expect((await bulk({ tasks: [] })).status).toBe(400);
+    expect((await bulk({ tasks: [{ key: 'x', title: 'X' }, { key: 'x', title: 'Y' }] })).status).toBe(400);
+    expect((await bulk({ tasks: Array.from({ length: MAX_BULK_TASKS + 1 }, (_, i) => ({ title: `T${i}` })) })).status).toBe(400);
+    expect((await bulk({ tasks: [{ title: 'X' }, { title: 'Y', blockedBy: ['nope'] }] })).status).toBe(404);
+    const cycle = await bulk({
+      tasks: [
+        { key: 'x', title: 'X', blockedBy: ['y'] },
+        { key: 'y', title: 'Y', blockedBy: ['x'] },
+      ],
+    });
+    expect(cycle.status).toBe(409);
+    expect(((await cycle.json()) as { error: string }).error).toMatch(/^Dependency cycle: /);
+    expect(await listed()).toBe(before);
+    expect((await app.request('/api/projects/nope/tasks/bulk', json('POST', { tasks: [{ title: 'X' }] }))).status).toBe(404);
   });
 
   it('PATCH assignedAgentId with x-awm-agent-id of a non-holder returns 409 while the holder is live', async () => {
