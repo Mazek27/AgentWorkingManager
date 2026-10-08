@@ -1077,3 +1077,49 @@ describe('archiving over REST', () => {
     expect((await app.request('/api/projects/nope/archive-done', json('POST', { olderThanDays: 0 }))).status).toBe(404);
   });
 });
+
+describe('move over REST', () => {
+  const withAgent = (init: RequestInit, agentId: string): RequestInit => ({
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agentId },
+  });
+
+  it('POST /api/tasks/:id/move -> 200 TaskDetail (reorder and status), 400 bad body, 404 unknown task', async () => {
+    const p = await createProject();
+    const a = services.tasks.create({ projectId: p.id, title: 'a' });
+    const b = services.tasks.create({ projectId: p.id, title: 'b' });
+    const res = await app.request(`/api/tasks/${b.id}/move`, json('POST', { beforeId: a.id }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: b.id, position: 1, subtasks: [], activity: expect.any(Array) });
+    const moved = await app.request(`/api/tasks/${a.id}/move`, json('POST', { status: 'done', beforeId: null }));
+    expect(await moved.json()).toMatchObject({ id: a.id, status: 'done' });
+    expect((await app.request(`/api/tasks/${a.id}/move`, json('POST', { status: 'nope' }))).status).toBe(400);
+    expect((await app.request(`/api/tasks/${a.id}/move`, json('POST', { beforeId: '' }))).status).toBe(400);
+    expect((await app.request('/api/tasks/missing/move', json('POST', {}))).status).toBe(404);
+  });
+
+  it('POST /api/subtasks/:id/move -> 200 Subtask; stale beforeId appends; 400; 404; attributed via x-awm-agent-id', async () => {
+    const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
+    const t = services.tasks.create({ projectId: project.id, title: 't', subtasks: ['s1', 's2', 's3'] });
+    const [s1, s2] = services.tasks.get(t.id)!.subtasks;
+    const res = await app.request(`/api/subtasks/${s2.id}/move`, withAgent(json('POST', { beforeId: s1.id }), agent.id));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: s2.id, position: 1 });
+    expect(services.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'subtask.updated', agentId: agent.id });
+    const stale = await app.request(`/api/subtasks/${s2.id}/move`, json('POST', { beforeId: 'gone' }));
+    expect(await stale.json()).toMatchObject({ id: s2.id, position: 3 });
+    expect(services.tasks.get(t.id)!.subtasks.map((s) => s.title)).toEqual(['s1', 's3', 's2']);
+    expect((await app.request(`/api/subtasks/${s2.id}/move`, json('POST', { beforeId: 5 }))).status).toBe(400);
+    expect((await app.request('/api/subtasks/missing/move', json('POST', {}))).status).toBe(404);
+  });
+
+  it('GET /api/tasks/:id returns subtasks in a deterministic order with duplicate positions', async () => {
+    const p = await createProject();
+    const t = services.tasks.create({ projectId: p.id, title: 't', subtasks: ['a', 'b', 'c'] });
+    const ids = services.tasks.get(t.id)!.subtasks.map((s) => s.id);
+    for (const id of ids) services.subtasks.update(id, { position: 1 });
+    const res = await app.request(`/api/tasks/${t.id}`);
+    const got = ((await res.json()) as { subtasks: { id: string }[] }).subtasks.map((s) => s.id);
+    expect(got).toEqual([...ids].sort());
+  });
+});

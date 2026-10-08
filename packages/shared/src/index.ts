@@ -747,6 +747,23 @@ export const UpdateSubtaskInput = z.object({
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
+/**
+ * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): moves the task in front of `beforeId` in the project-wide order
+ * (`null`/omitted = end) and, with `status`, changes its status in the same step. A stale `beforeId` (unknown, the task
+ * itself, another project, or another status when `status` is given) appends at the end; never 409. REST only.
+ */
+export const MoveTaskInput = z.object({
+  status: StatusSchema.optional(),
+  beforeId: Id.nullable().optional(),
+});
+export type MoveTaskInput = z.infer<typeof MoveTaskInput>;
+
+/** `POST /api/subtasks/:id/move`: moves the subtask in front of sibling `beforeId` (`null`/omitted or stale = end). */
+export const MoveSubtaskInput = z.object({
+  beforeId: Id.nullable().optional(),
+});
+export type MoveSubtaskInput = z.infer<typeof MoveSubtaskInput>;
+
 /** `add_links` / `POST /api/tasks/:id/links`: APPENDS (de-duplicated) to the task, or to `subtaskId`. */
 export const AddLinksInput = z
   .object({

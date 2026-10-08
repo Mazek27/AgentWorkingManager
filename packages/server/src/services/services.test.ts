@@ -2373,3 +2373,248 @@ describe('archiving', () => {
     expect(UpdateTaskInput.parse({ archived: false })).toEqual({ archived: false });
   });
 });
+
+describe('tasks.move', () => {
+  const setup = (n = 3) => {
+    const p = svc.projects.create({ name: 'demo' });
+    const ts = Array.from({ length: n }, (_, i) => svc.tasks.create({ projectId: p.id, title: `t${i + 1}` }));
+    return { p, ts };
+  };
+  const order = (projectId: string) => svc.tasks.list(projectId, { includeArchived: true }).map((t) => t.title);
+  const positions = (projectId: string) => svc.tasks.list(projectId, { includeArchived: true }).map((t) => t.position);
+  const setPos = (id: string, pos: number) => sqlite.prepare('UPDATE tasks SET position = ? WHERE id = ?').run(pos, id);
+
+  it('reorders before beforeId and renumbers positions to 1..n', () => {
+    const { p, ts } = setup(4);
+    const d = svc.tasks.move(ts[3].id, { beforeId: ts[1].id });
+    expect(d.id).toBe(ts[3].id);
+    expect(order(p.id)).toEqual(['t1', 't4', 't2', 't3']);
+    expect(positions(p.id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('beforeId null / omitted moves to the end', () => {
+    const { p, ts } = setup();
+    svc.tasks.move(ts[0].id, { beforeId: null });
+    expect(order(p.id)).toEqual(['t2', 't3', 't1']);
+    svc.tasks.move(ts[1].id, {});
+    expect(order(p.id)).toEqual(['t3', 't1', 't2']);
+  });
+
+  it('normalises duplicate / gapped legacy positions', () => {
+    const { p, ts } = setup(3);
+    setPos(ts[0].id, 5);
+    setPos(ts[1].id, 5);
+    setPos(ts[2].id, 9);
+    svc.tasks.move(ts[2].id, { beforeId: ts[1].id });
+    expect(order(p.id)).toEqual(['t1', 't3', 't2']);
+    expect(positions(p.id)).toEqual([1, 2, 3]);
+  });
+
+  it('a no-op move records no activity, emits no events, keeps updatedAt', () => {
+    const { ts } = setup();
+    const before = svc.tasks.get(ts[1].id)!;
+    const activityBefore = svc.activity.listForTask(ts[1].id, 50).length;
+    events.length = 0;
+    svc.tasks.move(ts[1].id, { beforeId: ts[2].id });
+    svc.tasks.move(ts[2].id, { beforeId: null });
+    expect(events).toEqual([]);
+    expect(svc.activity.listForTask(ts[1].id, 50)).toHaveLength(activityBefore);
+    expect(svc.tasks.get(ts[1].id)!.updatedAt).toBe(before.updatedAt);
+  });
+
+  it('records task.updated {changed:[position], from, to} and emits task.changed once', () => {
+    const { p, ts } = setup();
+    events.length = 0;
+    svc.tasks.move(ts[0].id, { beforeId: null });
+    expect(svc.activity.listForTask(ts[0].id, 1)[0]).toMatchObject({
+      type: 'task.updated',
+      agentId: null,
+      payload: { changed: ['position'], from: 1, to: 3 },
+    });
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: ts[0].id }]);
+    // Renumbered siblings get no activity.
+    expect(svc.activity.listForTask(ts[1].id, 50).map((a) => a.type)).toEqual(['task.created']);
+  });
+
+  it('throws NotFoundError for an unknown task; stale beforeId (unknown, self, other project) appends at end', () => {
+    const { p, ts } = setup();
+    const other = svc.projects.create({ name: 'other' });
+    const foreign = svc.tasks.create({ projectId: other.id, title: 'f' });
+    expect(() => svc.tasks.move('nope', {})).toThrow(NotFoundError);
+    svc.tasks.move(ts[0].id, { beforeId: 'missing' });
+    expect(order(p.id)).toEqual(['t2', 't3', 't1']);
+    svc.tasks.move(ts[1].id, { beforeId: ts[1].id });
+    expect(order(p.id)).toEqual(['t3', 't1', 't2']);
+    svc.tasks.move(ts[2].id, { beforeId: foreign.id });
+    expect(order(p.id)).toEqual(['t1', 't2', 't3']);
+    expect(order(other.id)).toEqual(['f']);
+  });
+
+  it("does not change status, subtasks or other rows' updatedAt", () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'a', subtasks: ['s'] });
+    const b = svc.tasks.create({ projectId: p.id, title: 'b', status: 'blocked' });
+    const aBefore = svc.tasks.get(a.id)!;
+    vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+    const moved = svc.tasks.move(b.id, { beforeId: a.id });
+    expect(moved.status).toBe('blocked');
+    expect(moved.updatedAt > aBefore.updatedAt).toBe(true);
+    const aAfter = svc.tasks.get(a.id)!;
+    expect(aAfter).toMatchObject({ status: 'todo', updatedAt: aBefore.updatedAt, position: 2 });
+    expect(aAfter.subtasks.map((s) => s.status)).toEqual(['todo']);
+  });
+
+  it('with an actor attributes the activity', () => {
+    const { agent, project } = register();
+    const a = svc.tasks.create({ projectId: project.id, title: 'a' });
+    svc.tasks.create({ projectId: project.id, title: 'b' });
+    svc.tasks.move(a.id, {}, { agentId: agent.id });
+    expect(svc.activity.listForTask(a.id, 1)[0]).toMatchObject({ type: 'task.updated', agentId: agent.id });
+  });
+
+  it('status: moves into another status before beforeId and logs one task.status_changed with position folded in', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'a' });
+    svc.tasks.create({ projectId: p.id, title: 'b', status: 'done' });
+    const c = svc.tasks.create({ projectId: p.id, title: 'c', status: 'done' });
+    events.length = 0;
+    const d = svc.tasks.move(a.id, { status: 'done', beforeId: c.id });
+    expect(d.status).toBe('done');
+    expect(order(p.id)).toEqual(['b', 'a', 'c']);
+    const rows = svc.activity.listForTask(a.id, 50).filter((r) => r.type !== 'task.created');
+    expect(rows.map((r) => r.type)).toEqual(['task.status_changed']);
+    expect(rows[0].payload).toMatchObject({ from: 'todo', to: 'done', position: { from: 1, to: 2 } });
+    expect(events.filter((e) => e.type === 'task.changed' && e.taskId === a.id)).toHaveLength(1);
+  });
+
+  it('status: beforeId in another status, or omitted, appends after the last task of that status', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'a', status: 'done' });
+    const b = svc.tasks.create({ projectId: p.id, title: 'b' });
+    const c = svc.tasks.create({ projectId: p.id, title: 'c', status: 'done' });
+    const e = svc.tasks.create({ projectId: p.id, title: 'e' });
+    svc.tasks.move(e.id, { status: 'done', beforeId: b.id });
+    expect(order(p.id)).toEqual(['a', 'b', 'c', 'e']);
+    // No blocked task yet: end of the whole list.
+    svc.tasks.move(c.id, { status: 'blocked' });
+    expect(order(p.id)).toEqual(['a', 'b', 'e', 'c']);
+    svc.tasks.move(a.id, { status: 'todo' });
+    expect(order(p.id)).toEqual(['b', 'a', 'e', 'c']);
+  });
+
+  it('status equal to the current one reorders within that status', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'a' });
+    svc.tasks.create({ projectId: p.id, title: 'x', status: 'done' });
+    svc.tasks.create({ projectId: p.id, title: 'b' });
+    svc.tasks.move(a.id, { status: 'todo' });
+    expect(order(p.id)).toEqual(['x', 'b', 'a']);
+    expect(svc.activity.listForTask(a.id, 1)[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['position'] } });
+  });
+
+  it('status: goes through the update rules (DoD snapshot, question cancel, unarchive, readiness)', () => {
+    const { agent, project } = register();
+    svc.projects.update(project.id, { definitionOfDone: ['tests pass'] });
+    const t = svc.tasks.create({ projectId: project.id, title: 't' });
+    svc.questions.ask(t.id, { question: 'ok?' }, { agentId: agent.id });
+    const done = svc.tasks.move(t.id, { status: 'done' });
+    expect(done.dodCheck?.items.map((i) => i.confirmed)).toEqual([false]);
+    expect(svc.questions.listForTask(t.id).map((q) => q.status)).toEqual(['cancelled']);
+
+    svc.tasks.update(t.id, { archived: true });
+    const reopened = svc.tasks.move(t.id, { status: 'todo' });
+    expect(reopened).toMatchObject({ status: 'todo', archivedAt: null, dodCheck: null });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'reopened' } });
+
+    const pre = svc.tasks.create({ projectId: project.id, title: 'pre' });
+    const dep = svc.tasks.create({ projectId: project.id, title: 'dep', blockedBy: [pre.id] });
+    const positionsBefore = positions(project.id);
+    expect(() => svc.tasks.move(dep.id, { status: 'in_progress', beforeId: t.id }, { agentId: agent.id })).toThrow(ConflictError);
+    expect(svc.tasks.get(dep.id)).toMatchObject({ status: 'todo' });
+    expect(positions(project.id)).toEqual(positionsBefore);
+  });
+
+  it('archived rows keep their relative slot and are renumbered with the rest', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'a' });
+    const x = svc.tasks.create({ projectId: p.id, title: 'x', status: 'done' });
+    svc.tasks.create({ projectId: p.id, title: 'b' });
+    svc.tasks.update(x.id, { archived: true });
+    svc.tasks.move(a.id, {});
+    expect(order(p.id)).toEqual(['x', 'b', 'a']);
+    expect(positions(p.id)).toEqual([1, 2, 3]);
+    expect(svc.tasks.get(x.id)!.archivedAt).not.toBeNull();
+    expect(svc.tasks.list(p.id).map((t) => t.title)).toEqual(['b', 'a']);
+  });
+});
+
+describe('subtasks.move', () => {
+  const setup = (titles = ['s1', 's2', 's3']) => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 't', subtasks: titles });
+    const subs = svc.tasks.get(t.id)!.subtasks;
+    return { p, t, subs };
+  };
+  const order = (taskId: string) => svc.tasks.get(taskId)!.subtasks.map((s) => s.title);
+  const positions = (taskId: string) => svc.tasks.get(taskId)!.subtasks.map((s) => s.position);
+
+  it('reorders within the task, renumbers, records subtask.updated and emits subtask.changed', () => {
+    const { p, t, subs } = setup();
+    events.length = 0;
+    const moved = svc.subtasks.move(subs[2].id, { beforeId: subs[0].id });
+    expect(moved).toMatchObject({ id: subs[2].id, position: 1 });
+    expect(order(t.id)).toEqual(['s3', 's1', 's2']);
+    expect(positions(t.id)).toEqual([1, 2, 3]);
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({
+      type: 'subtask.updated',
+      subtaskId: subs[2].id,
+      payload: { changed: ['position'], from: 3, to: 1 },
+    });
+    expect(events).toContainEqual({ type: 'subtask.changed', projectId: p.id, taskId: t.id, subtaskId: subs[2].id });
+  });
+
+  it('does not promote a todo parent or change any status', () => {
+    const { t, subs } = setup();
+    svc.subtasks.move(subs[0].id, {});
+    const d = svc.tasks.get(t.id)!;
+    expect(d.status).toBe('todo');
+    expect(d.subtasks.map((s) => s.status)).toEqual(['todo', 'todo', 'todo']);
+  });
+
+  it('no-op writes nothing and emits nothing', () => {
+    const { t, subs } = setup();
+    const n = svc.activity.listForTask(t.id, 50).length;
+    events.length = 0;
+    svc.subtasks.move(subs[2].id, { beforeId: null });
+    svc.subtasks.move(subs[0].id, { beforeId: subs[1].id });
+    expect(events).toEqual([]);
+    expect(svc.activity.listForTask(t.id, 50)).toHaveLength(n);
+  });
+
+  it('NotFoundError for an unknown subtask; stale beforeId (unknown, self, other task) appends at end', () => {
+    const { p, t, subs } = setup();
+    const other = svc.tasks.create({ projectId: p.id, title: 'o', subtasks: ['x'] });
+    const foreign = svc.tasks.get(other.id)!.subtasks[0];
+    expect(() => svc.subtasks.move('nope', {})).toThrow(NotFoundError);
+    svc.subtasks.move(subs[0].id, { beforeId: 'missing' });
+    expect(order(t.id)).toEqual(['s2', 's3', 's1']);
+    svc.subtasks.move(subs[1].id, { beforeId: subs[1].id });
+    expect(order(t.id)).toEqual(['s3', 's1', 's2']);
+    svc.subtasks.move(subs[2].id, { beforeId: foreign.id });
+    expect(order(t.id)).toEqual(['s1', 's2', 's3']);
+    expect(order(other.id)).toEqual(['x']);
+  });
+
+  it('read order is deterministic with duplicate positions; a move normalises; add appends after', () => {
+    const { t, subs } = setup();
+    sqlite.prepare('UPDATE subtasks SET position = 7 WHERE task_id = ?').run(t.id);
+    // Same createdAt for all three (created in one call): the id breaks the tie.
+    const tied = svc.tasks.get(t.id)!.subtasks.map((s) => s.id);
+    expect(tied).toEqual(subs.map((s) => s.id).sort());
+    svc.subtasks.move(tied[0], {});
+    expect(positions(t.id)).toEqual([1, 2, 3]);
+    svc.subtasks.add(t.id, { titles: ['s4'] });
+    expect(order(t.id).at(-1)).toBe('s4');
+    expect(positions(t.id)).toEqual([1, 2, 3, 4]);
+  });
+});

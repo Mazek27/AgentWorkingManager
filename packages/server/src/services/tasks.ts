@@ -7,6 +7,7 @@ import {
   type AddNoteInput,
   type Links,
   type LinksResult,
+  type MoveTaskInput,
   type HandoffBrief,
   type CreateTaskInput,
   type DodCheck,
@@ -27,6 +28,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import type { TemplatesService } from './templates.js';
@@ -246,6 +248,136 @@ export function createTasksService(
     }
   };
 
+  /**
+   * The body of `update` (doc there); must run inside `ctx.mutate`. `statusExtra` is merged into the
+   * `task.status_changed` payload (`move` folds its `position {from, to}` in there).
+   */
+  const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): void => {
+    const cur = mustGetTask(id);
+    if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
+    const patch: TaskPatch = {};
+    for (const key of PATCHABLE) {
+      const value = input[key];
+      if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
+    }
+    if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
+    if (actor?.agentId && patch.assignedAgentId !== undefined) {
+      // Agents must not take a task from a live other agent this way (CONTRACT "Claiming"); the UI may.
+      const holder = liveOtherHolder(cur, actor.agentId, Date.now());
+      if (holder) throw new ConflictError(`Task is held by ${holder.name}; use claim_task`);
+    }
+    const changed: string[] = Object.keys(patch);
+    const statusChanged = input.status !== undefined && input.status !== cur.status;
+    // Definition of done: undefined = leave dod_check as is.
+    let dodValue: DodCheck | null | undefined;
+    const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
+    if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
+      throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
+    }
+    if (statusChanged && input.status === 'done') {
+      const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
+      assertKnownDodIds(confirmed ?? [], dod);
+      if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed ?? [], now());
+      else if (cur.dodCheck !== null) dodValue = null;
+    } else if (statusChanged && cur.status === 'done') {
+      if (cur.dodCheck !== null) dodValue = null;
+    } else if (confirmed !== undefined) {
+      // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
+      const stored = cur.dodCheck;
+      if (stored) {
+        const next = dodCheckOf(stored.items, confirmed, now());
+        if (next.items.some((item, i) => item.confirmed !== stored.items[i].confirmed)) dodValue = next;
+      } else {
+        const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
+        assertKnownDodIds(confirmed, dod);
+        if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed, now());
+      }
+      if (dodValue !== undefined) changed.push('dodCheck');
+    }
+    // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
+    // it equals the stored one (task.handoff).
+    let summaryValue: string | null | undefined;
+    let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+    if (input.summary === null) {
+      if (rawSummaryOf(db, id) !== null) {
+        summaryValue = null;
+        changed.push('summary');
+      }
+    } else if (input.summary !== undefined) {
+      const next = normaliseSummary(input.summary);
+      const stored = parseSummary(rawSummaryOf(db, id));
+      if (!stored || !sameHandoff(stored, next)) {
+        handoff = next;
+        const agentId = actor?.agentId ?? null;
+        const stamped: TaskSummary = {
+          ...next,
+          agentId,
+          agentName: agentId ? (deps.agents.get(agentId)?.name ?? null) : null,
+          createdAt: now(),
+        };
+        summaryValue = JSON.stringify(stamped);
+      }
+    }
+    // Links: files/commits REPLACE the lists; a new handoff's files are merged into the files (up to the cap).
+    const prevLinks: Links = { files: cur.files, commits: cur.commits };
+    let nextLinks = prevLinks;
+    const replacing = input.files !== undefined || input.commits !== undefined;
+    if (replacing || (handoff && handoff.files.length > 0)) {
+      const root = rootPathOf(db, cur.projectId);
+      const replaced = normalizeLinks({ files: input.files, commits: input.commits }, root);
+      nextLinks = { files: replaced.files ?? prevLinks.files, commits: replaced.commits ?? prevLinks.commits };
+      if (handoff && handoff.files.length > 0) {
+        const limit = Math.max(nextLinks.files.length, LINK_LIMITS.filesPerEntity);
+        nextLinks = { ...nextLinks, files: mergeFiles(nextLinks.files, handoff.files, root).next.slice(0, limit) };
+      }
+    }
+    const linkDiff = diffLinks(prevLinks, nextLinks);
+    const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+
+    // Archiving: archived => done. Evaluated against the resulting status (status is applied first).
+    const nextStatus = statusChanged ? input.status! : cur.status;
+    if (input.archived === true && nextStatus !== 'done') {
+      throw new ConflictError(`Only done tasks can be archived (status: ${nextStatus})`);
+    }
+    let archive: { archivedAt: string | null; activity: { type: 'task.archived' | 'task.unarchived'; payload: Record<string, unknown> } } | undefined;
+    if (cur.archivedAt !== null && nextStatus !== 'done') {
+      archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'reopened' } } };
+    } else if (cur.archivedAt !== null && input.archived === false) {
+      archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'manual' } } };
+    } else if (cur.archivedAt === null && input.archived === true) {
+      archive = { archivedAt: now(), activity: { type: 'task.archived', payload: { auto: false } } };
+    }
+
+    if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
+    if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
+
+    db.update(tasks)
+      .set({
+        ...patch,
+        ...(statusChanged ? { status: input.status } : {}),
+        ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
+        ...(linksChanged ? nextLinks : {}),
+        ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
+        ...(archive ? { archivedAt: archive.archivedAt } : {}),
+        updatedAt: now(),
+      })
+      .where(eq(tasks.id, id))
+      .run();
+    const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
+    if (statusChanged) {
+      const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
+      deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod, ...statusExtra } });
+    }
+    if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
+    if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
+    if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
+    if (archive) deps.activity.record({ ...base, ...archive.activity });
+    ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+    if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+    // Crossing the done boundary changes the readiness of the tasks waiting on this one.
+    if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
+  };
+
   return {
     /** Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project. */
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
@@ -340,130 +472,60 @@ export function createTasksService(
      * (`task.unarchived {reason: 'reopened'}`). A value equal to the current state is a no-op. Both bump `updatedAt`.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
+      ctx.mutate(() => applyUpdate(id, input, actor));
+      touch(actor);
+      return mustGetDetail(id);
+    },
+
+    /**
+     * Moves the task in the project-wide order and optionally into another status (CONTRACT "Reordering"), in one
+     * IMMEDIATE transaction. The task goes in front of `beforeId`; with `status`, `beforeId` must have that status.
+     * A null/omitted or stale `beforeId` (unknown, the task itself, another project, another status) appends at the
+     * end: after the last task of the target status when `status` is given (end of the list when there is none),
+     * else at the end of the project. Every task of the project, archived ones included, is renumbered 1..N in
+     * `position, createdAt, id` order (only changed rows are written; siblings keep their `updatedAt` and get no
+     * activity). A status change goes through `update` (readiness, DoD snapshot, question cancel, unarchive on
+     * reopen) and logs one `task.status_changed` with `position {from, to}` folded in when the order changed; a
+     * same-status move logs `task.updated {changed: ['position'], from, to}` (1-based). Nothing changed -> no writes.
+     */
+    move(id: string, input: MoveTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
-        if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
-        const patch: TaskPatch = {};
-        for (const key of PATCHABLE) {
-          const value = input[key];
-          if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
-        }
-        if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
-        if (actor?.agentId && patch.assignedAgentId !== undefined) {
-          // Agents must not take a task from a live other agent this way (CONTRACT "Claiming"); the UI may.
-          const holder = liveOtherHolder(cur, actor.agentId, Date.now());
-          if (holder) throw new ConflictError(`Task is held by ${holder.name}; use claim_task`);
-        }
-        const changed: string[] = Object.keys(patch);
-        const statusChanged = input.status !== undefined && input.status !== cur.status;
-        // Definition of done: undefined = leave dod_check as is.
-        let dodValue: DodCheck | null | undefined;
-        const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
-        if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
-          throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
-        }
-        if (statusChanged && input.status === 'done') {
-          const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
-          assertKnownDodIds(confirmed ?? [], dod);
-          if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed ?? [], now());
-          else if (cur.dodCheck !== null) dodValue = null;
-        } else if (statusChanged && cur.status === 'done') {
-          if (cur.dodCheck !== null) dodValue = null;
-        } else if (confirmed !== undefined) {
-          // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
-          const stored = cur.dodCheck;
-          if (stored) {
-            const next = dodCheckOf(stored.items, confirmed, now());
-            if (next.items.some((item, i) => item.confirmed !== stored.items[i].confirmed)) dodValue = next;
-          } else {
-            const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
-            assertKnownDodIds(confirmed, dod);
-            if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed, now());
-          }
-          if (dodValue !== undefined) changed.push('dodCheck');
-        }
-        // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
-        // it equals the stored one (task.handoff).
-        let summaryValue: string | null | undefined;
-        let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
-        if (input.summary === null) {
-          if (rawSummaryOf(db, id) !== null) {
-            summaryValue = null;
-            changed.push('summary');
-          }
-        } else if (input.summary !== undefined) {
-          const next = normaliseSummary(input.summary);
-          const stored = parseSummary(rawSummaryOf(db, id));
-          if (!stored || !sameHandoff(stored, next)) {
-            handoff = next;
-            const agentId = actor?.agentId ?? null;
-            const stamped: TaskSummary = {
-              ...next,
-              agentId,
-              agentName: agentId ? (deps.agents.get(agentId)?.name ?? null) : null,
-              createdAt: now(),
-            };
-            summaryValue = JSON.stringify(stamped);
-          }
-        }
-        // Links: files/commits REPLACE the lists; a new handoff's files are merged into the files (up to the cap).
-        const prevLinks: Links = { files: cur.files, commits: cur.commits };
-        let nextLinks = prevLinks;
-        const replacing = input.files !== undefined || input.commits !== undefined;
-        if (replacing || (handoff && handoff.files.length > 0)) {
-          const root = rootPathOf(db, cur.projectId);
-          const replaced = normalizeLinks({ files: input.files, commits: input.commits }, root);
-          nextLinks = { files: replaced.files ?? prevLinks.files, commits: replaced.commits ?? prevLinks.commits };
-          if (handoff && handoff.files.length > 0) {
-            const limit = Math.max(nextLinks.files.length, LINK_LIMITS.filesPerEntity);
-            nextLinks = { ...nextLinks, files: mergeFiles(nextLinks.files, handoff.files, root).next.slice(0, limit) };
-          }
-        }
-        const linkDiff = diffLinks(prevLinks, nextLinks);
-        const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+        const target = input.status ?? cur.status;
+        const rows = db
+          .select({ id: tasks.id, status: tasks.status, position: tasks.position })
+          .from(tasks)
+          .where(eq(tasks.projectId, cur.projectId))
+          .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+          .all();
+        const plan = planMove(rows, id, (rest) => {
+          if (input.status === undefined) return beforeIndex(rest, input.beforeId);
+          const at = beforeIndex(rest, input.beforeId, (r) => r.status === target);
+          if (at < rest.length) return at;
+          for (let i = rest.length - 1; i >= 0; i--) if (rest[i].status === target) return i + 1;
+          return rest.length;
+        })!;
+        const statusChanged = target !== cur.status;
+        const orderChanged = plan.to !== plan.from;
+        if (!statusChanged && !orderChanged) return;
 
-        // Archiving: archived => done. Evaluated against the resulting status (status is applied first).
-        const nextStatus = statusChanged ? input.status! : cur.status;
-        if (input.archived === true && nextStatus !== 'done') {
-          throw new ConflictError(`Only done tasks can be archived (status: ${nextStatus})`);
-        }
-        let archive: { archivedAt: string | null; activity: { type: 'task.archived' | 'task.unarchived'; payload: Record<string, unknown> } } | undefined;
-        if (cur.archivedAt !== null && nextStatus !== 'done') {
-          archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'reopened' } } };
-        } else if (cur.archivedAt !== null && input.archived === false) {
-          archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'manual' } } };
-        } else if (cur.archivedAt === null && input.archived === true) {
-          archive = { archivedAt: now(), activity: { type: 'task.archived', payload: { auto: false } } };
-        }
-
-        if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
-        if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
-
-        db.update(tasks)
-          .set({
-            ...patch,
-            ...(statusChanged ? { status: input.status } : {}),
-            ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
-            ...(linksChanged ? nextLinks : {}),
-            ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
-            ...(archive ? { archivedAt: archive.archivedAt } : {}),
-            updatedAt: now(),
-          })
-          .where(eq(tasks.id, id))
-          .run();
-        const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
+        renumber(plan.next, (rowId, position) => {
+          db.update(tasks).set({ position }).where(eq(tasks.id, rowId)).run();
+        });
+        const position = { from: plan.from + 1, to: plan.to + 1 };
         if (statusChanged) {
-          const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
-          deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod } });
+          applyUpdate(id, { status: target }, actor, orderChanged ? { position } : {});
+          return;
         }
-        if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
-        if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
-        if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
-        if (archive) deps.activity.record({ ...base, ...archive.activity });
+        db.update(tasks).set({ updatedAt: now() }).where(eq(tasks.id, id)).run();
+        deps.activity.record({
+          projectId: cur.projectId,
+          taskId: id,
+          agentId: actor?.agentId,
+          type: 'task.updated',
+          payload: { changed: ['position'], ...position },
+        });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-        if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
-        // Crossing the done boundary changes the readiness of the tasks waiting on this one.
-        if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
       });
       touch(actor);
       return mustGetDetail(id);

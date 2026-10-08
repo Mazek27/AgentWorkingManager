@@ -105,7 +105,7 @@ export function taskLinksOf(db: Db, taskId: string): Links {
 
 /**
  * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,
- * ordered by position, createdAt.
+ * ordered by position, createdAt, id.
  */
 export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
   const rows = db
@@ -113,7 +113,7 @@ export function queryTasks(db: Db, where: SQL | undefined): TaskWithCounts[] {
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
     .where(where)
-    .orderBy(asc(tasks.position), asc(tasks.createdAt))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   if (rows.length === 0) return [];
   const scope = where ?? inArray(tasks.id, rows.map((r) => r.task.id));
@@ -164,7 +164,7 @@ export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRe
     .from(taskDependencies)
     .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
     .where(eq(taskDependencies.dependsOnTaskId, taskId))
-    .orderBy(asc(tasks.position), asc(tasks.createdAt))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   return { blockedByTasks, blocks };
 }
@@ -267,7 +267,7 @@ export function subtasksOf(db: Db, taskId: string): Subtask[] {
     .select()
     .from(subtasks)
     .where(eq(subtasks.taskId, taskId))
-    .orderBy(asc(subtasks.position), asc(subtasks.createdAt))
+    .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
     .all();
 }
 
