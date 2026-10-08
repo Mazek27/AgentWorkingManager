@@ -1,50 +1,68 @@
-import { effectiveGithubRepo, type Project } from '@awm/shared';
 import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { effectiveGithubRepo, type Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
 import { parseRepoInput } from '@/lib/github';
-import { btn, btnPrimary, input, label } from '@/lib/ui';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
+import { Tip } from '@/components/ui/Tooltip';
 
-/** `owner/repo` input (Enter saves); also accepts a pasted github.com URL. */
-export function RepoForm({ project, onDone }: { project: Project; onDone?: () => void }) {
+export interface RepoFormProps {
+  project: Project;
+  /** Called after a save / clear; also shows Cancel (which calls it). */
+  onDone?: () => void;
+  /** Offer "Clear" while an explicit `githubRepo` is set (Settings). */
+  allowClear?: boolean;
+}
+
+/**
+ * `owner/repo` editor (`PATCH /api/projects/:id` `githubRepo`; Enter saves, a pasted github.com URL works too),
+ * used by the Settings GitHub section and the import dialog.
+ */
+export function RepoForm({ project, onDone, allowClear = false }: RepoFormProps) {
   const update = useUpdateProject();
   const [value, setValue] = useState(project.githubRepo ?? effectiveGithubRepo(project) ?? '');
   const repo = parseRepoInput(value);
-  const save = () => {
-    if (!repo) return;
-    update.mutate({ id: project.id, patch: { githubRepo: repo } }, { onSuccess: () => onDone?.() });
+  const unchanged = repo !== null && repo === project.githubRepo;
+  const save = (githubRepo: string | null) => update.mutate({ id: project.id, patch: { githubRepo } }, { onSuccess: () => onDone?.() });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (repo && !unchanged) save(repo);
   };
+
   return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-    >
-      <label className={label} htmlFor="github-repo">
+    <form onSubmit={submit} className="flex flex-col gap-2" aria-label="GitHub repository">
+      <Label htmlFor="github-repo" variant="strong">
         GitHub repository
-      </label>
-      <div className="flex gap-2">
-        <input
+      </Label>
+      <div className="flex flex-wrap gap-2">
+        <Input
           id="github-repo"
-          className={`${input} font-mono`}
+          mono
+          className="max-w-sm"
           placeholder="owner/repo"
           value={value}
           autoFocus
           maxLength={200}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="submit" className={btnPrimary} disabled={!repo || update.isPending}>
+        <Button type="submit" variant="primary" disabled={!repo || unchanged || update.isPending}>
           {update.isPending ? 'Saving...' : 'Save'}
-        </button>
-        {onDone && (
-          <button type="button" className={btn} onClick={onDone}>
-            Cancel
-          </button>
+        </Button>
+        {allowClear && project.githubRepo && (
+          <Tip content="Forget the explicit repository (a github.com repository URL still counts)" wrap>
+            <Button disabled={update.isPending} onClick={() => save(null)}>
+              Clear
+            </Button>
+          </Tip>
         )}
+        {onDone && <Button onClick={onDone}>Cancel</Button>}
       </div>
-      {value.trim() !== '' && !repo && <p className="text-xs text-red-text">Expected owner/repo</p>}
-      {update.error && <p className="text-xs text-red-text">{update.error.message}</p>}
+      {value.trim() !== '' && !repo && <p className="text-xs text-red-text">Expected owner/repo (or a github.com URL).</p>}
+      <MutationError error={update.error} size="xs" />
     </form>
   );
 }

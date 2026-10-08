@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WEBHOOK_EVENT_TYPES, type Webhook } from '@awm/shared';
+import { BADGE_TONE_CLASSES } from '@/lib/tones';
 import {
-  DELIVERY_STATUS_CLASSES,
+  DELIVERY_STATUS_TONES,
   deliveryOutcome,
   disabledCount,
   emptyForm,
@@ -143,12 +144,13 @@ describe('settings tab: status, nav suffix and card summary', () => {
     ).toBe('2 events · done, blocked, questions · last delivery HTTP 200, 4m ago');
   });
 
-  it('deliveryOutcome and the token chip classes', () => {
+  it('deliveryOutcome and the delivery status badge tones', () => {
     expect(deliveryOutcome({ responseStatus: 404, error: 'channel_not_found' })).toBe('HTTP 404 · channel_not_found');
     expect(deliveryOutcome({ responseStatus: null, error: 'timeout' })).toBe('timeout');
     expect(deliveryOutcome({ responseStatus: 200, error: null })).toBe('HTTP 200');
     expect(deliveryOutcome({ responseStatus: null, error: null })).toBe('—');
-    expect(DELIVERY_STATUS_CLASSES.failed).toBe('bg-red-bg text-red-text');
-    expect(DELIVERY_STATUS_CLASSES.success).toBe('bg-green-chip text-green-text');
+    expect(BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.failed]).toBe('bg-red-bg text-red-text');
+    expect(BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.success]).toBe('bg-green-chip text-green-text');
+    expect(DELIVERY_STATUS_TONES).toEqual({ pending: 'amber', sending: 'accent', success: 'green', failed: 'red' });
   });
 });

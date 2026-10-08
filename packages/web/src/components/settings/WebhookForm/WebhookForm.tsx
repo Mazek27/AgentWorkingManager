@@ -1,55 +1,52 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { STATUSES, WEBHOOK_FORMATS, WEBHOOK_LIMITS } from '@awm/shared';
-import type { Webhook, WebhookEventType, WebhookFormat } from '@awm/shared';
+import { WEBHOOK_FORMATS } from '@awm/shared';
+import type { Webhook, WebhookFormat } from '@awm/shared';
 import { useCreateWebhook, useUpdateWebhook } from '@/api/queries';
-import { copyText } from '@/lib/clipboard';
-import { btn, btnPrimary, input, label, mutedText } from '@/lib/ui';
 import {
   FORMAT_HINTS,
   FORMAT_LABELS,
   emptyForm,
-  eventLabel,
   formFromWebhook,
   formProblems,
-  generateSecret,
-  groupWebhookEvents,
   isStatusEvent,
   presetFor,
   toCreateInput,
   toUpdatePatch,
   type WebhookFormState,
 } from '@/lib/webhooks';
-import { statusLabel } from '@/lib/status';
-import { errorLines } from '@/lib/errors';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select, type SelectOption } from '@/components/ui/Select';
+import { EventsField } from './EventsField';
+import { HeadersField } from './HeadersField';
+import { SecretField } from './SecretField';
+import { StatusFilterField } from './StatusFilterField';
 
-const GROUPS = groupWebhookEvents();
+const FORMAT_OPTIONS: ReadonlyArray<SelectOption<WebhookFormat>> = WEBHOOK_FORMATS.map((f) => ({ value: f, label: FORMAT_LABELS[f] }));
 
-const chip = (on: boolean) =>
-  `rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-    on
-      ? 'border-primary-btn bg-primary-btn text-primary-btn-fg'
-      : 'border-line-input text-fg-body hover:bg-chip'
-  }`;
+export interface WebhookFormProps {
+  projectId: string;
+  /** Omitted = create. */
+  webhook?: Webhook;
+  onDone: () => void;
+}
 
 /**
- * Create / edit a webhook (inside a Modal). The URL, secret and header values are write-only: on edit they show
+ * Create / edit a webhook (inside a dialog). The URL, secret and header values are write-only: on edit they show
  * as masked / names only, and are sent only when replaced or cleared.
  */
-export function WebhookForm({ projectId, webhook, onDone }: { projectId: string; webhook?: Webhook; onDone: () => void }) {
+export function WebhookForm({ projectId, webhook, onDone }: WebhookFormProps) {
   const editing = !!webhook;
   const [s, setState] = useState<WebhookFormState>(() => (webhook ? formFromWebhook(webhook) : emptyForm()));
-  const [shownSecret, setShownSecret] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const create = useCreateWebhook(projectId);
   const update = useUpdateWebhook(projectId);
   const mutation = editing ? update : create;
   const set = (patch: Partial<WebhookFormState>) => setState((prev) => ({ ...prev, ...patch }));
   const problems = formProblems(s, editing);
-  const statusFilterShown = s.events.some(isStatusEvent);
-
-  const toggleEvent = (t: WebhookEventType) =>
-    set({ events: s.events.includes(t) ? s.events.filter((x) => x !== t) : [...s.events, t] });
 
   const setFormat = (format: WebhookFormat) => {
     const preset = presetFor(format);
@@ -69,25 +66,16 @@ export function WebhookForm({ projectId, webhook, onDone }: { projectId: string;
     }
   };
 
-  const serverErrors = errorLines(mutation.error);
-
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div>
-        <label className={label} htmlFor="wh-name">
-          Name
-        </label>
-        <input id="wh-name" className={input} value={s.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} autoFocus />
-      </div>
+      <FormField id="wh-name" label="Name">
+        <Input id="wh-name" value={s.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} autoFocus />
+      </FormField>
 
-      <div>
-        <label className={label} htmlFor="wh-url">
-          {editing ? 'Replace URL' : 'URL'}
-        </label>
-        {editing && <p className={`mb-1 break-all font-mono text-xs ${mutedText}`}>Current: {webhook.urlDisplay}</p>}
-        <input
+      <FormField id="wh-url" label={editing ? 'Replace URL' : 'URL'}>
+        {editing && <p className="mb-1 break-all font-mono text-xs text-muted">Current: {webhook.urlDisplay}</p>}
+        <Input
           id="wh-url"
-          className={input}
           type="url"
           inputMode="url"
           autoComplete="off"
@@ -96,169 +84,25 @@ export function WebhookForm({ projectId, webhook, onDone }: { projectId: string;
           maxLength={2000}
           onChange={(e) => set({ url: e.target.value })}
         />
-      </div>
+      </FormField>
 
-      <div>
-        <label className={label} htmlFor="wh-format">
-          Format
-        </label>
-        <select id="wh-format" className={input} value={s.format} onChange={(e) => setFormat(e.target.value as WebhookFormat)}>
-          {WEBHOOK_FORMATS.map((f) => (
-            <option key={f} value={f}>
-              {FORMAT_LABELS[f]}
-            </option>
-          ))}
-        </select>
-        <p className={`mt-1 text-xs ${mutedText}`}>
-          {FORMAT_HINTS[s.format]}
-          {!editing && s.format !== 'json' && ' Preset: status changes to done / blocked and questions.'}
-        </p>
-      </div>
+      <FormField
+        id="wh-format"
+        label="Format"
+        hint={
+          <>
+            {FORMAT_HINTS[s.format]}
+            {!editing && s.format !== 'json' && ' Preset: status changes to done / blocked and questions.'}
+          </>
+        }
+      >
+        <Select id="wh-format" value={s.format} onValueChange={setFormat} options={FORMAT_OPTIONS} />
+      </FormField>
 
-      <fieldset>
-        <legend className={label}>Events ({s.events.length} selected)</legend>
-        <div className="max-h-56 space-y-2 overflow-y-auto rounded-ctl border border-line p-2">
-          {GROUPS.map((g) => (
-            <div key={g.label}>
-              <p className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>{g.label}</p>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                {g.types.map((t) => (
-                  <label key={t} className="inline-flex items-center gap-1.5 text-sm" title={t}>
-                    <input type="checkbox" checked={s.events.includes(t)} onChange={() => toggleEvent(t)} />
-                    {eventLabel(t)}
-                  </label>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </fieldset>
-
-      {statusFilterShown && (
-        <fieldset>
-          <legend className={label}>Only status changes to (none selected = all)</legend>
-          <div className="flex flex-wrap gap-2">
-            {STATUSES.map((st) => {
-              const on = s.toStatuses.includes(st);
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  aria-pressed={on}
-                  className={chip(on)}
-                  onClick={() => set({ toStatuses: on ? s.toStatuses.filter((x) => x !== st) : [...s.toStatuses, st] })}
-                >
-                  {statusLabel(st)}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
-
-      <fieldset>
-        <legend className={label}>Signing secret (X-AWM-Signature, optional)</legend>
-        {editing && (
-          <div className="mb-2 flex flex-wrap gap-3 text-sm">
-            {(['keep', 'set', 'clear'] as const).map((m) => (
-              <label key={m} className="inline-flex items-center gap-1.5">
-                <input type="radio" name="wh-secret-mode" checked={s.secretMode === m} onChange={() => set({ secretMode: m, secret: '' })} />
-                {m === 'keep' ? (webhook.hasSecret ? 'Keep current' : 'None') : m === 'set' ? 'Replace' : 'Clear'}
-              </label>
-            ))}
-          </div>
-        )}
-        {s.secretMode === 'set' && (
-          <div className="flex gap-2">
-            <input
-              className={`${input} font-mono`}
-              type={shownSecret !== null && s.secret === shownSecret ? 'text' : 'password'}
-              autoComplete="new-password"
-              placeholder="At least 16 characters"
-              value={s.secret}
-              maxLength={256}
-              onChange={(e) => set({ secret: e.target.value })}
-            />
-            <button
-              type="button"
-              className={btn}
-              onClick={() => {
-                const secret = generateSecret();
-                setShownSecret(secret);
-                set({ secret });
-              }}
-            >
-              Generate
-            </button>
-          </div>
-        )}
-        {shownSecret !== null && s.secret === shownSecret && (
-          <p className={`mt-1 text-xs ${mutedText}`}>
-            Copy it now: it is never shown again after saving.{' '}
-            <button type="button" className="underline" onClick={() => void copyText(shownSecret)}>
-              Copy
-            </button>
-          </p>
-        )}
-      </fieldset>
-
-      <fieldset>
-        <legend className={label}>Custom headers (optional, max {WEBHOOK_LIMITS.maxHeaders}; values are write-only)</legend>
-        {s.headersMode === 'keep' ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className={mutedText}>{webhook && webhook.headerNames.length > 0 ? webhook.headerNames.join(', ') : 'None'}</span>
-            <button type="button" className={btn} onClick={() => set({ headersMode: 'replace' })}>
-              {webhook && webhook.headerNames.length > 0 ? 'Replace headers' : 'Add headers'}
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {s.headers.map((h, i) => (
-              <div key={i} className="flex gap-2">
-                <input
-                  className={`${input} font-mono`}
-                  placeholder="Authorization"
-                  aria-label="Header name"
-                  value={h.name}
-                  maxLength={64}
-                  onChange={(e) => set({ headers: s.headers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
-                />
-                <input
-                  className={`${input} font-mono`}
-                  type="password"
-                  autoComplete="off"
-                  placeholder="value"
-                  aria-label={`Value of ${h.name || 'header'}`}
-                  value={h.value}
-                  maxLength={1000}
-                  onChange={(e) => set({ headers: s.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })}
-                />
-                <button
-                  type="button"
-                  className={btn}
-                  aria-label="Remove header"
-                  onClick={() => set({ headers: s.headers.filter((_, j) => j !== i) })}
-                >
-                  x
-                </button>
-              </div>
-            ))}
-            <div className="flex gap-2">
-              {s.headers.length < WEBHOOK_LIMITS.maxHeaders && (
-                <button type="button" className={btn} onClick={() => set({ headers: [...s.headers, { name: '', value: '' }] })}>
-                  Add header
-                </button>
-              )}
-              {editing && (
-                <button type="button" className={btn} onClick={() => set({ headersMode: 'keep', headers: formFromWebhook(webhook).headers })}>
-                  Keep current
-                </button>
-              )}
-            </div>
-            {editing && <p className={`text-xs ${mutedText}`}>Saving replaces all headers; enter every value again (no rows = remove all).</p>}
-          </div>
-        )}
-      </fieldset>
+      <EventsField s={s} set={set} />
+      {s.events.some(isStatusEvent) && <StatusFilterField s={s} set={set} />}
+      <SecretField s={s} set={set} webhook={webhook} />
+      <HeadersField s={s} set={set} webhook={webhook} />
 
       {!editing && (
         <label className="inline-flex items-center gap-2 text-sm">
@@ -274,21 +118,13 @@ export function WebhookForm({ projectId, webhook, onDone }: { projectId: string;
           ))}
         </ul>
       )}
-      {serverErrors.length > 0 && (
-        <ul role="alert" className="list-inside list-disc text-sm text-red-text">
-          {serverErrors.map((p, i) => (
-            <li key={i}>{p}</li>
-          ))}
-        </ul>
-      )}
+      <MutationError error={mutation.error} detailed />
 
       <div className="flex justify-end gap-2">
-        <button type="button" className={btn} onClick={onDone}>
-          Cancel
-        </button>
-        <button type="submit" className={btnPrimary} disabled={mutation.isPending}>
+        <Button onClick={onDone}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={mutation.isPending}>
           {mutation.isPending ? 'Saving...' : editing ? 'Save' : 'Add webhook'}
-        </button>
+        </Button>
       </div>
     </form>
   );

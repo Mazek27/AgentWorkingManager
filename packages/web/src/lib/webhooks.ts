@@ -17,7 +17,7 @@ import type {
   WebhookFormat,
 } from '@awm/shared';
 import { timeAgo } from '@/lib/format';
-import { BADGE_TONE_CLASSES, type BadgeTone } from './tones';
+import type { BadgeTone } from './tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',
@@ -200,19 +200,12 @@ export function toUpdatePatch(s: WebhookFormState, w: Webhook): UpdateWebhookInp
   return patch;
 }
 
-/** Delivery status chip tones (`BADGE_TONE_CLASSES`): pending amber, sending accent, success green, failed red. */
+/** Delivery status badge tones (`<Badge tone>`): pending amber, sending accent, success green, failed red. */
 export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, BadgeTone> = {
   pending: 'amber',
   sending: 'accent',
   success: 'green',
   failed: 'red',
-};
-
-export const DELIVERY_STATUS_CLASSES: Record<DeliveryStatus, string> = {
-  pending: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.pending],
-  sending: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.sending],
-  success: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.success],
-  failed: BADGE_TONE_CLASSES[DELIVERY_STATUS_TONES.failed],
 };
 
 // ---------------------------------------------------------------------------

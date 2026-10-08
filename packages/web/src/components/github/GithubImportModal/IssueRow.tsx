@@ -1,8 +1,9 @@
 import type { GithubIssueSummary } from '@awm/shared';
 import { Link } from 'react-router';
 import { taskPath } from '@/lib/hrefs';
-import { mutedText } from '@/lib/ui';
+import { cn } from '@/lib/utils';
 
+/** One issue of the picker: checkbox (checked and disabled once imported), number, title, labels, task link. */
 export function IssueRow({
   projectId,
   issue,
@@ -30,8 +31,8 @@ export function IssueRow({
           <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-accent-text hover:underline">
             #{issue.number}
           </a>
-          <span className={`break-words ${linked ? mutedText : ''}`}>{issue.title}</span>
-          {issue.state === 'closed' && <span className={`text-xs ${mutedText}`}>(closed)</span>}
+          <span className={cn('break-words', linked && 'text-muted')}>{issue.title}</span>
+          {issue.state === 'closed' && <span className="text-xs text-muted">(closed)</span>}
         </div>
         {issue.labels.length > 0 && (
           <div className="mt-0.5 flex flex-wrap gap-1">

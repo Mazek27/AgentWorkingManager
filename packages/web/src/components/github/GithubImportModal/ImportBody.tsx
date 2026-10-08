@@ -1,18 +1,14 @@
+import { useState } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
-import { useEffect, useState } from 'react';
-import { useGithubStatus } from '@/api/queries';
+import { githubUnavailableReason } from '@/lib/github';
 import { Loading } from '@/components/common/Loading';
 import { RepoForm } from '@/components/github/RepoForm';
-import { githubUnavailableReason } from '@/lib/github';
+import { useFreshGithubStatus } from '@/components/github/useFreshGithubStatus';
 import { IssuePicker } from './IssuePicker';
 
+/** The import dialog's body: the unavailable reason, the repository editor (no repository yet / "Change"), the picker. */
 export function ImportBody({ project }: { project: Project }) {
-  const status = useGithubStatus();
-  const { refetch } = status;
-  // The status is cached forever; check again whenever the dialog opens (e.g. after `gh auth login`).
-  useEffect(() => {
-    void refetch();
-  }, [refetch]);
+  const status = useFreshGithubStatus();
   const [editingRepo, setEditingRepo] = useState(false);
   const repo = effectiveGithubRepo(project);
 
@@ -22,7 +18,7 @@ export function ImportBody({ project }: { project: Project }) {
     <div className="space-y-3">
       {unavailable && <p className="rounded-ctl bg-amber-chip px-3 py-2 text-sm text-amber-text">{unavailable}</p>}
       {!repo || editingRepo ? (
-        <RepoForm project={project} {...(repo ? { onDone: () => setEditingRepo(false) } : {})} />
+        <RepoForm project={project} onDone={repo ? () => setEditingRepo(false) : undefined} />
       ) : (
         !unavailable && <IssuePicker key={repo} project={project} repo={repo} onChangeRepo={() => setEditingRepo(true)} />
       )}

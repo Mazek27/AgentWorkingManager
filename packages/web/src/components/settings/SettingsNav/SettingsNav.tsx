@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import { navItemVariants } from '@/components/ui/NavItem';
+import { Tip } from '@/components/ui/Tooltip';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './sections';
 
 /**
@@ -19,15 +21,13 @@ export function SettingsNav({ active, disabledWebhooks = 0 }: { active: Settings
             key={s.id}
             to={{ hash: `#${s.id}` }}
             aria-current={isActive ? 'true' : undefined}
-            className={`flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-ctl px-2.5 py-2 text-sm transition-colors ${
-              isActive ? 'bg-surface-muted font-semibold text-fg' : 'text-fg-body hover:bg-bg hover:text-fg'
-            }`}
+            className={navItemVariants({ active: isActive, tone: 'neutral' })}
           >
             <span>{s.label}</span>
             {s.id === 'webhooks' && disabledWebhooks > 0 && (
-              <span className="text-xs font-semibold text-red-text" title="Disabled by the server after repeated failures">
-                {disabledWebhooks} disabled
-              </span>
+              <Tip content="Disabled by the server after repeated failures">
+                <span className="text-xs font-semibold text-red-text">{disabledWebhooks} disabled</span>
+              </Tip>
             )}
           </Link>
         );
