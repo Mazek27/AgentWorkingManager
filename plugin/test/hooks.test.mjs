@@ -208,6 +208,7 @@ describe('protocolLines (priority, labels, WIP)', () => {
     expect(text).toContain('priority p0..p3 (default p2');
     expect(text).toContain('labels = names from register_agent labels / the "Labels:" line');
     expect(text).toContain('set_label only when the user asks');
+    expect(text).toContain('update_task labels replaces the whole set');
     expect(text).toMatch(/^14\. claim_task may return wipWarning .*release_task/m);
   });
 });

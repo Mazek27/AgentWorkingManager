@@ -492,6 +492,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('take the highest-priority ready task');
     expect(text).toContain('create_task, create_tasks and update_task take priority (default p2)');
     expect(text).toContain("labels: names from register_agent's labels");
+    expect(text).toContain("update_task labels replaces the task's whole set");
     expect(text).toContain('Never invent a label (an unknown name fails); call set_label only when the user asks.');
     expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
   });
