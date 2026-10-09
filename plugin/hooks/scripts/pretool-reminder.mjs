@@ -3,6 +3,7 @@
 // commit to the task. Registered but no current task: a one-time tip. No network, never blocks or asks:
 // the output is only `hookSpecificOutput.additionalContext` (no permissionDecision / decision).
 import { emit, isGitCommit, loadState, main, saveState } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 const REMIND_EVERY_MS = 10 * 60 * 1000;
 
@@ -11,6 +12,7 @@ function context(text) {
 }
 
 await main(async (input) => {
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitReminder')) return;
   const sessionId = input.session_id;
   const command = input.tool_input && input.tool_input.command;
   if (!sessionId || !isGitCommit(command)) return;

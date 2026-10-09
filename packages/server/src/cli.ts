@@ -15,6 +15,7 @@ import {
   runRemove,
 } from './cli/init.js';
 import { runStatus } from './cli/status-cmd.js';
+import { parseStatusLineMode } from './cli/statusline.js';
 import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
 
@@ -182,13 +183,15 @@ program
   .argument('[targetDir]', 'project directory', '.')
   .option('--url <url>', 'MCP endpoint URL', DEFAULT_MCP_URL)
   .option('--hooks [sets]', 'install AWM hooks: stop (default), pretool, all (comma-separated), or none to remove them')
-  .option('--plugin-dir <path>', 'AWM plugin directory with the hook scripts (env AWM_PLUGIN_DIR; default: this checkout)')
-  .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block and the AWM hooks')
-  .option('--check', 'only report the CLAUDE.md block and hooks state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
+  .option('--statusline [mode]', 'install the AWM statusline segment into .claude/settings.local.json ("none" removes it)')
+  .option('--plugin-dir <path>', 'AWM plugin directory with the hook and statusline scripts (env AWM_PLUGIN_DIR; default: this checkout)')
+  .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks and the AWM statusline')
+  .option('--check', 'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
   .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
   .option('--token [value]', 'send this API token from .mcp.json (default: the ~/.awm/token file); plain text, prefer --token-env')
   .option('--token-env [var]', 'send the token from an env variable: Authorization "Bearer ${VAR}" (default AWM_TOKEN)')
   .option('--no-token', 'remove the Authorization header from mcpServers.awm')
+  .option('--no-repo-settings', 'do not create .claude/awm.json with the AWM plugin defaults')
   .action(
     async (
       targetDir: string,
@@ -197,17 +200,21 @@ program
         check?: boolean;
         force?: boolean;
         hooks?: string | true;
+        statusline?: string | true;
         pluginDir?: string;
         remove?: boolean;
         token?: string | boolean;
         tokenEnv?: string | true;
+        repoSettings?: boolean;
       },
     ) => {
       if (opts.check) {
         const check = await runCheck({ targetDir, pluginDir: opts.pluginDir, url: opts.url });
         console.log(`${check.claudeMdPath}: ${check.message}`);
         console.log(`${check.settingsPath}: ${check.hooks.message}`);
+        console.log(`${check.settingsPath}: ${check.statusline.message}`);
         console.log(`${check.mcpJsonPath}: ${check.tokenHeader.message}`);
+        console.log(`${check.repoSettings.path}: ${check.repoSettings.message}`);
         process.exitCode = check.exitCode;
         return;
       }
@@ -223,14 +230,26 @@ program
         }
         console.log(`${removed.mcpJsonPath}: ${removeLabel(removed.mcpJson, 'mcpServers.awm')}`);
         console.log(`${removed.claudeMdPath}: ${removeLabel(removed.claudeMd, 'AWM block')}`);
-        console.log(`${removed.settingsPath}: ${removeLabel(removed.settings, 'AWM hooks')}`);
+        console.log(`${removed.settingsPath}: ${removeLabel(removed.settings, 'AWM hooks/statusline')}`);
+        const repoLabel = { deleted: 'removed default repo settings', kept: 'kept (modified)', absent: 'nothing to remove' }[removed.repoSettings];
+        console.log(`${removed.repoSettingsPath}: ${repoLabel}`);
         return;
       }
       const hooks = opts.hooks === undefined ? undefined : parseHookSets(opts.hooks);
+      const statusline = opts.statusline === undefined ? undefined : parseStatusLineMode(opts.statusline);
       let result;
       try {
         const token = tokenOption(opts.token, opts.tokenEnv);
-        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir, token });
+        result = await runInit({
+          targetDir,
+          url: opts.url,
+          force: opts.force,
+          hooks,
+          statusline,
+          pluginDir: opts.pluginDir,
+          token,
+          repoSettings: opts.repoSettings,
+        });
       } catch (err) {
         if (!(err instanceof InitRefusedError)) throw err;
         console.error(err.message);
@@ -257,6 +276,26 @@ program
           break;
         case 'skipped':
           break;
+      }
+      switch (result.statuslineAction) {
+        case 'created':
+        case 'updated':
+          console.log(`Wrote (${result.statuslineAction}) ${result.settingsPath} (AWM statusline); start a new Claude Code session to load it`);
+          break;
+        case 'unchanged':
+          console.log(`Unchanged ${result.settingsPath} (AWM statusline)`);
+          break;
+        case 'removed':
+          console.log(`Removed the AWM statusline from ${result.settingsPath}`);
+          break;
+        case 'custom':
+        case 'skipped':
+          break; // custom: the warning below says it
+      }
+      if (result.repoSettingsAction === 'created') {
+        console.log(`Wrote (created) ${result.repoSettingsPath} (AWM plugin repo settings; commit it to share them)`);
+      } else if (result.repoSettingsAction === 'kept') {
+        console.log(`Kept ${result.repoSettingsPath}`);
       }
       for (const w of result.warnings) console.log(`warning: ${w}`);
     },

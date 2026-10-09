@@ -4,6 +4,7 @@
 // current task. Best effort: no commit SHA in the output, git or network failures -> silently nothing.
 import { execFileSync } from 'node:child_process';
 import { ApiError, agentHeaders, api, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
@@ -47,6 +48,7 @@ function gitCommit(sha, cwd) {
 }
 
 await main(async (input) => {
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitLinks')) return;
   const sessionId = input.session_id;
   const command = input.tool_input && input.tool_input.command;
   if (!sessionId || !isGitCommit(command)) return;
