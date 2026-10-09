@@ -516,6 +516,29 @@ export function projectNameFromCwd(cwd) {
   return String(cwd).split(/[\\/]+/).filter(Boolean).pop() || '';
 }
 
+// Shared with the plugin-hooks branch: keep ONE readRepoSettings (merge reconciliation point).
+/**
+ * Raw per-repo settings: the parsed `<cwd>/.claude/awm.json` (UTF-8, leading BOM stripped) when it is a plain
+ * object, else {} (no cwd, missing file, invalid JSON, any error). Unknown keys are passed through; validation
+ * lives in settings.mjs. Never throws, not cached.
+ */
+export function readRepoSettings(cwd) {
+  if (!cwd) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(join(String(cwd), '.claude', 'awm.json'), 'utf8').replace(/^\uFEFF/, ''));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A project name from settings: the trimmed string when it has 1..100 chars, else ''. */
+export function validProjectName(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  return s.length >= 1 && s.length <= 100 ? s : '';
+}
+
 /** Normalizes a path for comparison (slashes, trailing separator, case on Windows-like paths). */
 export function normalizePath(p) {
   if (!p) return '';
@@ -579,7 +602,10 @@ export function projectIdentity(cwd, run = gitRevParse) {
   const key = String(cwd ?? '');
   const cached = run === gitRevParse ? identityCache.get(key) : undefined;
   if (cached) return cached;
-  const identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  let identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  // A "project" in .claude/awm.json names the board project; the rootPath stays the repository's.
+  const override = validProjectName(readRepoSettings(cwd).project);
+  if (override) identity = { ...identity, name: override };
   if (run === gitRevParse) identityCache.set(key, identity);
   return identity;
 }

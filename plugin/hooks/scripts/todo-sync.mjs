@@ -1,6 +1,7 @@
 // PostToolUse on TodoWrite / TaskCreate / TaskUpdate: mirror Claude's own task list onto the
 // current AWM task's subtasks (PUT /api/tasks/:id/subtasks/sync, which only adds/updates matched titles).
 import { ApiError, agentHeaders, api, emit, loadState, main, saveState } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
 const MAX_ITEMS = 100;
@@ -70,6 +71,7 @@ function itemsFor(input, sessionId, state) {
 }
 
 await main(async (input) => {
+  if (!hookEnabled(input.cwd || process.cwd(), 'todoSync')) return;
   const sessionId = input.session_id;
   if (!sessionId) return;
   const items = itemsFor(input, sessionId, loadState(sessionId));
