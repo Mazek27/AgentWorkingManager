@@ -32,6 +32,8 @@ import {
   templatesLine,
   versionsLine,
 } from './lib.mjs';
+import { autoClaimLine, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
+import { agentHeaders, debug } from './lib.mjs';
 
 const MAX_TASKS = 15;
 const HANDOFF_LIMIT = 3;
@@ -191,6 +193,19 @@ await main(async (input) => {
     }
     const followUps = followUpLines(handoffs);
     if (followUps.length > 0) lines.push('Open follow-ups from recent handoffs:', ...followUps);
+    // autoClaim in .claude/awm.json: a fresh session without a current task claims one itself (failures stay silent).
+    if (input.source === 'startup' && onBoard && !state.taskId && loadSettings(cwd).autoClaim) {
+      const t = pickAutoClaimTask(open, agentId);
+      if (t) {
+        try {
+          await api(`/api/tasks/${encodeURIComponent(t.id)}/claim`, { method: 'POST', headers: agentHeaders(agentId) });
+          saveState(input.session_id, { taskId: t.id, taskTitle: t.title });
+          lines.push(autoClaimLine(t));
+        } catch (err) {
+          debug(`auto-claim of ${t.id} failed: ${err && err.message ? err.message : String(err)}`);
+        }
+      }
+    }
   } else {
     lines.push(`No tasks yet for project "${identity.name}" (register_agent creates it).`);
   }
@@ -219,6 +234,8 @@ await main(async (input) => {
   }
   if (templates) lines.push(templates);
   lines.push(...dod);
+  const settingsWarn = settingsWarnings(cwd);
+  if (settingsWarn.length > 0) lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.

@@ -2345,3 +2345,144 @@ describe('awm-update hooks', () => {
     expect(skill).toContain('installed_plugins.json');
   });
 });
+
+// ---------------------------------------------------------------------------
+// repo settings (.claude/awm.json)
+// ---------------------------------------------------------------------------
+
+describe('repo settings (.claude/awm.json)', () => {
+  let repo;
+  beforeEach(() => {
+    repo = join(awmHome, 'settings-repo');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+  });
+  const settings = (obj) => writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify(obj));
+  const commitPayload = (sid, event) => ({
+    session_id: sid,
+    hook_event_name: event,
+    tool_name: 'Bash',
+    cwd: repo,
+    tool_input: { command: 'git commit -m "feat: x"' },
+    tool_response: { stdout: '[main abc1234] feat: x', stderr: '' },
+  });
+
+  it('todo-sync with hooks.todoSync false makes no request', async () => {
+    settings({ hooks: { todoSync: false } });
+    writeState('rs1', { agentId: 'a1', taskId: 't1' });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    const todos = [{ content: 'Write hooks', status: 'pending', activeForm: 'Writing hooks' }];
+    const res = await runHook('todo-sync.mjs', { session_id: 'rs1', cwd: repo, tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('stop-reminder with hooks.stopReminder false sends the heartbeat but never blocks', async () => {
+    settings({ hooks: { stopReminder: false } });
+    writeState('rs2', { agentId: 'a1', taskId: 't1', versionCheckDue: true });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(30) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'rs2', cwd: repo, stop_hook_active: false });
+    expect(res.stdout).toBe('');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/a1/heartbeat']);
+  });
+
+  it('staleReminderMin: 1 blocks after 2 min of quiet; 0 never blocks on quiet but keeps the handoff reminder', async () => {
+    settings({ staleReminderMin: 1 });
+    writeState('rs3', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(2) }] })];
+    const quiet = await runHook('stop-reminder.mjs', { session_id: 'rs3', cwd: repo, stop_hook_active: false });
+    expect(quiet.json.reason).toMatch(/^AWM: task #t1 'Build plugin' is in_progress with no update for 2 min\./);
+
+    settings({ staleReminderMin: 0 });
+    writeState('rs4', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(600) }] })];
+    expect((await runHook('stop-reminder.mjs', { session_id: 'rs4', cwd: repo, stop_hook_active: false })).stdout).toBe('');
+
+    const allDone = { total: 2, todo: 0, in_progress: 0, done: 2, blocked: 0 };
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(600) }] })];
+    const handoff = await runHook('stop-reminder.mjs', { session_id: 'rs4', cwd: repo, stop_hook_active: false });
+    expect(handoff.json.reason).toMatch(/^AWM: all 2 subtasks of task #t1/);
+  });
+
+  it('pretool-reminder / posttool-links switch off with commitReminder / commitLinks false', async () => {
+    writeState('rs5', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    // Control: both hooks act without the switches.
+    expect((await runHook('pretool-reminder.mjs', commitPayload('rs5', 'PreToolUse'))).json).not.toBeNull();
+    await runHook('posttool-links.mjs', commitPayload('rs5', 'PostToolUse'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+
+    settings({ hooks: { commitReminder: false, commitLinks: false } });
+    writeState('rs5', { agentId: 'a1', taskId: 't1' });
+    requests.length = 0;
+    expect((await runHook('pretool-reminder.mjs', commitPayload('rs5', 'PreToolUse'))).stdout).toBe('');
+    expect((await runHook('posttool-links.mjs', commitPayload('rs5', 'PostToolUse'))).stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  describe('session-start', () => {
+    const tasks = () => [
+      task({ id: 't1', title: 'Held', status: 'in_progress', assignedAgentId: 'other', assignedAgent: { id: 'other', name: 'o', lastSeenAt: minutesAgo(1) } }),
+      task({ id: 't2', title: 'Write docs', status: 'todo', assignedAgentId: null }),
+    ];
+    beforeEach(() => {
+      routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: null }]];
+      routes['POST /api/agents/register'] = () => [200, regResult()];
+      routes['GET /api/projects/p1/tasks'] = () => [200, tasks()];
+      routes['POST /api/tasks/t2/claim'] = () => [200, task({ id: 't2', title: 'Write docs', assignedAgentId: 'aNew' })];
+    });
+    const LINE =
+      "AWM auto-claimed task #t2 'Write docs' for you (autoClaim in .claude/awm.json): read its handoff and notes with get_task, set its first open subtask in_progress and continue; release_task if the user wants other work.";
+
+    it('autoClaim + startup claims the first eligible task, stores it and announces it before the protocol', async () => {
+      settings({ autoClaim: true });
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs6', cwd: repo, source: 'startup' });
+      const claim = requests.find((r) => r.url === '/api/tasks/t2/claim');
+      expect(claim.method).toBe('POST');
+      expect(claim.headers['x-awm-agent-id']).toBe('aNew');
+      expect(readState('rs6')).toMatchObject({ taskId: 't2', taskTitle: 'Write docs' });
+      const ctx = json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain(LINE);
+      expect(ctx.indexOf(LINE)).toBeLessThan(ctx.indexOf(`Protocol v${PROTOCOL_VERSION}`));
+    });
+
+    it('no claim on resume, with a current task, without autoClaim, or when the claim fails', async () => {
+      settings({ autoClaim: true });
+      await runHook('session-start.mjs', { session_id: 'rs7', cwd: repo, source: 'resume' });
+      writeState('rs8', { taskId: 't9', taskTitle: 'Mine' });
+      await runHook('session-start.mjs', { session_id: 'rs8', cwd: repo, source: 'startup' });
+      expect(readState('rs8').taskId).toBe('t9');
+      settings({});
+      await runHook('session-start.mjs', { session_id: 'rs9', cwd: repo, source: 'startup' });
+      expect(requests.some((r) => r.url.endsWith('/claim'))).toBe(false);
+
+      settings({ autoClaim: true });
+      routes['POST /api/tasks/t2/claim'] = () => [409, { error: 'Task is held' }];
+      const res = await runHook('session-start.mjs', { session_id: 'rs10', cwd: repo, source: 'startup' });
+      expect(requests.some((r) => r.url === '/api/tasks/t2/claim')).toBe(true);
+      expect(res.code).toBe(0);
+      expect(res.json.hookSpecificOutput.additionalContext).not.toContain('auto-claimed');
+      expect(readState('rs10').taskId).toBeUndefined();
+    });
+
+    it('invalid values show one warnings line', async () => {
+      settings({ autoClaim: 'yes', staleReminderMin: 'x' });
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs11', cwd: repo, source: 'startup' });
+      expect(json.hookSpecificOutput.additionalContext).toContain(
+        'AWM: .claude/awm.json has invalid values (defaults used): autoClaim must be a boolean (got "yes"); staleReminderMin must be an integer 0..1440 (got "x").',
+      );
+      expect(requests.some((r) => r.url.endsWith('/claim'))).toBe(false);
+    });
+
+    it('a "project" value registers under that name', async () => {
+      settings({ project: 'Other' });
+      routes['GET /api/projects'] = () => [200, []];
+      routes['POST /api/agents/register'] = () => [200, regResult({ projectName: 'Other' })];
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs12', cwd: repo, source: 'startup' });
+      const reg = requests.find((r) => r.url === '/api/agents/register');
+      expect(reg.body).toMatchObject({ project: 'Other', rootPath: repo });
+      expect(json.hookSpecificOutput.additionalContext).toContain('project "Other" (projectId p1)');
+    });
+  });
+});
