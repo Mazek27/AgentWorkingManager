@@ -1,3 +1,4 @@
+name: agentworkingmanager   # pinned: the awm-data volume is agentworkingmanager_awm-data from any folder or git worktree
 services:
   awm:
     build: .

@@ -16,7 +16,7 @@ import {
   upsertAwmHooks,
 } from './hooks.js';
 
-export const DEFAULT_MCP_URL = 'http://localhost:4000/mcp';
+export const DEFAULT_MCP_URL = 'http://127.0.0.1:4000/mcp';
 
 /** Project-local Claude Code settings file that `awm init --hooks` writes (never the shared settings.json). */
 export const SETTINGS_FILE = path.join('.claude', 'settings.local.json');

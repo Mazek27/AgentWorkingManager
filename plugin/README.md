@@ -2,7 +2,7 @@
 
 Connects Claude Code to a running [AgentWorkingManager](../README.md) server and keeps the board in sync with what the agent is doing, without relying on the agent remembering the protocol:
 
-- registers the AWM **MCP server** (`http://localhost:4000/mcp`, with `Authorization: Bearer ${AWM_TOKEN:-}`) via the plugin's `.mcp.json`;
+- registers the AWM **MCP server** (`http://127.0.0.1:4000/mcp`, with `Authorization: Bearer ${AWM_TOKEN:-}`) via the plugin's `.mcp.json`;
 - **hooks** register the session's agent on the board themselves (no waiting for the model to call `register_agent`), inject the project's open tasks at session start, remind the model of its agent and current task on every prompt, remember the agent/task IDs, mirror `TodoWrite` lists to subtasks, nudge the agent when its task goes quiet or all its subtasks are done without a handoff, remind it at `git commit` and link each commit (SHA + changed files) to the task, snapshot progress before context compaction, and check plugin/server versions after a finished task;
 - three **skills**: `awm-start` (register + pick a task), `awm-plan` (turn a description into a task with a subtask plan) and `awm-update` (after a finished task: compare plugin and server versions, say what to update); the first two read the project notes and record durable decisions with `set_project_notes`.
 
@@ -64,7 +64,7 @@ node "<plugin>/scripts/awm-doc.mjs" --agent <agentId> --task <taskId> [--subtask
 
 - Default: `POST /api/tasks/:id/documents` with `name` = `--name` or the file's basename (must end in `.md`) and the file content (UTF-8, a leading BOM is dropped, at most 262,144 bytes). The same name on the same task / subtask stores a new version; identical content is reported as `unchanged`. Prints `{"documentId", "name", "version", "unchanged"}`.
 - `--as note`: `POST /api/tasks/:id/notes` with the content as one note entry (at most 20,000 chars). Prints `{"entryId"}`.
-- `--agent` falls back to `AWM_AGENT_ID` and is required (it attributes the upload). `--awm-url` (or `AWM_URL`, default `http://localhost:4000`) and `AWM_TOKEN` / `~/.awm/token` work as for the hooks; the timeout is 10 s.
+- `--agent` falls back to `AWM_AGENT_ID` and is required (it attributes the upload). `--awm-url` (or `AWM_URL`, default `http://127.0.0.1:4000`) and `AWM_TOKEN` / `~/.awm/token` work as for the hooks; the timeout is 10 s.
 - Exit codes: 0 success; 1 usage or file error (missing file, NUL byte, empty, too large), nothing sent; 2 server or network error (the server's message on stderr).
 
 ## Agent identity
@@ -77,10 +77,10 @@ Two independent numbers:
 
 | Version | Where | Meaning |
 |---|---|---|
-| Plugin semver (`0.27.0`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol or gains a feature. |
+| Plugin semver (`0.27.1`) | `.claude-plugin/plugin.json`, the repo's `.claude-plugin/marketplace.json`, `package.json` (kept equal) | Any plugin change. A **minor** bump when the plugin adopts a new AWM protocol or gains a feature. |
 | AWM protocol (`20`) | `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` | The agent-facing protocol the hook text and skills implement. Must equal `AWM_PROTOCOL_VERSION` in `@awm/shared` (a server test enforces it). |
 
-Recent pairs: plugin 0.20.0 = protocol 14 (the hooks register the agent themselves, worktree project name), plugin 0.21.0 = protocol 15 (long Markdown goes into task documents, `add_note` writes one note entry), plugin 0.22.0 = protocol 15 (the Stop hook asks to file a finished task's open follow-ups as board tasks), plugin 0.26.0 = protocol 19 (decision log: agents propose project-wide decisions with `propose_decision`; SessionStart shows the accepted ones after the project notes), plugin 0.27.0 = protocol 20 (the review gate: finish with `in_review` when the project requires review; 0.23.0-0.25.0 / protocol 16-18 belong to other branches). The full history is the "Protocol versioning" table in `docs/CONTRACT.md`.
+Recent pairs: plugin 0.20.0 = protocol 14 (the hooks register the agent themselves, worktree project name), plugin 0.21.0 = protocol 15 (long Markdown goes into task documents, `add_note` writes one note entry), plugin 0.22.0 = protocol 15 (the Stop hook asks to file a finished task's open follow-ups as board tasks), plugin 0.26.0 = protocol 19 (decision log: agents propose project-wide decisions with `propose_decision`; SessionStart shows the accepted ones after the project notes), plugin 0.27.0 = protocol 20 (the review gate: finish with `in_review` when the project requires review; 0.23.0-0.25.0 / protocol 16-18 belong to other branches), plugin 0.27.1 = protocol 20 (defaults point at `127.0.0.1:4000`, no 200 ms `::1` fallback on Windows). The full history is the "Protocol versioning" table in `docs/CONTRACT.md`.
 
 At session start the hook fetches `GET /api/meta` (in parallel with `/api/projects`) and adds one line only on a mismatch:
 
@@ -95,7 +95,7 @@ The session-start context always carries the versions line (plugin and server ve
 
 | Env var | Default | Effect |
 |---|---|---|
-| `AWM_URL` | `http://localhost:4000` | Base URL the **hooks** use for the REST API (a trailing `/mcp` is stripped). |
+| `AWM_URL` | `http://127.0.0.1:4000` | Base URL the **hooks** use for the REST API (a trailing `/mcp` is stripped). |
 | `AWM_DEBUG` | unset | `1` → hooks print a one-line reason to stderr when something fails (visible in `claude --debug`). |
 | `AWM_TOKEN` | unset | API token of an AWM server that requires one (non-loopback bind, see the AWM README "Security notes"). Sent by the **MCP** connection (`.mcp.json` header `Bearer ${AWM_TOKEN:-}`, read when Claude Code starts) and by the **hooks** (`Authorization: Bearer`). The hooks fall back to `$AWM_HOME/token`, the file `awm serve` writes on the server machine. Unset is fine for a server on the same machine (loopback clients need no token). |
 | `AWM_HOME` | `~/.awm` | Where hook state, dedupe locks and (for the hooks) the token file are read (mainly for tests). |
@@ -103,7 +103,7 @@ The session-start context always carries the versions line (plugin and server ve
 
 Hooks written by `awm init --hooks --url <url>` pass `--awm-url=<origin>`, which wins over `AWM_URL`.
 
-`AWM_URL` does **not** change the MCP endpoint: that lives in `plugin/.mcp.json` (`http://localhost:4000/mcp`). For another port, edit that file, or skip the plugin's MCP entry and run `awm init <repo> --url http://localhost:<port>/mcp` for a project-scoped server, and set `AWM_URL` for the hooks.
+`AWM_URL` does **not** change the MCP endpoint: that lives in `plugin/.mcp.json` (`http://127.0.0.1:4000/mcp`). For another port, edit that file, or skip the plugin's MCP entry and run `awm init <repo> --url http://localhost:<port>/mcp` for a project-scoped server, and set `AWM_URL` for the hooks.
 
 ## State
 
@@ -113,7 +113,7 @@ Per-session state is stored in `~/.awm/sessions/<session_id>.json`:
 { "agentId": "...", "projectId": "...", "projectName": "...", "agentName": "claude-code-3f2a9c", "taskId": "...", "taskTitle": "...",
   "lastRemindedAt": "...", "tipShown": true, "inboxNotifiedId": "...", "handoffRemindedTaskId": "...",
   "lastCommitRemindedAt": "...", "updatedAt": "...",
-  "versionBaseline": { "pluginVersion": "0.27.0", "serverVersion": "0.1.0", "serverProtocol": 20 },
+  "versionBaseline": { "pluginVersion": "0.27.1", "serverVersion": "0.1.0", "serverProtocol": 20 },
   "versionCheckDue": true, "versionNotifiedKey": "...",
   "followUpsDue": { "<taskId>": { "title": "...", "remaining": "..." } }, "followUpsNudged": ["<taskId>"],
   "claudeTasks": { "3": "Write tests" }, "claudeTaskStatus": { "3": "in_progress" } }
