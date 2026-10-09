@@ -516,6 +516,24 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     expect(JSON.parse(r2.stdout).commits.map((c) => [c.sha, c.text === null])).toEqual([[shas[11], false], [shas[0], false], [ghost, true]]);
   }, 60000);
 
+  it('matches commit times by the printed sha: abbreviated and repeated references of one commit both get its time', async () => {
+    const repo = makeRepo();
+    const shas = [];
+    for (let i = 1; i <= 3; i++) {
+      repo.write('f.txt', String(i));
+      shas.push(repo.commit(`2026-02-0${i}T10:00:00Z`, `commit ${i}`));
+    }
+    // git show prints a commit named twice only once, so its output lines do not line up with the input list
+    const abbrevOld = shas[0].slice(0, 10);
+    const abbrevMid = shas[1].slice(0, 7).toUpperCase();
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [abbrevOld, shas[2]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[0], abbrevMid] })] })];
+    const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
+    expect(r.code).toBe(0);
+    const { commits } = JSON.parse(r.stdout);
+    expect(commits.map((c) => c.sha)).toEqual([shas[2], abbrevMid, abbrevOld, shas[0]]);
+    expect(commits.every((c) => c.text !== null)).toBe(true);
+  });
+
   it('outside a repository the files are checked against the cwd and every commit is not in this clone', async () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ files: ['here.ts', 'nope.ts'], commits: ['abcdef1234567'] })];
     writeFileSync(join(dir, 'here.ts'), 'x');

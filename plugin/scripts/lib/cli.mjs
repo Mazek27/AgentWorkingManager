@@ -39,7 +39,8 @@ export function parseArgs(argv, { values = [], booleans = [] } = {}) {
 
 /**
  * Runs `fn(argv)` and prints its result: a string as is (plus a newline), anything else as one JSON line.
- * UsageError -> `<name>: <msg>` + `usage` on stderr, exit code 1; any other error -> `<name>: <msg> (AWM at <url>)`,
+ * UsageError -> `<name>: <msg>` + `usage` on stderr, exit code 1; a git error (`err.name === 'GitError'`, see git.mjs;
+ * duck-typed to avoid an import cycle) -> `<name>: <msg>`, exit code 2; any other error -> `<name>: <msg> (AWM at <url>)`,
  * exit code 2. Sets `process.exitCode` (stdout is flushed before the process ends).
  */
 export async function runCli(name, usage, fn) {
@@ -52,7 +53,8 @@ export async function runCli(name, usage, fn) {
       process.stderr.write(`${name}: ${msg}\n${usage}\n`);
       process.exitCode = 1;
     } else {
-      process.stderr.write(`${name}: ${msg} (AWM at ${baseUrl()})\n`);
+      const where = err && err.name === 'GitError' ? '' : ` (AWM at ${baseUrl()})`;
+      process.stderr.write(`${name}: ${msg}${where}\n`);
       process.exitCode = 2;
     }
   }

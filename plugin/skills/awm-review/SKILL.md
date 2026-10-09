@@ -9,6 +9,8 @@ Review the changes made for an AWM task with ONE reviewer subagent, file every c
 
 Arguments: `[--base <ref>] [--level low|medium|high]`. `--base <ref>` reviews the changes since that git ref instead of the point where you claimed the task. `--level` forces a review level (default: chosen from the size of the diff).
 
+The base covers all linked work of the task, also the commits of earlier sessions of a resumed task (it reaches back to the parent of the oldest linked commit); `--base <ref>` always overrides it.
+
 ## Levels
 
 | Level | Picked for | Reviewer model | Focus |
@@ -31,7 +33,7 @@ Arguments: `[--base <ref>] [--level low|medium|high]`. `--base <ref>` reviews th
 
    **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, tell the user this skill needs the AWM plugin's session-start context (start a new session) and stop. The `scope` command only reads (AWM and git) and prints one JSON object; exit 1 means bad input (read the message and fix the arguments), exit 2 means AWM or git failed (tell the user the message).
 
-   Fields: `base` (`ref`, `sha`, `source`: `arg` = `--base`, `claim` = last commit before you claimed the task, `linked` = parent of the task's first linked commit, `root` = whole history), `diffCommand` (`git diff <sha>`: committed, staged and unstaged changes since the base), `files` (`path`, `insertions`, `deletions`), `untracked` (new files, not in the diff), `stat` (`files`, `insertions`, `deletions`, `lines`), `level`, `model` and `existingReview` (titles of the task's earlier `review:` subtasks).
+   Fields: `base` (`ref`, `sha`, `source`: `arg` = `--base`, `claim` = last commit before you claimed the task, `linked` = parent of the task's oldest linked commit when that lies before the claim (a resumed task), else of its first linked commit, `root` = whole history), `diffCommand` (`git diff <sha>`: committed, staged and unstaged changes since the base), `files` (`path`, `insertions`, `deletions`), `untracked` (new files, not in the diff), `stat` (`files`, `insertions`, `deletions`, `lines`), `level`, `model` and `existingReview` (titles of the task's earlier `review:` subtasks).
 
    If `stat.files` is 0 and `untracked` is empty, there is nothing to review: tell the user and stop. If `base.source` is `root` or the file list looks far too large for the task (for example `main` was merged in after the claim), say so and offer to re-run with `--base <ref>` before spending a review on it.
 
