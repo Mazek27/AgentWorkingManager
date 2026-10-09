@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { Project, ProjectDigestSettings, Webhook } from '@awm/shared';
+import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
+import { DigestSection } from './DigestSection';
+
+const project: Project = {
+  id: 'p1',
+  name: 'AgentWorkingManager',
+  rootPath: null,
+  repoUrl: null,
+  githubRepo: null,
+  description: null,
+  definitionOfDone: [],
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  createdAt: '2026-10-08T00:00:00.000Z',
+  updatedAt: '2026-10-08T00:00:00.000Z',
+};
+
+const hook = (over: Partial<Webhook> = {}): Webhook => ({
+  id: 'w1',
+  projectId: 'p1',
+  name: 'chat',
+  urlDisplay: 'https://hooks.slack.com/services/…abcd',
+  urlHost: 'hooks.slack.com',
+  format: 'slack',
+  events: ['task.status_changed'],
+  toStatuses: null,
+  enabled: true,
+  hasSecret: false,
+  headerNames: [],
+  consecutiveFailures: 0,
+  disabledReason: null,
+  lastDelivery: null,
+  createdAt: '2026-10-08T00:00:00.000Z',
+  updatedAt: '2026-10-08T00:00:00.000Z',
+  ...over,
+});
+
+const saved: ProjectDigestSettings = {
+  projectId: 'p1',
+  cron: '0 9 * * 1',
+  timezone: 'Europe/Warsaw',
+  webhookId: 'w1',
+  webhookName: 'chat',
+  lastRunAt: '2026-10-05T07:00:00.000Z',
+  nextRunAt: '2026-10-12T07:00:00.000Z',
+  createdAt: '2026-10-01T00:00:00.000Z',
+  updatedAt: '2026-10-01T00:00:00.000Z',
+};
+
+const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[]) =>
+  renderStatic(<DigestSection project={project} />, {
+    data: [
+      [keys.digestSettings('p1'), settings],
+      [keys.webhooks('p1'), webhooks],
+    ],
+  });
+
+describe('DigestSection', () => {
+  it('is the #digest card with the Get digest action and a loading state', () => {
+    const html = renderStatic(<DigestSection project={project} />);
+    expect(html).toContain('<section id="digest"');
+    expect(html).toContain('>Project digest</h2>');
+    expect(html).toContain('>Get digest</button>');
+    expect(html).toContain('Loading...');
+  });
+
+  it('without a webhook explains that one is needed and links to Webhooks', () => {
+    const html = render(null, []);
+    expect(html).toContain('A scheduled digest needs a webhook.');
+    expect(html).toContain('href="/#webhooks"');
+    expect(html).not.toContain('aria-label="Digest schedule"><div');
+  });
+
+  it('off: weekly default cron, Turn on disabled until a webhook is picked, no Turn off', () => {
+    const html = render(null, [hook()]);
+    expect(html).toContain('aria-label="Digest schedule"');
+    expect(html).toContain('value="0 9 * * 1"');
+    expect(html).toContain('Pick a webhook');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Turn on<\/button>/);
+    expect(html).not.toContain('>Turn off<');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Send now<\/button>/);
+  });
+
+  it('on: shows the saved schedule, next digest in its zone, the webhook, Turn off and a disabled Save', () => {
+    const html = render(saved, [hook()]);
+    expect(html).toContain('value="Europe/Warsaw"');
+    expect(html).toContain('chat (slack)');
+    expect(html).toContain('Mon 2026-10-12 09:00');
+    expect(html).toContain('>Turn off</button>');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Save<\/button>/);
+    expect(html).toContain('Last window ended');
+    expect(html).toContain('aria-label="Next runs"');
+  });
+
+  it('warns when the picked webhook is disabled', () => {
+    const html = render(saved, [hook({ enabled: false })]);
+    expect(html).toContain('digests are skipped until it is enabled');
+    expect(html).toContain('chat (slack, disabled)');
+  });
+});

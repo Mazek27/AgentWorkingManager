@@ -70,6 +70,10 @@ export const keys = {
   timeline: (projectId: string) => ['timeline', projectId] as const,
   /** One timeline query: child of timeline(projectId). */
   timelineFor: (projectId: string, range: string) => ['timeline', projectId, range] as const,
+  /** The project's digest schedule (`GET /api/projects/:id/digest-settings`): child of project(id). */
+  digestSettings: (id: string) => ['project', id, 'digest-settings'] as const,
+  /** One Markdown digest preview (`search` = its query string); not SSE-invalidated, fetched while the dialog is open. */
+  digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
   /** Prefix of every changelog preview of a project. */
   changelog: (projectId: string) => ['changelog', projectId] as const,
   /** One changelog preview (`search` = its query string): child of changelog(projectId). */

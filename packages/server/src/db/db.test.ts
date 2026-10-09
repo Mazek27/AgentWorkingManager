@@ -27,6 +27,7 @@ describe('openDb / migrations', () => {
         'document_versions',
         'note_entries',
         'note_versions',
+        'project_digests',
         'project_notes',
         'projects',
         'questions',
@@ -664,6 +665,33 @@ describe('migration 0020_decisions', () => {
     sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
     expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'p'").pluck().get()).toBe(0);
     expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'q'").pluck().get()).toBeGreaterThan(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0022_project_digest', () => {
+  it('adds project_digests to a DB at 0021; one row per project; removed with the webhook or the project; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0022'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare("INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES (?, ?, ?, ?, 'json', '[]', ?, ?)")
+      .run('w', 'p', 'hook', 'https://example.com/h', ts, ts);
+
+    const upTo0022 = MIGRATIONS.filter((m) => m.id < '0023');
+    expect(runMigrations(sqlite, upTo0022)).toEqual(['0022_project_digest']);
+    expect(runMigrations(sqlite, upTo0022)).toEqual([]);
+
+    const add = sqlite.prepare(
+      'INSERT INTO project_digests (project_id, cron, webhook_id, last_run_at, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('p', '0 9 * * 1', 'w', ts, ts, ts, ts);
+    expect(() => add.run('p', '0 9 * * 2', 'w', ts, ts, ts, ts)).toThrow(/UNIQUE|PRIMARY/);
+    expect(sqlite.prepare('SELECT timezone FROM project_digests').pluck().get()).toBe('UTC');
+    sqlite.prepare('DELETE FROM webhooks WHERE id = ?').run('w');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM project_digests').pluck().get()).toBe(0);
     sqlite.close();
   });
 });
