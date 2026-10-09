@@ -1,6 +1,7 @@
 // PostToolUse on TodoWrite / TaskCreate / TaskUpdate: mirror Claude's own task list onto the
 // current AWM task's subtasks (PUT /api/tasks/:id/subtasks/sync, which only adds/updates matched titles).
 // An unreachable server -> the sync is queued in the outbox (sendOrQueue) and replayed later.
+// Skipped inside a subagent (`input.agent_id`): its todos are not the orchestrator's plan.
 import { ApiError, emit, loadState, main, saveState, sendOrQueue } from './lib.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
@@ -72,7 +73,7 @@ function itemsFor(input, sessionId, state) {
 
 await main(async (input) => {
   const sessionId = input.session_id;
-  if (!sessionId) return;
+  if (!sessionId || input.agent_id) return;
   const items = itemsFor(input, sessionId, loadState(sessionId));
   const state = loadState(sessionId); // re-read: itemsFor may have saved
 
