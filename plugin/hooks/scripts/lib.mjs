@@ -19,7 +19,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -365,6 +365,24 @@ export function templatesLine(templates, max = TEMPLATE_NAMES_MAX) {
 }
 
 /**
+ * `Labels: a, b — create_task labels: ["<name>"] tags a task.` for the project's label names (register_agent
+ * `labels`, or names from GET /api/projects/:id/labels; at most `max`, then `…`); '' when there are none or the
+ * value is not a list.
+ */
+export function labelsLine(labels, max = 10) {
+  const names = (Array.isArray(labels) ? labels : []).filter((n) => typeof n === 'string' && n !== '');
+  if (names.length === 0) return '';
+  const shown = names.slice(0, max).join(', ') + (names.length > max ? ', …' : '');
+  return `Labels: ${shown} — create_task labels: ["<name>"] tags a task.`;
+}
+
+/** Sort rank of a task priority (`p0` urgent .. `p3` low); missing or unknown (older servers) = `p2`. */
+export function priorityRank(priority) {
+  const i = ['p0', 'p1', 'p2', 'p3'].indexOf(priority);
+  return i === -1 ? 2 : i;
+}
+
+/**
  * `Review gate: ...` when the project requires review (CONTRACT "Review gate"): agents finish with `in_review`;
  * '' when it does not (or an older server without the field).
  */
@@ -398,7 +416,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task.',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task. Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (never invent one: unknown names fail; set_label only when the user asks).',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
@@ -410,6 +428,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them (projectNotes / decisions in register_agent or the session context; get_project_notes / list_decisions when truncated). Project-wide decisions (architecture, technology, a convention chosen over alternatives): propose_decision (title, context, decision, consequences, taskId; supersedes = number of the accepted ADR it replaces), the human accepts or rejects it; do not wait, never contradict an accepted one (propose a superseding one). Smaller conventions: set_project_notes mode "append" (one or two sentences; not task progress).',
     '12. Descriptions, notes (task, subtask, add_note), summary changed/remaining and release_task notes are Markdown (GFM, rendered on the board): short paragraphs, "-" lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths/commands/ids/SHAs, fenced code blocks for multi-line code/output; titles stay plain text.',
     `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
+    "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
   ];
 }
 
