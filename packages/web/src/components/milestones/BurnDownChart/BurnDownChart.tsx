@@ -54,8 +54,12 @@ export function BurnDownChart({ forecast }: { forecast: MilestoneForecast }) {
         <span className="text-accent-text">Open tasks</span>
         {g.ideal && <span>Ideal</span>}
         {g.dueX !== null && <span className="text-red-text">Due {forecast.dueDate}</span>}
-        {g.etaX !== null && <span className="text-green-text">ETA {forecast.etaDate}</span>}
-        <span>{forecastSummary(forecast)}</span>
+        {g.etaX !== null ? (
+          <span className="text-green-text">ETA {forecast.etaDate}</span>
+        ) : (
+          <span>{forecast.etaDate ? `ETA ${forecast.etaDate}` : forecast.open === 0 ? 'Nothing open' : 'No ETA: nothing closed lately'}</span>
+        )}
+        {forecast.uncertain && <span>Uncertain: less than 3 days of data</span>}
       </figcaption>
     </figure>
   );
