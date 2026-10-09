@@ -20,7 +20,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -536,7 +536,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
-    '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId.',
+    '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId; the plugin links commits and the PRs of gh pr create / gh pr merge itself. A PR opened or merged another way (e.g. the GitHub MCP): add_links with prs: [url] on the task.',
     '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes). Review gate (register_agent reviewRequired: true, the "Review gate" line): status "in_review" instead of "done" ("done" from an agent is rejected); a human approves it or sends it back (in_progress + a note and a direct message to you: read_messages, rework, in_review again). Leave tasks in review alone.',
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
