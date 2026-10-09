@@ -51,7 +51,9 @@ const WINDOW_CONFIRM = /\bwindow\.confirm\(|(^|[^\w.])confirm\(/;
 const DOM_TITLE = /<[a-z][\w-]*\s[^>]*?\btitle=/;
 const NATIVE_DIALOG = /<dialog[\s>]|dialog\[open\]/;
 
-describe('no legacy UI (spec 10.4)', () => {
+// Each rule re-reads the whole source tree synchronously; under pnpm -r (server + plugin suites in parallel) one
+// rule can take over 5 s without any offender, so the default timeout flakes.
+describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
   it('src/lib/ui.ts and the transitional shims are gone', () => {
     expect(fs.existsSync(path.join(src, 'lib/ui.ts'))).toBe(false);
     for (const shim of ['Modal', 'Chip', 'OutlinePill']) expect(fs.existsSync(path.join(src, 'components/ui', shim))).toBe(false);
