@@ -38,6 +38,7 @@ import { projects, subtasks, taskDependencies, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
+import { subtaskStamp } from './replay.js';
 import type { AgentsService } from './agents.js';
 import { isAgentActor, type Actor, type ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
@@ -1106,14 +1107,15 @@ export function createTasksService(
      * Appends files/commits (normalised, de-duplicated, SHA prefix rule) to the task, or to its subtask
      * `subtaskId`, and PR URLs to the task (task-level only; CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
      * duplicates records no activity and emits no events. Never changes a status. `opts.at` (ISO) dates the
-     * activity row only (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); `updatedAt` stays now.
+     * activity row (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); the task's `updatedAt` stays
+     * now, a subtask's becomes `at` (never earlier than before, see `subtaskStamp`).
      */
     addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: { at?: string } = {}): LinksResult {
       const result = ctx.mutate((): LinksResult => {
         const task = mustGetTask(id);
         // Same rule as the AddLinksInput schema, for callers that skip it.
         if (input.subtaskId && input.prs?.length) throw new InvalidInputError('prs are task-level: omit subtaskId');
-        let sub: { id: string; files: string[]; commits: string[] } | undefined;
+        let sub: { id: string; files: string[]; commits: string[]; updatedAt: string } | undefined;
         if (input.subtaskId) {
           const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
           if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
@@ -1151,7 +1153,10 @@ export function createTasksService(
 
         const ts = now();
         if (sub) {
-          db.update(subtasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(subtasks.id, sub.id)).run();
+          db.update(subtasks)
+            .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
+            .where(eq(subtasks.id, sub.id))
+            .run();
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
         } else {
@@ -1182,7 +1187,8 @@ export function createTasksService(
      * Writes one note entry on the task, or on its subtask `subtaskId` (a live subtask of the task, else NotFoundError),
      * bumps `updatedAt` (and the subtask's), records `note.added {text, subtaskId, entryId}` and emits `task.changed`
      * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries"). `opts.at` (ISO) dates
-     * the entry and the activity row only (a replayed hook write); `updatedAt` stays now.
+     * the entry and the activity row (a replayed hook write); the task's `updatedAt` stays now, the subtask's becomes
+     * `at` (never earlier than before, see `subtaskStamp`).
      */
     addNote(id: string, input: AddNoteInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
       ctx.mutate(() => {
@@ -1191,7 +1197,9 @@ export function createTasksService(
         const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
         db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
         if (entry.subtaskId) {
-          db.update(subtasks).set({ updatedAt: ts }).where(eq(subtasks.id, entry.subtaskId)).run();
+          const cur = db.select({ updatedAt: subtasks.updatedAt }).from(subtasks).where(eq(subtasks.id, entry.subtaskId)).get();
+          const updatedAt = subtaskStamp(cur?.updatedAt ?? ts, opts.at, ts);
+          db.update(subtasks).set({ updatedAt }).where(eq(subtasks.id, entry.subtaskId)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
         }
         deps.activity.record({

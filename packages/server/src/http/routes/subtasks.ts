@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { MoveSubtaskInput, UpdateSubtaskInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
+import { originalTimestamp } from '../original-time.js';
 import { parseBody } from '../validate.js';
 
 export function subtaskRoutes(s: Services) {
@@ -9,7 +10,8 @@ export function subtaskRoutes(s: Services) {
 
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateSubtaskInput);
-    return c.json(s.subtasks.update(c.req.param('id'), input, actorFrom(c, s)));
+    // A replayed hook write (x-awm-original-timestamp) never rolls a newer status back (CONTRACT "Original timestamp").
+    return c.json(s.subtasks.update(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   /** Moves the subtask in front of a sibling; CONTRACT "Reordering". */
