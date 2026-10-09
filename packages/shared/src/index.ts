@@ -2055,6 +2055,7 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'deleted',
   'files',
   'commits',
+  'prs',
   'blockedBy',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];

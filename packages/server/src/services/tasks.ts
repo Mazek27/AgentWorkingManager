@@ -488,7 +488,12 @@ export function createTasksService(
       });
     }
     if (linksChanged) {
-      deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff, before: prevLinks } });
+      deps.activity.record({
+        ...base,
+        type: 'links.changed',
+        // Undo data: the replaced lists (`prs` only when the PRs changed).
+        payload: { subtaskId: null, ...linkDiff, before: { ...prevLinks, ...(prsChanged ? { prs: cur.prs } : {}) } },
+      });
     }
     if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
     if (changed.length > 0) {
@@ -1078,7 +1083,7 @@ export function createTasksService(
             subtaskId: sub?.id ?? null,
             added,
             removed: { files: [], commits: [] },
-            before: { files: target.files, commits: target.commits },
+            before: { files: target.files, commits: target.commits, ...(prs.added.length > 0 ? { prs: task.prs } : {}) },
           },
           createdAt: opts.at,
         });

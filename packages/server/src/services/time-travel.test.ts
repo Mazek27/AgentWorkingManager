@@ -109,6 +109,12 @@ function buildHistory() {
   svc.subtasks.update(s1!.id, { commits: ['1234567'] });
   checkpoint('links');
 
+  svc.tasks.addLinks(b.id, { prs: ['https://github.com/o/r/pull/1'], commits: ['fedcba9'] });
+  svc.tasks.addLinks(b.id, { prs: ['https://github.com/o/r/pull/2'] });
+  checkpoint('prs added');
+  svc.tasks.update(b.id, { prs: ['https://github.com/o/r/pull/3', 'https://github.com/o/r/pull/1'] });
+  checkpoint('prs replaced');
+
   svc.tasks.update(c.id, { blockedBy: [b.id] });
   svc.tasks.delete(b.id);
   checkpoint('deps + delete B');
@@ -515,6 +521,49 @@ describe('restore', () => {
     const before = plain(loadBoardState(db, projectId));
     await expect(svc.timeTravel.restore(projectId, at, preview.restore.token)).rejects.toThrow(/changed since the preview/);
     expect(plain(loadBoardState(db, projectId))).toEqual(before);
+  });
+
+  it('adds and replaces PRs: reconstruct follows them, and a restore writes them back undoably', async () => {
+    const { project } = svc.agents.register({ name: 'pat', project: 'prs' });
+    const projectId = project.id;
+    const t = svc.tasks.create({ projectId, title: 'T', subtasks: ['s'] });
+    const pr = (n: number) => `https://github.com/o/r/pull/${n}`;
+    tick();
+    const empty = iso(clock);
+    tick();
+    svc.tasks.addLinks(t.id, { prs: [pr(1)], files: ['a.ts'] });
+    svc.tasks.addLinks(t.id, { prs: [pr(2)] });
+    const added = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { prs: [pr(3), pr(1)] });
+    svc.tasks.addLinks(t.id, { subtaskId: t.subtasks[0]!.id, commits: ['abc1234'] });
+    const replaced = iso(clock);
+    tick();
+    const prsAt = (at: string) => svc.timeTravel.reconstruct(projectId, at).get(t.id)!;
+    expect(prsAt(empty)).toMatchObject({ prs: [], files: [] });
+    expect(prsAt(added)).toMatchObject({ prs: [pr(1), pr(2)], files: ['a.ts'] });
+    expect(prsAt(replaced)).toMatchObject({ prs: [pr(3), pr(1)], files: ['a.ts'] });
+    expect([...prsAt(empty).unknown]).toEqual([]);
+    // The undo data is recorded with the rows that changed the PRs only.
+    const payloads = svc.activity
+      .listForTask(t.id, 50)
+      .filter((a) => a.type === 'links.changed')
+      .map((a) => a.payload.before as Record<string, unknown>);
+    expect(payloads).toEqual([
+      { files: [], commits: [] },
+      { files: ['a.ts'], commits: [], prs: [pr(1), pr(2)] },
+      { files: ['a.ts'], commits: [], prs: [pr(1)] },
+      { files: [], commits: [], prs: [] },
+    ]);
+
+    // The preview shows the PR change; the restore writes the list back and logs undo data for it.
+    const preview = svc.timeTravel.board(projectId, added);
+    expect(preview.tasks.find((x) => x.id === t.id)!.changedFields).toContain('prs');
+    await svc.timeTravel.restore(projectId, added, preview.restore.token);
+    expect(svc.tasks.get(t.id)!.prs).toEqual([pr(1), pr(2)]);
+    tick();
+    expect(prsAt(replaced).prs).toEqual([pr(3), pr(1)]);
+    expect(svc.timeTravel.board(projectId, added).restore.changes).toBe(0);
   });
 
   it('nothing to restore is a 409', async () => {
