@@ -272,6 +272,12 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
   };
 }
 
+/** `text` cut to at most `max` characters with a trailing `…` (SVG text does not truncate itself). */
+export function fitLabel(text: string, max: number): string {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, Math.max(0, max - 1)).join('').trimEnd()}…`;
+}
+
 /** Whether `target` waits on `start`, directly or through other tasks (walks `blockedBy`; safe on cycles). */
 function waitsOn(target: TaskWithCounts, start: string, byId: Map<string, TaskWithCounts>): boolean {
   const seen = new Set<string>();
