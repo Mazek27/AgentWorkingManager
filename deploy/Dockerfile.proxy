@@ -1,0 +1,4 @@
+# Caddy proxy with the Caddyfile baked in, so the running proxy does not depend on a checkout of this repo.
+# Build context: deploy/. Changes to the Caddyfile apply with `node scripts/deploy.mjs --proxy` (~1 s gap).
+FROM caddy:2.11.7-alpine
+COPY Caddyfile /etc/caddy/Caddyfile
