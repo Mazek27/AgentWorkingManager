@@ -38,7 +38,7 @@ describe('loadHookTemplate', () => {
     const tpl = loadHookTemplate(REPO_PLUGIN);
     const scripts = tpl.map((t) => t.script);
     expect(scripts).toEqual(
-      expect.arrayContaining(['session-start.mjs', 'capture-state.mjs', 'stop-reminder.mjs', 'pretool-reminder.mjs', 'posttool-links.mjs']),
+      expect.arrayContaining(['session-start.mjs', 'capture-state.mjs', 'stop-reminder.mjs', 'pretool-reminder.mjs', 'posttool-links.mjs', 'subagent-lifecycle.mjs']),
     );
     expect(tpl.find((t) => t.script === 'capture-state.mjs')).toMatchObject({ event: 'PostToolUse', matcher: '^mcp__(plugin_awm_)?awm__' });
     expect(tpl.find((t) => t.script === 'pretool-reminder.mjs')).toMatchObject({ event: 'PreToolUse', matcher: 'Bash|PowerShell' });

@@ -3,8 +3,10 @@
 // session's agent. Task = `[awm:<taskId>]` marker in the commit message (or command), else the session's
 // current task. Best effort: no commit SHA in the output or git failures -> silently nothing; an unreachable
 // server -> the link is queued in the outbox (sendOrQueue) and sent with its original time later.
+// Inside a subagent with a subtask (subagent-lifecycle), the commit is linked to that subtask with the subagent's
+// agent header, unless a marker names another task.
 import { execFileSync } from 'node:child_process';
-import { ApiError, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main, outputText, sendOrQueue } from './lib.mjs';
+import { ApiError, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main, outputText, sendOrQueue, sessionActor } from './lib.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
@@ -40,15 +42,18 @@ await main(async (input) => {
   const short = commitShaFrom(outputText(input.tool_response));
   if (!short) return; // nothing committed (or -q / failed)
 
-  const state = loadState(sessionId);
+  const actor = sessionActor(input, loadState(sessionId));
   const commit = gitCommit(short, input.cwd || process.cwd());
-  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || state.taskId;
+  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId;
   if (!taskId) return;
+  // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
+  const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
 
   const sha = commit ? commit.sha : short;
   const files = commit ? commit.files : [];
   const path = `/api/tasks/${encodeURIComponent(taskId)}/links`;
-  const send = (body) => sendOrQueue(path, { method: 'POST', body, agentId: state.agentId, sessionId });
+  const send = (links) =>
+    sendOrQueue(path, { method: 'POST', body: subtaskId ? { subtaskId, ...links } : links, agentId: actor.agentId, sessionId });
   let linkedFiles = files.length;
   let sent;
   try {
@@ -72,7 +77,7 @@ await main(async (input) => {
   emit({
     hookSpecificOutput: {
       hookEventName: 'PostToolUse',
-      additionalContext: `AWM: linked commit ${sha.slice(0, 7)}${filesText} to task #${taskId} (no add_links needed for it).`,
+      additionalContext: `AWM: linked commit ${sha.slice(0, 7)}${filesText} to ${subtaskId ? `subtask #${subtaskId} of ` : ''}task #${taskId} (no add_links needed for it).`,
     },
   });
 });

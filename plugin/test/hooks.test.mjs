@@ -32,6 +32,7 @@ import {
   normalizePath,
   protocolLines,
   protocolMismatchLine,
+  sessionActor,
   shortenNotes,
   templatesLine,
 } from '../hooks/scripts/lib.mjs';
@@ -115,6 +116,13 @@ const readState = (sid) => JSON.parse(readFileSync(statePath(sid), 'utf8'));
 function writeState(sid, state) {
   mkdirSync(join(awmHome, 'sessions'), { recursive: true });
   writeFileSync(statePath(sid), JSON.stringify(state));
+}
+
+/** Writes a subagent file as subagent-lifecycle saves it at SubagentStart. */
+function writeSubagent(sid, agentId, obj) {
+  const dir = join(awmHome, 'sessions', `${sid}.subagents`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${agentId}.json`), JSON.stringify(obj));
 }
 
 const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -1879,7 +1887,14 @@ describe('hooks.json', () => {
         }
       }
     }
-    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs']));
+    expect(scripts).toEqual(
+      expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'subagent-lifecycle.mjs']),
+    );
+    const lifecycle = (event) =>
+      (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('subagent-lifecycle.mjs')));
+    expect(lifecycle('PreToolUse').map((g) => g.matcher)).toEqual(['Agent|Task']);
+    expect(lifecycle('SubagentStart').map((g) => g.matcher)).toEqual([undefined]);
+    expect(lifecycle('SubagentStop').map((g) => g.matcher)).toEqual([undefined]);
   });
 });
 
@@ -2205,6 +2220,346 @@ describe('posttool-links', () => {
     const down = await runHook('posttool-links.mjs', payload('l6'), { url: 'http://127.0.0.1:1' });
     expect(down.code).toBe(0);
     expect(down.json.hookSpecificOutput.additionalContext).toContain(`commit ${sha.slice(0, 7)} link queued`);
+  });
+
+  it('a commit inside a known subagent is linked to its subtask with the subagent header', async () => {
+    makeRepo();
+    writeState('l7', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('l7', 'agent-1', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'x/sub-agent-1', title: 'T', startedAt: minutesAgo(1) });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', payload('l7', { agent_id: 'agent-1', agent_type: 'general-purpose' }));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('sub1');
+    expect(requests[0].body).toEqual({ subtaskId: 'st1', commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to subtask #st1 of task #t1 (no add_links needed for it).`,
+    );
+  });
+
+  it('inside a subagent, a marker for another task wins and drops the subtask', async () => {
+    makeRepo('fix: thing [awm:otherTask12]');
+    writeState('l8', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('l8', 'agent-1', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(1) });
+    routes['POST /api/tasks/otherTask12/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', payload('l8', { agent_id: 'agent-1' }));
+    expect(requests[0].url).toBe('/api/tasks/otherTask12/links');
+    expect(requests[0].body).not.toHaveProperty('subtaskId');
+    expect(requests[0].headers['x-awm-agent-id']).toBe('sub1');
+  });
+
+  it('inside an unknown subagent, the commit goes to the session task as the session agent', async () => {
+    makeRepo();
+    writeState('l9', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', payload('l9', { agent_id: 'agent-unknown' }));
+    expect(requests[0].url).toBe('/api/tasks/t1/links');
+    expect(requests[0].body).not.toHaveProperty('subtaskId');
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// subagent-lifecycle: a subtask + agentId per subagent
+// ---------------------------------------------------------------------------
+
+describe('subagent-lifecycle', () => {
+  const SUB = 'agent-0123456789abcdef';
+  const pendingPath = (sid, id) => join(awmHome, 'sessions', `${sid}.pending`, `${id}.json`);
+  const outboxLines = () => {
+    const file = join(awmHome, 'outbox.jsonl');
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+
+  const preTool = (sid, toolUseId, input, over = {}) =>
+    runHook('subagent-lifecycle.mjs', {
+      session_id: sid,
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Agent',
+      tool_use_id: toolUseId,
+      tool_input: input,
+      ...over,
+    });
+  const start = (sid, agentId, agentType, opts) =>
+    runHook('subagent-lifecycle.mjs', { session_id: sid, hook_event_name: 'SubagentStart', agent_id: agentId, agent_type: agentType }, opts);
+  const stop = (sid, agentId, message, opts) =>
+    runHook(
+      'subagent-lifecycle.mjs',
+      {
+        session_id: sid,
+        hook_event_name: 'SubagentStop',
+        agent_id: agentId,
+        agent_type: 'general-purpose',
+        agent_transcript_path: join(awmHome, 'sub.jsonl'),
+        last_assistant_message: message,
+        stop_hook_active: false,
+      },
+      opts,
+    );
+
+  /** Routes for a successful SubagentStart (subtask st1, subagent agent sub1). */
+  function startRoutes() {
+    routes['POST /api/tasks/t1/subtasks'] = (body) => [201, [{ id: 'st1', taskId: 't1', title: body.titles[0], status: 'todo' }]];
+    routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub1', projectId: 'p1' })];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1', taskId: 't1', status: 'in_progress' }];
+  }
+
+  const parentState = { agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', agentName: 'claude-code-sa0001', taskId: 't1', taskTitle: 'Build plugin' };
+
+  it('PreToolUse on Agent writes a pending file (only with a current task), no output, no request', async () => {
+    writeState('sa1', parentState);
+    const prompt = `Fix the login bug\n${'x'.repeat(3000)}`;
+    const res = await preTool('sa1', 'toolu_1', { prompt, description: 'Fix login', subagent_type: 'general-purpose' });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    const entry = JSON.parse(readFileSync(pendingPath('sa1', 'toolu_1'), 'utf8'));
+    expect(entry).toMatchObject({ toolUseId: 'toolu_1', subagentType: 'general-purpose', description: 'Fix login' });
+    expect(entry.prompt).toBe(prompt.slice(0, 2000));
+    expect(Number.isNaN(Date.parse(entry.at))).toBe(false);
+
+    writeState('sa1b', { agentId: 'a1' });
+    await preTool('sa1b', 'toolu_2', { prompt: 'x', description: 'y', subagent_type: 'Explore' });
+    expect(existsSync(pendingPath('sa1b', 'toolu_2'))).toBe(false);
+  });
+
+  it('PreToolUse prunes pending files older than 10 minutes', async () => {
+    writeState('sa1c', parentState);
+    await preTool('sa1c', 'toolu_old', { prompt: 'old', description: 'old', subagent_type: 'Explore' });
+    const old = new Date(Date.now() - 11 * 60000);
+    utimesSync(pendingPath('sa1c', 'toolu_old'), old, old);
+    await preTool('sa1c', 'toolu_new', { prompt: 'new', description: 'new', subagent_type: 'Explore' });
+    expect(existsSync(pendingPath('sa1c', 'toolu_old'))).toBe(false);
+    expect(existsSync(pendingPath('sa1c', 'toolu_new'))).toBe(true);
+  });
+
+  it('SubagentStart creates the subtask, registers <parent>/sub-<8>, sets it in_progress as the subagent and emits the context', async () => {
+    writeState('sa2', parentState);
+    startRoutes();
+    await preTool('sa2', 'toolu_1', { prompt: '\n  Fix   the login bug  \nDetails follow', description: 'Fix login', subagent_type: 'general-purpose' });
+    const res = await start('sa2', SUB, 'general-purpose');
+    expect(res.code).toBe(0);
+
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/subtasks', 'POST /api/agents/register', 'PATCH /api/subtasks/st1']);
+    const [create, register, patch] = requests;
+    expect(create.body).toEqual({ titles: ['Fix the login bug'] });
+    expect(create.headers['x-awm-agent-id']).toBe('a1');
+    expect(register.body).toMatchObject({ name: 'claude-code-sa0001/sub-agent-01', project: 'MyRepo', protocolVersion: PROTOCOL_VERSION });
+    expect(patch.body).toEqual({ status: 'in_progress' });
+    expect(patch.headers['x-awm-agent-id']).toBe('sub1');
+
+    expect(res.json).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'SubagentStart',
+        additionalContext:
+          'You are registered on the AWM board as agent "claude-code-sa0001/sub-agent-01" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
+          "Your step is subtask #st1 'Fix the login bug' of task #t1: use subtaskId st1 for add_note / add_links; do not change other subtasks or the task status. When you finish, your final message is recorded as the step's report and the step is closed.",
+      },
+    });
+
+    const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa2.subagents', `${SUB}.json`), 'utf8'));
+    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'claude-code-sa0001/sub-agent-01', title: 'Fix the login bug' });
+    expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
+    expect(existsSync(pendingPath('sa2', 'toolu_1'))).toBe(false); // claimed
+    expect(readState('sa2')).toMatchObject({ agentId: 'a1', taskId: 't1', agentName: 'claude-code-sa0001' }); // session untouched
+  });
+
+  it('two pending calls are matched by agent_type (case-insensitive); no pending -> "Subagent (<type>)"', async () => {
+    writeState('sa3', parentState);
+    startRoutes();
+    await preTool('sa3', 'toolu_a', { prompt: 'Search the code', description: 'search', subagent_type: 'Explore' });
+    await preTool('sa3', 'toolu_b', { prompt: '', description: 'Write the tests', subagent_type: 'general-purpose' });
+
+    await start('sa3', 'agent-b', 'general-purpose');
+    await start('sa3', 'agent-a', 'explore');
+    await start('sa3', 'agent-c', 'Plan');
+    const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
+    expect(titles).toEqual(['Write the tests', 'Search the code', 'Subagent (Plan)']);
+  });
+
+  it('a long first line is clipped to 120 chars', async () => {
+    writeState('sa3b', parentState);
+    startRoutes();
+    await preTool('sa3b', 'toolu_1', { prompt: 'y'.repeat(300), description: 'd', subagent_type: 'Explore' });
+    await start('sa3b', SUB, 'Explore');
+    const title = requests[0].body.titles[0];
+    expect(title).toHaveLength(120);
+    expect(title.endsWith('…')).toBe(true);
+  });
+
+  it('no current task (or no agent) -> no requests, no output', async () => {
+    writeState('sa4', { agentId: 'a1' });
+    startRoutes();
+    const res = await start('sa4', SUB, 'Explore');
+    writeState('sa4b', { taskId: 't1' });
+    const res2 = await start('sa4b', SUB, 'Explore');
+    expect(requests).toHaveLength(0);
+    expect(res.stdout).toBe('');
+    expect(res2.stdout).toBe('');
+  });
+
+  it('server unreachable at start -> no output, no saved mapping', async () => {
+    writeState('sa5', parentState);
+    const res = await start('sa5', SUB, 'Explore', { url: 'http://127.0.0.1:1' });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(existsSync(join(awmHome, 'sessions', 'sa5.subagents', `${SUB}.json`))).toBe(false);
+  });
+
+  it('subtask creation refused (404/409) -> no output, no register, no saved mapping', async () => {
+    writeState('sa5b', parentState);
+    routes['POST /api/tasks/t1/subtasks'] = () => [409, { error: 'Task is not ready' }];
+    const res = await start('sa5b', SUB, 'Explore');
+    expect(res.stdout).toBe('');
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/subtasks']);
+    expect(existsSync(join(awmHome, 'sessions', 'sa5b.subagents', `${SUB}.json`))).toBe(false);
+  });
+
+  it('register fails -> keeps the subtask (agentId null), PATCH as the parent, context without the registration sentence', async () => {
+    writeState('sa6', parentState);
+    startRoutes();
+    routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
+    const res = await start('sa6', SUB, 'Explore');
+    expect(requests.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/subtasks/st1' });
+    expect(requests.at(-1).headers['x-awm-agent-id']).toBe('a1');
+    const ctx = res.json.hookSpecificOutput.additionalContext;
+    expect(ctx).not.toContain('You are registered');
+    expect(ctx.startsWith("Your step is subtask #st1 'Subagent (Explore)' of task #t1")).toBe(true);
+    const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa6.subagents', `${SUB}.json`), 'utf8'));
+    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: null });
+  });
+
+  it('SubagentStop with a report -> note (clipped at 2000) + done as the subagent; the mapping is removed', async () => {
+    writeState('sa7', parentState);
+    writeSubagent('sa7', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(5) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    const report = `  ${'r'.repeat(2500)}  `;
+    const res = await stop('sa7', SUB, report);
+    expect(res.stdout).toBe('');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1']);
+    expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'sub1')).toBe(true);
+    const { text, subtaskId } = requests[0].body;
+    expect(subtaskId).toBe('st1');
+    expect(text).toBe(`Subagent report (general-purpose):\n\n${'r'.repeat(1999)}…`);
+    expect(requests[1].body).toEqual({ status: 'done' });
+    expect(existsSync(join(awmHome, 'sessions', 'sa7.subagents', `${SUB}.json`))).toBe(false);
+  });
+
+  it('SubagentStop with an empty report -> "ended without a final report" + blocked; null agentId falls back to the parent', async () => {
+    writeState('sa8', parentState);
+    writeSubagent('sa8', SUB, { subtaskId: 'st1', taskId: 't1', agentId: null, agentName: null, title: 'T', startedAt: minutesAgo(5) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await stop('sa8', SUB, '   ');
+    expect(requests[0].body).toEqual({ text: 'Subagent ended without a final report (error or interrupted).', subtaskId: 'st1' });
+    expect(requests[1].body).toEqual({ status: 'blocked' });
+    expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'a1')).toBe(true);
+  });
+
+  it('server down at stop -> the note and the status are queued in the outbox, in order', async () => {
+    writeState('sa9', parentState);
+    writeSubagent('sa9', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(5) });
+    const res = await stop('sa9', SUB, 'All done.', { url: 'http://127.0.0.1:1' });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    const lines = outboxLines();
+    expect(lines.map((l) => `${l.method} ${l.path}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1']);
+    expect(lines[0]).toMatchObject({ agentId: 'sub1', sessionId: 'sa9', body: { text: 'Subagent report (general-purpose):\n\nAll done.', subtaskId: 'st1' } });
+    expect(lines[1]).toMatchObject({ agentId: 'sub1', body: { status: 'done' } });
+    expect(existsSync(join(awmHome, 'sessions', 'sa9.subagents', `${SUB}.json`))).toBe(false);
+  });
+
+  it('unknown agent_id at stop -> nothing', async () => {
+    writeState('sa10', parentState);
+    const res = await stop('sa10', 'agent-never-started', 'report');
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(outboxLines()).toHaveLength(0);
+  });
+
+  it('capture-state inside a subagent keeps the session task, identity and Stop flags', async () => {
+    writeState('sa11', parentState);
+    const inSub = { session_id: 'sa11', hook_event_name: 'PostToolUse', agent_id: SUB, agent_type: 'general-purpose' };
+    await runHook('capture-state.mjs', {
+      ...inSub,
+      tool_name: 'mcp__plugin_awm_awm__get_task',
+      tool_input: { taskId: 't2', agentId: 'sub1' },
+      tool_response: mcpResult(task({ id: 't2', title: 'Other task' })),
+    });
+    await runHook('capture-state.mjs', {
+      ...inSub,
+      tool_name: 'mcp__plugin_awm_awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'sub1', summary: { changed: 'x', remaining: 'follow-up' } },
+      tool_response: mcpResult(task({ status: 'done', summary: { changed: 'x', remaining: 'follow-up' } })),
+    });
+    await runHook('capture-state.mjs', {
+      ...inSub,
+      tool_name: 'mcp__plugin_awm_awm__update_subtask',
+      tool_input: { subtaskId: 'sx', status: 'done', agentId: 'sub1' },
+      tool_response: mcpResult({ id: 'sx', taskId: 't3', status: 'done' }),
+    });
+    const s = readState('sa11');
+    expect(s).toMatchObject({ taskId: 't1', taskTitle: 'Build plugin', agentId: 'a1' });
+    expect(s.versionCheckDue).toBeUndefined();
+    expect(s.followUpsDue).toBeUndefined();
+  });
+
+  it('a register_agent result captured inside a subagent leaves the session agentId, name and project unchanged', async () => {
+    writeState('sa12', parentState);
+    await runHook('capture-state.mjs', {
+      session_id: 'sa12',
+      hook_event_name: 'PostToolUse',
+      agent_id: SUB,
+      agent_type: 'general-purpose',
+      tool_name: 'mcp__plugin_awm_awm__register_agent',
+      tool_input: { name: 'claude-code-sa0001-t2', project: 'Other' },
+      tool_response: mcpResult({ agentId: 'subX', projectId: 'p9', projectName: 'Other', claimableTasks: [], otherOpenCount: 0 }),
+    });
+    expect(readState('sa12')).toMatchObject({ agentId: 'a1', agentName: 'claude-code-sa0001', projectId: 'p1', projectName: 'MyRepo' });
+
+    // Outside a subagent the same call still updates the session (unchanged behaviour).
+    await runHook('capture-state.mjs', {
+      session_id: 'sa12',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__plugin_awm_awm__register_agent',
+      tool_input: { name: 'claude-code-sa0001', project: 'MyRepo' },
+      tool_response: mcpResult({ agentId: 'a2', projectId: 'p1', projectName: 'MyRepo', claimableTasks: [], otherOpenCount: 0 }),
+    });
+    expect(readState('sa12').agentId).toBe('a2');
+  });
+
+  it('todo-sync skips hooks fired inside a subagent', async () => {
+    writeState('sa13', parentState);
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [200, task()];
+    const res = await runHook('todo-sync.mjs', {
+      session_id: 'sa13',
+      hook_event_name: 'PostToolUse',
+      agent_id: SUB,
+      tool_name: 'TodoWrite',
+      tool_input: { todos: [{ content: 'Sub step', status: 'in_progress', activeForm: 'x' }] },
+    });
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(readState('sa13').claudeTasks).toBeUndefined();
+  });
+});
+
+describe('sessionActor', () => {
+  it('session values outside a subagent; saved subagent values inside a known one; session values for an unknown one', () => {
+    const prev = process.env.AWM_HOME;
+    process.env.AWM_HOME = awmHome;
+    try {
+      const state = { agentId: 'a1', taskId: 't1' };
+      expect(sessionActor({ session_id: 'act' }, state)).toEqual({ agentId: 'a1', taskId: 't1', subtaskId: null, inSubagent: false });
+      expect(sessionActor({ session_id: 'act', agent_id: 'unknown' }, state)).toEqual({ agentId: 'a1', taskId: 't1', subtaskId: null, inSubagent: true });
+      writeSubagent('act', 'sub-a', { subtaskId: 'st1', taskId: 't9', agentId: 'sub1' });
+      expect(sessionActor({ session_id: 'act', agent_id: 'sub-a' }, state)).toEqual({ agentId: 'sub1', taskId: 't9', subtaskId: 'st1', inSubagent: true });
+      writeSubagent('act', 'sub-b', { subtaskId: 'st2', taskId: 't9', agentId: null });
+      expect(sessionActor({ session_id: 'act', agent_id: 'sub-b' }, state).agentId).toBe('a1');
+    } finally {
+      if (prev === undefined) delete process.env.AWM_HOME;
+      else process.env.AWM_HOME = prev;
+    }
   });
 });
 

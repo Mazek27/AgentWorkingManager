@@ -105,7 +105,8 @@ describe('awm init --hooks', () => {
     s = await readSettings();
     const template = loadHookTemplate(plugin);
     expect(Object.values(commands(s)).flat()).toHaveLength(template.length);
-    expect(result.hookScripts.sort()).toEqual(template.map((t) => t.script).sort());
+    // Unique script names: one script may handle several events (subagent-lifecycle.mjs).
+    expect(result.hookScripts.sort()).toEqual([...new Set(template.map((t) => t.script))].sort());
     for (const t of template) {
       const group = s.hooks[t.event].find((g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command === scriptCommand(t.script));
       expect(group, t.script).toBeDefined();

@@ -282,9 +282,77 @@ export function pruneLocks(now = Date.now()) {
   }
 }
 
+/** A session / agent id as a file name: anything but [A-Za-z0-9_.-] becomes `_` ('unknown' when empty). */
+const safeName = (id) => String(id || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
+
 export function statePath(sessionId) {
-  const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
-  return join(stateDir(), `${safe}.json`);
+  return join(stateDir(), `${safeName(sessionId)}.json`);
+}
+
+/** Directory of the session's subagent files (one `<agent_id>.json` per running subagent). */
+export function subagentDir(sessionId) {
+  return join(stateDir(), `${safeName(sessionId)}.subagents`);
+}
+
+/** Directory of the session's pending Agent/Task calls (`<tool_use_id>.json`, written at PreToolUse). */
+export function pendingDir(sessionId) {
+  return join(stateDir(), `${safeName(sessionId)}.pending`);
+}
+
+const subagentPath = (sessionId, agentId) => join(subagentDir(sessionId), `${safeName(agentId)}.json`);
+
+/**
+ * The saved subagent of a session (`{subtaskId, taskId, agentId: string|null, agentName, title, startedAt}`,
+ * written by subagent-lifecycle at SubagentStart), or null when there is none / it is unreadable.
+ */
+export function loadSubagent(sessionId, agentId) {
+  if (!sessionId || !agentId) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(subagentPath(sessionId, agentId), 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a subagent file atomically (tmp + rename); one file per subagent, so parallel subagents never race. */
+export function saveSubagent(sessionId, agentId, obj) {
+  if (!sessionId || !agentId) return;
+  const file = subagentPath(sessionId, agentId);
+  mkdirSync(subagentDir(sessionId), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  renameSync(tmp, file);
+}
+
+/** Deletes a subagent file. Never throws. */
+export function removeSubagent(sessionId, agentId) {
+  if (!sessionId || !agentId) return;
+  try {
+    unlinkSync(subagentPath(sessionId, agentId));
+  } catch {
+    // already gone
+  }
+}
+
+/**
+ * Who a hook acts as: `{agentId, taskId, subtaskId, inSubagent}`. Inside a subagent (`input.agent_id`) with a saved
+ * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside an unknown subagent: the
+ * session's agentId / taskId, no subtaskId. Otherwise the session's values. `inSubagent` is true whenever
+ * `input.agent_id` is set: such hooks must not move the session (current task, identity).
+ */
+export function sessionActor(input, state = {}) {
+  const session = { agentId: state.agentId ?? null, taskId: state.taskId ?? null, subtaskId: null };
+  const subagentId = input && input.agent_id;
+  if (!subagentId) return { ...session, inSubagent: false };
+  const sub = loadSubagent(input.session_id, subagentId);
+  if (!sub) return { ...session, inSubagent: true };
+  return {
+    agentId: sub.agentId || session.agentId,
+    taskId: sub.taskId || session.taskId,
+    subtaskId: sub.subtaskId || null,
+    inSubagent: true,
+  };
 }
 
 /**
