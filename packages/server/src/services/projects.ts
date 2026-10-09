@@ -1,13 +1,11 @@
 import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
-  shortenProjectNotes,
   type CreateProjectInput,
   type DodItem,
   type Project,
   type ProjectNotes,
   type ProjectWithCounts,
-  type ProjectNotesShort,
   type SetProjectNotesInput,
   type UpdateProjectInput,
 } from '@awm/shared';
@@ -138,13 +136,6 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     };
   }
 
-  /** register_agent's short form (PROJECT_NOTES_SHORT_MAX); null when the project has no notes. */
-  function getNotesShort(projectId: string): ProjectNotesShort | null {
-    const row = notesRow(projectId);
-    if (!row || row.text === '') return null;
-    return { ...shortenProjectNotes(row.text), version: row.version };
-  }
-
   /**
    * Replaces or appends to the project's notes (CONTRACT "Project notes"). A stale `baseVersion` or an append
    * past PROJECT_NOTES_MAX throws ConflictError; an identical replace or an empty append is a no-op (no
@@ -258,7 +249,6 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     create,
     update,
     getNotes,
-    getNotesShort,
     setNotes,
     /** Fills in rootPath on an existing project that has none. */
     getOrCreateByName(name: string, rootPath?: string): Project {

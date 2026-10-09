@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Decision } from '@awm/shared';
+import { testDecision } from '@/test/decisions';
 import {
   acceptText,
+  acceptedDecisionLines,
   decisionAnchor,
   decisionFilterCounts,
   matchesDecisionFilter,
@@ -10,28 +11,7 @@ import {
   visibleDecisions,
 } from './decisions';
 
-const dec = (number: number, status: Decision['status'], over: Partial<Decision> = {}): Decision => ({
-  id: `d${number}`,
-  projectId: 'p1',
-  number,
-  title: `T${number}`,
-  context: null,
-  decision: 'x',
-  consequences: null,
-  status,
-  supersedesId: null,
-  supersedesNumber: null,
-  supersededById: null,
-  supersededByNumber: null,
-  taskId: null,
-  taskTitle: null,
-  agentId: null,
-  agentName: null,
-  createdAt: '2026-10-09T10:00:00.000Z',
-  updatedAt: '2026-10-09T10:00:00.000Z',
-  decidedAt: null,
-  ...over,
-});
+const dec = testDecision;
 
 const all = [dec(1, 'superseded'), dec(2, 'accepted'), dec(3, 'proposed'), dec(4, 'rejected'), dec(5, 'accepted')];
 
@@ -56,14 +36,23 @@ describe('decision texts', () => {
   it('describes supersession in both directions', () => {
     expect(supersessionText(dec(5, 'accepted', { supersedesNumber: 1 }))).toBe('supersedes ADR-1');
     expect(supersessionText(dec(6, 'proposed', { supersedesNumber: 2 }))).toBe('would supersede ADR-2');
+    expect(supersessionText(dec(7, 'rejected', { supersedesNumber: 2 }))).toBe('proposed to supersede ADR-2');
     expect(supersessionText(dec(1, 'superseded', { supersededByNumber: 5 }))).toBe('superseded by ADR-5');
     expect(supersessionText(dec(2, 'accepted'))).toBe('');
   });
 
   it('names the replaced decision in the Accept confirmation and explains Reject', () => {
-    expect(acceptText(dec(3, 'proposed'))).toBe('Accept ADR-3 "T3"? Agents follow accepted decisions from their next registration.');
+    expect(acceptText(dec(3, 'proposed'))).toBe('Accept ADR-3 "Title 3"? Agents follow accepted decisions from their next registration.');
     expect(acceptText(dec(6, 'proposed', { supersedesNumber: 2 }))).toContain('It replaces ADR-2, which becomes superseded.');
-    expect(rejectText(dec(3, 'proposed'))).toContain('Reject ADR-3 "T3"?');
+    expect(rejectText(dec(3, 'proposed'))).toContain('Reject ADR-3 "Title 3"?');
     expect(decisionAnchor(3)).toBe('adr-3');
+  });
+});
+
+describe('acceptedDecisionLines', () => {
+  it('takes only accepted decisions, newest first, as register_agent lines', () => {
+    const lines = acceptedDecisionLines([dec(1, 'accepted'), dec(2, 'proposed'), dec(3, 'accepted'), dec(4, 'rejected'), dec(5, 'superseded')]);
+    expect(lines).toEqual(['ADR-3 Title 3: What we do in two lines', 'ADR-1 Title 1: What we do in two lines']);
+    expect(acceptedDecisionLines([])).toEqual([]);
   });
 });

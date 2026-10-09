@@ -15,7 +15,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
-import { authorOf, mustGetLiveTaskRef } from './task-queries.js';
+import { authorOf, mustGetLiveTaskRef, notesAndDecisionsShort } from './task-queries.js';
 
 export type DecisionsService = ReturnType<typeof createDecisionsService>;
 
@@ -289,6 +289,15 @@ export function createDecisionsService(
      * longer accepted). A no-op writes no activity and emits nothing.
      */
     update: (id: string, input: UpdateDecisionInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+
+    /**
+     * Whether `register_agent` cuts the project's notes: they share PROJECT_NOTES_SHORT_MAX with the accepted
+     * decisions (shortenNotesAndDecisions), so this is the combined budget, not the notes alone.
+     */
+    notesTruncatedInRegister(projectId: string): boolean {
+      const { short } = notesAndDecisionsShort(db, projectId, deps.projects.getNotes(projectId).notes);
+      return short.notes?.truncated ?? false;
+    },
   };
 
   /** `ADR-<number>` of the project -> its id; NotFoundError `Decision not found: ADR-<number>` otherwise. */

@@ -43,6 +43,27 @@ describe('describeActivity (milestones)', () => {
   });
 });
 
+describe('describeActivity (decisions)', () => {
+  const adr = { number: 3, title: 'Use SQLite' };
+
+  it('describes proposed, accepted, rejected, superseded and updated decisions', () => {
+    expect(describeActivity(row('decision.proposed', adr))).toBe('proposed ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.proposed', { ...adr, supersedes: 1 }))).toBe('proposed ADR-3 "Use SQLite" (supersedes ADR-1)');
+    expect(describeActivity(row('decision.accepted', adr))).toBe('accepted ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.accepted', { ...adr, created: true }))).toBe('recorded ADR-3 "Use SQLite" as accepted');
+    expect(describeActivity(row('decision.rejected', adr))).toBe('rejected ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.superseded', { ...adr, byNumber: 5 }))).toBe('ADR-3 "Use SQLite" superseded by ADR-5');
+    expect(describeActivity(row('decision.updated', { ...adr, changed: ['title', 'decision'] }))).toBe(
+      'updated ADR-3 "Use SQLite" (title, decision)',
+    );
+  });
+
+  it('tolerates a payload without number, title or changed fields', () => {
+    expect(describeActivity(row('decision.rejected', {}))).toBe('rejected ADR-? ""');
+    expect(describeActivity(row('decision.updated', adr))).toBe('updated ADR-3 "Use SQLite" (fields)');
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');

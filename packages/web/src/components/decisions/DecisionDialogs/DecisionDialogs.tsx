@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { Decision } from '@awm/shared';
 import { useUpdateDecision } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -30,22 +30,19 @@ export function useDecisionDialogs(): DecisionDialogsState {
   const [form, setForm] = useState<DecisionFormTarget | null>(null);
   const verdict = useConfirm<Verdict>();
   const update = useUpdateDecision();
-  return useMemo(
-    () => ({
-      form,
-      openForm: setForm,
-      closeForm: () => setForm(null),
-      verdict,
-      update,
-      actionsFor: (decision: Decision) => ({
-        onAccept: () => verdict.ask({ decision, status: 'accepted' }),
-        onReject: () => verdict.ask({ decision, status: 'rejected' }),
-        onEdit: () => setForm({ mode: 'edit', decision }),
-        onSupersede: () => setForm({ mode: 'supersede', decision }),
-      }),
+  return {
+    form,
+    openForm: setForm,
+    closeForm: () => setForm(null),
+    verdict,
+    update,
+    actionsFor: (decision: Decision) => ({
+      onAccept: () => verdict.ask({ decision, status: 'accepted' }),
+      onReject: () => verdict.ask({ decision, status: 'rejected' }),
+      onEdit: () => setForm({ mode: 'edit', decision }),
+      onSupersede: () => setForm({ mode: 'supersede', decision }),
     }),
-    [form, verdict, update],
-  );
+  };
 }
 
 /**

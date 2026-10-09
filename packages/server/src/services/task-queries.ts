@@ -6,6 +6,7 @@ import {
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
+  shortenNotesAndDecisions,
   isTaskOrphaned,
   type HandoffBrief,
   type Links,
@@ -87,6 +88,15 @@ export function acceptedDecisionLines(db: Db, projectId: string): string[] {
     .orderBy(desc(decisions.number))
     .all()
     .map((d) => decisionLine(d));
+}
+
+/**
+ * The combined register_agent short form of a project's notes and accepted decisions (one source of truth:
+ * `shortenNotesAndDecisions`, CONTRACT "Decision log"); `lines` = all accepted decision lines.
+ */
+export function notesAndDecisionsShort(db: Db, projectId: string, notes: string | null) {
+  const lines = acceptedDecisionLines(db, projectId);
+  return { lines, short: shortenNotesAndDecisions(notes, lines) };
 }
 
 /** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */

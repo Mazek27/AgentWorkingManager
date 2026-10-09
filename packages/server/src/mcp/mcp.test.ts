@@ -1032,6 +1032,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       );
       expect(await errorText('delete_schedule', { projectId, agentId, name: 'nope' })).toBe('Schedule not found: nope (none defined)');
       expect(await errorText('list_schedules', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
   });
 
   describe('decisions', () => {
@@ -1139,6 +1140,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(third.projectNotes).toEqual({ text: 'x'.repeat(1500), truncated: true, version: 3 });
       const activity = services.activity.listForProject(projectId, 5);
       expect(activity.find((a) => a.type === 'project.notes_updated')).toMatchObject({ agentName: 'n1', taskId: null });
+    });
+
+    it('set_project_notes: truncatedInRegister follows the budget shared with the accepted decisions', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'n4', project: 'notes-shared-budget' });
+      const notes = 'y'.repeat(1495); // fits PROJECT_NOTES_SHORT_MAX alone
+      expect(await call<SetResult>('set_project_notes', { projectId, agentId, text: notes })).toMatchObject({ version: 1, truncatedInRegister: false });
+      services.decisions.create(projectId, { title: 'Use pnpm', decision: 'Always pnpm, never npm.', status: 'accepted' });
+      const r = await call<SetResult>('set_project_notes', { projectId, agentId, text: notes, baseVersion: 1 });
+      expect(r).toMatchObject({ version: 1, truncatedInRegister: true }); // identical replace is a no-op, still reports the register cut
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'n5', project: 'notes-shared-budget' });
+      expect(reg.projectNotes!.truncated).toBe(true);
+      expect(reg.projectNotes!.text.length + reg.decisions!.text.length).toBeLessThanOrEqual(1500);
     });
 
     it('set_project_notes returns isError for unknown project, stale baseVersion and over-cap append', async () => {

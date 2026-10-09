@@ -1,5 +1,5 @@
 /** Pure helpers of the decision log UI (Notes tab "Decisions", task page "Decisions from this task"). */
-import { decisionLabel, type Decision, type DecisionStatus } from '@awm/shared';
+import { decisionLabel, decisionLine, type Decision, type DecisionStatus } from '@awm/shared';
 import type { BadgeTone } from './tones';
 
 /** Status chip tone: proposals wait for the human (amber), accepted ones are binding (green). */
@@ -50,7 +50,8 @@ export const decisionRef = (d: Pick<Decision, 'number' | 'title'>): string => `$
 export function supersessionText(d: Pick<Decision, 'supersedesNumber' | 'supersededByNumber' | 'status'>): string {
   const parts: string[] = [];
   if (d.supersedesNumber !== null) {
-    parts.push(`${d.status === 'accepted' || d.status === 'superseded' ? 'supersedes' : 'would supersede'} ${decisionLabel(d.supersedesNumber)}`);
+    const verb = d.status === 'accepted' || d.status === 'superseded' ? 'supersedes' : d.status === 'rejected' ? 'proposed to supersede' : 'would supersede';
+    parts.push(`${verb} ${decisionLabel(d.supersedesNumber)}`);
   }
   if (d.supersededByNumber !== null) parts.push(`superseded by ${decisionLabel(d.supersededByNumber)}`);
   return parts.join(' · ');
@@ -66,4 +67,15 @@ export function acceptText(d: Pick<Decision, 'number' | 'title' | 'supersedesNum
 /** Body of the Reject confirmation. */
 export function rejectText(d: Pick<Decision, 'number' | 'title'>): string {
   return `Reject ${decisionRef(d)}? A rejected decision stays in the log but never reaches the agents; record a new one to decide differently.`;
+}
+
+/**
+ * The lines `register_agent` takes from the accepted decisions (`decisionLine`), newest (highest number) first:
+ * the input of `shortenNotesAndDecisions`, which the notes hints use to show the shared 1,500-char budget.
+ */
+export function acceptedDecisionLines(decisions: readonly Pick<Decision, 'number' | 'title' | 'decision' | 'status'>[]): string[] {
+  return decisions
+    .filter((d) => d.status === 'accepted')
+    .sort((a, b) => b.number - a.number)
+    .map((d) => decisionLine(d));
 }

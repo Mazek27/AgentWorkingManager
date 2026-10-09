@@ -695,7 +695,7 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Saves project notes: durable decisions and conventions for all future agents (not task progress). ' +
         'mode "append" adds a paragraph (preferred); "replace" rewrites all (pass baseVersion from get_project_notes). ' +
-        `Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} at register_agent, so keep key rules at the top. ` +
+        `Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} chars at register_agent (shared with the accepted decisions, so often fewer), so keep key rules at the top. ` +
         'Returns { projectId, version, length, truncatedInRegister }.',
       inputSchema: {
         projectId: Id.describe('Your projectId from register_agent.'),
@@ -715,7 +715,8 @@ export function registerTools(server: McpServer, services: Services): void {
         touch(agentId);
         const n = projects.setNotes(projectId, input, actorOf(agentId));
         const length = n.notes?.length ?? 0;
-        return { projectId, version: n.version, length, truncatedInRegister: length > PROJECT_NOTES_SHORT_MAX };
+        // Notes share the register budget with the accepted decisions (CONTRACT "Decision log").
+        return { projectId, version: n.version, length, truncatedInRegister: decisions.notesTruncatedInRegister(projectId) };
       }),
   );
 

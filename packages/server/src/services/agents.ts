@@ -6,7 +6,6 @@ import {
   isAgentStale,
   isTaskClaimableBy,
   protocolStatus,
-  shortenNotesAndDecisions,
   type Agent,
   type AgentRef,
   type DodItem,
@@ -25,7 +24,7 @@ import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
-import { acceptedDecisionLines, milestoneNamesOf, recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
+import { milestoneNamesOf, notesAndDecisionsShort, recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
@@ -200,8 +199,7 @@ export function createAgentsService(
       const own = claimable.filter((task) => task.assignedAgentId === agent.id);
       // Notes and accepted decisions share one PROJECT_NOTES_SHORT_MAX budget (CONTRACT "Decision log").
       const notes = deps.projects.getNotes(project.id);
-      const decisionLines = acceptedDecisionLines(db, project.id);
-      const short = shortenNotesAndDecisions(notes.notes, decisionLines);
+      const { lines: decisionLines, short } = notesAndDecisionsShort(db, project.id, notes.notes);
       return {
         agent,
         project,

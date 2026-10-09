@@ -16,6 +16,7 @@ describe('DecisionRow', () => {
     expect(html).toContain('id="adr-2"');
     expect(html).toContain('ADR-2');
     expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('aria-controls'); // the body region only exists while expanded
     expect(html).toContain('>proposed</span>');
     expect(html).toContain('What we do in two lines');
     expect(html).toContain('alice');
@@ -58,5 +59,15 @@ describe('DecisionRow', () => {
       expect(html).not.toMatch(/>(Accept|Reject|Supersede)<\/button>/);
       expect(html).toContain('>Edit</button>');
     }
+  });
+
+  it('words the supersession of a rejected proposal as a past proposal, not "would supersede"', () => {
+    const html = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(4, 'rejected', { supersedesNumber: 2 })} now={NOW} actions={noop} />
+      </ul>,
+    );
+    expect(html).toContain('proposed to supersede ADR-2');
+    expect(html).not.toContain('would supersede');
   });
 });
