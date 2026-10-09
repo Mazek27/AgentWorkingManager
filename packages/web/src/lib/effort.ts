@@ -1,5 +1,5 @@
 import type { Effort } from '@awm/shared';
-import { timeAgo } from '@/lib/format';
+import { absoluteTime } from '@/lib/format';
 
 // Subtask effort (CONTRACT "Subtask effort"): measured seconds and tokens, as short labels.
 
@@ -37,12 +37,15 @@ export function effortChipText(e: Effort): string {
 
 const count = (n: number | undefined) => (n === undefined ? '?' : n.toLocaleString('en-US'));
 
-/** Chip tooltip: time, the token breakdown (or why there is none) and when it was measured. */
-export function effortTip(e: Effort, now: number): string {
+/**
+ * Chip tooltip: time, the token breakdown (or why there is none) and when it was measured, as the absolute local time
+ * (`absoluteTime`, like RelativeTime's tooltip; a relative time would freeze in a tooltip string).
+ */
+export function effortTip(e: Effort): string {
   const tokens = hasTokens(e)
     ? `Tokens: ${count(e.inputTokens)} in · ${count(e.outputTokens)} out · ${count(e.cacheReadTokens)} cache read`
     : 'Tokens: unknown (no transcript)';
-  return [`Time: ${formatDuration(e.seconds)} (${e.seconds.toLocaleString('en-US')} s)`, tokens, `Measured ${timeAgo(e.measuredAt, now)}`].join('\n');
+  return [`Time: ${formatDuration(e.seconds)} (${e.seconds.toLocaleString('en-US')} s)`, tokens, `Measured ${absoluteTime(e.measuredAt)}`].join('\n');
 }
 
 /** An average token count for a table cell; `-` when no entry had tokens. */

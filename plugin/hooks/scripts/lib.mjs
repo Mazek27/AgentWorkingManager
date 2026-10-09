@@ -4,9 +4,10 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
@@ -1251,64 +1252,66 @@ export async function sendOrQueue(path, { method, body, agentId, sessionId } = {
 // Subtask effort (CONTRACT "Subtask effort")
 // ---------------------------------------------------------------------------
 
-const TRANSCRIPT_MAX_BYTES = 50 * 1024 * 1024;
+/** Transcripts larger than this are not read (tokens unknown). */
+export const TRANSCRIPT_MAX_BYTES = 500 * 1024 * 1024;
 const EFFORT_SECONDS_MAX = 30 * 24 * 3600;
 const SUBTASK_TIMER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const tokenCount = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /**
- * Token usage in a Claude Code transcript (JSONL): the `type: 'assistant'` lines with `message.usage` whose
- * `timestamp` lies in [fromIso, toIso] (every such line when fromIso is null: subagent transcripts), de-duplicated by
- * `message.id` (Claude Code writes one line per content block; the largest count per field wins). Returns
- * `{inputTokens (input + cache creation), outputTokens, cacheReadTokens}`, or null when the file is missing, over
- * 50 MB, unreadable or has no such line (tokens unknown). Never throws.
+ * Token usage in a Claude Code transcript (JSONL, streamed line by line): the `type: 'assistant'` lines with
+ * `message.usage` whose `timestamp` lies in [fromIso, toIso] (every such line when fromIso is null: subagent
+ * transcripts), except sidechain lines (`isSidechain: true`), de-duplicated by `message.id` (Claude Code writes one
+ * line per content block; the largest count per field wins). Resolves to `{inputTokens (input + cache creation),
+ * outputTokens, cacheReadTokens}`, or null when the file is missing, larger than `maxBytes` (500 MB), unreadable or
+ * has no such line (tokens unknown). Never rejects.
  */
-export function transcriptUsage(path, fromIso, toIso) {
+export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) {
   if (!path) return null;
-  let text;
-  try {
-    if (statSync(path).size > TRANSCRIPT_MAX_BYTES) return null;
-    text = readFileSync(path, 'utf8');
-  } catch {
-    return null;
-  }
   const windowed = fromIso !== null && fromIso !== undefined;
   const fromMs = windowed ? Date.parse(fromIso) : -Infinity;
   const toMs = windowed && toIso ? Date.parse(toIso) : Infinity;
   const byId = new Map();
   let anonymous = 0;
-  for (const line of text.split('\n')) {
-    if (!line.includes('"assistant"')) continue;
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
+  try {
+    if (statSync(path).size > maxBytes) return null;
+    const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const line of lines) {
+      if (!line.includes('"assistant"')) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!entry || entry.type !== 'assistant' || entry.isSidechain === true || !entry.message) continue;
+      const usage = entry.message.usage;
+      if (!usage || typeof usage !== 'object') continue;
+      if (windowed) {
+        const at = Date.parse(entry.timestamp);
+        if (!(at >= fromMs && at <= toMs)) continue;
+      }
+      const counts = {
+        inputTokens: tokenCount(usage.input_tokens) + tokenCount(usage.cache_creation_input_tokens),
+        outputTokens: tokenCount(usage.output_tokens),
+        cacheReadTokens: tokenCount(usage.cache_read_input_tokens),
+      };
+      const id = typeof entry.message.id === 'string' && entry.message.id ? entry.message.id : `#${anonymous++}`;
+      const prev = byId.get(id);
+      byId.set(
+        id,
+        prev
+          ? {
+              inputTokens: Math.max(prev.inputTokens, counts.inputTokens),
+              outputTokens: Math.max(prev.outputTokens, counts.outputTokens),
+              cacheReadTokens: Math.max(prev.cacheReadTokens, counts.cacheReadTokens),
+            }
+          : counts,
+      );
     }
-    const usage = entry && entry.type === 'assistant' && entry.message ? entry.message.usage : null;
-    if (!usage || typeof usage !== 'object') continue;
-    if (windowed) {
-      const at = Date.parse(entry.timestamp);
-      if (!(at >= fromMs && at <= toMs)) continue;
-    }
-    const counts = {
-      inputTokens: tokenCount(usage.input_tokens) + tokenCount(usage.cache_creation_input_tokens),
-      outputTokens: tokenCount(usage.output_tokens),
-      cacheReadTokens: tokenCount(usage.cache_read_input_tokens),
-    };
-    const id = typeof entry.message.id === 'string' && entry.message.id ? entry.message.id : `#${anonymous++}`;
-    const prev = byId.get(id);
-    byId.set(
-      id,
-      prev
-        ? {
-            inputTokens: Math.max(prev.inputTokens, counts.inputTokens),
-            outputTokens: Math.max(prev.outputTokens, counts.outputTokens),
-            cacheReadTokens: Math.max(prev.cacheReadTokens, counts.cacheReadTokens),
-          }
-        : counts,
-    );
+  } catch {
+    return null;
   }
   if (byId.size === 0) return null;
   const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
@@ -1331,12 +1334,57 @@ export function effortOf(startedAtIso, usage, now = Date.now()) {
   return { seconds, ...(usage || {}) };
 }
 
+/** Subtask ids of the session's running subagents (their `<session>.subagents/*.json` mappings). */
+export function subagentSubtaskIds(sessionId) {
+  const ids = new Set();
+  if (!sessionId) return ids;
+  let names;
+  try {
+    names = readdirSync(subagentDir(sessionId));
+  } catch {
+    return ids;
+  }
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      const sub = JSON.parse(readFileSync(join(subagentDir(sessionId), name), 'utf8'));
+      if (sub && typeof sub.subtaskId === 'string' && sub.subtaskId) ids.add(sub.subtaskId);
+    } catch {
+      // vanished or corrupt
+    }
+  }
+  return ids;
+}
+
 /**
- * Times the session's subtasks from their status transitions (`[{subtaskId, status}]`, from AWM results the session
- * saw). State key `subtaskTimers: {<subtaskId>: {startedAt}}`: `in_progress` without a timer starts one, `todo` drops
- * it, `blocked` keeps it, `done` with a timer sends `PATCH /api/subtasks/:id {effort}` (seconds since the start,
- * tokens of `transcriptPath` in that window; queued in the outbox when the server is down) and drops it. Timers older
- * than 7 days are pruned. Returns the number of effort writes attempted; a failed write is only logged (`debug`).
+ * Transitions for the subtasks a sync wrote: each item (trimmed title) takes the next live subtask of the returned
+ * TaskDetail with the same trimmed title, in board order (the server matches the same way), with that subtask's
+ * `effort` (see trackSubtaskTransitions). Subtasks the items did not name are left out.
+ */
+export function syncedTransitions(items, detail) {
+  const subtasks = detail && Array.isArray(detail.subtasks) ? detail.subtasks : [];
+  const used = new Set();
+  const out = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const title = item && typeof item.title === 'string' ? item.title.trim() : '';
+    if (!title) continue;
+    const sub = subtasks.find((s) => s && typeof s.id === 'string' && !used.has(s.id) && String(s.title || '').trim() === title);
+    if (!sub) continue;
+    used.add(sub.id);
+    out.push({ subtaskId: sub.id, status: sub.status, effort: sub.effort ?? null });
+  }
+  return out;
+}
+
+/**
+ * Times the session's subtasks from their status transitions (`[{subtaskId, status, effort?}]`, from AWM results the
+ * session saw). State key `subtaskTimers: {<subtaskId>: {startedAt}}`: `in_progress` without a timer starts one,
+ * `todo` drops it, `blocked` keeps it, `done` with a timer sends `PATCH /api/subtasks/:id {effort}` (seconds since
+ * the start, tokens of `transcriptPath` in that window; queued in the outbox when the server is down) and drops it.
+ * Never timed: subtasks of the session's running subagents (subagent-lifecycle measures them). The timer is dropped
+ * without a PATCH when the transition's `effort` was measured at or after the timer's start (someone else measured
+ * this run, e.g. SubagentStop) and when the session has no agentId. Timers older than 7 days are pruned. Returns the
+ * number of effort writes attempted; a failed write is only logged (`debug`).
  */
 export async function trackSubtaskTransitions(sessionId, transitions, transcriptPath, { now = Date.now() } = {}) {
   if (!sessionId || !Array.isArray(transitions) || transitions.length === 0) return 0;
@@ -1347,25 +1395,37 @@ export async function trackSubtaskTransitions(sessionId, transitions, transcript
     const at = Date.parse(t && t.startedAt);
     if (Number.isFinite(at) && now - at <= SUBTASK_TIMER_MAX_AGE_MS) timers[id] = t;
   }
+  const subagentOwned = subagentSubtaskIds(sessionId);
   const finished = [];
   for (const tr of transitions) {
     const id = tr && typeof tr.subtaskId === 'string' ? tr.subtaskId : '';
-    if (!id) continue;
+    if (!id || subagentOwned.has(id)) continue;
     if (tr.status === 'in_progress') {
       if (!timers[id]) timers[id] = { startedAt: new Date(now).toISOString() };
     } else if (tr.status === 'todo') {
       delete timers[id];
     } else if (tr.status === 'done' && timers[id]) {
-      finished.push({ subtaskId: id, startedAt: timers[id].startedAt });
+      const { startedAt } = timers[id];
       delete timers[id];
+      const measuredAt = tr.effort && typeof tr.effort === 'object' ? Date.parse(tr.effort.measuredAt) : NaN;
+      if (measuredAt >= Date.parse(startedAt)) {
+        debug(`subtask ${id} was measured since its timer started; no effort sent`);
+        continue;
+      }
+      finished.push({ subtaskId: id, startedAt });
     }
   }
   // Saved before sending: a hook killed mid-request never measures the same step twice.
   if (JSON.stringify(timers) !== JSON.stringify(saved)) {
     saveState(sessionId, { subtaskTimers: Object.keys(timers).length > 0 ? timers : null });
   }
+  if (finished.length > 0 && !state.agentId) {
+    debug('no session agentId: subtask effort not sent');
+    return 0;
+  }
   for (const f of finished) {
-    const effort = effortOf(f.startedAt, transcriptUsage(transcriptPath, f.startedAt, new Date(now).toISOString()), now);
+    const usage = await transcriptUsage(transcriptPath, f.startedAt, new Date(now).toISOString());
+    const effort = effortOf(f.startedAt, usage, now);
     if (!effort) continue;
     try {
       await sendOrQueue(`/api/subtasks/${encodeURIComponent(f.subtaskId)}`, {

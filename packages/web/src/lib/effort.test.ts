@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
+import { absoluteTime } from '@/lib/format';
 import { avgTokensText, effortChipText, effortTip, formatDuration, formatTokens, hasTokens } from './effort';
 
-const NOW = Date.parse('2026-10-09T12:00:00.000Z');
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
   measuredAt: '2026-10-09T11:55:00.000Z',
@@ -45,11 +45,11 @@ describe('effort labels', () => {
   });
 
   it('tooltip: time, token breakdown and when it was measured', () => {
-    expect(effortTip(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }), NOW)).toBe(
-      'Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured 5m ago',
+    expect(effortTip(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe(
+      `Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime('2026-10-09T11:55:00.000Z')}`,
     );
-    expect(effortTip(effort({ outputTokens: 7 }), NOW)).toContain('Tokens: ? in · 7 out · ? cache read');
-    expect(effortTip(effort(), NOW)).toContain('Tokens: unknown (no transcript)');
+    expect(effortTip(effort({ outputTokens: 7 }))).toContain('Tokens: ? in · 7 out · ? cache read');
+    expect(effortTip(effort())).toContain('Tokens: unknown (no transcript)');
   });
 
   it('average token cells show - when unknown', () => {

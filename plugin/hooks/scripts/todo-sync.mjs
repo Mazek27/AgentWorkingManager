@@ -3,7 +3,7 @@
 // An unreachable server -> the sync is queued in the outbox (sendOrQueue) and replayed later.
 // Skipped inside a subagent (`input.agent_id`): its todos are not the orchestrator's plan.
 // The statuses the sync returns for the synced titles time the steps (trackSubtaskTransitions, subtask effort).
-import { ApiError, emit, loadState, main, saveState, sendOrQueue, trackSubtaskTransitions } from './lib.mjs';
+import { ApiError, emit, loadState, main, saveState, sendOrQueue, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
 const MAX_ITEMS = 100;
@@ -72,22 +72,6 @@ function itemsFor(input, sessionId, state) {
     .slice(0, MAX_ITEMS);
 }
 
-/**
- * The statuses a sync result (TaskDetail) reports for the synced titles: each item takes the next live subtask with
- * the same trimmed title, in board order (the server matches the same way).
- */
-function syncedTransitions(items, detail) {
-  const subtasks = detail && Array.isArray(detail.subtasks) ? detail.subtasks : [];
-  const used = new Set();
-  const out = [];
-  for (const item of items) {
-    const sub = subtasks.find((s) => s && !used.has(s.id) && String(s.title || '').trim() === item.title);
-    if (!sub || typeof sub.id !== 'string') continue;
-    used.add(sub.id);
-    out.push({ subtaskId: sub.id, status: sub.status });
-  }
-  return out;
-}
 
 await main(async (input) => {
   const sessionId = input.session_id;
