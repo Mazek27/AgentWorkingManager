@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_ORDER } from './status';
+import { STATUS_ORDER, boardStatuses } from './status';
 import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn, safeDrop, type BoardColumns } from './board';
 
 const tasks = [
@@ -14,11 +14,11 @@ describe('groupByStatus', () => {
   it('has one column per board status in board order, each in the input (server) order', () => {
     const cols = groupByStatus(tasks);
     expect(Object.keys(cols)).toEqual([...STATUS_ORDER]);
-    expect(cols).toEqual({ todo: ['t1', 't2'], in_progress: ['p1'], blocked: ['b1'], done: ['d1'] });
+    expect(cols).toEqual({ todo: ['t1', 't2'], in_progress: ['p1'], blocked: ['b1'], in_review: [], done: ['d1'] });
   });
 
   it('keeps every column (empty) without tasks', () => {
-    expect(groupByStatus([])).toEqual({ todo: [], in_progress: [], blocked: [], done: [] });
+    expect(groupByStatus([])).toEqual({ todo: [], in_progress: [], blocked: [], in_review: [], done: [] });
   });
 
   it('is the column lookup of columnOf', () => {
@@ -55,6 +55,14 @@ describe('keyboardMove', () => {
     expect(keyboardMove(cols, 'd1', 'ArrowRight')).toBeNull();
   });
 
+  it('Left / Right skip a hidden In review column (order = the visible columns)', () => {
+    const withReview = groupByStatus([...tasks, { id: 'r1', status: 'in_review' as const }]);
+    expect(keyboardMove(withReview, 'b1', 'ArrowRight')).toEqual({ id: 'b1', status: 'in_review', beforeId: null });
+    expect(keyboardMove(withReview, 'r1', 'ArrowRight')).toEqual({ id: 'r1', status: 'done', beforeId: null });
+    expect(keyboardMove(cols, 'b1', 'ArrowRight', undefined, boardStatuses(false))).toEqual({ id: 'b1', status: 'done', beforeId: null });
+    expect(keyboardMove(cols, 'd1', 'ArrowLeft', undefined, boardStatuses(false))).toEqual({ id: 'd1', status: 'blocked', beforeId: null });
+  });
+
   it('Up / Down swap with the neighbour within the column, null at the ends', () => {
     expect(keyboardMove(cols, 't2', 'ArrowUp')).toEqual({ id: 't2', beforeId: 't1' });
     expect(keyboardMove(cols, 't1', 'ArrowDown')).toEqual({ id: 't1', beforeId: null });
@@ -63,7 +71,7 @@ describe('keyboardMove', () => {
   });
 
   describe('in a partly loaded column', () => {
-    const big: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1', 'p2'], blocked: [], done: [] };
+    const big: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1', 'p2'], in_review: [], blocked: [], done: [] };
     const partial = (s: string) => s === 'todo' || s === 'in_progress';
 
     it('never sends beforeId null (the real end) for one place down', () => {
@@ -85,7 +93,7 @@ describe('keyboardMove', () => {
 });
 
 describe('safeDrop', () => {
-  const origin: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1'], blocked: [], done: [] };
+  const origin: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1'], in_review: [], blocked: [], done: [] };
   const partial = (s: string) => s === 'todo' || s === 'in_progress';
 
   it('keeps drops that name a loaded neighbour, and any drop into a fully loaded column', () => {

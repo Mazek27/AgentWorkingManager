@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { RETURN_COMMENT_MAX, type DodItem, type Project, type TaskDetail } from '@awm/shared';
+import { useReturnTask, useUpdateTask } from '@/api/queries';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Textarea } from '@/components/ui/Textarea';
+import { cn } from '@/lib/utils';
+
+export type ReviewDodItem = DodItem & { confirmed: boolean };
+
+/**
+ * The Definition-of-Done items of an approval: the project's current list, ticked where the agent's check (recorded
+ * when it set `in_review`) confirmed them. Empty while the project has no DoD (or is not loaded yet).
+ */
+export function reviewDodItems(task: Pick<TaskDetail, 'dodCheck'>, project?: Pick<Project, 'definitionOfDone'>): ReviewDodItem[] {
+  const confirmed = new Set((task.dodCheck?.items ?? []).filter((i) => i.confirmed).map((i) => i.id));
+  return (project?.definitionOfDone ?? []).map(({ id, text }) => ({ id, text, confirmed: confirmed.has(id) }));
+}
+
+/**
+ * The human's review of a task in `in_review` (CONTRACT "Review gate"), on the task page and in the Inbox "To review"
+ * tab: the DoD items to tick, "Approve" (`PATCH {status: 'done', dodConfirmed}` = the ticked items) and "Send back"
+ * with a comment (`POST /api/tasks/:id/return`: `in_progress`, a note entry and a direct message to the agent).
+ * Renders nothing for a task that is not in review. `onResolved` runs after either succeeded.
+ */
+export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; project?: Project; onResolved?: () => void }) {
+  const update = useUpdateTask();
+  const sendBack = useReturnTask();
+  const items = reviewDodItems(task, project);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(items.filter((i) => i.confirmed).map((i) => i.id)));
+  const [returning, setReturning] = useState(false);
+  const [comment, setComment] = useState('');
+  if (task.status !== 'in_review') return null;
+
+  const pending = update.isPending || sendBack.isPending;
+  const ids = { id: task.id, projectId: task.projectId };
+  const toggle = (id: string, on: boolean) =>
+    setTicked((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const approve = () =>
+    update.mutate(
+      // Without a loaded DoD the server keeps the agent's confirmations.
+      { ...ids, patch: { status: 'done', ...(items.length > 0 ? { dodConfirmed: items.filter((i) => ticked.has(i.id)).map((i) => i.id) } : {}) } },
+      { onSuccess: () => onResolved?.() },
+    );
+  const submitReturn = (e: FormEvent) => {
+    e.preventDefault();
+    const text = comment.trim();
+    if (!text) return;
+    sendBack.mutate({ ...ids, comment: text }, { onSuccess: () => onResolved?.() });
+  };
+  const agent = task.assignedAgent?.name;
+
+  return (
+    <Card as="section" aria-labelledby={`review-${task.id}`} className="flex flex-col gap-3 border-purple-border bg-purple-panel p-4">
+      <div className="flex flex-col gap-1">
+        <h2 id={`review-${task.id}`} className="text-base font-semibold text-purple-text">
+          Waiting for your review
+        </h2>
+        <p className="text-sm text-fg-body">
+          {agent ? `${agent} finished this task.` : 'This task is finished.'} Approve it to mark it done, or send it back with
+          a comment{agent ? ` (${agent} gets it as a message)` : ''}.
+        </p>
+      </div>
+      {items.length > 0 && (
+        <fieldset className="flex flex-col gap-1.5" disabled={pending}>
+          <legend className="mb-1 text-xs font-medium text-muted">Definition of done (tick what you verified)</legend>
+          {items.map((item) => (
+            <label key={item.id} className="flex cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-accent"
+                checked={ticked.has(item.id)}
+                onChange={(e) => toggle(item.id, e.target.checked)}
+              />
+              <span className={cn('break-words', !ticked.has(item.id) && 'text-amber-text')}>{item.text}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {returning ? (
+        <form onSubmit={submitReturn} className="flex flex-col gap-2" aria-label="Send back">
+          <label htmlFor={`review-comment-${task.id}`} className="text-xs font-medium text-muted">
+            What needs another pass? (Markdown; added as a note and sent to the agent)
+          </label>
+          <Textarea
+            id={`review-comment-${task.id}`}
+            rows={3}
+            value={comment}
+            maxLength={RETURN_COMMENT_MAX}
+            autoFocus
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="purple" disabled={pending || comment.trim() === ''}>
+              Send back
+            </Button>
+            <Button type="button" variant="link" disabled={pending} onClick={() => setReturning(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="purple" disabled={pending} onClick={approve}>
+            Approve
+          </Button>
+          <Button variant="ghostPurple" disabled={pending} onClick={() => setReturning(true)}>
+            Send back…
+          </Button>
+        </div>
+      )}
+      <MutationError error={update.error} prefix="Could not approve: " />
+      <MutationError error={sendBack.error} prefix="Could not send it back: " />
+    </Card>
+  );
+}

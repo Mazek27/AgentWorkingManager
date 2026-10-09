@@ -5,7 +5,7 @@ import { STATUS_ORDER } from './status';
 export type BoardColumns = Record<Status, string[]>;
 
 export function groupByStatus(tasks: { id: string; status: Status }[]): BoardColumns {
-  const cols: BoardColumns = { todo: [], in_progress: [], blocked: [], done: [] };
+  const cols: BoardColumns = { todo: [], in_progress: [], blocked: [], in_review: [], done: [] };
   for (const t of tasks) cols[t.status].push(t.id);
   return cols;
 }
@@ -71,11 +71,13 @@ export function keyboardMove(
   id: string,
   key: ArrowKey,
   partial: IsPartial = fullyLoaded,
+  order: readonly Status[] = STATUS_ORDER,
 ): CardMove | 'load-more' | null {
   const status = columnOf(cols, id);
   if (!status) return null;
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
-    const target = STATUS_ORDER[STATUS_ORDER.indexOf(status) + (key === 'ArrowLeft' ? -1 : 1)];
+    // `order` = the visible columns (a hidden In review column is skipped).
+    const target = order[order.indexOf(status) + (key === 'ArrowLeft' ? -1 : 1)];
     if (!target) return null;
     const top = cols[target][0];
     return { id, status: target, beforeId: partial(target) && top ? top : null };

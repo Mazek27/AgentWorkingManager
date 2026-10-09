@@ -2,6 +2,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General' },
   { id: 'editor', label: 'Editor' },
   { id: 'dod', label: 'Definition of Done' },
+  { id: 'review', label: 'Review gate' },
   { id: 'agents', label: 'Agents' },
   { id: 'templates', label: 'Templates' },
   { id: 'schedules', label: 'Recurring tasks' },

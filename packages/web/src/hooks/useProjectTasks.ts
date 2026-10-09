@@ -70,6 +70,7 @@ export function useProjectTasks({
   const columns: Record<Status, PagedTasks> = {
     todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo'), boardOn),
     in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress'), boardOn),
+    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review'), boardOn),
     blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked'), boardOn),
     done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
   };
@@ -106,8 +107,17 @@ export function useProjectTasks({
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
   const columnLists = STATUS_ORDER.map((st) => columns[st]);
   // The loaded rows: the List query's, or every column's in board order (each column is one status).
-  const [todo, inProgress, blocked, done] = [columns.todo.items, columns.in_progress.items, columns.blocked.items, columns.done.items];
-  const boardItems = useMemo(() => [...todo, ...inProgress, ...blocked, ...done], [todo, inProgress, blocked, done]);
+  const [todo, inProgress, blocked, inReview, done] = [
+    columns.todo.items,
+    columns.in_progress.items,
+    columns.blocked.items,
+    columns.in_review.items,
+    columns.done.items,
+  ];
+  const boardItems = useMemo(
+    () => [...todo, ...inProgress, ...blocked, ...inReview, ...done],
+    [todo, inProgress, blocked, inReview, done],
+  );
   const visible = board ? boardItems : list.items;
   const feed: TaskFeed = board
     ? {

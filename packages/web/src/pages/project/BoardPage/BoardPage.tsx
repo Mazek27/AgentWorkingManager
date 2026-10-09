@@ -15,6 +15,7 @@ import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { boardStatuses } from '@/lib/status';
 import { parseAt } from '@/lib/timeTravel';
 
 /**
@@ -50,17 +51,21 @@ function LiveBoard() {
     () => ({
       todo: columns.todo.total,
       in_progress: columns.in_progress.total,
+      in_review: columns.in_review.total,
       blocked: columns.blocked.total,
       done: columns.done.total,
     }),
-    [columns.todo.total, columns.in_progress.total, columns.blocked.total, columns.done.total],
+    [columns.todo.total, columns.in_progress.total, columns.in_review.total, columns.blocked.total, columns.done.total],
   );
   const partial = {
     todo: columns.todo.hasNextPage,
     in_progress: columns.in_progress.hasNextPage,
+    in_review: columns.in_review.hasNextPage,
     blocked: columns.blocked.hasNextPage,
     done: columns.done.hasNextPage,
   };
+  // The In review column shows with the review gate, or while tasks are still in review (CONTRACT "Review gate").
+  const statuses = boardStatuses(project.reviewRequired || columns.in_review.total > 0 || counts.in_review > 0);
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
 
@@ -106,6 +111,7 @@ function LiveBoard() {
                   onArchive={archive.onOpen}
                   totals={totals}
                   partial={partial}
+                  statuses={statuses}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
                   columnEnd={(status) => (
                     <LoadMore
