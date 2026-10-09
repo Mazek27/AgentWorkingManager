@@ -2,9 +2,9 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
-import { createMcpServer } from './server.js';
+import { createMcpServer, type McpServerOptions } from './server.js';
 
-export { createMcpServer } from './server.js';
+export { createMcpServer, type McpServerOptions } from './server.js';
 
 export interface McpHandler {
   /** Handle one HTTP request addressed to the MCP endpoint (any method). */
@@ -31,14 +31,14 @@ const methodNotAllowed = (): Response =>
  * - GET (standalone SSE stream) and DELETE (session termination) are meaningless without sessions; per the spec
  *   the server answers 405, which the SDK client (and Claude Code) treat as "no SSE stream offered".
  */
-export function createMcpHandler(services: Services): McpHandler {
+export function createMcpHandler(services: Services, opts: McpServerOptions = {}): McpHandler {
   const inFlight = new Set<{ server: McpServer; transport: WebStandardStreamableHTTPServerTransport }>();
 
   return {
     async handle(request) {
       if (request.method !== 'POST') return methodNotAllowed();
 
-      const server = createMcpServer(services);
+      const server = createMcpServer(services, opts);
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,
