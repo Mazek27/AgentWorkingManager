@@ -63,6 +63,8 @@ export function toastCommand(platform, title, body) {
 
 /**
  * Shows a toast without waiting for it (a detached, hidden child that is unref'd; its `error` event is ignored).
+ * Best effort: true means the toast program was started, not that a toast appeared. A program that is missing
+ * (`notify-send`, `osascript`) only fails asynchronously, so it still gives true.
  * Returns false when AWM_NOTIFY=0, the platform has no toast program or spawning failed; true otherwise. With
  * AWM_TOAST_LOG set, appends `{"title","body"}` (cleaned) as one JSON line to that file instead. Never throws.
  */

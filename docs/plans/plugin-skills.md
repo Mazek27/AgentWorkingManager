@@ -59,8 +59,9 @@ Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks 
   subtasks, de-duplicated against earlier reviews (also for paths with spaces), and adds one summary note.
 - `awm-resume`: a capped Markdown digest (files to open limited to 15, symlinks leaving the repo are not offered, linked
   commits ordered by commit time); `--latest` reads the session state.
-- `awm-ask`: `ask_human`, best-effort toast, `wait_for_answer` rounds of 120 s, the timeout choices. The `awm-notify.mjs`
-  call uses the `--title="..."` / `--message="..."` form so a question starting with `-` is not parsed as a flag.
+- `awm-ask`: `ask_human`, best-effort toast, `wait_for_answer` rounds of 120 s, the timeout choices. The skill calls
+  `awm-notify.mjs --task <taskId> --question <questionId>`: the script reads the question from the board, so the
+  question text (backticks, `$(...)`) never reaches a shell command line.
 
 ### Notification toast (`esdwioF0ltMN`)
 
@@ -103,8 +104,9 @@ branch already took 0.27.0 at merge time, take the next free minor.
   `.claude/settings.json` or `~/.claude/settings.json`; a user-level statusLine is not inspected. To keep your own
   statusline, call `awm-status.mjs` from it.
 - `awm-ask` shows its own toast and the Notification hook may toast the same question once more when Claude Code next goes
-  idle (at most one extra reminder). `awm-notify.mjs` parses `--message` as a flag when the value starts with `-`; use
-  the `=` form. The macOS toast (`osascript`) was not tested and may mangle non-ASCII text.
+  idle (at most one extra reminder). `awm-notify.mjs --title/--message` (manual use) parses a value that starts
+  with `--` as a flag; use the `=` form there (a single leading `-` is fine). Toasts are best effort: a missing
+  `notify-send` / `osascript` still reports `shown: true`. The macOS toast (`osascript`) was not tested and may mangle non-ASCII text.
 - `awm-review`: findings travel through a UTF-8 temp file (`--findings <file>`); stdin is only a fallback because of shell
   quoting and Windows PowerShell 5.1 encoding. `apply` is idempotent, so a partial failure can be re-run.
 - `awm-handoff` takes the Definition of Done from the project (the task detail has none); `awm-resume` shows linked commits

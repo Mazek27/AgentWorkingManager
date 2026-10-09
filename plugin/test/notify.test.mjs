@@ -1,11 +1,12 @@
 // hooks/scripts/toast.mjs (pure: text, per-platform command, showToast) and scripts/awm-notify.mjs as a child
 // process. Never shows a real toast: showToast gets a fake spawnFn or AWM_TOAST_LOG, the CLI runs with AWM_TOAST_LOG.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { showToast, toastCommand, toastText } from '../hooks/scripts/toast.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -173,10 +174,40 @@ describe('showToast', () => {
 // awm-notify.mjs (CLI of the awm-ask skill)
 // ---------------------------------------------------------------------------
 
+let server;
+let fakeUrl;
+let routes; // { 'GET /api/tasks/t1?activityLimit=0': () => [status, json] }
+let requests;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    const handler = routes[`${req.method} ${req.url}`];
+    const [status, json] = handler ? handler() : [404, { error: 'Task not found' }];
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(json));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(
+  () =>
+    new Promise((r) => {
+      server.closeAllConnections();
+      server.close(r);
+    }),
+);
+
+beforeEach(() => {
+  routes = {};
+  requests = [];
+});
+
 function runNotify(args, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      env: { ...process.env, AWM_NOTIFY: '', AWM_TOAST_LOG: join(dir, 'cli.log'), ...env },
+      env: { ...process.env, AWM_URL: fakeUrl, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '', AWM_NOTIFY: '', AWM_TOAST_LOG: join(dir, 'cli.log'), ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -202,13 +233,75 @@ describe('awm-notify.mjs', () => {
     expect(r.stdout).toBe('{"shown":false}\n');
   });
 
-  it('exit 1 with the usage line on missing or unknown arguments', async () => {
-    for (const args of [[], ['--title', 'T'], ['--message', 'M'], ['--title', 'T', '--message', 'M', '--nope'], ['--title', 'T', '--message', 'M', 'extra']]) {
+  it('exit 1 with the usage line on missing, unknown or mixed arguments', async () => {
+    for (const args of [
+      [],
+      ['--title', 'T'],
+      ['--message', 'M'],
+      ['--title', 'T', '--message', 'M', '--nope'],
+      ['--title', 'T', '--message', 'M', 'extra'],
+      ['--task', 't1'],
+      ['--question', 'q1'],
+      ['--task', 't1', '--question', 'q1', '--title', 'T'],
+      ['--task', 't1', '--question', 'q1', '--title', 'T', '--message', 'M'],
+    ]) {
       const r = await runNotify(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stdout).toBe('');
-      expect(r.stderr).toContain('usage: node awm-notify.mjs --title <text> --message <text>');
+      expect(r.stderr).toContain('usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]');
     }
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe('awm-notify.mjs --task/--question', () => {
+  // A question text that would run commands if it ever reached a shell command line.
+  const nasty = 'Should I run `git push --force` or $(rm -rf x) and $HOME?';
+  const taskWith = (questions) => ({ id: 't1', title: 'T', status: 'in_progress', questions });
+  const question = (over = {}) => ({ id: 'q1', taskId: 't1', question: nasty, options: ['a', 'b', 'c'], status: 'open', ...over });
+
+  it('reads the question from the board and toasts it with its options', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, taskWith([question({ id: 'q0', question: 'other' }), question()])];
+    const r = await runNotify(['--task', 't1', '--question', 'q1']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('{"shown":true}\n');
+    expect(readLog(join(dir, 'cli.log'))).toEqual([{ title: 'AWM: question on #t1', body: `${nasty} [a / b / c]` }]);
+    expect(requests).toEqual([{ method: 'GET', url: '/api/tasks/t1?activityLimit=0' }]);
+  });
+
+  it('no options: the body is the question alone; --awm-url overrides AWM_URL', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, taskWith([question({ options: null })])];
+    const r = await runNotify(['--task=t1', '--question=q1', '--awm-url', fakeUrl], { AWM_URL: 'http://127.0.0.1:1' });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('{"shown":true}\n');
+    expect(readLog(join(dir, 'cli.log'))).toEqual([{ title: 'AWM: question on #t1', body: nasty }]);
+  });
+
+  it('question not found: {"shown":false}, exit 0, no toast', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, taskWith([question({ id: 'other' })])];
+    const r = await runNotify(['--task', 't1', '--question', 'q1']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('{"shown":false}\n');
+    expect(r.stderr).toBe('');
+    expect(existsSync(join(dir, 'cli.log'))).toBe(false);
+  });
+
+  it('unknown task or server down: {"shown":false}, exit 0', async () => {
+    const unknown = await runNotify(['--task', 'nope', '--question', 'q1']);
+    expect(unknown.code).toBe(0);
+    expect(unknown.stdout).toBe('{"shown":false}\n');
+    const down = await runNotify(['--task', 't1', '--question', 'q1'], { AWM_URL: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('{"shown":false}\n');
+    expect(existsSync(join(dir, 'cli.log'))).toBe(false);
+  });
+
+  it('AWM_NOTIFY=0: {"shown":false} without asking the server', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, taskWith([question()])];
+    const r = await runNotify(['--task', 't1', '--question', 'q1'], { AWM_NOTIFY: '0' });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('{"shown":false}\n');
+    expect(requests).toHaveLength(0);
   });
 });
 
@@ -237,8 +330,11 @@ describe('awm-ask skill', () => {
     expect(text).toContain('cancel_question');
     expect(text).toContain('get_task');
     expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-notify.mjs" --title="AWM: question on #<taskId>" --message="');
-    expect(text).not.toMatch(/awm-notify.mjs" --title "/);
+    // The question text never goes on a command line: the script reads it from the board by id.
+    expect(text).toContain('awm-notify.mjs" --task <taskId> --question <questionId>');
+    expect(text).not.toContain('--message="');
+    expect(text).not.toContain('--title=');
+    expect(text).not.toMatch(/awm-notify\.mjs"? --title/);
     expect(text).toContain('Still waiting for an answer to <questionId> (<elapsed> of <timeout> min).');
     expect(text).toContain('/awm:awm-start');
     expect(text).toContain('AWM_NOTIFY=0');
