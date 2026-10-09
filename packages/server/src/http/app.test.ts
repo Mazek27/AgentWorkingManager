@@ -230,6 +230,8 @@ describe('REST', () => {
         subtasks: Array<{ id: string; taskTitle: string }>;
       };
       expect(trash.tasks.map((t) => t.id)).toEqual([task.id]);
+      expect(trash.tasks[0]).toHaveProperty('hasNotes', false);
+      expect(trash.tasks[0]).not.toHaveProperty('notes');
       expect(trash.subtasks.map((s) => [s.id, s.taskTitle])).toEqual([[other.subtasks[0]!.id, 'Other']]);
       expect((await app.request('/api/projects/nope/trash')).status).toBe(404);
       expect((await app.request(`/api/tasks/${task.id}?includeDeleted=maybe`)).status).toBe(400);

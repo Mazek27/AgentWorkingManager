@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 20 as const;
+export const AWM_PROTOCOL_VERSION = 21 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -288,7 +288,14 @@ export type Task = z.infer<typeof TaskSchema>;
 /** Max prerequisites (`blockedBy`) per task. */
 export const MAX_DEPENDENCIES = 20;
 
-export const TaskWithCountsSchema = TaskSchema.extend({
+/**
+ * A task list item (REST task lists, the trash, MCP `list_tasks`, `register_agent` claimableTasks): the task without
+ * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
+ * `hasNotes` and the derived list fields.
+ */
+export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
+  /** True when the task has non-empty notes (the text itself is only on the detail). */
+  hasNotes: z.boolean(),
   subtaskCounts: SubtaskCountsSchema,
   assignedAgent: AgentSchema.nullable(),
   /** Ids of the tasks this task waits on (its prerequisites), in insertion order. */
@@ -1123,6 +1130,8 @@ export const ListHandoffsQuery = z.object({
 export type ListHandoffsQuery = z.infer<typeof ListHandoffsQuery>;
 
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
+  /** The notes scratchpad (only on the detail; list items carry `hasNotes`). */
+  notes: z.string().nullable(),
   /** The latest handoff (null = none written). Only on the detail, never on list items. */
   summary: TaskSummarySchema.nullable(),
   /** Files linked to the task itself (subtasks carry their own); only on the detail. */
@@ -1799,8 +1808,8 @@ export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
 export const OverviewAgentSchema = AgentSchema.extend({ projectName: z.string() });
 export type OverviewAgent = z.infer<typeof OverviewAgentSchema>;
 
-/** Overview task: a task list item without description / notes (kept small), plus the project name. */
-export const OverviewTaskSchema = TaskWithCountsSchema.omit({ description: true, notes: true }).extend({
+/** Overview task: a task list item without description (kept small), plus the project name. */
+export const OverviewTaskSchema = TaskWithCountsSchema.omit({ description: true }).extend({
   projectName: z.string(),
 });
 export type OverviewTask = z.infer<typeof OverviewTaskSchema>;
