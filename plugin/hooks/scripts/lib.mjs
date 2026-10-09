@@ -782,6 +782,26 @@ export function isGitCommit(command) {
   return typeof command === 'string' && GIT_COMMIT_RE.test(command);
 }
 
+const GIT_OPTS = String.raw`(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*`;
+const GH_OPTS = String.raw`(?:\s+(?:(?:-R|--repo)\s+(?:"[^"]*"|'[^']*'|\S+)|--repo=\S+))*`;
+const BOUNDARY = String.raw`(?:^|[\s;&|({\`])`;
+const GIT_PUSH_RE = new RegExp(`${BOUNDARY}git${GIT_OPTS}\\s+push(?![\\w-])`);
+const GH_PR_CREATE_RE = new RegExp(`${BOUNDARY}gh${GH_OPTS}\\s+pr\\s+create(?![\\w-])`);
+const GH_PR_MERGE_RE = new RegExp(`${BOUNDARY}gh${GH_OPTS}\\s+pr\\s+merge(?![\\w-])`);
+
+/**
+ * Which gated step a shell command runs: 'push' (`git push`, also `git -C x push`), 'pr-create' (`gh pr create`),
+ * 'pr-merge' (`gh pr merge`) or ''. Same command boundaries as `GIT_COMMIT_RE`; not `git push-x`, not
+ * `git log --grep push`. A chain with several gated steps yields the strictest (merge > create > push).
+ */
+export function gateCommand(command) {
+  if (typeof command !== 'string') return '';
+  if (GH_PR_MERGE_RE.test(command)) return 'pr-merge';
+  if (GH_PR_CREATE_RE.test(command)) return 'pr-create';
+  if (GIT_PUSH_RE.test(command)) return 'push';
+  return '';
+}
+
 /** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
 export function commitMarker(message) {
   const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(String(message ?? ''));

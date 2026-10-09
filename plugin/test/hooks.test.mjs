@@ -25,6 +25,8 @@ import {
   pluginVersion,
   versionChanges,
   versionsLine,
+  gateCommand,
+  gateCommand,
   isGitCommit,
   heartbeat,
   NOTES_SHORT_MAX,
@@ -1888,7 +1890,7 @@ describe('hooks.json', () => {
       }
     }
     expect(scripts).toEqual(
-      expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'subagent-lifecycle.mjs']),
+      expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'subagent-lifecycle.mjs', 'push-gate.mjs']),
     );
     const lifecycle = (event) =>
       (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('subagent-lifecycle.mjs')));
@@ -2146,6 +2148,181 @@ describe('pretool-reminder', () => {
     expect((await runHook('pretool-reminder.mjs', { ...commit('p8'), agent_id: 'agent-x' })).stdout).toBe('');
     expect(readFileSync(statePath('p7'), 'utf8')).toBe(before7);
     expect(readFileSync(statePath('p8'), 'utf8')).toBe(before8);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// push-gate
+// ---------------------------------------------------------------------------
+
+describe('gateCommand', () => {
+  it.each([
+    ['git push', 'push'],
+    ['git push origin main', 'push'],
+    ['git -C "C:/a b" push', 'push'],
+    ['git -c user.name=x push --force-with-lease', 'push'],
+    ['git add . ; git push', 'push'],
+    ['git add .; git commit -m x; git push -u origin HEAD', 'push'],
+    ['cd x && git push', 'push'],
+    ['(git push)', 'push'],
+    ['gh pr create --fill', 'pr-create'],
+    ['gh -R a/b pr create', 'pr-create'],
+    ['git push; gh pr create -t x', 'pr-create'],
+    ['gh pr merge 12 --squash', 'pr-merge'],
+    ['gh pr create && gh pr merge --auto', 'pr-merge'],
+    ['git push-x', ''],
+    ['git pushx', ''],
+    ['git log --grep push', ''],
+    ['git status', ''],
+    ['gh pr view 3', ''],
+    ['gh pr list', ''],
+    ['gh pr merge-x', ''],
+    ['mygit push', ''],
+    ['', ''],
+    [undefined, ''],
+  ])('%s -> %s', (command, expected) => {
+    expect(gateCommand(command)).toBe(expected);
+  });
+});
+
+describe('push-gate', () => {
+  const run = (command, extra = {}, opts = {}) =>
+    runHook(
+      'push-gate.mjs',
+      { session_id: 'g1', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...extra },
+      opts,
+    );
+  const dod = [
+    { id: 'd1', text: 'Tests pass' },
+    { id: 'd2', text: 'Docs updated' },
+  ];
+  const serve = (t, project = { id: 'p1', definitionOfDone: dod }) => {
+    routes['GET /api/tasks/t1'] = () => [200, t];
+    routes['GET /api/projects/p1'] = () => [200, project];
+  };
+  const clean = () =>
+    task({
+      subtasks: [{ id: 's1', title: 'Done step', status: 'done' }],
+      summary: { changed: 'x', files: [], remaining: '' },
+      dodCheck: { checkedAt: minutesAgo(1), items: dod.map((i) => ({ ...i, confirmed: true })) },
+    });
+  const out = (res) => res.json.hookSpecificOutput;
+  let cwd;
+  beforeEach(() => {
+    writeState('g1', { agentId: 'a1', taskId: 't1' });
+    cwd = join(awmHome, 'repo');
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+  });
+
+  it('a clean task: no output for every gated command', async () => {
+    serve(clean());
+    for (const c of ['git push', 'gh pr create --fill', 'gh pr merge 1']) {
+      const res = await run(c);
+      expect(res.code).toBe(0);
+      expect(res.stdout).toBe('');
+    }
+  });
+
+  it('open questions are reported for all three commands', async () => {
+    serve({ ...clean(), openQuestions: 2 });
+    for (const [c, label] of [['git push', 'git push'], ['gh pr create', 'gh pr create'], ['gh pr merge 1', 'gh pr merge']]) {
+      const o = out(await run(c));
+      expect(o.hookEventName).toBe('PreToolUse');
+      expect(o.permissionDecision).toBeUndefined();
+      expect(o.additionalContext).toBe(
+        `AWM gate (${label}) for task #t1 'Build plugin': 2 open question(s) to the human. Resolve these or tell the user why it is fine.`,
+      );
+    }
+  });
+
+  it('in_progress subtasks: pr-create and pr-merge only, at most 3 titles', async () => {
+    const subtasks = ['A', 'B', 'C', 'D'].map((t, i) => ({ id: `s${i}`, title: t, status: 'in_progress' }));
+    serve({ ...clean(), subtasks });
+    expect((await run('git push')).stdout).toBe('');
+    expect(out(await run('gh pr create')).additionalContext).toContain("4 subtask(s) still in_progress: 'A', 'B', 'C', ...");
+    expect(out(await run('gh pr merge 1')).additionalContext).toContain('4 subtask(s) still in_progress');
+    serve({ ...clean(), subtasks: subtasks.slice(0, 1) });
+    expect(out(await run('gh pr create')).additionalContext).toContain("1 subtask(s) still in_progress: 'A'.");
+  });
+
+  it('no summary and unconfirmed DoD: pr-merge only', async () => {
+    serve({ ...clean(), summary: null, dodCheck: null });
+    expect((await run('git push')).stdout).toBe('');
+    expect((await run('gh pr create')).stdout).toBe('');
+    expect(out(await run('gh pr merge 1')).additionalContext).toContain(
+      'no handoff summary (update_task done + summary first); 2 Definition-of-Done item(s) not confirmed: #d1, #d2.',
+    );
+  });
+
+  it('DoD: only items not confirmed in dodCheck are named; no DoD means nothing to confirm', async () => {
+    serve({ ...clean(), dodCheck: { checkedAt: minutesAgo(1), items: [{ ...dod[0], confirmed: true }, { ...dod[1], confirmed: false }] } });
+    const msg = out(await run('gh pr merge 1')).additionalContext;
+    expect(msg).toContain('1 Definition-of-Done item(s) not confirmed: #d2.');
+    expect(msg).not.toContain('no handoff summary');
+    serve(clean(), { id: 'p1', definitionOfDone: [] });
+    expect((await run('gh pr merge 1')).stdout).toBe('');
+  });
+
+  it('block mode denies with the reason; warn stays the default and for invalid settings', async () => {
+    serve({ ...clean(), openQuestions: 1 });
+    const settings = join(cwd, '.claude', 'awm.json');
+    writeFileSync(settings, JSON.stringify({ gate: 'block' }));
+    const o = out(await run('git push', { cwd }));
+    expect(o.permissionDecision).toBe('deny');
+    expect(o.additionalContext).toBeUndefined();
+    expect(o.permissionDecisionReason).toBe(
+      "AWM gate (git push) for task #t1 'Build plugin': 1 open question(s) to the human. (gate: \"block\" in .claude/awm.json)",
+    );
+    for (const bad of [JSON.stringify({ gate: 'maybe' }), '{not json', JSON.stringify({ gate: 'warn' })]) {
+      writeFileSync(settings, bad);
+      const w = out(await run('git push', { cwd }));
+      expect(w.permissionDecision).toBeUndefined();
+      expect(w.additionalContext).toContain('AWM gate (git push)');
+    }
+  });
+
+  it('block mode with a clean task allows silently', async () => {
+    serve(clean());
+    writeFileSync(join(cwd, '.claude', 'awm.json'), JSON.stringify({ gate: 'block' }));
+    expect((await run('git push', { cwd })).stdout).toBe('');
+  });
+
+  it('unreachable server or REST error: no output, exit 0, also in block mode', async () => {
+    writeFileSync(join(cwd, '.claude', 'awm.json'), JSON.stringify({ gate: 'block' }));
+    const down = await run('gh pr merge 1', { cwd }, { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('');
+    routes['GET /api/tasks/t1'] = () => [500, { error: 'boom' }];
+    expect((await run('git push', { cwd })).stdout).toBe('');
+    serve({ ...clean(), openQuestions: 1 });
+    routes['GET /api/projects/p1'] = () => [500, { error: 'boom' }];
+    expect((await run('gh pr merge 1', { cwd })).stdout).toBe('');
+  });
+
+  it('no session task, other commands, no session id: no request and no output', async () => {
+    serve({ ...clean(), openQuestions: 1 });
+    writeState('g2', { agentId: 'a1' });
+    expect((await run('git push', { session_id: 'g2' })).stdout).toBe('');
+    expect((await run('git push', { session_id: 'g-none' })).stdout).toBe('');
+    expect((await run('git status')).stdout).toBe('');
+    expect((await run('git push', { session_id: undefined })).stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('inside a subagent the gate applies to its task and writes no session state', async () => {
+    writeState('g3', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('g3', 'agent-1', { agentId: 'a2', taskId: 't1', subtaskId: 's9' });
+    serve({ ...clean(), openQuestions: 1 });
+    const before = readFileSync(statePath('g3'), 'utf8');
+    const res = await run('git push', { session_id: 'g3', agent_id: 'agent-1', agent_type: 'general-purpose' });
+    expect(out(res).additionalContext).toContain('AWM gate (git push) for task #t1');
+    expect(readFileSync(statePath('g3'), 'utf8')).toBe(before);
+  });
+
+  it('PowerShell tool name and a ; chain', async () => {
+    serve({ ...clean(), openQuestions: 1 });
+    const res = await run('git add .; git commit -m x; git push', { tool_name: 'PowerShell' });
+    expect(out(res).additionalContext).toContain('AWM gate (git push)');
   });
 });
 
