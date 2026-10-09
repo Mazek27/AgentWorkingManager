@@ -841,7 +841,7 @@ const QUOTED_RE =
   /(<<-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)|@'[\s\S]*?'@|@"[\s\S]*?"@|"(?:\\.|[^"\\])*"|'[^']*'/g;
 
 /** The command with the contents of quoted strings and heredoc bodies removed, so quoted text never matches. */
-function blankQuoted(command) {
+export function blankQuoted(command) {
   return command.replace(QUOTED_RE, (m, header) => (header !== undefined ? header : '""'));
 }
 

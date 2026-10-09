@@ -1,0 +1,8 @@
+ PASS  src/sum.test.js
+ PASS  src/math/div.test.js (5.123 s)
+
+Test Suites: 2 passed, 2 total
+Tests:       1 skipped, 41 passed, 42 total
+Snapshots:   0 total
+Time:        6.012 s
+Ran all test suites.

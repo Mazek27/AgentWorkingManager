@@ -80,9 +80,10 @@ describe('selectHooks / buildHookCommand', () => {
   it('stop = capture-state + stop-reminder; pretool adds the commit hooks; all = everything; union in template order', () => {
     expect(selectHooks(tpl, ['stop']).map((t) => t.script)).toEqual(['capture-state.mjs', 'stop-reminder.mjs']);
     expect(selectHooks(tpl, ['pretool']).map((t) => t.script).sort()).toEqual(
-      ['capture-state.mjs', 'posttool-links.mjs', 'pretool-reminder.mjs', 'push-gate.mjs'].sort(),
+      ['capture-state.mjs', 'posttool-links.mjs', 'pretool-reminder.mjs', 'push-gate.mjs', 'test-result.mjs', 'test-result.mjs'].sort(),
     );
-    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(5);
+    // test-result.mjs runs on PostToolUse and PostToolUseFailure: two template entries.
+    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(7);
     expect(selectHooks(tpl, ['all', 'stop'])).toEqual(tpl);
   });
 
