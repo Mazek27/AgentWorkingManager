@@ -56,7 +56,8 @@ async function inboxReason(sessionId, state) {
 /**
  * The current task when it is in_progress and not waiting on a human, else null. Forgets a deleted task and
  * clears the current task once it is done or in review (finished elsewhere, e.g. in the web UI), recording it as
- * `lastFinishedTask` for push-gate like capture-state does (not inside a subagent).
+ * `lastFinishedTask` for push-gate like capture-state does. Inside a subagent the session state is left alone
+ * (the current task belongs to the orchestrating session).
  */
 async function currentTask(sessionId, state, inSubagent) {
   if (!state.taskId) return null;
@@ -64,13 +65,15 @@ async function currentTask(sessionId, state, inSubagent) {
   try {
     task = await api(`/api/tasks/${encodeURIComponent(state.taskId)}`);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) saveState(sessionId, { taskId: null, taskTitle: null });
+    if (err instanceof ApiError && err.status === 404 && !inSubagent) saveState(sessionId, { taskId: null, taskTitle: null });
     return null;
   }
   if (!task) return null;
   if (FINISHED_STATUSES.includes(task.status)) {
-    const finished = inSubagent ? undefined : { id: task.id, title: task.title, at: new Date().toISOString() };
-    saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null, lastFinishedTask: finished });
+    if (!inSubagent) {
+      const finished = { id: task.id, title: task.title, at: new Date().toISOString() };
+      saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null, lastFinishedTask: finished });
+    }
     return null;
   }
   if (task.status !== 'in_progress') return null;

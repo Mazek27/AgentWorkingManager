@@ -2,11 +2,23 @@
 // AWM task it checks the task over REST and lists what is still open (open questions, in_progress subtasks, no
 // handoff summary, unconfirmed Definition-of-Done items, a red last test run from test-result). For a PR step
 // without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
-// most 24 h old), so a merge while that task waits in review (`in_review`) is flagged. Default mode "warn": the
+// most 24 h old), so a merge while that task waits in review (`in_review`) is flagged; a `gh pr merge <number|URL>`
+// only when that PR is linked to the task (its `prs`). Default mode "warn": the
 // findings go to Claude as additionalContext; `{"gate": "block"}` in <cwd>/.claude/awm.json denies the command
 // instead. No task, an unreachable server or any error: no output (never blocks). Writes no session state, also
 // in a subagent.
-import { api, emit, gateCommand, loadState, main, readRepoSettings, sessionActor } from './lib.mjs';
+import {
+  api,
+  emit,
+  gateCommand,
+  ghPrMergeTarget,
+  loadState,
+  main,
+  prNumberFrom,
+  prUrlFrom,
+  readRepoSettings,
+  sessionActor,
+} from './lib.mjs';
 
 const LABEL = { push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' };
 const MAX_TITLES = 3;
@@ -49,6 +61,22 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
   return findings;
 }
 
+/** A PR URL for comparison: the `https://host/owner/repo/pull/<n>` part, lower case, or ''. */
+const normalPrUrl = (url) => prUrlFrom(String(url).toLowerCase());
+
+/**
+ * Whether a merge of the PR `arg` (as `gh pr merge` got it) may be checked against the fallback `task`: a PR number
+ * or URL must be one of the task's linked `prs` (by number / normalised URL); any other argument (a branch, none)
+ * cannot be told apart, so it counts as the task's.
+ */
+function mergeTargetsTask(arg, task) {
+  const prs = Array.isArray(task.prs) ? task.prs.filter((p) => typeof p === 'string') : [];
+  if (/^\d+$/.test(arg)) return prs.some((p) => prNumberFrom(p) === arg);
+  const url = normalPrUrl(arg);
+  if (url) return prs.some((p) => normalPrUrl(p) === url);
+  return true;
+}
+
 /** The id of the session's last finished task when it was finished less than 24 h ago, else null. */
 function recentFinishedTaskId(state) {
   const last = state.lastFinishedTask;
@@ -64,11 +92,17 @@ await main(async (input) => {
   const state = loadState(sessionId);
   let { taskId } = sessionActor(input, state);
   // No current task: a PR step may still belong to the task just finished (e.g. waiting in review).
-  if (!taskId && kind !== 'push') taskId = recentFinishedTaskId(state);
+  const fallback = !taskId && kind !== 'push';
+  if (fallback) taskId = recentFinishedTaskId(state);
   if (!taskId) return;
 
   const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { timeoutMs: GATE_TIMEOUT_MS });
   if (!task) return;
+  // A merge of a PR named by number / URL is checked against the finished task only when that PR is linked to it.
+  if (fallback && kind === 'pr-merge') {
+    const target = ghPrMergeTarget(input.tool_input.command);
+    if (target && target.arg && !mergeTargetsTask(target.arg, task)) return;
+  }
   let dodItems = [];
   if (kind === 'pr-merge' && task.projectId) {
     const project = await api(`/api/projects/${encodeURIComponent(task.projectId)}`, { timeoutMs: GATE_TIMEOUT_MS });
