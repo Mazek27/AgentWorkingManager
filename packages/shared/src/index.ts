@@ -205,6 +205,41 @@ export const AgentSchema = z.object({
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
+// ---------------------------------------------------------------------------
+// Subtask effort (CONTRACT "Subtask effort")
+// ---------------------------------------------------------------------------
+
+/**
+ * Measured effort of a subtask, as sent (normally by the AWM plugin): wall-clock seconds and, when the transcript was
+ * readable, token counts. `inputTokens` = input + cache-creation tokens; cache reads are separate.
+ */
+export const EffortInput = z.object({
+  seconds: z.number().int().min(0).max(30 * 24 * 3600),
+  inputTokens: z.number().int().min(0).optional(),
+  outputTokens: z.number().int().min(0).optional(),
+  cacheReadTokens: z.number().int().min(0).optional(),
+});
+export type EffortInput = z.infer<typeof EffortInput>;
+
+/** Stored effort: the input plus when it was measured and by whom (both stamped by the server; null agent = UI / REST). */
+export const EffortSchema = EffortInput.extend({ measuredAt: Timestamp, agentId: Id.nullable() });
+export type Effort = z.infer<typeof EffortSchema>;
+
+const Count = z.number().int().nonnegative();
+
+/** `TaskDetail.effort`: sums over the task's live subtasks with effort. */
+export const EffortTotalsSchema = z.object({
+  seconds: Count,
+  inputTokens: Count,
+  outputTokens: Count,
+  cacheReadTokens: Count,
+  /** Live subtasks with effort. */
+  measured: Count,
+  /** Of those, the ones with token counts. */
+  withTokens: Count,
+});
+export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
+
 export const SubtaskSchema = z.object({
   id: Id,
   taskId: Id,
@@ -223,6 +258,8 @@ export const SubtaskSchema = z.object({
    * and the parent task is live. MCP results omit it while null.
    */
   deletedAt: Timestamp.nullable(),
+  /** Measured time / tokens (CONTRACT "Subtask effort"), else null. MCP results omit it while null. */
+  effort: EffortSchema.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -1131,6 +1168,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   noteEntriesTotal: z.number().int(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
+  /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
+  effort: EffortTotalsSchema.nullable(),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -1594,6 +1633,8 @@ export const UpdateSubtaskInput = z.object({
   files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
   /** REPLACES the subtask's linked commits (`[]` clears). */
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
+  /** Measured effort (normally sent by the AWM plugin); REPLACES the stored one, null clears. */
+  effort: EffortInput.nullable().optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
@@ -1907,6 +1948,36 @@ export const AgentMetricsSchema = z.object({
 });
 export type AgentMetrics = z.infer<typeof AgentMetricsSchema>;
 
+/** At most this many rows in `ProjectMetrics.effort.steps`. */
+export const METRICS_EFFORT_STEPS_MAX = 100;
+
+/**
+ * Effort of one step: the live subtasks measured in the window whose titles match after trim + lower-case
+ * (`title` = the most recently measured original title). Seconds are wall-clock; token averages cover only the
+ * entries with token counts (null when none has them).
+ */
+export const StepEffortSchema = z.object({
+  title: z.string(),
+  count: Count,
+  totalSeconds: Count,
+  avgSeconds: z.number().nonnegative(),
+  avgInputTokens: z.number().nonnegative().nullable(),
+  avgOutputTokens: z.number().nonnegative().nullable(),
+});
+export type StepEffort = z.infer<typeof StepEffortSchema>;
+
+/** Effort per measuring agent (`agentId` null = UI / REST, METRICS_UI_AGENT_NAME); same averages as StepEffort. */
+export const AgentEffortSchema = z.object({
+  agentId: Id.nullable(),
+  name: z.string(),
+  count: Count,
+  totalSeconds: Count,
+  avgSeconds: z.number().nonnegative(),
+  avgInputTokens: z.number().nonnegative().nullable(),
+  avgOutputTokens: z.number().nonnegative().nullable(),
+});
+export type AgentEffort = z.infer<typeof AgentEffortSchema>;
+
 /** `GET /api/projects/:id/metrics`: derived from the activity log on read; durations in ms. */
 export const ProjectMetricsSchema = z.object({
   projectId: Id,
@@ -1932,6 +2003,11 @@ export const ProjectMetricsSchema = z.object({
   tasks: z.array(TaskMetricsSchema),
   /** Actors with a session or a completion in the window: longest total session time first. */
   agents: z.array(AgentMetricsSchema),
+  /** Measured subtask effort in the window (CONTRACT "Subtask effort"). */
+  effort: z.object({
+    steps: z.array(StepEffortSchema),
+    agents: z.array(AgentEffortSchema),
+  }),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 

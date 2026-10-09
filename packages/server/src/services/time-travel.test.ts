@@ -109,6 +109,12 @@ function buildHistory() {
   svc.subtasks.update(s1!.id, { commits: ['1234567'] });
   checkpoint('links');
 
+  // Effort is measurement metadata, not tracked state: its subtask.updated rows must not disturb the undo.
+  svc.subtasks.update(s1!.id, { effort: { seconds: 42, inputTokens: 10 } }, { agentId: alice.id });
+  svc.subtasks.update(s3!.id, { effort: { seconds: 7 }, title: 'a3 measured' });
+  svc.subtasks.update(s1!.id, { effort: null });
+  checkpoint('effort (not tracked)');
+
   svc.tasks.addLinks(b.id, { prs: ['https://github.com/o/r/pull/1'], commits: ['fedcba9'] });
   svc.tasks.addLinks(b.id, { prs: ['https://github.com/o/r/pull/2'] });
   checkpoint('prs added');

@@ -456,4 +456,12 @@ CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_a
 ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    // Measured effort of a subtask (CONTRACT "Subtask effort"): nullable JSON {seconds, inputTokens?, outputTokens?,
+    // cacheReadTokens?, measuredAt, agentId}. No backfill: existing rows read as null.
+    id: '0024_subtask_effort',
+    sql: `
+ALTER TABLE subtasks ADD COLUMN effort TEXT;
+`,
+  },
 ];

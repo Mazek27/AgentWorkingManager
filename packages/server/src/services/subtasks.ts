@@ -1,5 +1,5 @@
 import { asc, eq, max } from 'drizzle-orm';
-import type { AddSubtasksInput, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
+import type { AddSubtasksInput, Effort, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -102,6 +102,8 @@ export function createSubtasksService(
     /**
      * A status change promotes a `todo` parent task to `in_progress` (CONTRACT status rules).
      * `files` / `commits` REPLACE the subtask's links (`links.changed`; bumps the task, never promotes it).
+     * `effort` REPLACES the measured effort, stamped with `measuredAt` = now and the actor's agent (null clears; CONTRACT
+     * "Subtask effort"): its own `subtask.updated {changed: ['effort'], effort}` row; never a status change or promotion.
      */
     update(id: string, input: UpdateSubtaskInput, actor?: Actor): Subtask {
       const result = ctx.mutate(() => {
@@ -121,18 +123,22 @@ export function createSubtasksService(
         }
         const linkDiff = diffLinks(prevLinks, nextLinks);
         const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
-        if (changed.length === 0 && !statusChanged && !linksChanged) return sub;
+        // A measurement always replaces (a new measuredAt); clearing an unmeasured subtask is a no-op.
+        const effortChanged = input.effort !== undefined && (input.effort !== null || sub.effort !== null);
+        if (changed.length === 0 && !statusChanged && !linksChanged && !effortChanged) return sub;
         // Notes history: keep the text being replaced or cleared (no-op when it was empty).
         const notesVersionId =
           patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor) : null;
 
         const ts = now();
+        const effort: Effort | null = input.effort ? { ...input.effort, measuredAt: ts, agentId: actor?.agentId ?? null } : null;
         const updated = db
           .update(subtasks)
           .set({
             ...patch,
             ...(statusChanged ? { status: input.status } : {}),
             ...(linksChanged ? nextLinks : {}),
+            ...(effortChanged ? { effort } : {}),
             updatedAt: ts,
           })
           .where(eq(subtasks.id, id))
@@ -151,6 +157,8 @@ export function createSubtasksService(
           // Time travel undoes the row with the replaced values (`undoData`).
           deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed, ...undoData(sub, changed, notesVersionId) } });
         }
+        // Measurement metadata: not tracked by time travel, so no undo data (CONTRACT "Time travel").
+        if (effortChanged) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed: ['effort'], effort } });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
         if (statusChanged) promoteParent(task, actor, ts);

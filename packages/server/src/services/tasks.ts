@@ -53,6 +53,7 @@ import {
   dependencyRefs,
   decodeTaskCursor,
   dependentIds,
+  effortTotals,
   liveTask,
   needsInputTask,
   orphanedTask,
@@ -224,16 +225,18 @@ export function createTasksService(
     const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask));
     if (!task) return null;
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
+    const subs = subtasksOf(db, id);
     return {
       ...task,
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
-      subtasks: subtasksOf(db, id),
+      subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
+      effort: effortTotals(subs),
     };
   }
 
