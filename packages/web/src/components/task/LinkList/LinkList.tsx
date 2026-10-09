@@ -31,7 +31,7 @@ export function LinkList({ files, commits, prs = [], project, onRemove, onAdd, r
   const rows = linkRows({ files, commits }, project, editorPrefs);
   return (
     <div className="space-y-2.5 text-sm">
-      {prs.length > 0 && <PrChips prs={prs} />}
+      {prs.length > 0 && <PrChips prs={prs} idPrefix={idPrefix} />}
       {rows.length === 0 ? (
         prs.length === 0 && <p className="text-sm text-muted">No linked files or commits.</p>
       ) : (

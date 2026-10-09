@@ -3,10 +3,11 @@ import { Icon } from '@/components/ui/Icon';
 import { prLabel } from '@/lib/prs';
 
 /** "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip), opening in a new tab. */
-export function PrChips({ prs }: { prs: string[] }) {
+export function PrChips({ prs, idPrefix }: { prs: string[]; idPrefix: string }) {
+  const headingId = `${idPrefix}-prs-heading`;
   return (
-    <section aria-labelledby="pr-chips-heading" className="space-y-1.5">
-      <h3 id="pr-chips-heading" className="text-xs font-medium text-muted">
+    <section aria-labelledby={headingId} className="space-y-1.5">
+      <h3 id={headingId} className="text-xs font-medium text-muted">
         Pull requests
       </h3>
       <ul className="flex flex-wrap gap-1.5">

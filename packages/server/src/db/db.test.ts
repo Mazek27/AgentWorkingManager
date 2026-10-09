@@ -759,6 +759,9 @@ describe('migration 0023_task_prs', () => {
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.tasks.get('t')).toMatchObject({ prs: [], prCount: 0 });
     expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
+    // A corrupt value never breaks the lists: prCount reads 0.
+    sqlite.prepare('UPDATE tasks SET prs = ? WHERE id = ?').run('not json', 't');
+    expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
     sqlite.close();
   });
 });

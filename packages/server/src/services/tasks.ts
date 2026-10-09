@@ -31,7 +31,7 @@ import {
   type UpdateTaskInput,
 } from '@awm/shared';
 import { projects, subtasks, taskDependencies, tasks } from '../db/schema.js';
-import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -1022,6 +1022,8 @@ export function createTasksService(
     addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: { at?: string } = {}): LinksResult {
       const result = ctx.mutate((): LinksResult => {
         const task = mustGetTask(id);
+        // Same rule as the AddLinksInput schema, for callers that skip it.
+        if (input.subtaskId && input.prs?.length) throw new InvalidInputError('prs are task-level: omit subtaskId');
         let sub: { id: string; files: string[]; commits: string[] } | undefined;
         if (input.subtaskId) {
           const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
