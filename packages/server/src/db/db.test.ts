@@ -739,3 +739,26 @@ describe('migration 0021_agent_cleanup', () => {
     sqlite.close();
   });
 });
+
+describe('migration 0023_task_prs', () => {
+  it('adds tasks.prs (existing tasks read as [] and prCount 0); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
+
+    const upTo0023 = MIGRATIONS.filter((m) => m.id < '0024');
+    expect(runMigrations(sqlite, upTo0023)).toEqual(['0023_task_prs']);
+    expect(runMigrations(sqlite, upTo0023)).toEqual([]);
+    expect(sqlite.prepare('SELECT prs FROM tasks WHERE id = ?').pluck().get('t')).toBe('[]');
+
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.tasks.get('t')).toMatchObject({ prs: [], prCount: 0 });
+    expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
+    sqlite.close();
+  });
+});

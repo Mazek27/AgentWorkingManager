@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close';
+export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request';
 
-/** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar). */
+/** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request after Lucide). */
 const PATHS: Record<IconName, ReactNode> = {
   'chevron-down': <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12l5 5L20 7" />,
@@ -22,6 +22,13 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  'git-pull-request': (
+    <>
+      <circle cx="18" cy="18" r="3" />
+      <circle cx="6" cy="6" r="3" />
+      <path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" />
+    </>
+  ),
 };
 
 /** Inline SVG glyph (D-4: no icon library). Decorative (`aria-hidden`); size and colour via `className` (default `size-4`). */

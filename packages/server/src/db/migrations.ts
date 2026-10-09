@@ -448,4 +448,12 @@ CREATE TABLE IF NOT EXISTS project_digests (
 CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_at);
 `,
   },
+  {
+    // Pull requests linked to a task (CONTRACT "Links"): a JSON array of URLs, task-level only (subtasks have none).
+    // Existing rows read as `[]`. Lists select only its length (`prCount`).
+    id: '0023_task_prs',
+    sql: `
+ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];

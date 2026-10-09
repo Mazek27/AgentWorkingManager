@@ -138,6 +138,8 @@ export const tasks = sqliteTable(
     /** Linked files / commits (JSON arrays, CONTRACT "Links"). Never selected for task lists. */
     files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Linked pull request URLs (JSON array, CONTRACT "Links"; task-level only). Lists select only `prCount`. */
+    prs: text('prs', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** DoD snapshot taken when the task became done (JSON DodCheck); null = none recorded. */
     dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
     /** When the task was archived (CONTRACT "Archiving"); null = not archived. Archived implies status done. */

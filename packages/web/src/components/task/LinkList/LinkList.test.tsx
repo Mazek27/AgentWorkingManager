@@ -76,4 +76,18 @@ describe('LinkList', () => {
   it('says so when nothing is linked', () => {
     expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain('No linked files or commits.');
   });
+
+  it('shows linked pull requests as chips above the files, opening in a new tab with the URL as tooltip', () => {
+    const pr = 'https://github.com/o/r/pull/12';
+    const html = renderStatic(<LinkList {...links} prs={[pr]} project={project} />);
+    expect(html).toContain('>Pull requests</h3>');
+    expect(html).toMatch(/<a href="https:\/\/github.com\/o\/r\/pull\/12" target="_blank" rel="noreferrer"[^>]*>/);
+    expect(html).toContain(`data-tip="${pr}"`);
+    expect(html).toContain('PR #12</a>');
+    expect(html.indexOf('PR #12')).toBeLessThan(html.indexOf('src/a.ts'));
+    const onlyPrs = renderStatic(<LinkList files={[]} commits={[]} prs={[pr]} project={project} />);
+    expect(onlyPrs).toContain('PR #12');
+    expect(onlyPrs).not.toContain('No linked files or commits.');
+    expect(renderStatic(<LinkList {...links} project={project} />)).not.toContain('Pull requests');
+  });
 });

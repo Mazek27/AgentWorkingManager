@@ -40,6 +40,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   isReady: true,
   orphaned: false,
   openQuestions: 0,
+  prCount: 0,
   ...extra,
 });
 
@@ -59,6 +60,15 @@ describe('TaskChips', () => {
     expect(one).toContain('bg-purple-chip');
     expect(render(task({ openQuestions: 3 }))).toContain('needs input (3)');
     expect(renderToStaticMarkup(<NeedsInputBadge count={0} />)).toBe('');
+  });
+
+  it('shows a pull-request badge with the count only when PRs are linked', () => {
+    expect(render(task())).not.toContain('linked PR');
+    const one = render(task({ prCount: 1 }));
+    expect(one).toContain('aria-label="1 linked PR"');
+    expect(one).toContain('data-tip="1 linked PR"');
+    expect(one).toContain('<svg');
+    expect(render(task({ prCount: 3 }))).toContain('aria-label="3 linked PRs"');
   });
 
   it('shows "agent idle" only with idleHint, for an in-progress task whose agent is idle (not live, not stale)', () => {

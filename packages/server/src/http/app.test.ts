@@ -1104,6 +1104,28 @@ describe('links over REST', () => {
     expect(await res.json()).toMatchObject({ error: 'Too many files linked (max 200)' });
   });
 
+  it('POST /api/tasks/:id/links links PRs to the task; 400 with subtaskId or a non-http URL; 409 over 20; PATCH prs replaces', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const pr = 'https://github.com/o/r/pull/5';
+    const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: [`${pr}/`] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: t.id, prs: [pr], prCount: 1 });
+    const withSub = await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: t.subtasks[0]!.id, prs: [pr] }));
+    expect(withSub.status).toBe(400);
+    expect(JSON.stringify(await withSub.json())).toContain('prs are task-level: omit subtaskId');
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: ['javascript:alert(1)'] }))).status).toBe(400);
+    const many = Array.from({ length: 20 }, (_, i) => `https://github.com/o/r/pull/${100 + i}`);
+    const over = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: many }));
+    expect(over.status).toBe(409);
+    expect(await over.json()).toMatchObject({ error: 'Too many PRs linked (max 20)' });
+    const listed = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as Array<Record<string, unknown>>;
+    expect(listed[0]).toMatchObject({ prCount: 1 });
+    expect(listed[0]).not.toHaveProperty('prs');
+    const patched = await app.request(`/api/tasks/${t.id}`, json('PATCH', { prs: [] }));
+    expect(await patched.json()).toMatchObject({ prs: [], prCount: 0 });
+  });
+
   it('PATCH /api/tasks/:id and /api/subtasks/:id replace files/commits', async () => {
     const p = await createProject();
     const t = await createTask(p.id);

@@ -188,9 +188,9 @@ export function describeActivity(a: Activity): string {
   return a.payload.via === 'restore' ? `${text} (board restore)` : text;
 }
 
-/** "linked 2 files, 1 commit" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */
+/** "linked 2 files, 1 commit, 1 PR" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */
 function describeLinks(p: Record<string, unknown>): string {
-  const count = (side: unknown, key: 'files' | 'commits') => {
+  const count = (side: unknown, key: 'files' | 'commits' | 'prs') => {
     const list = side && typeof side === 'object' ? (side as Record<string, unknown>)[key] : undefined;
     return Array.isArray(list) ? list.length : 0;
   };
@@ -198,6 +198,7 @@ function describeLinks(p: Record<string, unknown>): string {
     [
       count(side, 'files') > 0 ? countLabel(count(side, 'files'), 'file') : '',
       count(side, 'commits') > 0 ? countLabel(count(side, 'commits'), 'commit') : '',
+      count(side, 'prs') > 0 ? countLabel(count(side, 'prs'), 'PR') : '',
     ]
       .filter(Boolean)
       .join(', ');
