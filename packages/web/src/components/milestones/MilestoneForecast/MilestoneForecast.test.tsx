@@ -13,7 +13,7 @@ const milestone = (over: Partial<MilestoneWithCounts> = {}): MilestoneWithCounts
   dueDate: '2026-10-11',
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
-  taskCounts: { total: 4, todo: 1, in_progress: 0, blocked: 0, done: 3 },
+  taskCounts: { total: 4, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 3 },
   ...over,
 });
 
@@ -29,7 +29,7 @@ describe('MilestoneRiskChip', () => {
     const data = [[keys.milestoneForecast('p1', 'm1'), forecast()]] as const;
     expect(renderStatic(<MilestoneRiskChip projectId="p1" milestone={milestone()} />)).toBe('');
     expect(renderStatic(<MilestoneRiskChip projectId="p1" milestone={milestone({ dueDate: null })} />, { data })).toBe('');
-    const allDone = milestone({ taskCounts: { total: 3, todo: 0, in_progress: 0, blocked: 0, done: 3 } });
+    const allDone = milestone({ taskCounts: { total: 3, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 3 } });
     expect(renderStatic(<MilestoneRiskChip projectId="p1" milestone={allDone} />, { data })).toBe('');
   });
 });

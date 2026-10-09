@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import {
   HANDOFF_BRIEF_TEXT_MAX,
+  NOT_ORPHANABLE_STATUSES,
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
@@ -392,9 +393,9 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
 // Paged task list and task index (CONTRACT "Pagination")
 // ---------------------------------------------------------------------------
 
-/** Condition on `tasks`: `orphaned` (isTaskOrphaned) in SQL: not done and the assignee is marked stale. */
+/** Condition on `tasks`: `orphaned` (isTaskOrphaned) in SQL: not done / in review and the assignee is marked stale. */
 export const orphanedTask: SQL = and(
-  ne(tasks.status, 'done'),
+  notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]),
   sql`EXISTS (SELECT 1 FROM ${agents} WHERE ${agents.id} = ${tasks.assignedAgentId} AND ${agents.staleAt} IS NOT NULL)`,
 )!;
 
@@ -492,7 +493,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
-  const counts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
+  const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
   for (const r of rows) {
     counts.all += 1;
     counts[r.status] += 1;

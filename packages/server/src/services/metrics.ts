@@ -69,8 +69,8 @@ interface Track {
   firstInProgressAt: number | null;
 }
 
-const zeroMs = (): StatusMs => ({ todo: 0, in_progress: 0, done: 0, blocked: 0 });
-const sumMs = (ms: StatusMs) => ms.todo + ms.in_progress + ms.done + ms.blocked;
+const zeroMs = (): StatusMs => ({ todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 });
+const sumMs = (ms: StatusMs) => ms.todo + ms.in_progress + ms.in_review + ms.done + ms.blocked;
 const statusOf = (v: unknown): Status | null => {
   const r = StatusSchema.safeParse(v);
   return r.success ? r.data : null;
@@ -357,7 +357,14 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     if (pb !== undefined) return 1;
     return a.since - b.since;
   };
-  const toSubtask = (tr: Track): SubtaskMetrics => ({ id: tr.id, title: tr.title, status: tr.status, deleted: tr.deleted, statusMs: tr.ms });
+  // Subtask tracks only ever hold subtask statuses (never `in_review`).
+  const toSubtask = (tr: Track): SubtaskMetrics => ({
+    id: tr.id,
+    title: tr.title,
+    status: tr.status as SubtaskMetrics['status'],
+    deleted: tr.deleted,
+    statusMs: tr.ms,
+  });
 
   const visibleTasks = [...taskTracks.values()].filter(visible);
   const listed = visibleTasks

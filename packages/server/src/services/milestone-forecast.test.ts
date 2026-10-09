@@ -191,4 +191,18 @@ describe('computeMilestoneForecast', () => {
     expect(f.points[0]!.date).toBe('2025-10-09');
     expect(f.points[0]).toMatchObject({ total: 1, open: 1 });
   });
+
+  it('counts a task in review as open until it is approved (CONTRACT "Review gate")', () => {
+    const rows = [
+      created('a'),
+      created('b'),
+      moved('a', '2026-10-03T10:00:00.000Z', 'in_progress', 'in_review'),
+      moved('b', '2026-10-04T10:00:00.000Z', 'in_progress', 'in_review'),
+      moved('b', '2026-10-06T10:00:00.000Z', 'in_review', 'done'),
+    ];
+    const f = computeMilestoneForecast({ milestone: base(null).milestone, tasks: [task('a', 'in_review'), task('b', 'done')], rows, now: NOW });
+    expect(f.points.find((p) => p.date === '2026-10-05')).toMatchObject({ open: 2, done: 0 });
+    expect(f.points.at(-1)).toMatchObject({ open: 1, done: 1 });
+    expect(f.open).toBe(1);
+  });
 });

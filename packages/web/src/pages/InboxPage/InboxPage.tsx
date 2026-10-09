@@ -4,6 +4,8 @@ import { useAgents, useOverview, useProjects, useQuestionsAcross, type QuestionW
 import { EmptyState } from '@/components/common/EmptyState';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
+import { ReviewDetail } from '@/components/inbox/ReviewDetail';
+import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { useTick } from '@/hooks/useTick';
 import { selectNext, sortQuestions } from '@/lib/inbox';
@@ -14,15 +16,17 @@ import { taskPath } from '@/lib/hrefs';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
- * link), `?project=<id>` (pre-filter), `?tab=answered`. j / k walk the rows, o / Enter open the task; digits and
- * Ctrl+Enter live in `QuestionDetail`.
+ * link), `?project=<id>` (pre-filter), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
+ * `in_review` from the overview, shown while any project has the review gate or a task is in review; CONTRACT
+ * "Review gate"). j / k walk the rows, o / Enter open the task; digits and Ctrl+Enter live in `QuestionDetail`.
  */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
-  const tab: InboxTab = params.get('tab') === 'answered' ? 'answered' : 'open';
+  const tabParam = params.get('tab');
+  const tab: InboxTab = tabParam === 'answered' ? 'answered' : tabParam === 'review' ? 'review' : 'open';
   const projectFilter = params.get('project');
   const requested = params.get('question');
-  const questions = useQuestionsAcross(tab);
+  const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
   const overview = useOverview();
   const agents = useAgents();
@@ -36,6 +40,16 @@ export function InboxPage() {
   const selected = list.find((q) => q.id === requested) ?? list[0];
 
   const taskById = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
+  // Tasks waiting for the human's review, oldest first (they have waited longest).
+  const reviewTasks = useMemo(
+    () =>
+      (overview.data?.tasks ?? [])
+        .filter((t) => t.status === 'in_review' && (!projectFilter || t.projectId === projectFilter))
+        .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0)),
+    [overview.data, projectFilter],
+  );
+  const requestedTask = params.get('task');
+  const selectedReview = reviewTasks.find((t) => t.id === requestedTask) ?? reviewTasks[0];
   const agentById = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
   const askerOf = (q: QuestionWithProject) => (q.askedByAgentId ? agentById.get(q.askedByAgentId) : undefined);
 
@@ -49,7 +63,14 @@ export function InboxPage() {
   };
   const hrefOf = (id: string) => `/inbox?${withParams({ question: id })}`;
   const select = (id: string | null) => setParams(withParams({ question: id }), { replace: true });
-  const setTab = (t: InboxTab) => setParams(withParams({ tab: t === 'open' ? null : t, question: null }), { replace: true });
+  const setTab = (t: InboxTab) => setParams(withParams({ tab: t === 'open' ? null : t, question: null, task: null }), { replace: true });
+  const reviewHrefOf = (id: string) => `/inbox?${withParams({ task: id })}`;
+  /** After an approval / send-back: the next task in review, or none when this was the only one. */
+  const advanceReview = () => {
+    const i = reviewTasks.findIndex((t) => t.id === selectedReview?.id);
+    const next = reviewTasks[i + 1] ?? reviewTasks[i - 1];
+    setParams(withParams({ task: next?.id ?? null }), { replace: true });
+  };
   /** Skip / after answering: the next row, or none when this was the only one. */
   const advance = () => {
     const next = selectNext(list, selected?.id);
@@ -60,12 +81,26 @@ export function InboxPage() {
   const openCount = inboxCount(projectFilter ? allProjects.filter((p) => p.id === projectFilter) : allProjects);
   const filterName = projectFilter ? (allProjects.find((p) => p.id === projectFilter)?.name ?? projectFilter) : null;
 
+  const allowReview = reviewTasks.length > 0 || tab === 'review' || allProjects.some((p) => p.reviewRequired === true);
+
   const openSelected = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
+    if (tab === 'review') {
+      if (!selectedReview) return false;
+      navigate(taskPath(selectedReview.projectId, selectedReview.id));
+      return;
+    }
     if (!selected) return false;
     navigate(taskPath(selected.projectId, selected.taskId, { focusQuestion: true }));
   };
   const step = (dir: 1 | -1) => () => {
+    if (tab === 'review') {
+      const i = reviewTasks.findIndex((t) => t.id === selectedReview?.id);
+      const next = reviewTasks[i + dir];
+      if (!next) return false;
+      setParams(withParams({ task: next.id }), { replace: true });
+      return;
+    }
     const next = selectNext(list, selected?.id, dir);
     if (next === null) return false;
     select(next);
@@ -90,8 +125,38 @@ export function InboxPage() {
         isPending={questions.isPending}
         error={questions.error}
         filter={filterName ? { name: filterName, clearHref: `/inbox?${withParams({ project: null, question: null })}` } : undefined}
+        review={
+          allowReview
+            ? {
+                count: reviewTasks.length,
+                body:
+                  reviewTasks.length === 0 ? (
+                    <p className="px-5 py-3 text-sm text-muted">{overview.isPending ? 'Loading…' : 'No tasks waiting for review.'}</p>
+                  ) : (
+                    <div>
+                      {reviewTasks.map((t) => (
+                        <ReviewTaskRow key={t.id} task={t} href={reviewHrefOf(t.id)} selected={t.id === selectedReview?.id} now={now} />
+                      ))}
+                    </div>
+                  ),
+              }
+            : undefined
+        }
       />
-      {selected ? (
+      {tab === 'review' ? (
+        selectedReview ? (
+          <ReviewDetail key={selectedReview.id} taskId={selectedReview.id} projectId={selectedReview.projectId} onResolved={advanceReview} />
+        ) : (
+          <section aria-label="Selected task in review" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
+            <div className="w-full max-w-[720px]">
+              <EmptyState
+                title="Nothing to review"
+                description="Tasks that agents finish with In review (projects with the review gate) land here; approve them or send them back."
+              />
+            </div>
+          </section>
+        )
+      ) : selected ? (
         <QuestionDetail
           key={selected.id}
           question={selected}

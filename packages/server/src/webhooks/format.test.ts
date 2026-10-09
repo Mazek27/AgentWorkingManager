@@ -32,6 +32,15 @@ describe('summaryLine', () => {
     ).toBe('awm: claude-code deleted document "spec.md" from subtask "Write tests" of "Fix login"');
     expect(summaryLine(env({ event: 'links.changed' }))).toBe('awm: claude-code links.changed task "Fix login"');
   });
+
+  it('describes the review gate: in_review and a task sent back', () => {
+    expect(summaryLine(env({ data: { from: 'in_progress', to: 'in_review' } }))).toBe('awm: claude-code task "Fix login" in_progress → in_review');
+    const returned = env({ agent: null, event: 'task.returned', data: { comment: 'Add tests', toAgentId: 'g1' } });
+    expect(summaryLine(returned)).toBe('awm: UI sent task "Fix login" back from review');
+    expect(renderBody('ntfy', returned).headers.Tags).toBe('leftwards_arrow_with_hook');
+    expect(renderBody('ntfy', returned).body).toContain('Add tests');
+    expect(renderBody('ntfy', env({ data: { from: 'in_progress', to: 'in_review' } })).headers.Tags).toBe('eyes');
+  });
 });
 
 describe('summaryLine (decisions)', () => {

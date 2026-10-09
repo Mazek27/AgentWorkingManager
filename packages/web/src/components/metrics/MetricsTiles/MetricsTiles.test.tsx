@@ -4,7 +4,7 @@ import { MetricsTiles } from './MetricsTiles';
 
 const H = 3_600_000;
 const totals = (medianMs: number | null, avgMs: number | null) => ({
-  statusMs: { todo: 0, in_progress: 0, blocked: 0, done: 0 },
+  statusMs: { todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 },
   tasksCompleted: 9,
   subtasksCompleted: 40,
   cycleMs: { count: medianMs === null ? 0 : 3, medianMs, avgMs },

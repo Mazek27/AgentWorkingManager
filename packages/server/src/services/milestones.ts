@@ -26,7 +26,7 @@ export type MilestonesService = ReturnType<typeof createMilestonesService>;
 
 const UPDATABLE = ['name', 'description', 'dueDate'] as const;
 
-const emptyCounts = (): MilestoneTaskCounts => ({ total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 });
+const emptyCounts = (): MilestoneTaskCounts => ({ total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 });
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {

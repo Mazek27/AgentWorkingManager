@@ -151,7 +151,7 @@ describe('applyTaskMove', () => {
   it('updates status and counts in the task index', () => {
     const index: TaskIndex = {
       tasks: [{ id: 'x', title: 'X', status: 'todo', archivedAt: null }],
-      counts: { all: 1, todo: 1, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 },
+      counts: { all: 1, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 },
     };
     const next = applyTaskMove(keys.taskIndex('p1', false), index, { id: 'x', status: 'done', beforeId: null }, undefined) as TaskIndex;
     expect(next.tasks[0]!.status).toBe('done');

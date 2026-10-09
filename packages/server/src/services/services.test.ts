@@ -56,7 +56,7 @@ describe('projects', () => {
     svc.tasks.create({ projectId: p.id, title: 'b', status: 'done' });
     svc.tasks.create({ projectId: p.id, title: 'c', status: 'done' });
     const list = svc.projects.list();
-    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({ total: 3, todo: 1, in_progress: 0, done: 2, blocked: 0 });
+    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({ total: 3, todo: 1, in_progress: 0, in_review: 0, done: 2, blocked: 0 });
     expect(list.find((x) => x.name === 'empty')?.taskCounts.total).toBe(0);
   });
 
@@ -2114,8 +2114,8 @@ describe('milestones', () => {
     expect(m).toMatchObject({ projectId: p.id, name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
     svc.milestones.create(p.id, { name: 'Beta' });
     expect(svc.milestones.list(p.id).map((x) => [x.name, x.taskCounts])).toEqual([
-      ['Beta', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
-      ['v1.0', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
+      ['Beta', { total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 }],
+      ['v1.0', { total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 }],
     ]);
     expect(events).toContainEqual({ type: 'milestone.changed', projectId: p.id });
     expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });

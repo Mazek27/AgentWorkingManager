@@ -3,6 +3,7 @@ import { DIGEST_LIMITS, STATUSES, type ProjectDigest } from '@awm/shared';
 const STATUS_LABEL: Record<(typeof STATUSES)[number], string> = {
   todo: 'todo',
   in_progress: 'in progress',
+  in_review: 'in review',
   blocked: 'blocked',
   done: 'done',
 };
@@ -34,7 +35,10 @@ function section<T>(lines: string[], title: string, s: { total: number; items: T
 /** Markdown of a digest (pure; empty sections are left out). Cut at DIGEST_LIMITS.markdownMax with a note. */
 export function renderDigestMarkdown(d: ProjectDigest): string {
   const lines: string[] = [`# ${oneLine(d.project.name)} digest`, `_${stamp(d.since)} to ${stamp(d.until)} UTC_`];
-  const board = STATUSES.map((st) => `${STATUS_LABEL[st]} ${d.statusCounts[st] ?? 0}`);
+  // `in review` only while tasks are in review (a project without the review gate reads as before).
+  const board = STATUSES.filter((st) => st !== 'in_review' || (d.statusCounts[st] ?? 0) > 0).map(
+    (st) => `${STATUS_LABEL[st]} ${d.statusCounts[st] ?? 0}`,
+  );
   lines.push('', `**Board now:** ${board.join(' · ')}`);
 
   section(
@@ -63,6 +67,14 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (q) => `${oneLine(q.question)} — on **${oneLine(q.taskTitle)}**${q.askedBy ? `, asked by ${oneLine(q.askedBy)}` : ''}`,
     'questions',
   );
+  section(
+    lines,
+    'In review',
+    d.inReview,
+    (t) =>
+      `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${t.agentName ? ` (${oneLine(t.agentName)})` : ''}, waiting since ${stamp(t.updatedAt)}`,
+    'tasks',
+  );
   section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`, 'tasks');
   section(
     lines,
@@ -71,7 +83,7 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (a) => `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
     'agents',
   );
-  const sections = [d.closed, d.opened, d.blocked, d.questions, d.orphaned, d.agents];
+  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.agents];
   if (sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
 
   const text = lines.join('\n');

@@ -15,6 +15,7 @@ import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { boardStatuses, showReviewColumn } from '@/lib/status';
 import { parseAt } from '@/lib/timeTravel';
 
 /**
@@ -44,23 +45,27 @@ export function BoardPage() {
 function LiveBoard() {
   const { project, agents, openNewTask } = useProjectLayout();
   const projectId = project.id;
-  const pt = useProjectTasks({ projectId, view: 'board', openNewTask });
+  const pt = useProjectTasks({ projectId, view: 'board', openNewTask, reviewRequired: project.reviewRequired });
   const { feed, columns, visible, counts, filtersActive, reorderable, trash } = pt;
   const totals = useMemo(
     () => ({
       todo: columns.todo.total,
       in_progress: columns.in_progress.total,
+      in_review: columns.in_review.total,
       blocked: columns.blocked.total,
       done: columns.done.total,
     }),
-    [columns.todo.total, columns.in_progress.total, columns.blocked.total, columns.done.total],
+    [columns.todo.total, columns.in_progress.total, columns.in_review.total, columns.blocked.total, columns.done.total],
   );
   const partial = {
     todo: columns.todo.hasNextPage,
     in_progress: columns.in_progress.hasNextPage,
+    in_review: columns.in_review.hasNextPage,
     blocked: columns.blocked.hasNextPage,
     done: columns.done.hasNextPage,
   };
+  // The In review column shows with the review gate, or while tasks are still in review (CONTRACT "Review gate").
+  const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
 
@@ -106,6 +111,7 @@ function LiveBoard() {
                   onArchive={archive.onOpen}
                   totals={totals}
                   partial={partial}
+                  statuses={statuses}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
                   columnEnd={(status) => (
                     <LoadMore

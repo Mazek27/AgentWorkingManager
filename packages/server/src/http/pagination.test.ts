@@ -251,12 +251,12 @@ describe('GET /api/projects/:id/tasks/index', () => {
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
     expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null });
-    expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
+    expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
 
     const withArchived = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index?includeArchived=true`));
     expect(withArchived.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C', 'D']);
     expect(withArchived.tasks[3]!.archivedAt).toEqual(expect.any(String));
-    expect(withArchived.counts).toEqual({ all: 4, todo: 1, in_progress: 0, blocked: 1, done: 2, orphaned: 1, needsInput: 1, archived: 1 });
+    expect(withArchived.counts).toEqual({ all: 4, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 2, orphaned: 1, needsInput: 1, archived: 1 });
 
     expect((await get('/api/projects/nope/tasks/index')).status).toBe(404);
     expect((await get(`/api/projects/${p.id}/tasks/index?includeArchived=bogus`)).status).toBe(400);
@@ -357,7 +357,7 @@ describe('GET /api/projects/:id/milestones/page', () => {
     expect(last.items).toEqual(all.slice(10));
     const mid = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?limit=3&offset=1`));
     expect(mid.items.map((m) => m.name)).toEqual(all.slice(1, 4).map((m) => m.name));
-    expect(all.find((m) => m.id === beta.id)!.taskCounts).toEqual({ total: 2, todo: 0, in_progress: 0, done: 1, blocked: 1 });
+    expect(all.find((m) => m.id === beta.id)!.taskCounts).toEqual({ total: 2, todo: 0, in_progress: 0, in_review: 0, done: 1, blocked: 1 });
     const past = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?offset=100`));
     expect(past).toEqual({ items: [], total: 12 });
 
