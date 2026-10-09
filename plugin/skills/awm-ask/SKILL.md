@@ -23,7 +23,7 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 3. **Toast (best effort).** Run the script with Bash or PowerShell:
 
    ```
-   node "<dir>/awm-notify.mjs" --title "AWM: question on #<taskId>" --message "<question> [a / b / c]"
+   node "<dir>/awm-notify.mjs" --title="AWM: question on #<taskId>" --message="<question> [a / b / c]"
    ```
 
    The ` [a / b / c]` part lists the options joined with ` / `; leave it out without options. **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, tell the user this skill needs the AWM plugin's session-start context (start a new session) and stop. Quote the texts so the shell does not expand them: in Bash use single quotes (`'it'\''s'` for a `'`), in PowerShell single quotes (`''` for a `'`), or leave `$`, backticks and quotes out of the toast text. The script prints `{"shown":true}` or `{"shown":false}`; ignore any failure, the question is on the board either way.
