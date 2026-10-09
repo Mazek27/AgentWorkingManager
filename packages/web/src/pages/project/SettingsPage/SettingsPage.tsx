@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '@/api/queries';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
+import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
 import { DodSection } from '@/components/settings/DodSection';
 import { EditorSection } from '@/components/settings/EditorSection';
 import { ExportSection } from '@/components/settings/ExportSection';
@@ -16,7 +17,7 @@ import { disabledCount } from '@/lib/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Editor, Definition of
- * Done, Templates, Recurring tasks, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
+ * Done, Agents, Templates, Recurring tasks, Webhooks, GitHub and "Export and trash" sections. `#<section>` (also from the
  * retired /webhooks route) scrolls to the section; the old
  * `#milestones` anchor redirects to the Milestones tab.
  */
@@ -39,6 +40,7 @@ export function SettingsPage() {
         <GeneralSection key={project.id} project={project} />
         <EditorSection project={project} />
         <DodSection project={project} />
+        <AgentCleanupSection key={project.id} project={project} />
         <TemplatesSection projectId={project.id} />
         <SchedulesSection projectId={project.id} />
         <WebhooksSection projectId={project.id} />

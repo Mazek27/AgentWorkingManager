@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm';
 import {
   AGENT_STALE_AFTER_MS,
   AWM_PROTOCOL_VERSION,
+  DEFAULT_AGENT_CLEANUP,
   REGISTER_HANDOFF_LIMIT,
   isAgentStale,
   isTaskClaimableBy,
@@ -17,7 +18,7 @@ import {
   type RegisterAgentInput,
   type TaskWithCounts,
 } from '@awm/shared';
-import { agents, tasks } from '../db/schema.js';
+import { agents, projects, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -63,6 +64,11 @@ export interface SweepResult {
   taskIds: string[];
 }
 
+/** Result of one cleanup sweep (CONTRACT "Agent cleanup"): the agents removed for being idle. */
+export interface CleanupSweepResult {
+  agentIds: string[];
+}
+
 export interface AgentsConfig {
   /**
    * Stale threshold in ms (default AGENT_STALE_AFTER_MS), used by the sweep and by the claim rule.
@@ -99,15 +105,50 @@ export function createAgentsService(
     for (const taskId of openTaskIds(agent.id)) ctx.emit({ type: 'task.changed', projectId: agent.projectId, taskId });
   };
 
+  /** Queues `agent.changed` at most once per AGENT_EVENT_THROTTLE_MS per agent. */
+  const emitThrottled = (agent: Agent) => {
+    const t = Date.now();
+    if (t - (lastEmitAt.get(agent.id) ?? -Infinity) >= AGENT_EVENT_THROTTLE_MS) {
+      lastEmitAt.set(agent.id, t);
+      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+    }
+  };
+
+  /** Records `agent.restored {name, removedSince}` for `agent` (just un-removed; `removedSince` = the old mark). */
+  const recordRestored = (agent: Agent, removedSince: string) =>
+    deps.activity.record({
+      projectId: agent.projectId,
+      agentId: agent.id,
+      type: 'agent.restored',
+      payload: { name: agent.name, removedSince },
+    });
+
   /**
-   * Slow path of touch, for an agent that is marked stale (or unknown): clears `staleAt`, records
-   * `agent.resumed` and emits `agent.changed` + `task.changed` for its open tasks. Null for unknown ids.
+   * Restores a removed agent that holds open work (at least one open task; CONTRACT "Agent cleanup"): clears
+   * `removedAt`, records `agent.restored` and emits `agent.changed`. Runs inside `ctx.mutate`. No-op (false) for an
+   * unknown or listed agent, or one without open tasks.
+   */
+  const restoreIfWorking = (agentId: string): boolean => {
+    const cur = get(agentId);
+    if (!cur || cur.removedAt === null || openTaskIds(agentId).length === 0) return false;
+    const agent = db.update(agents).set({ removedAt: null }).where(eq(agents.id, agentId)).returning().get();
+    recordRestored(agent, cur.removedAt);
+    lastEmitAt.set(agent.id, Date.now());
+    ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+    return true;
+  };
+
+  /**
+   * Slow path of touch, for an agent that is marked stale or removed (or unknown): clears `staleAt`, records
+   * `agent.resumed` and emits `agent.changed` + `task.changed` for its open tasks when it was stale; restores it
+   * when it was removed and holds open work (`restoreIfWorking`). A removed agent without open tasks only gets its
+   * `lastSeenAt` bumped (throttled `agent.changed`). Null for unknown ids.
    */
   const resume = (agentId: string): Agent | null =>
     ctx.mutate(() => {
       const cur = get(agentId);
       if (!cur) return null;
-      const agent = db
+      let agent = db
         .update(agents)
         .set({ lastSeenAt: now(), staleAt: null })
         .where(eq(agents.id, agentId))
@@ -121,30 +162,29 @@ export function createAgentsService(
           payload: { name: agent.name, staleSince: cur.staleAt },
         });
         emitOpenTasks(agent);
+        lastEmitAt.set(agent.id, Date.now());
+        ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
       }
-      lastEmitAt.set(agent.id, Date.now());
-      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+      if (restoreIfWorking(agentId)) agent = get(agentId)!;
+      else if (!cur.staleAt) emitThrottled(agent);
       return agent;
     });
 
   /**
-   * Bumps lastSeenAt (the agent's heartbeat). Emits `agent.changed` at most once per
-   * AGENT_EVENT_THROTTLE_MS per agent. A stale agent is resumed (see `resume`; not throttled).
-   * Returns null (does not throw) for unknown ids so a stale actor never fails a mutation.
+   * Bumps lastSeenAt (the agent's heartbeat; every agent call, the heartbeat route included). Emits `agent.changed`
+   * at most once per AGENT_EVENT_THROTTLE_MS per agent. A stale agent is resumed, and a removed one is restored only
+   * while it holds open work (see `resume`; not throttled). Returns null (does not throw) for unknown ids so a stale
+   * actor never fails a mutation.
    */
   const touch = (agentId: string): Agent | null => {
     const agent = db
       .update(agents)
       .set({ lastSeenAt: now() })
-      .where(and(eq(agents.id, agentId), isNull(agents.staleAt)))
+      .where(and(eq(agents.id, agentId), isNull(agents.staleAt), isNull(agents.removedAt)))
       .returning()
       .get();
     if (!agent) return resume(agentId);
-    const t = Date.now();
-    if (t - (lastEmitAt.get(agentId) ?? -Infinity) >= AGENT_EVENT_THROTTLE_MS) {
-      lastEmitAt.set(agentId, t);
-      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
-    }
+    emitThrottled(agent);
     return agent;
   };
 
@@ -162,7 +202,7 @@ export function createAgentsService(
         const agent = existing
           ? db
               .update(agents)
-              .set({ lastSeenAt: ts, staleAt: null, sessionLabel: input.sessionLabel ?? existing.sessionLabel })
+              .set({ lastSeenAt: ts, staleAt: null, removedAt: null, sessionLabel: input.sessionLabel ?? existing.sessionLabel })
               .where(eq(agents.id, existing.id))
               .returning()
               .get()
@@ -187,6 +227,8 @@ export function createAgentsService(
           },
           { isNew: !existing },
         );
+        // Registering always restores a removed agent (with or without open work).
+        if (existing?.removedAt) recordRestored(agent, existing.removedAt);
         ctx.emit({ type: 'agent.changed', projectId: project.id });
         // Re-registering un-marks a stale agent: its open tasks are no longer orphaned.
         if (existing?.staleAt) emitOpenTasks(agent);
@@ -219,6 +261,12 @@ export function createAgentsService(
     },
 
     touch,
+
+    /**
+     * Restores the agent when it is removed and now holds open work (CONTRACT "Agent cleanup"); the tasks service calls
+     * it inside the mutation that gave the agent a task (claim, create with agentId, assignment, reopening from done).
+     */
+    restoreIfWorking,
 
     /** `POST /api/agents/:id/heartbeat`: touch, but NotFoundError for an unknown agent. */
     heartbeat(agentId: string): Agent {
@@ -271,6 +319,72 @@ export function createAgentsService(
       });
     },
 
+    /**
+     * Agent cleanup, idle trigger (CONTRACT "Agent cleanup"): in every project whose `agentCleanup.enabled` is set,
+     * removes (sets `removedAt` on) the listed agents last seen more than `idleMinutes` ago, recording
+     * `agent.removed {name, reason: 'idle', lastSeenAt, idleMinutes}` (attributed to the agent) and emitting
+     * `agent.changed` per project. Nothing to remove: no writes, no events.
+     */
+    sweepRemoved(nowMs: number = Date.now()): CleanupSweepResult {
+      const result: CleanupSweepResult = { agentIds: [] };
+      const enabled = db
+        .select({ id: projects.id, agentCleanup: projects.agentCleanup })
+        .from(projects)
+        .all()
+        .filter((p) => p.agentCleanup.enabled);
+      if (enabled.length === 0) return result;
+      const removedAt = new Date(nowMs).toISOString();
+      return ctx.mutate(() => {
+        for (const { id: projectId, agentCleanup } of enabled) {
+          const { idleMinutes } = agentCleanup;
+          const cutoff = new Date(nowMs - idleMinutes * 60_000).toISOString();
+          const removed = db
+            .update(agents)
+            .set({ removedAt })
+            .where(and(eq(agents.projectId, projectId), isNull(agents.removedAt), lt(agents.lastSeenAt, cutoff)))
+            .returning()
+            .all();
+          for (const agent of removed) {
+            deps.activity.record({
+              projectId,
+              agentId: agent.id,
+              type: 'agent.removed',
+              payload: { name: agent.name, reason: 'idle', lastSeenAt: agent.lastSeenAt, idleMinutes },
+            });
+            result.agentIds.push(agent.id);
+          }
+          if (removed.length > 0) ctx.emit({ type: 'agent.changed', projectId });
+        }
+        return result;
+      });
+    },
+
+    /**
+     * Agent cleanup, task-done trigger (CONTRACT "Agent cleanup"); runs inside the `ctx.mutate` that moved `task` to
+     * done. When the project's cleanup is enabled with `onTaskDone` and the task's assignee is listed and has no other
+     * open (not done, not deleted) task, removes it, recording `agent.removed {name, reason: 'task_done', taskId}`
+     * and emitting `agent.changed`. Returns whether the agent was removed.
+     */
+    removeAfterTaskDone(task: { id: string; projectId: string; assignedAgentId: string | null }): boolean {
+      if (!task.assignedAgentId) return false;
+      const cleanup =
+        db.select({ agentCleanup: projects.agentCleanup }).from(projects).where(eq(projects.id, task.projectId)).get()
+          ?.agentCleanup ?? DEFAULT_AGENT_CLEANUP;
+      if (!cleanup.enabled || !cleanup.onTaskDone) return false;
+      const agent = get(task.assignedAgentId);
+      if (!agent || agent.removedAt !== null) return false;
+      if (openTaskIds(agent.id).some((id) => id !== task.id)) return false;
+      db.update(agents).set({ removedAt: now() }).where(eq(agents.id, agent.id)).run();
+      deps.activity.record({
+        projectId: agent.projectId,
+        agentId: agent.id,
+        type: 'agent.removed',
+        payload: { name: agent.name, reason: 'task_done', taskId: task.id },
+      });
+      ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+      return true;
+    },
+
     /** The configured stale threshold in ms (`<= 0` = time-based staleness off). */
     staleAfterMs,
 
@@ -279,12 +393,14 @@ export function createAgentsService(
       return isAgentStale(agent, nowMs, staleAfterMs);
     },
 
-    /** Newest-seen first. */
-    list(projectId?: string): Agent[] {
+    /** Newest-seen first. Removed agents (CONTRACT "Agent cleanup") only with `includeRemoved`. */
+    list(projectId?: string, opts: { includeRemoved?: boolean } = {}): Agent[] {
       return db
         .select()
         .from(agents)
-        .where(projectId ? eq(agents.projectId, projectId) : undefined)
+        .where(
+          and(projectId ? eq(agents.projectId, projectId) : undefined, opts.includeRemoved ? undefined : isNull(agents.removedAt)),
+        )
         .orderBy(desc(agents.lastSeenAt))
         .all();
     },

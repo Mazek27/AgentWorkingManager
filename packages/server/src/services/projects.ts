@@ -1,6 +1,7 @@
 import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
+  type AgentCleanup,
   type CreateProjectInput,
   type DodItem,
   type Project,
@@ -89,7 +90,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
-      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone'>> = {};
+      const patch: Partial<
+        Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup'>
+      > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
@@ -105,6 +108,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.definitionOfDone !== undefined) {
         const next = buildDefinitionOfDone(cur.definitionOfDone, input.definitionOfDone);
         if (!sameDod(next, cur.definitionOfDone)) patch.definitionOfDone = next;
+      }
+      if (input.agentCleanup !== undefined) {
+        // Merged: omitted fields keep their value (CONTRACT "Agent cleanup").
+        const next: AgentCleanup = { ...cur.agentCleanup, ...input.agentCleanup };
+        const c = cur.agentCleanup;
+        if (next.enabled !== c.enabled || next.idleMinutes !== c.idleMinutes || next.onTaskDone !== c.onTaskDone) {
+          patch.agentCleanup = next;
+        }
       }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Toggle } from '@/components/ui/Toggle';
 import { useAgents, useOverview, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
 import { AgentsTable } from '@/components/agents/AgentsTable';
 import type { AgentRowData } from '@/components/agents/AgentRow';
@@ -25,7 +26,9 @@ function parseFilter(raw: string | null): AgentFilter {
  */
 export function AgentsPage() {
   const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all' });
-  const agents = useAgents();
+  const [removedParam, setRemovedParam] = useSearchParamState('removed', (raw) => (raw === '1' ? '1' : '0'), { default: '0' });
+  const showRemoved = removedParam === '1';
+  const agents = useAgents({ includeRemoved: showRemoved });
   const projects = useProjects();
   const overview = useOverview();
   const open = useQuestionsAcross('open');
@@ -52,7 +55,14 @@ export function AgentsPage() {
         title="Agents"
         subtitle="Every agent registered through the MCP server, across projects."
         align="end"
-        actions={<StateFilter value={filter} counts={counts} onChange={setFilter} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Toggle pressed={showRemoved} onPressedChange={(on) => setRemovedParam(on ? '1' : '0')}>
+              Show removed
+            </Toggle>
+            <StateFilter value={filter} counts={counts} onChange={setFilter} />
+          </div>
+        }
       />
 
       {orphaned.length > 0 && (
