@@ -1,13 +1,28 @@
 import type { TaskSummary } from '@awm/shared';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { Card } from '@/components/ui/Card';
+import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { useTick } from '@/hooks/useTick';
+import { fileLink } from '@/lib/editor';
+import type { LinkProject } from '@/lib/links';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 
+/** One file of the handoff, linked to the editor chosen in Settings → Editor (plain text when it has no target). */
+function HandoffFile({ path, project }: { path: string; project: LinkProject | undefined }) {
+  const [prefs] = useEditorPrefs();
+  const { href, reason } = fileLink(path, project, prefs);
+  return (
+    <LinkAnchor href={href} reason={reason} tip={path} className="break-all" linkClassName="hover:text-accent hover:underline">
+      {path}
+    </LinkAnchor>
+  );
+}
+
 /** Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are Markdown. */
-export function HandoffCard({ summary }: { summary: TaskSummary }) {
+export function HandoffCard({ summary, project }: { summary: TaskSummary; project?: LinkProject }) {
   const now = useTick(30_000);
   const remaining = summary.remaining.trim();
   return (
@@ -21,8 +36,8 @@ export function HandoffCard({ summary }: { summary: TaskSummary }) {
           <h3 className={heading}>Files ({summary.files.length})</h3>
           <ul className="max-h-40 space-y-0.5 overflow-y-auto font-mono text-xs text-fg-body">
             {summary.files.map((f) => (
-              <li key={f} className="break-all">
-                {f}
+              <li key={f}>
+                <HandoffFile path={f} project={project} />
               </li>
             ))}
           </ul>

@@ -1,47 +1,50 @@
-import type { Links, Project } from '@awm/shared';
+import type { Links } from '@awm/shared';
+import { DEFAULT_EDITOR_PREFS, fileLink } from '@/lib/editor';
+import type { EditorPrefs } from '@/lib/editor';
 import { countLabel, splitLines } from '@/lib/format';
+import { commitHref } from '@/lib/repo';
+import type { LinkProject } from '@/lib/repo';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
 
 export const shortSha = (sha: string) => sha.slice(0, 7);
 
-const isAbsolute = (p: string) => p.startsWith('/') || /^[A-Za-z]:\//.test(p);
-
-/** `<repoUrl>/commit/<sha>`, or null without a repo URL. */
-export function commitHref(sha: string, repoUrl: string | null | undefined): string | null {
-  return repoUrl ? `${repoUrl}/commit/${encodeURIComponent(sha)}` : null;
-}
+/** Repository helpers (host-aware commit / blob URLs, see `repo.ts`). */
+export { blobHref, commitHref, repoBase, repoHost } from '@/lib/repo';
+export type { LinkProject } from '@/lib/repo';
 
 /**
- * Link target of a linked file: the repo's blob view (`<repoUrl>/blob/HEAD/<path>`) for a relative path when
- * the repo URL is known, else an editor link (`vscode://file/<abs path>`) when the path is absolute or the
- * project's rootPath is known, else null (plain text).
+ * Link target of a linked file for the chosen editor (see `editor.ts`): an editor URL, the repository's blob view,
+ * a custom template result, or null (plain text) with `fileLink` giving the reason.
  */
-export function fileHref(path: string, project: Pick<Project, 'rootPath' | 'repoUrl'> | undefined): string | null {
-  if (project?.repoUrl && !isAbsolute(path)) {
-    return `${project.repoUrl}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`;
-  }
-  let abs: string | null = null;
-  if (isAbsolute(path)) abs = path;
-  else if (project?.rootPath) abs = `${project.rootPath.replace(/\\/g, '/').replace(/\/+$/, '')}/${path}`;
-  if (!abs) return null;
-  return `vscode://file${abs.startsWith('/') ? '' : '/'}${encodeURI(abs)}`;
+export function fileHref(path: string, project: LinkProject | undefined, prefs: EditorPrefs = DEFAULT_EDITOR_PREFS): string | null {
+  return fileLink(path, project, prefs).href;
 }
 
-/** A linked file or commit with its display text and link target (null = plain text). */
+/** A linked file or commit with its display text and link target (null = plain text, `reason` says why). */
 export interface LinkRow {
   kind: keyof Links;
   value: string;
   text: string;
   href: string | null;
+  /** Why there is no link (null with a link). */
+  reason: string | null;
+}
+
+export const NO_COMMIT_LINK_REASON = 'Set the Repository URL in Settings → General to link commits.';
+
+/** Link target of a commit and the reason it has none. */
+export function commitLink(sha: string, project: LinkProject | undefined): { href: string | null; reason: string | null } {
+  const href = commitHref(sha, project);
+  return { href, reason: href ? null : NO_COMMIT_LINK_REASON };
 }
 
 /** Files first, then commits, each with its link target (null = plain text). */
-export function linkRows({ files, commits }: Links, project: Pick<Project, 'rootPath' | 'repoUrl'> | undefined): LinkRow[] {
+export function linkRows({ files, commits }: Links, project: LinkProject | undefined, prefs: EditorPrefs = DEFAULT_EDITOR_PREFS): LinkRow[] {
   return [
-    ...files.map((f): LinkRow => ({ kind: 'files', value: f, text: f, href: fileHref(f, project) })),
-    ...commits.map((c): LinkRow => ({ kind: 'commits', value: c, text: shortSha(c), href: commitHref(c, project?.repoUrl) })),
+    ...files.map((f): LinkRow => ({ kind: 'files', value: f, text: f, ...fileLink(f, project, prefs) })),
+    ...commits.map((c): LinkRow => ({ kind: 'commits', value: c, text: shortSha(c), ...commitLink(c, project) })),
   ];
 }
 
