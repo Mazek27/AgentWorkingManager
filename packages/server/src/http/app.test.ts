@@ -2177,3 +2177,48 @@ describe('labels over REST', () => {
     expect((await app.request(`/api/projects/${p.id}/tasks/page?label=${bug.id},none`)).status).toBe(400);
   });
 });
+
+describe('saved views over REST', () => {
+  type ViewRow = { id: string; projectId: string; name: string; tab: string; query: Record<string, string>; isDefault: boolean };
+  const base = (pid: string) => `/api/projects/${pid}/views`;
+
+  it('CRUD: 201, list by name, PATCH (default switch), DELETE 204, 409 duplicate, 400 unknown query key / bad tab / blank name, 404 unknown project', async () => {
+    const p = await createProject();
+    expect(await (await app.request(base(p.id))).json()).toEqual([]);
+    const res = await app.request(base(p.id), json('POST', { name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' } }));
+    expect(res.status).toBe(201);
+    const urgent = (await res.json()) as ViewRow;
+    expect(urgent).toMatchObject({ projectId: p.id, name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' }, isDefault: false });
+    const mine = (await (await app.request(base(p.id), json('POST', { name: 'Mine', tab: 'board', query: { agent: 'me' }, isDefault: true }))).json()) as ViewRow;
+    expect(mine.isDefault).toBe(true);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['Mine', 'Urgent']);
+
+    expect((await app.request(base(p.id), json('POST', { name: 'URGENT', tab: 'board', query: {} }))).status).toBe(409);
+    expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'board', query: { trash: '1' } }))).status).toBe(400);
+    expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'graph', query: {} }))).status).toBe(400);
+    expect((await app.request(base(p.id), json('POST', { name: ' ', tab: 'board', query: {} }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/views', json('POST', { name: 'x', tab: 'board', query: {} }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/views')).status).toBe(404);
+
+    const patched = await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'P0', isDefault: true, query: { priority: 'p0' } }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ name: 'P0', isDefault: true, query: { priority: 'p0' } });
+    const listed = (await (await app.request(base(p.id))).json()) as ViewRow[];
+    expect(listed.map((v) => [v.name, v.isDefault])).toEqual([['Mine', false], ['P0', true]]);
+    expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { query: { nope: '1' } }))).status).toBe(400);
+    expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'mine' }))).status).toBe(409);
+
+    expect((await app.request(`${base(p.id)}/${mine.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`${base(p.id)}/${mine.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['P0']);
+  });
+
+  it('PATCH / DELETE of a view under another project is 404', async () => {
+    const p = await createProject('one');
+    const q = await createProject('two');
+    const v = (await (await app.request(base(p.id), json('POST', { name: 'a', tab: 'board', query: {} }))).json()) as ViewRow;
+    expect((await app.request(`${base(q.id)}/${v.id}`, json('PATCH', { name: 'b' }))).status).toBe(404);
+    expect((await app.request(`${base(q.id)}/${v.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
+  });
+});

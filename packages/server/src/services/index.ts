@@ -20,6 +20,7 @@ import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createLabelsService } from './labels.js';
+import { createViewsService } from './views.js';
 import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
@@ -47,6 +48,7 @@ export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesServic
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { LabelsService } from './labels.js';
+export type { ViewsService } from './views.js';
 export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
@@ -69,6 +71,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const ctx = createContext(db, bus);
   const activity = createActivityService(ctx);
   const projects = createProjectsService(ctx, { activity });
+  const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects });
   const labels = createLabelsService(ctx, { activity, agents, projects });
@@ -115,6 +118,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     schedules,
     decisions,
     labels,
+    views,
     activity,
     overview,
     noteVersions,

@@ -329,6 +329,70 @@ export type UpdateLabelInput = z.infer<typeof UpdateLabelInput>;
 export const SetLabelInput = z.object({ projectId: Id, name: LabelName, color: LabelColorSchema.optional() });
 export type SetLabelInput = z.infer<typeof SetLabelInput>;
 
+// ---------------------------------------------------------------------------
+// Saved views (a named set of List / Board filter params; CONTRACT "Saved views")
+// ---------------------------------------------------------------------------
+
+export const VIEW_TABS = ['board', 'list'] as const;
+export const ViewTabSchema = z.enum(VIEW_TABS);
+export type ViewTab = z.infer<typeof ViewTabSchema>;
+
+/** The URL params a view may store (the List / Board filter params + `sort`; `trash` is never stored). */
+export const VIEW_QUERY_KEYS = [
+  'status',
+  'q',
+  'agent',
+  'milestone',
+  'priority',
+  'label',
+  'from',
+  'to',
+  'orphaned',
+  'needsInput',
+  'archived',
+  'sort',
+] as const;
+export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
+/** Flat object of URL params (string values); unknown keys are rejected. */
+export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
+export type ViewQuery = z.infer<typeof ViewQuerySchema>;
+
+/** Max saved views per project; creating more is a conflict. */
+export const MAX_VIEWS_PER_PROJECT = 50;
+
+/** View name: trimmed; unique per project case-insensitively. */
+export const ViewName = z.string().trim().min(1).max(60);
+
+export const SavedViewSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  tab: ViewTabSchema,
+  query: ViewQuerySchema,
+  isDefault: z.boolean(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type SavedView = z.infer<typeof SavedViewSchema>;
+
+/** `POST /api/projects/:id/views`; `isDefault: true` replaces the project's previous default. */
+export const CreateViewInput = z.object({
+  name: ViewName,
+  tab: ViewTabSchema,
+  query: ViewQuerySchema,
+  isDefault: z.boolean().optional(),
+});
+export type CreateViewInput = z.infer<typeof CreateViewInput>;
+
+/** `PATCH /api/projects/:id/views/:viewId`; `query` replaces the stored params. */
+export const UpdateViewInput = z.object({
+  name: ViewName.optional(),
+  tab: ViewTabSchema.optional(),
+  query: ViewQuerySchema.optional(),
+  isDefault: z.boolean().optional(),
+});
+export type UpdateViewInput = z.infer<typeof UpdateViewInput>;
+
 /** Label names (case-insensitive) on task / template inputs. */
 const LabelNames = z.array(LabelName).max(MAX_LABELS_PER_TASK);
 /** Label ids on task inputs (UI / REST). */
@@ -412,6 +476,9 @@ export const ACTIVITY_TYPES = [
   'label.created',
   'label.updated',
   'label.deleted',
+  'view.created',
+  'view.updated',
+  'view.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2666,6 +2733,7 @@ export const ServerEventSchema = z.object({
     'template.changed',
     'milestone.changed',
     'label.changed',
+    'view.changed',
     'webhook.changed',
     'schedule.changed',
     'decision.changed',

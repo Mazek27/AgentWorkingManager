@@ -3,6 +3,8 @@ import {
   ArchiveDoneInput,
   CreateDecisionInput,
   CreateLabelInput,
+  CreateViewInput,
+  UpdateViewInput,
   CreateProjectInput,
   CreateMilestoneInput,
   CreateScheduleInput,
@@ -124,6 +126,24 @@ export function projectRoutes(s: Services) {
   app.post('/:id/labels', async (c) => {
     const input = await parseBody(c, CreateLabelInput);
     return c.json(s.labels.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** Saved filter views of the project, by name (CONTRACT "Saved views"). */
+  app.get('/:id/views', (c) => c.json(s.views.list(c.req.param('id'))));
+
+  app.post('/:id/views', async (c) => {
+    const input = await parseBody(c, CreateViewInput);
+    return c.json(s.views.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  app.patch('/:id/views/:viewId', async (c) => {
+    const input = await parseBody(c, UpdateViewInput);
+    return c.json(s.views.update(c.req.param('id'), c.req.param('viewId'), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/views/:viewId', (c) => {
+    s.views.delete(c.req.param('id'), c.req.param('viewId'), actorFrom(c, s));
+    return c.body(null, 204);
   });
 
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */

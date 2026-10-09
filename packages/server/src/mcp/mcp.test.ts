@@ -133,6 +133,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'wait_for_answer',
       ].sort(),
     );
+    // Saved views are for humans (REST / UI only): no MCP tool.
+    expect(tools.filter((t) => /view/.test(t.name))).toEqual([]);
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
       expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits']),

@@ -37,6 +37,7 @@ describe('openDb / migrations', () => {
         'task_dependencies',
         'task_documents',
         'task_labels',
+        'views',
         'task_templates',
         'tasks',
         'webhook_deliveries',
@@ -769,6 +770,34 @@ describe('migration 0024_labels', () => {
     expect(sqlite.prepare('SELECT task_id || label_id FROM task_labels').pluck().all()).toEqual(['t0l1']);
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_labels'").pluck().all();
     expect(indexes).toContain('task_labels_label_idx');
+    sqlite.close();
+  });
+});
+
+describe('migration 0025_views', () => {
+  it('adds views to a DB at 0024; NOCASE name unique per project; one default per project; tab CHECK; cascades; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0025'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
+
+    expect(runMigrations(sqlite, MIGRATIONS)).toEqual(['0025_views']);
+    expect(runMigrations(sqlite, MIGRATIONS)).toEqual([]);
+
+    const add = sqlite.prepare(
+      'INSERT INTO views (id, project_id, name, tab, query, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('v1', 'p', 'Bugs', 'list', '{"priority":"p0"}', 1, ts, ts);
+    expect(() => add.run('v2', 'p', 'BUGS', 'list', '{}', 0, ts, ts)).toThrow(/UNIQUE/);
+    add.run('v3', 'q', 'bugs', 'board', '{}', 1, ts, ts); // another project: name and default are fine
+    add.run('v4', 'p', 'Other', 'board', '{}', 0, ts, ts); // several non-defaults are fine
+    expect(() => add.run('v5', 'p', 'Second default', 'board', '{}', 1, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => add.run('v6', 'p', 'Bad tab', 'graph', '{}', 0, ts, ts)).toThrow(/CHECK/);
+    expect(sqlite.prepare("SELECT id FROM views WHERE project_id = 'p' AND name = 'bUgS'").pluck().get()).toBe('v1');
+    sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
+    expect(sqlite.prepare('SELECT id FROM views').pluck().all()).toEqual(['v3']);
     sqlite.close();
   });
 });
