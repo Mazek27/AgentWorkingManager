@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
@@ -8,11 +9,12 @@ import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
 import type { AgentState } from '@/lib/agents';
 import { INBOX_SHORTCUTS } from '@/lib/shortcuts';
 
-export type InboxTab = 'open' | 'answered';
+export type InboxTab = 'open' | 'answered' | 'review';
 
 /**
- * Left pane of the Inbox: title, Open / Answered segmented control, the optional project filter line, the rows
- * and (on the Open tab) the shortcuts footer.
+ * Left pane of the Inbox: title, Open / Answered (/ To review) segmented control, the optional project filter line,
+ * the rows and (on the Open tab) the shortcuts footer. `review` adds the "To review · N" tab (CONTRACT "Review gate")
+ * whose rows (`review.body`) replace the question rows while it is selected.
  */
 export function QuestionList({
   tab,
@@ -27,6 +29,7 @@ export function QuestionList({
   isPending,
   error,
   filter,
+  review,
 }: {
   tab: InboxTab;
   onTab: (tab: InboxTab) => void;
@@ -41,11 +44,15 @@ export function QuestionList({
   error: Error | null;
   /** `?project=` pre-filter: the project's name and the link that clears it. */
   filter?: { name: string; clearHref: string };
+  /** The "To review" tab: tasks waiting for the human's review and their rows. */
+  review?: { count: number; body: ReactNode };
 }) {
-  const options = [
-    { id: 'open' as const, label: `Open · ${openCount}` },
-    { id: 'answered' as const, label: 'Answered' },
+  const options: Array<{ id: InboxTab; label: string }> = [
+    { id: 'open', label: `Open · ${openCount}` },
+    { id: 'answered', label: 'Answered' },
+    ...(review ? [{ id: 'review' as const, label: `To review · ${review.count}` }] : []),
   ];
+  const reviewing = tab === 'review' && review;
   return (
     <section aria-label="Questions" className="flex min-w-0 flex-[1_1_360px] flex-col border-line md:border-r">
       <header className="flex flex-col gap-3 px-5 pb-3 pt-6">
@@ -60,16 +67,17 @@ export function QuestionList({
           </p>
         )}
       </header>
-      {isPending && questions.length === 0 && (
+      {reviewing && review.body}
+      {!reviewing && isPending && questions.length === 0 && (
         <div className="px-5">
           <Loading />
         </div>
       )}
-      <MutationError error={error} className="px-5 py-3" />
-      {!isPending && !error && questions.length === 0 && (
+      {!reviewing && <MutationError error={error} className="px-5 py-3" />}
+      {!reviewing && !isPending && !error && questions.length === 0 && (
         <p className="px-5 py-3 text-sm text-muted">{tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}</p>
       )}
-      {questions.length > 0 && (
+      {!reviewing && questions.length > 0 && (
         <div>
           {questions.map((q) => (
             <QuestionListRow

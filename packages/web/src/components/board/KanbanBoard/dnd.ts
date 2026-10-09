@@ -15,7 +15,7 @@ export function containerOf(cols: BoardColumns, id: UniqueIdentifier): Status | 
   const s = String(id);
   if (s.startsWith(COLUMN_PREFIX)) {
     const status = s.slice(COLUMN_PREFIX.length) as Status;
-    return STATUS_ORDER.includes(status) ? status : null;
+    return (STATUS_ORDER as readonly Status[]).includes(status) ? status : null;
   }
   return columnOf(cols, s);
 }

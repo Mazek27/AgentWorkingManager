@@ -12,7 +12,7 @@ const task: TaskMetrics = {
   status: 'blocked',
   deleted: false,
   archived: false,
-  statusMs: { todo: 5 * H, in_progress: 15 * H, blocked: 30 * H, done: 0 },
+  statusMs: { todo: 5 * H, in_progress: 15 * H, in_review: 0, blocked: 30 * H, done: 0 },
   lastActivityAt: '2026-01-15T12:00:00.000Z',
 };
 
@@ -39,7 +39,7 @@ describe('TaskStatusRow', () => {
   it('lists subtasks when expanded and strikes deleted tasks', () => {
     const detail: TaskMetrics = {
       ...task,
-      subtasks: [{ id: 's1', title: 'Reconnect with backoff', status: 'done', deleted: false, statusMs: { todo: H, in_progress: H, blocked: 0, done: 0 } }],
+      subtasks: [{ id: 's1', title: 'Reconnect with backoff', status: 'done', deleted: false, statusMs: { todo: H, in_progress: H, in_review: 0, blocked: 0, done: 0 } }],
     };
     const html = renderToStaticMarkup(
       <MemoryRouter>

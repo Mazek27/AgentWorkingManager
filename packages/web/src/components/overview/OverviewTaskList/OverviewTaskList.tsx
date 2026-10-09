@@ -6,6 +6,7 @@ import { overviewGroupLabel } from '@/lib/overview';
 /** Section anchors: the stat tiles link to `#blocked` / `#progress`. */
 export const GROUP_ANCHORS: Record<OverviewGroup, string> = {
   needs_input: 'needs-input',
+  in_review: 'in-review',
   blocked: 'blocked',
   in_progress: 'progress',
 };
@@ -13,6 +14,7 @@ export const GROUP_ANCHORS: Record<OverviewGroup, string> = {
 /** Coloured 14px / 600 group headings. */
 const HEADING_CLASSES: Record<OverviewGroup, string> = {
   needs_input: 'text-purple-text',
+  in_review: 'text-purple-text',
   blocked: 'text-amber-text',
   in_progress: 'text-accent-text',
 };

@@ -12,7 +12,7 @@ const project: Project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: null,
-  definitionOfDone: [],
+  definitionOfDone: [], reviewRequired: false,
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

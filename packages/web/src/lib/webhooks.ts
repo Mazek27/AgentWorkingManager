@@ -289,7 +289,13 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'decision.updated': 'decision edits',
 };
 
-const STATUS_WORDS: Record<Status, string> = { todo: 'todo', in_progress: 'in progress', blocked: 'blocked', done: 'done' };
+const STATUS_WORDS: Record<Status, string> = {
+  todo: 'todo',
+  in_progress: 'in progress',
+  in_review: 'in review',
+  blocked: 'blocked',
+  done: 'done',
+};
 
 /**
  * `3 events · questions, blocked, done`: the count, then short labels in subscription order; a status event
