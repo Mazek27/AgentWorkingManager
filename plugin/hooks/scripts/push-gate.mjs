@@ -7,6 +7,8 @@ import { api, emit, gateCommand, loadState, main, readRepoSettings, sessionActor
 
 const LABEL = { push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' };
 const MAX_TITLES = 3;
+// Two sequential fetches (task, project) must fit the 5 s hook timeout.
+const GATE_TIMEOUT_MS = 2000;
 
 /** Findings (short strings) for `kind`. Add new rules here, one `if` each. */
 function gateFindings(kind, task, dodItems) {
@@ -42,11 +44,11 @@ await main(async (input) => {
   const { taskId } = sessionActor(input, loadState(sessionId));
   if (!taskId) return;
 
-  const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`);
+  const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { timeoutMs: GATE_TIMEOUT_MS });
   if (!task) return;
   let dodItems = [];
   if (kind === 'pr-merge' && task.projectId) {
-    const project = await api(`/api/projects/${encodeURIComponent(task.projectId)}`);
+    const project = await api(`/api/projects/${encodeURIComponent(task.projectId)}`, { timeoutMs: GATE_TIMEOUT_MS });
     if (project && Array.isArray(project.definitionOfDone)) dodItems = project.definitionOfDone;
   }
 
