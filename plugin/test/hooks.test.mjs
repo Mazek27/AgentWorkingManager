@@ -2484,5 +2484,16 @@ describe('repo settings (.claude/awm.json)', () => {
       expect(reg.body).toMatchObject({ project: 'Other', rootPath: repo });
       expect(json.hookSpecificOutput.additionalContext).toContain('project "Other" (projectId p1)');
     });
+
+    it('a "project" value wins over the repo project matched by rootPath', async () => {
+      settings({ project: 'Other' });
+      routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: repo }]];
+      routes['POST /api/agents/register'] = () => [200, regResult({ projectId: 'p2', projectName: 'Other' })];
+      routes['GET /api/projects/p2/tasks'] = () => [200, []];
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs13', cwd: repo, source: 'startup' });
+      expect(requests.find((r) => r.url === '/api/agents/register').body).toMatchObject({ project: 'Other', rootPath: repo });
+      expect(json.hookSpecificOutput.additionalContext).toContain('project "Other" (projectId p2)');
+      expect(requests.some((r) => r.url === '/api/projects/p1/tasks')).toBe(false);
+    });
   });
 });
