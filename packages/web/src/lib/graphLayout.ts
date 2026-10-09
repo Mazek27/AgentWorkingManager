@@ -1,0 +1,304 @@
+/**
+ * The Graph tab's dependency DAG (pure): which tasks and `blockedBy` edges are shown, a layered layout (longest path
+ * from the sources via Kahn's order, barycenter ordering inside the layers, fixed geometry), the critical path and
+ * the client-side checks before a new edge is proposed. No layout library: the graphs are small (one project) and
+ * the server forbids cycles; should one reach the client anyway, nothing here loops forever.
+ *
+ * Edges are `[from, to]` = `[prerequisite, dependent]`: `to.blockedBy` contains `from`, drawn left to right.
+ */
+import { MAX_DEPENDENCIES, type TaskWithCounts } from '@awm/shared';
+
+/** Node box (px). */
+export const NODE_W = 208;
+export const NODE_H = 56;
+/** Horizontal gap between layers, vertical gap between rows (px). */
+export const LAYER_GAP = 96;
+export const ROW_GAP = 16;
+/** Margin around the graph: room for the outline rings and the drag handle on a node's right edge. */
+export const GRAPH_PAD = 12;
+
+export interface GraphNode {
+  id: string;
+  task: TaskWithCounts;
+  layer: number;
+  order: number;
+  x: number;
+  y: number;
+  critical: boolean;
+  /** Dependencies (either direction) whose other task is not in this view (hidden done, other milestone, archived). */
+  hiddenEdges: number;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  critical: boolean;
+  /** SVG path (`M ... C ...`): from the right side of `from` to the left side of `to`. */
+  path: string;
+  /** An end of the edge sits on a cycle (or behind one): the layout could not place it (drawn dashed). */
+  broken: boolean;
+}
+
+export interface GraphLayout {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  /** Visible tasks without any dependency at all (listed below the graph). */
+  unlinked: TaskWithCounts[];
+  width: number;
+  height: number;
+}
+
+type Edge = readonly [from: string, to: string];
+
+/** Key of an edge in the critical-path set. */
+export const edgeKey = (from: string, to: string) => `${from}->${to}`;
+
+/** Every edge of `tasks` (prerequisite -> dependent), in task order then `blockedBy` order. */
+function allEdges(tasks: readonly TaskWithCounts[]): Array<[string, string]> {
+  return tasks.flatMap((t) => t.blockedBy.map((dep): [string, string] => [dep, t.id]));
+}
+
+/**
+ * What the graph shows: the tasks left after "hide done" (`showDone` false drops `done` ones), the edges between two
+ * of them, per shown task the number of its edges whose other end is not shown (`hidden`: a hidden done task, or a
+ * prerequisite outside the fetched list), and the shown tasks with no edge at all (`unlinked`, not graph nodes). A
+ * task whose only edges are hidden stays a node (with its "+N" marker).
+ */
+export function buildGraph(
+  tasks: readonly TaskWithCounts[],
+  opts: { showDone: boolean },
+): { nodes: TaskWithCounts[]; edges: Array<[from: string, to: string]>; hidden: Map<string, number>; unlinked: TaskWithCounts[] } {
+  const shown = tasks.filter((t) => opts.showDone || t.status !== 'done');
+  const shownIds = new Set(shown.map((t) => t.id));
+  const edges: Array<[string, string]> = [];
+  const hidden = new Map<string, number>();
+  const linked = new Set<string>();
+  const bump = (id: string) => hidden.set(id, (hidden.get(id) ?? 0) + 1);
+
+  for (const [from, to] of allEdges(tasks)) {
+    const fromShown = shownIds.has(from);
+    const toShown = shownIds.has(to);
+    if (fromShown && toShown) {
+      edges.push([from, to]);
+      linked.add(from).add(to);
+    } else if (toShown) {
+      // The prerequisite is a hidden done task or not in the list at all (other milestone, archived).
+      bump(to);
+    } else if (fromShown) {
+      // The dependent is a hidden done task (edges come from the fetched tasks' `blockedBy`).
+      bump(from);
+    }
+  }
+  const nodes = shown.filter((t) => linked.has(t.id) || hidden.has(t.id));
+  const unlinked = shown.filter((t) => !linked.has(t.id) && !hidden.has(t.id));
+  return { nodes, edges, hidden, unlinked };
+}
+
+/** Successor / predecessor lists of `ids` over the edges between them. */
+function adjacency(ids: readonly string[], edges: ReadonlyArray<Edge>) {
+  const known = new Set(ids);
+  const succ = new Map<string, string[]>(ids.map((id) => [id, []]));
+  const pred = new Map<string, string[]>(ids.map((id) => [id, []]));
+  for (const [from, to] of edges) {
+    if (!known.has(from) || !known.has(to) || from === to) continue;
+    succ.get(from)!.push(to);
+    pred.get(to)!.push(from);
+  }
+  return { succ, pred };
+}
+
+/** Kahn's topological order of `ids`; nodes on (or behind) a cycle are never released and are left out. */
+function topoOrder(ids: readonly string[], edges: ReadonlyArray<Edge>): { order: string[]; succ: Map<string, string[]>; pred: Map<string, string[]> } {
+  const { succ, pred } = adjacency(ids, edges);
+  const indegree = new Map(ids.map((id) => [id, pred.get(id)!.length]));
+  const queue = ids.filter((id) => indegree.get(id) === 0);
+  const order: string[] = [];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    order.push(id);
+    for (const next of succ.get(id)!) {
+      const left = indegree.get(next)! - 1;
+      indegree.set(next, left);
+      if (left === 0) queue.push(next);
+    }
+  }
+  return { order, succ, pred };
+}
+
+/**
+ * Layer of each node = the longest path to it from a source (prerequisites left of their dependents). Nodes that
+ * Kahn's algorithm cannot release (on a cycle, or downstream of one) go to layer 0 and are reported in `cyclic`.
+ */
+export function assignLayers(ids: readonly string[], edges: ReadonlyArray<[string, string]>): { layer: Map<string, number>; cyclic: Set<string> } {
+  const { order, pred } = topoOrder(ids, edges);
+  const layer = new Map<string, number>();
+  for (const id of order) {
+    const before = pred.get(id)!.map((p) => layer.get(p)! + 1);
+    layer.set(id, Math.max(0, ...before));
+  }
+  const cyclic = new Set(ids.filter((id) => !layer.has(id)));
+  for (const id of cyclic) layer.set(id, 0);
+  return { layer, cyclic };
+}
+
+/**
+ * Order inside each layer: start by board `position`, then `sweeps` alternating passes (down, up, down, ...) sort
+ * each layer by the barycenter of its neighbours' indices (predecessors on the way down, successors on the way up;
+ * every neighbour counts, also across several layers). A node without such neighbours keeps its index; ties go to
+ * the smaller board position. Returns new arrays.
+ */
+export function orderLayers(
+  layers: string[][],
+  edges: ReadonlyArray<[string, string]>,
+  position: Map<string, number>,
+  sweeps = 4,
+): string[][] {
+  const pos = (id: string) => position.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const byPosition = (a: string, b: string) => pos(a) - pos(b) || (a < b ? -1 : a > b ? 1 : 0);
+  const result = layers.map((l) => [...l].sort(byPosition));
+  const { succ, pred } = adjacency(result.flat(), edges);
+  const index = new Map<string, number>();
+  const reindex = (layer: string[]) => layer.forEach((id, i) => index.set(id, i));
+  result.forEach(reindex);
+
+  const sortLayer = (li: number, neighbours: Map<string, string[]>) => {
+    const layer = result[li]!;
+    const bary = new Map(
+      layer.map((id) => {
+        const ns = neighbours.get(id)!;
+        return [id, ns.length ? ns.reduce((s, n) => s + index.get(n)!, 0) / ns.length : index.get(id)!];
+      }),
+    );
+    layer.sort((a, b) => bary.get(a)! - bary.get(b)! || byPosition(a, b));
+    reindex(layer);
+  };
+
+  for (let s = 0; s < sweeps; s++) {
+    if (s % 2 === 0) for (let li = 1; li < result.length; li++) sortLayer(li, pred);
+    else for (let li = result.length - 2; li >= 0; li--) sortLayer(li, succ);
+  }
+  return result;
+}
+
+/**
+ * The critical path: the longest chain (by node count, at least two) of unfinished tasks (status not `done`) over
+ * the edges between them. Ties: the chain whose first node has the smaller board position. Nodes on a cycle are
+ * never part of it. Returns its node ids and edge keys (`edgeKey`); both empty without any such chain.
+ */
+export function criticalPath(tasks: readonly TaskWithCounts[], edges: ReadonlyArray<[string, string]>): { nodes: Set<string>; edges: Set<string> } {
+  const open = tasks.filter((t) => t.status !== 'done');
+  const position = new Map(open.map((t) => [t.id, t.position]));
+  const ids = open.map((t) => t.id);
+  const { order, pred } = topoOrder(ids, edges);
+
+  // Best chain ending at each node: its length, the position of its first node, the previous node.
+  const best = new Map<string, { len: number; startPos: number; prev: string | null }>();
+  const better = (a: { len: number; startPos: number }, b: { len: number; startPos: number }) =>
+    a.len > b.len || (a.len === b.len && a.startPos < b.startPos);
+  for (const id of order) {
+    let cur = { len: 1, startPos: position.get(id)!, prev: null as string | null };
+    for (const p of pred.get(id)!) {
+      const bp = best.get(p)!;
+      const cand = { len: bp.len + 1, startPos: bp.startPos, prev: p };
+      if (better(cand, cur)) cur = cand;
+    }
+    best.set(id, cur);
+  }
+
+  let end: string | null = null;
+  for (const id of order) {
+    if (end === null || better(best.get(id)!, best.get(end)!)) end = id;
+  }
+  const nodes = new Set<string>();
+  const edgeKeys = new Set<string>();
+  if (end === null || best.get(end)!.len < 2) return { nodes, edges: edgeKeys };
+  for (let id: string | null = end; id !== null; id = best.get(id)!.prev) {
+    nodes.add(id);
+    const prev = best.get(id)!.prev;
+    if (prev !== null) edgeKeys.add(edgeKey(prev, id));
+  }
+  return { nodes, edges: edgeKeys };
+}
+
+/** Cubic Bézier from the right middle of the source box to the left middle of the target box. */
+function edgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  const sx = from.x + NODE_W;
+  const sy = from.y + NODE_H / 2;
+  const tx = to.x;
+  const ty = to.y + NODE_H / 2;
+  const dx = Math.max(40, (tx - sx) / 2);
+  return `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
+}
+
+/** The whole graph: shown tasks and edges (`buildGraph`), layers, order, geometry and the critical path. */
+export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: boolean }): GraphLayout {
+  const g = buildGraph(tasks, opts);
+  const ids = g.nodes.map((t) => t.id);
+  const { layer, cyclic } = assignLayers(ids, g.edges);
+  const layerCount = ids.length ? Math.max(...ids.map((id) => layer.get(id)!)) + 1 : 0;
+  const layers: string[][] = Array.from({ length: layerCount }, () => []);
+  for (const id of ids) layers[layer.get(id)!]!.push(id);
+  const ordered = orderLayers(layers, g.edges, new Map(g.nodes.map((t) => [t.id, t.position])));
+  const crit = criticalPath(g.nodes, g.edges);
+  const byId = new Map(g.nodes.map((t) => [t.id, t]));
+
+  const nodes: GraphNode[] = ordered.flatMap((ids, li) =>
+    ids.map((id, order) => ({
+      id,
+      task: byId.get(id)!,
+      layer: li,
+      order,
+      x: GRAPH_PAD + li * (NODE_W + LAYER_GAP),
+      y: GRAPH_PAD + order * (NODE_H + ROW_GAP),
+      critical: crit.nodes.has(id),
+      hiddenEdges: g.hidden.get(id) ?? 0,
+    })),
+  );
+  const at = new Map(nodes.map((n) => [n.id, n]));
+  const edges: GraphEdge[] = g.edges.map(([from, to]) => ({
+    from,
+    to,
+    critical: crit.edges.has(edgeKey(from, to)),
+    path: edgePath(at.get(from)!, at.get(to)!),
+    broken: cyclic.has(from) || cyclic.has(to),
+  }));
+  const rows = Math.max(0, ...ordered.map((l) => l.length));
+  return {
+    nodes,
+    edges,
+    unlinked: g.unlinked,
+    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP : 0,
+    height: rows ? 2 * GRAPH_PAD + rows * NODE_H + (rows - 1) * ROW_GAP : 0,
+  };
+}
+
+/** Whether `target` waits on `start`, directly or through other tasks (walks `blockedBy`; safe on cycles). */
+function waitsOn(target: TaskWithCounts, start: string, byId: Map<string, TaskWithCounts>): boolean {
+  const seen = new Set<string>();
+  const stack = [...target.blockedBy];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id === start) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(byId.get(id)?.blockedBy ?? []));
+  }
+  return false;
+}
+
+/**
+ * Why `to` cannot be made to wait for `from` (a new `blockedBy` edge from -> to), checked before asking: the same
+ * task, an existing edge, `to` already at `MAX_DEPENDENCIES`, or `from` already waiting on `to` (the edge would
+ * close a cycle). Null = OK to ask; the server stays the authority (it rejects cycles with 409).
+ */
+export function connectProblem(from: string, to: string, tasks: readonly TaskWithCounts[]): string | null {
+  if (from === to) return 'A task cannot wait for itself.';
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const a = byId.get(from);
+  const b = byId.get(to);
+  if (!a || !b) return 'That task is not in this view any more.';
+  if (b.blockedBy.includes(from)) return `#${to} already waits for #${from}.`;
+  if (b.blockedBy.length >= MAX_DEPENDENCIES) return `#${to} already waits for ${MAX_DEPENDENCIES} tasks (the maximum).`;
+  if (waitsOn(a, to, byId)) return `#${from} already waits for #${to}, so this would close a cycle.`;
+  return null;
+}
