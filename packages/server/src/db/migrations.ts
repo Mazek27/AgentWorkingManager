@@ -458,4 +458,29 @@ ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS tasks_project_priority_idx ON tasks(project_id, priority, position);
 `,
   },
+  {
+    // Task labels (CONTRACT "Labels"): per-project named labels (name unique case-insensitively, colour = one of the
+    // LABEL_COLORS keys) and the task <-> label join. Templates keep label ids (JSON) so a rename never breaks them.
+    // A trashed task keeps its task_labels rows; `awm purge` and a label delete cascade.
+    id: '0024_labels',
+    sql: `
+CREATE TABLE IF NOT EXISTS labels (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  color TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS labels_project_name_uq ON labels(project_id, name);
+CREATE TABLE IF NOT EXISTS task_labels (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS task_labels_label_idx ON task_labels(label_id);
+ALTER TABLE task_templates ADD COLUMN label_ids TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];

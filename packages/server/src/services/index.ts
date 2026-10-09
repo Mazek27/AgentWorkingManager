@@ -19,6 +19,7 @@ import { createQuestionsService } from './questions.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
+import { createLabelsService } from './labels.js';
 import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
@@ -45,6 +46,7 @@ export type { CancelReason, QuestionsService, WaitResult } from './questions.js'
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
+export type { LabelsService } from './labels.js';
 export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
@@ -69,13 +71,25 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const projects = createProjectsService(ctx, { activity });
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects });
-  const templates = createTemplatesService(ctx, { activity, agents, projects });
+  const labels = createLabelsService(ctx, { activity, agents, projects });
+  const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
-  const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, milestones, noteVersions, noteEntries, documents });
+  const tasks = createTasksService(ctx, {
+    activity,
+    agents,
+    projects,
+    questions,
+    templates,
+    milestones,
+    labels,
+    noteVersions,
+    noteEntries,
+    documents,
+  });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones }, config.schedules);
   const messages = createMessagesService(ctx, { activity, agents, projects });
@@ -100,6 +114,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     milestones,
     schedules,
     decisions,
+    labels,
     activity,
     overview,
     noteVersions,

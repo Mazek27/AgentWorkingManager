@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import {
   ArchiveDoneInput,
   CreateDecisionInput,
+  CreateLabelInput,
   CreateProjectInput,
   CreateMilestoneInput,
   CreateScheduleInput,
@@ -115,6 +116,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/decisions', async (c) => {
     const input = await parseBody(c, CreateDecisionInput);
     return c.json(s.decisions.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** Labels of the project, by name, with live task counts (CONTRACT "Labels"). */
+  app.get('/:id/labels', (c) => c.json(s.labels.list(c.req.param('id'))));
+
+  app.post('/:id/labels', async (c) => {
+    const input = await parseBody(c, CreateLabelInput);
+    return c.json(s.labels.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */

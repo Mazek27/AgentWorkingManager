@@ -26,7 +26,14 @@ import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
-import { milestoneNamesOf, notesAndDecisionsShort, recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
+import {
+  labelNamesOf,
+  milestoneNamesOf,
+  notesAndDecisionsShort,
+  recentHandoffs,
+  tasksInProject,
+  templateNamesOf,
+} from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
@@ -55,6 +62,8 @@ export interface RegisterResult {
   templates: string[];
   /** Names of the project's milestones, sorted (pass one as create_task / list_tasks `milestone`). */
   milestones: string[];
+  /** Names of the project's labels, sorted case-insensitively (pass them as create_task / update_task `labels`). */
+  labels: string[];
   /** The project's Definition of Done ([] = none). */
   definitionOfDone: DodItem[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
@@ -260,6 +269,7 @@ export function createAgentsService(
         decisions: short.decisions ? { ...short.decisions, count: decisionLines.length } : null,
         templates: templateNamesOf(db, project.id),
         milestones: milestoneNamesOf(db, project.id),
+        labels: labelNamesOf(db, project.id),
         definitionOfDone: project.definitionOfDone,
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
