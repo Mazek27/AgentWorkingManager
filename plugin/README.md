@@ -70,7 +70,7 @@ When the server is unreachable, the hooks queue their board writes instead of dr
 |---|---|---|---|
 | `N open question(s) to the human` | yes | yes | yes |
 | `N subtask(s) still in_progress: 'a', 'b', 'c', ...` (at most 3 titles) | | yes | yes |
-| `no handoff summary (update_task done + summary first)` | | | yes |
+| `no handoff summary (update_task done, or in_review under the review gate, + summary first)` | | | yes |
 | `N Definition-of-Done item(s) not confirmed: #id, ...` (project items not `confirmed` in the task's `dodCheck`) | | | yes |
 
 With findings the message is `AWM gate (<command>) for task #<id> '<title>': <findings joined by "; ">.` By default (`warn`) it is added as context with ` Resolve these or tell the user why it is fine.` With `gate: "block"` in `<repo>/.claude/awm.json` the command is denied (`permissionDecision: "deny"`, reason = the message + ` (gate: "block" in .claude/awm.json)`):

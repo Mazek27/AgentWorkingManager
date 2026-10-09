@@ -2268,7 +2268,7 @@ describe('push-gate', () => {
     expect((await run('git push')).stdout).toBe('');
     expect((await run('gh pr create')).stdout).toBe('');
     expect(out(await run('gh pr merge 1')).additionalContext).toContain(
-      'no handoff summary (update_task done + summary first); 2 Definition-of-Done item(s) not confirmed: #d1, #d2.',
+      'no handoff summary (update_task done, or in_review under the review gate, + summary first); 2 Definition-of-Done item(s) not confirmed: #d1, #d2.',
     );
   });
 
@@ -3589,6 +3589,16 @@ describe('repo settings (.claude/awm.json)', () => {
     requests.length = 0;
     expect((await runHook('pretool-reminder.mjs', commitPayload('rs5', 'PreToolUse'))).stdout).toBe('');
     expect((await runHook('posttool-links.mjs', commitPayload('rs5', 'PostToolUse'))).stdout).toBe('');
+    // commitLinks: false turns off the whole hook, the PR capture after gh pr create too.
+    const prCreate = {
+      session_id: 'rs5',
+      hook_event_name: 'PostToolUse',
+      cwd: repo,
+      tool_name: 'Bash',
+      tool_input: { command: 'gh pr create --fill' },
+      tool_response: { stdout: 'https://github.com/o/r/pull/12\n', stderr: '' },
+    };
+    expect((await runHook('posttool-links.mjs', prCreate)).stdout).toBe('');
     expect(requests).toHaveLength(0);
   });
 

@@ -260,7 +260,7 @@ Depends on Task 1 (`readRepoSettings`).
    `GET /api/tasks/:taskId` (any error → exit silently). Findings (array of short strings):
    - all: `task.openQuestions > 0` → `N open question(s) to the human`;
    - pr-create, pr-merge: subtasks with `status === 'in_progress'` → `N subtask(s) still in_progress: '<t1>', ...` (≤ 3 titles);
-   - pr-merge: `!task.summary` → `no handoff summary (update_task done + summary first)`; DoD: project items from
+   - pr-merge: `!task.summary` → `no handoff summary (update_task done, or in_review under the review gate, + summary first)`; DoD: project items from
      `GET /api/projects/:projectId` `definitionOfDone` — unconfirmed = items not `confirmed` in `task.dodCheck`
      (null dodCheck → all items) → `N Definition-of-Done item(s) not confirmed: #id, ...`.
    - Task 6 adds: last test run red.
