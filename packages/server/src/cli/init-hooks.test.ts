@@ -53,7 +53,7 @@ describe('awm init --hooks', () => {
     const s = await readSettings();
     expect(s).toEqual({
       hooks: {
-        PostToolUse: [{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 5 }] }],
+        PostToolUse: [{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 10 }] }],
         Stop: [{ hooks: [{ type: 'command', command: scriptCommand('stop-reminder.mjs'), timeout: 10 }] }],
       },
     });

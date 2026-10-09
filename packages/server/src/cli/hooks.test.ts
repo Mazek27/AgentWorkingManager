@@ -115,7 +115,7 @@ describe('upsertAwmHooks / removeAwmHooks / installedAwmScripts', () => {
     expect(hooks.Stop).toHaveLength(2);
     expect(hooks.Stop![0]).toEqual(foreign.hooks.Stop[0]);
     expect(hooks.Stop![1]).toEqual({ hooks: [{ type: 'command', command: entries[1]!.command, timeout: 10 }] });
-    expect(hooks.PostToolUse).toEqual([{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: entries[0]!.command, timeout: 5 }] }]);
+    expect(hooks.PostToolUse).toEqual([{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: entries[0]!.command, timeout: 10 }] }]);
     expect(JSON.stringify(upsertAwmHooks(once, entries))).toBe(JSON.stringify(once));
     expect(installedAwmScripts(once).sort()).toEqual(['capture-state.mjs', 'stop-reminder.mjs']);
     expect(foreign.hooks.Stop).toHaveLength(1); // input not mutated
