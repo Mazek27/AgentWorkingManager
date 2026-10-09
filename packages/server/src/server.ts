@@ -186,13 +186,6 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     everyMs: opts.maintenanceEveryMs ?? maintenanceIntervalMs(process.env.AWM_MAINTENANCE_HOURS),
     ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
   });
-  const scheduler = startScheduler(
-    [
-      recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
-      projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
-    ],
-    { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
-  );
   const port = (server.address() as AddressInfo).port;
   const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
@@ -200,6 +193,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   policy.selfPort = port;
   webhookConfig.selfPort = port;
   webhookConfig.publicUrl = configuredPublicUrl ?? url;
+  // After selfPort / publicUrl are set: the scheduler ticks immediately and a catch-up digest due at boot
+  // stores its delivery envelope (with the "Open in AWM" url) at enqueue time.
+  const scheduler = startScheduler(
+    [
+      recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
+      projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
+    ],
+    { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
+  );
   dispatcher?.start();
 
   let closing: Promise<void> | undefined;

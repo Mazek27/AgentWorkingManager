@@ -1,5 +1,6 @@
 import type { Project } from '@awm/shared';
 import { useDigestSettings } from '@/api/queries';
+import { digestFormKey } from '@/lib/digest';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
@@ -26,8 +27,8 @@ export function DigestSection({ project }: { project: Project }) {
       {settings.isPending ? (
         <Loading />
       ) : (
-        // Remounted when the saved schedule changes (also from another tab), so the fields follow it.
-        <DigestForm key={settings.data?.updatedAt ?? 'off'} projectId={project.id} settings={settings.data ?? null} />
+        // Remounted when the saved cron / zone / webhook change (also from another tab), not on run bookkeeping.
+        <DigestForm key={digestFormKey(settings.data)} projectId={project.id} settings={settings.data ?? null} />
       )}
       <MutationError error={settings.error} />
       <DigestModal projectId={project.id} projectName={project.name} {...dialog.dialogProps} />

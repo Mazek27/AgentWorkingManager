@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WebhookEnvelope } from '@awm/shared';
-import { DISCORD_CONTENT_MAX, NTFY_DIGEST_MAX, SLACK_DIGEST_MAX, asciiHeader, renderBody, slackMarkdown, summaryLine } from './format.js';
+import { DISCORD_CONTENT_MAX, NTFY_DIGEST_MAX, SLACK_DIGEST_MAX, asciiHeader, clipEscaped, renderBody, slackEscape, slackMarkdown, summaryLine } from './format.js';
 
 const env = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope => ({
   version: 1,
@@ -118,6 +118,23 @@ describe('project.digest', () => {
 
   it('summaryLine names the window', () => {
     expect(summaryLine(digest())).toBe('awm: project digest 2026-10-01 → 2026-10-08');
+  });
+
+  it('slackMarkdown keeps escaped user text out of the conversions and drops the backslashes', () => {
+    expect(slackMarkdown('- **a \\*\\* b \\[x\\]** c')).toBe('• *a ** b [x]* c');
+    expect(slackMarkdown('- **\\*\\*one** and **two**')).toBe('• ***one* and *two*');
+  });
+
+  it('slack clipping never splits an escaped entity', () => {
+    // 3 chars of "&" escape to 5 each: any cut inside "&amp;" would leave a broken entity.
+    for (const len of [7990, 7991, 7992, 7993, 7994, 7995]) {
+      const markdown = `${'a'.repeat(len)}${'&'.repeat(40)}${'<'.repeat(40)}`;
+      const { text } = JSON.parse(renderBody('slack', digest({ data: { markdown } })).body) as { text: string };
+      const body = text.split('\n<')[0]!;
+      expect(body.length).toBeLessThanOrEqual(SLACK_DIGEST_MAX);
+      expect(body.replace(/&(amp|lt|gt);/g, '')).not.toMatch(/&/);
+      expect(clipEscaped(markdown, slackEscape, SLACK_DIGEST_MAX).replace(/&(amp|lt|gt);/g, '')).not.toMatch(/&/);
+    }
   });
 
   it('slackMarkdown turns headings and bold into mrkdwn and bullets into dots', () => {

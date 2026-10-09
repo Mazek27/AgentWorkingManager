@@ -5,6 +5,7 @@ import {
   EMPTY_DIGEST_PARAMS,
   canSubmitDigest,
   digestFileName,
+  digestFormKey,
   digestFormFrom,
   digestSearch,
   digestWebhookLabel,
@@ -74,5 +75,17 @@ describe('digest form', () => {
   it('labels a webhook with its format and flags a disabled one', () => {
     expect(digestWebhookLabel({ name: 'chat', format: 'slack', enabled: true })).toBe('chat (slack)');
     expect(digestWebhookLabel({ name: 'chat', format: 'slack', enabled: false })).toBe('chat (slack, disabled)');
+  });
+});
+
+describe('digestFormKey', () => {
+  const s = { cron: '0 9 * * 1', timezone: 'UTC', webhookId: 'w1' } as ProjectDigestSettings;
+  it('ignores run bookkeeping, follows the saved configuration', () => {
+    const key = digestFormKey(s);
+    expect(digestFormKey({ ...s, updatedAt: 'later', lastRunAt: 'later', nextRunAt: 'later' })).toBe(key);
+    expect(digestFormKey({ ...s, cron: '@daily' })).not.toBe(key);
+    expect(digestFormKey({ ...s, timezone: 'Europe/Warsaw' })).not.toBe(key);
+    expect(digestFormKey({ ...s, webhookId: 'w2' })).not.toBe(key);
+    expect(digestFormKey(null)).toBe('off');
   });
 });
