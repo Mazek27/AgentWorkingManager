@@ -1,29 +1,39 @@
 import { Hono } from 'hono';
 import {
   ArchiveDoneInput,
+  CreateDecisionInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateScheduleInput,
+  ListDecisionsQuery,
   CreateTasksBody,
   CreateTemplateInput,
   CreateWebhookInput,
+  DigestQuery,
   ExportQuery,
+  ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
   MetricsQuery,
   MilestonesPageQuerySchema,
   ProjectActivityQuerySchema,
+  RestoreBoardInput,
   SESSION_GAP_MS,
+  SendDigestInput,
+  SetProjectDigestInput,
   SetProjectNotesInput,
   TaskFilterSchema,
   TaskIndexQuerySchema,
   TaskPageQuerySchema,
   TimelineQuery,
+  TimeTravelQuery,
   UpdateProjectInput,
   resolveMetricsWindow,
   resolveTimelineWindow,
 } from '@awm/shared';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
+import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
@@ -91,6 +101,22 @@ export function projectRoutes(s: Services) {
     return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
+  /** Recurring-task schedules of the project, by name (CONTRACT "Recurring tasks"). */
+  app.get('/:id/schedules', (c) => c.json(s.schedules.list(c.req.param('id'))));
+
+  app.post('/:id/schedules', async (c) => {
+    const input = await parseBody(c, CreateScheduleInput);
+    return c.json(s.schedules.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** The decision log by number, optionally one status / one task's (CONTRACT "Decision log"); 404 unknown project. */
+  app.get('/:id/decisions', (c) => c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery))));
+
+  app.post('/:id/decisions', async (c) => {
+    const input = await parseBody(c, CreateDecisionInput);
+    return c.json(s.decisions.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */
   app.get('/:id/webhooks', (c) => c.json(s.webhooks.list(c.req.param('id'))));
 
@@ -155,8 +181,9 @@ export function projectRoutes(s: Services) {
 
   app.get('/:id/agents', (c) => {
     const id = c.req.param('id');
+    const { includeRemoved } = parseQuery(c, ListAgentsQuery);
     s.projects.mustGet(id);
-    return c.json(s.agents.list(id));
+    return c.json(s.agents.list(id, { includeRemoved }));
   });
 
   /** Derived metrics (CONTRACT "Metrics"); read-only. 400 bad window, 404 unknown project. */
@@ -179,6 +206,22 @@ export function projectRoutes(s: Services) {
     return c.json(s.timeline.get(c.req.param('id'), { ...window, gapMs }, nowMs));
   });
 
+  /** The board at `?at=` with its difference to now and the restore preview (CONTRACT "Time travel"); read-only. */
+  app.get('/:id/time-travel', (c) => {
+    const { at } = parseQuery(c, TimeTravelQuery);
+    return c.json(s.timeTravel.board(c.req.param('id'), at));
+  });
+
+  /**
+   * Restores the project's tasks and subtasks to `?at=` (CONTRACT "Time travel"): body `{token}` from the preview;
+   * a stale token or nothing to restore is 409. UI only: there is no MCP tool.
+   */
+  app.post('/:id/restore', async (c) => {
+    const { at } = parseQuery(c, TimeTravelQuery);
+    const { token } = await parseBody(c, RestoreBoardInput);
+    return c.json(await s.timeTravel.restore(c.req.param('id'), at, token));
+  });
+
   /** Changelog of done tasks (CONTRACT "Changelog export"); read-only. 400 bad query, 404 unknown project. */
   app.get('/:id/export', (c) => {
     const { format, since, until, includeSubtasks, includeArchived } = parseQuery(c, ExportQuery);
@@ -191,6 +234,34 @@ export function projectRoutes(s: Services) {
     }
     c.header('Cache-Control', 'no-store');
     return c.json(changelog);
+  });
+
+  /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */
+  app.get('/:id/digest', (c) => {
+    const { format, since, until } = parseQuery(c, DigestQuery);
+    const digest = s.digest.build(c.req.param('id'), { since, until });
+    c.header('Cache-Control', 'no-store');
+    if (format === 'md') return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    return c.json(digest);
+  });
+
+  /** The project's digest schedule; `null` = disabled. */
+  app.get('/:id/digest-settings', (c) => c.json(s.digest.getSettings(c.req.param('id'))));
+
+  app.put('/:id/digest-settings', async (c) => {
+    const input = await parseBody(c, SetProjectDigestInput);
+    return c.json(s.digest.setSettings(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/digest-settings', (c) => {
+    s.digest.clearSettings(c.req.param('id'), actorFrom(c, s));
+    return c.body(null, 204);
+  });
+
+  /** "Send now": queues a `project.digest` delivery (the WebhookDelivery, status pending). 409 without a usable webhook. */
+  app.post('/:id/digest/send', async (c) => {
+    const input = await parseBody(c, SendDigestInput);
+    return c.json(s.digest.sendNow(c.req.param('id'), input), 202);
   });
 
   /** Newest first; `before` = an activity id of the project (400 when it is not one): only older entries. */

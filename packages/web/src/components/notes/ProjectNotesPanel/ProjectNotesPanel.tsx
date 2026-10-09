@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PROJECT_NOTES_MAX, PROJECT_NOTES_SHORT_MAX, type ProjectNotes } from '@awm/shared';
-import { useProjectNotes, useSetProjectNotes } from '@/api/queries';
+import { useDecisions, useProjectNotes, useSetProjectNotes } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MutationError } from '@/components/common/MutationError';
 import { NotesConflictAlert } from '@/components/notes/NotesConflictAlert';
@@ -13,7 +13,8 @@ import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { useTick } from '@/hooks/useTick';
 import { isConflict } from '@/lib/errors';
 import { editorKeyDown } from '@/lib/editorKeys';
-import { notesMeta, shownCharsLine } from '@/lib/notes';
+import { acceptedDecisionLines } from '@/lib/decisions';
+import { notesMeta, notesRegisterCut, shownCharsLine } from '@/lib/notes';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
@@ -25,6 +26,8 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
   const now = useTick(30_000);
   const notes = useProjectNotes(projectId);
   const save = useSetProjectNotes(projectId);
+  // The accepted decisions share the register budget with the notes (CONTRACT "Decision log").
+  const decisionLines = acceptedDecisionLines(useDecisions(projectId).data ?? []);
   const [raw, setRaw] = useMarkdownRaw();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -80,7 +83,8 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
   const onKeyDown = editorKeyDown({ onSave: () => !conflict && submit(baseVersion), onCancel: cancel });
 
   const meta = latest ? notesMeta(latest, now) : '';
-  const shown = latest ? shownCharsLine(latest.notes) : '';
+  const cut = notesRegisterCut(draft, decisionLines);
+  const shown = latest ? shownCharsLine(latest.notes, decisionLines) : '';
 
   return (
     <Card as="section" aria-labelledby="project-notes-heading" className={`flex flex-col gap-3 p-5 ${className}`}>
@@ -151,9 +155,11 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
             onKeyDown={onKeyDown}
           />
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted">
-            <span className={draft.length > PROJECT_NOTES_SHORT_MAX ? 'text-amber-text' : ''}>
-              {draft.length > PROJECT_NOTES_SHORT_MAX
-                ? `Agents see the first ${PROJECT_NOTES_SHORT_MAX.toLocaleString('en-US')} chars at registration.`
+            <span className={cut.truncated ? 'text-amber-text' : ''}>
+              {cut.truncated
+                ? `Agents see about the first ${cut.budget.toLocaleString('en-US')} chars at registration${
+                    cut.shared ? ` (${PROJECT_NOTES_SHORT_MAX.toLocaleString('en-US')} shared with the accepted decisions)` : ''
+                  }.`
                 : 'Ctrl/Cmd+Enter saves, Esc cancels.'}
             </span>
             <span>

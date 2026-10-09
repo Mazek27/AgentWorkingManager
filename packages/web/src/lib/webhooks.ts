@@ -45,6 +45,7 @@ const GROUP_OF: Record<string, string> = {
   message: 'Project',
   project: 'Project',
   template: 'Project',
+  decision: 'Project',
 };
 const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Other'];
 
@@ -277,8 +278,15 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.registered': 'agents',
   'agent.stale': 'stale agents',
   'agent.resumed': 'resumed agents',
+  'agent.removed': 'removed agents',
+  'agent.restored': 'restored agents',
   'project.notes_updated': 'project notes',
   'project.updated': 'project edits',
+  'decision.proposed': 'proposed decisions',
+  'decision.accepted': 'accepted decisions',
+  'decision.rejected': 'rejected decisions',
+  'decision.superseded': 'superseded decisions',
+  'decision.updated': 'decision edits',
 };
 
 const STATUS_WORDS: Record<Status, string> = { todo: 'todo', in_progress: 'in progress', blocked: 'blocked', done: 'done' };

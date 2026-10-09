@@ -8,6 +8,7 @@ import {
   notesMeta,
   recipientLabel,
   recipientOrder,
+  notesRegisterCut,
   shownCharsLine,
 } from './notes';
 
@@ -86,5 +87,24 @@ describe('recipients', () => {
   it('orders live agents first and keeps the server order within each group', () => {
     expect(recipientOrder([idle, live, stale], NOW).map((a) => a.id)).toEqual(['l', 'i', 's']);
     expect(recipientOrder([], NOW)).toEqual([]);
+  });
+});
+
+describe('shared register budget (notes + accepted decisions)', () => {
+  // One decision line of 400 chars leaves 1,100 of the 1,500 for the notes.
+  const lines = [`ADR-1 ${'d'.repeat(394)}`];
+
+  it('notesRegisterCut uses what the decisions leave, like the server', () => {
+    expect(notesRegisterCut('x'.repeat(1400), [])).toEqual({ shown: 1400, budget: 1500, truncated: false, shared: false });
+    expect(notesRegisterCut('x'.repeat(1400), lines)).toEqual({ shown: 1100, budget: 1100, truncated: true, shared: true });
+    expect(notesRegisterCut('x'.repeat(1000), lines)).toEqual({ shown: 1000, budget: 1100, truncated: false, shared: true });
+    expect(notesRegisterCut('', lines)).toMatchObject({ shown: 0, truncated: false });
+  });
+
+  it('shownCharsLine names the shared budget only when decisions take part of it', () => {
+    expect(shownCharsLine('x'.repeat(1400), lines)).toBe(
+      '1,100 of the first 1,100 characters are shown to agents at registration (1,500 shared with the accepted decisions)',
+    );
+    expect(shownCharsLine('x'.repeat(612), [])).toBe('612 of the first 1,500 characters are shown to agents at registration');
   });
 });

@@ -1,9 +1,12 @@
 import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { openDb } from './index.js';
+import { DEFAULT_AGENT_CLEANUP } from '@awm/shared';
+import { openDb, schema, type Db } from './index.js';
 import { runMigrations } from './migrate.js';
 import { MIGRATIONS } from './migrations.js';
 import { EventBus } from '../events.js';
+import { createServices } from '../services/index.js';
 
 describe('openDb / migrations', () => {
   it('creates all tables, enables foreign keys and is idempotent', () => {
@@ -20,12 +23,15 @@ describe('openDb / migrations', () => {
         'message_cursors',
         'messages',
         'milestones',
+        'decisions',
         'document_versions',
         'note_entries',
         'note_versions',
+        'project_digests',
         'project_notes',
         'projects',
         'questions',
+        'schedules',
         'subtasks',
         'task_dependencies',
         'task_documents',
@@ -576,6 +582,120 @@ describe('migration 0018_note_entries_documents', () => {
   });
 });
 
+describe('migration 0019_schedules', () => {
+  it('adds schedules to a DB at 0018; unique name per project (any case); references are cleared on delete; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0019'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Deps 2026-01-01', 'todo', 1, ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('tpl', 'p', 'chore', '["Update"]', ts, ts);
+    sqlite.prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('m', 'p', 'Q4', ts, ts);
+
+    const upTo0019 = MIGRATIONS.filter((m) => m.id < '0020');
+    expect(runMigrations(sqlite, upTo0019)).toEqual(['0019_schedules']);
+    expect(runMigrations(sqlite, upTo0019)).toEqual([]);
+
+    const add = sqlite.prepare(
+      `INSERT INTO schedules (id, project_id, name, cron, title, template_id, milestone_id, last_task_id, next_run_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    add.run('s1', 'p', 'Deps', '0 9 * * 1', 'Deps', 'tpl', 'm', 't', ts, ts, ts);
+    expect(() => add.run('s2', 'p', 'DEPS', '0 9 * * 1', 'Deps', null, null, null, null, ts, ts)).toThrow(/UNIQUE/);
+    expect(sqlite.prepare('SELECT timezone, enabled FROM schedules').get()).toEqual({ timezone: 'UTC', enabled: 1 });
+
+    sqlite.prepare('DELETE FROM task_templates WHERE id = ?').run('tpl');
+    sqlite.prepare('DELETE FROM milestones WHERE id = ?').run('m');
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT template_id, milestone_id, last_task_id FROM schedules').get()).toEqual({
+      template_id: null,
+      milestone_id: null,
+      last_task_id: null,
+    });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'schedules'").pluck().all();
+    expect(indexes).toContain('schedules_due_idx');
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM schedules').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0020_decisions', () => {
+  it('adds the decisions table to a DB at 0018; unique number per project, status CHECK, cascades and SET NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0020'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Task', 'todo', 1, ts, ts);
+
+    const upTo0020 = MIGRATIONS.filter((m) => m.id < '0021');
+    expect(runMigrations(sqlite, upTo0020)).toEqual(['0020_decisions']);
+    expect(runMigrations(sqlite, upTo0020)).toEqual([]);
+    expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'decisions'").pluck().get()).toBe('decisions');
+
+    const add = sqlite.prepare(
+      'INSERT INTO decisions (id, project_id, number, title, decision, status, supersedes_id, task_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('d1', 'p', 1, 'One', 'do one', 'accepted', null, 't', ts, ts);
+    add.run('d2', 'p', 2, 'Two', 'do two', 'proposed', 'd1', null, ts, ts);
+    add.run('d3', 'q', 1, 'Other project', 'ok', 'proposed', null, null, ts, ts); // numbers are per project
+    expect(sqlite.prepare("SELECT status FROM decisions WHERE id = 'd3'").pluck().get()).toBe('proposed');
+    expect(() => add.run('d4', 'p', 1, 'Dup', 'x', 'proposed', null, null, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => add.run('d5', 'p', 3, 'Bad', 'x', 'maybe', null, null, ts, ts)).toThrow(/CHECK/);
+    ['proposed', 'accepted', 'rejected', 'superseded'].forEach((status, i) => {
+      add.run(`s-${status}`, 'q', 10 + i, status, 'x', status, null, null, ts, ts);
+    });
+    expect(() => add.run('d6', 'p', 4, 'Orphan', 'x', 'proposed', null, 'nope', ts, ts)).toThrow(/FOREIGN KEY/);
+
+    // Deleting the task or the superseded decision only unlinks; deleting the project removes its decisions.
+    sqlite.prepare("DELETE FROM tasks WHERE id = 't'").run();
+    expect(sqlite.prepare("SELECT task_id FROM decisions WHERE id = 'd1'").pluck().get()).toBeNull();
+    sqlite.prepare("DELETE FROM decisions WHERE id = 'd1'").run();
+    expect(sqlite.prepare("SELECT supersedes_id FROM decisions WHERE id = 'd2'").pluck().get()).toBeNull();
+    sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
+    expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'p'").pluck().get()).toBe(0);
+    expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'q'").pluck().get()).toBeGreaterThan(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0022_project_digest', () => {
+  it('adds project_digests to a DB at 0021; one row per project; removed with the webhook or the project; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0022'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare("INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES (?, ?, ?, ?, 'json', '[]', ?, ?)")
+      .run('w', 'p', 'hook', 'https://example.com/h', ts, ts);
+
+    const upTo0022 = MIGRATIONS.filter((m) => m.id < '0023');
+    expect(runMigrations(sqlite, upTo0022)).toEqual(['0022_project_digest']);
+    expect(runMigrations(sqlite, upTo0022)).toEqual([]);
+
+    const add = sqlite.prepare(
+      'INSERT INTO project_digests (project_id, cron, webhook_id, last_run_at, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('p', '0 9 * * 1', 'w', ts, ts, ts, ts);
+    expect(() => add.run('p', '0 9 * * 2', 'w', ts, ts, ts, ts)).toThrow(/UNIQUE|PRIMARY/);
+    expect(sqlite.prepare('SELECT timezone FROM project_digests').pluck().get()).toBe('UTC');
+    sqlite.prepare('DELETE FROM webhooks WHERE id = ?').run('w');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM project_digests').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();
@@ -591,5 +711,31 @@ describe('EventBus', () => {
     expect(seen).toEqual(['project.changed']);
     expect(errSpy).toHaveBeenCalledTimes(2);
     errSpy.mockRestore();
+  });
+});
+
+describe('migration 0021_agent_cleanup', () => {
+  it('adds projects.agent_cleanup (existing projects read as DEFAULT_AGENT_CLEANUP) and agents.removed_at; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0021'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'alice', 'p', ts, ts);
+
+    const upTo0021 = MIGRATIONS.filter((m) => m.id < '0022');
+    expect(runMigrations(sqlite, upTo0021)).toEqual(['0021_agent_cleanup']);
+    expect(runMigrations(sqlite, upTo0021)).toEqual([]);
+    const raw = sqlite.prepare('SELECT agent_cleanup FROM projects WHERE id = ?').pluck().get('p') as string;
+    expect(JSON.parse(raw)).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(sqlite.prepare('SELECT removed_at FROM agents WHERE id = ?').pluck().get('a')).toBeNull();
+
+    // Read through the services: the stored default is the Project field.
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(services.agents.mustGet('a').removedAt).toBeNull();
+    sqlite.close();
   });
 });

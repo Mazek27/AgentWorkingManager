@@ -8,6 +8,9 @@ import { parseBody } from '../validate.js';
 export function milestoneRoutes(s: Services) {
   const app = new Hono();
 
+  /** Burn-down + ETA + risk (CONTRACT "Milestone forecast"); read-only. */
+  app.get('/:id/forecast', (c) => c.json(s.milestones.forecast(c.req.param('id'))));
+
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateMilestoneInput);
     return c.json(s.milestones.update(c.req.param('id'), input, actorFrom(c, s)));

@@ -21,9 +21,9 @@ export function changelogSearch(p: ChangelogParams): string {
   return `?${q.toString()}`;
 }
 
-/** Download name: the project name as a lowercase ASCII slug plus `-changelog.md` (`changelog.md` if nothing is left). */
-export function changelogFileName(projectName: string): string {
-  const slug = projectName
+/** The project name as a lowercase ASCII slug for download names ('' if nothing is left). */
+export function fileSlug(projectName: string): string {
+  return projectName
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
@@ -31,5 +31,10 @@ export function changelogFileName(projectName: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
     .replace(/-+$/, '');
+}
+
+/** Download name: the project name slug plus `-changelog.md` (`changelog.md` if nothing is left). */
+export function changelogFileName(projectName: string): string {
+  const slug = fileSlug(projectName);
   return slug ? `${slug}-changelog.md` : 'changelog.md';
 }

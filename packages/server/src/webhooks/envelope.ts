@@ -3,6 +3,7 @@ import { StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
 import type { Activity, Project, WebhookEnvelope } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { subtasks, tasks } from '../db/schema.js';
+import { withoutUndoData } from '../services/activity.js';
 
 /** Copy of `value` with every string longer than `max` cut to `max` chars (ending in `…`). */
 export function truncateStrings(value: unknown, max: number = WEBHOOK_LIMITS.envelopeStringMax, depth = 0): unknown {
@@ -70,7 +71,7 @@ export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id'
     task,
     subtask,
     agent: row.agentId ? { id: row.agentId, name: row.agentName ?? row.agentId } : null,
-    data: truncateStrings(row.payload) as Record<string, unknown>,
+    data: truncateStrings(withoutUndoData(row.payload)) as Record<string, unknown>,
     url: uiUrl(publicUrl, project.id, row.taskId),
   });
 }
@@ -89,4 +90,33 @@ export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: s
     data: { message: 'AWM test' },
     url: uiUrl(publicUrl, project.id),
   };
+}
+
+/** What a `project.digest` delivery carries in `data` (the structured report stays behind the REST endpoint). */
+export interface DigestDeliveryData {
+  since: string;
+  until: string;
+  counts: { closed: number; opened: number; blocked: number; openQuestions: number; orphaned: number };
+  markdown: string;
+}
+
+/** Envelope of a `project.digest` delivery (CONTRACT "Project digest"); no activity row, no task. */
+export function digestEnvelope(
+  project: Pick<Project, 'id' | 'name'>,
+  publicUrl: string | null,
+  at: string,
+  data: DigestDeliveryData,
+): WebhookEnvelope {
+  return capSize({
+    version: 1,
+    event: 'project.digest',
+    activityId: null,
+    occurredAt: at,
+    project: { id: project.id, name: project.name },
+    task: null,
+    subtask: null,
+    agent: null,
+    data: { ...data },
+    url: uiUrl(publicUrl, project.id),
+  });
 }

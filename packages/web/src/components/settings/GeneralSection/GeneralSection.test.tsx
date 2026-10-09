@@ -10,6 +10,7 @@ const project: Project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
@@ -42,7 +43,7 @@ describe('GeneralSection', () => {
     expect(html).toContain('value="C:\\code\\AgentWorkingManager"');
     expect(html).toContain('value="https://github.com/owner/AgentWorkingManager"');
     expect(html).toContain('Local task board for Claude Code agents.</textarea>');
-    expect(html).toContain('Used to link files and commits on tasks.');
+    expect(html).toContain('Used to link commits on tasks (and files, with the Repository editor).');
     const repo = /<input[^>]*id="g-repo"[^>]*>/.exec(html)?.[0];
     expect(repo).toContain('font-mono');
     expect(repo).toContain('type="url"');

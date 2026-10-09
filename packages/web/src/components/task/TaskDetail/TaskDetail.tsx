@@ -16,6 +16,7 @@ import { PropertyCard } from '@/components/task/PropertyCard';
 import { SubtaskList } from '@/components/task/SubtaskList';
 import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
+import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
 import { Button } from '@/components/ui/Button';
@@ -76,6 +77,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <FilesTable task={task} project={project.data} />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
+            <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
             {!readOnly && (

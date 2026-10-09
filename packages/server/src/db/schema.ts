@@ -1,11 +1,14 @@
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
+  DECISION_STATUSES,
+  DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
   QUESTION_STATUSES,
   STATUSES,
   WEBHOOK_FORMATS,
+  type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Status,
@@ -28,6 +31,11 @@ export const projects = sqliteTable('projects', {
   description: text('description'),
   /** Definition of Done: JSON DodItem[] in order (CONTRACT "Definition of done"); '[]' = none. */
   definitionOfDone: text('definition_of_done', { mode: 'json' }).$type<DodItem[]>().notNull().$defaultFn(() => []),
+  /** Agent cleanup setting: JSON AgentCleanup (CONTRACT "Agent cleanup"); the DDL default is DEFAULT_AGENT_CLEANUP. */
+  agentCleanup: text('agent_cleanup', { mode: 'json' })
+    .$type<AgentCleanup>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -101,6 +109,8 @@ export const agents = sqliteTable(
     lastSeenAt: text('last_seen_at').notNull(),
     /** ISO time the stale sweep marked the agent stale; null = not stale. */
     staleAt: text('stale_at'),
+    /** ISO time the project's agent cleanup removed the agent from the lists; null = listed. */
+    removedAt: text('removed_at'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
@@ -261,6 +271,36 @@ export const documentVersions = sqliteTable(
   (t) => [uniqueIndex('document_versions_doc_version_uq').on(t.documentId, t.version)],
 );
 
+/**
+ * Decision log (CONTRACT "Decision log"): per-project ADRs, `number` sequential per project (unique index), assigned
+ * by the service inside the create transaction. `supersedesId` = the decision this one replaces once accepted. The
+ * task link is cleared when the task is purged; no FK on the author (name denormalised, like activity).
+ */
+export const decisions = sqliteTable(
+  'decisions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    context: text('context'),
+    decision: text('decision').notNull(),
+    consequences: text('consequences'),
+    status: text('status', { enum: DECISION_STATUSES }).notNull().default('proposed'),
+    supersedesId: text('supersedes_id').references((): AnySQLiteColumn => decisions.id, { onDelete: 'set null' }),
+    taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    /** When it was accepted or rejected; null while proposed. */
+    decidedAt: text('decided_at'),
+  },
+  (t) => [uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number), index('decisions_task_idx').on(t.taskId)],
+);
+
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */
 export const taskDependencies = sqliteTable(
   'task_dependencies',
@@ -418,4 +458,61 @@ export const webhookDeliveries = sqliteTable(
     index('webhook_deliveries_due_idx').on(t.status, t.nextAttemptAt),
     index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt),
   ],
+);
+
+/**
+ * Recurring tasks (CONTRACT "Recurring tasks"): a cron schedule per project that creates a task per run. `name` is
+ * COLLATE NOCASE in the DDL (unique per project case-insensitively). `next_run_at` is null while disabled.
+ */
+export const schedules = sqliteTable(
+  'schedules',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    cron: text('cron').notNull(),
+    /** IANA time zone the cron fields are read in. */
+    timezone: text('timezone').notNull().default('UTC'),
+    title: text('title').notNull(),
+    description: text('description'),
+    templateId: text('template_id').references(() => taskTemplates.id, { onDelete: 'set null' }),
+    milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** The task the last run created (the previous instance of the `blockedBy` rule). */
+    lastTaskId: text('last_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('schedules_project_name_uq').on(t.projectId, t.name),
+    index('schedules_due_idx').on(t.enabled, t.nextRunAt),
+  ],
+);
+
+/**
+ * Periodic project digest (CONTRACT "Project digest"): the project's schedule, 1:1 with the project (no row =
+ * disabled). Deleting the webhook removes the setting. `last_run_at` is the end of the last digest window (the setup
+ * time before the first run), so consecutive windows are contiguous.
+ */
+export const projectDigests = sqliteTable(
+  'project_digests',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    webhookId: text('webhook_id')
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    lastRunAt: text('last_run_at').notNull(),
+    nextRunAt: text('next_run_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_digests_due_idx').on(t.nextRunAt)],
 );

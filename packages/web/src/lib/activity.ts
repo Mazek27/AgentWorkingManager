@@ -3,7 +3,7 @@
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
 import type { Activity, Status } from '@awm/shared';
-import { countLabel, truncate } from '@/lib/format';
+import { absoluteTime, countLabel, truncate } from '@/lib/format';
 import { externalRefLabel } from './github';
 import { statusLabel } from './status';
 
@@ -16,6 +16,9 @@ function statusText(v: unknown): string {
   return s ? statusLabel(s as Status) : '?';
 }
 
+/** `ADR-3 "Use SQLite"` from a `decision.*` payload. */
+const adr = (p: Record<string, unknown>) => `ADR-${Number(p.number) || '?'} "${truncate(str(p.title))}"`;
+
 /** A reorder (`changed: ['position']` with 1-based `from` / `to`) from the move routes. */
 function isMove(p: Record<string, unknown>): p is { changed: string[]; from: number; to: number } {
   return (
@@ -27,7 +30,7 @@ function isMove(p: Record<string, unknown>): p is { changed: string[]; from: num
   );
 }
 
-export function describeActivity(a: Activity): string {
+function describe(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
     case 'project.created':
@@ -43,7 +46,8 @@ export function describeActivity(a: Activity): string {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
       const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
       if (str(p.externalRef)) return `imported task "${str(p.title)}" from ${externalRefLabel(str(p.externalRef))}`;
-      return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}`;
+      const schedule = str(p.schedule) ? ` (schedule "${str(p.schedule)}"${p.scheduleRun === 'manual' ? ', run now' : ''})` : '';
+      return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}${schedule}`;
     }
     case 'task.linked':
       return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
@@ -100,6 +104,11 @@ export function describeActivity(a: Activity): string {
     }
     case 'agent.resumed':
       return 'is back';
+    case 'agent.removed':
+      if (p.reason === 'task_done') return 'removed from the agent list (task done)';
+      return `removed from the agent list (idle${typeof p.idleMinutes === 'number' ? ` ${p.idleMinutes} min` : ''})`;
+    case 'agent.restored':
+      return 'is back on the agent list';
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':
@@ -137,6 +146,16 @@ export function describeActivity(a: Activity): string {
       const n = Number(p.detachedTasks) || 0;
       return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} left without one)` : ''}`;
     }
+    case 'decision.proposed':
+      return `proposed ${adr(p)}${typeof p.supersedes === 'number' ? ` (supersedes ADR-${p.supersedes})` : ''}`;
+    case 'decision.accepted':
+      return p.created === true ? `recorded ${adr(p)} as accepted` : `accepted ${adr(p)}`;
+    case 'decision.rejected':
+      return `rejected ${adr(p)}`;
+    case 'decision.superseded':
+      return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
+    case 'decision.updated':
+      return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':
@@ -149,7 +168,24 @@ export function describeActivity(a: Activity): string {
       return `deleted webhook "${str(p.name)}"`;
     case 'webhook.disabled':
       return `disabled webhook "${str(p.name)}": ${str(p.reason) || 'too many failed deliveries'}`;
+    case 'schedule.created':
+      return `created schedule "${str(p.name)}" (${str(p.cron)}${str(p.timezone) && p.timezone !== 'UTC' ? ` ${str(p.timezone)}` : ''})`;
+    case 'schedule.updated':
+      return `updated schedule "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'schedule.deleted':
+      return `deleted schedule "${str(p.name)}"`;
+    case 'project.restored': {
+      const n = typeof p.changes === 'number' ? p.changes : 0;
+      const at = str(p.at) ? absoluteTime(str(p.at)) : '?';
+      return `restored the board to ${at} (${countLabel(n, 'change')}; backup ${str(p.backupPath) || '?'})`;
+    }
   }
+}
+
+/** One-line description of an activity entry; rows a board restore wrote (`via: 'restore'`) say so. */
+export function describeActivity(a: Activity): string {
+  const text = describe(a);
+  return a.payload.via === 'restore' ? `${text} (board restore)` : text;
 }
 
 /** "linked 2 files, 1 commit" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */
@@ -186,12 +222,13 @@ export function protocolChip(a: Activity): string | null {
 }
 
 /**
- * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable and `awm purge`, else "You" (the
- * human in the UI).
+ * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable, scheduled recurring tasks and
+ * `awm purge`, else "You" (the human in the UI).
  */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
+  if (a.type === 'task.created' && a.payload.scheduleRun === 'auto') return 'AWM';
   return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';
 }
 

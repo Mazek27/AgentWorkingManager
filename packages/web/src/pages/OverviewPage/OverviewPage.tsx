@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AgentsAside } from '@/components/overview/AgentsAside';
+import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
 import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
@@ -42,6 +43,7 @@ export function OverviewPage() {
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
+          <MilestonesAtRisk milestones={data.atRiskMilestones} />
           {data.tasks.length === 0 ? (
             <EmptyState title="All quiet" description="No task needs input, is blocked or is in progress." />
           ) : (

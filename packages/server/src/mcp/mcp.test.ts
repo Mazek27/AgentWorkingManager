@@ -73,7 +73,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 31 tools', async () => {
+  it('exposes the server instructions and 33 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -86,6 +86,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('After each commit, call add_links');
     expect(client.getInstructions()).toContain('Read projectNotes');
     expect(client.getInstructions()).toContain('set_project_notes mode "append"');
+    expect(client.getInstructions()).toContain('Read projectNotes and decisions');
+    expect(client.getInstructions()).toContain('propose it with propose_decision');
     expect(client.getInstructions()).toContain('pass template: "<name>" to create_task');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -100,13 +102,17 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'create_task',
         'create_tasks',
         'delete_milestone',
+        'delete_schedule',
         'delete_template',
         'get_document',
         'get_project_notes',
         'get_task',
+        'list_decisions',
         'list_documents',
         'list_projects',
         'list_milestones',
+        'list_schedules',
+        'propose_decision',
         'list_tasks',
         'list_templates',
         'post_message',
@@ -116,6 +122,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'restore_task',
         'set_milestone',
         'set_project_notes',
+        'set_schedule',
         'set_template',
         'sync_subtasks',
         'update_subtask',
@@ -869,7 +876,15 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       return (res.content[0] as { text: string }).text;
     };
     type Listed = {
-      milestones: Array<{ name: string; description: string | null; dueDate: string | null; taskCounts: { total: number; done: number } }>;
+      milestones: Array<{
+        name: string;
+        description: string | null;
+        dueDate: string | null;
+        taskCounts: { total: number; done: number };
+        etaDate: string | null;
+        risk: string;
+        uncertain: boolean;
+      }>;
     };
 
     it('set_milestone upserts, list_milestones counts tasks, list_tasks filters by name, delete_milestone detaches', async () => {
@@ -897,6 +912,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         ['Beta', 0, 0],
         ['v1.0', 2, 1],
       ]);
+      // Forecast fields: a fresh milestone has < 3 days of data (uncertain); an empty one has no ETA.
+      expect(listed.milestones[0]).toMatchObject({ etaDate: null, risk: 'ok', uncertain: true });
+      // A is open and B was created done: nothing was closed in the milestone, so no ETA and the due date is at risk.
+      expect(listed.milestones[1]).toMatchObject({ etaDate: null, risk: 'at_risk', uncertain: true });
       const titles = async (args: Record<string, unknown>) =>
         (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
       expect(await titles({ milestone: 'v1.0' })).toEqual(['A', 'B']);
@@ -940,6 +959,149 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('schedules', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type ScheduleResult = {
+      name: string;
+      cron: string;
+      timezone: string;
+      title: string;
+      template: string | null;
+      milestone: string | null;
+      enabled: boolean;
+      nextRunAt: string | null;
+      created?: boolean;
+    };
+
+    it('set_schedule creates and updates by name, list_schedules lists, delete_schedule deletes', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 's1', project: 'sch-a' });
+      await call('set_template', { projectId, agentId, name: 'chore', subtasks: ['Update', 'Test'] });
+      await call('set_milestone', { projectId, agentId, name: 'Q4' });
+      const created = await call<ScheduleResult>('set_schedule', {
+        projectId,
+        agentId,
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'CHORE',
+        milestone: 'q4',
+      });
+      expect(created).toMatchObject({
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'chore',
+        milestone: 'Q4',
+        enabled: true,
+        created: true,
+      });
+      expect(created.nextRunAt).not.toBeNull();
+      const paused = await call<ScheduleResult>('set_schedule', { projectId, agentId, name: 'deps', enabled: false, template: null });
+      expect(paused).toMatchObject({ name: 'Deps', enabled: false, template: null, milestone: 'Q4', nextRunAt: null, created: false });
+      const listed = await call<{ schedules: ScheduleResult[] }>('list_schedules', { projectId, agentId });
+      expect(listed.schedules.map((s) => [s.name, s.enabled])).toEqual([['Deps', false]]);
+      expect(await call('delete_schedule', { projectId, agentId, name: 'DEPS' })).toEqual({ deleted: 'Deps' });
+      expect((await call<{ schedules: unknown[] }>('list_schedules', { projectId })).schedules).toEqual([]);
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('schedule.'));
+      expect(acts.map((x) => [x.type, x.agentName])).toEqual([
+        ['schedule.deleted', 's1'],
+        ['schedule.updated', 's1'],
+        ['schedule.created', 's1'],
+      ]);
+      expect(events).toContainEqual({ type: 'schedule.changed', projectId });
+    });
+
+    it('rejects a new schedule without cron / title, a bad cron or time zone, and unknown names', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 's2', project: 'sch-b' });
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X' })).toBe(
+        'Schedule not found: x; creating it needs cron and title',
+      );
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '0 25 * * *' })).toMatch(/hour/);
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '0 0 30 2 *' })).toMatch(/never fires/);
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '@daily', timezone: 'Mars/Base' })).toMatch(
+        /Unknown time zone/,
+      );
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '@daily', template: 'nope' })).toBe(
+        'Template not found: nope (none defined)',
+      );
+      expect(await errorText('delete_schedule', { projectId, agentId, name: 'nope' })).toBe('Schedule not found: nope (none defined)');
+      expect(await errorText('list_schedules', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
+  describe('decisions', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Listed = { decisions: Array<Record<string, unknown>> };
+
+    it('propose_decision numbers proposals; list_decisions filters; register_agent shows only accepted ones', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dec-a' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Storage' });
+      expect(
+        await call('propose_decision', {
+          projectId,
+          agentId,
+          title: 'Use SQLite',
+          context: 'One process, local data',
+          decision: 'SQLite in WAL mode',
+          consequences: 'No server DB',
+          taskId: t.id,
+        }),
+      ).toMatchObject({ number: 1, status: 'proposed' });
+      const second = await call<{ decisionId: string; number: number }>('propose_decision', { projectId, agentId, title: 'Use Hono', decision: 'Hono' });
+      expect(second.number).toBe(2);
+      expect((await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dec-a' })).decisions).toBeNull();
+
+      const first = services.decisions.list(projectId)[0]!;
+      services.decisions.update(first.id, { status: 'accepted' });
+      const replacement = await call<{ number: number }>('propose_decision', { projectId, agentId, title: 'Use Postgres', decision: 'Postgres', supersedes: 1 });
+      services.decisions.update(services.decisions.list(projectId)[2]!.id, { status: 'accepted' });
+
+      const all = await call<Listed>('list_decisions', { projectId, agentId });
+      expect(all.decisions.map((d) => [d.number, d.status, d.supersedes, d.supersededBy])).toEqual([
+        [1, 'superseded', null, replacement.number],
+        [2, 'proposed', null, null],
+        [3, 'accepted', 1, null],
+      ]);
+      expect(all.decisions[0]).toMatchObject({ context: 'One process, local data', consequences: 'No server DB', taskId: t.id, agentName: 'd1' });
+      expect((await call<Listed>('list_decisions', { projectId, status: 'proposed' })).decisions.map((d) => d.title)).toEqual(['Use Hono']);
+
+      const reg = RegisterAgentResultSchema.parse(await call('register_agent', { name: 'd1', project: 'dec-a' }));
+      expect(reg.decisions).toEqual({ text: 'ADR-3 Use Postgres: Postgres', truncated: false, count: 1 });
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('decision.'));
+      expect(acts.map((x) => x.type)).toEqual([
+        'decision.superseded',
+        'decision.accepted',
+        'decision.proposed',
+        'decision.accepted',
+        'decision.proposed',
+        'decision.proposed',
+      ]);
+      expect(events).toContainEqual({ type: 'decision.changed', projectId });
+    });
+
+    it('invalid proposals return isError', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'd2', project: 'dec-b' });
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', supersedes: 4 })).toBe('Decision not found: ADR-4');
+      await call('propose_decision', { projectId, agentId, title: 'x', decision: 'y' });
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'z', decision: 'y', supersedes: 1 })).toBe(
+        'ADR-1 is proposed; only an accepted decision can be superseded',
+      );
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', taskId: 'nope' })).toBe('Task not found: nope');
+      expect(await errorText('propose_decision', { projectId, agentId, title: '', decision: 'y' })).toMatch(/Invalid input|validation/);
+      expect(await errorText('list_decisions', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
   describe('project notes', () => {
     type SetResult = { projectId: string; version: number; length: number; truncatedInRegister: boolean };
     const isErrorText = async (name: string, args: Record<string, unknown>) => {
@@ -978,6 +1140,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(third.projectNotes).toEqual({ text: 'x'.repeat(1500), truncated: true, version: 3 });
       const activity = services.activity.listForProject(projectId, 5);
       expect(activity.find((a) => a.type === 'project.notes_updated')).toMatchObject({ agentName: 'n1', taskId: null });
+    });
+
+    it('set_project_notes: truncatedInRegister follows the budget shared with the accepted decisions', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'n4', project: 'notes-shared-budget' });
+      const notes = 'y'.repeat(1495); // fits PROJECT_NOTES_SHORT_MAX alone
+      expect(await call<SetResult>('set_project_notes', { projectId, agentId, text: notes })).toMatchObject({ version: 1, truncatedInRegister: false });
+      services.decisions.create(projectId, { title: 'Use pnpm', decision: 'Always pnpm, never npm.', status: 'accepted' });
+      const r = await call<SetResult>('set_project_notes', { projectId, agentId, text: notes, baseVersion: 1 });
+      expect(r).toMatchObject({ version: 1, truncatedInRegister: true }); // identical replace is a no-op, still reports the register cut
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'n5', project: 'notes-shared-budget' });
+      expect(reg.projectNotes!.truncated).toBe(true);
+      expect(reg.projectNotes!.text.length + reg.decisions!.text.length).toBeLessThanOrEqual(1500);
     });
 
     it('set_project_notes returns isError for unknown project, stale baseVersion and over-cap append', async () => {
@@ -1447,5 +1621,54 @@ describe('MCP resources', () => {
 
   it('resources/subscribe is rejected', async () => {
     await expect(client.subscribeResource({ uri: `awm://task/${open.id}` })).rejects.toThrow();
+  });
+});
+
+describe('agent cleanup over MCP', () => {
+  it('an agent finishing its only task with update_task stays removed through reads, posts and heartbeats until it takes work', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'cleaner', project: 'cleanup' });
+    services.projects.update(projectId, { agentCleanup: { enabled: true } });
+    const task = services.tasks.create({ projectId, title: 'Only task' });
+    await call<TaskDetail>('claim_task', { taskId: task.id, agentId });
+
+    const done = await call<TaskDetail>('update_task', {
+      taskId: task.id,
+      agentId,
+      status: 'done',
+      summary: { changed: 'did it', files: [], remaining: '' },
+    });
+    expect(done.status).toBe('done');
+    expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    // What the Stop hook and the protocol make it do next; none of it gives it work.
+    const removedAt = services.agents.get(agentId)!.removedAt;
+    await call('list_tasks', { projectId, agentId });
+    await call('post_message', { projectId, agentId, text: 'finished Only task' });
+    await call('read_messages', { agentId });
+    await call('get_task', { taskId: task.id, agentId });
+    // The plugin's turn-end heartbeat (POST /api/agents/:id/heartbeat -> agents.heartbeat).
+    expect(services.agents.heartbeat(agentId).removedAt).toBe(removedAt);
+    expect(services.agents.get(agentId)?.removedAt).toBe(removedAt);
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    // Taking work restores it, in the same call.
+    const next = services.tasks.create({ projectId, title: 'Next task' });
+    await call<TaskDetail>('claim_task', { taskId: next.id, agentId });
+    expect(services.agents.get(agentId)?.removedAt).toBeNull();
+    const acts = services.activity.listForProject(projectId, 10);
+    expect(acts.find((a) => a.type === 'agent.restored')?.payload).toEqual({ name: 'cleaner', removedSince: removedAt });
+    const types = acts.map((a) => a.type);
+    expect(types.indexOf('agent.restored')).toBeLessThan(types.indexOf('agent.removed'));
+  });
+
+  it('create_task with agentId restores a removed agent (the task is assigned to it)', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'creator', project: 'cleanup' });
+    services.projects.update(projectId, { agentCleanup: { enabled: true, onTaskDone: true } });
+    const own = services.tasks.create({ projectId, title: 'Mine', agentId });
+    await call<TaskDetail>('update_task', { taskId: own.id, agentId, status: 'done' });
+    expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    await call<TaskDetail>('create_task', { projectId, agentId, title: 'Follow-up' });
+    expect(services.agents.get(agentId)?.removedAt).toBeNull();
   });
 });

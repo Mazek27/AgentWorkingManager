@@ -43,6 +43,27 @@ describe('describeActivity (milestones)', () => {
   });
 });
 
+describe('describeActivity (decisions)', () => {
+  const adr = { number: 3, title: 'Use SQLite' };
+
+  it('describes proposed, accepted, rejected, superseded and updated decisions', () => {
+    expect(describeActivity(row('decision.proposed', adr))).toBe('proposed ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.proposed', { ...adr, supersedes: 1 }))).toBe('proposed ADR-3 "Use SQLite" (supersedes ADR-1)');
+    expect(describeActivity(row('decision.accepted', adr))).toBe('accepted ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.accepted', { ...adr, created: true }))).toBe('recorded ADR-3 "Use SQLite" as accepted');
+    expect(describeActivity(row('decision.rejected', adr))).toBe('rejected ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.superseded', { ...adr, byNumber: 5 }))).toBe('ADR-3 "Use SQLite" superseded by ADR-5');
+    expect(describeActivity(row('decision.updated', { ...adr, changed: ['title', 'decision'] }))).toBe(
+      'updated ADR-3 "Use SQLite" (title, decision)',
+    );
+  });
+
+  it('tolerates a payload without number, title or changed fields', () => {
+    expect(describeActivity(row('decision.rejected', {}))).toBe('rejected ADR-? ""');
+    expect(describeActivity(row('decision.updated', adr))).toBe('updated ADR-3 "Use SQLite" (fields)');
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');
@@ -96,5 +117,41 @@ describe('describeActivity (documents)', () => {
       'attached document "spec.md" (v3) to a subtask',
     );
     expect(describeActivity(row('document.deleted', { name: 'spec.md' }))).toBe('deleted document "spec.md"');
+  });
+});
+
+describe('describeActivity (recurring tasks)', () => {
+  it('describes schedule create, update and delete', () => {
+    expect(describeActivity(row('schedule.created', { name: 'Deps', cron: '0 9 * * 1', timezone: 'UTC', enabled: true }))).toBe(
+      'created schedule "Deps" (0 9 * * 1)',
+    );
+    expect(describeActivity(row('schedule.created', { name: 'Deps', cron: '@daily', timezone: 'Europe/Warsaw' }))).toBe(
+      'created schedule "Deps" (@daily Europe/Warsaw)',
+    );
+    expect(describeActivity(row('schedule.updated', { name: 'Deps', changed: ['cron', 'enabled'] }))).toBe(
+      'updated schedule "Deps" (cron, enabled)',
+    );
+    expect(describeActivity(row('schedule.deleted', { name: 'Deps' }))).toBe('deleted schedule "Deps"');
+  });
+
+  it('names the schedule of a created task; a scheduled run is by AWM, "run now" by its actor', () => {
+    const auto = row('task.created', { title: 'Deps 2026-10-12', subtaskCount: 0, scheduleId: 's', schedule: 'Deps', scheduleRun: 'auto' });
+    expect(describeActivity(auto)).toBe('created task "Deps 2026-10-12" (schedule "Deps")');
+    expect(actorLabel(auto)).toBe('AWM');
+    const manual = row('task.created', { title: 'Deps 2026-10-09', subtaskCount: 0, scheduleId: 's', schedule: 'Deps', scheduleRun: 'manual' });
+    expect(describeActivity(manual)).toBe('created task "Deps 2026-10-09" (schedule "Deps", run now)');
+    expect(actorLabel(manual)).toBe('You');
+  });
+});
+
+describe('describeActivity (time travel)', () => {
+  it('describes project.restored and marks the rows a restore wrote', () => {
+    const at = '2026-10-08T12:00:00.000Z';
+    expect(describeActivity(row('project.restored', { at, changes: 3, backupPath: '/b/awm-pre-restore.db' }))).toBe(
+      `restored the board to ${new Date(at).toLocaleString()} (3 changes; backup /b/awm-pre-restore.db)`,
+    );
+    expect(actorLabel(row('project.restored', { at, changes: 1 }))).toBe('You');
+    expect(describeActivity(row('task.restored', { title: 'A', via: 'restore' }))).toBe('restored task "A" (board restore)');
+    expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
   });
 });

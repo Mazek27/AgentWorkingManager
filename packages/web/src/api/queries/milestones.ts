@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateMilestoneInput, Milestone, MilestonesPage, MilestoneWithCounts, TaskPage, UpdateMilestoneInput } from '@awm/shared';
+import type { CreateMilestoneInput, Milestone, MilestoneForecast, MilestonesPage, MilestoneWithCounts, TaskPage, UpdateMilestoneInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -38,6 +38,15 @@ export function useMilestoneTasks(projectId: string, milestoneId: string, enable
         `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(milestoneTaskPageParams(milestoneId, MILESTONE_TASKS_PAGE), pageParam)}`,
       ),
     getNextPageParam: nextTaskPageParam,
+  });
+}
+
+/** Burn-down + ETA + risk of one milestone (CONTRACT "Milestone forecast"); fetches only while `enabled`. */
+export function useMilestoneForecast(projectId: string, milestoneId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.milestoneForecast(projectId, milestoneId),
+    enabled,
+    queryFn: () => apiFetch<MilestoneForecast>(`/api/milestones/${encodeURIComponent(milestoneId)}/forecast`),
   });
 }
 

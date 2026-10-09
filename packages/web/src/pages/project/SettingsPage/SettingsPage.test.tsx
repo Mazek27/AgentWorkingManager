@@ -14,6 +14,7 @@ const project: Project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: null,
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [
     { id: 'd1', text: 'pnpm test passes' },
     { id: 'd2', text: 'docs/CONTRACT.md updated together with any API change' },
@@ -47,7 +48,7 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Definition of Done', 'Task templates', 'Webhooks', 'GitHub', 'Export and trash']) {
+    for (const title of ['General', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
       expect(html).toContain(`>${title}</h2>`);
     }
   });

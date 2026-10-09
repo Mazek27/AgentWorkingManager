@@ -10,14 +10,33 @@ export interface RenderedBody {
 export const DISCORD_CONTENT_MAX = 2000;
 export const NTFY_DETAIL_MAX = 500;
 const SLACK_DETAIL_MAX = 3000;
+export const SLACK_DIGEST_MAX = 8000;
+export const NTFY_DIGEST_MAX = 3500;
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/**
+ * Cuts `raw` (to `max` after `escape`) before escaping, so the cut never lands inside an escaped entity such as
+ * `&amp;`; the escaped result is at most `max` characters.
+ */
+export function clipEscaped(raw: string, escape: (text: string) => string, max: number): string {
+  let keep = Math.min(raw.length, max);
+  for (;;) {
+    const out = escape(clip(raw, keep));
+    if (out.length <= max || keep <= 1) return out;
+    keep -= Math.max(1, out.length - max);
+  }
+}
 
 const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
 
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
 export function summaryLine(env: WebhookEnvelope): string {
   if (env.event === 'ping') return `${env.project.name}: AWM test message`;
+  if (env.event === 'project.digest') {
+    const day = (key: string) => (str(env.data, key) ?? '').slice(0, 10);
+    return `${env.project.name}: project digest ${day('since')} → ${day('until')}`;
+  }
   const actor = env.agent?.name ?? 'UI';
   const d = env.data;
   const task = env.task ? `task "${env.task.title}"` : '';
@@ -82,6 +101,17 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
       break;
+    case 'decision.proposed':
+    case 'decision.accepted':
+    case 'decision.rejected':
+    case 'decision.updated': {
+      const verb = { 'decision.proposed': 'proposed', 'decision.accepted': 'accepted', 'decision.rejected': 'rejected', 'decision.updated': 'updated' }[env.event];
+      what = `${verb} decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}"`;
+      break;
+    }
+    case 'decision.superseded':
+      what = `superseded decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}" by ADR-${typeof d.byNumber === 'number' ? d.byNumber : '?'}`;
+      break;
     case 'agent.registered':
       what = 'registered';
       break;
@@ -90,6 +120,12 @@ export function summaryLine(env: WebhookEnvelope): string {
       break;
     case 'agent.resumed':
       what = 'resumed';
+      break;
+    case 'agent.removed':
+      what = 'was removed from the agent list';
+      break;
+    case 'agent.restored':
+      what = 'was restored to the agent list';
       break;
     default:
       what = `${env.event}${on}`;
@@ -113,6 +149,23 @@ export function detailText(env: WebhookEnvelope): string | null {
     default:
       return null;
   }
+}
+
+/** The Markdown report of a `project.digest` envelope ('' when absent). */
+const digestMarkdown = (env: WebhookEnvelope) => str(env.data, 'markdown') ?? '';
+
+/**
+ * The digest's Markdown (`# ` headings, `**bold**`, `- ` bullets) as Slack mrkdwn (`*bold*`, `•`). Backslash escapes
+ * (`\*`, `\_`, ...) protect user text from the conversions and are then dropped (Slack has no escapes).
+ */
+export function slackMarkdown(markdown: string): string {
+  const kept: string[] = [];
+  const hide = markdown.replace(/\\([\\*_~`[\]<>])/g, (_m, ch: string) => `${kept.push(ch) - 1}`);
+  return hide
+    .replace(/^#{1,6}\s+(.*)$/gm, '*$1*')
+    .replace(/\*\*(.+?)\*\*/g, '*$1*')
+    .replace(/^- /gm, '• ')
+    .replace(/(\d+)/g, (_m, i: string) => kept[Number(i)]!);
 }
 
 /** Slack mrkdwn escaping (`&`, `<`, `>`). */
@@ -145,6 +198,7 @@ function ntfyTags(env: WebhookEnvelope): string | null {
 
 /** Renders a stored envelope for the webhook's format (pure; runs at send time). */
 export function renderBody(format: WebhookFormat, env: WebhookEnvelope): RenderedBody {
+  if (env.event === 'project.digest') return renderDigest(format, env);
   const summary = summaryLine(env);
   const detail = detailText(env);
   switch (format) {
@@ -172,6 +226,34 @@ export function renderBody(format: WebhookFormat, env: WebhookEnvelope): Rendere
       if (tags) headers.Tags = tags;
       if (env.url) headers.Click = env.url;
       return { contentType: 'text/plain; charset=utf-8', body, headers };
+    }
+    case 'json':
+      return { contentType: 'application/json', body: JSON.stringify(env), headers: {} };
+  }
+}
+
+/** `project.digest`: the report itself as the message (cut to what the target accepts), not a one-line summary. */
+function renderDigest(format: WebhookFormat, env: WebhookEnvelope): RenderedBody {
+  const markdown = digestMarkdown(env);
+  switch (format) {
+    case 'slack': {
+      let text = clipEscaped(slackMarkdown(markdown), slackEscape, SLACK_DIGEST_MAX);
+      if (env.url) text += `\n<${env.url}|Open in AWM>`;
+      return { contentType: 'application/json', body: JSON.stringify({ text }), headers: {} };
+    }
+    case 'discord': {
+      const link = env.url ? `\n<${env.url}>` : '';
+      const content = clip(neutraliseMentions(markdown), DISCORD_CONTENT_MAX - link.length) + link;
+      return {
+        contentType: 'application/json',
+        body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+        headers: {},
+      };
+    }
+    case 'ntfy': {
+      const headers: Record<string, string> = { Title: asciiHeader(`AWM: ${env.project.name} digest`), Markdown: 'yes', Tags: 'bar_chart' };
+      if (env.url) headers.Click = env.url;
+      return { contentType: 'text/plain; charset=utf-8', body: clip(markdown, NTFY_DIGEST_MAX), headers };
     }
     case 'json':
       return { contentType: 'application/json', body: JSON.stringify(env), headers: {} };

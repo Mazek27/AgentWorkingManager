@@ -18,7 +18,7 @@ import type {
 import { webhookDeliveries, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
-import { buildEnvelope, pingEnvelope } from '../webhooks/envelope.js';
+import { buildEnvelope, digestEnvelope, pingEnvelope, type DigestDeliveryData } from '../webhooks/envelope.js';
 import { staticUrlProblem, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -395,6 +395,46 @@ export function createWebhooksService(
             envelope: pingEnvelope(project, config.publicUrl ?? null, ts),
             status: 'pending',
             nextAttemptAt: ts,
+            createdAt: ts,
+            updatedAt: ts,
+          })
+          .returning()
+          .get();
+        emit(hook.projectId, id);
+        return toDelivery(row);
+      });
+    },
+
+    /**
+     * Queues a `project.digest` delivery to this one webhook (the project's digest setting names it; its `events`
+     * and `toStatuses` do not apply). ConflictError while the webhook is disabled. A full queue stores the delivery
+     * as `failed` ("queue full"), like activity deliveries.
+     */
+    enqueueDigest(id: string, data: DigestDeliveryData): WebhookDelivery {
+      return ctx.mutate(() => {
+        const hook = mustGetRow(id);
+        if (!hook.enabled) throw new ConflictError('Webhook is disabled');
+        const project = deps.projects.mustGet(hook.projectId);
+        const ts = now();
+        const pending =
+          db
+            .select({ n: count() })
+            .from(webhookDeliveries)
+            .where(and(eq(webhookDeliveries.webhookId, id), eq(webhookDeliveries.status, 'pending')))
+            .get()?.n ?? 0;
+        const full = pending >= WEBHOOK_LIMITS.maxPending;
+        const row = db
+          .insert(webhookDeliveries)
+          .values({
+            id: newId(),
+            webhookId: id,
+            projectId: hook.projectId,
+            activityId: null,
+            event: 'project.digest',
+            envelope: digestEnvelope(project, config.publicUrl ?? null, ts, data),
+            status: full ? 'failed' : 'pending',
+            nextAttemptAt: full ? null : ts,
+            error: full ? QUEUE_FULL_ERROR : null,
             createdAt: ts,
             updatedAt: ts,
           })

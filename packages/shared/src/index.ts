@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { cronProblem, isValidTimeZone } from './cron.js';
+
+export * from './cron.js';
 
 // ---------------------------------------------------------------------------
 // Protocol versioning (see CONTRACT "Protocol versioning")
@@ -10,7 +13,7 @@ import { z } from 'zod';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 15 as const;
+export const AWM_PROTOCOL_VERSION = 19 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -129,6 +132,33 @@ export function dodSummary(check: DodCheck | null | undefined): DodSummary | nul
   return { confirmed: check.items.length - missing.length, total: check.items.length, missing };
 }
 
+// ---------------------------------------------------------------------------
+// Agent cleanup (per-project setting, CONTRACT "Agent cleanup")
+// ---------------------------------------------------------------------------
+
+/** Bounds of `AgentCleanup.idleMinutes` (1 minute .. 7 days). */
+export const AGENT_CLEANUP_IDLE_MIN = 1;
+export const AGENT_CLEANUP_IDLE_MAX = 10_080;
+
+/**
+ * When the server hides (soft-removes) a project's agents from the agent lists: `enabled` turns the cleanup on;
+ * then an agent silent for `idleMinutes` is removed, and with `onTaskDone` an agent whose last open task became
+ * done is removed too. A removed agent's next call restores it.
+ */
+export const AgentCleanupSchema = z.object({
+  enabled: z.boolean(),
+  idleMinutes: z.number().int().min(AGENT_CLEANUP_IDLE_MIN).max(AGENT_CLEANUP_IDLE_MAX),
+  onTaskDone: z.boolean(),
+});
+export type AgentCleanup = z.infer<typeof AgentCleanupSchema>;
+
+/** The setting of a project that never changed it: off, 30 minutes, on task done. */
+export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: false, idleMinutes: 30, onTaskDone: true });
+
+/** `UpdateProjectInput.agentCleanup`: the fields to change (omitted ones are kept). */
+export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
+export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
@@ -143,6 +173,8 @@ export const ProjectSchema = z.object({
   description: z.string().nullable(),
   /** Ordered Definition-of-Done checklist (`[]` = none); edited over REST / UI only. */
   definitionOfDone: z.array(DodItemSchema),
+  /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
+  agentCleanup: AgentCleanupSchema,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -160,6 +192,11 @@ export const AgentSchema = z.object({
    * Cleared by the agent's next call (CONTRACT "Agent staleness").
    */
   staleAt: Timestamp.nullable(),
+  /**
+   * When the project's agent cleanup removed this agent from the agent lists (idle, or its last open task done),
+   * else null. Cleared by the agent's next call (CONTRACT "Agent cleanup"); the row and its history stay.
+   */
+  removedAt: Timestamp.nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
@@ -261,6 +298,8 @@ export const ACTIVITY_TYPES = [
   'task.dependencies_changed',
   'agent.stale',
   'agent.resumed',
+  'agent.removed',
+  'agent.restored',
   'task.orphaned',
   'question.asked',
   'question.answered',
@@ -288,6 +327,15 @@ export const ACTIVITY_TYPES = [
   'trash.purged',
   'document.attached',
   'document.deleted',
+  'schedule.created',
+  'schedule.updated',
+  'schedule.deleted',
+  'decision.proposed',
+  'decision.accepted',
+  'decision.rejected',
+  'decision.superseded',
+  'decision.updated',
+  'project.restored',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -557,6 +605,304 @@ export const SetMilestoneInput = z.object({
 });
 export type SetMilestoneInput = z.infer<typeof SetMilestoneInput>;
 
+/** Forecast risk against the due date (CONTRACT "Milestone forecast"). */
+export const MILESTONE_RISKS = ['ok', 'at_risk', 'late'] as const;
+export const MilestoneRiskSchema = z.enum(MILESTONE_RISKS);
+export type MilestoneRisk = z.infer<typeof MilestoneRiskSchema>;
+
+/** Fewer days of data than this make a forecast `uncertain`. */
+export const FORECAST_MIN_DATA_DAYS = 3;
+/** Velocity window (days). */
+export const FORECAST_VELOCITY_DAYS = 7;
+
+/** One day of the burn-down: `open` + `done` = `total` (tasks in the milestone at the end of that UTC day). */
+export const MilestoneForecastPointSchema = z.object({
+  date: z.iso.date(),
+  total: z.number().int(),
+  open: z.number().int(),
+  done: z.number().int(),
+});
+export type MilestoneForecastPoint = z.infer<typeof MilestoneForecastPointSchema>;
+
+/** `GET /api/milestones/:id/forecast`. */
+export const MilestoneForecastSchema = z.object({
+  milestoneId: Id,
+  name: z.string(),
+  dueDate: z.string().nullable(),
+  /** Daily points from the day the milestone was created through today (UTC). */
+  points: z.array(MilestoneForecastPointSchema),
+  /** Ideal burn: open count at the first point down to 0 on the due date; null without a due date. */
+  ideal: z.array(z.object({ date: z.iso.date(), open: z.number().int() })).nullable(),
+  /** Tasks closed per day over the velocity window. */
+  velocityPerDay: z.number(),
+  /** Open tasks now. */
+  open: z.number().int(),
+  /** Linear projection `YYYY-MM-DD`; today when nothing is open; null without throughput. */
+  etaDate: z.string().nullable(),
+  risk: MilestoneRiskSchema,
+  /** True when fewer than FORECAST_MIN_DATA_DAYS days of data back the numbers. */
+  uncertain: z.boolean(),
+  generatedAt: Timestamp,
+});
+export type MilestoneForecast = z.infer<typeof MilestoneForecastSchema>;
+
+/** Compact forecast fields (MCP `list_milestones`, overview tile). */
+export const MilestoneForecastSummarySchema = MilestoneForecastSchema.pick({ etaDate: true, risk: true, uncertain: true });
+export type MilestoneForecastSummary = z.infer<typeof MilestoneForecastSummarySchema>;
+
+// ---------------------------------------------------------------------------
+// Recurring tasks (per-project cron schedules that create a task per run, CONTRACT "Recurring tasks")
+// ---------------------------------------------------------------------------
+
+/** Schedule name: free text, trimmed; unique per project case-insensitively. */
+export const ScheduleName = z.string().trim().min(1).max(80);
+/** Max chars of a schedule's task title: the run date ` YYYY-MM-DD` is appended (tasks allow 300). */
+export const SCHEDULE_TITLE_MAX = 280;
+/** Time zone of a schedule created without one. */
+export const DEFAULT_SCHEDULE_TIMEZONE = 'UTC';
+/** Next runs shown by the Settings preview. */
+export const SCHEDULE_PREVIEW_RUNS = 3;
+
+/** 5-field cron expression or `@` macro (see `parseCron`) that fires at least once. */
+export const CronExpression = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .superRefine((value, ctx) => {
+    const problem = cronProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
+/** IANA time zone name, e.g. `UTC` or `Europe/Warsaw`. */
+export const TimeZoneName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isValidTimeZone, { message: 'Unknown time zone (use an IANA name such as UTC or Europe/Warsaw)' });
+export const ScheduleTitle = z.string().trim().min(1).max(SCHEDULE_TITLE_MAX);
+
+export const ScheduleSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  cron: z.string(),
+  timezone: z.string(),
+  /** Task title; each run appends its date (` YYYY-MM-DD` in `timezone`). */
+  title: z.string(),
+  description: z.string().nullable(),
+  /** Template whose steps each task gets; null = none (also after the template was deleted). */
+  templateId: Id.nullable(),
+  template: z.string().nullable(),
+  /** Milestone each task is filed under; null = none (also after the milestone was deleted). */
+  milestoneId: Id.nullable(),
+  milestone: z.string().nullable(),
+  enabled: z.boolean(),
+  /** When the last task was created (scheduled or "run now"), else null. */
+  lastRunAt: Timestamp.nullable(),
+  /** The next scheduled run; null while disabled (or when the expression never fires again). */
+  nextRunAt: Timestamp.nullable(),
+  /** The task the last run created (null once it is purged). */
+  lastTaskId: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+/** `POST /api/projects/:id/schedules`; template / milestone by name (case-insensitive). */
+export const CreateScheduleInput = z.object({
+  name: ScheduleName,
+  cron: CronExpression,
+  timezone: TimeZoneName.optional(),
+  title: ScheduleTitle,
+  description: z.string().max(10000).optional(),
+  template: TemplateName.optional(),
+  milestone: MilestoneName.optional(),
+  enabled: z.boolean().optional(),
+});
+export type CreateScheduleInput = z.infer<typeof CreateScheduleInput>;
+
+/** `PATCH /api/schedules/:id`; `null` clears description / template / milestone. */
+export const UpdateScheduleInput = z.object({
+  name: ScheduleName.optional(),
+  cron: CronExpression.optional(),
+  timezone: TimeZoneName.optional(),
+  title: ScheduleTitle.optional(),
+  description: z.string().max(10000).nullable().optional(),
+  template: TemplateName.nullable().optional(),
+  milestone: MilestoneName.nullable().optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInput>;
+
+/** MCP `set_schedule` (upsert by name): omitted = keep, `null` = clear; a new schedule needs `cron` and `title`. */
+export const SetScheduleInput = UpdateScheduleInput.omit({ name: true }).extend({ projectId: Id, name: ScheduleName });
+export type SetScheduleInput = z.infer<typeof SetScheduleInput>;
+
+/** `POST /api/schedules/:id/run`: the schedule after the run and the created task. */
+export const ScheduleRunResultSchema = z.object({ schedule: ScheduleSchema, taskId: Id });
+export type ScheduleRunResult = z.infer<typeof ScheduleRunResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Decision log (per-project ADRs next to the project notes, CONTRACT "Decision log")
+// ---------------------------------------------------------------------------
+
+/**
+ * `proposed` (an agent's or the human's draft) -> `accepted` | `rejected` (the human decides); `accepted` ->
+ * `superseded` when a decision that supersedes it is accepted. Only accepted decisions reach register_agent.
+ */
+export const DECISION_STATUSES = ['proposed', 'accepted', 'rejected', 'superseded'] as const;
+export const DecisionStatusSchema = z.enum(DECISION_STATUSES);
+export type DecisionStatus = z.infer<typeof DecisionStatusSchema>;
+
+/** Limits of a decision's texts. */
+export const DECISION_TITLE_MAX = 200;
+export const DECISION_TEXT_MAX = 5000;
+/** One accepted decision's line in the register_agent short form is clipped to this many chars. */
+export const DECISION_LINE_MAX = 240;
+/**
+ * When the project notes and the accepted decisions do not both fit into PROJECT_NOTES_SHORT_MAX, the decisions
+ * keep at least this many chars of it (or all they need when less) and the notes get the rest.
+ */
+export const DECISIONS_SHORT_MIN = 500;
+
+export const DecisionSchema = z.object({
+  id: Id,
+  projectId: Id,
+  /** Sequential per project, from 1 (shown as `ADR-<number>`). */
+  number: z.number().int().min(1),
+  title: z.string(),
+  /** Why the decision is needed (Markdown), or null. */
+  context: z.string().nullable(),
+  /** What was decided (Markdown). */
+  decision: z.string(),
+  /** What follows from it (Markdown), or null. */
+  consequences: z.string().nullable(),
+  status: DecisionStatusSchema,
+  /** The accepted decision this one replaces once accepted, else null. */
+  supersedesId: Id.nullable(),
+  supersedesNumber: z.number().int().nullable(),
+  /** The decision that replaced this one (status `superseded`), else null. */
+  supersededById: Id.nullable(),
+  supersededByNumber: z.number().int().nullable(),
+  /** The task the decision came from, else null (cleared when the task is purged). */
+  taskId: Id.nullable(),
+  taskTitle: z.string().nullable(),
+  /** Author; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  /** When it was accepted or rejected; null while proposed. */
+  decidedAt: Timestamp.nullable(),
+});
+export type Decision = z.infer<typeof DecisionSchema>;
+
+const DecisionTitle = z.string().trim().min(1).max(DECISION_TITLE_MAX);
+const DecisionText = z.string().trim().min(1).max(DECISION_TEXT_MAX);
+const DecisionOptionalText = z.string().trim().max(DECISION_TEXT_MAX);
+
+/** MCP `propose_decision`: always created `proposed`; `supersedes` = the number of an accepted decision. */
+export const ProposeDecisionInput = z.object({
+  projectId: Id,
+  title: DecisionTitle,
+  context: DecisionOptionalText.optional(),
+  decision: DecisionText,
+  consequences: DecisionOptionalText.optional(),
+  taskId: Id.optional(),
+  supersedes: z.number().int().min(1).optional(),
+});
+export type ProposeDecisionInput = z.infer<typeof ProposeDecisionInput>;
+
+/** `POST /api/projects/:id/decisions`: the human may record a decision as `accepted` right away. */
+export const CreateDecisionInput = z.object({
+  title: DecisionTitle,
+  context: DecisionOptionalText.optional(),
+  decision: DecisionText,
+  consequences: DecisionOptionalText.optional(),
+  taskId: Id.optional(),
+  /** The accepted decision (id) this one replaces. */
+  supersedesId: Id.optional(),
+  status: z.enum(['proposed', 'accepted']).optional(),
+});
+export type CreateDecisionInput = z.infer<typeof CreateDecisionInput>;
+
+/**
+ * `PATCH /api/decisions/:id`: text edits (any status; `''` / `null` clears `context` / `consequences`, `taskId: null`
+ * unlinks the task) and the human's verdict on a proposed decision (`status: accepted | rejected`).
+ */
+export const UpdateDecisionInput = z.object({
+  title: DecisionTitle.optional(),
+  context: DecisionOptionalText.nullable().optional(),
+  decision: DecisionText.optional(),
+  consequences: DecisionOptionalText.nullable().optional(),
+  taskId: Id.nullable().optional(),
+  status: z.enum(['accepted', 'rejected']).optional(),
+});
+export type UpdateDecisionInput = z.infer<typeof UpdateDecisionInput>;
+
+const emptyAsUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/projects/:id/decisions?status=&taskId=` (and MCP `list_decisions` `status`). */
+export const ListDecisionsQuery = z.object({
+  status: z.preprocess(emptyAsUndefined, DecisionStatusSchema.optional()),
+  taskId: z.preprocess(emptyAsUndefined, Id.optional()),
+});
+export type ListDecisionsQuery = z.infer<typeof ListDecisionsQuery>;
+
+/** Short form of the accepted decisions (`register_agent` decisions): one line per decision, newest first. */
+export const ProjectDecisionsShortSchema = z.object({
+  /** `ADR-<n> <title>: <decision>` lines (each clipped to DECISION_LINE_MAX chars), joined with `\n`. */
+  text: z.string(),
+  /** True when lines were left out: call list_decisions for the rest. */
+  truncated: z.boolean(),
+  /** Number of accepted decisions in the project. */
+  count: z.number().int(),
+});
+export type ProjectDecisionsShort = z.infer<typeof ProjectDecisionsShortSchema>;
+
+/** `ADR-<number>`. */
+export const decisionLabel = (number: number): string => `ADR-${number}`;
+
+/** The register_agent line of one accepted decision: `ADR-<n> <title>: <decision>` (whitespace collapsed, clipped). */
+export function decisionLine(d: Pick<Decision, 'number' | 'title' | 'decision'>, max: number = DECISION_LINE_MAX): string {
+  const line = `${decisionLabel(d.number)} ${d.title}: ${d.decision}`.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/**
+ * register_agent's combined short form of the project notes and the accepted decisions: together at most `max`
+ * chars of text. Both fit: both whole. Otherwise the decisions get what the notes leave, but at least
+ * DECISIONS_SHORT_MIN (or all they need when less), and the notes get the rest (shortenProjectNotes). Decision lines
+ * are taken whole, in the given order (newest first), while they fit. `lines` = the lines of all accepted decisions.
+ */
+export function shortenNotesAndDecisions(
+  notes: string | null,
+  lines: string[],
+  max: number = PROJECT_NOTES_SHORT_MAX,
+): {
+  notes: { text: string; truncated: boolean } | null;
+  decisions: { text: string; truncated: boolean } | null;
+} {
+  const notesText = notes ? notes : null;
+  let decisions: { text: string; truncated: boolean } | null = null;
+  if (lines.length > 0) {
+    const full = lines.join('\n').length;
+    const budget = Math.min(full, Math.max(max - (notesText?.length ?? 0), DECISIONS_SHORT_MIN));
+    const shown: string[] = [];
+    let used = 0;
+    for (const line of lines) {
+      const cost = line.length + (shown.length > 0 ? 1 : 0);
+      if (used + cost > budget) break;
+      shown.push(line);
+      used += cost;
+    }
+    decisions = { text: shown.join('\n'), truncated: shown.length < lines.length };
+  }
+  const notesBudget = max - (decisions?.text.length ?? 0);
+  return { notes: notesText === null ? null : shortenProjectNotes(notesText, notesBudget), decisions };
+}
+
 // ---------------------------------------------------------------------------
 // Note entries and task documents (CONTRACT "Note entries", "Documents")
 // ---------------------------------------------------------------------------
@@ -802,6 +1148,8 @@ export const UpdateProjectInput = z.object({
   description: z.string().max(5000).nullable().optional(),
   /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
   definitionOfDone: DodTextsInput.optional(),
+  /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
+  agentCleanup: AgentCleanupPatchInput.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -841,6 +1189,12 @@ export const RegisterAgentResultSchema = z.object({
    * null when there are none. Call get_project_notes when `truncated`.
    */
   projectNotes: ProjectNotesShortSchema.nullable(),
+  /**
+   * Short form of the project's accepted decisions (ADRs), newest first, null when there are none. Shares the
+   * PROJECT_NOTES_SHORT_MAX chars with `projectNotes` (see shortenNotesAndDecisions); call list_decisions when
+   * `truncated`.
+   */
+  decisions: ProjectDecisionsShortSchema.nullable(),
   /** Names of the project's task templates (sorted); pass one as create_task `template`. */
   templates: z.array(z.string()),
   /** Names of the project's milestones (sorted); pass one as create_task / update_task / list_tasks `milestone`. */
@@ -1040,6 +1394,12 @@ export const TaskPageSchema = z.object({
   total: z.number().int(),
 });
 export type TaskPage = z.infer<typeof TaskPageSchema>;
+
+/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+export const ListAgentsQuery = z.object({
+  includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
 /** `GET /api/projects/:id/tasks/index?includeArchived=`. */
 export const TaskIndexQuerySchema = z.object({
@@ -1404,8 +1764,21 @@ export const OverviewTaskSchema = TaskWithCountsSchema.omit({ description: true,
 });
 export type OverviewTask = z.infer<typeof OverviewTaskSchema>;
 
+/** A milestone whose forecast risk is not `ok` (overview tile "milestones at risk"). */
+export const OverviewMilestoneSchema = MilestoneForecastSummarySchema.extend({
+  id: Id,
+  projectId: Id,
+  projectName: z.string(),
+  name: z.string(),
+  dueDate: z.string().nullable(),
+  open: z.number().int(),
+});
+export type OverviewMilestone = z.infer<typeof OverviewMilestoneSchema>;
+
 /** `GET /api/overview`: cross-project attention list (archived tasks excluded). */
 export const OverviewSchema = z.object({
+  /** Milestones with an open task and a risk of `at_risk` or `late`, late first, then by due date. */
+  atRiskMilestones: z.array(OverviewMilestoneSchema),
   /** Live agents plus the assignees of `tasks`, newest-seen first. */
   agents: z.array(OverviewAgentSchema),
   /** Open-question tasks and tasks in OVERVIEW_STATUSES, ordered by overviewGroupOf rank, then updatedAt desc. */
@@ -1643,6 +2016,113 @@ export const TimelineSchema = z.object({
 export type Timeline = z.infer<typeof TimelineSchema>;
 
 // ---------------------------------------------------------------------------
+// Time travel (CONTRACT "Time travel")
+// ---------------------------------------------------------------------------
+
+/** At most this many entries in `TimeTravelBoard.restore.unrecoverable` (`unrecoverableTotal` counts all). */
+export const TIME_TRAVEL_UNRECOVERABLE_MAX = 50;
+
+/** Task fields time travel reconstructs and a restore writes back. */
+export const TIME_TRAVEL_TASK_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'assignedAgentId',
+  'notes',
+  'position',
+  'milestoneId',
+  'archived',
+  'deleted',
+  'files',
+  'commits',
+  'blockedBy',
+] as const;
+export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
+
+/** Subtask fields time travel reconstructs and a restore writes back. */
+export const TIME_TRAVEL_SUBTASK_FIELDS = ['title', 'status', 'notes', 'position', 'deleted', 'files', 'commits'] as const;
+export type TimeTravelSubtaskField = (typeof TIME_TRAVEL_SUBTASK_FIELDS)[number];
+
+/** `GET /api/projects/:id/time-travel` and `POST /api/projects/:id/restore` query. */
+export const TimeTravelQuery = z.object({
+  /** The moment to reconstruct, ISO-8601 (offset allowed); normalised to UTC. */
+  at: FilterDatetime,
+});
+export type TimeTravelQuery = z.output<typeof TimeTravelQuery>;
+
+/** A task as it was at `at` (statuses are opaque strings: whatever the activity log recorded). */
+export const TimeTravelTaskSchema = z.object({
+  id: Id,
+  title: z.string(),
+  status: z.string(),
+  position: z.number().int(),
+  assignedAgentId: Id.nullable(),
+  /** May name a milestone deleted since. */
+  milestoneId: Id.nullable(),
+  archived: z.boolean(),
+  /** Live subtasks at `at` per status. */
+  subtaskCounts: z.record(z.string(), z.number().int().nonnegative()),
+  /** `removed` = live at `at`, deleted (or purged) now; `changed` = live both times with `changedFields`. */
+  change: z.enum(['removed', 'changed']).nullable(),
+  /** Fields (TIME_TRAVEL_TASK_FIELDS) that differ from now, plus `subtasks` when a subtask differs. */
+  changedFields: z.array(z.string()),
+  /** Fields whose value at `at` cannot be recovered from the log (shown as now); `subtasks` when a subtask has some. */
+  unknown: z.array(z.string()),
+});
+export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
+
+/** A task that is live now but was not live (not created yet, or in the trash) at `at`. */
+export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
+export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
+
+/** A task / subtask whose `fields` a restore cannot set back (left as they are now). */
+export const TimeTravelUnrecoverableSchema = z.object({
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  title: z.string(),
+  fields: z.array(z.string()),
+});
+export type TimeTravelUnrecoverable = z.infer<typeof TimeTravelUnrecoverableSchema>;
+
+/** `GET /api/projects/:id/time-travel?at=`: the board at `at`, its difference to now and the restore preview. */
+export const TimeTravelBoardSchema = z.object({
+  projectId: Id,
+  at: Timestamp,
+  now: Timestamp,
+  /** Tasks live at `at` (archived ones included), in project order (`position`, then creation, then id). */
+  tasks: z.array(TimeTravelTaskSchema),
+  /** Tasks live now that were not live at `at`, in project order. */
+  added: z.array(TimeTravelAddedTaskSchema),
+  restore: z.object({
+    /** Tasks + subtasks a restore would write (0 = nothing to restore). */
+    changes: z.number().int().nonnegative(),
+    tasks: z.number().int().nonnegative(),
+    subtasks: z.number().int().nonnegative(),
+    /** Pass to `POST /api/projects/:id/restore`; changes whenever the planned writes change. */
+    token: z.string(),
+    /** At most TIME_TRAVEL_UNRECOVERABLE_MAX entries. */
+    unrecoverable: z.array(TimeTravelUnrecoverableSchema),
+    unrecoverableTotal: z.number().int().nonnegative(),
+  }),
+});
+export type TimeTravelBoard = z.infer<typeof TimeTravelBoardSchema>;
+
+/** `POST /api/projects/:id/restore?at=` body: the preview's token (a stale one is a 409). */
+export const RestoreBoardInput = z.object({ token: z.string().min(1).max(200) });
+export type RestoreBoardInput = z.infer<typeof RestoreBoardInput>;
+
+export const RestoreBoardResultSchema = z.object({
+  projectId: Id,
+  at: Timestamp,
+  /** The database copy written before any change. */
+  backupPath: z.string(),
+  changes: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  subtasks: z.number().int().nonnegative(),
+});
+export type RestoreBoardResult = z.infer<typeof RestoreBoardResultSchema>;
+
+// ---------------------------------------------------------------------------
 // Changelog export (CONTRACT "Changelog export")
 // ---------------------------------------------------------------------------
 
@@ -1755,8 +2235,11 @@ export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
-/** Event of a delivery: an activity type, or `ping` for "Send test". */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping')]);
+/**
+ * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ */
+export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -2039,6 +2522,8 @@ export const ServerEventSchema = z.object({
     'template.changed',
     'milestone.changed',
     'webhook.changed',
+    'schedule.changed',
+    'decision.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -2212,6 +2697,128 @@ export const GithubStatusSchema = z.object({
   reason: z.string().nullable(),
 });
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
+
+// ---------------------------------------------------------------------------
+// Project digest (CONTRACT "Project digest")
+// ---------------------------------------------------------------------------
+
+/** Limits of the digest report and its scheduled delivery. */
+export const DIGEST_LIMITS = {
+  /** Items listed per section (`total` still counts all). */
+  listMax: 20,
+  /** Chars of one free-text field (summary, reason, question) in the report. */
+  textMax: 200,
+  /** Chars of the Markdown report; longer text is cut with a note. */
+  markdownMax: 16_000,
+  /** Default report window in days (`until` - `since`) when `since` is omitted. */
+  defaultDays: 7,
+} as const;
+
+/** `GET /api/projects/:id/digest` query. */
+export const DigestQuery = z
+  .object({
+    /** Response format: `json` (ProjectDigest, default) or `md` (text/markdown). */
+    format: z.preprocess(emptyAsAbsent, ExportFormatSchema.default('json')),
+    /** Inclusive lower bound (`YYYY-MM-DD` = start of that UTC day); default `until` minus 7 days. */
+    since: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+    /** Inclusive upper bound (`YYYY-MM-DD` = end of that UTC day); default now. */
+    until: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+  })
+  .refine(
+    (q) => {
+      const r = resolveChangelogRange(q.since, q.until);
+      return r.since === null || r.until === null || r.since <= r.until;
+    },
+    { message: 'since must not be after until', path: ['since'] },
+  );
+export type DigestQuery = z.output<typeof DigestQuery>;
+
+const DigestSection = <T extends z.ZodType>(item: T) => z.object({ total: z.number().int().nonnegative(), items: z.array(item) });
+
+/** Report of one project over `[since, until]` (activity-based sections) plus the board's state at `generatedAt`. */
+export const ProjectDigestSchema = z.object({
+  project: z.object({ id: Id, name: z.string() }),
+  since: Timestamp,
+  until: Timestamp,
+  generatedAt: Timestamp,
+  /** Live, non-archived tasks per status at generation time. */
+  statusCounts: z.record(StatusSchema, z.number().int().nonnegative()),
+  /** Tasks that reached `done` in the window (handoff `changed` as summary). */
+  closed: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      completedAt: Timestamp,
+      completedBy: z.string().nullable(),
+      summary: z.string().nullable(),
+      remaining: z.string(),
+      commits: z.number().int().nonnegative(),
+    }),
+  ),
+  /** Tasks created in the window. */
+  opened: DigestSection(z.object({ taskId: Id, title: z.string(), status: StatusSchema, createdAt: Timestamp })),
+  /** Blocked tasks and steps now, with the latest note as the reason. */
+  blocked: DigestSection(
+    z.object({
+      taskId: Id,
+      subtaskId: Id.nullable(),
+      title: z.string(),
+      /** The task title for a blocked step. */
+      taskTitle: z.string(),
+      reason: z.string().nullable(),
+      agentName: z.string().nullable(),
+    }),
+  ),
+  /** Questions to the human that are open now. */
+  questions: DigestSection(
+    z.object({ questionId: Id, taskId: Id, taskTitle: z.string(), question: z.string(), askedBy: z.string().nullable(), askedAt: Timestamp }),
+  ),
+  /** Open tasks held by a stale agent now. */
+  orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
+  agents: DigestSection(
+    z.object({
+      agentId: Id,
+      name: z.string(),
+      changes: z.number().int().nonnegative(),
+      tasksClosed: z.number().int().nonnegative(),
+      commits: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
+
+/** `PUT /api/projects/:id/digest-settings`: the webhook must belong to the project. */
+export const SetProjectDigestInput = z.object({
+  cron: CronExpression,
+  timezone: TimeZoneName.optional(),
+  webhookId: Id,
+});
+export type SetProjectDigestInput = z.infer<typeof SetProjectDigestInput>;
+
+/** The project's digest schedule (`null` from the API = disabled). */
+export const ProjectDigestSettingsSchema = z.object({
+  projectId: Id,
+  cron: z.string(),
+  timezone: z.string(),
+  webhookId: Id,
+  webhookName: z.string(),
+  /** End of the last digest window (the setup time until the first run). */
+  lastRunAt: Timestamp,
+  /** The next scheduled digest; null when the expression never fires again. */
+  nextRunAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ProjectDigestSettings = z.infer<typeof ProjectDigestSettingsSchema>;
+
+/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+export const SendDigestInput = z.object({
+  webhookId: Id.optional(),
+  since: DateOrDatetime.optional(),
+  until: DateOrDatetime.optional(),
+});
+export type SendDigestInput = z.infer<typeof SendDigestInput>;
 
 // ---------------------------------------------------------------------------
 // Authentication (CONTRACT "Authentication")

@@ -27,6 +27,17 @@ const isHinted = (type: ActivityType): type is HintedActivityType =>
 
 const clip = (text: string, max = ACTIVITY_HINT_TEXT_MAX) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
+/**
+ * `payload` without the time-travel undo data (CONTRACT "Time travel": `before` = replaced values, `positions` = old
+ * positions of a move, `notesVersionId` = the note version holding replaced notes). MCP results and webhook envelopes
+ * never carry it: agents and receivers do not need it, and it can be long.
+ */
+export function withoutUndoData(payload: Record<string, unknown>): Record<string, unknown> {
+  if (!('before' in payload) && !('positions' in payload) && !('notesVersionId' in payload)) return payload;
+  const { before: _before, positions: _positions, notesVersionId: _notesVersionId, ...rest } = payload;
+  return rest;
+}
+
 export type ActivityService = ReturnType<typeof createActivityService>;
 
 /** Called by `record` right after the insert, inside the caller's transaction (e.g. the webhook outbox). */

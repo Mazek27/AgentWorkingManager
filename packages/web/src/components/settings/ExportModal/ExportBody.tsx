@@ -12,7 +12,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Input } from '@/components/ui/Input';
-import { download } from './download';
+import { download } from '@/lib/download';
 
 /** The export dialog's body: date range, Markdown preview, Copy and Download. */
 export function ExportBody({ projectId, projectName }: { projectId: string; projectName: string }) {

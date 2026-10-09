@@ -40,7 +40,7 @@ export interface SessionOptions {
 }
 
 /** Rows that are not an actor's own work: server sweeps attributed to an agent, and `awm purge` maintenance. */
-const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned', 'trash.purged']);
+const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned', 'agent.removed', 'trash.purged']);
 
 /** Key of an actor in the builder's result: the agent id, `''` for the UI. */
 export const actorKey = (agentId: string | null) => agentId ?? '';
@@ -54,7 +54,7 @@ export function isActorActivity(row: Pick<SessionRow, 'type' | 'agentId' | 'payl
 /**
  * Per-actor sessions from activity rows ordered by `createdAt`, then insertion (CONTRACT "Metrics", Sessions):
  * a session starts at `agent.registered` or after a gap over `gapMs`; `agent.stale` ends it (at its payload
- * `lastSeenAt` when within the gap); sweep rows (`agent.stale`, `task.orphaned`, auto archive) are not activity;
+ * `lastSeenAt` when within the gap); sweep rows (`agent.stale`, `task.orphaned`, `agent.removed`, auto archive) are not activity;
  * the latest open session is extended to the agent's `lastSeenAt` when that is within the gap. Pure.
  */
 export function buildSessions(rows: readonly SessionRow[], opts: SessionOptions): Map<string, ActorSessions> {

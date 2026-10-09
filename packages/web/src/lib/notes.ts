@@ -1,4 +1,4 @@
-import { PROJECT_NOTES_SHORT_MAX, shortenProjectNotes, type Agent, type Message, type ProjectNotes } from '@awm/shared';
+import { PROJECT_NOTES_SHORT_MAX, shortenNotesAndDecisions, type Agent, type Message, type ProjectNotes } from '@awm/shared';
 import { agentState } from './agents';
 import { timeAgo } from '@/lib/format';
 
@@ -22,13 +22,28 @@ export function notesMeta(
 }
 
 /**
- * `612 of the first 1,500 characters are shown to agents at registration` (the short form `register_agent`
- * returns is `shortenProjectNotes(text)`, cut at `PROJECT_NOTES_SHORT_MAX`). Empty for no notes.
+ * What `register_agent` shows of `text`: the notes share PROJECT_NOTES_SHORT_MAX with the accepted decisions
+ * (`lines`, see `acceptedDecisionLines`), so the budget is what the decisions leave (shortenNotesAndDecisions,
+ * the same function the server uses).
  */
-export function shownCharsLine(text: string | null | undefined): string {
+export function notesRegisterCut(
+  text: string | null | undefined,
+  lines: readonly string[] = [],
+): { shown: number; budget: number; truncated: boolean; shared: boolean } {
+  const short = shortenNotesAndDecisions(text || null, [...lines]);
+  const taken = short.decisions?.text.length ?? 0;
+  return { shown: short.notes?.text.length ?? 0, budget: PROJECT_NOTES_SHORT_MAX - taken, truncated: short.notes?.truncated ?? false, shared: taken > 0 };
+}
+
+/**
+ * `612 of the first 1,500 characters are shown to agents at registration`; with accepted decisions the budget is
+ * shared: `612 of the first 1,015 characters ... (1,500 shared with the accepted decisions)`. Empty for no notes.
+ */
+export function shownCharsLine(text: string | null | undefined, lines: readonly string[] = []): string {
   if (!text) return '';
-  const shown = shortenProjectNotes(text).text.length;
-  return `${num(shown)} of the first ${num(PROJECT_NOTES_SHORT_MAX)} characters are shown to agents at registration`;
+  const { shown, budget, shared } = notesRegisterCut(text, lines);
+  const base = `${num(shown)} of the first ${num(budget)} characters are shown to agents at registration`;
+  return shared ? `${base} (${num(PROJECT_NOTES_SHORT_MAX)} shared with the accepted decisions)` : base;
 }
 
 /** Sender label of a message: the agent's name, or `You` for a message the human sent (`fromAgentId` null). */

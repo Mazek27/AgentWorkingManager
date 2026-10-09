@@ -1,13 +1,12 @@
 import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
-  shortenProjectNotes,
+  type AgentCleanup,
   type CreateProjectInput,
   type DodItem,
   type Project,
   type ProjectNotes,
   type ProjectWithCounts,
-  type ProjectNotesShort,
   type SetProjectNotesInput,
   type UpdateProjectInput,
 } from '@awm/shared';
@@ -91,7 +90,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
-      const patch: Partial<Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone'>> = {};
+      const patch: Partial<
+        Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup'>
+      > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
@@ -107,6 +108,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.definitionOfDone !== undefined) {
         const next = buildDefinitionOfDone(cur.definitionOfDone, input.definitionOfDone);
         if (!sameDod(next, cur.definitionOfDone)) patch.definitionOfDone = next;
+      }
+      if (input.agentCleanup !== undefined) {
+        // Merged: omitted fields keep their value (CONTRACT "Agent cleanup").
+        const next: AgentCleanup = { ...cur.agentCleanup, ...input.agentCleanup };
+        const c = cur.agentCleanup;
+        if (next.enabled !== c.enabled || next.idleMinutes !== c.idleMinutes || next.onTaskDone !== c.onTaskDone) {
+          patch.agentCleanup = next;
+        }
       }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;
@@ -136,13 +145,6 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       updatedAt: row?.updatedAt ?? null,
       updatedByName: row?.updatedByName ?? null,
     };
-  }
-
-  /** register_agent's short form (PROJECT_NOTES_SHORT_MAX); null when the project has no notes. */
-  function getNotesShort(projectId: string): ProjectNotesShort | null {
-    const row = notesRow(projectId);
-    if (!row || row.text === '') return null;
-    return { ...shortenProjectNotes(row.text), version: row.version };
   }
 
   /**
@@ -258,7 +260,6 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     create,
     update,
     getNotes,
-    getNotesShort,
     setNotes,
     /** Fills in rootPath on an existing project that has none. */
     getOrCreateByName(name: string, rootPath?: string): Project {
