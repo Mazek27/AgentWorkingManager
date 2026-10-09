@@ -205,12 +205,12 @@ describe('schedules service: runs', () => {
     expect(svc.schedules.mustGet(s.id).lastTaskId).toBe(fourth);
   });
 
-  it('after downtime creates one catch-up task and schedules the next future run (missed runs are not replayed)', () => {
+  it('after downtime creates one catch-up task and schedules the next future run (dated by the latest missed run, not replayed)', () => {
     const { project } = setup();
     svc.schedules.create(project.id, { name: 'd', cron: '0 9 * * *', title: 'Daily' });
     const { created } = svc.schedules.runDue(at('2026-10-14T12:00:00.000Z'));
     expect(created).toHaveLength(1);
-    expect(svc.tasks.mustGet(created[0]!.taskId).title).toBe('Daily 2026-10-10');
+    expect(svc.tasks.mustGet(created[0]!.taskId).title).toBe('Daily 2026-10-14');
     expect(created[0]!.schedule.nextRunAt).toBe('2026-10-15T09:00:00.000Z');
     expect(svc.schedules.runDue(at('2026-10-14T12:01:00.000Z')).created).toEqual([]);
   });

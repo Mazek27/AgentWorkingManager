@@ -64,6 +64,15 @@ describe('upcomingRuns', () => {
     ]);
     expect(upcomingRuns({ ...schedule, enabled: false, nextRunAt: null })).toEqual([]);
   });
+
+  it('keeps a DST-shifted stored nextRunAt (02:30 -> 03:30 on spring-forward day) as the first run', () => {
+    const dst = { ...schedule, cron: '30 2 * * *', nextRunAt: '2027-03-28T01:30:00.000Z' };
+    expect(upcomingRuns(dst).map((d) => d.toISOString())).toEqual([
+      '2027-03-28T01:30:00.000Z',
+      '2027-03-29T00:30:00.000Z',
+      '2027-03-30T00:30:00.000Z',
+    ]);
+  });
 });
 
 describe('formatRunTime', () => {
