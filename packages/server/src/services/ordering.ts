@@ -31,9 +31,16 @@ export function beforeIndex<T extends OrderedRow>(rest: T[], beforeId: string | 
   return i >= 0 && accept(rest[i]) ? i : rest.length;
 }
 
-/** Calls `write(id, position)` for every row of `next` whose position is not its 1-based index. */
-export function renumber(next: OrderedRow[], write: (id: string, position: number) => void): void {
+/**
+ * Calls `write(id, position)` for every row of `next` whose position is not its 1-based index, and returns the old
+ * position of every row it rewrote (`positions` of the move's activity row: time travel undoes the move with them).
+ */
+export function renumber(next: OrderedRow[], write: (id: string, position: number) => void): Record<string, number> {
+  const old: Record<string, number> = {};
   next.forEach((r, i) => {
-    if (r.position !== i + 1) write(r.id, i + 1);
+    if (r.position === i + 1) return;
+    old[r.id] = r.position;
+    write(r.id, i + 1);
   });
+  return old;
 }

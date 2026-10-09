@@ -176,10 +176,7 @@ export function createSubtasksService(
         const plan = planMove(rows, id, (rest) => beforeIndex(rest, input.beforeId))!;
         if (plan.to === plan.from) return sub;
         // Old positions of every renumbered row (siblings included): time travel undoes the move with them.
-        const positions: Record<string, number> = {};
-        const oldPosition = new Map(rows.map((r) => [r.id, r.position]));
-        renumber(plan.next, (rowId, position) => {
-          positions[rowId] = oldPosition.get(rowId)!;
+        const positions = renumber(plan.next, (rowId, position) => {
           db.update(subtasks).set({ position }).where(eq(subtasks.id, rowId)).run();
         });
         db.update(subtasks).set({ updatedAt: now() }).where(eq(subtasks.id, id)).run();
