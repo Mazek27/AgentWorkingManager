@@ -29,12 +29,14 @@ export interface TimeTravelColumn {
 
 /**
  * Board columns of the tasks live at the moment: the four known statuses always (in board order), then any other
- * status in order of first appearance. Archived tasks are left out unless `includeArchived`; task order is kept.
+ * status in order of first appearance. Archived tasks are left out unless `includeArchived` or they differ from now
+ * (`change` set: the diff summary and the restore count include them, so their cards must be visible); task order
+ * is kept.
  */
 export function timeTravelColumns(tasks: readonly TimeTravelTask[], includeArchived = false): TimeTravelColumn[] {
   const columns = new Map<string, TimeTravelTask[]>(STATUS_ORDER.map((s) => [s, []]));
   for (const t of tasks) {
-    if (t.archived && !includeArchived) continue;
+    if (t.archived && !includeArchived && t.change === null) continue;
     columns.set(t.status, [...(columns.get(t.status) ?? []), t]);
   }
   return [...columns].map(([status, list]) => ({ status, label: timeTravelStatusLabel(status), tasks: list }));

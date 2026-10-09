@@ -123,6 +123,32 @@ export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: str
   return { checkedAt, items: items.map(({ id, text }) => ({ id, text, confirmed: confirmed.includes(id) })) };
 }
 
+/**
+ * The DoD check after a status change from `cur.status` to `to` (CONTRACT "Definition of done"): becoming `done`
+ * snapshots `dod` (the project's DoD) with the `confirmed` ids ticked (unknown ids -> ConflictError; no DoD clears a
+ * stale check), leaving `done` clears it; undefined = unchanged. Shared by `update` / `move` and the time-travel
+ * restore.
+ */
+export function dodOnStatusChange(
+  cur: { status: string; dodCheck: DodCheck | null },
+  to: string,
+  dod: DodItem[],
+  confirmed: string[],
+  ts: string,
+): DodCheck | null | undefined {
+  if (to === 'done') {
+    assertKnownDodIds(confirmed, dod);
+    if (dod.length > 0) return dodCheckOf(dod, confirmed, ts);
+    return cur.dodCheck !== null ? null : undefined;
+  }
+  if (cur.status === 'done' && cur.dodCheck !== null) return null;
+  return undefined;
+}
+
+/** `dod {confirmed, total}` of a `task.status_changed` payload for a new DoD check (empty when there is none). */
+export const dodSummary = (check: DodCheck | null | undefined): { dod?: { confirmed: number; total: number } } =>
+  check ? { dod: { confirmed: check.items.filter((i) => i.confirmed).length, total: check.items.length } } : {};
+
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
 
@@ -354,13 +380,9 @@ export function createTasksService(
     if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
       throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
     }
-    if (statusChanged && input.status === 'done') {
-      const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
-      assertKnownDodIds(confirmed ?? [], dod);
-      if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed ?? [], now());
-      else if (cur.dodCheck !== null) dodValue = null;
-    } else if (statusChanged && cur.status === 'done') {
-      if (cur.dodCheck !== null) dodValue = null;
+    if (statusChanged) {
+      const dod = input.status === 'done' ? deps.projects.mustGet(cur.projectId).definitionOfDone : [];
+      dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed ?? [], now());
     } else if (confirmed !== undefined) {
       // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -447,8 +469,11 @@ export function createTasksService(
       .run();
     const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
     if (statusChanged) {
-      const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
-      deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod, ...statusExtra } });
+      deps.activity.record({
+        ...base,
+        type: 'task.status_changed',
+        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+      });
     }
     if (linksChanged) {
       deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff, before: prevLinks } });
@@ -782,15 +807,14 @@ export function createTasksService(
         if (!statusChanged && !orderChanged) return;
 
         // Old positions of every renumbered row (siblings included): time travel undoes the move with them.
-        const positions: Record<string, number> = {};
-        const oldPosition = new Map(rows.map((r) => [r.id, r.position]));
-        renumber(plan.next, (rowId, position) => {
-          positions[rowId] = oldPosition.get(rowId)!;
+        const positions = renumber(plan.next, (rowId, position) => {
           db.update(tasks).set({ position }).where(eq(tasks.id, rowId)).run();
         });
         const position = { from: plan.from + 1, to: plan.to + 1 };
         if (statusChanged) {
-          applyUpdate(id, { status: target }, actor, orderChanged ? { position, positions } : {});
+          // `positions` even when the order did not change: closing gaps (purge, legacy data) renumbers siblings too.
+          const renumbered = Object.keys(positions).length > 0 ? { positions } : {};
+          applyUpdate(id, { status: target }, actor, { ...(orderChanged ? { position } : {}), ...renumbered });
           return;
         }
         db.update(tasks).set({ updatedAt: now() }).where(eq(tasks.id, id)).run();

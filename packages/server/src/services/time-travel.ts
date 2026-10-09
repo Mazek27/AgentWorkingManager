@@ -7,7 +7,7 @@ import {
   TIME_TRAVEL_TASK_FIELDS,
   TIME_TRAVEL_UNRECOVERABLE_MAX,
   type ActivityType,
-  type DodCheck,
+  type Links,
   type RestoreBoardResult,
   type Status,
   type TimeTravelBoard,
@@ -25,7 +25,9 @@ import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import type { ProjectsService } from './projects.js';
-import { dodCheckOf } from './tasks.js';
+import type { QuestionsService } from './questions.js';
+import { dependentIds } from './task-queries.js';
+import { dodOnStatusChange, dodSummary } from './tasks.js';
 
 // Time travel (CONTRACT "Time travel"): the board of a project at a past moment, rebuilt by undoing the activity
 // log backwards from the current database, and a restore that writes that state back.
@@ -189,6 +191,14 @@ function undoPositions(rows: Map<string, { position: number } & Unknowing>, payl
   }
 }
 
+/** Undoes the sibling positions of a move whose moved row is gone (purged); a legacy one makes them unknown. */
+function undoOrphanMove(rows: Map<string, { position: number } & Unknowing>, payload: Record<string, unknown>): void {
+  // A PATCH of `position` (`before.position`, no `positions`) moved only the purged row itself.
+  const patched = isRecord(payload.before) && Object.hasOwn(payload.before, 'position') && payload.positions === undefined;
+  const isMove = payload.positions !== undefined || payload.position !== undefined || strings(payload.changed).includes('position');
+  if (isMove && !patched) undoPositions(rows, payload);
+}
+
 /** Undoes a `links.changed` row: `before` when present, else the set difference (legacy rows lose the order). */
 function undoLinks(target: { files: string[]; commits: string[] } & Unknowing, payload: Record<string, unknown>): void {
   const before = payload.before;
@@ -258,8 +268,17 @@ export function undoActivity(state: BoardState, rows: Iterable<UndoRow>, noteBod
       continue;
     }
     const task = r.taskId ? state.get(r.taskId) : undefined;
-    if (!task) continue;
+    if (!task) {
+      // A purged task's rows are detached (`taskId` null), but its moves renumbered live siblings too.
+      if (r.type === 'task.updated' || r.type === 'task.status_changed') undoOrphanMove(state, p);
+      continue;
+    }
     const sub = r.subtaskId ? task.subtasks.get(r.subtaskId) : undefined;
+    if (!sub && r.type === 'subtask.updated') {
+      // Same for a purged subtask (`subtaskId` null): its moves renumbered the task's other subtasks.
+      undoOrphanMove(task.subtasks, p);
+      continue;
+    }
     switch (r.type) {
       case 'task.created':
         state.delete(task.id);
@@ -364,8 +383,9 @@ export interface RestorePlan {
  * What a restore from `current` back to `target` writes. Tasks / subtasks that did not exist at the moment go to the
  * trash (never hard-deleted); the others get every differing recoverable field back. A field is unrecoverable when
  * the log cannot tell its value at the moment (`unknown`) or that value names something gone (`refs`: a milestone
- * deleted since); it is left as it is and listed in `unrecoverable`. Deterministic, so `token` (a hash of the moment
- * and the writes) changes exactly when the planned writes do.
+ * deleted since); it is left as it is and listed in `unrecoverable`. Deterministic, so `token` (a hash of the moment,
+ * the writes and the current values they overwrite) changes exactly when the planned writes or the values they
+ * replace do: an edit made after the preview to a field the restore reverts invalidates the token too.
  */
 export function planRestore(at: string, target: BoardState, current: BoardState, refs: RestoreRefs): RestorePlan {
   const changes: RestoreChange[] = [];
@@ -398,7 +418,12 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
       }
     }
   }
-  const token = createHash('sha256').update(JSON.stringify({ at, changes })).digest('hex').slice(0, 32);
+  // The current values each write replaces: what the user saw (and agreed to lose) in the preview.
+  const overwritten = changes.map((c) => {
+    const cur = (c.kind === 'task' ? current.get(c.id)! : current.get(c.taskId)!.subtasks.get(c.id)!) as unknown as Record<string, unknown>;
+    return Object.keys(c.fields).map((f) => cur[f]);
+  });
+  const token = createHash('sha256').update(JSON.stringify({ at, changes, overwritten })).digest('hex').slice(0, 32);
   const tasksChanged = changes.filter((c) => c.kind === 'task').length;
   return { changes, tasks: tasksChanged, subtasks: changes.length - tasksChanged, token, unrecoverable };
 }
@@ -458,7 +483,7 @@ export type TimeTravelService = ReturnType<typeof createTimeTravelService>;
 
 export function createTimeTravelService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; projects: ProjectsService; noteVersions: NoteVersionsService },
+  deps: { activity: ActivityService; projects: ProjectsService; noteVersions: NoteVersionsService; questions: QuestionsService },
 ) {
   const { db } = ctx;
 
@@ -493,7 +518,19 @@ export function createTimeTravelService(
     })();
   }
 
-  /** Writes one task change (inside `ctx.mutate`); see `restore`. */
+  /** The link lists a change writes and its `links.changed` payload (with `before`); null when it writes no links. */
+  const linksWrite = (cur: Links, f: Partial<Links>): { set: Links; payload: Record<string, unknown> } | null => {
+    if (f.files === undefined && f.commits === undefined) return null;
+    const prev = { files: cur.files, commits: cur.commits };
+    const next = { files: f.files ?? cur.files, commits: f.commits ?? cur.commits };
+    return { set: next, payload: { ...diffLinks(prev, next), before: prev } };
+  };
+
+  /**
+   * Writes one task change (inside `ctx.mutate`); see `restore`. Queues the events of the regular services:
+   * `task.changed` for the task, `question.changed` for its open questions when it goes to / comes back from the
+   * trash, and `task.changed` for the tasks waiting on it when it enters / leaves the trash or crosses `done`.
+   */
   function applyTask(projectId: string, change: Extract<RestoreChange, { kind: 'task' }>, ts: string): void {
     const f = change.fields;
     const cur = db.select().from(tasks).where(eq(tasks.id, change.id)).get()!;
@@ -507,14 +544,10 @@ export function createTimeTravelService(
     if (f.status !== undefined) {
       set.status = f.status as Status;
       // Like a status change: leaving done clears the DoD check, becoming done snapshots it unconfirmed.
-      let dodCheck: DodCheck | null = cur.dodCheck;
-      if (cur.status === 'done') dodCheck = null;
-      if (f.status === 'done') {
-        const dod = deps.projects.mustGet(projectId).definitionOfDone;
-        dodCheck = dod.length > 0 ? dodCheckOf(dod, [], ts) : null;
-      }
-      set.dodCheck = dodCheck;
-      rec('task.status_changed', { from: cur.status, to: f.status });
+      const dod = f.status === 'done' ? deps.projects.mustGet(projectId).definitionOfDone : [];
+      const dodCheck = dodOnStatusChange(cur, f.status, dod, [], ts);
+      if (dodCheck !== undefined) set.dodCheck = dodCheck;
+      rec('task.status_changed', { from: cur.status, to: f.status, ...dodSummary(dodCheck) });
     }
     const updated = UPDATED_TASK_FIELDS.filter((k) => f[k] !== undefined);
     if (updated.length > 0) {
@@ -522,11 +555,10 @@ export function createTimeTravelService(
       const notesVersionId = updated.includes('notes') ? deps.noteVersions.snapshot({ taskId: cur.id }, cur.notes, undefined) : null;
       rec('task.updated', { changed: updated, ...undoData(cur, updated, notesVersionId) });
     }
-    if (f.files !== undefined || f.commits !== undefined) {
-      const prev = { files: cur.files, commits: cur.commits };
-      const next = { files: f.files ?? cur.files, commits: f.commits ?? cur.commits };
-      Object.assign(set, next);
-      rec('links.changed', { subtaskId: null, ...diffLinks(prev, next), before: prev });
+    const links = linksWrite(cur, f);
+    if (links) {
+      Object.assign(set, links.set);
+      rec('links.changed', { subtaskId: null, ...links.payload });
     }
     if (f.archived !== undefined) {
       set.archivedAt = f.archived ? ts : null;
@@ -556,9 +588,19 @@ export function createTimeTravelService(
       rec('task.deleted', { title: f.title ?? cur.title });
     }
     db.update(tasks).set(set).where(eq(tasks.id, cur.id)).run();
+
+    ctx.emit({ type: 'task.changed', projectId, taskId: cur.id });
+    const trashMoved = f.deleted !== undefined;
+    if (trashMoved) deps.questions.emitOpenForTask(cur);
+    if (trashMoved || (f.status !== undefined && (cur.status === 'done' || f.status === 'done'))) {
+      for (const id of dependentIds(db, cur.id)) ctx.emit({ type: 'task.changed', projectId, taskId: id });
+    }
   }
 
-  /** Writes one subtask change (inside `ctx.mutate`); see `restore`. Never promotes the parent. */
+  /**
+   * Writes one subtask change (inside `ctx.mutate`); see `restore`. Never promotes the parent. Queues
+   * `subtask.changed` + `task.changed` for its task.
+   */
   function applySubtask(projectId: string, change: Extract<RestoreChange, { kind: 'subtask' }>, ts: string): void {
     const f = change.fields;
     const cur = db.select().from(subtasks).where(eq(subtasks.id, change.id)).get()!;
@@ -584,11 +626,10 @@ export function createTimeTravelService(
         : null;
       rec('subtask.updated', { changed: updated, ...undoData(cur, updated, notesVersionId) });
     }
-    if (f.files !== undefined || f.commits !== undefined) {
-      const prev = { files: cur.files, commits: cur.commits };
-      const next = { files: f.files ?? cur.files, commits: f.commits ?? cur.commits };
-      Object.assign(set, next);
-      rec('links.changed', { subtaskId: cur.id, ...diffLinks(prev, next), before: prev });
+    const links = linksWrite(cur, f);
+    if (links) {
+      Object.assign(set, links.set);
+      rec('links.changed', { subtaskId: cur.id, ...links.payload });
     }
     if (f.deleted === true) {
       set.deletedAt = ts;
@@ -596,6 +637,8 @@ export function createTimeTravelService(
     }
     db.update(subtasks).set(set).where(eq(subtasks.id, cur.id)).run();
     db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, change.taskId)).run();
+    ctx.emit({ type: 'subtask.changed', projectId, taskId: change.taskId, subtaskId: cur.id });
+    ctx.emit({ type: 'task.changed', projectId, taskId: change.taskId });
   }
 
   return {
@@ -632,7 +675,9 @@ export function createTimeTravelService(
      * (`awm-pre-restore-<ts>.db` in the backup directory; a failure is a ConflictError, nothing written) and re-plans
      * and writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
      * regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
-     * `project.restored {at, backupPath, changes, tasks, subtasks}`; one `task.changed` + `activity.added` for the project.
+     * `project.restored {at, backupPath, changes, tasks, subtasks}`. Events after commit, like the regular services:
+     * `task.changed {taskId}` per written task (and per task of a written subtask, with `subtask.changed`), the
+     * waiters' `question.changed` and the dependents' `task.changed` (see `applyTask`), and one `activity.added`.
      */
     async restore(projectId: string, at: string, token: string, opts: RestoreOptions = {}): Promise<RestoreBoardResult> {
       deps.projects.mustGet(projectId);
@@ -647,14 +692,16 @@ export function createTimeTravelService(
       if (sqlite.memory) throw new ConflictError('Cannot back up an in-memory database; nothing was changed');
       const backupPath = uniquePath(join(opts.backupDir ?? backupDir(sqlite.name), `awm-pre-restore-${timestampForFile()}.db`));
       // Its own read-only connection, like `awm backup`: the copy reads through the WAL while the server keeps writing.
-      const reader = new Database(sqlite.name, { readonly: true, fileMustExist: true });
+      // Opening it is inside the try too, so every backup failure is the same 409 "nothing was changed".
+      let reader: Database.Database | undefined;
       try {
+        reader = new Database(sqlite.name, { readonly: true, fileMustExist: true });
         reader.pragma('busy_timeout = 5000');
         await backupDb(reader, backupPath);
       } catch (err) {
         throw new ConflictError(`Cannot write the backup ${backupPath}: ${err instanceof Error ? err.message : String(err)}; nothing was changed`);
       } finally {
-        reader.close();
+        reader?.close();
       }
 
       return ctx.mutate(() => {
@@ -669,7 +716,7 @@ export function createTimeTravelService(
         const result: RestoreBoardResult = { projectId, at, backupPath, changes: plan.changes.length, tasks: plan.tasks, subtasks: plan.subtasks };
         const { projectId: _projectId, ...payload } = result;
         deps.activity.record({ projectId, type: 'project.restored', payload }, { emit: false });
-        ctx.emit({ type: 'task.changed', projectId });
+        // The per-entity task.changed / subtask.changed were queued by applyTask / applySubtask (merged per task).
         ctx.emit({ type: 'activity.added', projectId });
         return result;
       });

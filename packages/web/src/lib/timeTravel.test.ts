@@ -27,7 +27,7 @@ describe('parseAt', () => {
 });
 
 describe('timeTravelColumns', () => {
-  it('keeps the four known columns, adds unknown statuses after them, hides archived tasks', () => {
+  it('keeps the four known columns, adds unknown statuses after them, hides archived tasks that did not change', () => {
     const cols = timeTravelColumns([
       task('a', 'done'),
       task('b', 'in_review'),
@@ -42,6 +42,9 @@ describe('timeTravelColumns', () => {
       ['in review', ['b']],
     ]);
     expect(timeTravelColumns([task('d', 'done', { archived: true })], true).find((c) => c.status === 'done')!.tasks).toHaveLength(1);
+    // An archived task that differs from now is counted by the diff summary and the restore, so it is shown.
+    const changed = task('e', 'done', { archived: true, change: 'changed', changedFields: ['title'] });
+    expect(timeTravelColumns([changed]).find((c) => c.status === 'done')!.tasks.map((t) => t.id)).toEqual(['e']);
   });
 
   it('labels opaque statuses', () => {
