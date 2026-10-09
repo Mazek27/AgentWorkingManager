@@ -1146,6 +1146,73 @@ describe('links over REST', () => {
   });
 });
 
+describe('x-awm-original-timestamp (hook outbox replay)', () => {
+  type Detail = {
+    id: string;
+    updatedAt: string;
+    subtasks: Array<{ id: string; updatedAt: string }>;
+    activity: Array<{ type: string; createdAt: string }>;
+    noteEntries: Array<{ body: string; createdAt: string }>;
+  };
+  const createTask = async (projectId: string) => {
+    const res = await app.request('/api/tasks', json('POST', { projectId, title: 'T', subtasks: ['s1'] }));
+    return (await res.json()) as Detail;
+  };
+  const withOriginal = (init: RequestInit, ts: string): RequestInit => ({
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'x-awm-original-timestamp': ts },
+  });
+  const recent = (iso: string) => Math.abs(Date.now() - Date.parse(iso)) < 10_000;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+  it('POST links / notes with a past header date the activity row and the note entry; updatedAt stays now', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const past = ago(2 * 60 * 60 * 1000);
+
+    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { commits: ['abc1234'] }), past));
+    expect(links.status).toBe(200);
+    const afterLinks = (await links.json()) as Detail;
+    expect(afterLinks.activity.find((a) => a.type === 'links.changed')!.createdAt).toBe(past);
+    expect(recent(afterLinks.updatedAt)).toBe(true);
+
+    const subId = t.subtasks[0]!.id;
+    const note = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'queued', subtaskId: subId }), past));
+    expect(note.status).toBe(200);
+    const d = (await note.json()) as Detail;
+    expect(d.noteEntries.find((e) => e.body === 'queued')!.createdAt).toBe(past);
+    expect(d.activity.find((a) => a.type === 'note.added')!.createdAt).toBe(past);
+    expect(recent(d.updatedAt)).toBe(true);
+    expect(recent(d.subtasks[0]!.updatedAt)).toBe(true);
+  });
+
+  it('a header too far in the future, older than 7 days or garbage is ignored (now), never a 400', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const bad = [new Date(Date.now() + 5 * 60 * 1000).toISOString(), ago(8 * 24 * 60 * 60 * 1000), 'yesterday', '2026-10-01 10:00'];
+    for (const [i, ts] of bad.entries()) {
+      const res = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: `n${i}` }), ts));
+      expect(res.status, ts).toBe(200);
+      const d = (await res.json()) as Detail;
+      expect(recent(d.noteEntries.find((e) => e.body === `n${i}`)!.createdAt), ts).toBe(true);
+      expect(recent(d.activity[0]!.createdAt), ts).toBe(true);
+    }
+    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { files: ['a.ts'] }), 'garbage'));
+    expect(links.status).toBe(200);
+    expect(recent(((await links.json()) as Detail).activity[0]!.createdAt)).toBe(true);
+  });
+
+  it('a header up to 60 s ahead clamps to now', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const soon = new Date(Date.now() + 30_000).toISOString();
+    const res = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'soon' }), soon));
+    const entry = ((await res.json()) as Detail).noteEntries.find((e) => e.body === 'soon')!;
+    expect(Date.parse(entry.createdAt)).toBeLessThanOrEqual(Date.now());
+    expect(recent(entry.createdAt)).toBe(true);
+  });
+});
+
 describe('project notes over REST', () => {
   type Notes = { projectId: string; notes: string | null; version: number; updatedAt: string | null; updatedByName: string | null };
 

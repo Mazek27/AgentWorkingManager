@@ -1004,9 +1004,10 @@ export function createTasksService(
     /**
      * Appends files/commits (normalised, de-duplicated, SHA prefix rule) to the task, or to its subtask
      * `subtaskId` (CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
-     * duplicates records no activity and emits no events. Never changes a status.
+     * duplicates records no activity and emits no events. Never changes a status. `opts.at` (ISO) dates the
+     * activity row only (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); `updatedAt` stays now.
      */
-    addLinks(id: string, input: AddLinksInput, actor?: Actor): LinksResult {
+    addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: { at?: string } = {}): LinksResult {
       const result = ctx.mutate((): LinksResult => {
         const task = mustGetTask(id);
         let sub: { id: string; files: string[]; commits: string[] } | undefined;
@@ -1049,6 +1050,7 @@ export function createTasksService(
             removed: { files: [], commits: [] },
             before: { files: target.files, commits: target.commits },
           },
+          createdAt: opts.at,
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
         return out;
@@ -1060,15 +1062,17 @@ export function createTasksService(
     /**
      * Writes one note entry on the task, or on its subtask `subtaskId` (a live subtask of the task, else NotFoundError),
      * bumps `updatedAt` (and the subtask's), records `note.added {text, subtaskId, entryId}` and emits `task.changed`
-     * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries").
+     * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries"). `opts.at` (ISO) dates
+     * the entry and the activity row only (a replayed hook write); `updatedAt` stays now.
      */
-    addNote(id: string, input: AddNoteInput, actor?: Actor): TaskDetail {
+    addNote(id: string, input: AddNoteInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
       ctx.mutate(() => {
         const task = mustGetTask(id);
-        const entry = deps.noteEntries.add(id, input, actor);
-        db.update(tasks).set({ updatedAt: entry.createdAt }).where(eq(tasks.id, id)).run();
+        const ts = now();
+        const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
+        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
         if (entry.subtaskId) {
-          db.update(subtasks).set({ updatedAt: entry.createdAt }).where(eq(subtasks.id, entry.subtaskId)).run();
+          db.update(subtasks).set({ updatedAt: ts }).where(eq(subtasks.id, entry.subtaskId)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
         }
         deps.activity.record({
@@ -1078,6 +1082,7 @@ export function createTasksService(
           agentId: actor?.agentId,
           type: 'note.added',
           payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
+          createdAt: opts.at,
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
       });
