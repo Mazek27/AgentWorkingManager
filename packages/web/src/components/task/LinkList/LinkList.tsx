@@ -1,12 +1,14 @@
-import type { Links, Project } from '@awm/shared';
+import type { Links } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
+import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { linkRows } from '@/lib/links';
+import type { LinkProject } from '@/lib/links';
 import { AddLinksForm } from './AddLinksForm';
 import { LinkRowItem } from './LinkRowItem';
 
 export interface LinkListProps extends Links {
-  /** Link targets: the repo (`repoUrl`) or the editor (`rootPath`) when known. */
-  project: Pick<Project, 'rootPath' | 'repoUrl'> | undefined;
+  /** Link targets: files open in the editor chosen in Settings → Editor (needs `rootPath`), commits on the repo (`repoUrl` / `githubRepo`). */
+  project: LinkProject | undefined;
   /** Adds an unlink button per row. */
   onRemove?: (kind: keyof Links, value: string) => void;
   /** Adds the "Add links" form. */
@@ -21,7 +23,8 @@ export interface LinkListProps extends Links {
  * commits as short SHAs) and a `file` / `commit` kind column on the right, plus the "Add links" form.
  */
 export function LinkList({ files, commits, project, onRemove, onAdd, removing = false, idPrefix = 'links' }: LinkListProps) {
-  const rows = linkRows({ files, commits }, project);
+  const [editorPrefs] = useEditorPrefs();
+  const rows = linkRows({ files, commits }, project, editorPrefs);
   return (
     <div className="space-y-2.5 text-sm">
       {rows.length === 0 ? (

@@ -4,22 +4,41 @@ import { commitHref, fileHref, linkCountText, linkRows, parseLinkInput, removeLi
 const project = { rootPath: null, repoUrl: 'https://github.com/o/r' };
 
 describe('commitHref / fileHref', () => {
-  it('links to the repo when known', () => {
-    expect(commitHref('abc1234', project.repoUrl)).toBe('https://github.com/o/r/commit/abc1234');
-    expect(commitHref('abc1234', null)).toBeNull();
-    expect(fileHref('src/a b.ts', project)).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
-    expect(fileHref('src/a.ts', { rootPath: 'C:\\repo', repoUrl: null })).toBe('vscode://file/C:/repo/src/a.ts');
+  it('links commits to the repo when known', () => {
+    expect(commitHref('abc1234', project)).toBe('https://github.com/o/r/commit/abc1234');
+    expect(commitHref('abc1234', { githubRepo: 'o/r' })).toBe('https://github.com/o/r/commit/abc1234');
+    expect(commitHref('abc1234', { rootPath: '/x' })).toBeNull();
+    expect(commitHref('abc1234', undefined)).toBeNull();
+  });
+
+  it('opens files in the default editor (VS Code), whatever the repo', () => {
+    expect(fileHref('src/a b.ts', project)).toBeNull();
+    expect(fileHref('src/a.ts', { rootPath: 'C:\\repo', repoUrl: 'https://github.com/o/r' })).toBe('vscode://file/C:/repo/src/a.ts');
     expect(fileHref('src/a.ts', undefined)).toBeNull();
+  });
+
+  it('follows the chosen editor', () => {
+    const p = { rootPath: '/home/me/repo', repoUrl: 'https://github.com/o/r' };
+    expect(fileHref('src/a.ts', p, { editor: 'repo', customTemplate: '' })).toBe('https://github.com/o/r/blob/HEAD/src/a.ts');
+    expect(fileHref('src/a.ts', p, { editor: 'none', customTemplate: '' })).toBeNull();
   });
 });
 
 describe('linkRows', () => {
+  const p = { rootPath: '/home/me/repo', repoUrl: 'https://github.com/o/r' };
+
   it('lists files first, then commits with short SHAs', () => {
-    expect(linkRows({ files: ['a.ts'], commits: ['abcdef1234'] }, project)).toEqual([
-      { kind: 'files', value: 'a.ts', text: 'a.ts', href: 'https://github.com/o/r/blob/HEAD/a.ts' },
-      { kind: 'commits', value: 'abcdef1234', text: 'abcdef1', href: 'https://github.com/o/r/commit/abcdef1234' },
+    expect(linkRows({ files: ['a.ts'], commits: ['abcdef1234'] }, p)).toEqual([
+      { kind: 'files', value: 'a.ts', text: 'a.ts', href: 'vscode://file/home/me/repo/a.ts', reason: null },
+      { kind: 'commits', value: 'abcdef1234', text: 'abcdef1', href: 'https://github.com/o/r/commit/abcdef1234', reason: null },
     ]);
     expect(linkRows({ files: [], commits: [] }, undefined)).toEqual([]);
+  });
+
+  it('passes the editor prefs through and explains missing links', () => {
+    const rows = linkRows({ files: ['a.ts'], commits: ['abcdef1'] }, { rootPath: '/r' }, { editor: 'repo', customTemplate: '' });
+    expect(rows[0]).toMatchObject({ href: null, reason: expect.stringContaining('Repository URL') as string });
+    expect(rows[1]).toMatchObject({ href: null, reason: 'Set the Repository URL in Settings → General to link commits.' });
   });
 });
 

@@ -1,0 +1,39 @@
+import { useSyncExternalStore } from 'react';
+import { EDITOR_PREFS_KEY, loadEditorPrefs, saveEditorPrefs } from '@/lib/editor';
+import type { EditorPrefs } from '@/lib/editor';
+
+// Per-browser editor preference: in memory + localStorage (every access guarded), synced across tabs via the
+// `storage` event. Same pattern as the notification prefs in `useNotifications.ts`.
+
+let current: EditorPrefs | undefined;
+const listeners = new Set<() => void>();
+const notifyAll = () => listeners.forEach((listener) => listener());
+
+const getPrefs = () => (current ??= loadEditorPrefs());
+
+const subscribePrefs = (listener: () => void) => {
+  listeners.add(listener);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== EDITOR_PREFS_KEY && e.key !== null) return;
+    current = loadEditorPrefs();
+    notifyAll();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
+};
+
+/** Sets and stores the prefs (the in-memory value is kept when storage is unavailable). */
+export function setEditorPrefs(next: EditorPrefs): void {
+  current = next;
+  saveEditorPrefs(next);
+  notifyAll();
+}
+
+/** The editor preference of this browser and its setter. */
+export function useEditorPrefs(): [EditorPrefs, (next: EditorPrefs) => void] {
+  const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
+  return [prefs, setEditorPrefs];
+}
