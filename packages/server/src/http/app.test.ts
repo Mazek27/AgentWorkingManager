@@ -1895,6 +1895,10 @@ describe('project digest over REST', () => {
     expect(await md.text()).toContain('## Opened (1)');
     expect((await app.request(`/api/projects/${p.id}/digest?since=2026-02-02&until=2026-01-01`)).status).toBe(400);
     expect((await app.request(`/api/projects/${p.id}/digest?format=xml`)).status).toBe(400);
+    // Unparsable bounds are rejected by the zod schema before build() runs (never a 500 from toISOString).
+    for (const bad of ['until=2026-13-45T99:99:99Z', 'until=2026-02-30T00:00:00Z', 'until=garbage', 'since=2026-02-30T00:00:00Z', 'until=2026-02-30']) {
+      expect((await app.request(`/api/projects/${p.id}/digest?${bad}`)).status, bad).toBe(400);
+    }
     expect((await app.request('/api/projects/nope/digest')).status).toBe(404);
   });
 
