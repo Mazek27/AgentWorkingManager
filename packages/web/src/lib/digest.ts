@@ -1,0 +1,70 @@
+/**
+ * Project-digest helpers (Settings "Project digest"): the preview query string, the schedule form state <-> REST input
+ * mapping. The next-runs preview reuses `previewRuns` of `lib/schedules` (the same cron module the server runs).
+ */
+import type { ProjectDigestSettings, SetProjectDigestInput, Webhook } from '@awm/shared';
+import { fileSlug } from '@/lib/changelog';
+import type { RunsPreview } from '@/lib/schedules';
+
+/** Inputs of the digest dialog: `since` / `until` are `YYYY-MM-DD` (UTC days on the server) or '' for the default. */
+export interface DigestParams {
+  since: string;
+  until: string;
+}
+
+export const EMPTY_DIGEST_PARAMS: DigestParams = { since: '', until: '' };
+
+/** `since` after `until` (the server answers 400): the dialog shows a hint instead of fetching. */
+export function isDigestRangeInvalid(p: DigestParams): boolean {
+  return p.since !== '' && p.until !== '' && p.since > p.until;
+}
+
+/** Query string of `GET /api/projects/:id/digest` for the Markdown preview (no dates = the last 7 days). */
+export function digestSearch(p: DigestParams): string {
+  const q = new URLSearchParams({ format: 'md' });
+  if (p.since) q.set('since', p.since);
+  if (p.until) q.set('until', p.until);
+  return `?${q.toString()}`;
+}
+
+/** Download name: the project name slug plus `-digest.md` (`digest.md` if nothing is left). */
+export function digestFileName(projectName: string): string {
+  const slug = fileSlug(projectName);
+  return slug ? `${slug}-digest.md` : 'digest.md';
+}
+
+/** Edit state of the digest schedule form. */
+export interface DigestFormState {
+  cron: string;
+  timezone: string;
+  webhookId: string;
+}
+
+/** Weekly on Monday 09:00 in the browser's zone, no webhook picked yet. */
+export function emptyDigestForm(timezone: string): DigestFormState {
+  return { cron: '0 9 * * 1', timezone, webhookId: '' };
+}
+
+export function digestFormFrom(s: ProjectDigestSettings): DigestFormState {
+  return { cron: s.cron, timezone: s.timezone, webhookId: s.webhookId };
+}
+
+/** Cron, zone and webhook given and the next-runs preview found no problem. */
+export function canSubmitDigest(f: DigestFormState, preview: RunsPreview): boolean {
+  return f.cron.trim() !== '' && f.timezone.trim() !== '' && f.webhookId !== '' && preview.error === null;
+}
+
+/** The form differs from the saved schedule (or there is none yet). */
+export function isDigestFormDirty(f: DigestFormState, cur: ProjectDigestSettings | null | undefined): boolean {
+  if (!cur) return true;
+  return f.cron.trim() !== cur.cron || f.timezone.trim() !== cur.timezone || f.webhookId !== cur.webhookId;
+}
+
+export function toSetDigestInput(f: DigestFormState): SetProjectDigestInput {
+  return { cron: f.cron.trim(), timezone: f.timezone.trim(), webhookId: f.webhookId };
+}
+
+/** Select label of a webhook: its name, with the state that stops a digest from being sent. */
+export function digestWebhookLabel(w: Pick<Webhook, 'name' | 'format' | 'enabled'>): string {
+  return `${w.name} (${w.format}${w.enabled ? '' : ', disabled'})`;
+}

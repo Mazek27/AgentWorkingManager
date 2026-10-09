@@ -1,0 +1,36 @@
+import type { Project } from '@awm/shared';
+import { useDigestSettings } from '@/api/queries';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { Loading } from '@/components/common/Loading';
+import { MutationError } from '@/components/common/MutationError';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { DigestModal } from '@/components/settings/DigestModal';
+import { DigestForm } from './DigestForm';
+
+/**
+ * "Project digest" section of the Settings tab (CONTRACT "Project digest"): "Get digest" opens the on-demand report
+ * (range, Markdown preview, Copy, Download); the form schedules it as a `project.digest` delivery to one of the
+ * project's webhooks (cron + time zone + webhook; no schedule = off), with "Send now" for a test.
+ */
+export function DigestSection({ project }: { project: Project }) {
+  const settings = useDigestSettings(project.id);
+  const dialog = useDisclosure();
+  return (
+    <SectionCard
+      id="digest"
+      title="Project digest"
+      intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks are orphaned and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
+      action={<Button onClick={dialog.onOpen}>Get digest</Button>}
+    >
+      {settings.isPending ? (
+        <Loading />
+      ) : (
+        // Remounted when the saved schedule changes (also from another tab), so the fields follow it.
+        <DigestForm key={settings.data?.updatedAt ?? 'off'} projectId={project.id} settings={settings.data ?? null} />
+      )}
+      <MutationError error={settings.error} />
+      <DigestModal projectId={project.id} projectName={project.name} {...dialog.dialogProps} />
+    </SectionCard>
+  );
+}
