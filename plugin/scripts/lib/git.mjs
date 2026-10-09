@@ -1,0 +1,180 @@
+// Git helpers of the plugin's CLI scripts. Argument arrays only (never a shell string), `core.quotepath=off`, NUL-separated
+// output wherever paths are listed, repo-relative paths with `/`. Importing this module has no side effects.
+import { execFileSync } from 'node:child_process';
+import { UsageError } from './cli.mjs';
+
+/** A git invocation failed (message = the first line of git's stderr), or git is missing. */
+export class GitError extends Error {}
+
+/** The well-known hash of the empty tree: the "base" of a repository's whole history. */
+export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+const SHA_RE = /^[0-9a-f]{4,64}$/i;
+
+/** Runs `git -c core.quotepath=off <args>` in `cwd` and returns stdout. Any failure throws GitError. */
+export function git(args, { cwd, timeoutMs = 10000 } = {}) {
+  try {
+    return execFileSync('git', ['-c', 'core.quotepath=off', ...args], {
+      cwd,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: timeoutMs,
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const stderr = typeof err?.stderr === 'string' ? err.stderr : String(err?.stderr ?? '');
+    const first = stderr.split(/\r?\n/).find((l) => l.trim() !== '');
+    const fallback = err?.code === 'ETIMEDOUT' ? `git ${args[0] ?? ''} timed out` : err?.code === 'ENOENT' ? 'git not found' : (err?.message ?? 'git failed').split(/\r?\n/)[0];
+    throw new GitError(first ? first.trim() : fallback);
+  }
+}
+
+/** The repository's top level (trimmed, `/` separators), or null outside a repository (or when git is missing). */
+export function repoRoot(cwd) {
+  try {
+    return git(['rev-parse', '--show-toplevel'], { cwd }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Run from the top level so every path git prints (also `ls-files --others`) is repo-relative. */
+const topOf = (cwd) => repoRoot(cwd) ?? cwd;
+
+/** NUL-separated git output as a list (empty entries dropped). */
+const splitZ = (out) => out.split('\0').filter((p) => p !== '');
+
+/** True when HEAD resolves to a commit (false in a repository without commits). */
+function hasHead(cwd) {
+  try {
+    git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * When the current assignee started on the task: `createdAt` of the newest `task.claimed` activity row of
+ * `task.assignedAgentId`, else the newest `task.created` row of that agent, else `task.createdAt`.
+ */
+export function claimTime(task, activity) {
+  const agent = task.assignedAgentId;
+  const rows = Array.isArray(activity) ? activity : [];
+  const newest = (type) =>
+    rows
+      .filter((r) => r && r.type === type && agent && r.agentId === agent && typeof r.createdAt === 'string')
+      .map((r) => r.createdAt)
+      .reduce((best, t) => (best === null || Date.parse(t) > Date.parse(best) ? t : best), null);
+  return newest('task.claimed') ?? newest('task.created') ?? task.createdAt;
+}
+
+/**
+ * The commit that the work is measured from: `{ ref, sha, source }`. In order:
+ * 1. `argBase` (`--base`): any ref that names a commit (UsageError otherwise), source `arg`.
+ * 2. `since`: the last commit of HEAD at or before that time (the claim time), source `claim`.
+ * 3. The first of `linkedCommits` (the task's commits, in link order) that exists locally: its parent, source `linked`.
+ * 4. The empty tree: `{ ref: 'root', sha: EMPTY_TREE, source: 'root' }`.
+ */
+export function resolveBase({ cwd, argBase, since, linkedCommits = [] }) {
+  if (argBase) {
+    let sha = '';
+    if (!argBase.startsWith('-')) {
+      try {
+        sha = git(['rev-parse', '--verify', '--quiet', `${argBase}^{commit}`], { cwd }).trim();
+      } catch {
+        sha = '';
+      }
+    }
+    if (!sha) throw new UsageError(`--base ${argBase} is not a commit in this repository`);
+    return { ref: argBase, sha, source: 'arg' };
+  }
+
+  const sinceMs = since ? Date.parse(since) : NaN;
+  if (Number.isFinite(sinceMs) && hasHead(cwd)) {
+    const iso = new Date(sinceMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    try {
+      const sha = git(['rev-list', '-1', `--before=${iso}`, 'HEAD'], { cwd }).trim();
+      if (sha) return { ref: sha, sha, source: 'claim' };
+    } catch {
+      // fall through to the linked commits
+    }
+  }
+
+  for (const linked of linkedCommits) {
+    if (typeof linked !== 'string' || !SHA_RE.test(linked)) continue;
+    try {
+      git(['cat-file', '-e', `${linked}^{commit}`], { cwd });
+    } catch {
+      continue; // not in this clone
+    }
+    try {
+      const parent = git(['rev-parse', '--verify', '--quiet', `${linked}^`], { cwd }).trim();
+      if (parent) return { ref: parent, sha: parent, source: 'linked' };
+    } catch {
+      // a root commit has no parent: the whole history is the work
+    }
+    break;
+  }
+
+  return { ref: 'root', sha: EMPTY_TREE, source: 'root' };
+}
+
+/** Parses `git diff --numstat -z --no-renames` output into `[{ path, insertions, deletions, binary }]` (`-\t-` = binary, 0/0). */
+export function parseNumstatZ(out) {
+  const files = [];
+  for (const chunk of splitZ(out)) {
+    const m = /^(\d+|-)\t(\d+|-)\t([\s\S]+)$/.exec(chunk);
+    if (!m) continue;
+    const binary = m[1] === '-' && m[2] === '-';
+    files.push({ path: m[3], insertions: binary ? 0 : Number(m[1]), deletions: binary ? 0 : Number(m[2]), binary });
+  }
+  return files;
+}
+
+/** Untracked, not ignored files (repo-relative), from the top level. */
+function untrackedFiles(top) {
+  return splitZ(git(['ls-files', '--others', '--exclude-standard', '-z'], { cwd: top }));
+}
+
+/**
+ * Changes of the working tree against `baseSha` (committed, staged and unstaged) plus untracked files:
+ * `{ files: [{ path, insertions, deletions, binary }], untracked: [path], insertions, deletions }`.
+ * Untracked files are not counted in insertions/deletions.
+ */
+export function diffFiles(cwd, baseSha) {
+  const top = topOf(cwd);
+  const files = parseNumstatZ(git(['diff', '--numstat', '-z', '--no-renames', baseSha, '--'], { cwd: top }));
+  const untracked = untrackedFiles(top);
+  return {
+    files,
+    untracked,
+    insertions: files.reduce((n, f) => n + f.insertions, 0),
+    deletions: files.reduce((n, f) => n + f.deletions, 0),
+  };
+}
+
+/** Files with changes not yet committed (staged, unstaged, untracked), sorted, repo-relative. */
+export function uncommittedFiles(cwd) {
+  const top = topOf(cwd);
+  const against = hasHead(top) ? 'HEAD' : EMPTY_TREE;
+  const changed = splitZ(git(['diff', '--name-only', '-z', against], { cwd: top }));
+  return [...new Set([...changed, ...untrackedFiles(top)])].sort();
+}
+
+/** Commits in `baseSha..HEAD` (all of HEAD for EMPTY_TREE), newest first, at most `max`: `[{ sha, subject }]`. */
+export function commitsSince(cwd, baseSha, max = 50) {
+  const top = topOf(cwd);
+  if (!hasHead(top)) return [];
+  const range = baseSha === EMPTY_TREE ? 'HEAD' : `${baseSha}..HEAD`;
+  const out = git(['log', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], { cwd: top });
+  return out
+    .split('\x1e')
+    .map((rec) => rec.replace(/^\s+/, ''))
+    .filter((rec) => rec !== '')
+    .map((rec) => {
+      const [sha, ...subject] = rec.split('\x1f');
+      return { sha, subject: subject.join('\x1f').trim() };
+    });
+}
