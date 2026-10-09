@@ -1,17 +1,24 @@
-import { RegisterAgentInput } from '@awm/shared';
+import { ListAgentsQuery, RegisterAgentInput } from '@awm/shared';
 import { Hono } from 'hono';
 import { registerAgentResult, type Services } from '../../services/index.js';
-import { parseBody } from '../validate.js';
+import { parseBody, parseQuery } from '../validate.js';
 
 export function agentRoutes(s: Services) {
   const app = new Hono();
-  app.get('/', (c) => c.json(s.agents.list()));
+  /** Removed agents (CONTRACT "Agent cleanup") only with `?includeRemoved=true`. */
+  app.get('/', (c) => {
+    const { includeRemoved } = parseQuery(c, ListAgentsQuery);
+    return c.json(s.agents.list(undefined, { includeRemoved }));
+  });
   /** Register (plugin hooks): same input and result as the MCP register_agent tool; idempotent per name+project. */
   app.post('/register', async (c) => {
     const input = await parseBody(c, RegisterAgentInput);
     return c.json(registerAgentResult(s.agents.register(input), input.protocolVersion));
   });
-  /** Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent. 404 for unknown ids. */
+  /**
+   * Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent, but does not restore a removed one
+   * (CONTRACT "Agent cleanup"). 404 for unknown ids.
+   */
   app.post('/:id/heartbeat', (c) => {
     s.agents.heartbeat(c.req.param('id'));
     return c.body(null, 204);

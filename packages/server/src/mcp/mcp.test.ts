@@ -1623,3 +1623,27 @@ describe('MCP resources', () => {
     await expect(client.subscribeResource({ uri: `awm://task/${open.id}` })).rejects.toThrow();
   });
 });
+
+describe('agent cleanup over MCP', () => {
+  it('an agent finishing its only task with update_task is removed; its next tool call restores it', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'cleaner', project: 'cleanup' });
+    services.projects.update(projectId, { agentCleanup: { enabled: true } });
+    const task = services.tasks.create({ projectId, title: 'Only task' });
+    await call<TaskDetail>('claim_task', { taskId: task.id, agentId });
+
+    const done = await call<TaskDetail>('update_task', {
+      taskId: task.id,
+      agentId,
+      status: 'done',
+      summary: { changed: 'did it', files: [], remaining: '' },
+    });
+    expect(done.status).toBe('done');
+    expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    await call('list_tasks', { projectId, agentId });
+    expect(services.agents.get(agentId)?.removedAt).toBeNull();
+    const types = services.activity.listForProject(projectId, 10).map((a) => a.type);
+    expect(types.indexOf('agent.restored')).toBeLessThan(types.indexOf('agent.removed'));
+  });
+});

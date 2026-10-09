@@ -10,6 +10,7 @@ import {
   CreateTemplateInput,
   CreateWebhookInput,
   ExportQuery,
+  ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
@@ -174,8 +175,9 @@ export function projectRoutes(s: Services) {
 
   app.get('/:id/agents', (c) => {
     const id = c.req.param('id');
+    const { includeRemoved } = parseQuery(c, ListAgentsQuery);
     s.projects.mustGet(id);
-    return c.json(s.agents.list(id));
+    return c.json(s.agents.list(id, { includeRemoved }));
   });
 
   /** Derived metrics (CONTRACT "Metrics"); read-only. 400 bad window, 404 unknown project. */
