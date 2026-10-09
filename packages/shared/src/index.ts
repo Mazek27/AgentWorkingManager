@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 19 as const;
+export const AWM_PROTOCOL_VERSION = 20 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -37,9 +37,22 @@ export type Meta = z.infer<typeof MetaSchema>;
 // Statuses
 // ---------------------------------------------------------------------------
 
-export const STATUSES = ['todo', 'in_progress', 'done', 'blocked'] as const;
+/**
+ * Task statuses. `in_review` (CONTRACT "Review gate") exists only on tasks and only while the project has
+ * `reviewRequired`; subtasks use SUBTASK_STATUSES.
+ */
+export const STATUSES = ['todo', 'in_progress', 'in_review', 'done', 'blocked'] as const;
 export const StatusSchema = z.enum(STATUSES);
 export type Status = z.infer<typeof StatusSchema>;
+
+/** Subtask statuses: the task statuses without `in_review`. */
+export const SUBTASK_STATUSES = ['todo', 'in_progress', 'done', 'blocked'] as const satisfies readonly Status[];
+export const SubtaskStatusSchema = z.enum(SUBTASK_STATUSES);
+export type SubtaskStatus = z.infer<typeof SubtaskStatusSchema>;
+
+/** Statuses that record a Definition-of-Done check (`dodCheck`): finished, or finished and waiting for review. */
+export const DOD_STATUSES = ['done', 'in_review'] as const satisfies readonly Status[];
+export const isDodStatus = (s: Status): boolean => (DOD_STATUSES as readonly Status[]).includes(s);
 
 // ---------------------------------------------------------------------------
 // Entities (as returned by the API / MCP tools)
@@ -175,6 +188,11 @@ export const ProjectSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupSchema,
+  /**
+   * Review gate (CONTRACT "Review gate"): agents finish with `in_review` instead of `done` and a human approves.
+   * Edited over REST / UI only; false = no `in_review` status.
+   */
+  reviewRequired: z.boolean(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -204,7 +222,7 @@ export const SubtaskSchema = z.object({
   id: Id,
   taskId: Id,
   title: z.string().min(1),
-  status: StatusSchema,
+  status: SubtaskStatusSchema,
   notes: z.string().nullable(),
   position: z.number().int(),
   createdAt: Timestamp,
@@ -229,6 +247,10 @@ export const SubtaskCountsSchema = z.object({
   blocked: z.number().int(),
 });
 export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
+
+/** Task counts per status (project `taskCounts`): the subtask counts plus `in_review`. */
+export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
+export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 
 export const TaskSchema = z.object({
   id: Id,
@@ -273,7 +295,7 @@ export const TaskWithCountsSchema = TaskSchema.extend({
   blockedBy: z.array(Id),
   /** True when every prerequisite is `done` (true when there are none). Independent of the task's own status. */
   isReady: z.boolean(),
-  /** Not done and assigned to an agent the server has marked stale (`assignedAgent.staleAt` set). */
+  /** Not done / in review and assigned to an agent the server has marked stale (`assignedAgent.staleAt` set). */
   orphaned: z.boolean(),
   /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
   openQuestions: z.number().int(),
@@ -336,6 +358,7 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'project.restored',
+  'task.returned',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -569,6 +592,7 @@ export const MilestoneTaskCountsSchema = z.object({
   total: z.number().int(),
   todo: z.number().int(),
   in_progress: z.number().int(),
+  in_review: z.number().int(),
   done: z.number().int(),
   blocked: z.number().int(),
 });
@@ -1150,6 +1174,8 @@ export const UpdateProjectInput = z.object({
   definitionOfDone: DodTextsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
+  /** Turns the review gate on / off (CONTRACT "Review gate"). */
+  reviewRequired: z.boolean().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -1201,6 +1227,8 @@ export const RegisterAgentResultSchema = z.object({
   milestones: z.array(z.string()),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
+  /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
+  reviewRequired: z.boolean(),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -1288,7 +1316,7 @@ export type ArchiveDoneInput = z.infer<typeof ArchiveDoneInput>;
 /** `GET /api/projects` / MCP `list_projects` item. */
 export const ProjectWithCountsSchema = ProjectSchema.extend({
   /** Task counts per status, archived tasks excluded. */
-  taskCounts: SubtaskCountsSchema,
+  taskCounts: TaskCountsSchema,
   /** Archived tasks of the project. */
   archivedCount: z.number().int(),
   /** Open questions to the human across the project's tasks. */
@@ -1420,6 +1448,7 @@ export const TaskIndexCountsSchema = z.object({
   all: z.number().int(),
   todo: z.number().int(),
   in_progress: z.number().int(),
+  in_review: z.number().int(),
   blocked: z.number().int(),
   done: z.number().int(),
   orphaned: z.number().int(),
@@ -1576,7 +1605,7 @@ export type AddSubtasksInput = z.infer<typeof AddSubtasksInput>;
 
 export const UpdateSubtaskInput = z.object({
   title: z.string().min(1).max(300).optional(),
-  status: StatusSchema.optional(),
+  status: SubtaskStatusSchema.optional(),
   notes: z.string().max(20000).nullable().optional(),
   position: z.number().int().optional(),
   /** REPLACES the subtask's linked files (`[]` clears). */
@@ -1585,6 +1614,18 @@ export const UpdateSubtaskInput = z.object({
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
+
+/** Max length of the comment of a send-back from review. */
+export const RETURN_COMMENT_MAX = 2000;
+
+/**
+ * `POST /api/tasks/:id/return` (CONTRACT "Review gate"): the human sends a task in review back to `in_progress` with a
+ * comment (written as a note entry and sent to the assignee as a direct message). REST only.
+ */
+export const ReturnTaskInput = z.object({
+  comment: z.string().trim().min(1).max(RETURN_COMMENT_MAX),
+});
+export type ReturnTaskInput = z.infer<typeof ReturnTaskInput>;
 
 /**
  * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): moves the task in front of `beforeId` in the project-wide order
@@ -1627,7 +1668,7 @@ export type LinksResult = z.infer<typeof LinksResultSchema>;
 
 /** Mirrors a todo list onto a task's subtasks (see CONTRACT "Subtask sync"). */
 export const SyncSubtasksInput = z.object({
-  items: z.array(z.object({ title: z.string().min(1).max(300), status: StatusSchema })).max(100),
+  items: z.array(z.object({ title: z.string().min(1).max(300), status: SubtaskStatusSchema })).max(100),
   prune: z.boolean().optional(),
 });
 export type SyncSubtasksInput = z.infer<typeof SyncSubtasksInput>;
@@ -1748,10 +1789,10 @@ export type ListMessagesQuery = z.infer<typeof ListMessagesQuery>;
 // ---------------------------------------------------------------------------
 
 /** Task statuses that put a task on the global overview (besides open questions). */
-export const OVERVIEW_STATUSES = ['blocked', 'in_progress'] as const satisfies readonly Status[];
+export const OVERVIEW_STATUSES = ['in_review', 'blocked', 'in_progress'] as const satisfies readonly Status[];
 
-/** Overview sections in display order: open questions first, then blocked, then in progress. */
-export const OVERVIEW_GROUPS = ['needs_input', 'blocked', 'in_progress'] as const;
+/** Overview sections in display order: open questions first, then waiting for review, blocked, in progress. */
+export const OVERVIEW_GROUPS = ['needs_input', 'in_review', 'blocked', 'in_progress'] as const;
 export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
 
 /** Agent on the overview: live, or holding an overview task (state is derived from lastSeenAt / staleAt). */
@@ -1842,14 +1883,14 @@ export function resolveMetricsWindow(
 const Ms = z.number().int().nonnegative();
 
 /** Milliseconds spent in each status within the window. */
-export const StatusMsSchema = z.object({ todo: Ms, in_progress: Ms, done: Ms, blocked: Ms });
+export const StatusMsSchema = z.object({ todo: Ms, in_progress: Ms, in_review: Ms, done: Ms, blocked: Ms });
 export type StatusMs = z.infer<typeof StatusMsSchema>;
 
 export const SubtaskMetricsSchema = z.object({
   id: Id,
   title: z.string(),
   /** Current status (for a deleted subtask: its status when it was deleted). */
-  status: StatusSchema,
+  status: SubtaskStatusSchema,
   deleted: z.boolean(),
   statusMs: StatusMsSchema,
 });
@@ -2199,7 +2240,7 @@ export const ChangelogEntrySchema = z.object({
   openSubtasks: z.number().int().nonnegative(),
   archived: z.boolean(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
-  subtasks: z.array(z.object({ title: z.string(), status: StatusSchema })).optional(),
+  subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -2563,9 +2604,12 @@ export function isAgentStale(
   return Number.isNaN(t) || now - t > staleAfterMs;
 }
 
-/** `orphaned` of a task: not done and its assignee has been marked stale by the server. */
+/** Statuses whose tasks are never orphaned: finished, or waiting for the human's review (CONTRACT "Review gate"). */
+export const NOT_ORPHANABLE_STATUSES = ['done', 'in_review'] as const satisfies readonly Status[];
+
+/** `orphaned` of a task: not done / in review and its assignee has been marked stale by the server. */
 export function isTaskOrphaned(task: { status: Status; assignedAgent: { staleAt?: string | null } | null }): boolean {
-  return task.status !== 'done' && !!task.assignedAgent?.staleAt;
+  return !(NOT_ORPHANABLE_STATUSES as readonly Status[]).includes(task.status) && !!task.assignedAgent?.staleAt;
 }
 
 /** Task statuses `claim_task` accepts. */
