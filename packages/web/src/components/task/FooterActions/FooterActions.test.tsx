@@ -21,6 +21,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     externalRef: null,
     deletedAt: null,
     milestoneId: null,
+    priority: 'p2',
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
     assignedAgent: null,
     blockedBy: [],

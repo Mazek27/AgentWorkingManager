@@ -20,6 +20,7 @@ import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { reorderHint } from '@/lib/projectTasks';
 import { LIST_SHORTCUTS } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
@@ -117,9 +118,7 @@ export function ListPage() {
                 <ShortcutsFooter shortcuts={LIST_SHORTCUTS} className="items-center gap-4">
                   {visible.length > 1 && (
                     <li>
-                      {reorderable
-                        ? 'Drag a row to reorder'
-                        : `Clear the filters${pt.filters.archived ? ' and hide archived tasks' : ''} to reorder`}
+                      {reorderable ? 'Drag a row to reorder' : reorderHint(pt.filters, filtersActive)}
                     </li>
                   )}
                 </ShortcutsFooter>

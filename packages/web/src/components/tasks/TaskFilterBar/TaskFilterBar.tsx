@@ -1,4 +1,5 @@
-import type { Agent, Milestone, Status } from '@awm/shared';
+import type { Agent, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
 import { statusLabel } from '@/lib/status';
 import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
@@ -6,6 +7,7 @@ import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
@@ -23,14 +25,21 @@ const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
 /** The date inputs: 13px text at the full field padding (`py-2`, 36.56px tall). */
 const DATE_INPUT = 'py-2';
 
+const PRIORITY_FILTER_OPTIONS = priorityOptions();
+const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
+  { value: 'position', label: 'Sort: board order' },
+  { value: 'priority', label: 'Sort: priority' },
+];
+
 /**
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
  * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
- * has any), last-updated date range and "Clear filters" (which keeps "Show archived").
+ * has any), priority (multi-select), the sort (board order / priority), last-updated date range and "Clear filters"
+ * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
- * tab bar).
+ * tab bar); `hideSort` drops the sort (board columns keep board order).
  */
 export function TaskFilterBar({
   filters,
@@ -41,6 +50,7 @@ export function TaskFilterBar({
   hideStatus = false,
   hideSearch = false,
   hideAgent = false,
+  hideSort = false,
   trash,
 }: {
   filters: UiFilters;
@@ -52,6 +62,7 @@ export function TaskFilterBar({
   hideStatus?: boolean;
   hideSearch?: boolean;
   hideAgent?: boolean;
+  hideSort?: boolean;
   /** "Trash N" toggle at the end of the pills (CONTRACT "Soft delete"); shown while n > 0 or open. */
   trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
@@ -139,6 +150,26 @@ export function TaskFilterBar({
             options={milestoneOptions}
           />
         )}
+        <MultiSelect
+          aria-label="Priority"
+          size="sm"
+          className={FILTER_SELECT}
+          value={filters.priority}
+          onValueChange={(priority) => onChange({ priority: priority as Priority[] })}
+          options={PRIORITY_FILTER_OPTIONS}
+          placeholder="All priorities"
+          summary={(picked) => `Priority: ${picked.map((o) => PRIORITY_STYLE[o.value as Priority].short).join(', ')}`}
+        />
+        {!hideSort && (
+          <Select
+            aria-label="Sort"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.sort}
+            onValueChange={(sort) => onChange({ sort })}
+            options={SORT_OPTIONS}
+          />
+        )}
         <Label variant="inline">
           Updated
           <Input
@@ -165,7 +196,11 @@ export function TaskFilterBar({
             onChange={(e) => onChange({ to: e.target.value })}
           />
         </Label>
-        {active && <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>Clear filters</Button>}
+        {active && (
+          <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived, sort: filters.sort })}>
+            Clear filters
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -15,7 +15,8 @@ export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
 /**
  * Board filters (spec 2.3 / 3.1): the search box (`/`) and the "Agent: all" menu (a Select in the secondary-button
  * look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
- * (milestone, date range, orphaned, needs input, show archived, trash) under the tab bar, so every URL filter stays
+ * (milestone, priority, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
+ * order) under the tab bar, so every URL filter stays
  * reachable. The disclosure opens by itself when a deep link activates one of those.
  */
 export function BoardFilters({
@@ -72,6 +73,7 @@ export function BoardFilters({
             hideStatus
             hideSearch
             hideAgent
+            hideSort
             trash={trash}
           />
         </Card>

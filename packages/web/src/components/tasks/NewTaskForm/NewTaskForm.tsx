@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { DEFAULT_PRIORITY, type Priority } from '@awm/shared';
 import { useCreateTask, useMilestones, useTasks, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
+import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -11,7 +13,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { countLabel, splitLines } from '@/lib/format';
 
 /**
- * The "New task" form (title, description, template, milestone, subtasks, blocked by); shown in the project
+ * The "New task" form (title, description, priority, template, milestone, subtasks, blocked by); shown in the project
  * layout's dialog. "Blocked by" is a `MultiSelect` of the project's open tasks (Q-1).
  */
 export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
@@ -19,6 +21,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const tasks = useTasks(projectId);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
   const [subtasks, setSubtasks] = useState('');
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
   const templates = useTemplates(projectId);
@@ -37,6 +40,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       {
         title: t,
         ...(description.trim() ? { description: description.trim() } : {}),
+        priority,
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
         ...(template ? { template: template.name } : {}),
@@ -53,6 +57,9 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       </FormField>
       <FormField id="t-desc" label="Description">
         <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormField>
+      <FormField id="t-priority" label="Priority">
+        <PrioritySelect id="t-priority" value={priority} onValueChange={setPriority} />
       </FormField>
       {templates.data && templates.data.length > 0 && (
         <FormField id="t-template" label="Template">

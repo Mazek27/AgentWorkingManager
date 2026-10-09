@@ -34,6 +34,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   externalRef: null,
   deletedAt: null,
   milestoneId: null,
+  priority: 'p2',
   subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
   assignedAgent: null,
   blockedBy: [],
@@ -49,6 +50,13 @@ const render = (t: ChipTask, opts: { taskIndex?: Map<string, TaskRef>; idleHint?
 describe('TaskChips', () => {
   it('renders nothing for a plain ready task', () => {
     expect(render(task())).toBe('');
+  });
+
+  it('shows the priority badge first for p0 / p1 / p3, nothing for p2', () => {
+    expect(render(task({ priority: 'p0' }))).toMatch(/^<span[^>]*data-tip="Priority: Urgent"[^>]*>P0<\/span>$/);
+    expect(render(task({ priority: 'p1', openQuestions: 1 }))).toMatch(/^<span[^>]*>P1<\/span><span[^>]*>needs input/);
+    expect(render(task({ priority: 'p3' }))).toContain('>P3<');
+    expect(render(task({ priority: 'p2' }))).toBe('');
   });
 
   it('shows "needs input" (purple, 600) only with open questions, with the count above one', () => {

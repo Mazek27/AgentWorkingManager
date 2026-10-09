@@ -41,15 +41,30 @@ export function navColumns(
 }
 
 /**
- * How many of the filters behind the board's "More filters" disclosure are active (milestone, date range,
+ * The List footer's hint while reordering is off: what to undo (filters, "Show archived", the priority sort) to get
+ * the full list in board order back, e.g. "Clear the filters and sort by board order to reorder".
+ */
+export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filtersActive: boolean): string {
+  const steps = [
+    filtersActive ? 'clear the filters' : null,
+    filters.archived ? 'hide archived tasks' : null,
+    filters.sort === 'priority' ? 'sort by board order' : null,
+  ].filter((step) => step !== null);
+  const text = `${steps.length > 0 ? steps.join(' and ') : 'clear the filters'} to reorder`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * How many of the filters behind the board's "More filters" disclosure are active (milestone, priority, date range,
  * orphaned, needs input, show archived, trash): the disclosure opens by itself when any is set by the URL.
  */
 export function moreFiltersCount(
-  filters: Pick<UiFilters, 'milestone' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'>,
+  filters: Pick<UiFilters, 'milestone' | 'priority' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'>,
   trashOpen = false,
 ): number {
   let n = 0;
   if (filters.milestone) n += 1;
+  if (filters.priority.length > 0) n += 1;
   if (filters.from || filters.to) n += 1;
   if (filters.orphaned) n += 1;
   if (filters.needsInput) n += 1;

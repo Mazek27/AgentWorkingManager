@@ -20,6 +20,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   description: 'Local task board for Claude Code agents.',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
+  wipLimit: 0,
   createdAt: at(10 * 24 * 60 * MIN),
   updatedAt: at(3 * 24 * 60 * MIN),
   taskCounts: { total: 8, todo: 3, in_progress: 2, blocked: 1, done: 2 },

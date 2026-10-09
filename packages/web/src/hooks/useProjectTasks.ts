@@ -58,8 +58,12 @@ export function useProjectTasks({
   const [searchParams, setSearchParams] = useSearchParams();
   const board = view === 'board';
   const urlFilters = useMemo(() => parseFilters(searchParams), [searchParams]);
-  // On the board the columns are the status filter, so a `status` in the URL is ignored there (and kept for List).
-  const filters = useMemo(() => (board ? { ...urlFilters, status: null } : urlFilters), [board, urlFilters]);
+  // On the board the columns are the status filter and the columns keep board order (drag and drop), so a `status`
+  // or `sort` in the URL is ignored there (and kept for List).
+  const filters = useMemo(
+    () => (board ? { ...urlFilters, status: null, sort: 'position' as const } : urlFilters),
+    [board, urlFilters],
+  );
   // Counts, "Archive done" and dependency / question titles over the whole project (archived ones too while
   // "Show archived" is on).
   const index = useTaskIndex(projectId, filters.archived);
@@ -95,12 +99,13 @@ export function useProjectTasks({
     [setSearchParams],
   );
   const clearFilters = useCallback(
-    () => changeFilters({ ...EMPTY_FILTERS, archived: filters.archived }),
-    [changeFilters, filters.archived],
+    () => changeFilters({ ...EMPTY_FILTERS, archived: urlFilters.archived, sort: urlFilters.sort }),
+    [changeFilters, urlFilters.archived, urlFilters.sort],
   );
   const filtersActive = hasActiveFilters(filters);
-  // Reordering works on the project-wide order, so only the full, unfiltered list (archived hidden) is sortable.
-  const reorderable = !filtersActive && !filters.archived;
+  // Reordering works on the project-wide order, so only the full, unfiltered list in board order (archived hidden) is
+  // sortable.
+  const reorderable = !filtersActive && !filters.archived && filters.sort === 'position';
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
@@ -151,10 +156,10 @@ export function useProjectTasks({
   });
 
   return {
-    /** The effective filters (the URL's; `status` dropped on the board). */
+    /** The effective filters (the URL's; `status` and `sort` dropped on the board). */
     filters,
     changeFilters,
-    /** Resets every filter but keeps "Show archived". */
+    /** Resets every filter but keeps the view options ("Show archived", the List sort). */
     clearFilters,
     filtersActive,
     /** Active filters behind the board's "More filters" disclosure (incl. the trash view). */
