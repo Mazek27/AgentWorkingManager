@@ -98,3 +98,27 @@ describe('describeActivity (documents)', () => {
     expect(describeActivity(row('document.deleted', { name: 'spec.md' }))).toBe('deleted document "spec.md"');
   });
 });
+
+describe('describeActivity (recurring tasks)', () => {
+  it('describes schedule create, update and delete', () => {
+    expect(describeActivity(row('schedule.created', { name: 'Deps', cron: '0 9 * * 1', timezone: 'UTC', enabled: true }))).toBe(
+      'created schedule "Deps" (0 9 * * 1)',
+    );
+    expect(describeActivity(row('schedule.created', { name: 'Deps', cron: '@daily', timezone: 'Europe/Warsaw' }))).toBe(
+      'created schedule "Deps" (@daily Europe/Warsaw)',
+    );
+    expect(describeActivity(row('schedule.updated', { name: 'Deps', changed: ['cron', 'enabled'] }))).toBe(
+      'updated schedule "Deps" (cron, enabled)',
+    );
+    expect(describeActivity(row('schedule.deleted', { name: 'Deps' }))).toBe('deleted schedule "Deps"');
+  });
+
+  it('names the schedule of a created task; a scheduled run is by AWM, "run now" by its actor', () => {
+    const auto = row('task.created', { title: 'Deps 2026-10-12', subtaskCount: 0, scheduleId: 's', schedule: 'Deps', scheduleRun: 'auto' });
+    expect(describeActivity(auto)).toBe('created task "Deps 2026-10-12" (schedule "Deps")');
+    expect(actorLabel(auto)).toBe('AWM');
+    const manual = row('task.created', { title: 'Deps 2026-10-09', subtaskCount: 0, scheduleId: 's', schedule: 'Deps', scheduleRun: 'manual' });
+    expect(describeActivity(manual)).toBe('created task "Deps 2026-10-09" (schedule "Deps", run now)');
+    expect(actorLabel(manual)).toBe('You');
+  });
+});

@@ -15,5 +15,6 @@ export * from './messages';
 export * from './questions';
 export * from './milestones';
 export * from './templates';
+export * from './schedules';
 export * from './webhooks';
 export * from './github';
