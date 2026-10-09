@@ -8,11 +8,12 @@
 //   a red run after a green one of the same task starts with `Warning: tests failed after a green run.`
 // - Verdict: green = no failures, at least one passed and the command succeeded (PostToolUse). A failed command
 //   (PostToolUseFailure) is always red, also with a green summary (unhandled errors, a coverage threshold,
-//   `pnpm test && pnpm lint`); its summary then ends with `; exit code N`. No passed and no failed test (only
-//   skipped, `--passWithNoTests`) is neither: the note only, no state.
+//   `pnpm test && pnpm lint`, or 0 passed / 0 failed: a crashed run); its summary then ends with `; exit code N`. A
+//   succeeded command with no passed and no failed test (only skipped, `--passWithNoTests`) is neither: the note
+//   only, no state. A failed test command without a parsable summary clears the task's `dodEvidence` (no note).
 // - State: `lastTestRun: {taskId, ok, at, summary}` (push-gate reads it). A green run matches the project's
 //   Definition-of-Done items (GET /api/projects/:id) against the keywords `test` + `dodAutoConfirm` from
-//   .claude/awm.json (word start, case-insensitive) and records `dodEvidence: {<taskId>: {itemIds, at, summary}}`
+//   .claude/awm.json (word start, case-insensitive, Unicode-aware) and records `dodEvidence: {<taskId>: {itemIds, at, summary}}`
 //   (read by stop-reminder and the awm-handoff skill), with a context line naming the items Claude may pass in
 //   dodConfirmed. A red run clears that task's evidence.
 // - Inside a subagent (`input.agent_id`): the note only; no session state, no warning, no context (the
@@ -63,10 +64,24 @@ function targetSubtask(actor, task) {
   return running ? running.id : null;
 }
 
-/** Ids of the DoD items with a word starting with a keyword (case-insensitive: `test` matches "Tests", not "latest"). */
+/**
+ * Ids of the DoD items with a word starting with a keyword (case-insensitive, Unicode-aware: `test` matches "Tests",
+ * not "latest"; `łączenie` matches "Łączenie gałęzi"). A word starts where no letter, digit or `_` precedes.
+ */
 function matchDodItems(items, keywords) {
-  const res = keywords.filter((k) => typeof k === 'string' && k).map((k) => new RegExp(`\\b${escapeRegExp(k)}`, 'i'));
+  const res = keywords
+    .filter((k) => typeof k === 'string' && k)
+    .map((k) => new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(k)}`, 'iu'));
   return items.filter((i) => i && i.id && typeof i.text === 'string' && res.some((re) => re.test(i.text))).map((i) => i.id);
+}
+
+/** Drops the current task's `dodEvidence` entry (outside a subagent only). */
+function clearEvidence(sessionId, input) {
+  const state = loadState(sessionId);
+  const actor = sessionActor(input, state);
+  if (actor.inSubagent || !actor.taskId || !isObj(state.dodEvidence) || !(actor.taskId in state.dodEvidence)) return;
+  const { [actor.taskId]: _dropped, ...rest } = state.dodEvidence;
+  saveState(sessionId, { dodEvidence: Object.keys(rest).length > 0 ? rest : null });
 }
 
 await main(async (input) => {
@@ -78,14 +93,19 @@ await main(async (input) => {
   if (commandFailed && input.is_interrupt === true) return;
   if (!detectRunner(input.tool_input && input.tool_input.command)) return;
   const run = parseTestOutput(commandOutput(input));
-  if (!run) return;
+  if (!run) {
+    // A test command that failed without a summary (crashed, compile error) leaves no evidence standing.
+    if (commandFailed) clearEvidence(sessionId, input);
+    return;
+  }
 
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
   const taskId = actor.taskId;
   if (!taskId) return;
-  // Neither green nor red: nothing ran (only skipped, --passWithNoTests).
-  const verdict = run.passed + run.failed > 0;
+  // A failed command is always a verdict (red, also at 0 passed / 0 failed: the run crashed); a passed one is
+  // neither green nor red when nothing ran (only skipped, --passWithNoTests).
+  const verdict = commandFailed || run.passed + run.failed > 0;
   const ok = verdict && !commandFailed && isGreen(run);
   const exitCode = commandFailed ? (/^Exit code (\d+)/.exec(input.error || '') || [])[1] : undefined;
   const exitText = commandFailed && run.failed === 0 ? `; exit code ${exitCode || 'non-zero'}` : '';
