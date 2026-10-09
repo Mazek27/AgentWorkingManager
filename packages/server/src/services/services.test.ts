@@ -99,6 +99,29 @@ describe('agents', () => {
     expect(svc.agents.list(first.project.id)).toHaveLength(1);
   });
 
+  it('register repairs a broken stored rootPath with an absolute one and keeps a valid one', () => {
+    const p = svc.projects.create({ name: 'demo', rootPath: 'C:UsersmerepoX' });
+    events.length = 0;
+    const r = svc.agents.register({ name: 'alice', project: 'demo', rootPath: 'C:\\Users\\me\\repo' });
+    expect(r.project.rootPath).toBe('C:\\Users\\me\\repo');
+    expect(svc.projects.get(p.id)!.rootPath).toBe('C:\\Users\\me\\repo');
+    expect(svc.activity.listForProject(p.id, 10).find((a) => a.type === 'project.updated')).toMatchObject({
+      payload: { changed: ['rootPath'] },
+    });
+    expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+
+    // A valid stored rootPath is never overwritten, not even by another absolute one.
+    svc.agents.register({ name: 'bob', project: 'demo', rootPath: 'D:\\elsewhere' });
+    expect(svc.projects.get(p.id)!.rootPath).toBe('C:\\Users\\me\\repo');
+
+    // A relative stored rootPath is repaired by a POSIX absolute one; a broken incoming one changes nothing.
+    const q = svc.projects.create({ name: 'posix', rootPath: 'home/me/repo' });
+    svc.agents.register({ name: 'alice', project: 'posix', rootPath: 'C:Usersme' });
+    expect(svc.projects.get(q.id)!.rootPath).toBe('home/me/repo');
+    svc.agents.register({ name: 'alice', project: 'posix', rootPath: '/home/me/repo' });
+    expect(svc.projects.get(q.id)!.rootPath).toBe('/home/me/repo');
+  });
+
   it('register returns protocolVersion and status current when client matches', () => {
     const r = svc.agents.register({ name: 'alice', project: 'demo', protocolVersion: AWM_PROTOCOL_VERSION });
     expect(r.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
