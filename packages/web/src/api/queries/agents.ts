@@ -3,11 +3,15 @@ import type { Agent } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 
-/** Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. */
-export function useAgents() {
+/**
+ * Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. Agents removed by the
+ * project's cleanup are hidden unless `includeRemoved`.
+ */
+export function useAgents(opts: { includeRemoved?: boolean } = {}) {
+  const includeRemoved = opts.includeRemoved === true;
   return useQuery({
-    queryKey: keys.agents(),
-    queryFn: () => apiFetch<Agent[]>('/api/agents'),
+    queryKey: includeRemoved ? keys.agentsWithRemoved() : keys.agents(),
+    queryFn: () => apiFetch<Agent[]>(includeRemoved ? '/api/agents?includeRemoved=true' : '/api/agents'),
   });
 }
 

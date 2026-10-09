@@ -12,6 +12,7 @@ const agent: Agent = {
   registeredAt: '2026-10-08T11:00:00.000Z',
   lastSeenAt: new Date().toISOString(),
   staleAt: null,
+  removedAt: null,
 };
 
 
@@ -22,6 +23,7 @@ const project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: null,
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [{ id: 'd1', text: 'Tests green' }],
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

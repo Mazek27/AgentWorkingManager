@@ -1623,3 +1623,52 @@ describe('MCP resources', () => {
     await expect(client.subscribeResource({ uri: `awm://task/${open.id}` })).rejects.toThrow();
   });
 });
+
+describe('agent cleanup over MCP', () => {
+  it('an agent finishing its only task with update_task stays removed through reads, posts and heartbeats until it takes work', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'cleaner', project: 'cleanup' });
+    services.projects.update(projectId, { agentCleanup: { enabled: true } });
+    const task = services.tasks.create({ projectId, title: 'Only task' });
+    await call<TaskDetail>('claim_task', { taskId: task.id, agentId });
+
+    const done = await call<TaskDetail>('update_task', {
+      taskId: task.id,
+      agentId,
+      status: 'done',
+      summary: { changed: 'did it', files: [], remaining: '' },
+    });
+    expect(done.status).toBe('done');
+    expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    // What the Stop hook and the protocol make it do next; none of it gives it work.
+    const removedAt = services.agents.get(agentId)!.removedAt;
+    await call('list_tasks', { projectId, agentId });
+    await call('post_message', { projectId, agentId, text: 'finished Only task' });
+    await call('read_messages', { agentId });
+    await call('get_task', { taskId: task.id, agentId });
+    // The plugin's turn-end heartbeat (POST /api/agents/:id/heartbeat -> agents.heartbeat).
+    expect(services.agents.heartbeat(agentId).removedAt).toBe(removedAt);
+    expect(services.agents.get(agentId)?.removedAt).toBe(removedAt);
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    // Taking work restores it, in the same call.
+    const next = services.tasks.create({ projectId, title: 'Next task' });
+    await call<TaskDetail>('claim_task', { taskId: next.id, agentId });
+    expect(services.agents.get(agentId)?.removedAt).toBeNull();
+    const acts = services.activity.listForProject(projectId, 10);
+    expect(acts.find((a) => a.type === 'agent.restored')?.payload).toEqual({ name: 'cleaner', removedSince: removedAt });
+    const types = acts.map((a) => a.type);
+    expect(types.indexOf('agent.restored')).toBeLessThan(types.indexOf('agent.removed'));
+  });
+
+  it('create_task with agentId restores a removed agent (the task is assigned to it)', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'creator', project: 'cleanup' });
+    services.projects.update(projectId, { agentCleanup: { enabled: true, onTaskDone: true } });
+    const own = services.tasks.create({ projectId, title: 'Mine', agentId });
+    await call<TaskDetail>('update_task', { taskId: own.id, agentId, status: 'done' });
+    expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    await call<TaskDetail>('create_task', { projectId, agentId, title: 'Follow-up' });
+    expect(services.agents.get(agentId)?.removedAt).toBeNull();
+  });
+});

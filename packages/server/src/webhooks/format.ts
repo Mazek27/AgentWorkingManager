@@ -102,6 +102,12 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'agent.resumed':
       what = 'resumed';
       break;
+    case 'agent.removed':
+      what = 'was removed from the agent list';
+      break;
+    case 'agent.restored':
+      what = 'was restored to the agent list';
+      break;
     default:
       what = `${env.event}${on}`;
   }

@@ -18,6 +18,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   repoUrl: null,
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
   createdAt: at(10 * 24 * 60 * MIN),
   updatedAt: at(3 * 24 * 60 * MIN),
@@ -36,6 +37,7 @@ const agent = (name: string, seenAgo: number): Agent =>
     registeredAt: at(2 * 60 * MIN),
     lastSeenAt: at(seenAgo),
     staleAt: null,
+    removedAt: null,
   }) as Agent;
 
 const render = (ui: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{ui}</MemoryRouter>);

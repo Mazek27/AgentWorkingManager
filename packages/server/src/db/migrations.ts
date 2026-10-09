@@ -421,4 +421,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS decisions_project_number_uq ON decisions(proje
 CREATE INDEX IF NOT EXISTS decisions_task_idx ON decisions(task_id);
 `,
   },
+  {
+    // Agent cleanup (CONTRACT "Agent cleanup"): a per-project setting (JSON, default = off / 30 min / on task done,
+    // so existing projects read as DEFAULT_AGENT_CLEANUP) and the soft-removal mark on agents (null = listed).
+    id: '0021_agent_cleanup',
+    sql: `
+ALTER TABLE projects ADD COLUMN agent_cleanup TEXT NOT NULL DEFAULT '{"enabled":false,"idleMinutes":30,"onTaskDone":true}';
+ALTER TABLE agents ADD COLUMN removed_at TEXT;
+`,
+  },
 ];

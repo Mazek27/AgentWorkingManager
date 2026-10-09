@@ -17,6 +17,7 @@ const agent = (name: string, lastSeenMsAgo = 1_000): Agent => ({
   registeredAt: iso(3_600_000),
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt: null,
+  removedAt: null,
 });
 
 const task = (extra: Partial<ChipTask> = {}): ChipTask => ({

@@ -26,7 +26,7 @@ import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
-export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
+export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DocumentsService } from './documents.js';
