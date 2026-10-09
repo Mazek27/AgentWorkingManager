@@ -1224,6 +1224,39 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('review gate', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('register_agent returns reviewRequired; with the gate agents finish with in_review, done is isError', async () => {
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'rg1', project: 'review-a' });
+      expect(reg.reviewRequired).toBe(false);
+      const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'X' });
+      expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review' })).toMatch(/no review gate/);
+
+      services.projects.update(reg.projectId, { reviewRequired: true });
+      expect((await call<RegisterAgentResult>('register_agent', { name: 'rg1', project: 'review-a' })).reviewRequired).toBe(true);
+      expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'done' })).toMatch(
+        /requires review: finish with status "in_review"/,
+      );
+      // An MCP call without agentId is still an agent.
+      expect(await errorText('update_task', { taskId: task.id, status: 'done' })).toMatch(/requires review/);
+      const r = await call<TaskDetail>('update_task', {
+        taskId: task.id,
+        agentId: reg.agentId,
+        status: 'in_review',
+        summary: { changed: 'done it', files: [], remaining: '' },
+      });
+      expect(r.status).toBe('in_review');
+      expect(await errorText('claim_task', { taskId: task.id, agentId: reg.agentId })).toMatch(/in review/);
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'rg2', project: 'review-a' });
+      expect(again.claimableTasks.map((t) => t.id)).not.toContain(task.id);
+    });
+  });
+
   describe('note entries', () => {
     it('add_note adds one entry per call; task results embed the newest entries with the total', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'entries', project: 'entries-p' });

@@ -8,11 +8,12 @@ import {
   type ProjectNotes,
   type ProjectWithCounts,
   type SetProjectNotesInput,
+  type TaskCounts,
   type UpdateProjectInput,
 } from '@awm/shared';
 import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
-import { emptyCounts, newId, now, type StatusCounts } from '../util.js';
+import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
 import { normalizeRepoUrl } from './links.js';
@@ -91,7 +92,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     return ctx.mutate(() => {
       const cur = mustGet(id);
       const patch: Partial<
-        Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup'>
+        Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired'>
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
@@ -116,6 +117,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         if (next.enabled !== c.enabled || next.idleMinutes !== c.idleMinutes || next.onTaskDone !== c.onTaskDone) {
           patch.agentCleanup = next;
         }
+      }
+      if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
+        patch.reviewRequired = input.reviewRequired;
       }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;
@@ -228,9 +232,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           .all()
           .map((r) => [r.projectId, r.n]),
       );
-      const byProject = new Map<string, StatusCounts>();
+      const byProject = new Map<string, TaskCounts>();
       for (const g of grouped) {
-        const c = byProject.get(g.projectId) ?? emptyCounts();
+        const c = byProject.get(g.projectId) ?? emptyTaskCounts();
         c[g.status] += g.n;
         c.total += g.n;
         byProject.set(g.projectId, c);
@@ -248,7 +252,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       );
       return rows.map((p) => ({
         ...p,
-        taskCounts: byProject.get(p.id) ?? emptyCounts(),
+        taskCounts: byProject.get(p.id) ?? emptyTaskCounts(),
         archivedCount: archived.get(p.id) ?? 0,
         openQuestions: open.get(p.id) ?? 0,
       }));

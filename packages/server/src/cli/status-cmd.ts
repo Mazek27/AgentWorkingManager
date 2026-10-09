@@ -17,9 +17,11 @@ export async function runStatus(ctx: CliContext, opts: StatusOptions): Promise<n
     const api = createApi(ctx, { ...opts, agent: '' }, STATUS_TIMEOUT_MS);
     const p = await resolveProject(ctx, api, opts.project);
     const c = p.taskCounts;
+    // `in_review` only for projects with the review gate (or tasks still in review): unchanged output otherwise.
+    const review = p.reviewRequired || c.in_review > 0 ? { in_review: c.in_review } : {};
     ctx.stdout(
       opts.json
-        ? `${JSON.stringify({ project: p.name, todo: c.todo, in_progress: c.in_progress, blocked: c.blocked, done: c.done })}\n`
+        ? `${JSON.stringify({ project: p.name, todo: c.todo, in_progress: c.in_progress, ...review, blocked: c.blocked, done: c.done })}\n`
         : `${statusLine(p)}\n`,
     );
     return 0;

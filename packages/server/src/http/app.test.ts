@@ -81,7 +81,7 @@ describe('REST', () => {
     const list = (await res.json()) as Array<{ id: string; taskCounts: Record<string, number> }>;
     expect(list).toHaveLength(1);
     expect(list[0]!.id).toBe(p.id);
-    expect(list[0]!.taskCounts).toEqual({ total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 });
+    expect(list[0]!.taskCounts).toEqual({ total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 });
 
     const one = await app.request(`/api/projects/${p.id}`);
     expect(one.status).toBe(200);
@@ -1489,6 +1489,54 @@ describe('definition of done over REST', () => {
     expect(ticked).not.toHaveProperty('dodWarning');
     const listed = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as TaskBody[];
     expect(listed[0]!.dodCheck).toEqual(ticked.dodCheck);
+  });
+});
+
+describe('review gate over REST', () => {
+  type TaskBody = { id: string; status: string; assignedAgentId: string | null; dodCheck: { items: Array<{ id: string; confirmed: boolean }> } | null };
+  const err = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+  it('PATCH reviewRequired; agents (x-awm-agent-id) finish with in_review, the human approves or sends back', async () => {
+    const reg = services.agents.register({ name: 'alice', project: 'demo' });
+    const pid = reg.project.id;
+    const asAgent = (method: string, body?: unknown): RequestInit => {
+      const init = json(method, body);
+      return { ...init, headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': reg.agent.id } };
+    };
+    const task = (await (await app.request('/api/tasks', asAgent('POST', { projectId: pid, title: 'T' }))).json()) as TaskBody;
+    const url = `/api/tasks/${task.id}`;
+
+    // Gate off: in_review is a 409, agent done works as before (checked on a second task).
+    expect((await app.request(url, json('PATCH', { status: 'in_review' }))).status).toBe(409);
+    const proj = await app.request(`/api/projects/${pid}`, json('PATCH', { reviewRequired: true }));
+    expect(((await proj.json()) as { reviewRequired: boolean }).reviewRequired).toBe(true);
+    expect((await app.request(`/api/projects/${pid}`, json('PATCH', { reviewRequired: 'yes' }))).status).toBe(400);
+
+    const rejected = await app.request(url, asAgent('PATCH', { status: 'done' }));
+    expect(rejected.status).toBe(409);
+    expect(await err(rejected)).toMatch(/requires review/);
+    expect((await app.request(`${url}/move`, asAgent('POST', { status: 'done' }))).status).toBe(409);
+    const inReview = (await (await app.request(url, asAgent('PATCH', { status: 'in_review' }))).json()) as TaskBody;
+    expect(inReview.status).toBe('in_review');
+    expect((await app.request(`${url}/claim`, asAgent('POST'))).status).toBe(409);
+
+    // Send back: 400 without a comment, 409 for an agent, then the human.
+    expect((await app.request(`${url}/return`, json('POST', { comment: '  ' }))).status).toBe(400);
+    expect((await app.request(`${url}/return`, asAgent('POST', { comment: 'x' }))).status).toBe(409);
+    const back = await app.request(`${url}/return`, json('POST', { comment: 'Add tests' }));
+    expect(back.status).toBe(200);
+    expect(((await back.json()) as TaskBody).status).toBe('in_progress');
+    expect((await app.request(`${url}/return`, json('POST', { comment: 'again' }))).status).toBe(409);
+    const messages = (await (await app.request(`/api/projects/${pid}/messages`)).json()) as Array<{ fromAgentId: string | null; toAgentId: string; text: string }>;
+    expect(messages[0]).toMatchObject({ fromAgentId: null, toAgentId: reg.agent.id });
+
+    // Approve: the human's PATCH done.
+    await app.request(url, asAgent('PATCH', { status: 'in_review' }));
+    const approved = await app.request(url, json('PATCH', { status: 'done' }));
+    expect(approved.status).toBe(200);
+    expect(((await approved.json()) as TaskBody).status).toBe('done');
+    const counts = (await (await app.request(`/api/projects/${pid}/tasks/index`)).json()) as { counts: Record<string, number> };
+    expect(counts.counts).toMatchObject({ done: 1, in_review: 0 });
   });
 });
 

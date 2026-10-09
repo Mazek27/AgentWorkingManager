@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
 import {
   AGENT_STALE_AFTER_MS,
   AWM_PROTOCOL_VERSION,
   DEFAULT_AGENT_CLEANUP,
+  NOT_ORPHANABLE_STATUSES,
   REGISTER_HANDOFF_LIMIT,
   isAgentStale,
   isTaskClaimableBy,
@@ -91,12 +92,16 @@ export function createAgentsService(
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
 
-  /** Ids of the agent's open (not done) tasks; read directly to avoid a dependency on the tasks service. */
+  /**
+   * Ids of the agent's open tasks: not done and not waiting for the human's review (those can be orphaned and are the
+   * agent's "open work" for the agent cleanup; CONTRACT "Review gate"); read directly to avoid a dependency on the
+   * tasks service.
+   */
   const openTaskIds = (agentId: string): string[] =>
     db
       .select({ id: tasks.id })
       .from(tasks)
-      .where(and(eq(tasks.assignedAgentId, agentId), ne(tasks.status, 'done'), isNull(tasks.deletedAt)))
+      .where(and(eq(tasks.assignedAgentId, agentId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNull(tasks.deletedAt)))
       .all()
       .map((r) => r.id);
 
