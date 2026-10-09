@@ -476,7 +476,7 @@ export function createTasksService(
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
-    opts: { externalRef?: string; emit: boolean },
+    opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; emit: boolean },
   ): { task: TaskRow; subtaskIds: string[] } => {
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
     const template = input.template ? deps.templates.mustGetByName(project.id, input.template) : null;
@@ -517,6 +517,7 @@ export function createTasksService(
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
+          ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
         },
       },
       { emit: opts.emit },
@@ -615,9 +616,11 @@ export function createTasksService(
 
     /**
      * `opts.externalRef` is internal (GitHub import; REST / MCP never pass it): stored on the row and added to
-     * the `task.created` payload. Callers must have checked it is not linked yet (unique per project).
+     * the `task.created` payload. Callers must have checked it is not linked yet (unique per project). `opts.schedule`
+     * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
+     * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string } = {}): TaskDetail {
+    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' } } = {}): TaskDetail {
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);

@@ -23,6 +23,7 @@ import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
+import { scheduleRoutes } from './http/routes/schedules.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { sseRoutes } from './http/sse.js';
@@ -136,6 +137,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/messages', messageRoutes(services));
   api.route('/templates', templateRoutes(services));
   api.route('/milestones', milestoneRoutes(services));
+  api.route('/schedules', scheduleRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));

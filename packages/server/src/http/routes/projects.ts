@@ -3,6 +3,7 @@ import {
   ArchiveDoneInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateScheduleInput,
   CreateTasksBody,
   CreateTemplateInput,
   CreateWebhookInput,
@@ -89,6 +90,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/milestones', async (c) => {
     const input = await parseBody(c, CreateMilestoneInput);
     return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** Recurring-task schedules of the project, by name (CONTRACT "Recurring tasks"). */
+  app.get('/:id/schedules', (c) => c.json(s.schedules.list(c.req.param('id'))));
+
+  app.post('/:id/schedules', async (c) => {
+    const input = await parseBody(c, CreateScheduleInput);
+    return c.json(s.schedules.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */

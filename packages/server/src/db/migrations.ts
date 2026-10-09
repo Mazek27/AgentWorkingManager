@@ -367,4 +367,31 @@ CREATE TABLE IF NOT EXISTS document_versions (
 CREATE UNIQUE INDEX IF NOT EXISTS document_versions_doc_version_uq ON document_versions(document_id, version);
 `,
   },
+  {
+    // Recurring tasks (CONTRACT "Recurring tasks"): per-project cron schedules that create a task per run. New table
+    // only. Template / milestone / last task are kept by id and cleared when those are deleted (ON DELETE SET NULL),
+    // so a schedule outlives them; the due index serves the scheduler's `enabled AND next_run_at <= now` scan.
+    id: '0019_schedules',
+    sql: `
+CREATE TABLE IF NOT EXISTS schedules (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  title TEXT NOT NULL,
+  description TEXT,
+  template_id TEXT REFERENCES task_templates(id) ON DELETE SET NULL,
+  milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  last_task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS schedules_project_name_uq ON schedules(project_id, name);
+CREATE INDEX IF NOT EXISTS schedules_due_idx ON schedules(enabled, next_run_at);
+`,
+  },
 ];

@@ -100,6 +100,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'create_task',
         'create_tasks',
         'delete_milestone',
+        'delete_schedule',
         'delete_template',
         'get_document',
         'get_project_notes',
@@ -107,6 +108,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_documents',
         'list_projects',
         'list_milestones',
+        'list_schedules',
         'list_tasks',
         'list_templates',
         'post_message',
@@ -116,6 +118,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'restore_task',
         'set_milestone',
         'set_project_notes',
+        'set_schedule',
         'set_template',
         'sync_subtasks',
         'update_subtask',
@@ -949,6 +952,82 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await errorText('delete_milestone', { projectId, agentId, name: 'nope' })).toBe('Milestone not found: nope (available: v1.0)');
       expect(await errorText('set_milestone', { projectId, agentId, name: 'x', dueDate: 'soon' })).toMatch(/Invalid input|validation/);
       expect(await errorText('list_milestones', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
+  describe('schedules', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type ScheduleResult = {
+      name: string;
+      cron: string;
+      timezone: string;
+      title: string;
+      template: string | null;
+      milestone: string | null;
+      enabled: boolean;
+      nextRunAt: string | null;
+      created?: boolean;
+    };
+
+    it('set_schedule creates and updates by name, list_schedules lists, delete_schedule deletes', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 's1', project: 'sch-a' });
+      await call('set_template', { projectId, agentId, name: 'chore', subtasks: ['Update', 'Test'] });
+      await call('set_milestone', { projectId, agentId, name: 'Q4' });
+      const created = await call<ScheduleResult>('set_schedule', {
+        projectId,
+        agentId,
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'CHORE',
+        milestone: 'q4',
+      });
+      expect(created).toMatchObject({
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'chore',
+        milestone: 'Q4',
+        enabled: true,
+        created: true,
+      });
+      expect(created.nextRunAt).not.toBeNull();
+      const paused = await call<ScheduleResult>('set_schedule', { projectId, agentId, name: 'deps', enabled: false, template: null });
+      expect(paused).toMatchObject({ name: 'Deps', enabled: false, template: null, milestone: 'Q4', nextRunAt: null, created: false });
+      const listed = await call<{ schedules: ScheduleResult[] }>('list_schedules', { projectId, agentId });
+      expect(listed.schedules.map((s) => [s.name, s.enabled])).toEqual([['Deps', false]]);
+      expect(await call('delete_schedule', { projectId, agentId, name: 'DEPS' })).toEqual({ deleted: 'Deps' });
+      expect((await call<{ schedules: unknown[] }>('list_schedules', { projectId })).schedules).toEqual([]);
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('schedule.'));
+      expect(acts.map((x) => [x.type, x.agentName])).toEqual([
+        ['schedule.deleted', 's1'],
+        ['schedule.updated', 's1'],
+        ['schedule.created', 's1'],
+      ]);
+      expect(events).toContainEqual({ type: 'schedule.changed', projectId });
+    });
+
+    it('rejects a new schedule without cron / title, a bad cron or time zone, and unknown names', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 's2', project: 'sch-b' });
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X' })).toBe(
+        'Schedule not found: x; creating it needs cron and title',
+      );
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '0 25 * * *' })).toMatch(/hour/);
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '0 0 30 2 *' })).toMatch(/never fires/);
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '@daily', timezone: 'Mars/Base' })).toMatch(
+        /Unknown time zone/,
+      );
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'x', title: 'X', cron: '@daily', template: 'nope' })).toBe(
+        'Template not found: nope (none defined)',
+      );
+      expect(await errorText('delete_schedule', { projectId, agentId, name: 'nope' })).toBe('Schedule not found: nope (none defined)');
+      expect(await errorText('list_schedules', { projectId: 'nope' })).toBe('Project not found: nope');
     });
   });
 

@@ -26,6 +26,7 @@ describe('openDb / migrations', () => {
         'project_notes',
         'projects',
         'questions',
+        'schedules',
         'subtasks',
         'task_dependencies',
         'task_documents',
@@ -572,6 +573,49 @@ describe('migration 0018_note_entries_documents', () => {
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
     expect(sqlite.prepare('SELECT id FROM note_entries').pluck().all()).toEqual([]);
     expect(sqlite.prepare('SELECT id FROM task_documents').pluck().all()).toEqual(['d3']);
+    sqlite.close();
+  });
+});
+
+describe('migration 0019_schedules', () => {
+  it('adds schedules to a DB at 0018; unique name per project (any case); references are cleared on delete; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0019'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Deps 2026-01-01', 'todo', 1, ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('tpl', 'p', 'chore', '["Update"]', ts, ts);
+    sqlite.prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('m', 'p', 'Q4', ts, ts);
+
+    const upTo0019 = MIGRATIONS.filter((m) => m.id < '0020');
+    expect(runMigrations(sqlite, upTo0019)).toEqual(['0019_schedules']);
+    expect(runMigrations(sqlite, upTo0019)).toEqual([]);
+
+    const add = sqlite.prepare(
+      `INSERT INTO schedules (id, project_id, name, cron, title, template_id, milestone_id, last_task_id, next_run_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    add.run('s1', 'p', 'Deps', '0 9 * * 1', 'Deps', 'tpl', 'm', 't', ts, ts, ts);
+    expect(() => add.run('s2', 'p', 'DEPS', '0 9 * * 1', 'Deps', null, null, null, null, ts, ts)).toThrow(/UNIQUE/);
+    expect(sqlite.prepare('SELECT timezone, enabled FROM schedules').get()).toEqual({ timezone: 'UTC', enabled: 1 });
+
+    sqlite.prepare('DELETE FROM task_templates WHERE id = ?').run('tpl');
+    sqlite.prepare('DELETE FROM milestones WHERE id = ?').run('m');
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT template_id, milestone_id, last_task_id FROM schedules').get()).toEqual({
+      template_id: null,
+      milestone_id: null,
+      last_task_id: null,
+    });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'schedules'").pluck().all();
+    expect(indexes).toContain('schedules_due_idx');
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM schedules').pluck().get()).toBe(0);
     sqlite.close();
   });
 });
