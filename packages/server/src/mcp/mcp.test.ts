@@ -25,7 +25,7 @@ import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
-import { MARKDOWN_TEXT } from './tools.js';
+import { MARKDOWN_TEXT, REVIEW_HANDOFF_HINT } from './tools.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
 let handler: McpHandler;
@@ -353,6 +353,20 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(again.claimableTasks.map((t) => t.id)).toEqual([a.id]);
     expect(again.otherOpenCount).toBe(2);
     expect(RegisterAgentResultSchema.parse(again)).toEqual(again);
+  });
+
+  it('list_tasks and claimableTasks carry hasNotes, not the notes text; get_task returns the notes', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'lean-agent', project: 'lean' });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Noted' });
+    await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'x'.repeat(5000) });
+    const { tasks } = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, agentId });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ id: t.id, hasNotes: true });
+    expect(tasks[0]).not.toHaveProperty('notes');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'lean-agent', project: 'lean' });
+    expect(reg.claimableTasks[0]).toMatchObject({ id: t.id, hasNotes: true });
+    expect(reg.claimableTasks[0]).not.toHaveProperty('notes');
+    expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
   });
 
   it('create_tasks creates a batch with key-based blockedBy in one transaction; errors roll back everything', async () => {
@@ -1221,6 +1235,72 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'dodConfirmed only applies when the task is or becomes done',
       );
       expect((await call<TaskDetail>('get_task', { taskId })).status).toBe('todo');
+    });
+  });
+
+  describe('review gate', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('register_agent returns reviewRequired; with the gate agents finish with in_review, done is isError', async () => {
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'rg1', project: 'review-a' });
+      expect(reg.reviewRequired).toBe(false);
+      const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'X' });
+      expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review' })).toMatch(/no review gate/);
+
+      services.projects.update(reg.projectId, { reviewRequired: true });
+      expect((await call<RegisterAgentResult>('register_agent', { name: 'rg1', project: 'review-a' })).reviewRequired).toBe(true);
+      expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'done' })).toMatch(
+        /requires review: finish with status "in_review"/,
+      );
+      // An MCP call without agentId is still an agent.
+      expect(await errorText('update_task', { taskId: task.id, status: 'done' })).toMatch(/requires review/);
+      const r = await call<TaskDetail>('update_task', {
+        taskId: task.id,
+        agentId: reg.agentId,
+        status: 'in_review',
+        summary: { changed: 'done it', files: [], remaining: '' },
+      });
+      expect(r.status).toBe('in_review');
+      expect(await errorText('claim_task', { taskId: task.id, agentId: reg.agentId })).toMatch(/in review/);
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'rg2', project: 'review-a' });
+      expect(again.claimableTasks.map((t) => t.id)).not.toContain(task.id);
+    });
+
+    it('update_task in_review gets the missing-handoff hint and the dodWarning, like done', async () => {
+      type Finished = TaskDetail & { dodWarning?: string; hint?: string };
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'rg3', project: 'review-b' });
+      const p = services.projects.update(reg.projectId, { reviewRequired: true, definitionOfDone: ['Tests pass', 'Docs updated'] });
+      const items = p.definitionOfDone;
+      const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'X' });
+      const bare = await call<Finished>('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review', dodConfirmed: [items[0]!.id] });
+      expect(bare.status).toBe('in_review');
+      expect(bare.hint).toBe(REVIEW_HANDOFF_HINT);
+      expect(bare.dodWarning).toBe(
+        '1/2 DoD items unconfirmed: Docs updated. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.',
+      );
+      // Confirming the rest on the task in review clears the warning; a handoff clears the hint.
+      const all = await call<Finished>('update_task', {
+        taskId: task.id,
+        agentId: reg.agentId,
+        dodConfirmed: items.map((i) => i.id),
+        summary: { changed: 'Built X.', files: [], remaining: '' },
+      });
+      expect(all.dodWarning).toBeUndefined();
+      expect(all.hint).toBeUndefined();
+      // Nothing confirmed at all: the warning lists every item.
+      const other = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'Y' });
+      const none = await call<Finished>('update_task', {
+        taskId: other.id,
+        agentId: reg.agentId,
+        status: 'in_review',
+        summary: { changed: 'Built Y.', files: [], remaining: '' },
+      });
+      expect(none.hint).toBeUndefined();
+      expect(none.dodWarning).toMatch(/^2\/2 DoD items unconfirmed: Tests pass; Docs updated\./);
     });
   });
 

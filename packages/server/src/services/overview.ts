@@ -33,7 +33,7 @@ export function createOverviewService(ctx: ServiceContext, deps: { milestones: M
         and(isNull(tasks.archivedAt), isNull(tasks.deletedAt), or(inArray(tasks.status, [...OVERVIEW_STATUSES]), hasOpenQuestion)),
       );
       const overviewTasks: OverviewTask[] = list
-        .map(({ description: _d, notes: _n, ...task }) => ({ ...task, projectName: names.get(task.projectId) ?? '' }))
+        .map(({ description: _d, ...task }) => ({ ...task, projectName: names.get(task.projectId) ?? '' }))
         .sort((a, b) => rank(a) - rank(b) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0) || (a.id < b.id ? -1 : 1));
 
       const cutoff = new Date(nowMs - AGENT_LIVE_WINDOW_MS).toISOString();

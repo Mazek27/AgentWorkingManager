@@ -68,7 +68,7 @@ describe('computeMetrics: time in status', () => {
       }),
     );
     expect(m.tasks).toHaveLength(1);
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 45 * MIN, blocked: 15 * MIN, done: 30 * MIN });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 45 * MIN, in_review: 0, blocked: 15 * MIN, done: 30 * MIN });
     expect(m.totals.statusMs).toEqual(m.tasks[0]!.statusMs);
     ProjectMetricsSchema.parse(m);
   });
@@ -78,7 +78,7 @@ describe('computeMetrics: time in status', () => {
     const m = computeMetrics(
       input({ rows: [created(0, 't1'), moved(10, 't1', 'todo', 'in_progress')], tasks: [task('t1', 'blocked')], now: T0 + 60 * MIN }),
     );
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 0, blocked: 50 * MIN, done: 0 });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 0, in_review: 0, blocked: 50 * MIN, done: 0 });
     expect(m.tasks[0]!.status).toBe('blocked');
   });
 
@@ -92,7 +92,7 @@ describe('computeMetrics: time in status', () => {
         now: T0 + 1000 * MIN,
       }),
     );
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 30 * MIN, in_progress: 60 * MIN, blocked: 0, done: 0 });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 30 * MIN, in_progress: 60 * MIN, in_review: 0, blocked: 0, done: 0 });
     // Completed after the window: no credit in it.
     expect(m.totals.tasksCompleted).toBe(0);
   });
@@ -148,7 +148,7 @@ describe('computeMetrics: time in status', () => {
         to: at(60),
       }),
     );
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 40 * MIN, in_progress: 20 * MIN, blocked: 0, done: 0 });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 40 * MIN, in_progress: 20 * MIN, in_review: 0, blocked: 0, done: 0 });
   });
 
   it('starts pre-activity tasks at tasks.createdAt', () => {
@@ -174,9 +174,9 @@ describe('computeMetrics: time in status', () => {
       }),
     );
     expect(m.tasks[0]).toMatchObject({ id: 't1', deleted: true, status: 'in_progress' });
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 30 * MIN, blocked: 0, done: 0 });
+    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 30 * MIN, in_review: 0, blocked: 0, done: 0 });
     expect(m.tasks[0]!.subtasks).toEqual([
-      { id: 's1', title: 's1', status: 'in_progress', deleted: true, statusMs: { todo: 10 * MIN, in_progress: 30 * MIN, blocked: 0, done: 0 } },
+      { id: 's1', title: 's1', status: 'in_progress', deleted: true, statusMs: { todo: 10 * MIN, in_progress: 30 * MIN, in_review: 0, blocked: 0, done: 0 } },
     ]);
   });
 

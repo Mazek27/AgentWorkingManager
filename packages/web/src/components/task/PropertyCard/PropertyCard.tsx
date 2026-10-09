@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Milestone, Status, TaskDetail, TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
-import { STATUS_OPTIONS } from '@/components/task/statusOptions';
+import { taskStatusOptions } from '@/components/task/statusOptions';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
 import { STATUS_STYLE } from '@/lib/status';
@@ -21,6 +21,8 @@ export interface PropertyCardProps {
   /** Tasks that can be added as a prerequisite (not this task, not already a prerequisite). */
   dependencyCandidates: readonly TaskRef[];
   onStatusChange: (status: Status) => void;
+  /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
+  reviewRequired?: boolean;
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
@@ -49,6 +51,7 @@ export function PropertyCard({
   milestones,
   dependencyCandidates,
   onStatusChange,
+  reviewRequired = false,
   onUnassign,
   onAddDependency,
   onRemoveDependency,
@@ -73,7 +76,7 @@ export function PropertyCard({
           id="task-status"
           className={`font-semibold ${STATUS_STYLE[task.status].text}`}
           value={task.status}
-          options={STATUS_OPTIONS}
+          options={taskStatusOptions(reviewRequired || task.status === 'in_review')}
           disabled={pending}
           onValueChange={onStatusChange}
         />

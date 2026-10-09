@@ -1,11 +1,11 @@
 /**
  * Time travel helpers (CONTRACT "Time travel"): the `?at=` param of the board, the read-only columns of a
- * reconstructed board (statuses are opaque strings: unknown ones get their own column after the known four), and
+ * reconstructed board (statuses are opaque strings: unknown ones get their own column after the known ones), and
  * the wording of changes and restore previews.
  */
 import type { Status, TimeTravelBoard, TimeTravelTask } from '@awm/shared';
 import { countLabel } from '@/lib/format';
-import { STATUS_ORDER, STATUS_STYLE } from './status';
+import { STATUS_ORDER, STATUS_STYLE, boardStatuses } from './status';
 
 /** The `?at=` value as a normalised ISO timestamp, or null when absent / not a date. */
 export function parseAt(raw: string | null): string | null {
@@ -28,13 +28,13 @@ export interface TimeTravelColumn {
 }
 
 /**
- * Board columns of the tasks live at the moment: the four known statuses always (in board order), then any other
- * status in order of first appearance. Archived tasks are left out unless `includeArchived` or they differ from now
- * (`change` set: the diff summary and the restore count include them, so their cards must be visible); task order
- * is kept.
+ * Board columns of the tasks live at the moment: the four usual statuses always (in board order; "In review" too
+ * when a task was in review then, CONTRACT "Review gate"), then any other status in order of first appearance.
+ * Archived tasks are left out unless `includeArchived` or they differ from now (`change` set: the diff summary and
+ * the restore count include them, so their cards must be visible); task order is kept.
  */
 export function timeTravelColumns(tasks: readonly TimeTravelTask[], includeArchived = false): TimeTravelColumn[] {
-  const columns = new Map<string, TimeTravelTask[]>(STATUS_ORDER.map((s) => [s, []]));
+  const columns = new Map<string, TimeTravelTask[]>(boardStatuses(tasks.some((t) => t.status === 'in_review')).map((s) => [s, []]));
   for (const t of tasks) {
     if (t.archived && !includeArchived && t.change === null) continue;
     columns.set(t.status, [...(columns.get(t.status) ?? []), t]);

@@ -31,13 +31,19 @@ export function metricsSearch(range: MetricsRange, includeSubtasks: boolean, now
   return s ? `?${s}` : '';
 }
 
-/** Total time of a task / subtask / the project across the four statuses. */
-export function totalMs(ms: StatusMs): number {
-  return STATUSES.reduce((sum, s) => sum + Math.max(0, ms[s]), 0);
+/** Milliseconds per status; `in_review` may be missing (subtasks and older payloads never have time in it). */
+export type StatusMsLike = Omit<StatusMs, 'in_review'> & Partial<Pick<StatusMs, 'in_review'>>;
+
+/** Time in `s` (0 when missing). */
+export const msIn = (ms: StatusMsLike, s: Status): number => Math.max(0, ms[s] ?? 0);
+
+/** Total time of a task / subtask / the project across the statuses. */
+export function totalMs(ms: StatusMsLike): number {
+  return STATUSES.reduce((sum, s) => sum + msIn(ms, s), 0);
 }
 
 /** Longest total first (stable: ties keep the server's order, most recent activity first); a new array. */
-export function sortByTotal<T extends { statusMs: StatusMs }>(items: readonly T[]): T[] {
+export function sortByTotal<T extends { statusMs: StatusMsLike }>(items: readonly T[]): T[] {
   return items
     .map((item, i) => ({ item, i, total: totalMs(item.statusMs) }))
     .sort((a, b) => b.total - a.total || a.i - b.i)
@@ -52,17 +58,23 @@ export function topN<T>(items: readonly T[], n: number): T[] {
 /** How many tasks the Time-in-status card lists before "Show all". */
 export const METRICS_TOP_TASKS = 5;
 
-const SHARE_LABELS: Record<Status, string> = { todo: 'todo', in_progress: 'in progress', blocked: 'blocked', done: 'done' };
+const SHARE_LABELS: Record<Status, string> = {
+  todo: 'todo',
+  in_progress: 'in progress',
+  in_review: 'in review',
+  blocked: 'blocked',
+  done: 'done',
+};
 
 /**
  * `41% todo · 44% in progress · 15% blocked`: whole-percent shares of the statuses with time, in bar order
  * (statuses without time are left out; `''` when there is no time at all).
  */
-export function sharesText(ms: StatusMs): string {
+export function sharesText(ms: StatusMsLike): string {
   const total = totalMs(ms);
   if (total <= 0) return '';
-  return STATUS_ORDER.filter((s) => ms[s] > 0)
-    .map((s) => `${Math.round((ms[s] / total) * 100)}% ${SHARE_LABELS[s]}`)
+  return STATUS_ORDER.filter((s) => msIn(ms, s) > 0)
+    .map((s) => `${Math.round((msIn(ms, s) / total) * 100)}% ${SHARE_LABELS[s]}`)
     .join(' · ');
 }
 
@@ -82,8 +94,8 @@ export function tasksFooter(shown: number, total: number): string {
 }
 
 /** Tooltip / accessible name of a stacked status bar: `To do: 1h 05m · In progress: 3h 20m` (empty when no time). */
-export function barTitle(ms: StatusMs): string {
-  return STATUS_ORDER.filter((s) => ms[s] > 0)
-    .map((s) => `${statusLabel(s)}: ${formatDuration(ms[s])}`)
+export function barTitle(ms: StatusMsLike): string {
+  return STATUS_ORDER.filter((s) => msIn(ms, s) > 0)
+    .map((s) => `${statusLabel(s)}: ${formatDuration(msIn(ms, s))}`)
     .join(' · ');
 }

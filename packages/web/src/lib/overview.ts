@@ -25,7 +25,7 @@ export function overviewTileCounts(
   overview: Pick<Overview, 'tasks' | 'agents' | 'atRiskMilestones'>,
   now: number = Date.now(),
 ): OverviewTileCounts {
-  const groups: Record<OverviewGroup, number> = { needs_input: 0, blocked: 0, in_progress: 0 };
+  const groups: Record<OverviewGroup, number> = { needs_input: 0, in_review: 0, blocked: 0, in_progress: 0 };
   for (const t of overview.tasks) {
     const g = overviewGroupOf(t);
     if (g) groups[g] += 1;
@@ -112,6 +112,7 @@ export function visibleAgents<A extends Pick<Agent, 'id' | 'lastSeenAt' | 'stale
 
 const OVERVIEW_GROUP_LABELS: Record<OverviewGroup, string> = {
   needs_input: 'Needs input',
+  in_review: 'In review',
   blocked: 'Blocked',
   in_progress: 'In progress',
 };

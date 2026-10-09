@@ -30,7 +30,7 @@ describe('timeTravelColumns', () => {
   it('keeps the four known columns, adds unknown statuses after them, hides archived tasks that did not change', () => {
     const cols = timeTravelColumns([
       task('a', 'done'),
-      task('b', 'in_review'),
+      task('b', 'some_future_status'),
       task('c', 'todo'),
       task('d', 'done', { archived: true }),
     ]);
@@ -39,7 +39,15 @@ describe('timeTravelColumns', () => {
       ['In progress', []],
       ['Blocked', []],
       ['Done', ['a']],
-      ['in review', ['b']],
+      ['some future status', ['b']],
+    ]);
+    // In review (review gate) is a known column, shown only when a task was in review at the moment.
+    expect(timeTravelColumns([task('a', 'done'), task('r', 'in_review')]).map((c) => [c.label, c.tasks.map((t) => t.id)])).toEqual([
+      ['To do', []],
+      ['In progress', []],
+      ['Blocked', []],
+      ['In review', ['r']],
+      ['Done', ['a']],
     ]);
     expect(timeTravelColumns([task('d', 'done', { archived: true })], true).find((c) => c.status === 'done')!.tasks).toHaveLength(1);
     // An archived task that differs from now is counted by the diff summary and the restore, so it is shown.
@@ -49,7 +57,8 @@ describe('timeTravelColumns', () => {
 
   it('labels opaque statuses', () => {
     expect(timeTravelStatusLabel('blocked')).toBe('Blocked');
-    expect(timeTravelStatusLabel('in_review')).toBe('in review');
+    expect(timeTravelStatusLabel('in_review')).toBe('In review');
+    expect(timeTravelStatusLabel('some_future_status')).toBe('some future status');
   });
 });
 

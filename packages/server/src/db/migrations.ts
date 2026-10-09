@@ -1,6 +1,46 @@
+import type BetterSqlite3 from 'better-sqlite3';
+
 export interface Migration {
   id: string;
+  /** DDL, run in the migration's IMMEDIATE transaction. */
   sql: string;
+  /** A programmatic step after `sql` in the same transaction (rebuilds that read the current schema). */
+  run?: (sqlite: BetterSqlite3.Database) => void;
+  /**
+   * Run with `foreign_keys = OFF` (a table rebuild, SQLite's ALTER TABLE procedure: dropping the old table must not
+   * cascade); `foreign_key_check` must be clean before the commit, and the previous setting is restored afterwards.
+   */
+  foreignKeysOff?: boolean;
+}
+
+const TASK_STATUS_CHECK_V0 = "CHECK (status IN ('todo', 'in_progress', 'done', 'blocked'))";
+const TASK_STATUS_CHECK_V1 = "CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked'))";
+
+/**
+ * Rebuilds `tasks` with the status CHECK widened by `in_review` (CONTRACT "Review gate"). The new table is created
+ * from the stored DDL (so columns added by any earlier migration are kept, in order), rows are copied with
+ * `SELECT *`, and the table's indexes and triggers are recreated from their stored SQL. Needs foreign_keys OFF.
+ */
+export function widenTaskStatusCheck(sqlite: BetterSqlite3.Database): void {
+  const ddl = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").pluck().get() as
+    | string
+    | undefined;
+  if (!ddl) throw new Error('widenTaskStatusCheck: table tasks not found');
+  if (ddl.includes(TASK_STATUS_CHECK_V1)) return;
+  if (!ddl.includes(TASK_STATUS_CHECK_V0)) throw new Error('widenTaskStatusCheck: unexpected tasks.status CHECK');
+  const create = ddl
+    .replace(TASK_STATUS_CHECK_V0, TASK_STATUS_CHECK_V1)
+    .replace(/^CREATE TABLE\s+("tasks"|`tasks`|\[tasks\]|tasks)\s*\(/i, 'CREATE TABLE tasks_rebuild (');
+  if (!create.startsWith('CREATE TABLE tasks_rebuild (')) throw new Error('widenTaskStatusCheck: unexpected tasks DDL');
+  const dependents = sqlite
+    .prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'tasks' AND sql IS NOT NULL")
+    .pluck()
+    .all() as string[];
+  sqlite.exec(create);
+  sqlite.exec('INSERT INTO tasks_rebuild SELECT * FROM tasks');
+  sqlite.exec('DROP TABLE tasks');
+  sqlite.exec('ALTER TABLE tasks_rebuild RENAME TO tasks');
+  for (const sql of dependents) sqlite.exec(sql);
 }
 
 // Embedded so the build needs no asset copying. Append new entries; never edit applied ones.
@@ -446,6 +486,29 @@ CREATE TABLE IF NOT EXISTS project_digests (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_at);
+`,
+  },
+  {
+    // Review gate (CONTRACT "Review gate"): the per-project switch (existing projects: off) and the task status
+    // `in_review`. SQLite cannot alter a CHECK constraint, so `tasks` is rebuilt (foreign keys off while the old
+    // table is dropped); rows, columns, indexes and the FKs pointing at it are unchanged. Subtasks keep their CHECK.
+    id: '0023_review_gate',
+    sql: `
+ALTER TABLE projects ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;
+`,
+    run: widenTaskStatusCheck,
+    foreignKeysOff: true,
+  },
+  {
+    // Leader lease (CONTRACT "Leader lease"): named leases so that only one of several server processes sharing the
+    // DB (blue/green deploy) runs the background loops. New table only; `expires_at` is ISO-8601 like every timestamp.
+    id: '0024_leases',
+    sql: `
+CREATE TABLE IF NOT EXISTS leases (
+  name TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
 `,
   },
 ];

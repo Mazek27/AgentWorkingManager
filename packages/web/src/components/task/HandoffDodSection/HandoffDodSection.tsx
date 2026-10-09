@@ -27,7 +27,7 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
         <div className="flex flex-col gap-4">
           {task.summary ? (
             <div className="flex flex-col gap-2">
-              {!done && <h3 className="text-sm font-semibold">Previous handoff</h3>}
+              {!done && task.status !== 'in_review' && <h3 className="text-sm font-semibold">Previous handoff</h3>}
               <HandoffCard summary={task.summary} project={project} />
             </div>
           ) : (
