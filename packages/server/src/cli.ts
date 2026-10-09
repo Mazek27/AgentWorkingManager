@@ -375,7 +375,7 @@ withCommon(
   task
     .command('list')
     .description('List the open tasks of the project (todo, in_progress, blocked)')
-    .option('--status <s>', 'only this status (comma list allowed: todo,in_progress,done,blocked)')
+    .option('--status <s>', 'only this status (comma list allowed: todo,in_progress,in_review,done,blocked)')
     .option('--all', 'every status (archived tasks excluded)')
     .option('--json', 'print the raw TaskWithCounts[] JSON'),
   false,
@@ -428,7 +428,7 @@ program
   .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
   .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
   .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)')
-  .option('--json', 'print {project, todo, in_progress, blocked, done}')
+  .option('--json', 'print {project, todo, in_progress, in_review (review gate only), blocked, done}')
   .option('--verbose', 'print why nothing was printed (stderr) and exit non-zero')
   .exitOverride(usageExit)
   .action(async (opts: { url?: string; project?: string; token?: string; json?: boolean; verbose?: boolean }) => {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { STATUSES } from '@awm/shared';
 import { BADGE_TONE_CLASSES } from './tones';
-import { STATUS_ORDER, STATUS_STYLE, statusLabel } from './status';
+import { STATUS_ORDER, STATUS_STYLE, boardStatuses, showReviewColumn, statusLabel } from './status';
 
 describe('STATUS_ORDER', () => {
   it('is the board / bar order and covers every status', () => {
-    expect([...STATUS_ORDER]).toEqual(['todo', 'in_progress', 'blocked', 'done']);
+    expect([...STATUS_ORDER]).toEqual(['todo', 'in_progress', 'blocked', 'in_review', 'done']);
     expect([...STATUS_ORDER].sort()).toEqual([...STATUSES].sort());
   });
 });
@@ -41,6 +41,15 @@ describe('STATUS_STYLE', () => {
         mark: { glyph: '!', className: 'border-amber bg-amber-chip text-amber-text' },
         glyph: { glyph: '●', className: 'text-amber' },
       },
+      in_review: {
+        label: 'In review',
+        badge: 'purple',
+        dot: 'purple',
+        text: 'text-purple-text',
+        bar: { projects: 'bg-purple', metrics: 'bg-purple' },
+        mark: { glyph: '?', className: 'border-purple bg-purple-chip text-purple-text' },
+        glyph: { glyph: '◐', className: 'text-purple' },
+      },
       done: {
         label: 'Done',
         badge: 'green',
@@ -54,14 +63,31 @@ describe('STATUS_STYLE', () => {
   });
 
   it('labels and badge classes', () => {
-    expect(STATUS_ORDER.map(statusLabel)).toEqual(['To do', 'In progress', 'Blocked', 'Done']);
+    expect(STATUS_ORDER.map(statusLabel)).toEqual(['To do', 'In progress', 'Blocked', 'In review', 'Done']);
     expect(BADGE_TONE_CLASSES[STATUS_STYLE.todo.badge]).toBe('bg-chip text-fg-body');
     expect(BADGE_TONE_CLASSES[STATUS_STYLE.in_progress.badge]).toBe('bg-accent-chip text-accent-text');
     expect(BADGE_TONE_CLASSES[STATUS_STYLE.blocked.badge]).toBe('bg-amber-chip text-amber-text');
+    expect(BADGE_TONE_CLASSES[STATUS_STYLE.in_review.badge]).toBe('bg-purple-chip text-purple-text');
     expect(BADGE_TONE_CLASSES[STATUS_STYLE.done.badge]).toBe('bg-green-chip text-green-text');
   });
 
-  it('column squares: todo grey, in progress accent, blocked amber, done green', () => {
-    expect(STATUS_ORDER.map((s) => STATUS_STYLE[s].dot)).toEqual(['todo', 'accent', 'amber', 'green']);
+  it('column squares: todo grey, in progress accent, blocked amber, in review purple, done green', () => {
+    expect(STATUS_ORDER.map((s) => STATUS_STYLE[s].dot)).toEqual(['todo', 'accent', 'amber', 'purple', 'green']);
+  });
+});
+
+describe('boardStatuses', () => {
+  it('drops the In review column unless it is shown (review gate on, or tasks in review)', () => {
+    expect(boardStatuses(false)).toEqual(['todo', 'in_progress', 'blocked', 'done']);
+    expect(boardStatuses(true)).toEqual(['todo', 'in_progress', 'blocked', 'in_review', 'done']);
+  });
+});
+
+describe('showReviewColumn', () => {
+  it('is on with the review gate or while tasks are in review, off (no In review query) otherwise', () => {
+    expect(showReviewColumn(false, 0)).toBe(false);
+    expect(showReviewColumn(undefined, 0)).toBe(false);
+    expect(showReviewColumn(true, 0)).toBe(true);
+    expect(showReviewColumn(false, 2)).toBe(true);
   });
 });

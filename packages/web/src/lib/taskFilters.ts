@@ -27,7 +27,13 @@ export interface UiFilters {
 }
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
-export type FilterCounts = Record<'all' | Status, number> & { orphaned: number; needsInput: number; archived: number };
+export type FilterCounts = Record<'all' | Exclude<Status, 'in_review'>, number> & {
+  /** Tasks in review (CONTRACT "Review gate"); missing = 0. */
+  in_review?: number;
+  orphaned: number;
+  needsInput: number;
+  archived: number;
+};
 
 /** `replace` = rewrite the current history entry (search typing) instead of pushing a new one. */
 export type FilterChange = (patch: Partial<UiFilters>, opts?: { replace?: boolean }) => void;

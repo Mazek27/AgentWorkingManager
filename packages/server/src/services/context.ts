@@ -2,8 +2,14 @@ import type { ServerEvent } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import type { EventBus, EventListener } from '../events.js';
 
-/** Who performed a mutation. `undefined` / no agentId means the UI (REST). */
-export type Actor = { agentId?: string } | undefined;
+/**
+ * Who performed a mutation. `undefined` / no agentId means the UI (REST). `via: 'mcp'` marks an MCP call: always an
+ * agent, even when it omitted its agentId (the review gate must not take it for the human).
+ */
+export type Actor = { agentId?: string; via?: 'mcp' } | undefined;
+
+/** True for an agent: a known agentId (MCP or `x-awm-agent-id`), or any MCP call. */
+export const isAgentActor = (actor: Actor): boolean => !!actor?.agentId || actor?.via === 'mcp';
 
 export interface ServiceContext {
   db: Db;

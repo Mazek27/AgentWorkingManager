@@ -89,6 +89,9 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.handoff':
       what = `handed off${on}`;
       break;
+    case 'task.returned':
+      what = `sent${on} back from review`;
+      break;
     case 'task.orphaned':
       what = `left${on} orphaned`;
       break;
@@ -146,6 +149,8 @@ export function detailText(env: WebhookEnvelope): string | null {
       return str(d, 'answer');
     case 'task.handoff':
       return str(d, 'changed');
+    case 'task.returned':
+      return str(d, 'comment');
     default:
       return null;
   }
@@ -189,8 +194,10 @@ function ntfyTags(env: WebhookEnvelope): string | null {
   if (env.event.endsWith('.status_changed')) {
     if (to === 'done') return 'white_check_mark';
     if (to === 'blocked') return 'warning';
+    if (to === 'in_review') return 'eyes';
     return 'arrows_counterclockwise';
   }
+  if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
   return null;

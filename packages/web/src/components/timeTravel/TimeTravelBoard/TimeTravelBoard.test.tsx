@@ -4,9 +4,9 @@ import { ttBoard } from '@/test/timeTravelFixtures';
 import { TimeTravelBoard } from './TimeTravelBoard';
 
 describe('TimeTravelBoard', () => {
-  it('renders read-only columns (unknown statuses too) with the difference to now and the tasks added since', () => {
+  it('renders read-only columns (In review when a task was in review) with the difference to now and the tasks added since', () => {
     const html = renderStatic(<TimeTravelBoard projectId="p1" board={ttBoard()} />);
-    for (const label of ['To do (1)', 'In progress (0)', 'Blocked (0)', 'Done (1)', 'in review (1)', 'Added since (1)']) {
+    for (const label of ['To do (1)', 'In progress (0)', 'Blocked (0)', 'In review (1)', 'Done (1)', 'Added since (1)']) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).toMatch(/data-task-id="a" data-change="changed"/);

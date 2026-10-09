@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Project, Status, Subtask } from '@awm/shared';
+import type { Project, Subtask, SubtaskStatus } from '@awm/shared';
 import { useAddLinks, useUpdateSubtask } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
@@ -33,7 +33,7 @@ export function SubtaskDetails({
   projectId: string;
   project?: Project;
   readOnly: boolean;
-  onStatusChange: (status: Status) => void;
+  onStatusChange: (status: SubtaskStatus) => void;
   onDelete: () => void;
 }) {
   const addLinks = useAddLinks();

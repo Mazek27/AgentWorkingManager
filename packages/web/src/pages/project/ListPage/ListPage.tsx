@@ -52,6 +52,7 @@ export function ListPage() {
             agents={agents}
             milestones={pt.milestones.data ?? []}
             onChange={pt.changeFilters}
+            showReview={project.reviewRequired}
             trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
           />
 

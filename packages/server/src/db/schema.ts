@@ -7,6 +7,7 @@ import {
   DELIVERY_STATUSES,
   QUESTION_STATUSES,
   STATUSES,
+  SUBTASK_STATUSES,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
@@ -36,6 +37,8 @@ export const projects = sqliteTable('projects', {
     .$type<AgentCleanup>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
+  /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
+  reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -167,7 +170,7 @@ export const subtasks = sqliteTable(
       .notNull()
       .references(() => tasks.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
-    status: text('status', { enum: STATUSES }).notNull().default('todo'),
+    status: text('status', { enum: SUBTASK_STATUSES }).notNull().default('todo'),
     notes: text('notes'),
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),
