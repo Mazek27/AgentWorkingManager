@@ -812,6 +812,62 @@ function blankQuoted(command) {
   return command.replace(QUOTED_RE, (m, header) => (header !== undefined ? header : '""'));
 }
 
+/** True when a shell command runs `gh pr create` (also `gh -R o/r pr create`); quoted text never matches. */
+export function isGhPrCreate(command) {
+  return typeof command === 'string' && GH_PR_CREATE_RE.test(blankQuoted(command));
+}
+
+/** True when a shell command runs `gh pr merge`; quoted text never matches. */
+export function isGhPrMerge(command) {
+  return typeof command === 'string' && GH_PR_MERGE_RE.test(blankQuoted(command));
+}
+
+// `gh pr merge` options that take a value (the next token), so it is not mistaken for the PR argument.
+const GH_MERGE_VALUE_FLAGS = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
+
+/**
+ * The PR argument (number, URL or branch; '' = none) and the `-R/--repo` value ('' = none) of the first `gh pr merge`
+ * in a shell command, or null without one. Quoted values are unknown (blanked), so they count as absent.
+ */
+export function ghPrMergeTarget(command) {
+  if (typeof command !== 'string') return null;
+  const text = blankQuoted(command);
+  const m = GH_PR_MERGE_RE.exec(text);
+  if (!m) return null;
+  const known = (v) => (v && v !== '""' ? v : '');
+  let repo = known((/(?:-R|--repo)(?:\s+|=)(\S+)/.exec(m[0]) || [])[1]);
+  let arg = '';
+  const tokens = text.slice(m.index + m[0].length).split(/[;&|\n)`]/)[0].trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!t.startsWith('-')) {
+      if (!arg) arg = known(t);
+      continue;
+    }
+    const eq = t.indexOf('=');
+    const name = eq >= 0 ? t.slice(0, eq) : t;
+    const value = eq >= 0 ? t.slice(eq + 1) : GH_MERGE_VALUE_FLAGS.has(name) ? tokens[++i] : undefined;
+    if (name === '-R' || name === '--repo') repo = known(value);
+  }
+  return { arg, repo };
+}
+
+const PR_URL_RE = /https?:\/\/[^\s"'<>]+\/pull\/\d+/g;
+
+/** The last pull request URL (`https://.../pull/<n>`) in a text, or ''. */
+export function prUrlFrom(text) {
+  const all = String(text ?? '').match(PR_URL_RE);
+  return all ? all[all.length - 1] : '';
+}
+
+/** PR number from the last PR URL in a text, else from gh's "pull request #<n>" wording, or ''. */
+export function prNumberFrom(text) {
+  const url = prUrlFrom(text);
+  if (url) return /(\d+)$/.exec(url)[1];
+  const m = /pull request #(\d+)/i.exec(String(text ?? ''));
+  return m ? m[1] : '';
+}
+
 /** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
 export function commitMarker(message) {
   const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(String(message ?? ''));

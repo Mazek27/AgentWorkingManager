@@ -26,7 +26,12 @@ import {
   versionChanges,
   versionsLine,
   gateCommand,
+  ghPrMergeTarget,
+  isGhPrCreate,
+  isGhPrMerge,
   isGitCommit,
+  prNumberFrom,
+  prUrlFrom,
   heartbeat,
   NOTES_SHORT_MAX,
   isStale,
@@ -2470,6 +2475,180 @@ describe('posttool-links', () => {
     expect(requests[0].url).toBe('/api/tasks/t1/links');
     expect(requests[0].body).not.toHaveProperty('subtaskId');
     expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// posttool-links: PR capture (gh pr create / gh pr merge)
+// ---------------------------------------------------------------------------
+
+describe('PR helpers', () => {
+  it('isGhPrCreate / isGhPrMerge match the gh commands, not quoted text', () => {
+    expect(isGhPrCreate('gh pr create --fill')).toBe(true);
+    expect(isGhPrCreate('git push -u origin x && gh -R o/r pr create -t "T" -b "B"')).toBe(true);
+    expect(isGhPrCreate('git commit -m "gh pr create later"')).toBe(false);
+    expect(isGhPrCreate('gh pr merge 3')).toBe(false);
+    expect(isGhPrMerge('gh pr merge 12 --squash -d')).toBe(true);
+    expect(isGhPrMerge("echo 'gh pr merge 12'")).toBe(false);
+    expect(isGhPrMerge(undefined)).toBe(false);
+  });
+
+  it('ghPrMergeTarget finds the PR argument and the repo, skipping option values', () => {
+    expect(ghPrMergeTarget('gh pr merge 12 --squash --delete-branch')).toEqual({ arg: '12', repo: '' });
+    expect(ghPrMergeTarget('gh pr merge --squash -t "Title" https://github.com/o/r/pull/9')).toEqual({
+      arg: 'https://github.com/o/r/pull/9',
+      repo: '',
+    });
+    expect(ghPrMergeTarget('gh -R o/r pr merge feature-x -s')).toEqual({ arg: 'feature-x', repo: 'o/r' });
+    expect(ghPrMergeTarget('gh pr merge --repo=o/r --body x 7; git pull')).toEqual({ arg: '7', repo: 'o/r' });
+    expect(ghPrMergeTarget('gh pr merge --squash && git pull')).toEqual({ arg: '', repo: '' });
+    expect(ghPrMergeTarget('gh pr view 3')).toBeNull();
+  });
+
+  it('prUrlFrom takes the last PR URL; prNumberFrom also reads "pull request #n"', () => {
+    expect(prUrlFrom('Creating pull request\nhttps://github.com/o/r/pull/12\n')).toBe('https://github.com/o/r/pull/12');
+    expect(prUrlFrom('https://github.com/o/r/pull/1 then https://github.com/o/r/pull/2')).toBe('https://github.com/o/r/pull/2');
+    expect(prUrlFrom('https://github.com/o/r/pull/new/branch')).toBe('');
+    expect(prNumberFrom('https://github.com/o/r/pull/12')).toBe('12');
+    expect(prNumberFrom('✓ Squashed and merged pull request #34 (Fix)')).toBe('34');
+    expect(prNumberFrom('nothing')).toBe('');
+  });
+});
+
+describe('posttool-links PR capture', () => {
+  const PR = 'https://github.com/o/r/pull/12';
+  const MERGE_SHA = 'abcdef0123456789abcdef0123456789abcdef01';
+  const payload = (sid, command, stdout, over = {}) => ({
+    session_id: sid,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tu-pr',
+    cwd: awmHome,
+    tool_input: { command },
+    tool_response: { stdout, stderr: '', interrupted: false, isImage: false },
+    ...over,
+  });
+  /** A fake `gh` (node script) printing `view` as the `gh pr view` JSON and logging its argv. */
+  function fakeGh(view) {
+    const file = join(awmHome, 'gh.mjs');
+    const log = join(awmHome, 'gh-args.json').replace(/\\/g, '/');
+    writeFileSync(
+      file,
+      `import { writeFileSync } from 'node:fs';\n` +
+        `writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));\n` +
+        (view ? `process.stdout.write(${JSON.stringify(JSON.stringify(view))});\n` : `process.exit(1);\n`),
+    );
+    return { AWM_GH_BIN: file };
+  }
+  const ghArgs = () => JSON.parse(readFileSync(join(awmHome, 'gh-args.json'), 'utf8'));
+
+  it('gh pr create: links the printed PR URL to the current task as prs', async () => {
+    writeState('p1', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', payload('p1', 'git push -u origin x && gh pr create --fill', `${PR}\n`));
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(res.json.hookSpecificOutput).toEqual({ hookEventName: 'PostToolUse', additionalContext: 'AWM: linked PR #12 to task #t1.' });
+  });
+
+  it('gh pr create: an [awm:<taskId>] marker in the command wins; inside a subagent it stays task-level', async () => {
+    writeState('p2', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('p2', 'agent-1', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(1) });
+    routes['POST /api/tasks/otherTask12/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', payload('p2', 'gh pr create -t "Fix [awm:otherTask12]" -b x', `${PR}\n`));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/otherTask12/links']);
+    requests.length = 0;
+    await runHook('posttool-links.mjs', payload('p2', 'gh pr create --fill', `${PR}\n`, { agent_id: 'agent-1' }));
+    expect(requests[0].url).toBe('/api/tasks/t1/links');
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(requests[0].headers['x-awm-agent-id']).toBe('sub1');
+  });
+
+  it('gh pr create without a URL in the output or without a task -> no request', async () => {
+    writeState('p3', { agentId: 'a1', taskId: 't1' });
+    await runHook('posttool-links.mjs', payload('p3', 'gh pr create --web', 'Opening github.com/o/r/pull/new/x in your browser.'));
+    writeState('p4', { agentId: 'a1' });
+    await runHook('posttool-links.mjs', payload('p4', 'gh pr create --fill', `${PR}\n`));
+    expect(requests).toHaveLength(0);
+  });
+
+  it('gh pr merge: gh pr view resolves the PR -> links prs + merge commit and notes the merge', async () => {
+    writeState('p5', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    const res = await runHook(
+      'posttool-links.mjs',
+      payload('p5', 'gh pr merge 12 --squash --delete-branch', '', {
+        tool_response: { stdout: '', stderr: '✓ Squashed and merged pull request #12 (Fix)\n', interrupted: false, isImage: false },
+      }),
+      { env },
+    );
+    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', 'number,url,state,mergeCommit']);
+    expect(requests.map((r) => [r.url, r.body])).toEqual([
+      ['/api/tasks/t1/links', { prs: [PR], commits: [MERGE_SHA] }],
+      ['/api/tasks/t1/notes', { text: `Merged PR #12 (${MERGE_SHA.slice(0, 7)})` }],
+    ]);
+    expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'a1')).toBe(true);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: linked merged PR #12 and its merge commit ${MERGE_SHA.slice(0, 7)} to task #t1.`,
+    );
+  });
+
+  it('gh pr merge without an argument views the number from the output, with -R passed on', async () => {
+    writeState('p6', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const env = fakeGh({ number: 34, url: 'https://github.com/o/r/pull/34', state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    await runHook('posttool-links.mjs', payload('p6', 'gh -R o/r pr merge --merge', '✓ Merged pull request #34 (x)'), { env });
+    expect(ghArgs()).toEqual(['pr', 'view', '34', '--repo', 'o/r', '--json', 'number,url,state,mergeCommit']);
+    expect(requests[0].body).toEqual({ prs: ['https://github.com/o/r/pull/34'], commits: [MERGE_SHA] });
+  });
+
+  it('gh pr merge --auto ("will be automatically merged") -> nothing', async () => {
+    writeState('p7', { agentId: 'a1', taskId: 't1' });
+    const env = fakeGh({ number: 12, url: PR, state: 'OPEN', mergeCommit: null });
+    await runHook(
+      'posttool-links.mjs',
+      payload('p7', 'gh pr merge 12 --auto --squash', '✓ Pull request #12 will be automatically merged via squash when all requirements are met'),
+      { env },
+    );
+    expect(requests).toHaveLength(0);
+    expect(existsSync(join(awmHome, 'gh-args.json'))).toBe(false);
+  });
+
+  it('gh pr merge with gh failing -> the note only, from the output number, without a SHA', async () => {
+    writeState('p8', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', payload('p8', 'gh pr merge 12 -s', '✓ Squashed and merged pull request #12 (Fix)'), {
+      env: fakeGh(null),
+    });
+    expect(requests.map((r) => [r.url, r.body])).toEqual([['/api/tasks/t1/notes', { text: 'Merged PR #12' }]]);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: noted the merge of PR #12 on task #t1.');
+    // gh missing altogether behaves the same.
+    requests.length = 0;
+    await runHook('posttool-links.mjs', payload('p8', 'gh pr merge 12 -s', '✓ Merged pull request #12'), {
+      env: { AWM_GH_BIN: join(awmHome, 'no-such-gh') },
+    });
+    expect(requests.map((r) => r.body)).toEqual([{ text: 'Merged PR #12' }]);
+  });
+
+  it('server down -> the PR link (create) and the merge link + note are queued in order', async () => {
+    writeState('p9', { agentId: 'a1', taskId: 't1' });
+    const down = { url: 'http://127.0.0.1:1' };
+    const created = await runHook('posttool-links.mjs', payload('p9', 'gh pr create --fill', `${PR}\n`), down);
+    expect(created.json.hookSpecificOutput.additionalContext).toContain('PR #12 link queued');
+    const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    const merged = await runHook('posttool-links.mjs', payload('p9', 'gh pr merge 12', '✓ Merged pull request #12'), { ...down, env });
+    expect(merged.json.hookSpecificOutput.additionalContext).toContain('the merge of PR #12 queued');
+    const lines = readFileSync(join(awmHome, 'outbox.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(lines.map((l) => [l.method, l.path, l.body, l.agentId])).toEqual([
+      ['POST', '/api/tasks/t1/links', { prs: [PR] }, 'a1'],
+      ['POST', '/api/tasks/t1/links', { prs: [PR], commits: [MERGE_SHA] }, 'a1'],
+      ['POST', '/api/tasks/t1/notes', { text: `Merged PR #12 (${MERGE_SHA.slice(0, 7)})` }, 'a1'],
+    ]);
   });
 });
 
