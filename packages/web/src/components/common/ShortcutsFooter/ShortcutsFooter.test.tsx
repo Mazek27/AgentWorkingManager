@@ -21,7 +21,7 @@ describe('ShortcutsFooter', () => {
       </ShortcutsFooter>,
     );
     const caps = [...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((m) => m[1]);
-    expect(caps).toEqual(['j', 'k', 'o', 'Enter', 'n', '/', 't']);
+    expect(caps).toEqual(['j', 'k', 'o', 'Enter', 'n', '/', 't', 'v']);
     expect(html).toContain('<li>Drag a row to reorder</li>');
     expect(html).toContain('gap-4');
     expect(html).not.toContain('gap-x-[18px]');

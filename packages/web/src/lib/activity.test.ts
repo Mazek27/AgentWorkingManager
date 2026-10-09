@@ -74,6 +74,15 @@ describe('describeActivity (decisions)', () => {
   });
 });
 
+describe('describeActivity (views)', () => {
+  it('describes view create, update and delete', () => {
+    expect(describeActivity(row('view.created', { name: 'Urgent', tab: 'list', isDefault: false }))).toBe('saved view "Urgent"');
+    expect(describeActivity(row('view.created', { name: 'Mine', tab: 'board', isDefault: true }))).toBe('saved view "Mine" (default)');
+    expect(describeActivity(row('view.updated', { name: 'P0', changed: ['name', 'isDefault'] }))).toBe('updated view "P0" (name, isDefault)');
+    expect(describeActivity(row('view.deleted', { name: 'Old' }))).toBe('deleted view "Old"');
+  });
+});
+
 describe('describeActivity (labels)', () => {
   it('describes label create, update and delete', () => {
     expect(describeActivity(row('label.created', { name: 'bug', color: 'red' }))).toBe('created label "bug"');

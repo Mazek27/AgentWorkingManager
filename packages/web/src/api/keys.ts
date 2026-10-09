@@ -34,6 +34,8 @@ export const keys = {
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
+  /** Saved filter views of a project (`GET /api/projects/:id/views`). */
+  views: (projectId: string) => ['views', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
   milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
   /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestones(projectId). */

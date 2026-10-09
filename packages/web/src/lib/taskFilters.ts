@@ -55,7 +55,7 @@ export const EMPTY_FILTERS: UiFilters = {
 };
 
 /** Every URL param the List / Board filters own (others in the query string are kept). */
-const PARAMS = [
+export const FILTER_PARAMS = [
   'status',
   'q',
   'agent',
@@ -141,7 +141,7 @@ export function applyFilterPatch(prev: URLSearchParams, patch: Partial<UiFilters
 /** Writes `filters` over `base` (other params are kept); defaults are omitted from the URL. */
 export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLSearchParams {
   const out = new URLSearchParams(base);
-  for (const k of PARAMS) out.delete(k);
+  for (const k of FILTER_PARAMS) out.delete(k);
   if (filters.status) out.set('status', filters.status);
   if (filters.q.trim()) out.set('q', filters.q.trim());
   if (filters.agent) out.set('agent', filters.agent);

@@ -84,6 +84,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Propose / create, edit, accept, reject, supersede (the timeline entry comes via activity.added).
       inv(keys.decisions(ev.projectId));
       break;
+    case 'view.changed':
+      inv(keys.views(ev.projectId));
+      break;
     case 'label.changed':
       inv(keys.labels(ev.projectId));
       break;

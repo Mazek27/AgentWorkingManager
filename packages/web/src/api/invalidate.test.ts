@@ -67,6 +67,13 @@ describe('invalidateForEvent: labels', () => {
   });
 });
 
+describe('invalidateForEvent: views', () => {
+  it('view.changed refreshes the saved views of the project only', () => {
+    expect(invalidatedBy({ type: 'view.changed', projectId: 'p' })).toEqual([['views', 'p']]);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(['views', 'p']);
+  });
+});
+
 describe('invalidateForEvent: metrics', () => {
   it('activity.added and agent.changed refresh every metrics query of the project', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);

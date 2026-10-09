@@ -13,6 +13,7 @@ import { FilteredSummary } from '@/components/tasks/FilteredSummary';
 import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
+import { ViewBar } from '@/components/views/ViewBar';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { wipStatus } from '@/lib/priority';
@@ -70,6 +71,7 @@ function LiveBoard() {
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <div className="flex flex-col gap-[18px]">
+        <ViewBar projectId={projectId} tab="board" />
         <BoardFilters
           filters={pt.filters}
           counts={counts}
