@@ -13,6 +13,8 @@ export interface RecordActivityInput {
   agentId?: string | null;
   type: ActivityType;
   payload: Record<string, unknown>;
+  /** ISO time of the row; default now (a replayed hook write passes its original time, see http/original-time.ts). */
+  createdAt?: string;
 }
 
 export interface RecordActivityOptions {
@@ -105,7 +107,7 @@ export function createActivityService(ctx: ServiceContext) {
           agentName,
           type: input.type,
           payload: input.payload,
-          createdAt: now(),
+          createdAt: input.createdAt ?? now(),
         })
         .returning()
         .get();
