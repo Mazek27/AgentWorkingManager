@@ -209,13 +209,15 @@ export function createMilestonesService(
         .from(tasks)
         .where(and(eq(tasks.milestoneId, id), liveTask))
         .get()!.n;
+      // Every task that loses the milestone (deleted ones too): time travel puts it back on them.
+      const taskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.milestoneId, id)).all().map((r) => r.id);
       // ON DELETE SET NULL detaches the tasks (live and deleted ones) in the same statement.
       db.delete(milestones).where(eq(milestones.id, id)).run();
       deps.activity.record({
         projectId: cur.projectId,
         agentId: actor?.agentId,
         type: 'milestone.deleted',
-        payload: { name: cur.name, detachedTasks: detached },
+        payload: { name: cur.name, detachedTasks: detached, milestoneId: id, taskIds },
       });
       emit(cur.projectId);
       if (detached > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });

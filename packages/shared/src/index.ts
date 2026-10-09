@@ -335,6 +335,7 @@ export const ACTIVITY_TYPES = [
   'decision.rejected',
   'decision.superseded',
   'decision.updated',
+  'project.restored',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2013,6 +2014,113 @@ export const TimelineSchema = z.object({
   lanes: z.array(TimelineLaneSchema),
 });
 export type Timeline = z.infer<typeof TimelineSchema>;
+
+// ---------------------------------------------------------------------------
+// Time travel (CONTRACT "Time travel")
+// ---------------------------------------------------------------------------
+
+/** At most this many entries in `TimeTravelBoard.restore.unrecoverable` (`unrecoverableTotal` counts all). */
+export const TIME_TRAVEL_UNRECOVERABLE_MAX = 50;
+
+/** Task fields time travel reconstructs and a restore writes back. */
+export const TIME_TRAVEL_TASK_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'assignedAgentId',
+  'notes',
+  'position',
+  'milestoneId',
+  'archived',
+  'deleted',
+  'files',
+  'commits',
+  'blockedBy',
+] as const;
+export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
+
+/** Subtask fields time travel reconstructs and a restore writes back. */
+export const TIME_TRAVEL_SUBTASK_FIELDS = ['title', 'status', 'notes', 'position', 'deleted', 'files', 'commits'] as const;
+export type TimeTravelSubtaskField = (typeof TIME_TRAVEL_SUBTASK_FIELDS)[number];
+
+/** `GET /api/projects/:id/time-travel` and `POST /api/projects/:id/restore` query. */
+export const TimeTravelQuery = z.object({
+  /** The moment to reconstruct, ISO-8601 (offset allowed); normalised to UTC. */
+  at: FilterDatetime,
+});
+export type TimeTravelQuery = z.output<typeof TimeTravelQuery>;
+
+/** A task as it was at `at` (statuses are opaque strings: whatever the activity log recorded). */
+export const TimeTravelTaskSchema = z.object({
+  id: Id,
+  title: z.string(),
+  status: z.string(),
+  position: z.number().int(),
+  assignedAgentId: Id.nullable(),
+  /** May name a milestone deleted since. */
+  milestoneId: Id.nullable(),
+  archived: z.boolean(),
+  /** Live subtasks at `at` per status. */
+  subtaskCounts: z.record(z.string(), z.number().int().nonnegative()),
+  /** `removed` = live at `at`, deleted (or purged) now; `changed` = live both times with `changedFields`. */
+  change: z.enum(['removed', 'changed']).nullable(),
+  /** Fields (TIME_TRAVEL_TASK_FIELDS) that differ from now, plus `subtasks` when a subtask differs. */
+  changedFields: z.array(z.string()),
+  /** Fields whose value at `at` cannot be recovered from the log (shown as now); `subtasks` when a subtask has some. */
+  unknown: z.array(z.string()),
+});
+export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
+
+/** A task that is live now but was not live (not created yet, or in the trash) at `at`. */
+export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
+export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
+
+/** A task / subtask whose `fields` a restore cannot set back (left as they are now). */
+export const TimeTravelUnrecoverableSchema = z.object({
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  title: z.string(),
+  fields: z.array(z.string()),
+});
+export type TimeTravelUnrecoverable = z.infer<typeof TimeTravelUnrecoverableSchema>;
+
+/** `GET /api/projects/:id/time-travel?at=`: the board at `at`, its difference to now and the restore preview. */
+export const TimeTravelBoardSchema = z.object({
+  projectId: Id,
+  at: Timestamp,
+  now: Timestamp,
+  /** Tasks live at `at` (archived ones included), in project order (`position`, then creation, then id). */
+  tasks: z.array(TimeTravelTaskSchema),
+  /** Tasks live now that were not live at `at`, in project order. */
+  added: z.array(TimeTravelAddedTaskSchema),
+  restore: z.object({
+    /** Tasks + subtasks a restore would write (0 = nothing to restore). */
+    changes: z.number().int().nonnegative(),
+    tasks: z.number().int().nonnegative(),
+    subtasks: z.number().int().nonnegative(),
+    /** Pass to `POST /api/projects/:id/restore`; changes whenever the planned writes change. */
+    token: z.string(),
+    /** At most TIME_TRAVEL_UNRECOVERABLE_MAX entries. */
+    unrecoverable: z.array(TimeTravelUnrecoverableSchema),
+    unrecoverableTotal: z.number().int().nonnegative(),
+  }),
+});
+export type TimeTravelBoard = z.infer<typeof TimeTravelBoardSchema>;
+
+/** `POST /api/projects/:id/restore?at=` body: the preview's token (a stale one is a 409). */
+export const RestoreBoardInput = z.object({ token: z.string().min(1).max(200) });
+export type RestoreBoardInput = z.infer<typeof RestoreBoardInput>;
+
+export const RestoreBoardResultSchema = z.object({
+  projectId: Id,
+  at: Timestamp,
+  /** The database copy written before any change. */
+  backupPath: z.string(),
+  changes: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  subtasks: z.number().int().nonnegative(),
+});
+export type RestoreBoardResult = z.infer<typeof RestoreBoardResultSchema>;
 
 // ---------------------------------------------------------------------------
 // Changelog export (CONTRACT "Changelog export")
