@@ -3,6 +3,7 @@
 /** Copy of SUMMARY_MAX_FILES in @awm/shared (keep in sync): `summary.files` takes at most this many paths. */
 const FILES_MAX = 50;
 const COMMITS_MAX = 50;
+const UNCOMMITTED_MAX = 50;
 const HINT_COMMITS = 10;
 const HINT_MAX_CHARS = 500;
 const NOTE_MAX_CHARS = 160;
@@ -30,13 +31,15 @@ function openSubtasks(task) {
 
 /**
  * The handoff draft for a task. `diff` is the result of git.diffFiles, `commits` of git.commitsSince, `base` of
- * git.resolveBase, `claimedAt` of git.claimTime, `uncommitted` of git.uncommittedFiles.
+ * git.resolveBase, `claimedAt` of git.claimTime, `uncommitted` of git.uncommittedFiles (capped at 50, the rest is
+ * counted in `uncommittedTruncated`), `projectDod` the project's `definitionOfDone` (used when the task has none).
  * `draft.changed` stays empty: the skill writes it; `changedHint` is raw material.
  */
-export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted }) {
+export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod }) {
   const allCommits = Array.isArray(commits) ? commits : [];
   const paths = [...new Set([...diff.files.map((f) => f.path), ...(diff.untracked ?? [])])].sort();
   const files = paths.slice(0, FILES_MAX);
+  const allUncommitted = Array.isArray(uncommitted) ? uncommitted : [];
   const open = openSubtasks(task);
   const remaining = open.map((s) => `- ${s.title} (${s.status})${s.note ? `: ${s.note}` : ''}`).join('\n');
   const changedHint = clip(
@@ -56,9 +59,10 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
     diff: { files: diff.files.length, insertions: diff.insertions, deletions: diff.deletions },
     files,
     filesTruncated: paths.length - files.length,
-    uncommitted: uncommitted ?? [],
+    uncommitted: allUncommitted.slice(0, UNCOMMITTED_MAX),
+    uncommittedTruncated: Math.max(0, allUncommitted.length - UNCOMMITTED_MAX),
     openSubtasks: open,
-    dod: task.definitionOfDone ?? [],
+    dod: task.definitionOfDone ?? projectDod ?? [],
     draft: { changed: '', changedHint, files, remaining },
   };
 }

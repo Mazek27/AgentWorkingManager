@@ -39,14 +39,17 @@ export function repoRoot(cwd) {
   }
 }
 
-/** Run from the top level so every path git prints (also `ls-files --others`) is repo-relative. */
-const topOf = (cwd) => repoRoot(cwd) ?? cwd;
+/**
+ * Run from the top level so every path git prints (also `ls-files --others`) is repo-relative. Callers that already
+ * know the top level (`repoRoot`) pass it as `opts.top` and save the extra git process.
+ */
+const topOf = (cwd, opts) => opts?.top ?? repoRoot(cwd) ?? cwd;
 
 /** NUL-separated git output as a list (empty entries dropped). */
 const splitZ = (out) => out.split('\0').filter((p) => p !== '');
 
 /** True when HEAD resolves to a commit (false in a repository without commits). */
-function hasHead(cwd) {
+export function hasHead(cwd) {
   try {
     git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd });
     return true;
@@ -76,8 +79,9 @@ export function claimTime(task, activity) {
  * 2. `since`: the last commit of HEAD at or before that time (the claim time), source `claim`.
  * 3. The first of `linkedCommits` (the task's commits, in link order) that exists locally: its parent, source `linked`.
  * 4. The empty tree: `{ ref: 'root', sha: EMPTY_TREE, source: 'root' }`.
+ * `head` (optional) is an already known `hasHead(cwd)` result.
  */
-export function resolveBase({ cwd, argBase, since, linkedCommits = [] }) {
+export function resolveBase({ cwd, argBase, since, linkedCommits = [], head }) {
   if (argBase) {
     let sha = '';
     if (!argBase.startsWith('-')) {
@@ -92,7 +96,7 @@ export function resolveBase({ cwd, argBase, since, linkedCommits = [] }) {
   }
 
   const sinceMs = since ? Date.parse(since) : NaN;
-  if (Number.isFinite(sinceMs) && hasHead(cwd)) {
+  if (Number.isFinite(sinceMs) && (head ?? hasHead(cwd))) {
     const iso = new Date(sinceMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
     try {
       const sha = git(['rev-list', '-1', `--before=${iso}`, 'HEAD'], { cwd }).trim();
@@ -141,11 +145,11 @@ function untrackedFiles(top) {
 /**
  * Changes of the working tree against `baseSha` (committed, staged and unstaged) plus untracked files:
  * `{ files: [{ path, insertions, deletions, binary }], untracked: [path], insertions, deletions }`.
- * Untracked files are not counted in insertions/deletions.
+ * Untracked files are not counted in insertions/deletions. `opts.top`: the already resolved top level.
  */
-export function diffFiles(cwd, baseSha) {
-  const top = topOf(cwd);
-  const files = parseNumstatZ(git(['diff', '--numstat', '-z', '--no-renames', baseSha, '--'], { cwd: top }));
+export function diffFiles(cwd, baseSha, opts) {
+  const top = topOf(cwd, opts);
+  const files = parseNumstatZ(git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', baseSha, '--'], { cwd: top }));
   const untracked = untrackedFiles(top);
   return {
     files,
@@ -155,20 +159,27 @@ export function diffFiles(cwd, baseSha) {
   };
 }
 
-/** Files with changes not yet committed (staged, unstaged, untracked), sorted, repo-relative. */
-export function uncommittedFiles(cwd) {
-  const top = topOf(cwd);
-  const against = hasHead(top) ? 'HEAD' : EMPTY_TREE;
-  const changed = splitZ(git(['diff', '--name-only', '-z', against], { cwd: top }));
-  return [...new Set([...changed, ...untrackedFiles(top)])].sort();
+/**
+ * Files with changes not yet committed (staged, unstaged, untracked), sorted, repo-relative.
+ * Optional `opts` save git processes: `top` (resolved top level), `head` (known `hasHead(top)`), `untracked` (the
+ * untracked list a `diffFiles` call already returned).
+ */
+export function uncommittedFiles(cwd, opts) {
+  const top = topOf(cwd, opts);
+  const against = (opts?.head ?? hasHead(top)) ? 'HEAD' : EMPTY_TREE;
+  const changed = splitZ(git(['diff', '--no-color', '--no-ext-diff', '--name-only', '-z', against, '--'], { cwd: top }));
+  return [...new Set([...changed, ...(opts?.untracked ?? untrackedFiles(top))])].sort();
 }
 
-/** Commits in `baseSha..HEAD` (all of HEAD for EMPTY_TREE), newest first, at most `max`: `[{ sha, subject }]`. */
-export function commitsSince(cwd, baseSha, max = 50) {
-  const top = topOf(cwd);
-  if (!hasHead(top)) return [];
+/**
+ * Commits in `baseSha..HEAD` (all of HEAD for EMPTY_TREE), newest first, at most `max`: `[{ sha, subject }]`.
+ * Optional `opts`: `top` (resolved top level), `head` (known `hasHead(top)`).
+ */
+export function commitsSince(cwd, baseSha, max = 50, opts) {
+  const top = topOf(cwd, opts);
+  if (!(opts?.head ?? hasHead(top))) return [];
   const range = baseSha === EMPTY_TREE ? 'HEAD' : `${baseSha}..HEAD`;
-  const out = git(['log', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], { cwd: top });
+  const out = git(['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], { cwd: top });
   return out
     .split('\x1e')
     .map((rec) => rec.replace(/^\s+/, ''))
