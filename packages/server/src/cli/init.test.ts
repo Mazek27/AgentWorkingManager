@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START, CLAUDE_MD_START_RE } from './claude-md-block.js';
-import { InitRefusedError, inspectBlock, runCheck, runInit } from './init.js';
+import { InitRefusedError, inspectBlock, runCheck, runInit, runRemove } from './init.js';
+import { defaultRepoSettingsText } from './repo-settings.js';
 
 let dir: string;
 
@@ -323,5 +324,64 @@ describe('runInit token header', () => {
     expect((await runCheck({ targetDir: dir })).tokenHeader).toMatchObject({ state: 'env', variable: 'AWM_TOKEN' });
     await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
     expect((await runCheck({ targetDir: dir })).tokenHeader.state).toBe('literal');
+  });
+});
+
+describe('repo settings (.claude/awm.json)', () => {
+  const file = () => path.join(dir, '.claude', 'awm.json');
+
+  it('init creates the defaults once and keeps a modified file on re-run', async () => {
+    const first = await runInit({ targetDir: dir });
+    expect(first).toMatchObject({ repoSettingsAction: 'created', repoSettingsPath: file() });
+    expect(await readFile(file(), 'utf8')).toBe(defaultRepoSettingsText());
+
+    await writeFile(file(), '{"autoClaim":true}\n');
+    const again = await runInit({ targetDir: dir });
+    expect(again.repoSettingsAction).toBe('kept');
+    expect(await readFile(file(), 'utf8')).toBe('{"autoClaim":true}\n');
+  });
+
+  it('never overwrites or validates an invalid existing file', async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    await writeFile(file(), '{broken');
+    expect((await runInit({ targetDir: dir })).repoSettingsAction).toBe('kept');
+    expect(await readFile(file(), 'utf8')).toBe('{broken');
+  });
+
+  it('repoSettings: false skips the file', async () => {
+    const result = await runInit({ targetDir: dir, repoSettings: false });
+    expect(result.repoSettingsAction).toBe('skipped');
+    expect(existsSync(path.join(dir, '.claude'))).toBe(false);
+  });
+
+  it('--remove deletes an unmodified default (and the empty .claude/) but keeps a modified one', async () => {
+    await runInit({ targetDir: dir });
+    expect(await runRemove({ targetDir: dir })).toMatchObject({ repoSettings: 'deleted', repoSettingsPath: file() });
+    expect(existsSync(path.join(dir, '.claude'))).toBe(false);
+    expect((await runRemove({ targetDir: dir })).repoSettings).toBe('absent');
+
+    await runInit({ targetDir: dir });
+    await writeFile(file(), '{"autoClaim":true}\n');
+    expect((await runRemove({ targetDir: dir })).repoSettings).toBe('kept');
+    expect(await readFile(file(), 'utf8')).toBe('{"autoClaim":true}\n');
+  });
+
+  it('runCheck reports absent / valid / invalid without changing the exit code', async () => {
+    await runInit({ targetDir: dir, repoSettings: false });
+    const absent = await runCheck({ targetDir: dir });
+    expect(absent.repoSettings).toMatchObject({ path: file(), state: 'absent' });
+    const code = absent.exitCode;
+
+    await mkdir(path.dirname(file()), { recursive: true });
+    await writeFile(file(), defaultRepoSettingsText());
+    const valid = await runCheck({ targetDir: dir });
+    expect(valid.repoSettings).toMatchObject({ state: 'valid', message: 'repo settings present' });
+    expect(valid.exitCode).toBe(code);
+
+    await writeFile(file(), '{broken');
+    const invalid = await runCheck({ targetDir: dir });
+    expect(invalid.repoSettings.state).toBe('invalid');
+    expect(invalid.repoSettings.message).toMatch(/^invalid JSON: /);
+    expect(invalid.exitCode).toBe(code);
   });
 });
