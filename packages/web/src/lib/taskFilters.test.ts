@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FILTERS,
+  applyFilterPatch,
+  clearFiltersPatch,
   hasActiveFilters,
   parseFilters,
   taskFilterQueryString,
@@ -59,5 +61,22 @@ describe('taskFilters: priority and sort', () => {
     expect(toApiQuery({ ...EMPTY_FILTERS, sort: 'priority' })).toBeUndefined();
     expect(toPageFilter(f)).toEqual({ status: ['todo'], sort: 'priority' });
     expect(toPageFilter({ ...EMPTY_FILTERS, priority: ['p1'] })).toEqual({ priority: ['p1'] });
+  });
+});
+
+describe('taskFilters: Clear filters', () => {
+  it('resets every narrowing filter but keeps the view options (archived, sort) and other params of the URL', () => {
+    const prev = new URLSearchParams('sort=priority&archived=1&priority=p0&q=x&milestone=m1&trash=1');
+    expect(applyFilterPatch(prev, clearFiltersPatch()).toString()).toBe('trash=1&archived=1&sort=priority');
+  });
+
+  it('keeps sort=priority when cleared from the board, whose effective filters force sort: position', () => {
+    // The board's filter bar (BoardFilters -> TaskFilterBar) sends this patch while its own filters say `position`.
+    const prev = new URLSearchParams('sort=priority&agent=a1');
+    const next = applyFilterPatch(prev, clearFiltersPatch());
+    expect(next.get('sort')).toBe('priority');
+    expect(next.get('agent')).toBeNull();
+    expect(clearFiltersPatch()).not.toHaveProperty('sort');
+    expect(clearFiltersPatch()).not.toHaveProperty('archived');
   });
 });
