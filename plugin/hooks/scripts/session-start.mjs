@@ -1,5 +1,5 @@
 // SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
-// /api/agents/register; older servers: leave it to the model), then inject the project's notes (short form),
+// /api/agents/register; older servers: leave it to the model), then inject the project's notes and accepted decisions (short form),
 // open AWM tasks, its task template names, its Definition of Done, the plugin/server versions + the agent
 // protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
@@ -58,6 +58,17 @@ function notesLines(notes) {
   if (s.text.trim() === '') return [];
   const lines = [`Project notes (v${notes.version}):`, s.text];
   if (s.truncated) lines.push('… (truncated; get_project_notes for the rest)');
+  return lines;
+}
+
+/**
+ * `Accepted decisions (<count>):` + register_agent's short form ({text, truncated, count}: `ADR-<n> <title>: ...` lines,
+ * newest first) + a truncation hint; [] when there are none or the server sends no decisions (older servers).
+ */
+function decisionsLines(decisions) {
+  if (!decisions || typeof decisions.text !== 'string' || decisions.text.trim() === '') return [];
+  const lines = [`Accepted decisions (${decisions.count}; follow them, propose changes with propose_decision):`, decisions.text];
+  if (decisions.truncated === true) lines.push('… (more: list_decisions)');
   return lines;
 }
 
@@ -182,6 +193,8 @@ await main(async (input) => {
     ready = readyCount(open, agentId);
     lines[0] += ` — project "${project.name}" (projectId ${project.id})`;
     lines.push(...notesLines(notes));
+    // Accepted decisions come only with the register result (servers before protocol 19 have none).
+    if (result) lines.push(...decisionsLines(result.decisions));
     if (open.length === 0) {
       lines.push('No open tasks. Create one with create_task before starting work.');
     } else {

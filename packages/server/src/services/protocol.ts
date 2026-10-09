@@ -33,6 +33,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     liveAgents: r.liveAgents,
     recentHandoffs: r.recentHandoffs,
     projectNotes: r.projectNotes,
+    decisions: r.decisions,
     templates: r.templates,
     milestones: r.milestones,
     definitionOfDone: r.definitionOfDone,
