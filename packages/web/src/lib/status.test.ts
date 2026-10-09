@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STATUSES } from '@awm/shared';
 import { BADGE_TONE_CLASSES } from './tones';
-import { STATUS_ORDER, STATUS_STYLE, boardStatuses, statusLabel } from './status';
+import { STATUS_ORDER, STATUS_STYLE, boardStatuses, showReviewColumn, statusLabel } from './status';
 
 describe('STATUS_ORDER', () => {
   it('is the board / bar order and covers every status', () => {
@@ -80,5 +80,14 @@ describe('boardStatuses', () => {
   it('drops the In review column unless it is shown (review gate on, or tasks in review)', () => {
     expect(boardStatuses(false)).toEqual(['todo', 'in_progress', 'blocked', 'done']);
     expect(boardStatuses(true)).toEqual(['todo', 'in_progress', 'blocked', 'in_review', 'done']);
+  });
+});
+
+describe('showReviewColumn', () => {
+  it('is on with the review gate or while tasks are in review, off (no In review query) otherwise', () => {
+    expect(showReviewColumn(false, 0)).toBe(false);
+    expect(showReviewColumn(undefined, 0)).toBe(false);
+    expect(showReviewColumn(true, 0)).toBe(true);
+    expect(showReviewColumn(false, 2)).toBe(true);
   });
 });
