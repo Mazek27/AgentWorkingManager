@@ -557,6 +557,51 @@ export const SetMilestoneInput = z.object({
 });
 export type SetMilestoneInput = z.infer<typeof SetMilestoneInput>;
 
+/** Forecast risk against the due date (CONTRACT "Milestone forecast"). */
+export const MILESTONE_RISKS = ['ok', 'at_risk', 'late'] as const;
+export const MilestoneRiskSchema = z.enum(MILESTONE_RISKS);
+export type MilestoneRisk = z.infer<typeof MilestoneRiskSchema>;
+
+/** Fewer days of data than this make a forecast `uncertain`. */
+export const FORECAST_MIN_DATA_DAYS = 3;
+/** Velocity window (days). */
+export const FORECAST_VELOCITY_DAYS = 7;
+
+/** One day of the burn-down: `open` + `done` = `total` (tasks in the milestone at the end of that UTC day). */
+export const MilestoneForecastPointSchema = z.object({
+  date: z.iso.date(),
+  total: z.number().int(),
+  open: z.number().int(),
+  done: z.number().int(),
+});
+export type MilestoneForecastPoint = z.infer<typeof MilestoneForecastPointSchema>;
+
+/** `GET /api/milestones/:id/forecast`. */
+export const MilestoneForecastSchema = z.object({
+  milestoneId: Id,
+  name: z.string(),
+  dueDate: z.string().nullable(),
+  /** Daily points from the day the milestone was created through today (UTC). */
+  points: z.array(MilestoneForecastPointSchema),
+  /** Ideal burn: open count at the first point down to 0 on the due date; null without a due date. */
+  ideal: z.array(z.object({ date: z.iso.date(), open: z.number().int() })).nullable(),
+  /** Tasks closed per day over the velocity window. */
+  velocityPerDay: z.number(),
+  /** Open tasks now. */
+  open: z.number().int(),
+  /** Linear projection `YYYY-MM-DD`; today when nothing is open; null without throughput. */
+  etaDate: z.string().nullable(),
+  risk: MilestoneRiskSchema,
+  /** True when fewer than FORECAST_MIN_DATA_DAYS days of data back the numbers. */
+  uncertain: z.boolean(),
+  generatedAt: Timestamp,
+});
+export type MilestoneForecast = z.infer<typeof MilestoneForecastSchema>;
+
+/** Compact forecast fields (MCP `list_milestones`, overview tile). */
+export const MilestoneForecastSummarySchema = MilestoneForecastSchema.pick({ etaDate: true, risk: true, uncertain: true });
+export type MilestoneForecastSummary = z.infer<typeof MilestoneForecastSummarySchema>;
+
 // ---------------------------------------------------------------------------
 // Note entries and task documents (CONTRACT "Note entries", "Documents")
 // ---------------------------------------------------------------------------
@@ -1404,8 +1449,21 @@ export const OverviewTaskSchema = TaskWithCountsSchema.omit({ description: true,
 });
 export type OverviewTask = z.infer<typeof OverviewTaskSchema>;
 
+/** A milestone whose forecast risk is not `ok` (overview tile "milestones at risk"). */
+export const OverviewMilestoneSchema = MilestoneForecastSummarySchema.extend({
+  id: Id,
+  projectId: Id,
+  projectName: z.string(),
+  name: z.string(),
+  dueDate: z.string().nullable(),
+  open: z.number().int(),
+});
+export type OverviewMilestone = z.infer<typeof OverviewMilestoneSchema>;
+
 /** `GET /api/overview`: cross-project attention list (archived tasks excluded). */
 export const OverviewSchema = z.object({
+  /** Milestones with an open task and a risk of `at_risk` or `late`, late first, then by due date. */
+  atRiskMilestones: z.array(OverviewMilestoneSchema),
   /** Live agents plus the assignees of `tasks`, newest-seen first. */
   agents: z.array(OverviewAgentSchema),
   /** Open-question tasks and tasks in OVERVIEW_STATUSES, ordered by overviewGroupOf rank, then updatedAt desc. */

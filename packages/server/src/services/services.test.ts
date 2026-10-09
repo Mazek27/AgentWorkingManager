@@ -3059,7 +3059,7 @@ describe('overview', () => {
   });
 
   it('is empty for an empty database', () => {
-    expect(svc.overview.get()).toEqual({ agents: [], tasks: [] });
+    expect(svc.overview.get()).toEqual({ atRiskMilestones: [], agents: [], tasks: [] });
   });
 });
 
