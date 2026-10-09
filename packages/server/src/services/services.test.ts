@@ -56,7 +56,7 @@ describe('projects', () => {
     svc.tasks.create({ projectId: p.id, title: 'b', status: 'done' });
     svc.tasks.create({ projectId: p.id, title: 'c', status: 'done' });
     const list = svc.projects.list();
-    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({ total: 3, todo: 1, in_progress: 0, done: 2, blocked: 0 });
+    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({ total: 3, todo: 1, in_progress: 0, in_review: 0, done: 2, blocked: 0 });
     expect(list.find((x) => x.name === 'empty')?.taskCounts.total).toBe(0);
   });
 
@@ -97,6 +97,29 @@ describe('agents', () => {
     expect(second.agent.registeredAt).toBe('2026-01-01T00:00:00.000Z');
     expect(second.claimableTasks.map((t) => t.title)).toEqual(['open']);
     expect(svc.agents.list(first.project.id)).toHaveLength(1);
+  });
+
+  it('register repairs a broken stored rootPath with an absolute one and keeps a valid one', () => {
+    const p = svc.projects.create({ name: 'demo', rootPath: 'C:UsersmerepoX' });
+    events.length = 0;
+    const r = svc.agents.register({ name: 'alice', project: 'demo', rootPath: 'C:\\Users\\me\\repo' });
+    expect(r.project.rootPath).toBe('C:\\Users\\me\\repo');
+    expect(svc.projects.get(p.id)!.rootPath).toBe('C:\\Users\\me\\repo');
+    expect(svc.activity.listForProject(p.id, 10).find((a) => a.type === 'project.updated')).toMatchObject({
+      payload: { changed: ['rootPath'] },
+    });
+    expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+
+    // A valid stored rootPath is never overwritten, not even by another absolute one.
+    svc.agents.register({ name: 'bob', project: 'demo', rootPath: 'D:\\elsewhere' });
+    expect(svc.projects.get(p.id)!.rootPath).toBe('C:\\Users\\me\\repo');
+
+    // A relative stored rootPath is repaired by a POSIX absolute one; a broken incoming one changes nothing.
+    const q = svc.projects.create({ name: 'posix', rootPath: 'home/me/repo' });
+    svc.agents.register({ name: 'alice', project: 'posix', rootPath: 'C:Usersme' });
+    expect(svc.projects.get(q.id)!.rootPath).toBe('home/me/repo');
+    svc.agents.register({ name: 'alice', project: 'posix', rootPath: '/home/me/repo' });
+    expect(svc.projects.get(q.id)!.rootPath).toBe('/home/me/repo');
   });
 
   it('register returns protocolVersion and status current when client matches', () => {
@@ -162,6 +185,29 @@ describe('tasks', () => {
     const second = svc.tasks.create({ projectId: project.id, title: 'Next' });
     expect(second.position).toBe(2);
     expect(svc.tasks.list(project.id).map((x) => x.title)).toEqual(['Build', 'Next']);
+  });
+
+  it('list items carry hasNotes instead of the notes text; the detail keeps the notes', () => {
+    const { agent, project } = register();
+    const withNotes = svc.tasks.create({ projectId: project.id, title: 'Noted', agentId: agent.id }, { agentId: agent.id });
+    svc.tasks.update(withNotes.id, { notes: 'long scratchpad' }, { agentId: agent.id });
+    const blank = svc.tasks.create({ projectId: project.id, title: 'Blank' });
+    svc.tasks.update(blank.id, { notes: '   ' }, {});
+    const bare = svc.tasks.create({ projectId: project.id, title: 'Bare' });
+
+    const list = svc.tasks.list(project.id);
+    for (const t of list) expect(t).not.toHaveProperty('notes');
+    expect(Object.fromEntries(list.map((t) => [t.title, t.hasNotes]))).toEqual({ Noted: true, Blank: false, Bare: false });
+    expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => 'notes' in t)).toEqual([false, false, false]);
+    expect(svc.agents.register({ name: 'alice', project: 'demo' }).claimableTasks.every((t) => !('notes' in t))).toBe(true);
+
+    expect(svc.tasks.get(withNotes.id)).toMatchObject({ notes: 'long scratchpad', hasNotes: true });
+    expect(svc.tasks.get(bare.id)).toMatchObject({ notes: null, hasNotes: false });
+
+    svc.tasks.delete(withNotes.id, {});
+    const [trashed] = svc.tasks.trash(project.id).tasks;
+    expect(trashed).toMatchObject({ id: withNotes.id, hasNotes: true });
+    expect(trashed).not.toHaveProperty('notes');
   });
 
   it('emits events only after the transaction commits', () => {
@@ -2114,8 +2160,8 @@ describe('milestones', () => {
     expect(m).toMatchObject({ projectId: p.id, name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
     svc.milestones.create(p.id, { name: 'Beta' });
     expect(svc.milestones.list(p.id).map((x) => [x.name, x.taskCounts])).toEqual([
-      ['Beta', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
-      ['v1.0', { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 }],
+      ['Beta', { total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 }],
+      ['v1.0', { total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 }],
     ]);
     expect(events).toContainEqual({ type: 'milestone.changed', projectId: p.id });
     expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });

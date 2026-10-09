@@ -62,7 +62,8 @@ export async function taskShow(ctx: CliContext, ref: string, opts: CommonOptions
 
 /**
  * With an agent id: `POST /api/tasks/:id/claim` (assigns, atomic, claim rules apply). Without one (a human):
- * a plain status change to `in_progress` that leaves the assignee alone; refuses `done` / `blocked` like the server.
+ * a plain status change to `in_progress` that leaves the assignee alone; refuses `done` / `blocked` / `in_review` like the
+ * server (a task in review is approved with `awm task done` or sent back in the UI).
  */
 export async function taskClaim(ctx: CliContext, ref: string, opts: CommonOptions): Promise<void> {
   const { api, project } = session(ctx, opts);
@@ -74,6 +75,9 @@ export async function taskClaim(ctx: CliContext, ref: string, opts: CommonOption
   }
   if (task.status === 'done') throw new CliError('Task is done');
   if (task.status === 'blocked') throw new CliError('Task is blocked; set it to todo or in_progress first');
+  if (task.status === 'in_review') {
+    throw new CliError('Task is in review: approve it with "awm task done" or send it back in the AWM UI');
+  }
   const started = await api.call<TaskDetail>({ method: 'PATCH', path: `/api/tasks/${task.id}`, body: { status: 'in_progress' } });
   const who = started.assignedAgent ? `assigned to ${started.assignedAgent.name}` : 'unassigned';
   ctx.stdout(`started ${quoted(started)} (${who}; set AWM_AGENT_ID to claim as an agent)\n`);

@@ -1,7 +1,8 @@
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notLike, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notInArray, notLike, sql } from 'drizzle-orm';
 import {
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
+  NOT_ORPHANABLE_STATUSES,
   STATUSES,
   resolveChangelogRange,
   type ProjectDigest,
@@ -21,6 +22,7 @@ import type { Actor, ServiceContext } from './context.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
+import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
 
 export type DigestService = ReturnType<typeof createDigestService>;
@@ -60,6 +62,7 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
       blocked: d.blocked.total,
       openQuestions: d.questions.total,
       orphaned: d.orphaned.total,
+      inReview: d.inReview.total,
     },
     markdown: renderDigestMarkdown(d),
   };
@@ -139,6 +142,7 @@ export function createDigestService(
         opened,
         blocked: blockedSection(projectId),
         questions: questionsSection(projectId),
+        inReview: inReviewSection(projectId),
         orphaned: orphanedSection(projectId),
         agents: agentsSection(projectId, since, until, closedAll),
       };
@@ -213,8 +217,26 @@ export function createDigestService(
     };
   }
 
+  /** Tasks in review now (CONTRACT "Review gate"), longest waiting first. */
+  function inReviewSection(projectId: string): ProjectDigest['inReview'] {
+    const waiting = and(live(projectId), eq(tasks.status, 'in_review'));
+    return {
+      total: db.select({ n: count() }).from(tasks).where(waiting).get()?.n ?? 0,
+      items: db
+        .select({ taskId: tasks.id, title: tasks.title, agentName: agents.name, summary: tasks.summary, updatedAt: tasks.updatedAt })
+        .from(tasks)
+        .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+        .where(waiting)
+        .orderBy(asc(tasks.updatedAt), asc(tasks.id))
+        .limit(listMax)
+        .all()
+        .map((t) => ({ ...t, summary: clip(parseSummary(t.summary)?.changed) })),
+    };
+  }
+
   function orphanedSection(projectId: string): ProjectDigest['orphaned'] {
-    const stale = and(live(projectId), ne(tasks.status, 'done'), isNotNull(agents.staleAt));
+    // A task in review is never orphaned (CONTRACT "Review gate"), like a done one.
+    const stale = and(live(projectId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNotNull(agents.staleAt));
     return {
       total: db.select({ n: count() }).from(tasks).innerJoin(agents, eq(agents.id, tasks.assignedAgentId)).where(stale).get()?.n ?? 0,
       items: db

@@ -36,6 +36,7 @@ export function statusLine(project: Pick<ProjectWithCounts, 'name' | 'taskCounts
   const c = project.taskCounts;
   const parts = [
     c.in_progress ? `${c.in_progress} doing` : '',
+    c.in_review ? `${c.in_review} in review` : '',
     c.todo ? `${c.todo} todo` : '',
     c.blocked ? `${c.blocked} blocked` : '',
   ].filter(Boolean);

@@ -12,7 +12,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
 
 type StatusTab = 'all' | Status;
-const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'done'];
+const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'in_review', 'done'];
 
 /** Filter-bar select (`padding 7px 10px; 13px`, spec 1.5): native-select width, at most 192px. */
 const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
@@ -30,7 +30,8 @@ const DATE_INPUT = 'py-2';
  * has any), last-updated date range and "Clear filters" (which keeps "Show archived").
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
- * tab bar).
+ * tab bar). The "In review" tab shows with `showReview` (the project's review gate), while tasks are in review, or
+ * while it is the filter (CONTRACT "Review gate").
  */
 export function TaskFilterBar({
   filters,
@@ -41,6 +42,7 @@ export function TaskFilterBar({
   hideStatus = false,
   hideSearch = false,
   hideAgent = false,
+  showReview = false,
   trash,
 }: {
   filters: UiFilters;
@@ -52,6 +54,8 @@ export function TaskFilterBar({
   hideStatus?: boolean;
   hideSearch?: boolean;
   hideAgent?: boolean;
+  /** The project has the review gate on: always offer the "In review" tab. */
+  showReview?: boolean;
   /** "Trash N" toggle at the end of the pills (CONTRACT "Soft delete"); shown while n > 0 or open. */
   trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
@@ -59,9 +63,10 @@ export function TaskFilterBar({
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
   const unknownMilestone =
     filters.milestone && filters.milestone !== 'none' && !milestones.some((m) => m.id === filters.milestone);
-  const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.map((s) => ({
+  const reviewTab = showReview || (counts.in_review ?? 0) > 0 || filters.status === 'in_review';
+  const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.filter((s) => s !== 'in_review' || reviewTab).map((s) => ({
     id: s,
-    label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s]}`,
+    label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s] ?? 0}`,
   }));
   const agentOptions = [
     { value: '', label: 'All agents' },

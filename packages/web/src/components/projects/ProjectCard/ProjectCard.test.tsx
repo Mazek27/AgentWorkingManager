@@ -20,9 +20,10 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   description: 'Local task board for Claude Code agents.',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
+  reviewRequired: false,
   createdAt: at(10 * 24 * 60 * MIN),
   updatedAt: at(3 * 24 * 60 * MIN),
-  taskCounts: { total: 8, todo: 3, in_progress: 2, blocked: 1, done: 2 },
+  taskCounts: { total: 8, todo: 3, in_progress: 2, in_review: 0, blocked: 1, done: 2 },
   archivedCount: 14,
   openQuestions: 2,
   ...extra,
@@ -67,14 +68,14 @@ describe('ProjectCard', () => {
 
   it('skips zero statuses in the counts row and says so without tasks', () => {
     const html = render(
-      <ProjectCard project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, blocked: 0, done: 6 } })} now={NOW} />,
+      <ProjectCard project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, in_review: 0, blocked: 0, done: 6 } })} now={NOW} />,
     );
     expect(html).toContain('2 todo');
     expect(html).toContain('6 done');
     expect(html).not.toContain('in progress');
     expect(html).not.toContain('blocked');
     const empty = render(
-      <ProjectCard project={project({ taskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 } })} now={NOW} />,
+      <ProjectCard project={project({ taskCounts: { total: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 } })} now={NOW} />,
     );
     expect(empty).toContain('No tasks yet');
   });

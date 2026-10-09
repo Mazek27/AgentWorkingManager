@@ -13,6 +13,7 @@ import { FooterActions } from '@/components/task/FooterActions';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
+import { ReviewPanel } from '@/components/task/ReviewPanel';
 import { SubtaskList } from '@/components/task/SubtaskList';
 import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
@@ -72,6 +73,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
 
         <div className="flex flex-wrap items-start gap-7">
           <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-6">
+            {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
             <LinksSection task={task} project={project.data} kind="files" />
@@ -101,6 +103,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               pending={update.isPending}
               milestones={milestones.data ?? []}
               dependencyCandidates={candidates}
+              reviewRequired={project.data?.reviewRequired ?? false}
               onStatusChange={(status) => patch({ status })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}

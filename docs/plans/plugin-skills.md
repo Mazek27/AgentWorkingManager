@@ -1,6 +1,6 @@
 # Plan: plugin-skills
 
-Record of what was built for the AWM milestone "Plugin: skille i konfiguracja" (plugin 0.27.0, no protocol bump).
+Record of what was built for the AWM milestone "Plugin: skille i konfiguracja" (plugin 0.29.0, no protocol bump (protocol 21 at merge time)).
 User documentation lives in `plugin/README.md` (hooks, skills, scripts, statusline, repo settings) and the root
 `README.md` (`awm init`); this file is the design record.
 
@@ -81,7 +81,7 @@ Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks 
 
 ## Protocol decision: no bump
 
-`AWM_PROTOCOL_VERSION` and the plugin `PROTOCOL_VERSION` are unchanged (main is at protocol 19 on this branch's merge base).
+`AWM_PROTOCOL_VERSION` and the plugin `PROTOCOL_VERSION` are unchanged (main is at protocol 21 when this branch merges).
 Per "Protocol versioning" in `docs/CONTRACT.md` a bump is for changed agent behaviour, not for optional tools or wording:
 
 - the four skills are optional and user-invoked; they only orchestrate existing MCP tools (`update_task`, `release_task`,
@@ -91,8 +91,8 @@ Per "Protocol versioning" in `docs/CONTRACT.md` a bump is for changed agent beha
 - no fingerprinted text changed, so `packages/server/src/protocol.test.ts` passes unchanged. The new skills contain no
   protocol number so later bumps never touch them.
 
-Only the plugin got a feature minor bump, 0.27.0 (`plugin.json`, `package.json`, `marketplace.json`, kept equal). If another
-branch already took 0.27.0 at merge time, take the next free minor.
+Only the plugin got a feature minor bump, 0.29.0 (`plugin.json`, `package.json`, `marketplace.json`, kept equal; 0.27.0, 0.27.1 and 0.28.0 were taken
+by other branches that merged first).
 
 ## Known limitations
 

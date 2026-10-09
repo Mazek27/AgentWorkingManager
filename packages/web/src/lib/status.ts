@@ -6,10 +6,26 @@ import type { Status } from '@awm/shared';
 import type { BadgeTone, DotTone } from './tones';
 
 /** Display order of the statuses: kanban columns, stacked status bars, metrics legends. */
-export const STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'done'] as const satisfies readonly Status[];
+export const STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'in_review', 'done'] as const satisfies readonly Status[];
+
+/**
+ * The board's columns: every status, `in_review` only when `showReview` (the project's review gate is on, or tasks are
+ * still in review after it was turned off; CONTRACT "Review gate").
+ */
+export function boardStatuses(showReview: boolean): Status[] {
+  return STATUS_ORDER.filter((s) => s !== 'in_review' || showReview);
+}
+
+/**
+ * Whether a project's board shows (and fetches) the In review column: with the review gate, or while `inReview` tasks
+ * are still in review (CONTRACT "Review gate"). A project without either makes no In review query.
+ */
+export function showReviewColumn(reviewRequired: boolean | undefined, inReview: number): boolean {
+  return !!reviewRequired || inReview > 0;
+}
 
 export interface StatusStyle {
-  /** `To do`, `In progress`, `Blocked`, `Done`. */
+  /** `To do`, `In progress`, `Blocked`, `In review`, `Done`. */
   label: string;
   /** Badge / chip tone (status badge, webhook status filter). */
   badge: BadgeTone;
@@ -55,6 +71,16 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     bar: { projects: 'bg-amber', metrics: 'bg-amber-bar' },
     mark: { glyph: '!', className: 'border-amber bg-amber-chip text-amber-text' },
     glyph: { glyph: '●', className: 'text-amber' },
+  },
+  in_review: {
+    label: 'In review',
+    badge: 'purple',
+    dot: 'purple',
+    text: 'text-purple-text',
+    bar: { projects: 'bg-purple', metrics: 'bg-purple' },
+    // Subtasks never take in_review; the mark / glyph only complete the record.
+    mark: { glyph: '?', className: 'border-purple bg-purple-chip text-purple-text' },
+    glyph: { glyph: '◐', className: 'text-purple' },
   },
   done: {
     label: 'Done',

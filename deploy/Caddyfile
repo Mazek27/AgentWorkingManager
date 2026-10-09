@@ -1,0 +1,34 @@
+# Front door of the AWM board: one stable port, two interchangeable server colours (awm-blue, awm-green).
+# scripts/deploy.mjs starts the idle colour, waits for its health, then stops the old one; this proxy routes
+# to whichever colour is healthy and holds requests for up to 15 s while none is.
+{
+	admin off
+	auto_https off
+	# on a stop/reload let in-flight requests (and SSE streams) end instead of cutting them at once
+	grace_period 10s
+}
+
+:{$AWM_PORT} {
+	reverse_proxy awm-blue:{$AWM_PORT} awm-green:{$AWM_PORT} {
+		lb_policy first
+		lb_try_duration 15s
+		lb_try_interval 250ms
+		fail_duration 5s
+
+		# readiness form: 503 while a colour drains on SIGTERM (plain /api/health stays 200 for clients)
+		health_uri /api/health?ready=1
+		health_interval 1s
+		health_timeout 2s
+		health_status 2xx
+		# the server's Host allowlist rejects the upstream name (awm-blue:PORT), so probe as loopback
+		health_headers {
+			Host 127.0.0.1:{$AWM_PORT}
+		}
+
+		# SSE (/api/events) must stream unbuffered
+		flush_interval -1
+
+		# the original Host header is passed through unchanged (the server checks it against its port)
+		header_down +X-AWM-Upstream {http.reverse_proxy.upstream.hostport}
+	}
+}
