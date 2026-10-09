@@ -182,6 +182,12 @@ describe('reconstruct', () => {
     const nowState = loadBoardState(db, projectId);
     // The purge step really removed something, and the status-only move really renumbered siblings.
     expect(checkpoints.some((cp) => withoutPurged(cp.state, nowState).length < cp.state.length)).toBe(true);
+    const lastStatusMove = sqlite
+      .prepare("SELECT payload FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get() as { payload: string };
+    const statusMove = JSON.parse(lastStatusMove.payload) as Record<string, unknown>;
+    expect(Object.keys(statusMove.positions as Record<string, number>).length).toBeGreaterThan(0);
+    expect(statusMove).not.toHaveProperty('position');
     for (const cp of checkpoints) {
       expect({ label: cp.label, state: plain(svc.timeTravel.reconstruct(projectId, cp.at)) }).toEqual({
         label: cp.label,
