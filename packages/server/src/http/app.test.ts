@@ -1202,6 +1202,42 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     expect(recent(((await links.json()) as Detail).activity[0]!.createdAt)).toBe(true);
   });
 
+  it('a write carrying the header (valid or not) is attributed to the agent but does not refresh its lastSeenAt', async () => {
+    const { agent } = services.agents.register({ name: 'replayer', project: 'demo' });
+    const t = await createTask(agent.projectId);
+    const subId = t.subtasks[0]!.id;
+    const pause = () => new Promise((r) => setTimeout(r, 5));
+    const asAgent = (init: RequestInit, ts?: string): RequestInit => {
+      const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agent.id };
+      if (ts !== undefined) headers['x-awm-original-timestamp'] = ts;
+      return { ...init, headers };
+    };
+    const seen = () => services.agents.get(agent.id)!.lastSeenAt;
+    const before = seen();
+    await pause();
+    const writes: Array<[string, RequestInit]> = [
+      [`/api/tasks/${t.id}/links`, json('POST', { commits: ['abc1234'] })],
+      [`/api/tasks/${t.id}/notes`, json('POST', { text: 'replayed' })],
+      [`/api/tasks/${t.id}/subtasks/sync`, json('PUT', { items: [{ title: 's1', status: 'in_progress' }] })],
+      [`/api/subtasks/${subId}`, json('PATCH', { status: 'done' })],
+    ];
+    for (const [i, [url, init]] of writes.entries()) {
+      const res = await app.request(url, asAgent(init, i % 2 === 0 ? ago(60_000) : 'garbage'));
+      expect(res.status, url).toBe(200);
+    }
+    expect(seen()).toBe(before);
+    const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as {
+      activity: Array<{ type: string; agentId: string | null }>;
+    };
+    for (const type of ['links.changed', 'note.added', 'subtask.status_changed']) {
+      expect(detail.activity.find((a) => a.type === type)?.agentId, type).toBe(agent.id);
+    }
+
+    // Control: the same write without the header is a heartbeat.
+    await app.request(`/api/tasks/${t.id}/notes`, asAgent(json('POST', { text: 'live' })));
+    expect(seen()).not.toBe(before);
+  });
+
   it('a header up to 60 s ahead clamps to now', async () => {
     const p = await createProject();
     const t = await createTask(p.id);
