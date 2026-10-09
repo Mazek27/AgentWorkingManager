@@ -17,6 +17,7 @@ import {
   ScheduleSchema,
   ServerEventSchema,
   TimelineSchema,
+  type Decision,
   type Milestone,
   type MilestoneForecast,
   type MilestoneWithCounts,
@@ -1316,6 +1317,52 @@ describe('task templates over REST', () => {
       'schedule.updated',
       'schedule.created',
     ]);
+  });
+
+  it('decisions: create 201 (proposed / accepted), list filters, PATCH verdicts and edits, 404 / 409 / 400', async () => {
+    const p = await createProject();
+    const base = `/api/projects/${p.id}/decisions`;
+    expect(await (await app.request(base)).json()).toEqual([]);
+    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as { id: string };
+    const created = await app.request(base, json('POST', { title: ' Use SQLite ', decision: 'WAL mode', taskId: task.id }));
+    expect(created.status).toBe(201);
+    const a = (await created.json()) as Decision;
+    expect(a).toMatchObject({ number: 1, title: 'Use SQLite', status: 'proposed', taskId: task.id, taskTitle: 'T', agentName: null });
+    const b = (await (await app.request(base, json('POST', { title: 'Hono', decision: 'h', status: 'accepted' }))).json()) as Decision;
+    expect(b).toMatchObject({ number: 2, status: 'accepted' });
+
+    expect((await app.request(base, json('POST', { title: '', decision: 'x' }))).status).toBe(400);
+    expect((await app.request(base, json('POST', { title: 'x', decision: 'x', status: 'superseded' }))).status).toBe(400);
+    expect((await app.request(base, json('POST', { title: 'x', decision: 'x', taskId: 'nope' }))).status).toBe(404);
+    expect((await app.request(base, json('POST', { title: 'x', decision: 'x', supersedesId: a.id }))).status).toBe(409);
+    expect((await app.request('/api/projects/nope/decisions')).status).toBe(404);
+
+    const accepted = await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'accepted', consequences: 'No server' }));
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({ status: 'accepted', consequences: 'No server' });
+    expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'rejected' }))).status).toBe(409);
+    expect((await app.request('/api/decisions/nope', json('PATCH', { title: 'y' }))).status).toBe(404);
+    expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'superseded' }))).status).toBe(400);
+    const next = (await (await app.request(base, json('POST', { title: 'Postgres', decision: 'p', supersedesId: a.id, status: 'accepted' }))).json()) as Decision;
+    expect(await (await app.request(`/api/decisions/${a.id}`)).json()).toMatchObject({ status: 'superseded', supersededById: next.id, supersededByNumber: 3 });
+    expect((await app.request('/api/decisions/nope')).status).toBe(404);
+
+    const titles = async (q: string) => ((await (await app.request(`${base}?${q}`)).json()) as Decision[]).map((d) => d.title);
+    expect(await titles('')).toEqual(['Use SQLite', 'Hono', 'Postgres']);
+    expect(await titles('status=accepted')).toEqual(['Hono', 'Postgres']);
+    expect(await titles(`taskId=${task.id}&status=`)).toEqual(['Use SQLite']);
+    expect((await app.request(`${base}?status=nope`)).status).toBe(400);
+  });
+
+  it('attributes decisions created over REST to the agent from x-awm-agent-id', async () => {
+    const { agent, project } = services.agents.register({ name: 'dec', project: 'demo' });
+    const res = await app.request(`/api/projects/${project.id}/decisions`, {
+      ...json('POST', { title: 't', decision: 'd' }),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    expect(await res.json()).toMatchObject({ agentId: agent.id, agentName: 'dec' });
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
+    expect(acts[0]).toMatchObject({ type: 'decision.proposed', agentName: 'dec', payload: { number: 1, title: 't' } });
   });
 
   it('attributes template changes to the agent from x-awm-agent-id', async () => {

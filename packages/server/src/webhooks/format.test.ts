@@ -34,6 +34,26 @@ describe('summaryLine', () => {
   });
 });
 
+describe('summaryLine (decisions)', () => {
+  const d = (event: WebhookEnvelope['event'], data: Record<string, unknown>) =>
+    summaryLine(env({ event, task: null, data: { number: 3, title: 'Use SQLite', ...data } }));
+
+  it('describes proposed, accepted, rejected, updated and superseded decisions', () => {
+    expect(d('decision.proposed', {})).toBe('awm: claude-code proposed decision ADR-3 "Use SQLite"');
+    expect(d('decision.accepted', {})).toBe('awm: claude-code accepted decision ADR-3 "Use SQLite"');
+    expect(d('decision.rejected', {})).toBe('awm: claude-code rejected decision ADR-3 "Use SQLite"');
+    expect(d('decision.updated', {})).toBe('awm: claude-code updated decision ADR-3 "Use SQLite"');
+    expect(d('decision.superseded', { byNumber: 5 })).toBe('awm: claude-code superseded decision ADR-3 "Use SQLite" by ADR-5');
+  });
+
+  it('falls back to ? for missing numbers and titles', () => {
+    expect(summaryLine(env({ event: 'decision.accepted', task: null, data: {} }))).toBe('awm: claude-code accepted decision ADR-? "?"');
+    expect(summaryLine(env({ event: 'decision.superseded', task: null, data: { number: 1, title: 'x' } }))).toBe(
+      'awm: claude-code superseded decision ADR-1 "x" by ADR-?',
+    );
+  });
+});
+
 describe('renderBody', () => {
   it('json equals the envelope', () => {
     const e = env();

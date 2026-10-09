@@ -11,6 +11,7 @@ import {
   type DodItem,
   type HandoffBrief,
   type Project,
+  type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
   type RegisterAgentInput,
@@ -23,7 +24,7 @@ import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
-import { milestoneNamesOf, recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
+import { milestoneNamesOf, notesAndDecisionsShort, recentHandoffs, tasksInProject, templateNamesOf } from './task-queries.js';
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
@@ -40,8 +41,10 @@ export interface RegisterResult {
   liveAgents: AgentRef[];
   /** Latest handoffs in the project (REGISTER_HANDOFF_LIMIT, newest first, truncated). */
   recentHandoffs: HandoffBrief[];
-  /** Short form of the project's notes (PROJECT_NOTES_SHORT_MAX); null when there are none. */
+  /** Short form of the project's notes; null when there are none. Shares PROJECT_NOTES_SHORT_MAX with `decisions`. */
   projectNotes: ProjectNotesShort | null;
+  /** Short form of the accepted decisions, newest first (shortenNotesAndDecisions); null when there are none. */
+  decisions: ProjectDecisionsShort | null;
   /** Names of the project's task templates, sorted (pass one as create_task `template`). */
   templates: string[];
   /** Names of the project's milestones, sorted (pass one as create_task / list_tasks `milestone`). */
@@ -194,6 +197,9 @@ export function createAgentsService(
       const t = Date.now();
       const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t, staleAfterMs));
       const own = claimable.filter((task) => task.assignedAgentId === agent.id);
+      // Notes and accepted decisions share one PROJECT_NOTES_SHORT_MAX budget (CONTRACT "Decision log").
+      const notes = deps.projects.getNotes(project.id);
+      const { lines: decisionLines, short } = notesAndDecisionsShort(db, project.id, notes.notes);
       return {
         agent,
         project,
@@ -202,7 +208,8 @@ export function createAgentsService(
         unreadMessages: unreadCountFor(db, agent),
         liveAgents: liveAgentsOf(db, project.id, agent.id, t),
         recentHandoffs: recentHandoffs(db, project.id, REGISTER_HANDOFF_LIMIT),
-        projectNotes: deps.projects.getNotesShort(project.id),
+        projectNotes: short.notes ? { ...short.notes, version: notes.version } : null,
+        decisions: short.decisions ? { ...short.decisions, count: decisionLines.length } : null,
         templates: templateNamesOf(db, project.id),
         milestones: milestoneNamesOf(db, project.id),
         definitionOfDone: project.definitionOfDone,

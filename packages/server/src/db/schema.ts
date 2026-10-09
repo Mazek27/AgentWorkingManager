@@ -1,7 +1,8 @@
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
+  DECISION_STATUSES,
   DELIVERY_STATUSES,
   QUESTION_STATUSES,
   STATUSES,
@@ -259,6 +260,36 @@ export const documentVersions = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (t) => [uniqueIndex('document_versions_doc_version_uq').on(t.documentId, t.version)],
+);
+
+/**
+ * Decision log (CONTRACT "Decision log"): per-project ADRs, `number` sequential per project (unique index), assigned
+ * by the service inside the create transaction. `supersedesId` = the decision this one replaces once accepted. The
+ * task link is cleared when the task is purged; no FK on the author (name denormalised, like activity).
+ */
+export const decisions = sqliteTable(
+  'decisions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    context: text('context'),
+    decision: text('decision').notNull(),
+    consequences: text('consequences'),
+    status: text('status', { enum: DECISION_STATUSES }).notNull().default('proposed'),
+    supersedesId: text('supersedes_id').references((): AnySQLiteColumn => decisions.id, { onDelete: 'set null' }),
+    taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    /** When it was accepted or rejected; null while proposed. */
+    decidedAt: text('decided_at'),
+  },
+  (t) => [uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number), index('decisions_task_idx').on(t.taskId)],
 );
 
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */

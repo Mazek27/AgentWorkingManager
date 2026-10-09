@@ -20,6 +20,7 @@ describe('openDb / migrations', () => {
         'message_cursors',
         'messages',
         'milestones',
+        'decisions',
         'document_versions',
         'note_entries',
         'note_versions',
@@ -616,6 +617,50 @@ describe('migration 0019_schedules', () => {
     expect(indexes).toContain('schedules_due_idx');
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
     expect(sqlite.prepare('SELECT COUNT(*) FROM schedules').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0020_decisions', () => {
+  it('adds the decisions table to a DB at 0018; unique number per project, status CHECK, cascades and SET NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0020'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Task', 'todo', 1, ts, ts);
+
+    const upTo0020 = MIGRATIONS.filter((m) => m.id < '0021');
+    expect(runMigrations(sqlite, upTo0020)).toEqual(['0020_decisions']);
+    expect(runMigrations(sqlite, upTo0020)).toEqual([]);
+    expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'decisions'").pluck().get()).toBe('decisions');
+
+    const add = sqlite.prepare(
+      'INSERT INTO decisions (id, project_id, number, title, decision, status, supersedes_id, task_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('d1', 'p', 1, 'One', 'do one', 'accepted', null, 't', ts, ts);
+    add.run('d2', 'p', 2, 'Two', 'do two', 'proposed', 'd1', null, ts, ts);
+    add.run('d3', 'q', 1, 'Other project', 'ok', 'proposed', null, null, ts, ts); // numbers are per project
+    expect(sqlite.prepare("SELECT status FROM decisions WHERE id = 'd3'").pluck().get()).toBe('proposed');
+    expect(() => add.run('d4', 'p', 1, 'Dup', 'x', 'proposed', null, null, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => add.run('d5', 'p', 3, 'Bad', 'x', 'maybe', null, null, ts, ts)).toThrow(/CHECK/);
+    ['proposed', 'accepted', 'rejected', 'superseded'].forEach((status, i) => {
+      add.run(`s-${status}`, 'q', 10 + i, status, 'x', status, null, null, ts, ts);
+    });
+    expect(() => add.run('d6', 'p', 4, 'Orphan', 'x', 'proposed', null, 'nope', ts, ts)).toThrow(/FOREIGN KEY/);
+
+    // Deleting the task or the superseded decision only unlinks; deleting the project removes its decisions.
+    sqlite.prepare("DELETE FROM tasks WHERE id = 't'").run();
+    expect(sqlite.prepare("SELECT task_id FROM decisions WHERE id = 'd1'").pluck().get()).toBeNull();
+    sqlite.prepare("DELETE FROM decisions WHERE id = 'd1'").run();
+    expect(sqlite.prepare("SELECT supersedes_id FROM decisions WHERE id = 'd2'").pluck().get()).toBeNull();
+    sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
+    expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'p'").pluck().get()).toBe(0);
+    expect(sqlite.prepare("SELECT COUNT(*) FROM decisions WHERE project_id = 'q'").pluck().get()).toBeGreaterThan(0);
     sqlite.close();
   });
 });

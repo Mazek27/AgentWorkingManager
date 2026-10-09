@@ -1823,7 +1823,6 @@ describe('project notes', () => {
   it('getNotes returns version 0 and null notes for a project without notes; NotFoundError for unknown id', () => {
     const p = svc.projects.create({ name: 'demo' });
     expect(svc.projects.getNotes(p.id)).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
-    expect(svc.projects.getNotesShort(p.id)).toBeNull();
     expect(() => svc.projects.getNotes('nope')).toThrow(NotFoundError);
     expect(() => svc.projects.setNotes('nope', { text: 'x' })).toThrow(NotFoundError);
   });
@@ -1908,7 +1907,6 @@ describe('project notes', () => {
     const n = svc.projects.setNotes(p.id, { text: '   ' });
     expect(n).toMatchObject({ notes: null, version: 2 });
     expect(svc.projects.getNotes(p.id)).toMatchObject({ notes: null, version: 2 });
-    expect(svc.projects.getNotesShort(p.id)).toBeNull();
     expect(notesActivity(p.id)[0]!.payload).toMatchObject({ mode: 'replace', version: 2, length: 0, prevLength: 5 });
     expect(svc.projects.setNotes(p.id, { text: 'Again', mode: 'append' })).toMatchObject({ notes: 'Again', version: 3 });
   });

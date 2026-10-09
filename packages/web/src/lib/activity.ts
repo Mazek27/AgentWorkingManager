@@ -16,6 +16,9 @@ function statusText(v: unknown): string {
   return s ? statusLabel(s as Status) : '?';
 }
 
+/** `ADR-3 "Use SQLite"` from a `decision.*` payload. */
+const adr = (p: Record<string, unknown>) => `ADR-${Number(p.number) || '?'} "${truncate(str(p.title))}"`;
+
 /** A reorder (`changed: ['position']` with 1-based `from` / `to`) from the move routes. */
 function isMove(p: Record<string, unknown>): p is { changed: string[]; from: number; to: number } {
   return (
@@ -138,6 +141,16 @@ export function describeActivity(a: Activity): string {
       const n = Number(p.detachedTasks) || 0;
       return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} left without one)` : ''}`;
     }
+    case 'decision.proposed':
+      return `proposed ${adr(p)}${typeof p.supersedes === 'number' ? ` (supersedes ADR-${p.supersedes})` : ''}`;
+    case 'decision.accepted':
+      return p.created === true ? `recorded ${adr(p)} as accepted` : `accepted ${adr(p)}`;
+    case 'decision.rejected':
+      return `rejected ${adr(p)}`;
+    case 'decision.superseded':
+      return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
+    case 'decision.updated':
+      return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':
