@@ -16,6 +16,13 @@ import {
   upsertAwmHooks,
 } from './hooks.js';
 import {
+  assertStatusLineScript,
+  buildStatusLineCommand,
+  inspectStatusLine,
+  removeAwmStatusLine,
+  upsertAwmStatusLine,
+} from './statusline.js';
+import {
   REPO_SETTINGS_FILE,
   type RepoSettingsInspection,
   defaultRepoSettingsText,
@@ -52,6 +59,11 @@ export interface InitOptions {
    * already installed AWM hooks (and adds none).
    */
   hooks?: HookSet[] | 'none';
+  /**
+   * `'on'` installs the AWM statusline segment (`statusLine`) into `.claude/settings.local.json` (a custom
+   * statusLine is never replaced), `'none'` removes an AWM one. Undefined refreshes an installed AWM statusLine.
+   */
+  statusline?: 'on' | 'none';
   /** AWM plugin directory (default: env AWM_PLUGIN_DIR, else found from this module's location). */
   pluginDir?: string;
   /**
@@ -84,6 +96,7 @@ export interface TokenHeaderInspection {
 }
 
 export type HooksAction = 'created' | 'updated' | 'unchanged' | 'removed' | 'skipped';
+export type StatusLineAction = 'created' | 'updated' | 'unchanged' | 'removed' | 'custom' | 'skipped';
 
 export interface InitResult {
   mcpJsonPath: string;
@@ -97,6 +110,8 @@ export interface InitResult {
   hooksAction: HooksAction;
   /** Scripts of the AWM hooks present after this run. */
   hookScripts: string[];
+  /** What happened to the AWM `statusLine` in settings.local.json (`custom` = a user's own statusLine was left alone). */
+  statuslineAction: StatusLineAction;
   /** The Authorization header of mcpServers.awm after this run. */
   tokenHeader: TokenHeaderInspection;
   repoSettingsPath: string;
@@ -122,6 +137,7 @@ export interface RemoveResult {
 }
 
 export type HooksState = 'none' | 'current' | 'outdated' | 'unknown';
+export type StatusLineState = 'none' | 'current' | 'outdated' | 'custom' | 'unknown';
 
 export interface CheckResult {
   claudeMdPath: string;
@@ -132,6 +148,8 @@ export interface CheckResult {
   message: string;
   settingsPath: string;
   hooks: { state: HooksState; scripts: string[]; message: string };
+  /** Informational only (never changes the exit code). */
+  statusline: { state: StatusLineState; message: string };
   mcpJsonPath: string;
   /** Informational only (never changes the exit code). */
   tokenHeader: TokenHeaderInspection;
@@ -278,15 +296,18 @@ const isEmptyObject = (v: Settings) => Object.keys(v).length === 0;
 /** Non-default MCP URL (passed to the hooks as --awm-url), else undefined. */
 const hookUrl = (url: string) => (url === DEFAULT_MCP_URL ? undefined : url);
 
-/** Hints for installed hooks: hooks disabled in the settings, settings.local.json not git-ignored. */
-async function hookWarnings(targetDir: string, settings: Settings): Promise<string[]> {
+/**
+ * Hints for installed hooks / statusline: hooks disabled in the settings (`hooks` only), settings.local.json not
+ * git-ignored (the entries hold machine-specific paths).
+ */
+async function hookWarnings(targetDir: string, settings: Settings, what: { hooks: boolean }): Promise<string[]> {
   const warnings: string[] = [];
-  if (settings.disableAllHooks === true) {
+  if (what.hooks && settings.disableAllHooks === true) {
     warnings.push(`${SETTINGS_FILE} has "disableAllHooks": true, so Claude Code will not run the AWM hooks.`);
   }
   const gitignore = await readIfExists(path.join(targetDir, '.gitignore'));
   if (gitignore !== null && !gitignore.includes('settings.local.json')) {
-    warnings.push(`.gitignore does not mention settings.local.json; the AWM hooks hold machine-specific paths (add .claude/settings.local.json).`);
+    warnings.push(`.gitignore does not mention settings.local.json; the AWM entries hold machine-specific paths (add .claude/settings.local.json).`);
   }
   return warnings;
 }
@@ -325,6 +346,62 @@ function planHooks(current: Settings | null, opts: InitOptions, url: string): Ho
   const scripts = [...new Set(selected.map((t) => t.script))];
   const action: HooksAction = current === null ? 'created' : sameJson(current, next) ? 'unchanged' : 'updated';
   return { next, action, scripts, warnings: [] };
+}
+
+interface StatusLinePlan {
+  next: Settings | null;
+  action: StatusLineAction;
+  warnings: string[];
+}
+
+export const CUSTOM_STATUSLINE_WARNING =
+  'statusLine already set to a custom command; left unchanged (call awm-status.mjs from your own statusline script, see the plugin README)';
+
+/**
+ * Applies `opts.statusline` to `base` (the settings after the hooks plan; null = no file and nothing to write).
+ * Throws before anything is written (missing plugin dir / script for an explicit `on`).
+ */
+function planStatusLine(base: Settings | null, opts: InitOptions, url: string): StatusLinePlan {
+  const settings = base ?? {};
+  const kind = inspectStatusLine(settings);
+  if (opts.statusline === 'none') {
+    if (kind !== 'awm') return { next: base, action: 'skipped', warnings: [] };
+    return { next: removeAwmStatusLine(settings), action: 'removed', warnings: [] };
+  }
+  let pluginDir: string;
+  if (opts.statusline === undefined) {
+    if (kind !== 'awm') return { next: base, action: 'skipped', warnings: [] };
+    try {
+      pluginDir = resolvePluginDir(opts.pluginDir);
+      assertStatusLineScript(pluginDir);
+    } catch (err) {
+      return { next: base, action: 'skipped', warnings: [`AWM statusline left unchanged: ${(err as Error).message}`] };
+    }
+  } else {
+    pluginDir = resolvePluginDir(opts.pluginDir);
+    assertStatusLineScript(pluginDir);
+  }
+  const { next, action } = upsertAwmStatusLine(settings, buildStatusLineCommand(pluginDir, { url: hookUrl(url) }));
+  if (action === 'custom') return { next: base, action, warnings: [CUSTOM_STATUSLINE_WARNING] };
+  return { next, action, warnings: [] };
+}
+
+/** State of the AWM statusLine in `settings` compared with what `awm init` would write now. */
+function checkStatusLine(settings: Settings | null, opts: { pluginDir?: string; url?: string }): CheckResult['statusline'] {
+  const kind = inspectStatusLine(settings ?? {});
+  if (kind === 'none') return { state: 'none', message: 'no AWM statusline (awm init --statusline adds it)' };
+  if (kind === 'custom') return { state: 'custom', message: 'statusLine is a custom command (awm init leaves it alone)' };
+  let command: string;
+  try {
+    const pluginDir = resolvePluginDir(opts.pluginDir);
+    assertStatusLineScript(pluginDir);
+    command = buildStatusLineCommand(pluginDir, { url: hookUrl(opts.url ?? DEFAULT_MCP_URL) });
+  } catch (err) {
+    return { state: 'unknown', message: `AWM statusline installed; cannot verify: ${(err as Error).message}` };
+  }
+  return upsertAwmStatusLine(settings ?? {}, command).action === 'unchanged'
+    ? { state: 'current', message: 'AWM statusline current' }
+    : { state: 'outdated', message: 'AWM statusline outdated (run awm init to refresh)' };
 }
 
 /** State of the AWM hooks in `settings` compared with what `awm init` would write now. */
@@ -424,6 +501,12 @@ export async function runCheck(opts: {
   } catch (err) {
     hooks = { state: 'unknown', scripts: [], message: (err as Error).message };
   }
+  let statusline: CheckResult['statusline'];
+  try {
+    statusline = checkStatusLine(await readJsonObject(settingsPath), opts);
+  } catch (err) {
+    statusline = { state: 'unknown', message: (err as Error).message };
+  }
   const blockExit = CHECK_EXIT[info.state];
   const exitCode = blockExit === 0 && hooks.state === 'outdated' ? 1 : blockExit;
   const mcpJsonPath = path.join(targetDir, '.mcp.json');
@@ -443,6 +526,7 @@ export async function runCheck(opts: {
     message: checkMessage(info),
     settingsPath,
     hooks,
+    statusline,
     mcpJsonPath,
     tokenHeader,
     repoSettings,
@@ -469,6 +553,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   const settingsPath = path.join(targetDir, SETTINGS_FILE);
   const settings = await readJsonObject(settingsPath);
   const hooks = planHooks(settings, opts, url);
+  const statusline = planStatusLine(hooks.next, opts, url);
 
   await mkdir(targetDir, { recursive: true });
 
@@ -484,18 +569,21 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   else claudeMdAction = previous.state === 'missing' ? 'appended' : 'updated';
   if (next !== existing) await writeFile(claudeMdPath, next, 'utf8');
 
-  // (c) .claude/settings.local.json — AWM hook entries (only when something changes).
-  const warnings = [...token.warnings, ...hooks.warnings];
-  if (hooks.next !== null && !sameJson(settings, hooks.next)) {
-    if (settings !== null && isEmptyObject(hooks.next)) {
+  // (c) .claude/settings.local.json — AWM hook entries and statusLine, written once (only when something changes).
+  const warnings = [...token.warnings, ...hooks.warnings, ...statusline.warnings];
+  const finalSettings = statusline.next;
+  if (finalSettings !== null && !sameJson(settings, finalSettings)) {
+    if (settings !== null && isEmptyObject(finalSettings)) {
       await deleteSettingsFile(settingsPath);
     } else {
       await mkdir(path.dirname(settingsPath), { recursive: true });
-      await writeFile(settingsPath, jsonText(hooks.next), 'utf8');
+      await writeFile(settingsPath, jsonText(finalSettings), 'utf8');
     }
   }
-  if (hooks.next !== null && hooks.scripts.length > 0 && hooks.action !== 'skipped') {
-    warnings.push(...(await hookWarnings(targetDir, hooks.next)));
+  const hooksInstalled = hooks.scripts.length > 0 && hooks.action !== 'skipped';
+  const statuslineInstalled = statusline.action === 'created' || statusline.action === 'updated' || statusline.action === 'unchanged';
+  if (finalSettings !== null && (hooksInstalled || statuslineInstalled)) {
+    warnings.push(...(await hookWarnings(targetDir, finalSettings, { hooks: hooksInstalled })));
   }
 
   // (d) .claude/awm.json — plugin defaults, only when absent (an existing file is never read or changed).
@@ -519,6 +607,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     settingsPath,
     hooksAction: hooks.action,
     hookScripts: hooks.scripts,
+    statuslineAction: statusline.action,
     tokenHeader: inspectTokenHeader(config),
     repoSettingsPath,
     repoSettingsAction,
@@ -528,7 +617,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
 
 /**
  * `awm init --remove`: undoes what `awm init` wrote — `mcpServers.awm` in .mcp.json, the CLAUDE.md block and the
- * AWM hooks in .claude/settings.local.json. A file left empty (`{}` / blank) is deleted; foreign content stays.
+ * AWM hooks and statusLine in .claude/settings.local.json. A file left empty (`{}` / blank) is deleted; foreign content stays.
  * Reads everything first, so a corrupt block or invalid JSON leaves every file untouched.
  */
 export async function runRemove(opts: { targetDir: string }): Promise<RemoveResult> {
@@ -586,8 +675,8 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
 
   // .claude/settings.local.json
   let settingsAction: RemoveAction = 'absent';
-  if (settings && installedAwmScripts(settings).length > 0) {
-    const next = removeAwmHooks(settings);
+  if (settings && (installedAwmScripts(settings).length > 0 || inspectStatusLine(settings) === 'awm')) {
+    const next = removeAwmStatusLine(removeAwmHooks(settings));
     if (isEmptyObject(next)) {
       await deleteSettingsFile(settingsPath);
       settingsAction = 'deleted';
