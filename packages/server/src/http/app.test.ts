@@ -765,12 +765,16 @@ describe('agent cleanup over REST', () => {
     expect(acts.find((a) => a.type === 'agent.restored')).toMatchObject({ agentName: 'gone', payload: { name: 'gone' } });
   });
 
-  it('an agent finishing its only task over REST is removed', async () => {
+  it('an agent finishing its only task over REST is removed; the heartbeat keeps it removed', async () => {
     const { agent, project } = services.agents.register({ name: 'finisher', project: 'demo' });
     services.projects.update(project.id, { agentCleanup: { enabled: true } });
     const task = services.tasks.claim(services.tasks.create({ projectId: project.id, title: 'T' }).id, agent.id);
     const res = await app.request(`/api/tasks/${task.id}`, asAgent(agent.id, 'PATCH', { status: 'done' }));
     expect(res.status).toBe(200);
+    expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
+    expect(await ids(`/api/projects/${project.id}/agents`)).toEqual([]);
+
+    expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
     expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
     expect(await ids(`/api/projects/${project.id}/agents`)).toEqual([]);
   });

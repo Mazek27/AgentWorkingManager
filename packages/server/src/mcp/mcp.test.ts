@@ -1625,7 +1625,7 @@ describe('MCP resources', () => {
 });
 
 describe('agent cleanup over MCP', () => {
-  it('an agent finishing its only task with update_task is removed; its next tool call restores it', async () => {
+  it('an agent finishing its only task with update_task is removed; the heartbeat keeps it removed; its next tool call restores it', async () => {
     const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'cleaner', project: 'cleanup' });
     services.projects.update(projectId, { agentCleanup: { enabled: true } });
     const task = services.tasks.create({ projectId, title: 'Only task' });
@@ -1639,6 +1639,12 @@ describe('agent cleanup over MCP', () => {
     });
     expect(done.status).toBe('done');
     expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
+    expect(services.agents.list(projectId)).toEqual([]);
+
+    // The plugin's turn-end heartbeat (POST /api/agents/:id/heartbeat -> agents.heartbeat) does not restore it.
+    const removedAt = services.agents.get(agentId)!.removedAt;
+    const hb = services.agents.heartbeat(agentId);
+    expect(hb.removedAt).toBe(removedAt);
     expect(services.agents.list(projectId)).toEqual([]);
 
     await call('list_tasks', { projectId, agentId });
