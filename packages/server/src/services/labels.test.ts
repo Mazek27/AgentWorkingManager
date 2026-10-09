@@ -104,10 +104,8 @@ describe('labels service', () => {
 
   it('upsertByName keeps the colour when omitted; delete detaches tasks and counts them', () => {
     const { project, actor } = setup();
-    expect(svc.labels.upsertByName({ projectId: project.id, name: 'bug', color: 'pink' }, actor)).toMatchObject({
-      label: { name: 'bug', color: 'pink' },
-      created: true,
-    });
+    const created = svc.labels.upsertByName({ projectId: project.id, name: 'bug', color: 'pink' }, actor);
+    expect(created).toMatchObject({ label: { name: 'bug', color: 'pink' }, created: true });
     expect(svc.labels.upsertByName({ projectId: project.id, name: 'BUG' }, actor)).toMatchObject({
       label: { name: 'bug', color: 'pink' },
       created: false,
@@ -117,7 +115,11 @@ describe('labels service', () => {
     svc.tasks.delete(gone.id);
     events.length = 0;
     expect(svc.labels.deleteByName(project.id, 'Bug', actor).name).toBe('bug');
-    expect(labelActivity(project.id)[0]).toEqual(['label.deleted', { name: 'bug', detachedTasks: 1 }]);
+    // Undo data (time travel): the label id and every task that lost it, the trashed one included.
+    expect(labelActivity(project.id)[0]).toEqual([
+      'label.deleted',
+      { name: 'bug', detachedTasks: 1, labelId: created.label.id, taskIds: expect.arrayContaining([t.id, gone.id]) },
+    ]);
     expect(events).toEqual(
       expect.arrayContaining([
         { type: 'label.changed', projectId: project.id },
@@ -179,9 +181,11 @@ describe('task labels', () => {
     const updated = svc.tasks.update(t.id, { labels: ['API', 'bug'], title: 'T2' }, actor);
     expect(updated.labels.map((l) => l.id)).toEqual([api!.id, bug!.id]);
     expect(updated.updatedAt > '2000-01-01T00:00:00.000Z').toBe(true);
+    // `before` = the undo data (time travel): the replaced title and label ids (sorted).
     expect(updated.activity.find((x) => x.type === 'task.updated')?.payload).toEqual({
       changed: ['title', 'labels'],
       labels: { added: ['api'], removed: ['UI'] },
+      before: { title: 'T', labels: [bug!.id, ui!.id].sort() },
     });
     backdate(t.id);
     const before = svc.activity.listForTask(t.id, 100).length;
@@ -194,6 +198,7 @@ describe('task labels', () => {
     expect(cleared.activity.find((x) => x.type === 'task.updated')?.payload).toEqual({
       changed: ['labels'],
       labels: { added: [], removed: ['api', 'bug'] },
+      before: { labels: [api!.id, bug!.id].sort() },
     });
     expect(() => svc.tasks.update(t.id, { labels: ['nope'] })).toThrow('Label not found: nope (available: api, bug, UI)');
     expect(svc.tasks.update(t.id, { labelIds: [ui!.id] }).labels.map((l) => l.name)).toEqual(['UI']);

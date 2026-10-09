@@ -184,13 +184,20 @@ export function createLabelsService(
     return ctx.mutate(() => {
       const cur = mustGet(id);
       const detached = liveTaskCount(id);
+      // Every task that loses the label (deleted ones too): time travel puts it back on them (like milestone.deleted).
+      const taskIds = db
+        .select({ id: taskLabels.taskId })
+        .from(taskLabels)
+        .where(eq(taskLabels.labelId, id))
+        .all()
+        .map((r) => r.id);
       // ON DELETE CASCADE removes the task_labels rows (live and deleted tasks) in the same statement.
       db.delete(labels).where(eq(labels.id, id)).run();
       deps.activity.record({
         projectId: cur.projectId,
         agentId: actor?.agentId,
         type: 'label.deleted',
-        payload: { name: cur.name, detachedTasks: detached },
+        payload: { name: cur.name, detachedTasks: detached, labelId: id, taskIds },
       });
       emit(cur.projectId);
       if (detached > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });
