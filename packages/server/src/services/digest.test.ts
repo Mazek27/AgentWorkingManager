@@ -3,7 +3,7 @@ import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, type ProjectDig
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { renderDigestMarkdown } from './digest-markdown.js';
+import { mdEscape, renderDigestMarkdown } from './digest-markdown.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -77,7 +77,7 @@ describe('digest.build', () => {
     const d = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
     ProjectDigestSchema.parse(d);
     expect(d.since).toBe('2026-09-29T00:00:00.000Z');
-    expect(d.until).toBe('2026-10-05T23:59:59.999Z');
+    expect(d.until).toBe('2026-10-06T00:00:00.000Z'); // date-only until = start of the next day (exclusive)
     expect(d.generatedAt).toBe('2026-10-05T08:00:00.000Z');
 
     expect(d.closed.total).toBe(1);
@@ -126,11 +126,55 @@ describe('digest.build', () => {
     for (let i = 0; i < DIGEST_LIMITS.listMax + 5; i++) svc.tasks.create({ projectId: project.id, title: `Task ${i}` });
     const long = svc.tasks.create({ projectId: project.id, title: 'Long' });
     svc.questions.ask(long.id, { question: 'q'.repeat(1000) });
+    clockNow = new Date('2026-10-05T08:00:01Z'); // the window ends before `until` (half-open)
     const d = svc.digest.build(project.id);
     expect(d.opened.total).toBe(DIGEST_LIMITS.listMax + 6);
     expect(d.opened.items).toHaveLength(DIGEST_LIMITS.listMax);
     expect(d.questions.items[0]!.question).toHaveLength(DIGEST_LIMITS.textMax);
     expect(renderDigestMarkdown(d)).toContain('- … and 6 more tasks');
+  });
+
+  it('bounds the blocked section: capped list, true total, reasons only for the shown items', () => {
+    const { project } = setup();
+    for (let i = 0; i < DIGEST_LIMITS.listMax + 3; i++) {
+      const t = svc.tasks.create({ projectId: project.id, title: `Stuck ${i}` });
+      svc.tasks.addNote(t.id, { text: `old ${i}` });
+      svc.tasks.addNote(t.id, { text: `why ${i}` });
+      svc.tasks.update(t.id, { status: 'blocked' });
+    }
+    const d = svc.digest.build(project.id);
+    expect(d.blocked.total).toBe(DIGEST_LIMITS.listMax + 3);
+    expect(d.blocked.items).toHaveLength(DIGEST_LIMITS.listMax);
+    expect(d.blocked.items.every((b) => /^why \d+$/.test(b.reason ?? ''))).toBe(true); // the newest note
+    expect(renderDigestMarkdown(d)).toContain('- … and 3 more blocked items');
+  });
+
+  it('windows are half-open [since, until): an instant on the edge belongs to exactly one window', () => {
+    const { project } = setup();
+    at('2026-10-01T00:00:00Z');
+    svc.tasks.create({ projectId: project.id, title: 'On the edge' });
+    const first = svc.digest.build(project.id, { since: '2026-09-24T00:00:00Z', until: '2026-10-01T00:00:00Z' });
+    const second = svc.digest.build(project.id, { since: '2026-10-01T00:00:00Z', until: '2026-10-08T00:00:00Z' });
+    expect(first.opened.items.map((t) => t.title)).toEqual([]);
+    expect(second.opened.items.map((t) => t.title)).toEqual(['On the edge']);
+    expect(first.agents.total + second.agents.total).toBe(0);
+    // A date-only until is the whole day (the next midnight, exclusive).
+    at('2026-10-02T23:59:59.999Z');
+    svc.tasks.create({ projectId: project.id, title: 'Late' });
+    const day = svc.digest.build(project.id, { since: '2026-10-02', until: '2026-10-02' });
+    expect(day.until).toBe('2026-10-03T00:00:00.000Z');
+    expect(day.opened.items.map((t) => t.title)).toEqual(['Late']);
+    // since === until is an empty window, not an error.
+    expect(svc.digest.build(project.id, { since: '2026-10-01T00:00:00Z', until: '2026-10-01T00:00:00Z' }).opened.total).toBe(0);
+  });
+
+  it('a task closed exactly at until is not in that window but in the next one', () => {
+    const { project } = setup();
+    at('2026-10-03T00:00:00Z');
+    const t = svc.tasks.create({ projectId: project.id, title: 'Done on the edge' });
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.digest.build(project.id, { since: '2026-09-26T00:00:00Z', until: '2026-10-03T00:00:00Z' }).closed.total).toBe(0);
+    expect(svc.digest.build(project.id, { since: '2026-10-03T00:00:00Z', until: '2026-10-10T00:00:00Z' }).closed.total).toBe(1);
   });
 
   it('is read-only (no activity, no events) and rejects since after until / unknown projects', () => {
@@ -162,7 +206,7 @@ describe('renderDigestMarkdown', () => {
     const md = renderDigestMarkdown(svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' }));
     expect(md.split('\n').filter((l) => l.startsWith('#') || l.startsWith('_'))).toEqual([
       '# demo digest',
-      '_2026-09-29 00:00 to 2026-10-05 23:59 UTC_',
+      '_2026-09-29 00:00 to 2026-10-06 00:00 UTC_',
       '## Closed (1)',
       '## Opened (4)',
       '## Blocked (2)',
@@ -172,9 +216,19 @@ describe('renderDigestMarkdown', () => {
     ]);
     expect(md).toContain('**Board now:** todo 1 · in progress 1 · done 2 · blocked 1');
     expect(md).toContain('- **Ship login** — Login shipped. (by alice, 2 commits) Left: docs');
-    expect(md).toContain('- **restore** (step of Migrate DB) — no staging access [bob]');
+    expect(md).toContain('- **restore** (step of Migrate DB) — no staging access (bob)');
     expect(md).toContain('- React or Vue? — on **Pick a framework**, asked by alice');
     expect(md).toContain('- **Abandoned** — carol stopped responding 2026-10-04 12:00');
+  });
+
+  it('escapes user text so a title cannot break the bold, link or mention', () => {
+    const { project } = setup();
+    svc.tasks.update(svc.tasks.create({ projectId: project.id, title: '**Pwn** [click](http://evil.example) <@123> a_b' }).id, { status: 'blocked' });
+    clockNow = new Date('2026-10-05T08:00:01Z');
+    const md = renderDigestMarkdown(svc.digest.build(project.id));
+    expect(md).toContain('- **\\*\\*Pwn\\*\\* \\[click\\](http://evil.example) \\<@123\\> a\\_b**');
+    expect(mdEscape('plain text 1.5 (ok)')).toBe('plain text 1.5 (ok)');
+    expect(mdEscape('a\\b`c`~d')).toBe('a\\\\b\\`c\\`\\~d');
   });
 
   it('says so when nothing happened and cuts an over-long report', () => {

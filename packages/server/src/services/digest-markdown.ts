@@ -8,7 +8,16 @@ const STATUS_LABEL: Record<(typeof STATUSES)[number], string> = {
 };
 
 /** One line of text: whitespace collapsed (a title or note never breaks the list). */
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Backslash-escapes what would format or link user text in Markdown (`\ * _ ~ ` [ ] < >`): a title with `**` cannot
+ * break the bold, `[x](url)` is no link, `<@123>` no mention. `slackMarkdown` undoes the escapes for Slack.
+ */
+export const mdEscape = (text: string) => text.replace(/[\\*_~`[\]<>]/g, '\\$&');
+
+/** User text for one line of the report: whitespace collapsed, Markdown escaped. */
+const oneLine = (text: string) => mdEscape(flat(text));
 
 /** `2026-03-01 10:00` (UTC) from an ISO timestamp. */
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
@@ -33,7 +42,7 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     'Closed',
     d.closed,
     (t) => {
-      const by = [t.completedBy ? `by ${t.completedBy}` : null, t.commits > 0 ? plural(t.commits, 'commit') : null].filter(Boolean).join(', ');
+      const by = [t.completedBy ? `by ${oneLine(t.completedBy)}` : null, t.commits > 0 ? plural(t.commits, 'commit') : null].filter(Boolean).join(', ');
       return `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${by ? ` (${by})` : ''}${t.remaining ? ` Left: ${oneLine(t.remaining)}` : ''}`;
     },
     'tasks',
@@ -44,17 +53,17 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     'Blocked',
     d.blocked,
     (b) =>
-      `**${oneLine(b.title)}**${b.subtaskId ? ` (step of ${oneLine(b.taskTitle)})` : ''}${b.reason ? ` — ${oneLine(b.reason)}` : ''}${b.agentName ? ` [${b.agentName}]` : ''}`,
+      `**${oneLine(b.title)}**${b.subtaskId ? ` (step of ${oneLine(b.taskTitle)})` : ''}${b.reason ? ` — ${oneLine(b.reason)}` : ''}${b.agentName ? ` (${oneLine(b.agentName)})` : ''}`,
     'blocked items',
   );
   section(
     lines,
     'Open questions',
     d.questions,
-    (q) => `${oneLine(q.question)} — on **${oneLine(q.taskTitle)}**${q.askedBy ? `, asked by ${q.askedBy}` : ''}`,
+    (q) => `${oneLine(q.question)} — on **${oneLine(q.taskTitle)}**${q.askedBy ? `, asked by ${oneLine(q.askedBy)}` : ''}`,
     'questions',
   );
-  section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${o.agentName} stopped responding ${stamp(o.staleSince)}`, 'tasks');
+  section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`, 'tasks');
   section(
     lines,
     'Agents',

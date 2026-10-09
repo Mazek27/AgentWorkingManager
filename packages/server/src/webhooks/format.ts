@@ -15,6 +15,19 @@ export const NTFY_DIGEST_MAX = 3500;
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
+/**
+ * Cuts `raw` (to `max` after `escape`) before escaping, so the cut never lands inside an escaped entity such as
+ * `&amp;`; the escaped result is at most `max` characters.
+ */
+export function clipEscaped(raw: string, escape: (text: string) => string, max: number): string {
+  let keep = Math.min(raw.length, max);
+  for (;;) {
+    const out = escape(clip(raw, keep));
+    if (out.length <= max || keep <= 1) return out;
+    keep -= Math.max(1, out.length - max);
+  }
+}
+
 const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
 
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
@@ -141,12 +154,18 @@ export function detailText(env: WebhookEnvelope): string | null {
 /** The Markdown report of a `project.digest` envelope ('' when absent). */
 const digestMarkdown = (env: WebhookEnvelope) => str(env.data, 'markdown') ?? '';
 
-/** The digest's Markdown (`# ` headings, `**bold**`, `- ` bullets) as Slack mrkdwn (`*bold*`, `•`). */
+/**
+ * The digest's Markdown (`# ` headings, `**bold**`, `- ` bullets) as Slack mrkdwn (`*bold*`, `•`). Backslash escapes
+ * (`\*`, `\_`, ...) protect user text from the conversions and are then dropped (Slack has no escapes).
+ */
 export function slackMarkdown(markdown: string): string {
-  return markdown
+  const kept: string[] = [];
+  const hide = markdown.replace(/\\([\\*_~`[\]<>])/g, (_m, ch: string) => `${kept.push(ch) - 1}`);
+  return hide
     .replace(/^#{1,6}\s+(.*)$/gm, '*$1*')
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
-    .replace(/^- /gm, '• ');
+    .replace(/^- /gm, '• ')
+    .replace(/(\d+)/g, (_m, i: string) => kept[Number(i)]!);
 }
 
 /** Slack mrkdwn escaping (`&`, `<`, `>`). */
@@ -218,7 +237,7 @@ function renderDigest(format: WebhookFormat, env: WebhookEnvelope): RenderedBody
   const markdown = digestMarkdown(env);
   switch (format) {
     case 'slack': {
-      let text = clip(slackEscape(slackMarkdown(markdown)), SLACK_DIGEST_MAX);
+      let text = clipEscaped(slackMarkdown(markdown), slackEscape, SLACK_DIGEST_MAX);
       if (env.url) text += `\n<${env.url}|Open in AWM>`;
       return { contentType: 'application/json', body: JSON.stringify({ text }), headers: {} };
     }

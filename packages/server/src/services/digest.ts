@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notLike, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notLike, sql } from 'drizzle-orm';
 import {
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
@@ -41,6 +41,9 @@ type DigestRow = typeof projectDigests.$inferSelect;
 
 const DAY_MS = 86_400_000;
 const { listMax, textMax } = DIGEST_LIMITS;
+/** Exclusive upper bound of the window: a date-only `until` is the start of the next UTC day, else the instant. */
+const exclusiveUntil = (until: string): string =>
+  /^\d{4}-\d{2}-\d{2}$/.test(until) ? new Date(Date.parse(`${until}T00:00:00.000Z`) + DAY_MS).toISOString() : new Date(until).toISOString();
 const clip = (text: string | null | undefined): string | null => {
   const t = text?.replace(/\s+/g, ' ').trim();
   return t ? truncateSummary(t, textMax) : null;
@@ -79,19 +82,23 @@ export function createDigestService(
   const live = (projectId: string) => and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
 
   /**
-   * The report for `[since, until]` (date-only bounds are whole UTC days; defaults: until = now, since = until - 7
-   * days). Window sections (closed, opened, agents) come from the activity-based history; blocked, questions and
+   * The report for the half-open window `[since, until)` (date-only bounds are whole UTC days: a date-only `until`
+   * is the start of the next day; defaults: until = now, since = until - 7 days), so consecutive scheduled windows
+   * never share an instant. Window sections (closed, opened, agents) come from the activity-based history; blocked, questions and
    * orphaned are the board's state at `nowMs`.
    */
   function build(projectId: string, q: { since?: string; until?: string } = {}, nowMs: number = clock().getTime()): ProjectDigest {
     const project = deps.projects.mustGet(projectId);
-    const range = resolveChangelogRange(q.since, q.until);
-    const until = range.until ?? new Date(nowMs).toISOString();
+    const range = resolveChangelogRange(q.since, undefined);
+    const until = q.until ? exclusiveUntil(q.until) : new Date(nowMs).toISOString();
     const since = range.since ?? new Date(Date.parse(until) - DIGEST_LIMITS.defaultDays * DAY_MS).toISOString();
     if (since > until) throw new InvalidInputError('since must not be after until');
 
     return db.$client.transaction(() => {
-      const closedAll = deps.changelog.build(projectId, { since, until, includeArchived: true }, nowMs).entries;
+      // changelog.build keeps both ends; the digest window excludes `until`.
+      const closedAll = deps.changelog
+        .build(projectId, { since, until, includeArchived: true }, nowMs)
+        .entries.filter((e) => e.completedAt < until);
       const closed = {
         total: closedAll.length,
         items: closedAll.slice(0, listMax).map((e) => ({
@@ -105,7 +112,7 @@ export function createDigestService(
         })),
       };
 
-      const createdIn = and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), gte(tasks.createdAt, since), lte(tasks.createdAt, until));
+      const createdIn = and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), gte(tasks.createdAt, since), lt(tasks.createdAt, until));
       const opened = {
         total: db.select({ n: count() }).from(tasks).where(createdIn).get()?.n ?? 0,
         items: db
@@ -139,62 +146,45 @@ export function createDigestService(
   }
 
   function blockedSection(projectId: string): ProjectDigest['blocked'] {
-    const blockedTasks = db
-      .select({ id: tasks.id, title: tasks.title, agentName: agents.name })
-      .from(tasks)
-      .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
-      .where(and(live(projectId), eq(tasks.status, 'blocked')))
-      .orderBy(desc(tasks.updatedAt), asc(tasks.id))
-      .all();
-    const blockedSteps = db
-      .select({ id: subtasks.id, taskId: tasks.id, title: subtasks.title, taskTitle: tasks.title, agentName: agents.name })
-      .from(subtasks)
-      .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
-      .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
-      .where(and(live(projectId), isNull(subtasks.deletedAt), eq(subtasks.status, 'blocked'), ne(tasks.status, 'done')))
-      .orderBy(desc(subtasks.updatedAt), asc(subtasks.id))
-      .all();
+    const blockedTasks = and(live(projectId), eq(tasks.status, 'blocked'));
+    const blockedSteps = and(live(projectId), isNull(subtasks.deletedAt), eq(subtasks.status, 'blocked'), ne(tasks.status, 'done'));
+    const total =
+      (db.select({ n: count() }).from(tasks).where(blockedTasks).get()?.n ?? 0) +
+      (db.select({ n: count() }).from(subtasks).innerJoin(tasks, eq(tasks.id, subtasks.taskId)).where(blockedSteps).get()?.n ?? 0);
+    // At most listMax of each kind are read; blocked tasks come first, then steps.
     const picked = [
-      ...blockedTasks.map((t) => ({ taskId: t.id, subtaskId: null as string | null, title: t.title, taskTitle: t.title, agentName: t.agentName })),
-      ...blockedSteps.map((s) => ({ taskId: s.taskId, subtaskId: s.id as string | null, title: s.title, taskTitle: s.taskTitle, agentName: s.agentName })),
-    ];
-    const items = picked.slice(0, listMax);
-    // Reason = the newest note on the blocked target (note entries, else the legacy notes scratchpad).
-    const taskIds = items.filter((i) => !i.subtaskId).map((i) => i.taskId);
-    const stepIds = items.filter((i) => i.subtaskId).map((i) => i.subtaskId!);
-    const entry = new Map<string, string>();
-    if (taskIds.length > 0) {
-      for (const e of db
-        .select({ taskId: noteEntries.taskId, body: noteEntries.body })
-        .from(noteEntries)
-        .where(and(inArray(noteEntries.taskId, taskIds), isNull(noteEntries.subtaskId)))
-        .orderBy(asc(noteEntries.createdAt), asc(sql`${noteEntries}.rowid`))
-        .all()) {
-        entry.set(`t:${e.taskId}`, e.body);
-      }
-    }
-    if (stepIds.length > 0) {
-      for (const e of db
-        .select({ subtaskId: noteEntries.subtaskId, body: noteEntries.body })
-        .from(noteEntries)
-        .where(inArray(noteEntries.subtaskId, stepIds))
-        .orderBy(asc(noteEntries.createdAt), asc(sql`${noteEntries}.rowid`))
-        .all()) {
-        entry.set(`s:${e.subtaskId}`, e.body);
-      }
-    }
-    const legacy = new Map<string, string | null>();
-    for (const t of db.select({ id: tasks.id, notes: tasks.notes }).from(tasks).where(inArray(tasks.id, taskIds.length ? taskIds : [''])).all()) {
-      legacy.set(`t:${t.id}`, t.notes);
-    }
-    for (const s of db.select({ id: subtasks.id, notes: subtasks.notes }).from(subtasks).where(inArray(subtasks.id, stepIds.length ? stepIds : [''])).all()) {
-      legacy.set(`s:${s.id}`, s.notes);
-    }
+      ...db
+        .select({ id: tasks.id, title: tasks.title, notes: tasks.notes, agentName: agents.name })
+        .from(tasks)
+        .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+        .where(blockedTasks)
+        .orderBy(desc(tasks.updatedAt), asc(tasks.id))
+        .limit(listMax)
+        .all()
+        .map((t) => ({ taskId: t.id, subtaskId: null as string | null, title: t.title, taskTitle: t.title, agentName: t.agentName, notes: t.notes })),
+      ...db
+        .select({ id: subtasks.id, taskId: tasks.id, title: subtasks.title, notes: subtasks.notes, taskTitle: tasks.title, agentName: agents.name })
+        .from(subtasks)
+        .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+        .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+        .where(blockedSteps)
+        .orderBy(desc(subtasks.updatedAt), asc(subtasks.id))
+        .limit(listMax)
+        .all()
+        .map((s) => ({ taskId: s.taskId, subtaskId: s.id as string | null, title: s.title, taskTitle: s.taskTitle, agentName: s.agentName, notes: s.notes })),
+    ].slice(0, listMax);
     return {
-      total: picked.length,
-      items: items.map((i) => {
-        const key = i.subtaskId ? `s:${i.subtaskId}` : `t:${i.taskId}`;
-        return { ...i, reason: clip(noteSummary(entry.get(key), legacy.get(key))) };
+      total,
+      items: picked.map(({ notes, ...i }) => {
+        // Reason = the newest note on the blocked target (note entries, else the legacy notes scratchpad).
+        const newest = db
+          .select({ body: noteEntries.body })
+          .from(noteEntries)
+          .where(i.subtaskId ? eq(noteEntries.subtaskId, i.subtaskId) : and(eq(noteEntries.taskId, i.taskId), isNull(noteEntries.subtaskId)))
+          .orderBy(desc(noteEntries.createdAt), desc(sql`${noteEntries}.rowid`))
+          .limit(1)
+          .get();
+        return { ...i, reason: clip(noteSummary(newest?.body, notes)) };
       }),
     };
   }
@@ -245,7 +235,7 @@ export function createDigestService(
       isNotNull(activity.agentId),
       notLike(activity.type, 'agent.%'),
       gte(activity.createdAt, since),
-      lte(activity.createdAt, until),
+      lt(activity.createdAt, until),
     );
     const rows = db
       .select({ agentId: activity.agentId, name: sql<string>`max(${activity.agentName})`, changes: count() })

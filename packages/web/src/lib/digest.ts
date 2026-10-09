@@ -49,6 +49,14 @@ export function digestFormFrom(s: ProjectDigestSettings): DigestFormState {
   return { cron: s.cron, timezone: s.timezone, webhookId: s.webhookId };
 }
 
+/**
+ * React key of the schedule form: the saved configuration only. Run bookkeeping (`updatedAt`, `lastRunAt`, `nextRunAt`)
+ * changes on every scheduled run and must not remount the form (it would drop unsaved edits).
+ */
+export function digestFormKey(s: ProjectDigestSettings | null | undefined): string {
+  return s ? `${s.cron}|${s.timezone}|${s.webhookId}` : 'off';
+}
+
 /** Cron, zone and webhook given and the next-runs preview found no problem. */
 export function canSubmitDigest(f: DigestFormState, preview: RunsPreview): boolean {
   return f.cron.trim() !== '' && f.timezone.trim() !== '' && f.webhookId !== '' && preview.error === null;
