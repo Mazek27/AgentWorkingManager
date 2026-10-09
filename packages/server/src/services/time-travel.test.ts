@@ -234,32 +234,42 @@ describe('reconstruct', () => {
     expect(() => svc.timeTravel.reconstruct('nope', iso(T0))).toThrow(NotFoundError);
   });
 
-  it('equals the database at every checkpoint of a review-gate history (in_review, send back, approve)', () => {
+  it('equals the database at every checkpoint of a review-gate history (in_review, send back, approve, priority, labels)', () => {
     const { agent, project } = svc.agents.register({ name: 'rita', project: 'gated' });
     const projectId = project.id;
     svc.projects.update(projectId, { reviewRequired: true, definitionOfDone: ['tests green'] });
     const dodId = svc.projects.mustGet(projectId).definitionOfDone[0]!.id;
+    svc.labels.create(projectId, { name: 'bug' });
+    const temp = svc.labels.create(projectId, { name: 'temp' });
     const checkpoints: { at: string; state: ReturnType<typeof plain>; label: string }[] = [];
     const checkpoint = (label: string) => {
       checkpoints.push({ at: iso(clock), state: plain(loadBoardState(db, projectId)), label });
       tick();
     };
     const actor = { agentId: agent.id };
-    const t = svc.tasks.create({ projectId, title: 'Gated', subtasks: ['step'] });
+    const t = svc.tasks.create({ projectId, title: 'Gated', subtasks: ['step'], priority: 'p1', labels: ['bug'] });
     const other = svc.tasks.create({ projectId, title: 'Other' });
     checkpoint('created');
     svc.tasks.claim(t.id, agent.id);
     checkpoint('claimed');
     svc.tasks.update(t.id, { status: 'in_review', summary: { changed: 'Done.', files: [], remaining: '' }, dodConfirmed: [dodId] }, actor);
     checkpoint('in review');
+    // A task in review is still edited (priority, labels) while it waits for the human.
+    svc.tasks.update(t.id, { priority: 'p0', labels: ['bug', 'temp'] });
+    checkpoint('in review, re-prioritised + labelled');
     svc.tasks.returnFromReview(t.id, { comment: 'Add a test.' });
     checkpoint('sent back');
     svc.tasks.move(t.id, { status: 'in_review' }, actor);
     checkpoint('moved to review');
-    svc.tasks.update(other.id, { status: 'in_review' });
+    svc.labels.delete(temp.id);
+    checkpoint('label deleted while in review');
+    svc.tasks.update(other.id, { status: 'in_review', priority: 'p3' });
     svc.tasks.update(t.id, { status: 'done' });
     checkpoint('approved');
     expect(checkpoints.find((c) => c.label === 'in review')!.state.find((x) => x.id === t.id)!.status).toBe('in_review');
+    const relabelled = checkpoints.find((c) => c.label === 'in review, re-prioritised + labelled')!.state.find((x) => x.id === t.id)!;
+    expect(relabelled).toMatchObject({ status: 'in_review', priority: 'p0' });
+    expect(relabelled.labels).toHaveLength(2);
     for (const cp of checkpoints) {
       expect({ label: cp.label, state: plain(svc.timeTravel.reconstruct(projectId, cp.at)) }).toEqual({ label: cp.label, state: cp.state });
     }
