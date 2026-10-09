@@ -8,6 +8,7 @@ import {
   CreateTasksResultSchema,
   MAX_BULK_TASKS,
   MetaSchema,
+  MilestoneForecastSchema,
   OverviewSchema,
   ProjectChangelogSchema,
   ProjectMetricsSchema,
@@ -15,6 +16,7 @@ import {
   ServerEventSchema,
   TimelineSchema,
   type Milestone,
+  type MilestoneForecast,
   type MilestoneWithCounts,
 } from '@awm/shared';
 import { createApp } from '../app.js';
@@ -1168,6 +1170,37 @@ describe('task templates over REST', () => {
     const missing = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Y', template: 'nope' }));
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: string }).error).toBe('Template not found: nope (available: feature)');
+  });
+
+  it('GET /api/milestones/:id/forecast: burn-down, ETA, risk against the due date; 404 unknown; late ones reach the overview', async () => {
+    const p = await createProject();
+    const mk = async (name: string, dueDate: string) =>
+      (await (await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name, dueDate }))).json()) as Milestone;
+    const late = await mk('Late', '2020-01-01');
+    const fine = await mk('Fine', '2099-01-01');
+    await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'open', milestoneId: late.id }));
+    const done = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'x', milestoneId: fine.id }))).json()) as { id: string };
+    await app.request(`/api/tasks/${done.id}`, json('PATCH', { status: 'done' }));
+
+    const lateRes = await app.request(`/api/milestones/${late.id}/forecast`);
+    expect(lateRes.status).toBe(200);
+    const lateF = (await lateRes.json()) as MilestoneForecast;
+    expect(MilestoneForecastSchema.parse(lateF)).toBeTruthy();
+    expect(lateF).toMatchObject({ milestoneId: late.id, name: 'Late', dueDate: '2020-01-01', open: 1, risk: 'late', uncertain: true, etaDate: null });
+    expect(lateF.points).toHaveLength(1);
+    expect(lateF.points[0]).toMatchObject({ total: 1, open: 1, done: 0 });
+    expect(lateF.ideal).toBeNull();
+
+    const fineF = (await (await app.request(`/api/milestones/${fine.id}/forecast`)).json()) as MilestoneForecast;
+    expect(fineF).toMatchObject({ open: 0, risk: 'ok' });
+    expect(fineF.etaDate).toBe(fineF.points[0]!.date);
+
+    expect((await app.request('/api/milestones/nope/forecast')).status).toBe(404);
+
+    const overview = OverviewSchema.parse(await (await app.request('/api/overview')).json());
+    expect(overview.atRiskMilestones).toEqual([
+      expect.objectContaining({ id: late.id, projectId: p.id, name: 'Late', risk: 'late', open: 1, etaDate: null }),
+    ]);
   });
 
   it('milestones CRUD: 201, 409 duplicate, PATCH rename conflict 409, DELETE 204 detaches tasks, 404 unknown', async () => {

@@ -869,7 +869,15 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       return (res.content[0] as { text: string }).text;
     };
     type Listed = {
-      milestones: Array<{ name: string; description: string | null; dueDate: string | null; taskCounts: { total: number; done: number } }>;
+      milestones: Array<{
+        name: string;
+        description: string | null;
+        dueDate: string | null;
+        taskCounts: { total: number; done: number };
+        etaDate: string | null;
+        risk: string;
+        uncertain: boolean;
+      }>;
     };
 
     it('set_milestone upserts, list_milestones counts tasks, list_tasks filters by name, delete_milestone detaches', async () => {
@@ -897,6 +905,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         ['Beta', 0, 0],
         ['v1.0', 2, 1],
       ]);
+      // Forecast fields: a fresh milestone has < 3 days of data (uncertain); an empty one has no ETA.
+      expect(listed.milestones[0]).toMatchObject({ etaDate: null, risk: 'ok', uncertain: true });
+      // A is open and B was created done: nothing was closed in the milestone, so no ETA and the due date is at risk.
+      expect(listed.milestones[1]).toMatchObject({ etaDate: null, risk: 'at_risk', uncertain: true });
       const titles = async (args: Record<string, unknown>) =>
         (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
       expect(await titles({ milestone: 'v1.0' })).toEqual(['A', 'B']);
