@@ -1198,6 +1198,17 @@ function lineKey(line) {
  */
 const isForeign = (entry) => typeof entry.url === 'string' && entry.url !== '' && entry.url !== baseUrl();
 
+/**
+ * True when a replay has something to do with these lines: an entry of the current server, a malformed line or an
+ * expired entry (dead letters). Only fresh entries of other servers -> false: the replay needs neither the lock nor
+ * a rewrite, so another server's queue never makes this server's writes wait "behind" it.
+ */
+const hasLocalWork = (lines) =>
+  lines.some((line) => {
+    const e = parseLine(line);
+    return !e || !isForeign(e) || Date.now() - Date.parse(e.ts) > OUTBOX_MAX_AGE_MS;
+  });
+
 /** Network error, timeout, 5xx, 401, 403, 408 or 429: worth retrying later (the queue is kept). */
 const isTransient = (err) =>
   !(err instanceof ApiError) || err.status >= 500 || [401, 403, 408, 429].includes(err.status);
@@ -1211,12 +1222,15 @@ const isTransient = (err) =>
  * (`expired`); a 4xx other than 401/403/408/429, or a malformed line -> failed (`rejected`, with status + message);
  * network error / timeout / 5xx / 401 / 403 / 408 / 429 -> stop. Dead letters are written first; then the outbox is
  * re-read and rewritten atomically without exactly the lines this run sent or dead-lettered (by entry id, else the
- * raw line), so lines appended meanwhile stay, in file order. Returns 'empty' (nothing queued), 'drained' (all of
- * this server's entries sent or failed), 'partial' (a limit was hit, or the lock was not acquired) or 'offline' (stopped by the server).
+ * raw line), so lines appended meanwhile stay, in file order (no rewrite when nothing was handled). Returns 'empty'
+ * (nothing queued for this server: an empty outbox, or only fresh entries of other servers, checked before taking
+ * the lock), 'drained' (all of this server's entries sent or failed), 'partial' (a limit was hit, or the lock was not
+ * acquired) or 'offline' (stopped by the server).
  */
 export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
   outboxReplayed = true;
   try {
+    if (!hasLocalWork(splitLines(readText(outboxPath())))) return 'empty';
     return await withOutboxLock(async (held) => {
       const file = outboxPath();
       const lines = splitLines(readText(file));
@@ -1267,6 +1281,7 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
         }
         markDone(lines[i]);
       }
+      if (done.size === 0) return outcome; // nothing sent or dead-lettered: leave the file as it is
       // Dead letters first: a failure in between leaves a duplicate dead letter, never a lost one.
       appendFailed(failed);
       const rest = splitLines(readText(file)).filter((line) => {

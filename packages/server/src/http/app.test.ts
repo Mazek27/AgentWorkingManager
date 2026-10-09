@@ -1069,6 +1069,7 @@ describe('links over REST', () => {
     id: string;
     files: string[];
     commits: string[];
+    effort: Record<string, number> | null;
     subtasks: Array<{ id: string; files: string[]; commits: string[] }>;
     activity: Array<{ type: string; agentId: string | null; agentName: string | null }>;
   };
@@ -1191,7 +1192,7 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
   type Detail = {
     id: string;
     updatedAt: string;
-    subtasks: Array<{ id: string; updatedAt: string }>;
+    subtasks: Array<{ id: string; title: string; status: string; updatedAt: string }>;
     activity: Array<{ type: string; createdAt: string }>;
     noteEntries: Array<{ body: string; createdAt: string }>;
   };
@@ -1334,8 +1335,8 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
       `/api/tasks/${t.id}/subtasks/sync`,
       withOriginal(json('PUT', { items: [{ title: 'a', status: 'in_progress' }, { title: 'b', status: 'in_progress' }, { title: 'c', status: 'in_progress' }] }), t0),
     );
-    const afterSync = (await sync.json()) as Detail & { subtasks: Array<{ id: string; title: string; status: string; updatedAt: string }> };
-    const status = (d: typeof afterSync) => Object.fromEntries(d.subtasks.map((s) => [s.title, s.status]));
+    const afterSync = (await sync.json()) as Detail;
+    const status = (d: Detail) => Object.fromEntries(d.subtasks.map((s) => [s.title, s.status]));
     expect(status(afterSync)).toEqual({ a: 'done', b: 'in_progress', c: 'in_progress' });
     const c = afterSync.subtasks.find((s) => s.title === 'c')!;
     expect(c.updatedAt).toBe(t0); // created by the replay: dated by it, so later replayed changes still apply
@@ -1344,7 +1345,7 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     const done = await app.request(`/api/subtasks/${b!.id}`, withOriginal(json('PATCH', { status: 'done' }), t2));
     expect(((await done.json()) as { status: string }).status).toBe('done');
     const doneC = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 'c', status: 'done' }] }), t2));
-    expect(status((await doneC.json()) as typeof afterSync)).toEqual({ a: 'done', b: 'done', c: 'done' });
+    expect(status((await doneC.json()) as Detail)).toEqual({ a: 'done', b: 'done', c: 'done' });
   });
 
   it('a header up to 60 s ahead clamps to now', async () => {
