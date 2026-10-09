@@ -5,6 +5,7 @@ import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { timeAgo } from '@/lib/format';
 import { inboxQuestionHref, taskPath } from '@/lib/hrefs';
 
 export interface AgentRowData {
@@ -37,22 +38,32 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
 /**
  * One agents-table row (a `Link`): name (+ session label), project, state (dot + coloured label), current task
  * (title, `orphaned` / `blocked` chip, `Asked: ...` line or the subtask progress), session length, last seen.
- * Stale rows are muted.
+ * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
 export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
   const { agent, projectName, state, task, question } = row;
   const ui = STATE_UI[state];
   const stale = state === 'stale';
+  const removed = agent.removedAt !== null;
   const asked = question ? <span className="truncate text-[13px] text-purple-text">Asked: {question.question}</span> : null;
   return (
     <Link
       to={agentRowHref(row)}
       className={`${AGENT_GRID} items-center border-b border-divider py-3.5 transition-colors last:border-b-0 hover:bg-accent-row ${
-        stale ? 'text-muted' : ''
+        removed ? 'opacity-60' : ''
+      } ${
+        stale || removed ? 'text-muted' : ''
       }`}
     >
       <span className="min-w-0">
-        <span className="block truncate font-semibold">{agent.name}</span>
+        <span className="flex items-center gap-2">
+          <span className="truncate font-semibold">{agent.name}</span>
+          {agent.removedAt && (
+            <Badge tone="neutral" tip={`Removed from the list ${timeAgo(agent.removedAt, now)}`}>
+              removed
+            </Badge>
+          )}
+        </span>
         {agent.sessionLabel && <span className="block truncate font-mono text-xs text-muted">{agent.sessionLabel}</span>}
       </span>
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
