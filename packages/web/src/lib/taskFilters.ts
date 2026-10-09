@@ -97,6 +97,21 @@ export function parseFilters(params: URLSearchParams): UiFilters {
   };
 }
 
+/**
+ * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`) left out, so
+ * `applyFilterPatch` keeps them as they are in the URL (the board, which forces `sort: 'position'` in its effective
+ * filters, must not drop the List's `sort=priority`).
+ */
+export function clearFiltersPatch(): Partial<UiFilters> {
+  const { archived: _archived, sort: _sort, ...narrowing } = EMPTY_FILTERS;
+  return narrowing;
+}
+
+/** The URL after a filter change: `patch` over the filters parsed from `prev` (other params are kept). */
+export function applyFilterPatch(prev: URLSearchParams, patch: Partial<UiFilters>): URLSearchParams {
+  return toSearchParams({ ...parseFilters(prev), ...patch }, prev);
+}
+
 /** Writes `filters` over `base` (other params are kept); defaults are omitted from the URL. */
 export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLSearchParams {
   const out = new URLSearchParams(base);

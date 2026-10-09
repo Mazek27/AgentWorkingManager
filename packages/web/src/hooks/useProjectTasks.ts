@@ -15,12 +15,12 @@ import {
 } from '@/lib/projectTasks';
 import { isInteractiveTarget } from '@/lib/shortcuts';
 import {
-  EMPTY_FILTERS,
   TASK_SEARCH_ID,
+  applyFilterPatch,
+  clearFiltersPatch,
   hasActiveFilters,
   parseFilters,
   toPageFilter,
-  toSearchParams,
   type FilterChange,
 } from '@/lib/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/taskPages';
@@ -95,13 +95,10 @@ export function useProjectTasks({
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
   const changeFilters = useCallback<FilterChange>(
-    (patch, opts) => setSearchParams((prev) => toSearchParams({ ...parseFilters(prev), ...patch }, prev), opts),
+    (patch, opts) => setSearchParams((prev) => applyFilterPatch(prev, patch), opts),
     [setSearchParams],
   );
-  const clearFilters = useCallback(
-    () => changeFilters({ ...EMPTY_FILTERS, archived: urlFilters.archived, sort: urlFilters.sort }),
-    [changeFilters, urlFilters.archived, urlFilters.sort],
-  );
+  const clearFilters = useCallback(() => changeFilters(clearFiltersPatch()), [changeFilters]);
   const filtersActive = hasActiveFilters(filters);
   // Reordering works on the project-wide order, so only the full, unfiltered list in board order (archived hidden) is
   // sortable.

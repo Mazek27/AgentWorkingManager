@@ -1,7 +1,7 @@
 import type { Agent, Milestone, Priority, Status, TaskSort } from '@awm/shared';
 import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
 import { statusLabel } from '@/lib/status';
-import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
+import { clearFiltersPatch, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
@@ -196,11 +196,7 @@ export function TaskFilterBar({
             onChange={(e) => onChange({ to: e.target.value })}
           />
         </Label>
-        {active && (
-          <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived, sort: filters.sort })}>
-            Clear filters
-          </Button>
-        )}
+        {active && <Button onClick={() => onChange(clearFiltersPatch())}>Clear filters</Button>}
       </div>
     </div>
   );
