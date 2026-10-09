@@ -51,17 +51,17 @@ Arguments: `[--base <ref>] [--level low|medium|high]`. `--base <ref>` reviews th
      ```
 
      `file` is repo-relative (`/` or `\`), `line` is optional (an integer >= 1), `summary` is 1-200 characters (one sentence: what is wrong), `verdict` is `confirmed`, `uncertain` or `rejected`, `scenario` is optional text (up to 20000 characters). Every `confirmed` finding needs a reproducible failure `scenario`: the input or sequence of steps and the wrong result;
-   - how to finish: run the apply command with the JSON on stdin (a Bash heredoc, or a PowerShell here-string piped in) and return its output as the result:
+   - how to finish: write the findings JSON to a temporary file with the Write tool (UTF-8, outside the repository, e.g. in the system temp folder), run the apply command with `--findings <file>` and return its output as the result:
 
      ```
-     node "<dir>/awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --findings -
+     node "<dir>/awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --findings "<file>"
      ```
 
-     with `<dir>` filled in (the real scripts directory, from the Script location rule) and `<level>` / `<sha>` from `scope`. The subagent reports through AWM via this script only and must not change the status of the task or of any subtask. With no findings it still runs `apply` with `{ "findings": [] }`, which notes that no issues were found.
+     with `<dir>` filled in (the real scripts directory, from the Script location rule) and `<level>` / `<sha>` from `scope`. Scenarios hold code, `$`, backticks and non-ASCII text, so never put the JSON in a shell command line or an unquoted heredoc. Only if a file cannot be written, pipe the JSON to `--findings -` safely: in Bash with a quoted heredoc (`<<'EOF'`), in PowerShell with a single-quoted here-string (`@'` ... `'@`, the closing `'@` at column 0) after `$OutputEncoding = New-Object System.Text.UTF8Encoding $false` (stock Windows PowerShell 5.1 pipes ASCII and turns `zły` into `z?y`). The subagent reports through AWM via this script only and must not change the status of the task or of any subtask. With no findings it still runs `apply` with `{ "findings": [] }`, which notes that no issues were found. If `apply` exits 2 after printing a JSON line with `partialFailure` on stderr, the subagent returns that line and the error.
 
-   `apply` files every `confirmed` finding as a subtask `review: <file>:<line> <summary>` (the scenario goes into that subtask's notes), skips findings that match an earlier `review:` subtask, and adds one task note listing the `uncertain` and `rejected` findings that were not filed.
+   `apply` files every `confirmed` finding as a subtask `review: <file>:<line> <summary>` (the scenario goes into that subtask's notes), skips findings that match an earlier `review:` subtask (attaching the scenario to it when that subtask has no notes yet), and adds one task note listing the `uncertain` and `rejected` findings that were not filed.
 
-4. **Relay.** Read the `apply` output the subagent returned (`created`, `skipped`, `invalid`, `noteAdded`) and tell the user: N filed as `review:` subtasks (titles), M skipped as duplicates of earlier review subtasks, and the uncertain/rejected findings from the task note. If `invalid` is not empty, say which findings were malformed. If the subagent did not run `apply` or it failed, run it yourself with the findings it returned.
+4. **Relay.** Read the `apply` output the subagent returned (`created`, `skipped`, `invalid`, `noteAdded`) and tell the user: N filed as `review:` subtasks (titles), M skipped as duplicates of earlier review subtasks, and the uncertain/rejected findings from the task note. If `invalid` is not empty, say which findings were malformed. If the subagent did not run `apply` or it failed, run it yourself with the findings it returned; re-running is safe (filed findings are skipped, a missing scenario note is added to the existing subtask).
 
 5. **Fix.** Work through the new `review:` subtasks: `update_subtask` to `in_progress`, fix the problem (the subtask notes hold the scenario), re-check it, then `update_subtask` to `done`. After every commit call `add_links` as usual. Rejected findings need no action; ask the user about the uncertain ones if they look important.
 
