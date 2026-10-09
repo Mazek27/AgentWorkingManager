@@ -18,7 +18,7 @@ The digest is capped so a resume stays cheap: at most 15 files to open (up to 50
 1. **Task.** Use the `taskId` argument. Without one, use the current task: the `Current task #T` part of the "AWM: you are agent ..." prompt line, else the `You were working on task #T` line of the session-start context (both come from the state the plugin saves per session). If there is neither, run the script with `--latest` in step 3 instead of `--task`: it picks the newest task of this project in the AWM session state, and you must confirm that task with the user before claiming it.
 
 2. **Claim.** Call `claim_task` with the `taskId` and your `agentId`. (With `--latest` the task is only known after step 3: run step 3 first, confirm the task with the user, then claim it.)
-   - Success (the task is yours, also when you already held it or took over an orphaned one): continue. If the result has `wipWarning` (you now hold more `in_progress` tasks than the project's WIP limit; it never blocks), tell the user in one line and finish or `release_task` one of your other tasks before claiming more.
+   - Success (the task is yours, also when you already held it or took over an orphaned one): continue. If the result has `wipWarning` (you now hold more `in_progress` tasks than the project's WIP limit; it never blocks), finish a task or `release_task` one before claiming more, and tell the user if you cannot.
    - Held by another live agent: tell the user who holds it and offer a read-only review of the digest (step 3) or another task. Do not edit code for that task and do not take it over.
    - Waiting on dependencies: show the `blockedByTasks` of the result (title, status, `#id`) and stop.
 
