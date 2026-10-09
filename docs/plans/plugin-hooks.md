@@ -35,8 +35,8 @@ Binding for every task below.
   `PUT /api/tasks/:id/subtasks/sync`, `PATCH /api/subtasks/:id`. Never queued: GETs, register, heartbeat, subtask creation.
 - **Original-time header.** `X-AWM-Original-Timestamp: <ISO-8601>`; honoured only by `POST /api/tasks/:id/links` and
   `POST /api/tasks/:id/notes` (activity row `createdAt`, note entry `createdAt`). Never 400s.
-- **Migrations.** Main's latest is `0018_note_entries_documents`. This milestone adds `0019_task_prs` (Task 4; now `0025_task_prs`) and
-  `0020_subtask_effort` (Task 5; now `0026_subtask_effort`, after main's `0023_review_gate` and `0024_leases`). Parallel branches (`feat/board-organization` and others) also add migrations: at
+- **Migrations.** Main's latest is `0018_note_entries_documents`. This milestone adds `0019_task_prs` (Task 4; now `0028_task_prs`) and
+  `0020_subtask_effort` (Task 5; now `0029_subtask_effort`, after main's `0023_review_gate`, `0024_leases` and board organization's `0025`-`0027`). Parallel branches (`feat/board-organization` and others) also add migrations: at
   rebase time renumber ours to follow whatever main has (ids sort lexicographically in `runMigrations`; never reuse an
   id that main already applied).
 - **Versions.** Main today: protocol 15, plugin 0.22.0. Reserved elsewhere: v16 / 0.23.0 (`feat/board-organization`),
@@ -297,7 +297,7 @@ Depends on Task 1 (`sendOrQueue`, `outputText`), Task 2 (`sessionActor`).
 `components/task/FilesTable/FilesTable.tsx`, `components/tasks/TaskChips/TaskChips.tsx` (+ tests), plugin README.
 
 **Steps**
-1. Migration `0025_task_prs` (renumbered from `0019`: main took 0019-0024): `ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';` Drizzle:
+1. Migration `0028_task_prs` (renumbered from `0019`: main took 0019-0027): `ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';` Drizzle:
    `prs: text('prs', {mode: 'json'}).$type<string[]>().notNull().$defaultFn(() => [])` (not selected for lists,
    like `files`).
 2. Shared: `LINK_LIMITS.prsPerCall = 20`, `LINK_LIMITS.prsPerEntity = 20`;
@@ -355,7 +355,7 @@ plugin `lib.mjs`, `capture-state.mjs`, `todo-sync.mjs`, `subagent-lifecycle.mjs`
 `pages/project/MetricsPage/MetricsPage.tsx`.
 
 **Steps**
-1. Migration `0026_subtask_effort` (renumbered from `0020`): `ALTER TABLE subtasks ADD COLUMN effort TEXT;` (nullable JSON, no backfill).
+1. Migration `0029_subtask_effort` (renumbered from `0020`): `ALTER TABLE subtasks ADD COLUMN effort TEXT;` (nullable JSON, no backfill).
    Shared:
    ```ts
    export const EffortInput = z.object({

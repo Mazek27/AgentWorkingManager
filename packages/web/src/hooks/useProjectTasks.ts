@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
-import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
+import { useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { taskHref } from '@/lib/hrefs';
 import { projectTabHref } from '@/lib/nav';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/status';
@@ -15,12 +15,12 @@ import {
 } from '@/lib/projectTasks';
 import { isInteractiveTarget } from '@/lib/shortcuts';
 import {
-  EMPTY_FILTERS,
   TASK_SEARCH_ID,
+  applyFilterPatch,
+  clearFiltersPatch,
   hasActiveFilters,
   parseFilters,
   toPageFilter,
-  toSearchParams,
   type FilterChange,
 } from '@/lib/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/taskPages';
@@ -43,7 +43,7 @@ export interface TaskFeed {
  * Everything the Board and List tabs share (spec 3.1 / 3.10): the filters (URL state), the paged task queries
  * (List: one; Board: one per status column, CONTRACT "Pagination"), the loaded `visible` rows, counts and the task
  * index (dependency and question titles) from `GET /tasks/index`, milestone names, the trash view toggle, the
- * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, `/`, Esc).
+ * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, g, `/`, Esc).
  */
 export function useProjectTasks({
   projectId,
@@ -61,8 +61,12 @@ export function useProjectTasks({
   const [searchParams, setSearchParams] = useSearchParams();
   const board = view === 'board';
   const urlFilters = useMemo(() => parseFilters(searchParams), [searchParams]);
-  // On the board the columns are the status filter, so a `status` in the URL is ignored there (and kept for List).
-  const filters = useMemo(() => (board ? { ...urlFilters, status: null } : urlFilters), [board, urlFilters]);
+  // On the board the columns are the status filter and the columns keep board order (drag and drop), so a `status`
+  // or `sort` in the URL is ignored there (and kept for List).
+  const filters = useMemo(
+    () => (board ? { ...urlFilters, status: null, sort: 'position' as const } : urlFilters),
+    [board, urlFilters],
+  );
   // Counts, "Archive done" and dependency / question titles over the whole project (archived ones too while
   // "Show archived" is on).
   const index = useTaskIndex(projectId, filters.archived);
@@ -81,6 +85,7 @@ export function useProjectTasks({
     done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
   };
   const milestones = useMilestones(projectId);
+  const labels = useLabels(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
     [milestones.data],
@@ -97,16 +102,14 @@ export function useProjectTasks({
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
   const changeFilters = useCallback<FilterChange>(
-    (patch, opts) => setSearchParams((prev) => toSearchParams({ ...parseFilters(prev), ...patch }, prev), opts),
+    (patch, opts) => setSearchParams((prev) => applyFilterPatch(prev, patch), opts),
     [setSearchParams],
   );
-  const clearFilters = useCallback(
-    () => changeFilters({ ...EMPTY_FILTERS, archived: filters.archived }),
-    [changeFilters, filters.archived],
-  );
+  const clearFilters = useCallback(() => changeFilters(clearFiltersPatch()), [changeFilters]);
   const filtersActive = hasActiveFilters(filters);
-  // Reordering works on the project-wide order, so only the full, unfiltered list (archived hidden) is sortable.
-  const reorderable = !filtersActive && !filters.archived;
+  // Reordering works on the project-wide order, so only the full, unfiltered list in board order (archived hidden) is
+  // sortable.
+  const reorderable = !filtersActive && !filters.archived && filters.sort === 'position';
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
@@ -157,6 +160,7 @@ export function useProjectTasks({
     Enter: openSelected,
     n: openNewTask,
     t: () => void navigate(projectTabHref(projectId, 'timeline')),
+    g: () => void navigate(projectTabHref(projectId, 'graph')),
     '/': () => {
       const search = document.getElementById(TASK_SEARCH_ID);
       if (!(search instanceof HTMLInputElement)) return false;
@@ -167,10 +171,10 @@ export function useProjectTasks({
   });
 
   return {
-    /** The effective filters (the URL's; `status` dropped on the board). */
+    /** The effective filters (the URL's; `status` and `sort` dropped on the board). */
     filters,
     changeFilters,
-    /** Resets every filter but keeps "Show archived". */
+    /** Resets every filter but keeps the view options ("Show archived", the List sort). */
     clearFilters,
     filtersActive,
     /** Active filters behind the board's "More filters" disclosure (incl. the trash view). */
@@ -191,6 +195,8 @@ export function useProjectTasks({
     archivableCount: archivable,
     milestones,
     milestoneNames,
+    /** The project's labels (the "Labels" filter). */
+    labels,
     trash,
     selection,
     selectedTask,

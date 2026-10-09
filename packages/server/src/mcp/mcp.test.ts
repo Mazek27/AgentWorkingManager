@@ -73,7 +73,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 33 tools', async () => {
+  it('exposes the server instructions and 36 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -101,6 +101,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'claim_task',
         'create_task',
         'create_tasks',
+        'delete_label',
         'delete_milestone',
         'delete_schedule',
         'delete_template',
@@ -109,6 +110,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_task',
         'list_decisions',
         'list_documents',
+        'list_labels',
         'list_projects',
         'list_milestones',
         'list_schedules',
@@ -120,6 +122,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'register_agent',
         'release_task',
         'restore_task',
+        'set_label',
         'set_milestone',
         'set_project_notes',
         'set_schedule',
@@ -130,6 +133,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'wait_for_answer',
       ].sort(),
     );
+    // Saved views are for humans (REST / UI only): no MCP tool.
+    expect(tools.filter((t) => /view/.test(t.name))).toEqual([]);
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
       expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits', 'prs']),
@@ -479,6 +484,28 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('release_task');
     expect(text).toContain('isReady: true');
     expect(text).toContain('blockedBy');
+  });
+
+  it('instructions cover priority order, priority and labels on create, and wipWarning (protocol 22)', () => {
+    const text = client.getInstructions() ?? '';
+    expect(text).toContain('claimableTasks lists your own tasks first, then the others by priority');
+    expect(text).toContain('take the highest-priority ready task');
+    expect(text).toContain('create_task, create_tasks and update_task take priority (default p2)');
+    expect(text).toContain("labels: names from register_agent's labels");
+    expect(text).toContain("update_task labels replaces the task's whole set");
+    expect(text).toContain('Never invent a label (an unknown name fails); call set_label only when the user asks.');
+    expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
+  });
+
+  it('register_agent and list_tasks descriptions name priority, labels and hasNotes', async () => {
+    const { tools } = await client.listTools();
+    const reg = tools.find((t) => t.name === 'register_agent')?.description ?? '';
+    expect(reg).toContain('yours first, then by priority (p0 first), then board order');
+    expect(reg).toContain('each item has priority, labels, blockedBy, isReady, orphaned and hasNotes');
+    const list = tools.find((t) => t.name === 'list_tasks')?.description ?? '';
+    expect(list).toContain('Each item has priority, labels, subtask counts');
+    expect(list).toContain('Filters: status, priority, milestone');
+    expect(list).toContain('read notes, noteEntries and documents with get_task');
   });
 
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
@@ -865,21 +892,22 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await call('set_template', { projectId, agentId, name: 'Feature', subtasks: ['Run tests', 'Update docs'] })).toEqual({
         name: 'Feature',
         subtasks: ['Run tests', 'Update docs'],
+        labels: [],
         created: true,
       });
       expect(
         await call('set_template', { projectId, agentId, name: 'feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] }),
-      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], created: false });
+      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], labels: [], created: false });
       await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Add a failing test'] });
       expect(await call<Listed>('list_templates', { projectId, agentId })).toEqual({
         templates: [
-          { name: 'bugfix', description: null, subtasks: ['Add a failing test'] },
-          { name: 'Feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] },
+          { name: 'bugfix', description: null, subtasks: ['Add a failing test'], labels: [] },
+          { name: 'Feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'], labels: [] },
         ],
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
@@ -952,7 +980,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
-      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', milestone: 'v1.0' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
       expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
       const listed = await call<Listed>('list_milestones', { projectId, agentId });
       expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
@@ -1149,6 +1177,91 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('labels', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Listed = { labels: Array<{ name: string; color: string; taskCount: number }> };
+    type WithLabels = TaskDetail & { labels: Array<{ id: string; name: string; color: string }> };
+
+    it('set_label upserts, create_task / update_task take names, list_tasks filters, delete_label detaches', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l1', project: 'lbl-a' });
+      expect(await call('set_label', { projectId, agentId, name: 'bug' })).toEqual({ name: 'bug', color: 'gray', created: true });
+      expect(await call('set_label', { projectId, agentId, name: 'BUG', color: 'red' })).toEqual({ name: 'bug', color: 'red', created: false });
+      expect(await call('set_label', { projectId, agentId, name: 'Frontend' })).toEqual({ name: 'Frontend', color: 'gray', created: true });
+      const a = await call<WithLabels>('create_task', { projectId, agentId, title: 'A', labels: ['frontend', 'Bug'] });
+      expect(a.labels.map((l) => [l.name, l.color])).toEqual([
+        ['bug', 'red'],
+        ['Frontend', 'gray'],
+      ]);
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toMatchObject({ labels: ['Frontend', 'bug'] });
+      const b = await call<WithLabels>('create_task', { projectId, agentId, title: 'B' });
+      const updated = await call<WithLabels>('update_task', { taskId: b.id, agentId, labels: ['bug'] });
+      expect(updated.labels.map((l) => l.name)).toEqual(['bug']);
+      expect(updated.activity.find((x) => x.type === 'task.updated')?.payload).toEqual({
+        changed: ['labels'],
+        labels: { added: ['bug'], removed: [] },
+      });
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
+      expect(await titles({ label: 'BUG' })).toEqual(['A', 'B']);
+      expect(await titles({ label: 'frontend' })).toEqual(['A']);
+      await call('create_task', { projectId, agentId, title: 'C' });
+      expect(await titles({ label: 'None' })).toEqual(['C']);
+      expect((await call<Listed>('list_labels', { projectId, agentId })).labels).toEqual([
+        { name: 'bug', color: 'red', taskCount: 2 },
+        { name: 'Frontend', color: 'gray', taskCount: 1 },
+      ]);
+      expect((await call<WithLabels>('update_task', { taskId: a.id, agentId, labels: [] })).labels).toEqual([]);
+      expect(await call('delete_label', { projectId, agentId, name: 'BUG' })).toEqual({ deleted: 'bug' });
+      expect((await call<WithLabels>('get_task', { taskId: b.id })).labels).toEqual([]);
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('label.'));
+      expect(acts.map((x) => [x.type, x.agentName])).toEqual([
+        ['label.deleted', 'l1'],
+        ['label.created', 'l1'],
+        ['label.updated', 'l1'],
+        ['label.created', 'l1'],
+      ]);
+      expect(events).toContainEqual({ type: 'label.changed', projectId });
+    });
+
+    it('register_agent returns label names; set_template takes labels and create_task applies them', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 'l2', project: 'lbl-b' });
+      expect(first.labels).toEqual([]);
+      const { projectId, agentId } = first;
+      await call('set_label', { projectId, name: 'zeta', color: 'teal' });
+      await call('set_label', { projectId, name: 'Alpha' });
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'l2', project: 'lbl-b' });
+      expect(RegisterAgentResultSchema.parse(again).labels).toEqual(['Alpha', 'zeta']);
+      expect(await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Fix'], labels: ['ZETA'] })).toEqual({
+        name: 'bugfix',
+        subtasks: ['Fix'],
+        labels: ['zeta'],
+        created: true,
+      });
+      const t = await call<WithLabels>('create_task', { projectId, agentId, title: 'T', template: 'bugfix', labels: ['alpha'] });
+      expect(t.labels.map((l) => l.name)).toEqual(['Alpha', 'zeta']);
+    });
+
+    it('unknown label names return isError listing the available ones', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l3', project: 'lbl-c' });
+      expect(await errorText('create_task', { projectId, agentId, title: 'X', labels: ['nope'] })).toBe(
+        'Label not found: nope (none defined)',
+      );
+      await call('set_label', { projectId, agentId, name: 'bug' });
+      expect(await errorText('list_tasks', { projectId, label: 'nope' })).toBe('Label not found: nope (available: bug)');
+      expect(await errorText('delete_label', { projectId, agentId, name: 'nope' })).toBe('Label not found: nope (available: bug)');
+      expect(await errorText('set_template', { projectId, agentId, name: 't', subtasks: ['a'], labels: ['nope'] })).toBe(
+        'Label not found: nope (available: bug)',
+      );
+      expect(await errorText('set_label', { projectId, agentId, name: 'x', color: 'mauve' })).toMatch(/Invalid input|validation/);
+      expect(await errorText('list_labels', { projectId: 'nope' })).toBe('Project not found: nope');
+      expect((await call<{ tasks: unknown[] }>('list_tasks', { projectId })).tasks).toEqual([]);
+    });
+  });
+
   describe('project notes', () => {
     type SetResult = { projectId: string; version: number; length: number; truncatedInRegister: boolean };
     const isErrorText = async (name: string, args: Record<string, unknown>) => {
@@ -1237,7 +1350,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const { projectId, agentId, items, taskId } = await setup('dod-a');
       const again = await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dod-a' });
       expect(RegisterAgentResultSchema.parse(again).definitionOfDone).toEqual(items);
-      expect(Object.keys(again).slice(-3)).toEqual(['templates', 'milestones', 'definitionOfDone']);
+      expect(Object.keys(again).slice(-4)).toEqual(['templates', 'milestones', 'labels', 'definitionOfDone']);
       const got = await call<WithDod>('get_task', { taskId, agentId });
       expect(got.definitionOfDone).toEqual(items);
       expect(got.dodCheck).toBeNull();
@@ -1541,6 +1654,49 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       );
       expect(projects.find((p) => p.name === 'arch-p')).toMatchObject({ archivedCount: 1, taskCounts: { total: 1 } });
       expect((await call<TaskDetail>('get_task', { taskId: done.id })).archivedAt).not.toBeNull();
+    });
+  });
+
+  describe('priority and WIP', () => {
+    it('create_task / create_tasks / update_task priority, list_tasks priority filter, register_agent claimable order', async () => {
+      const { tools } = await client.listTools();
+      const props = (name: string) => Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
+      for (const name of ['create_task', 'update_task', 'list_tasks']) expect(props(name)).toContain('priority');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'prio', project: 'prio-p' });
+      const normal = await call<TaskDetail>('create_task', { projectId, title: 'Normal' });
+      const urgent = await call<TaskDetail>('create_task', { projectId, title: 'Urgent', priority: 'p0' });
+      expect([normal.priority, urgent.priority]).toEqual(['p2', 'p0']);
+      await call('create_tasks', { projectId, tasks: [{ title: 'Low', priority: 'p3' }, { title: 'High', priority: 'p1' }] });
+      expect((await call<TaskDetail>('update_task', { taskId: normal.id, agentId, priority: 'p1' })).priority).toBe('p1');
+      const bad = (await client.callTool({ name: 'create_task', arguments: { projectId, title: 'X', priority: 'p9' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
+      expect(await titles({ priority: 'p1' })).toEqual(['Normal', 'High']);
+      expect(await titles({ priority: 'p1', status: 'done' })).toEqual([]);
+
+      await call('create_task', { projectId, title: 'Mine', agentId, priority: 'p3' });
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'prio', project: 'prio-p' });
+      expect(reg.claimableTasks.map((t) => t.title)).toEqual(['Mine', 'Urgent', 'Normal', 'High', 'Low']);
+    });
+
+    it('claim_task returns wipWarning only above the project wipLimit', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'wip', project: 'wip-p' });
+      services.projects.update(projectId, { wipLimit: 1 });
+      const one = await call<TaskDetail>('create_task', { projectId, title: 'One' });
+      const two = await call<TaskDetail>('create_task', { projectId, title: 'Two' });
+      type Claimed = TaskDetail & { wipWarning?: string };
+      const first = await call<Claimed>('claim_task', { taskId: one.id, agentId });
+      expect(first.status).toBe('in_progress');
+      expect(first).not.toHaveProperty('wipWarning');
+      const second = await call<Claimed>('claim_task', { taskId: two.id, agentId });
+      expect(second).toMatchObject({ status: 'in_progress', assignedAgentId: agentId });
+      expect(second.wipWarning).toBe(
+        `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${one.id} 'One', #${two.id} 'Two'. ` +
+          'Finish or release_task one before taking more.',
+      );
     });
   });
 

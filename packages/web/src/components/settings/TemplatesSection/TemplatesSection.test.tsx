@@ -10,6 +10,7 @@ const template = (id: string, name: string, subtasks: string[]): TaskTemplate =>
   name,
   description: null,
   subtasks,
+  labels: [],
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 });

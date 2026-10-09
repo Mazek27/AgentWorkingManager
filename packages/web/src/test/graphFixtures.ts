@@ -1,0 +1,34 @@
+import type { TaskWithCounts } from '@awm/shared';
+
+let nextPosition = 0;
+
+/** A full `TaskWithCounts` for graph tests: `id`, title `Task <id>`, `todo`, increasing board position. */
+export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): TaskWithCounts {
+  return {
+    id,
+    projectId: 'p1',
+    title: `Task ${id}`,
+    description: null,
+    status: 'todo',
+    assignedAgentId: null,
+    position: nextPosition++,
+    createdAt: '2026-10-09T00:00:00.000Z',
+    updatedAt: '2026-10-09T00:00:00.000Z',
+    dodCheck: null,
+    archivedAt: null,
+    externalRef: null,
+    deletedAt: null,
+    milestoneId: null,
+    priority: 'p2',
+    hasNotes: false,
+    subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 },
+    assignedAgent: null,
+    blockedBy: [],
+    isReady: true,
+    orphaned: false,
+    openQuestions: 0,
+    prCount: 0,
+    labels: [],
+    ...extra,
+  };
+}

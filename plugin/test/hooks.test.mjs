@@ -21,6 +21,8 @@ import {
   findProject,
   identityFromGit,
   inReviewLine,
+  labelsLine,
+  priorityRank,
   reviewGateLine,
   installedPluginVersion,
   projectIdentity,
@@ -190,6 +192,40 @@ describe('templatesLine', () => {
     expect(templatesLine(many)).not.toContain('t10');
     expect(templatesLine([])).toBe('');
     expect(templatesLine({ error: 'not found' })).toBe('');
+  });
+});
+
+describe('labelsLine', () => {
+  it('lists label names (max 10, then …) and is empty without labels', () => {
+    expect(labelsLine(['bug', 'frontend'])).toBe('Labels: bug, frontend — create_task labels: ["<name>"] tags a task.');
+    const many = Array.from({ length: 12 }, (_, i) => `l${i}`);
+    expect(labelsLine(many)).toContain('l8, l9, … —');
+    expect(labelsLine(many)).not.toContain('l10');
+    expect(labelsLine(['a', 'b', 'c'], 2)).toContain('a, b, … —');
+    expect(labelsLine([])).toBe('');
+    expect(labelsLine(undefined)).toBe('');
+    expect(labelsLine({ error: 'not found' })).toBe('');
+    expect(labelsLine([null, '', 'ok'])).toBe('Labels: ok — create_task labels: ["<name>"] tags a task.');
+  });
+});
+
+describe('priorityRank', () => {
+  it('ranks p0..p3 and treats a missing or unknown priority as p2', () => {
+    expect(['p0', 'p1', 'p2', 'p3'].map(priorityRank)).toEqual([0, 1, 2, 3]);
+    expect(priorityRank(undefined)).toBe(2);
+    expect(priorityRank('urgent')).toBe(2);
+  });
+});
+
+describe('protocolLines (priority, labels, WIP)', () => {
+  it('tells the agent to pick by priority, set priority / labels and act on wipWarning', () => {
+    const text = protocolLines('claude-code').join('\n');
+    expect(text).toContain('Take the highest-priority ready task');
+    expect(text).toContain('priority p0..p3 (default p2');
+    expect(text).toContain('labels = names from register_agent labels / the "Labels:" line');
+    expect(text).toContain('set_label only when the user asks');
+    expect(text).toContain('update_task labels replaces the whole set');
+    expect(text).toMatch(/^14\. claim_task may return wipWarning .*release_task/m);
   });
 });
 
@@ -512,6 +548,65 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
     const older = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
     expect(older).not.toContain('Definition of done (');
+  });
+
+  it('session-start lists label names after the templates line (older server: GET /labels)', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/templates'] = () => [200, [{ id: 'x', projectId: 'p1', name: 'feature', description: null, subtasks: ['a'] }]];
+    routes['GET /api/projects/p1/labels'] = () => [
+      200,
+      [
+        { id: 'l1', projectId: 'p1', name: 'bug', color: 'red', taskCount: 2 },
+        { id: 'l2', projectId: 'p1', name: 'frontend', color: 'blue', taskCount: 0 },
+      ],
+    ];
+    const lines = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext.split('\n');
+    const line = 'Labels: bug, frontend — create_task labels: ["<name>"] tags a task.';
+    expect(lines).toContain(line);
+    expect(lines.indexOf(line)).toBe(lines.findIndex((l) => l.startsWith('Templates:')) + 1);
+    expect(lines.indexOf(line)).toBeLessThan(lines.findIndex((l) => l.startsWith('Protocol v')));
+  });
+
+  it('session-start omits the labels line when there are none or the request fails', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/labels'] = () => [200, []];
+    const empty = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(empty).not.toMatch(/^Labels: /m);
+    expect(empty).toContain('#t1');
+    routes['GET /api/projects/p1/labels'] = () => [500, { error: 'boom' }];
+    const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(failed).not.toMatch(/^Labels: /m);
+    expect(failed).toContain('#t1');
+  });
+
+  it('orders open tasks by priority after readiness and orphaned, and marks p0 / p1 tasks', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    const none = { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 };
+    const t = (id, priority, over = {}) => task({ id, title: id, status: 'todo', subtaskCounts: none, assignedAgentId: null, priority, ...over });
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [
+        t('normal', 'p2'),
+        t('low', 'p3'),
+        t('waitingUrgent', 'p0', { blockedBy: ['x1'], isReady: false }),
+        t('urgent', 'p0', { subtaskCounts: { total: 3, todo: 2, in_progress: 0, done: 1, blocked: 0 } }),
+        t('legacy', undefined),
+        t('high', 'p1'),
+        t('doing', 'p3', { status: 'in_progress' }),
+      ],
+    ];
+    const ctx = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    const order = ['#doing', '#urgent', '#high', '#normal', '#legacy', '#low', '#waitingUrgent'].map((id) => ctx.indexOf(`${id}`));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(ctx).toContain('- [todo] [p0] urgent (1/3 subtasks) #urgent');
+    expect(ctx).toContain('- [todo] [p1] high #high');
+    expect(ctx).toContain('- [todo] normal #normal');
+    expect(ctx).toContain('- [todo] low #low');
+    expect(ctx).toContain('- [in_progress] doing #doing');
+    expect(ctx).toContain('- [todo] [p0] waitingUrgent #waitingUrgent waiting on #x1');
   });
 
   it('protocol tells the agent to follow notes and decisions, propose decisions and record conventions in the notes', async () => {
@@ -874,6 +969,7 @@ describe('session-start registration', () => {
         recentHandoffs: [{ taskId: 't7', title: 'API', status: 'done', agentName: 'x', createdAt: minutesAgo(5), changed: 'c', remaining: 'wire the UI' }],
         projectNotes: { text: 'Use pnpm.', truncated: true, version: 3 },
         templates: ['bugfix', 'feature'],
+        labels: ['bug', 'frontend'],
         definitionOfDone: [{ id: 'd1', text: 'Tests pass' }],
       }),
     ];
@@ -894,10 +990,11 @@ describe('session-start registration', () => {
     expect(lines).toContain("- 'API' #t7: wire the UI");
     expect(lines).toContain('Inbox: 2 unread AWM message(s) — call read_messages.');
     expect(lines).toContain('Templates: bugfix, feature — create_task template: "<name>" appends their steps.');
+    expect(lines).toContain('Labels: bug, frontend — create_task labels: ["<name>"] tags a task.');
     expect(lines).toContain('- Tests pass #d1');
     expect(lines.join('\n')).not.toContain('You are already registered');
-    // Notes, handoffs, templates and unread count come with the register result.
-    expect(requests.filter((r) => /notes|handoffs|templates|inbox|heartbeat/.test(r.url))).toEqual([]);
+    // Notes, handoffs, templates, labels and unread count come with the register result.
+    expect(requests.filter((r) => /notes|handoffs|templates|labels|inbox|heartbeat/.test(r.url))).toEqual([]);
     expect(json.systemMessage).toBe(`AWM: registered as claude-code-s1abcd · project MyRepo · 1 ready task · board ${fakeUrl}`);
   });
 
