@@ -81,7 +81,7 @@ Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks 
 
 ## Protocol decision: no bump
 
-`AWM_PROTOCOL_VERSION` and the plugin `PROTOCOL_VERSION` are unchanged (main was at protocol 19 when this was merged).
+`AWM_PROTOCOL_VERSION` and the plugin `PROTOCOL_VERSION` are unchanged (main is at protocol 19 on this branch's merge base).
 Per "Protocol versioning" in `docs/CONTRACT.md` a bump is for changed agent behaviour, not for optional tools or wording:
 
 - the four skills are optional and user-invoked; they only orchestrate existing MCP tools (`update_task`, `release_task`,

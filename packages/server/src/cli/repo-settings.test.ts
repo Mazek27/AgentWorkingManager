@@ -44,6 +44,12 @@ describe('inspectRepoSettings', () => {
     expect(inspectRepoSettings('"x"').state).toBe('invalid');
     expect(inspectRepoSettings('null').state).toBe('invalid');
   });
+
+  it('ignores a leading BOM (as the plugin does)', () => {
+    expect(inspectRepoSettings('﻿{"autoClaim":true}')).toEqual({ state: 'valid', message: 'repo settings present' });
+    expect(inspectRepoSettings(`﻿${defaultRepoSettingsText()}`).state).toBe('valid');
+    expect(inspectRepoSettings('﻿{nope').state).toBe('invalid');
+  });
 });
 
 describe('isDefaultRepoSettings', () => {
@@ -54,5 +60,10 @@ describe('isDefaultRepoSettings', () => {
     expect(isDefaultRepoSettings(JSON.stringify({ ...DEFAULT_REPO_SETTINGS, project: 'x' }))).toBe(false);
     expect(isDefaultRepoSettings('{}')).toBe(false);
     expect(isDefaultRepoSettings('garbage')).toBe(false);
+  });
+
+  it('ignores a leading BOM (an editor that saved the defaults with one did not customise them)', () => {
+    expect(isDefaultRepoSettings(`﻿${defaultRepoSettingsText()}`)).toBe(true);
+    expect(isDefaultRepoSettings(`﻿${defaultRepoSettingsText().replace('false', 'true')}`)).toBe(false);
   });
 });
