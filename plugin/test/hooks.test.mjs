@@ -4107,6 +4107,58 @@ describe('test-result', () => {
     expect(readState('tr9').dodEvidence.t1.itemIds).toEqual(['d1', 'd3', 'd5']);
   });
 
+  it('DoD keywords match at a Unicode word start (Polish letters), never inside a word', async () => {
+    const cwd = join(awmHome, 'repo-pl');
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+    writeFileSync(join(cwd, '.claude', 'awm.json'), JSON.stringify({ dodAutoConfirm: ['łączenie'] }));
+    writeState('tr9b', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({
+      subtasks: steps,
+      definitionOfDone: [
+        { id: 'p1', text: 'Łączenie gałęzi sprawdzone' },
+        // "łączenie" inside "Wyłączenie" is no word start (an ASCII \b would see one before "ł").
+        { id: 'p2', text: 'Wyłączenie flag' },
+        { id: 'p3', text: 'Latest docs' },
+        { id: 'p4', text: 'Zieloneżtesty' },
+      ],
+    });
+    await ran('tr9b', 'pnpm test', testOutput('vitest-green.txt'), { cwd });
+    expect(readState('tr9b').dodEvidence.t1.itemIds).toEqual(['p1']);
+  });
+
+  it('a failed command with a 0 passed / 0 failed summary (crashed run) is recorded red', async () => {
+    const evidence = { t1: { itemIds: ['d1'], at: minutesAgo(5), summary: 'old' } };
+    const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'earlier' };
+    writeState('tr21', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: evidence });
+    serve({ subtasks: steps });
+    await failed('tr21', 'pnpm test', 'Exit code 1\n Test Files  1 failed (1)\n      Tests  2 skipped (2)\n   Duration  0.10s\n');
+    const summary = 'tests: 0 passed, 0 failed, 2 skipped (0.1 s) — vitest; exit code 1';
+    expect(notes()[0].body.text).toBe(`Warning: tests failed after a green run.\n${summary}`);
+    const s = readState('tr21');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: false, summary });
+    expect(s.dodEvidence).toBeUndefined();
+  });
+
+  it('a failed test command without a summary clears the evidence of its task (no note); not inside a subagent', async () => {
+    const other = { itemIds: ['d1'], at: minutesAgo(30), summary: 'old' };
+    const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'earlier' };
+    writeState('tr22', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: { t1: other, t2: other } });
+    serve({ subtasks: steps });
+    const res = await failed('tr22', 'cargo test', 'Exit code 101\nerror[E0425]: cannot find value `x` in this scope');
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(readState('tr22')).toMatchObject({ lastTestRun: green, dodEvidence: { t2: other } });
+    expect(readState('tr22').dodEvidence.t1).toBeUndefined();
+
+    writeState('tr23', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other } });
+    const before = readFileSync(statePath('tr23'), 'utf8');
+    await failed('tr23', 'pnpm test', 'Exit code 1\nSyntaxError: Unexpected token', { agent_id: 'agent-1' });
+    // A non-test command, or a successful one without a summary, leaves the evidence alone too.
+    await failed('tr23', 'pnpm lint', 'Exit code 1\n3 problems');
+    await ran('tr23', 'pnpm test', 'no summary here');
+    expect(readFileSync(statePath('tr23'), 'utf8')).toBe(before);
+  });
+
   it('a red run clears the evidence of its task only', async () => {
     const other = { itemIds: ['d1'], at: minutesAgo(30), summary: 'old' };
     writeState('tr10', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other, t2: other } });
