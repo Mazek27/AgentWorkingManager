@@ -1,5 +1,7 @@
 # Plugin hooks milestone — implementation plan
 
+> Note: the version and migration numbers in this plan were superseded during execution. The work shipped as protocol v23 / plugin 0.31.0 and migrations 0028_task_prs, 0029_subtask_effort (main took 0019-0027 and v16-v22 meanwhile).
+
 AWM milestone **"Plugin: hooki"** (`GOd_z4cb-Lxt`), branch `worktree-plugin-hooks` (based on main `37d7929`).
 
 **Goal.** Make the plugin hooks do more of the protocol themselves and survive a down server: an offline outbox
