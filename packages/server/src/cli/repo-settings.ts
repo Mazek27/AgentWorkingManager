@@ -18,6 +18,9 @@ export function defaultRepoSettingsText(): string {
   return `${JSON.stringify(DEFAULT_REPO_SETTINGS, null, 2)}\n`;
 }
 
+/** The text without a leading BOM (an editor may save one; the plugin strips it too). */
+const stripBom = (raw: string): string => raw.replace(/^﻿+/, '');
+
 export type RepoSettingsState = 'absent' | 'valid' | 'invalid';
 
 export interface RepoSettingsInspection {
@@ -30,7 +33,7 @@ export function inspectRepoSettings(raw: string | null): RepoSettingsInspection 
   if (raw === null) return { state: 'absent', message: 'no repo settings (awm init creates .claude/awm.json)' };
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripBom(raw));
   } catch (err) {
     return { state: 'invalid', message: `invalid JSON: ${(err as Error).message}` };
   }
@@ -43,7 +46,7 @@ export function inspectRepoSettings(raw: string | null): RepoSettingsInspection 
 /** True when the file still holds exactly the defaults (values and key order), i.e. nobody customised it. */
 export function isDefaultRepoSettings(raw: string): boolean {
   try {
-    return JSON.stringify(JSON.parse(raw)) === JSON.stringify(DEFAULT_REPO_SETTINGS);
+    return JSON.stringify(JSON.parse(stripBom(raw))) === JSON.stringify(DEFAULT_REPO_SETTINGS);
   } catch {
     return false;
   }
