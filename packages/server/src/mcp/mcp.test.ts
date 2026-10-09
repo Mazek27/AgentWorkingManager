@@ -486,7 +486,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('blockedBy');
   });
 
-  it('instructions cover priority order, priority and labels on create, and wipWarning (protocol 22)', () => {
+  it('instructions cover priority order, priority and labels on create, and wipWarning (since protocol 22)', () => {
     const text = client.getInstructions() ?? '';
     expect(text).toContain('claimableTasks lists your own tasks first, then the others by priority');
     expect(text).toContain('take the highest-priority ready task');

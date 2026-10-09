@@ -276,7 +276,7 @@ The protocol above is **AWM protocol v23** (`AWM_PROTOCOL_VERSION` in `@awm/shar
 Upgrading to protocol 23 / plugin 0.31.0 (plugin hooks; details in [plugin/README.md](plugin/README.md)):
 
 - Rebuild and restart AWM first: migrations `0028_task_prs` (task PR links) and `0029_subtask_effort` (measured subtask effort) run at startup.
-- Update the plugin, then `/reload-plugins` or a new session: 0.31.0 registers new hook events (`SubagentStart`, `SubagentStop`, `PostToolUseFailure`, and `PreToolUse` on `Agent|Task`), which need a Claude Code version that supports them in plugin hooks.
+- Update the plugin, then `/reload-plugins` or a new session: 0.31.0 registers new hook events (`SubagentStart`, `SubagentStop`, `PostToolUseFailure`, and `PreToolUse` on `Agent|Task`) from the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). The official docs give no version numbers; community trackers place `SubagentStart` / `SubagentStop` around Claude Code 2.0.43 and `PostToolUseFailure` by 2.1.50, and 2.1.63 renamed the subagent tool `Task` to `Agent` (the hooks match both). Use a recent Claude Code: how older versions treat unknown hook events is not documented.
 - Repos wired with `awm init --hooks pretool` (or `--hooks all`): run `awm init <repo> --hooks pretool` (resp. `--hooks all`) again. A plain `awm init <repo>` only refreshes the hooks already installed, so it does not add the new `push-gate` and `test-result` entries.
 - Every Bash / PowerShell call now runs more hook processes: `pretool-reminder` + `push-gate` before it and `posttool-links` + `test-result` after it (also after a failed command, `PostToolUseFailure`), each a short `node` start; most exit at once when the command is not a commit, push, PR or test run.
 
