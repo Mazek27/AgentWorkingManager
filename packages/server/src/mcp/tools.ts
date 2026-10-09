@@ -162,7 +162,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
-        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
+        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady, orphaned and hasNotes; no notes text: get_task has it), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
@@ -213,6 +213,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
         'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
         'Pass milestone: "<name>" to list only the tasks of that milestone ("none" = tasks without one). ' +
+        'Items carry hasNotes instead of the notes text: read notes, noteEntries and documents with get_task. ' +
         'Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },

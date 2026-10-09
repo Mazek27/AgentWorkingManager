@@ -63,6 +63,7 @@ import {
   orphanedTask,
   parseSummary,
   queryTaskPage,
+  notesOf,
   queryTasks,
   questionsOf,
   rawSummaryOf,
@@ -259,6 +260,7 @@ export function createTasksService(
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     return {
       ...task,
+      notes: notesOf(db, id),
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
       subtasks: subtasksOf(db, id),
