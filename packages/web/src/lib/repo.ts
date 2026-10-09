@@ -3,7 +3,7 @@ import type { Project } from '@awm/shared';
 /** What link building needs of a project (all optional so tests and partial projects fit). */
 export type LinkProject = Partial<Pick<Project, 'rootPath' | 'repoUrl' | 'githubRepo'>>;
 
-export type RepoHost = 'github' | 'gitlab' | 'bitbucket';
+export type RepoHost = 'github' | 'gitlab' | 'bitbucket' | 'gitea';
 
 /**
  * The web base of the project's repository: `repoUrl` (already normalised: http(s), no trailing slash / .git),
@@ -15,7 +15,11 @@ export function repoBase(project: LinkProject | null | undefined): string | null
   return null;
 }
 
-/** URL layout of the repository host: GitLab by hostname, Bitbucket Cloud, else GitHub-style (also Gitea / Forgejo). */
+/**
+ * URL layout of the repository host, recognised by hostname: GitLab (contains `gitlab`), Bitbucket Cloud, Gitea / Forgejo
+ * (`codeberg.org`, or a hostname containing `gitea` / `forgejo`), else GitHub-style. A self-hosted Gitea under an
+ * unrelated hostname is not detected and gets GitHub-style links.
+ */
 export function repoHost(base: string): RepoHost {
   let host = '';
   try {
@@ -25,12 +29,13 @@ export function repoHost(base: string): RepoHost {
   }
   if (host.includes('gitlab')) return 'gitlab';
   if (host === 'bitbucket.org' || host.endsWith('.bitbucket.org')) return 'bitbucket';
+  if (host === 'codeberg.org' || host.endsWith('.codeberg.org') || host.includes('gitea') || host.includes('forgejo')) return 'gitea';
   return 'github';
 }
 
 const encodeSegments = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
-/** Commit page: `/commit/<sha>` (GitHub, Gitea, Forgejo, unknown), `/-/commit/<sha>` (GitLab), `/commits/<sha>` (Bitbucket). */
+/** Commit page: `/commit/<sha>` (GitHub, Gitea, Forgejo, unknown hosts), `/-/commit/<sha>` (GitLab), `/commits/<sha>` (Bitbucket). */
 export function commitHref(sha: string, project: LinkProject | null | undefined): string | null {
   const base = repoBase(project);
   if (!base) return null;
@@ -45,7 +50,7 @@ export function commitHref(sha: string, project: LinkProject | null | undefined)
   }
 }
 
-/** File view of a repo-relative path at HEAD: `/blob/HEAD/<rel>`, GitLab `/-/blob/HEAD/<rel>`, Bitbucket `/src/HEAD/<rel>`. */
+/** File view of a repo-relative path at HEAD: `/blob/HEAD/<rel>`, GitLab `/-/blob/HEAD/<rel>`, Bitbucket `/src/HEAD/<rel>`, Gitea / Forgejo `/src/branch/HEAD/<rel>`. */
 export function blobHref(rel: string, project: LinkProject | null | undefined): string | null {
   const base = repoBase(project);
   if (!base) return null;
@@ -55,6 +60,8 @@ export function blobHref(rel: string, project: LinkProject | null | undefined): 
       return `${base}/-/blob/HEAD/${p}`;
     case 'bitbucket':
       return `${base}/src/HEAD/${p}`;
+    case 'gitea':
+      return `${base}/src/branch/HEAD/${p}`;
     default:
       return `${base}/blob/HEAD/${p}`;
   }

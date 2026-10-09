@@ -11,17 +11,19 @@ const notifyAll = () => listeners.forEach((listener) => listener());
 
 const getPrefs = () => (current ??= loadEditorPrefs());
 
-const subscribePrefs = (listener: () => void) => {
+// One module-level `storage` listener, attached with the first subscriber and removed after the last.
+const onStorage = (e: StorageEvent) => {
+  if (e.key !== EDITOR_PREFS_KEY && e.key !== null) return;
+  current = loadEditorPrefs();
+  notifyAll();
+};
+
+export const subscribePrefs = (listener: () => void) => {
+  if (listeners.size === 0) window.addEventListener('storage', onStorage);
   listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== EDITOR_PREFS_KEY && e.key !== null) return;
-    current = loadEditorPrefs();
-    notifyAll();
-  };
-  window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
+    if (listeners.size === 0) window.removeEventListener('storage', onStorage);
   };
 };
 

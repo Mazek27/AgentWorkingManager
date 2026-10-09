@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_EDITOR_PREFS } from '@/lib/editor';
-import { setEditorPrefs, useEditorPrefs } from './useEditorPrefs';
+import { setEditorPrefs, subscribePrefs, useEditorPrefs } from './useEditorPrefs';
 
 function Probe() {
   const [prefs] = useEditorPrefs();
@@ -18,5 +18,23 @@ describe('useEditorPrefs', () => {
   it('keeps a changed preference in memory even when storage is unavailable', () => {
     setEditorPrefs({ editor: 'zed', customTemplate: 'x://{path}' });
     expect(renderToStaticMarkup(<Probe />)).toBe('<span>zed|x://{path}</span>');
+  });
+
+  it('attaches one window storage listener for all subscribers and removes it after the last', () => {
+    const add = vi.fn();
+    const remove = vi.fn();
+    vi.stubGlobal('window', { addEventListener: add, removeEventListener: remove });
+    try {
+      const un1 = subscribePrefs(() => {});
+      const un2 = subscribePrefs(() => {});
+      expect(add).toHaveBeenCalledTimes(1);
+      un1();
+      expect(remove).not.toHaveBeenCalled();
+      un2();
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove.mock.calls[0]![1]).toBe(add.mock.calls[0]![1]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

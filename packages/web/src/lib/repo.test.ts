@@ -17,7 +17,10 @@ describe('repoHost', () => {
     expect(repoHost('https://git.example.org/gitlab-mirror/p')).toBe('github');
     expect(repoHost('https://bitbucket.org/w/r')).toBe('bitbucket');
     expect(repoHost('https://github.com/o/r')).toBe('github');
-    expect(repoHost('https://gitea.example.org/o/r')).toBe('github');
+    expect(repoHost('https://gitea.example.org/o/r')).toBe('gitea');
+    expect(repoHost('https://codeberg.org/o/r')).toBe('gitea');
+    expect(repoHost('https://git.forgejo.example.org/o/r')).toBe('gitea');
+    expect(repoHost('https://git.example.org/o/r')).toBe('github');
     expect(repoHost('not a url')).toBe('github');
   });
 });
@@ -42,6 +45,8 @@ describe('blobHref', () => {
     expect(blobHref('src/a b.ts', { repoUrl: 'https://github.com/o/r' })).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
     expect(blobHref('a.ts', { repoUrl: 'https://gitlab.com/g/p' })).toBe('https://gitlab.com/g/p/-/blob/HEAD/a.ts');
     expect(blobHref('a.ts', { repoUrl: 'https://bitbucket.org/w/r' })).toBe('https://bitbucket.org/w/r/src/HEAD/a.ts');
+    expect(blobHref('a b.ts', { repoUrl: 'https://codeberg.org/o/r' })).toBe('https://codeberg.org/o/r/src/branch/HEAD/a%20b.ts');
+    expect(commitHref('abc1234', { repoUrl: 'https://codeberg.org/o/r' })).toBe('https://codeberg.org/o/r/commit/abc1234');
     expect(blobHref('a.ts', {})).toBeNull();
   });
 });
