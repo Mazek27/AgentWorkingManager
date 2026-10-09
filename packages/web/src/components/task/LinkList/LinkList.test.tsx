@@ -73,6 +73,21 @@ describe('LinkList', () => {
     expect(html).toContain('>Add links</button>');
   });
 
+  it('shows only one kind, without the kind column, with that kind in the empty text and add button', () => {
+    const files = renderToStaticMarkup(<LinkList {...links} kind="files" project={project} onAdd={() => Promise.resolve()} />);
+    expect(files).toContain('src/a.ts');
+    expect(files).not.toContain('abcdef1');
+    expect(files).not.toContain('>file<');
+    expect(files).toContain('>Add files</button>');
+    const commits = renderToStaticMarkup(<LinkList {...links} kind="commits" project={project} onAdd={() => Promise.resolve()} />);
+    expect(commits).toContain('abcdef1<');
+    expect(commits).not.toContain('src/a.ts');
+    expect(commits).not.toContain('>commit<');
+    expect(commits).toContain('>Add commits</button>');
+    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} kind="files" project={project} />)).toContain('No linked files.');
+    expect(renderToStaticMarkup(<LinkList files={['a']} commits={[]} kind="commits" project={project} />)).toContain('No linked commits.');
+  });
+
   it('says so when nothing is linked', () => {
     expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain('No linked files or commits.');
   });

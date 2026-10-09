@@ -8,7 +8,7 @@ import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
 import { DocumentsCard } from '@/components/task/DocumentsCard';
-import { FilesTable } from '@/components/task/FilesTable';
+import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { NotesSection } from '@/components/task/NotesSection';
@@ -74,7 +74,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-6">
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
-            <FilesTable task={task} project={project.data} />
+            <LinksSection task={task} project={project.data} kind="files" />
+            <LinksSection task={task} project={project.data} kind="commits" />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
