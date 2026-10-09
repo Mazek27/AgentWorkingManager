@@ -5,6 +5,7 @@ import { externalRefChip, externalRefLabel } from '@/lib/github';
 import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
+import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { agentState } from '@/lib/agents';
 import { timeAgo } from '@/lib/format';
@@ -15,7 +16,8 @@ import { waitingOn } from './waitingOn';
 export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes'>;
 
 /**
- * The chip row of a task card / row (spec 3.1): `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub
+ * The chip row of a task card / row (spec 3.1): priority (`P0` red / `P1` amber / `P3` neutral; none for `p2`),
+ * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub
  * issue), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
  * plus milestone, `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
  * wraps them); nothing when no chip applies.
@@ -39,6 +41,7 @@ export function TaskChips({
   const milestoneName = task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined;
   return (
     <>
+      <PriorityBadge priority={task.priority} />
       {waiting && (
         <Badge tone="neutral" className="max-w-[16rem] truncate" tip={waiting.title}>
           {waiting.text}

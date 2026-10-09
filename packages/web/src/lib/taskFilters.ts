@@ -1,5 +1,5 @@
-import { STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { Status, TaskFilter } from '@awm/shared';
+import { PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the search box (focused by the `/` shortcut). */
@@ -7,10 +7,10 @@ export const TASK_SEARCH_ID = 'task-search';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive),
- * `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged list, CONTRACT "Pagination");
- * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a
- * view option, not a filter.
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `from` / `to`
+ * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
+ * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
+ * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
  */
 export interface UiFilters {
   status: Status | null;
@@ -18,12 +18,16 @@ export interface UiFilters {
   agent: string;
   /** A milestone id, `none` (tasks without one) or '' (all). */
   milestone: string;
+  /** Priorities to show (OR within the list); [] = all. */
+  priority: Priority[];
   from: string;
   to: string;
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
   archived: boolean;
+  /** List order: board order (`position`, the default) or `priority` first. */
+  sort: TaskSort;
 }
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
@@ -37,18 +41,43 @@ export const EMPTY_FILTERS: UiFilters = {
   q: '',
   agent: '',
   milestone: '',
+  priority: [],
   from: '',
   to: '',
   orphaned: false,
   needsInput: false,
   archived: false,
+  sort: 'position',
 };
 
-const PARAMS = ['status', 'q', 'agent', 'milestone', 'from', 'to', 'orphaned', 'needsInput', 'archived'] as const;
+/** Every URL param the List / Board filters own (others in the query string are kept). */
+const PARAMS = [
+  'status',
+  'q',
+  'agent',
+  'milestone',
+  'priority',
+  'from',
+  'to',
+  'orphaned',
+  'needsInput',
+  'archived',
+  'sort',
+] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
 const dateOrEmpty = (v: string | null) => (v && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
+/** `p0,p1` -> the known priorities, deduplicated, in URL order (unknown values are ignored). */
+const priorityList = (v: string | null): Priority[] => [
+  ...new Set(
+    (v ?? '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(isPriority),
+  ),
+];
 
 /** Reads the filters from the URL; invalid values are ignored (never throws). */
 export function parseFilters(params: URLSearchParams): UiFilters {
@@ -58,11 +87,13 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     q: (params.get('q') ?? '').slice(0, TASK_FILTER_Q_MAX),
     agent: (params.get('agent') ?? '').trim(),
     milestone: (params.get('milestone') ?? '').trim(),
+    priority: priorityList(params.get('priority')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
+    sort: params.get('sort') === 'priority' ? 'priority' : 'position',
   };
 }
 
@@ -74,17 +105,29 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.q.trim()) out.set('q', filters.q.trim());
   if (filters.agent) out.set('agent', filters.agent);
   if (filters.milestone) out.set('milestone', filters.milestone);
+  if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
+  if (filters.sort === 'priority') out.set('sort', 'priority');
   return out;
 }
 
-/** Whether any narrowing filter is set (`archived` only widens the list, so it does not count). */
+/** Whether any narrowing filter is set (`archived` only widens the list and `sort` only orders it: neither counts). */
 export function hasActiveFilters(f: UiFilters): boolean {
-  return !!(f.status || f.q.trim() || f.agent || f.milestone || f.from || f.to || f.orphaned || f.needsInput);
+  return !!(
+    f.status ||
+    f.q.trim() ||
+    f.agent ||
+    f.milestone ||
+    f.priority.length > 0 ||
+    f.from ||
+    f.to ||
+    f.orphaned ||
+    f.needsInput
+  );
 }
 
 /** Local midnight (`end` = last millisecond) of a `YYYY-MM-DD` date, as an ISO UTC string. */
@@ -102,6 +145,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.agent ? { agent: f.agent } : {}),
     ...(f.milestone ? { milestone: f.milestone } : {}),
+    ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -109,12 +153,13 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
   return Object.keys(q).length > 0 ? q : undefined;
 }
 
-/** The filters of the paged list (`GET /tasks/page`): the server query plus the derived-field toggles. */
+/** The filters of the paged list (`GET /tasks/page`): the server query plus the derived-field toggles and `sort`. */
 export function toPageFilter(f: UiFilters): TaskPageFilter {
   return {
     ...toApiQuery(f),
     ...(f.orphaned ? { orphaned: true } : {}),
     ...(f.needsInput ? { needsInput: true } : {}),
+    ...(f.sort === 'priority' ? { sort: 'priority' as const } : {}),
   };
 }
 
@@ -126,6 +171,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
   if (filter.milestone) p.set('milestone', filter.milestone);
+  if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

@@ -37,3 +37,27 @@ describe('taskFilters: paged list', () => {
     );
   });
 });
+
+describe('taskFilters: priority and sort', () => {
+  it('round-trips the priority list (OR) through the URL and the API query; unknown values are ignored', () => {
+    const f = parseFilters(new URLSearchParams('priority=p0,p9,p1,p0'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, priority: ['p0', 'p1'] });
+    expect(parseFilters(new URLSearchParams('priority=')).priority).toEqual([]);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, priority: ['p3'] })).toBe(true);
+    expect(toSearchParams(f).toString()).toBe('priority=p0%2Cp1');
+    expect(toApiQuery(f)).toEqual({ priority: ['p0', 'p1'] });
+    expect(taskFilterQueryString({ priority: ['p0', 'p1'], status: ['todo'] })).toBe('?status=todo&priority=p0%2Cp1');
+  });
+
+  it('sort=priority is a view option: kept in the URL and sent to the paged list, but not an active filter', () => {
+    const f = parseFilters(new URLSearchParams('sort=priority&status=todo'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, status: 'todo', sort: 'priority' });
+    expect(parseFilters(new URLSearchParams('sort=title')).sort).toBe('position');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, sort: 'priority' })).toBe(false);
+    expect(toSearchParams({ ...EMPTY_FILTERS, sort: 'priority' }).toString()).toBe('sort=priority');
+    expect(toSearchParams(EMPTY_FILTERS, new URLSearchParams('sort=priority&tab=x')).toString()).toBe('tab=x');
+    expect(toApiQuery({ ...EMPTY_FILTERS, sort: 'priority' })).toBeUndefined();
+    expect(toPageFilter(f)).toEqual({ status: ['todo'], sort: 'priority' });
+    expect(toPageFilter({ ...EMPTY_FILTERS, priority: ['p1'] })).toEqual({ priority: ['p1'] });
+  });
+});

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import type { Milestone, Status, TaskDetail, TaskRef } from '@awm/shared';
+import type { Milestone, Priority, Status, TaskDetail, TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { STATUS_OPTIONS } from '@/components/task/statusOptions';
+import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
 import { STATUS_STYLE } from '@/lib/status';
@@ -21,6 +22,7 @@ export interface PropertyCardProps {
   /** Tasks that can be added as a prerequisite (not this task, not already a prerequisite). */
   dependencyCandidates: readonly TaskRef[];
   onStatusChange: (status: Status) => void;
+  onPriorityChange: (priority: Priority) => void;
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
@@ -38,7 +40,7 @@ function milestoneOptions(milestones: readonly Milestone[], current: string | nu
 }
 
 /**
- * Task properties in the aside of the task page (spec 3.6): Status select, Assignee (+ Unassign), Blocked by
+ * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Assignee (+ Unassign), Blocked by
  * (+ Add dependency), Blocks, Milestone, GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
@@ -49,6 +51,7 @@ export function PropertyCard({
   milestones,
   dependencyCandidates,
   onStatusChange,
+  onPriorityChange,
   onUnassign,
   onAddDependency,
   onRemoveDependency,
@@ -77,6 +80,10 @@ export function PropertyCard({
           disabled={pending}
           onValueChange={onStatusChange}
         />
+      </PropertyRow>
+
+      <PropertyRow label={label('Priority', 'task-priority')}>
+        <PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />
       </PropertyRow>
 
       <PropertyRow label={label('Assignee')}>

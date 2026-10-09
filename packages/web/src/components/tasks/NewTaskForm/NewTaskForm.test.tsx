@@ -25,6 +25,13 @@ describe('NewTaskForm', () => {
     expect(html).toContain('Create task');
   });
 
+  it('has a Priority select defaulting to P2 Normal', () => {
+    const html = render();
+    expect(html).toContain('for="t-priority"');
+    expect(html).toMatch(/role="combobox"[^>]*id="t-priority"|id="t-priority"[^>]*role="combobox"/);
+    expect(html).toContain('P2 Normal');
+  });
+
   it('shows Template and Milestone selects only when the project has some', () => {
     expect(render()).not.toContain('t-template');
     const html = render([

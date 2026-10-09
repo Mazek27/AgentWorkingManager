@@ -27,6 +27,16 @@ describe('describeActivity (GitHub)', () => {
   });
 });
 
+describe('describeActivity (priority and WIP limit)', () => {
+  it('names the changed priority / wipLimit fields; task.created reads the same with a priority', () => {
+    expect(describeActivity(row('task.updated', { changed: ['priority'] }))).toBe('updated task (priority)');
+    expect(describeActivity(row('project.updated', { changed: ['wipLimit'] }))).toBe('updated the project (wipLimit)');
+    expect(describeActivity(row('task.created', { title: 'Plain', subtaskCount: 0, status: 'todo', priority: 'p0' }))).toBe(
+      'created task "Plain"',
+    );
+  });
+});
+
 describe('describeActivity (milestones)', () => {
   it('describes create, update and delete', () => {
     expect(describeActivity(row('milestone.created', { name: 'v1.0' }))).toBe('created milestone "v1.0"');

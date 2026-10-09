@@ -101,6 +101,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               milestones={milestones.data ?? []}
               dependencyCandidates={candidates}
               onStatusChange={(status) => patch({ status })}
+              onPriorityChange={(priority) => patch({ priority })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}

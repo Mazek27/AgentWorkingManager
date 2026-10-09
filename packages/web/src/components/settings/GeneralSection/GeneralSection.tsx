@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
-import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, type GeneralDraft } from '@/lib/settings';
+import { WIP_LIMIT_MAX } from '@awm/shared';
+import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem, type GeneralDraft } from '@/lib/settings';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -17,8 +18,8 @@ const descriptionRows = (text: string) => {
 };
 
 /**
- * General settings: name, root path, repository URL and description -> `PATCH /api/projects/:id` with only the
- * changed fields (CONTRACT "Projects"). Save stays disabled while the form matches the project; a 400 shows its
+ * General settings: name, root path, repository URL, description and the WIP limit per agent (0 = off; CONTRACT
+ * "Priority and WIP limit") -> `PATCH /api/projects/:id` with only the changed fields (CONTRACT "Projects"). Save stays disabled while the form matches the project; a 400 shows its
  * zod issues under the fields (e.g. a repository URL with another scheme).
  */
 export function GeneralSection({ project }: { project: Project }) {
@@ -26,10 +27,14 @@ export function GeneralSection({ project }: { project: Project }) {
   const [draft, setDraft] = useState<GeneralDraft>(() => generalDraftOf(project));
   const [saved, setSaved] = useState(false);
   const patch = generalPatch(project, draft);
-  const problem = generalProblem(draft);
+  const nameProblem = generalProblem(draft);
+  const wipProblem = wipLimitProblem(draft);
+  const problem = nameProblem ?? wipProblem;
   const errors = fieldErrorsOf(update.error);
-  const dirty = patch !== null;
-  const nameError = errors.name ?? (dirty && problem ? problem : undefined);
+  // A WIP limit typed out of range is a change too: Save stays disabled with the message under the field.
+  const dirty = patch !== null || draft.wipLimit.trim() !== String(project.wipLimit);
+  const nameError = errors.name ?? (dirty && nameProblem ? nameProblem : undefined);
+  const wipError = errors.wipLimit ?? wipProblem ?? undefined;
 
   const set = (key: keyof GeneralDraft) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setSaved(false);
@@ -97,6 +102,26 @@ export function GeneralSection({ project }: { project: Project }) {
             placeholder="What this project is about."
             onChange={set('description')}
             aria-invalid={!!errors.description || undefined}
+          />
+        </FormField>
+        <FormField
+          id="g-wip"
+          label="WIP limit per agent"
+          labelVariant="strong"
+          hint="Max in-progress tasks per agent before claim_task warns it (never blocks); 0 = off."
+          error={wipError}
+        >
+          <Input
+            id="g-wip"
+            type="number"
+            inputMode="numeric"
+            className="w-28"
+            min={0}
+            max={WIP_LIMIT_MAX}
+            step={1}
+            value={draft.wipLimit}
+            onChange={set('wipLimit')}
+            aria-invalid={!!wipError || undefined}
           />
         </FormField>
         <MutationError error={errors.form} />

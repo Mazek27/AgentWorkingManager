@@ -35,6 +35,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     externalRef: null,
     deletedAt: null,
     milestoneId: null,
+    priority: 'p2',
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
     assignedAgent: null,
     blockedBy: [],
@@ -65,6 +66,7 @@ function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> 
       milestones={[]}
       dependencyCandidates={[]}
       onStatusChange={noop}
+      onPriorityChange={noop}
       onUnassign={noop}
       onAddDependency={noop}
       onRemoveDependency={noop}
@@ -85,6 +87,14 @@ describe('PropertyCard', () => {
     expect(assigned).toContain('worktree-ui');
     expect(assigned).toContain('>Unassign<');
     expect(assigned).not.toContain('Unassigned');
+  });
+
+  it('renders the Priority row with the task priority (disabled while pending)', () => {
+    const html = card(task({ priority: 'p0' }));
+    expect(html).toContain('for="task-priority"');
+    expect(html).toMatch(/role="combobox"[^>]*id="task-priority"|id="task-priority"[^>]*role="combobox"/);
+    expect(html).toContain('P0 Urgent');
+    expect(card(task(), { pending: true })).toMatch(/id="task-priority"[^>]*disabled=""|disabled=""[^>]*id="task-priority"/);
   });
 
   it('renders the status select in the status colour and the updated time', () => {

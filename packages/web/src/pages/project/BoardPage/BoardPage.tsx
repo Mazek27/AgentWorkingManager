@@ -15,6 +15,7 @@ import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { wipStatus } from '@/lib/priority';
 import { parseAt } from '@/lib/timeTravel';
 
 /**
@@ -63,6 +64,8 @@ function LiveBoard() {
   };
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
+  // Per-agent WIP for the In progress header (CONTRACT "Priority and WIP limit"); undefined while the limit is off.
+  const wip = useMemo(() => wipStatus(pt.index.data?.tasks, agents, project.wipLimit), [pt.index.data, agents, project.wipLimit]);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -107,6 +110,7 @@ function LiveBoard() {
                   totals={totals}
                   partial={partial}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
+                  wip={wip}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}

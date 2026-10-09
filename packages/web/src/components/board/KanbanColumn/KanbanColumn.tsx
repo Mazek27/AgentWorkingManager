@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Status } from '@awm/shared';
+import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
+import type { WipStatus } from '@/lib/priority';
 import { STATUS_STYLE, statusLabel } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
@@ -14,9 +16,16 @@ export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
 /**
  * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
  * an "Archive N" link instead while `archivable` tasks exist), then the cards on the page canvas (no column
- * background) and the optional `footer` (more pages). The whole column is a drop target, so empty columns and the header area accept drops too;
+ * background) and the optional `footer` (more pages). `wip` (In progress, while the project's WIP limit is on) adds
+ * a `n / limit` chip before the count: n = the most in-progress tasks one agent holds, red when above the limit. The whole column is a drop target, so empty columns and the header area accept drops too;
  * `highlight` outlines it while a dragged card is over it.
  */
+/** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
+function wipTip(wip: WipStatus): string {
+  if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
+  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
+}
+
 export function KanbanColumn({
   status,
   ids,
@@ -25,6 +34,7 @@ export function KanbanColumn({
   disabled,
   archivable = 0,
   onArchive,
+  wip,
   footer,
   children,
 }: {
@@ -37,6 +47,8 @@ export function KanbanColumn({
   archivable?: number;
   /** Opens the "Archive done" confirmation. */
   onArchive?: () => void;
+  /** Per-agent WIP against the project's limit (In progress column; absent = limit off). */
+  wip?: WipStatus;
   /** Below the cards: the paged column's "load more" sentinel. */
   footer?: ReactNode;
   children: ReactNode;
@@ -66,7 +78,20 @@ export function KanbanColumn({
             </button>
           </Tip>
         ) : (
-          <span className="text-[13px] text-muted tabular-nums">{count}</span>
+          <span className="flex items-center gap-2">
+            {wip && (
+              <Badge
+                tone={wip.max > wip.limit ? 'red' : 'neutral'}
+                semantic
+                className="tabular-nums"
+                tip={wipTip(wip)}
+                aria-label={`WIP ${wip.max} of ${wip.limit} per agent`}
+              >
+                {wip.max} / {wip.limit}
+              </Badge>
+            )}
+            <span className="text-[13px] text-muted tabular-nums">{count}</span>
+          </span>
         )}
       </header>
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>

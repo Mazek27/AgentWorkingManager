@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
+import { TaskCard, type CardTask } from './TaskCard';
+
+const ts = '2026-10-08T00:00:00.000Z';
+const task = (extra: Partial<CardTask> = {}): CardTask => ({
+  id: 't1',
+  projectId: 'p1',
+  title: 'Priority stripe',
+  status: 'todo',
+  assignedAgentId: null,
+  position: 1,
+  createdAt: ts,
+  updatedAt: ts,
+  dodCheck: null,
+  archivedAt: null,
+  externalRef: null,
+  deletedAt: null,
+  milestoneId: null,
+  priority: 'p2',
+  subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+  assignedAgent: null,
+  blockedBy: [],
+  isReady: true,
+  orphaned: false,
+  openQuestions: 0,
+  ...extra,
+});
+
+const stripeOf = (html: string) => /<span aria-hidden="true" class="absolute inset-y-0 left-0 w-\[3px\][^"]*"/.exec(html)?.[0];
+
+describe('TaskCard board variant', () => {
+  it('has a decorative left stripe in the priority colour (none for p2) and the priority chip', () => {
+    const urgent = renderStatic(<TaskCard task={task({ priority: 'p0' })} variant="board" />);
+    expect(stripeOf(urgent)).toContain('bg-red');
+    expect(urgent).toContain('>P0<');
+    expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p1' })} variant="board" />))).toContain('bg-amber');
+    expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p3' })} variant="board" />))).toContain('bg-dot-idle');
+    const normal = renderStatic(<TaskCard task={task()} variant="board" />);
+    expect(stripeOf(normal)).toBeUndefined();
+    expect(normal).not.toContain('>P2<');
+  });
+});
