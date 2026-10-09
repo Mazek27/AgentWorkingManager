@@ -82,7 +82,7 @@ export const EDITOR_PRESETS = [
     id: 'repo',
     label: 'Repository (web)',
     group: 'Other',
-    hint: 'Opens the file on the repository host (GitHub, GitLab, Gitea, Bitbucket); needs the Repository URL in Settings → General and a path inside the project root.',
+    hint: 'Opens the file on the repository host (GitHub, GitLab, Bitbucket, Codeberg/Gitea/Forgejo, recognised by hostname); needs the Repository URL in Settings → General and a path inside the project root.',
     spec: { kind: 'repo' },
   },
   { id: 'none', label: 'None (plain text)', group: 'Other', hint: 'Files are shown as plain text, without a link.', spec: { kind: 'none' } },
@@ -184,23 +184,45 @@ export interface ResolvedPath {
 const rootOf = (rootPath: string | null | undefined): string | null =>
   rootPath?.trim() ? normalize(rootPath.trim()).replace(/\/+$/, '') : null;
 
-/** Absolute and root-relative form of a linked file (relative or absolute, `/` or `\`), given the project root. */
+/** Collapses `.` / `..` / empty segments; `escaped` is true when a `..` climbs above the start. */
+function collapse(path: string): { parts: string[]; escaped: boolean } {
+  const parts: string[] = [];
+  let escaped = false;
+  for (const seg of path.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') {
+      if (parts.length > 0) parts.pop();
+      else escaped = true;
+    } else parts.push(seg);
+  }
+  return { parts, escaped };
+}
+
+/**
+ * Absolute and root-relative form of a linked file (relative or absolute, `/` or `\`), given the project root.
+ * `.` / `..` segments are normalised first. A relative path that climbs above the root gets `rel = null` and
+ * `abs = null`; an absolute one is clamped at the filesystem root and only gets a `rel` when it stays inside the root.
+ */
 export function resolvePath(path: string, rootPath: string | null | undefined): ResolvedPath {
   const p = normalize(path.trim());
   const root = rootOf(rootPath);
   const project = root ? (root.split('/').filter(Boolean).pop() ?? null) : null;
   if (!isAbsolute(p)) {
-    const rel = p.replace(/^(\.\/)+/, '');
+    const { parts, escaped } = collapse(p);
+    if (escaped) return { abs: null, rel: null, project };
+    const rel = parts.join('/');
     return { abs: root === null ? null : `${root}/${rel}`, rel, project };
   }
+  const drive = /^[A-Za-z]:\//.test(p) ? p.slice(0, 2) : '';
+  const abs = `${drive}/${collapse(p.slice(drive.length)).parts.join('/')}`;
   let rel: string | null = null;
   if (root !== null) {
     const insensitive = /^[A-Za-z]:/.test(root);
     const prefix = `${root}/`;
-    const starts = insensitive ? p.toLowerCase().startsWith(prefix.toLowerCase()) : p.startsWith(prefix);
-    if (starts) rel = p.slice(prefix.length) || null;
+    const starts = insensitive ? abs.toLowerCase().startsWith(prefix.toLowerCase()) : abs.startsWith(prefix);
+    if (starts) rel = abs.slice(prefix.length) || null;
   }
-  return { abs: p, rel, project };
+  return { abs, rel, project };
 }
 
 // ---------------------------------------------------------------------------

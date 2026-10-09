@@ -62,7 +62,7 @@ describe('presets', () => {
 
   it('repo opens the host-aware blob view of the repository', () => {
     expect(href('src/a b.ts', nix, prefs('repo'))).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
-    expect(href('a.ts', { repoUrl: 'https://gitea.example.org/o/r' }, prefs('repo'))).toBe('https://gitea.example.org/o/r/blob/HEAD/a.ts');
+    expect(href('a.ts', { repoUrl: 'https://gitea.example.org/o/r' }, prefs('repo'))).toBe('https://gitea.example.org/o/r/src/branch/HEAD/a.ts');
     expect(href('a.ts', { repoUrl: 'https://gitlab.com/g/p' }, prefs('repo'))).toBe('https://gitlab.com/g/p/-/blob/HEAD/a.ts');
     expect(href('a.ts', { repoUrl: 'https://bitbucket.org/w/r' }, prefs('repo'))).toBe('https://bitbucket.org/w/r/src/HEAD/a.ts');
     expect(href('a.ts', { githubRepo: 'o/r' }, prefs('repo'))).toBe('https://github.com/o/r/blob/HEAD/a.ts');
@@ -86,6 +86,16 @@ describe('path resolution', () => {
   it('makes absolute files relative when they are under the root path', () => {
     expect(resolvePath('/home/me/AWM/src/a.ts', '/home/me/AWM')).toEqual({ abs: '/home/me/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
     expect(resolvePath('C:\\code\\AWM\\src\\a.ts', 'C:\\code\\AWM')).toEqual({ abs: 'C:/code/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
+  });
+
+  it('normalises . and .. segments and never escapes the root', () => {
+    expect(resolvePath('a/./b/../c.ts', '/r')).toEqual({ abs: '/r/a/c.ts', rel: 'a/c.ts', project: 'r' });
+    expect(resolvePath('../x', '/r')).toEqual({ abs: null, rel: null, project: 'r' });
+    expect(resolvePath('a/../../b', '/r')).toEqual({ abs: null, rel: null, project: 'r' });
+    expect(resolvePath('../x', null)).toEqual({ abs: null, rel: null, project: null });
+    expect(resolvePath('/r/a/../../etc/x', '/r').rel).toBeNull();
+    expect(resolvePath('/r/a/../b.ts', '/r')).toEqual({ abs: '/r/b.ts', rel: 'b.ts', project: 'r' });
+    expect(resolvePath(String.raw`C:\r\..\x.ts`, String.raw`C:\r`)).toEqual({ abs: 'C:/x.ts', rel: null, project: 'r' });
   });
 
   it('knows no relative path outside the root (a sibling with the same prefix included) or without a root', () => {
