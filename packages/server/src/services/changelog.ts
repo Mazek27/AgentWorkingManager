@@ -68,7 +68,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
       const project = deps.projects.mustGet(projectId);
       const done = tasksInProject(db, projectId, ['done'], opts.includeArchived ?? true);
       const extras = db
-        .select({ id: tasks.id, summary: tasks.summary, files: tasks.files, commits: tasks.commits })
+        .select({ id: tasks.id, summary: tasks.summary, notes: tasks.notes, files: tasks.files, commits: tasks.commits })
         .from(tasks)
         .where(and(eq(tasks.projectId, projectId), eq(tasks.status, 'done')))
         .all();
@@ -130,7 +130,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         summary = truncateSummary(handoff.changed.trim());
         summarySource = 'handoff';
       } else {
-        summary = noteSummary(lastEntry.get(t.id), t.notes);
+        summary = noteSummary(lastEntry.get(t.id), extra?.notes);
         summarySource = summary === null ? null : 'notes';
       }
       entries.push({

@@ -9,7 +9,7 @@
       "name": "awm",
       "source": "./plugin",
       "description": "AWM task board integration: MCP server config, task-tracking and inbox hooks and the awm-start / awm-plan / awm-update skills (plugin and server version check)",
-      "version": "0.27.1"
+      "version": "0.28.0"
     }
   ]
 }

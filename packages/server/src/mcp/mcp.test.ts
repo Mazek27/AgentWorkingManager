@@ -355,6 +355,20 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(RegisterAgentResultSchema.parse(again)).toEqual(again);
   });
 
+  it('list_tasks and claimableTasks carry hasNotes, not the notes text; get_task returns the notes', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'lean-agent', project: 'lean' });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Noted' });
+    await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'x'.repeat(5000) });
+    const { tasks } = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, agentId });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ id: t.id, hasNotes: true });
+    expect(tasks[0]).not.toHaveProperty('notes');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'lean-agent', project: 'lean' });
+    expect(reg.claimableTasks[0]).toMatchObject({ id: t.id, hasNotes: true });
+    expect(reg.claimableTasks[0]).not.toHaveProperty('notes');
+    expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
+  });
+
   it('create_tasks creates a batch with key-based blockedBy in one transaction; errors roll back everything', async () => {
     const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'bulk-agent', project: 'bulk' });
     const existing = await call<TaskDetail>('create_task', { projectId, title: 'Existing' });
