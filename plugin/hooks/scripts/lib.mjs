@@ -71,10 +71,10 @@ export function argValue(name, argv = process.argv) {
 
 /**
  * AWM server origin, without a trailing slash or /mcp suffix: `--awm-url=<url>` argument (written by
- * `awm init --hooks --url ...`) > env AWM_URL > http://localhost:4000.
+ * `awm init --hooks --url ...`) > env AWM_URL > http://127.0.0.1:4000.
  */
 export function baseUrl() {
-  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://localhost:4000').trim();
+  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://127.0.0.1:4000').trim();
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 

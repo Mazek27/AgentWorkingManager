@@ -18,7 +18,7 @@ The live MCP server instructions (first line `AWM agent protocol vN.`) are the a
      node -e "const f=require('path').join(process.env.CLAUDE_CONFIG_DIR||require('os').homedir()+'/.claude','plugins','installed_plugins.json');const p=require(f).plugins||{};for(const k of Object.keys(p))if(k.startsWith('awm@'))for(const e of p[k])console.log(k,e.scope,e.version,e.projectPath||'')"
      ```
      Count the `user` entry and a `project`/`local` entry whose `projectPath` is the current repository.
-   - **Server:** `GET <AWM url>/api/meta` (default `http://localhost:4000`, else `AWM_URL`) returns `{name, serverVersion, protocolVersion}`. With a token-protected server, send `Authorization: Bearer $AWM_TOKEN`. A 404 means a server older than protocol versioning (protocol 0).
+   - **Server:** `GET <AWM url>/api/meta` (default `http://127.0.0.1:4000`, else `AWM_URL`) returns `{name, serverVersion, protocolVersion}`. With a token-protected server, send `Authorization: Bearer $AWM_TOKEN`. A 404 means a server older than protocol versioning (protocol 0).
    - **Project CLAUDE.md:** a `<!-- awm:start protocol=<n> -->` marker means `awm init` wrote an AWM block for protocol `<n>`. A bare `<!-- awm:start -->` is protocol 0.
 
 2. **Tell the user what changed.** Use one line per change, each with the action that fixes it, and nothing else. When nothing differs, say so in one line and stop.
