@@ -290,6 +290,33 @@ describe('awm-handoff.mjs', () => {
     expect(JSON.parse(r.stdout).base).toMatchObject({ sha: c1, source: 'linked' });
   });
 
+  it.skipIf(!HAS_GIT)('a resumed task: files cover the earlier sessions\' linked commits, not only the latest claim', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'base.txt'), 'b\n');
+    const c0 = commit('2026-01-01T10:00:00Z', 'before the task');
+    writeFileSync(join(repo, 'one.txt'), '1\n');
+    const c1 = commit('2026-01-02T10:00:00Z', 'session 1');
+    writeFileSync(join(repo, 'two.txt'), '2\n');
+    commit('2026-01-04T10:00:00Z', 'session 2');
+    // session 1 (agent a0) claimed on 01-01 12:00 and linked c1; session 2 (agent a1, the assignee) claimed on 01-03.
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [c1] })];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [
+      200,
+      [
+        { id: 'x2', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-03T00:00:00.000Z' },
+        { id: 'x1', type: 'task.claimed', agentId: 'a0', createdAt: '2026-01-01T12:00:00.000Z' },
+      ],
+    ];
+    routes['GET /api/projects/p1'] = () => [200, { definitionOfDone: [] }];
+    const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out.claimedAt).toBe('2026-01-03T00:00:00.000Z');
+    expect(out.base).toEqual({ ref: c0, sha: c0, source: 'linked' });
+    expect(out.files).toEqual(['one.txt', 'two.txt']);
+    expect(out.commits.map((c) => c.subject)).toEqual(['session 2', 'session 1']);
+  });
+
   it.skipIf(!HAS_GIT)('--base overrides the claim time; a bad --base is exit 1', async () => {
     const { repo, commit } = makeRepo();
     writeFileSync(join(repo, 'a.txt'), 'one\n');

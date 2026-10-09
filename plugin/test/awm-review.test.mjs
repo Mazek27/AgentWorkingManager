@@ -299,6 +299,26 @@ describe('othersNote', () => {
     );
   });
 
+  it('clips the note to 20000 chars (the server limit) at a whole line, ending with "… and N more"', () => {
+    const others = Array.from({ length: 200 }, (_, i) =>
+      finding({ file: `src/f${i}.ts`, line: i + 1, summary: 's'.repeat(150), verdict: 'uncertain', scenario: 'x'.repeat(250) }),
+    );
+    const note = othersNote({ level: 'high', baseSha: 'abcdef0123', others, createdCount: 0 });
+    expect(note.length).toBeLessThanOrEqual(20000);
+    const lines = note.split('\n');
+    const listed = lines.filter((l) => l.startsWith('- `src/f'));
+    expect(listed.length).toBeGreaterThan(10);
+    expect(listed.length).toBeLessThan(200);
+    expect(lines.at(-1)).toBe(`… and ${200 - listed.length} more`);
+    expect(lines.at(-2)).toBe(listed.at(-1));
+    // the next line would not have fitted
+    expect(note.length + 500).toBeGreaterThan(20000);
+    // just under the limit nothing is cut
+    const few = othersNote({ level: 'high', baseSha: 'abcdef0123', others: others.slice(0, 5), createdCount: 0 });
+    expect(few).not.toContain('more');
+    expect(few.split('\n')).toHaveLength(6);
+  });
+
   it('no issues at all', () => {
     expect(othersNote({ level: 'low', baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe('Review (low, base `abcdef0`): no issues found.');
   });

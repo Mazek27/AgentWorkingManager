@@ -14,6 +14,8 @@ const TITLE_MAX = 300;
 const SUMMARY_MAX = 200;
 const SCENARIO_MAX = 20000;
 const SCENARIO_LINE_MAX = 200;
+/** Task note limit on the server (AddNoteInput.text). */
+const NOTE_MAX = 20000;
 /** Lines this close together in the same file count as the same finding. */
 const LINE_WINDOW = 3;
 const VERDICTS = new Set(['confirmed', 'uncertain', 'rejected']);
@@ -177,7 +179,8 @@ function firstLine(text) {
 /**
  * The aggregated task note of a review: the uncertain/rejected findings that were not filed, "no issues found" when the
  * review found nothing at all, '' when there is nothing more to say (findings were filed, or only duplicates skipped:
- * `skippedCount`).
+ * `skippedCount`). At most 20000 chars (the server's note limit): the list is cut at a whole line and ends with
+ * `… and N more`.
  */
 export function othersNote({ level, baseSha, others = [], createdCount = 0, skippedCount = 0 }) {
   const parts = [];
@@ -190,5 +193,16 @@ export function othersNote({ level, baseSha, others = [], createdCount = 0, skip
     const scenario = firstLine(f.scenario);
     return `- \`${where}\` ${f.summary} (${f.verdict})${scenario ? `: ${scenario}` : ''}`;
   });
-  return [`${head}: ${createdCount} finding(s) filed as review: subtasks; ${others.length} uncertain/rejected not filed:`, ...lines].join('\n');
+  const out = [`${head}: ${createdCount} finding(s) filed as review: subtasks; ${others.length} uncertain/rejected not filed:`];
+  let length = out[0].length;
+  for (let i = 0; i < lines.length; i++) {
+    const tail = i + 1 < lines.length ? `\n… and ${lines.length - i - 1} more`.length : 0;
+    if (length + 1 + lines[i].length + tail > NOTE_MAX) {
+      out.push(`… and ${lines.length - i} more`);
+      break;
+    }
+    out.push(lines[i]);
+    length += 1 + lines[i].length;
+  }
+  return out.join('\n');
 }

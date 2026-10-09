@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { UsageError } from './cli.mjs';
 
 /** A git invocation failed (message = the first line of git's stderr), or git is missing. */
-export class GitError extends Error {}
+export class GitError extends Error {
+  name = 'GitError'; // lets cli.mjs's runCli recognise it without importing this module
+}
 
 /** The well-known hash of the empty tree: the "base" of a repository's whole history. */
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -79,10 +81,50 @@ export function linkedCommitsOf(task) {
   return [...new Set([...(task.commits ?? []), ...subtaskCommits])];
 }
 
+/** True when `ancestor` is an ancestor of (or equal to) `descendant`; false otherwise and on any git failure. */
+function isAncestor(cwd, ancestor, descendant) {
+  try {
+    git(['merge-base', '--is-ancestor', ancestor, descendant], { cwd });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The parent of the oldest (by commit time) of `linkedCommits` that exists locally and is in HEAD's history, or null
+ * (none, or that commit is a root commit). One `rev-list` for all of them, then one ancestry check per candidate.
+ */
+function oldestLinkedParent(cwd, linkedCommits) {
+  const valid = linkedCommits.filter((c) => typeof c === 'string' && SHA_RE.test(c));
+  if (valid.length === 0) return null;
+  let newestFirst;
+  try {
+    newestFirst = git(['rev-list', '--no-walk', '--ignore-missing', ...valid.map((c) => `${c}^{commit}`)], { cwd })
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l !== '');
+  } catch {
+    return null;
+  }
+  for (const sha of newestFirst.reverse()) {
+    if (!isAncestor(cwd, sha, 'HEAD')) continue; // another branch, or a sha rebased away
+    try {
+      return git(['rev-parse', '--verify', '--quiet', `${sha}^`], { cwd }).trim() || null;
+    } catch {
+      return null; // a root commit
+    }
+  }
+  return null;
+}
+
 /**
  * The commit that the work is measured from: `{ ref, sha, source }`. In order:
  * 1. `argBase` (`--base`): any ref that names a commit (UsageError otherwise), source `arg`.
- * 2. `since`: the last commit of HEAD at or before that time (the claim time), source `claim`.
+ * 2. `since`: the last commit of HEAD's first-parent history at or before that time (the claim time), source `claim`.
+ *    A resumed task was claimed again by a new session, so its earlier sessions' work lies before that claim: when the
+ *    parent of the oldest linked commit (in HEAD's history) is an older ancestor of the claim base, that parent is the
+ *    base instead, source `linked`. So the base covers all linked work of the task.
  * 3. The first of `linkedCommits` (the task's commits, in link order) that exists locally: its parent, source `linked`.
  * 4. The empty tree: `{ ref: 'root', sha: EMPTY_TREE, source: 'root' }`.
  * `head` (optional) is an already known `hasHead(cwd)` result.
@@ -105,8 +147,14 @@ export function resolveBase({ cwd, argBase, since, linkedCommits = [], head }) {
   if (Number.isFinite(sinceMs) && (head ?? hasHead(cwd))) {
     const iso = new Date(sinceMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
     try {
-      const sha = git(['rev-list', '-1', `--before=${iso}`, 'HEAD'], { cwd }).trim();
-      if (sha) return { ref: sha, sha, source: 'claim' };
+      const sha = git(['rev-list', '-1', '--first-parent', `--before=${iso}`, 'HEAD'], { cwd }).trim();
+      if (sha) {
+        const linkedParent = oldestLinkedParent(cwd, linkedCommits);
+        if (linkedParent && linkedParent !== sha && isAncestor(cwd, linkedParent, sha)) {
+          return { ref: linkedParent, sha: linkedParent, source: 'linked' };
+        }
+        return { ref: sha, sha, source: 'claim' };
+      }
     } catch {
       // fall through to the linked commits
     }

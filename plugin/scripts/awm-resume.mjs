@@ -32,23 +32,29 @@ function showCommit(sha, cwd) {
  */
 function orderByCommitTime(shas, cwd) {
   const valid = shas.filter((sha) => SHA_RE.test(sha));
-  const times = new Map(); // sha -> commit time (seconds)
-  const parse = (out) => [...out.matchAll(/^[0-9a-f]{40,64}\t(\d+)$/gm)].map((m) => Number(m[1]));
+  const times = new Map(); // linked sha (as given) -> commit time (seconds)
+  // Printed full sha -> commit time, keyed by the `%H` git printed (never by output position).
   const timesOf = (list) => {
     try {
-      const found = parse(git(['show', '-s', '--no-color', '--no-show-signature', '--format=%H%x09%ct', ...list, '--'], { cwd, timeoutMs: 5000 }));
-      return found.length === list.length ? found : null;
+      const out = git(['show', '-s', '--no-color', '--no-show-signature', '--format=%H%x09%ct', ...list, '--'], { cwd, timeoutMs: 5000 });
+      return new Map([...out.matchAll(/^([0-9a-f]{40,64})\t(\d+)$/gm)].map((m) => [m[1], Number(m[2])]));
     } catch {
       return null;
     }
   };
-  const batch = timesOf(valid);
-  if (batch) valid.forEach((sha, i) => times.set(sha, batch[i]));
-  else
-    for (const sha of valid) {
-      const one = timesOf([sha]);
-      if (one) times.set(sha, one[0]);
-    }
+  /** The time of `sha` (full or abbreviated) in `printed`, or undefined. */
+  const lookup = (printed, sha) => {
+    const want = sha.toLowerCase();
+    if (printed.has(want)) return printed.get(want);
+    for (const [full, t] of printed) if (full.startsWith(want)) return t;
+    return undefined;
+  };
+  const batch = valid.length > 0 ? timesOf(valid) : null;
+  for (const sha of valid) {
+    const printed = batch ?? timesOf([sha]);
+    const t = printed ? lookup(printed, sha) : undefined;
+    if (t !== undefined) times.set(sha, t);
+  }
   const known = shas.filter((sha) => times.has(sha)).sort((a, b) => times.get(b) - times.get(a));
   return [...known, ...shas.filter((sha) => !times.has(sha))];
 }

@@ -51,8 +51,9 @@ Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks 
 - Script rules: dependency-free ESM, `--awm-url` / `AWM_URL`, token as in the hooks, 10 s timeout, one JSON (or Markdown)
   result, exit 0 / 1 (usage) / 2 (server, network, git). Skills locate the scripts through the directory of the
   `awm-doc.mjs` path in the SessionStart context.
-- `awm-handoff`: the script is read-only and measures the changes from the last commit before the claim (fallbacks: the
-  parent of the first linked commit, the whole history; `--base` overrides); the skill writes the `summary`, confirms only
+- `awm-handoff`: the script is read-only and measures the changes from the last commit before the claim (first-parent
+  history; reaching back to the parent of the oldest linked commit when that is older, so a resumed task covers its
+  earlier sessions; fallbacks: the parent of the first linked commit, the whole history; `--base` overrides); the skill writes the `summary`, confirms only
   verified Definition-of-Done items and finishes or releases the task.
 - `awm-review`: `scope` picks the level from the changed lines (low = haiku up to 200, medium = sonnet up to 1000, high =
   opus above); one reviewer subagent returns findings JSON; `apply` files `confirmed` ones as `review: <file>:<line> <summary>`

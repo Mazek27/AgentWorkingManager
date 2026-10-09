@@ -1,8 +1,9 @@
 // Unit tests for plugin/scripts/lib/cli.mjs and git.mjs (pure parts, plus a temporary git repository).
+import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { UsageError, parseArgs } from '../scripts/lib/cli.mjs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { UsageError, parseArgs, runCli } from '../scripts/lib/cli.mjs';
 import {
   EMPTY_TREE,
   GitError,
@@ -53,6 +54,50 @@ describe('parseArgs', () => {
   it('works without a spec (no flags accepted)', () => {
     expect(parseArgs(['a', 'b'])).toEqual({ _: ['a', 'b'] });
     expect(() => parseArgs(['--x'])).toThrow(UsageError);
+  });
+});
+
+describe('runCli', () => {
+  /** Runs runCli with stdout/stderr captured; restores process.exitCode. */
+  async function capture(fn) {
+    const out = [];
+    const err = [];
+    const so = vi.spyOn(process.stdout, 'write').mockImplementation((s) => (out.push(String(s)), true));
+    const se = vi.spyOn(process.stderr, 'write').mockImplementation((s) => (err.push(String(s)), true));
+    const saved = process.exitCode;
+    try {
+      await runCli('awm-x', 'usage: node awm-x.mjs', fn);
+      return { stdout: out.join(''), stderr: err.join(''), code: process.exitCode };
+    } finally {
+      so.mockRestore();
+      se.mockRestore();
+      process.exitCode = saved;
+    }
+  }
+
+  it('prints a result as one JSON line (a string as is)', async () => {
+    expect(await capture(async () => ({ ok: true }))).toMatchObject({ stdout: '{"ok":true}\n', stderr: '' });
+    expect((await capture(async () => '# md')).stdout).toBe('# md\n');
+  });
+
+  it('UsageError: message and usage line, exit 1', async () => {
+    const r = await capture(async () => {
+      throw new UsageError('--task is required');
+    });
+    expect(r).toEqual({ stdout: '', stderr: 'awm-x: --task is required\nusage: node awm-x.mjs\n', code: 1 });
+  });
+
+  it('a server error names the AWM address, a git error does not; both exit 2', async () => {
+    const server = await capture(async () => {
+      throw new Error('HTTP 404');
+    });
+    expect(server.code).toBe(2);
+    expect(server.stderr).toMatch(/^awm-x: HTTP 404 \(AWM at .+\)\n$/);
+    const gitErr = await capture(async () => {
+      throw new GitError('fatal: not a git repository');
+    });
+    expect(gitErr).toEqual({ stdout: '', stderr: 'awm-x: fatal: not a git repository\n', code: 2 });
+    expect(new GitError('x').name).toBe('GitError');
   });
 });
 
@@ -170,6 +215,64 @@ describe.skipIf(!HAS_GIT)('git helpers on a temporary repository', () => {
       const out = resolveBase({ cwd: r.repo, since: '2025-12-01T00:00:00.000Z', linkedCommits: [missing, c3, c2] });
       expect(out).toMatchObject({ sha: c2, source: 'linked' });
       expect(resolveBase({ cwd: r.repo, linkedCommits: [c2] })).toMatchObject({ sha: c1, source: 'linked' });
+    });
+
+    it('2b. a resumed task: the base reaches back to the parent of the oldest linked commit (earlier sessions)', () => {
+      const s = makeRepo();
+      try {
+        s.write('a.txt', '0\n');
+        const s0 = s.commit('2026-02-01T10:00:00Z', 'before the task');
+        s.write('a.txt', '1\n');
+        const s1 = s.commit('2026-02-02T10:00:00Z', 'session 1: first');
+        s.write('b.txt', '2\n');
+        const s2 = s.commit('2026-02-03T10:00:00Z', 'session 1: second');
+        // session 2 claims the task on 2026-02-04
+        s.write('c.txt', '3\n');
+        const s3 = s.commit('2026-02-05T10:00:00Z', 'session 2');
+        const since = '2026-02-04T00:00:00.000Z';
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3, s1] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s2, s1, s3] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+        // abbreviated and unknown linked shas
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: ['deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', s1.slice(0, 12)], head: true }).sha).toBe(s0);
+        // no earlier work: the claim base stays
+        expect(resolveBase({ cwd: s.repo, since })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3] })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+        // --base always wins
+        expect(resolveBase({ cwd: s.repo, argBase: s2, since, linkedCommits: [s1] })).toEqual({ ref: s2, sha: s2, source: 'arg' });
+        // a linked commit that is not in HEAD's history (another branch, a rebased-away sha) is ignored
+        s.run('checkout', '-q', '-b', 'side', s0);
+        s.write('side.txt', 'x\n');
+        const side = s.commit('2026-02-01T12:00:00Z', 'side branch');
+        s.run('checkout', '-q', '-');
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3] })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3, s1] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+      } finally {
+        rmSync(s.base, { recursive: true, force: true });
+      }
+    });
+
+    it('2c. since follows the first-parent history: a commit merged in after the claim is not the base', () => {
+      const f = makeRepo();
+      try {
+        f.write('a.txt', '0\n');
+        const f0 = f.commit('2026-03-01T10:00:00Z', 'feature start');
+        f.run('checkout', '-q', '-b', 'upstream');
+        f.write('m.txt', 'm\n');
+        f.commit('2026-03-02T10:00:00Z', 'main commit, dated before the claim');
+        f.run('checkout', '-q', '-');
+        // claim on 2026-03-03
+        f.write('f.txt', 'f\n');
+        const f1 = f.commit('2026-03-04T10:00:00Z', 'feature work');
+        execFileSync('git', ['-C', f.repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-ff', '-m', 'merge upstream', 'upstream'], {
+          env: { ...process.env, GIT_AUTHOR_DATE: '2026-03-05T10:00:00Z', GIT_COMMITTER_DATE: '2026-03-05T10:00:00Z' },
+          stdio: 'ignore',
+        });
+        const since = '2026-03-03T00:00:00.000Z';
+        expect(resolveBase({ cwd: f.repo, since })).toEqual({ ref: f0, sha: f0, source: 'claim' });
+        expect(resolveBase({ cwd: f.repo, since, linkedCommits: [f1] })).toEqual({ ref: f0, sha: f0, source: 'claim' });
+      } finally {
+        rmSync(f.base, { recursive: true, force: true });
+      }
     });
 
     it('4. root when nothing else resolves (a linked root commit too)', () => {

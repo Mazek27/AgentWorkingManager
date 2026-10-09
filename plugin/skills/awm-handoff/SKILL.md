@@ -9,6 +9,8 @@ Write the handoff `summary` (`changed`, `files`, `remaining`) of an AWM task fro
 
 Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval question (step 6) and never closes a task that still has open subtasks (step 7). `--base <ref>` measures the changes from that git ref instead of the point where you claimed the task.
 
+The base covers all linked work of the task, also the commits of earlier sessions of a resumed task (it reaches back to the parent of the oldest linked commit); `--base <ref>` always overrides it.
+
 ## Steps
 
 1. **Task.** Use the `taskId` argument. Without one, use the current task: the `Current task #T` part of the "AWM: you are agent ..." prompt line, else the `You were working on task #T` line of the session-start context. If there is neither, ask the user which task.
@@ -21,7 +23,7 @@ Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval questio
 
    **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, tell the user this skill needs the AWM plugin's session-start context (start a new session) and stop. Run it from the repository the task is about (or pass `--cwd <dir>`). It only reads (AWM and git) and prints one JSON object; exit 1 means bad input (read the message and fix the arguments), exit 2 means AWM or git failed (tell the user the message).
 
-   Fields: `base` (`ref`, `sha`, `source`: `arg` = `--base`, `claim` = last commit before you claimed the task, `linked` = parent of the task's first linked commit, `root` = whole history), `commits` (newest first), `diff` (tracked files changed and line counts), `files` (sorted, repo-relative, at most 50; `filesTruncated` = how many more there were), `uncommitted` (changed but not committed, at most 50; `uncommittedTruncated` = how many more), `openSubtasks`, `dod` and `draft` (`changedHint`, `files`, `remaining`). If `base.source` is `root`, the commit list and file list cover the whole history; say so and offer `--base <ref>` before writing the summary. If the file list looks too large for the task (for example `main` was merged in after the claim), re-run with `--base <ref>` (the commit the task really started from).
+   Fields: `base` (`ref`, `sha`, `source`: `arg` = `--base`, `claim` = last commit before you claimed the task, `linked` = parent of the task's oldest linked commit when that lies before the claim (a resumed task), else of its first linked commit, `root` = whole history), `commits` (newest first), `diff` (tracked files changed and line counts), `files` (sorted, repo-relative, at most 50; `filesTruncated` = how many more there were), `uncommitted` (changed but not committed, at most 50; `uncommittedTruncated` = how many more), `openSubtasks`, `dod` and `draft` (`changedHint`, `files`, `remaining`). If `base.source` is `root`, the commit list and file list cover the whole history; say so and offer `--base <ref>` before writing the summary. If the file list looks too large for the task (for example `main` was merged in after the claim), re-run with `--base <ref>` (the commit the task really started from).
 
 3. **Write the `summary`.**
    - `changed`: 1-3 sentences, from `draft.changedHint`, the diff and this conversation (what and why, not a list of commits).
