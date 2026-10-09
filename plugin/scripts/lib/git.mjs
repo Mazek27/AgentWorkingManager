@@ -73,6 +73,12 @@ export function claimTime(task, activity) {
   return newest('task.claimed') ?? newest('task.created') ?? task.createdAt;
 }
 
+/** The task's own commits followed by its subtasks' commits, de-duplicated (the order is the link order). */
+export function linkedCommitsOf(task) {
+  const subtaskCommits = (task.subtasks ?? []).flatMap((s) => s.commits ?? []);
+  return [...new Set([...(task.commits ?? []), ...subtaskCommits])];
+}
+
 /**
  * The commit that the work is measured from: `{ ref, sha, source }`. In order:
  * 1. `argBase` (`--base`): any ref that names a commit (UsageError otherwise), source `arg`.
