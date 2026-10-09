@@ -93,13 +93,14 @@ describe('awm init --hooks', () => {
     let s = await readSettings();
     expect(s.hooks.PreToolUse).toEqual([
       { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }] },
+      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 5 }] },
     ]);
     expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs'), scriptCommand('posttool-links.mjs')]);
     expect(s.hooks.Stop).toBeUndefined();
 
     await runInit({ targetDir: dir, hooks: ['stop', 'pretool', 'stop'], pluginDir: plugin });
     s = await readSettings();
-    expect(Object.values(commands(s)).flat()).toHaveLength(4);
+    expect(Object.values(commands(s)).flat()).toHaveLength(5);
 
     const result = await runInit({ targetDir: dir, hooks: ['all'], pluginDir: plugin });
     s = await readSettings();
@@ -128,7 +129,7 @@ describe('awm init --hooks', () => {
     const refreshed = await runInit({ targetDir: dir, pluginDir: moved });
     expect(refreshed.hooksAction).toBe('updated');
     const s = await readSettings();
-    expect(commands(s).PreToolUse).toEqual([scriptCommand('pretool-reminder.mjs', moved)]);
+    expect(commands(s).PreToolUse).toEqual([scriptCommand('pretool-reminder.mjs', moved), scriptCommand('push-gate.mjs', moved)]);
     expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs', moved), scriptCommand('posttool-links.mjs', moved)]);
     expect(JSON.stringify(s)).not.toContain('awm checkout');
 

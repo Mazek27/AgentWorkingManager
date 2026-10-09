@@ -13,7 +13,7 @@ export type HookSet = (typeof HOOK_SET_NAMES)[number];
 /** Scripts per set; `all` = every entry of hooks.json. */
 export const HOOK_SETS: Record<Exclude<HookSet, 'all'>, readonly string[]> = {
   stop: ['capture-state.mjs', 'stop-reminder.mjs'],
-  pretool: ['capture-state.mjs', 'pretool-reminder.mjs', 'posttool-links.mjs'],
+  pretool: ['capture-state.mjs', 'pretool-reminder.mjs', 'push-gate.mjs', 'posttool-links.mjs'],
 };
 
 /**
