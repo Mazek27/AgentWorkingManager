@@ -81,18 +81,24 @@ describe('graceful shutdown', () => {
     await expect(fetch(`${server.url}/api/health`)).rejects.toThrow();
   });
 
-  it('answers health 503 draining during the drain delay and still serves requests', async () => {
+  it('answers readiness 503 draining during the drain delay; plain health and other requests stay 200', async () => {
     const server = await start({ drainDelayMs: 300 });
     const ok = await fetch(`${server.url}/api/health`);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ status: 'ok', name: 'awm' });
+    const ready = await fetch(`${server.url}/api/health?ready=1`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toMatchObject({ status: 'ok' });
 
     const closing = server.close();
+    const draining = await fetch(`${server.url}/api/health?ready=1`);
+    expect(draining.status).toBe(503);
+    expect(draining.headers.get('cache-control')).toBe('no-store');
+    expect(draining.headers.get('connection')).toBe('close');
+    expect(await draining.json()).toMatchObject({ status: 'draining', name: 'awm', protocolVersion: expect.any(Number) });
     const health = await fetch(`${server.url}/api/health`);
-    expect(health.status).toBe(503);
-    expect(health.headers.get('cache-control')).toBe('no-store');
-    expect(health.headers.get('connection')).toBe('close');
-    expect(await health.json()).toMatchObject({ status: 'draining', name: 'awm', protocolVersion: expect.any(Number) });
+    expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({ status: 'ok', name: 'awm' });
     const meta = await fetch(`${server.url}/api/meta`);
     expect(meta.status).toBe(200);
     expect(await fetch(`${server.url}/api/projects`).then((r) => r.status)).toBe(200);
