@@ -35,9 +35,12 @@ beforeAll(async () => {
       const body = raw ? JSON.parse(raw) : undefined;
       requests.push({ method: req.method, url: req.url, headers: req.headers, body });
       const handler = routes[`${req.method} ${req.url}`];
-      const [status, json] = handler ? handler(body) : [404, { error: 'not found' }];
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(json === undefined ? '' : JSON.stringify(json));
+      const [status, json, delayMs = 0] = handler ? handler(body) : [404, { error: 'not found' }];
+      setTimeout(() => {
+        if (res.destroyed) return;
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(json === undefined ? '' : JSON.stringify(json));
+      }, delayMs);
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -282,6 +285,57 @@ describe('replayOutbox', () => {
     expect(requests).toHaveLength(2);
     expect(outbox()).toHaveLength(1);
   });
+
+  it('a spent budget gives partial; a request slower than the rest of the budget is cut off (offline, kept)', async () => {
+    const [a, b] = [entry(), entry()];
+    writeOutbox([a, b]);
+    expect(await replayOutbox({ budgetMs: 0 })).toBe('partial');
+    expect(requests).toHaveLength(0);
+
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}, 300];
+    const started = Date.now();
+    expect(await replayOutbox({ budgetMs: 80 })).toBe('offline');
+    expect(Date.now() - started).toBeLessThan(250);
+    expect(outbox().map((e) => e.id)).toEqual([a.id, b.id]);
+  });
+
+  it('408 and 401 stop the replay and keep the queue (no dead letters)', async () => {
+    for (const status of [408, 401, 403]) {
+      const e = entry();
+      writeOutbox([e]);
+      routes['POST /api/tasks/t1/notes'] = () => [status, { error: 'nope' }];
+      expect(await replayOutbox(), String(status)).toBe('offline');
+      expect(outbox().map((x) => x.id)).toEqual([e.id]);
+    }
+    expect(failed()).toEqual([]);
+  });
+
+  it('the failed file keeps its newest 1000 lines', async () => {
+    mkdirSync(awmHome, { recursive: true });
+    writeFileSync(outboxFailedPath(), Array.from({ length: 1000 }, (_, i) => `${JSON.stringify({ n: i })}\n`).join(''));
+    const old = entry({ ts: ago(25 * 60 * 60 * 1000) });
+    writeOutbox([old]);
+    await replayOutbox();
+    const lines = failed();
+    expect(lines).toHaveLength(1000);
+    expect(lines[0]).toEqual({ n: 1 });
+    expect(lines[999]).toMatchObject({ id: old.id, reason: 'expired' });
+  });
+
+  it('the rewrite removes only the lines this run handled (by id) and keeps lines written meanwhile, in file order', async () => {
+    const [a, b] = [entry(), entry()];
+    const x = entry({ body: { text: 'written by another process' } });
+    const c = entry({ body: { text: 'appended during the replay' } });
+    writeOutbox([a, b]);
+    routes['POST /api/tasks/t1/notes'] = (body) => {
+      // While a is in flight, another writer rewrites the file (x in front) and one more line is appended.
+      if (body.text === a.body.text) writeOutbox([x, a, b, c]);
+      return [200, {}];
+    };
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests.map((r) => r.body.text)).toEqual([a.body.text, b.body.text]);
+    expect(outbox().map((e) => e.id)).toEqual([x.id, c.id]);
+  });
 });
 
 describe('sendOrQueue', () => {
@@ -314,6 +368,42 @@ describe('sendOrQueue', () => {
     expect(requests).toHaveLength(1); // only the replay attempt
     expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
   });
+
+  it('a fresh foreign lock: no replay without the lock, the new write is appended behind the queue', async () => {
+    const old = entry();
+    writeOutbox([old]);
+    writeFileSync(join(awmHome, 'outbox.lock'), '');
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    const r = await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' }, agentId: 'a1' });
+    expect(r).toEqual({ status: 'queued' });
+    expect(requests).toHaveLength(0);
+    expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
+    expect(existsSync(join(awmHome, 'outbox.lock'))).toBe(true);
+  });
+
+  it('401 queues; a write that cannot be queued rethrows the original error', async () => {
+    routes['POST /api/tasks/t1/links'] = () => [401, { error: 'token required' }];
+    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] } })).toEqual({ status: 'queued' });
+
+    routes['POST /api/tasks/t2/notes'] = () => [503, { error: 'busy' }];
+    rmSync(outboxPath());
+    const huge = { text: 'x'.repeat(70 * 1024) };
+    await expect(sendOrQueue('/api/tasks/t2/notes', { method: 'POST', body: huge })).rejects.toMatchObject({ status: 503 });
+    expect(existsSync(outboxPath())).toBe(false);
+  });
+
+  it('only the four replayable writes are queued; anything else behaves like api()', async () => {
+    writeOutbox([entry()]);
+    const down = (path, method) => sendOrQueue(path, { method, body: {} });
+    routes['POST /api/tasks/t1/subtasks'] = () => [503, { error: 'busy' }];
+    await expect(down('/api/tasks/t1/subtasks', 'POST')).rejects.toMatchObject({ status: 503 });
+    routes['POST /api/agents/a1/heartbeat'] = () => [500, { error: 'boom' }];
+    await expect(down('/api/agents/a1/heartbeat', 'POST')).rejects.toMatchObject({ status: 500 });
+    routes['PUT /api/tasks/t1/notes'] = () => [503, { error: 'busy' }];
+    await expect(down('/api/tasks/t1/notes', 'PUT')).rejects.toMatchObject({ status: 503 });
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/subtasks', '/api/agents/a1/heartbeat', '/api/tasks/t1/notes']);
+    expect(outbox()).toHaveLength(1); // no replay, nothing queued
+  });
 });
 
 describe('enqueue limits', () => {
@@ -337,12 +427,12 @@ describe('enqueue limits', () => {
 describe('withOutboxLock', () => {
   const lockFile = () => join(awmHome, 'outbox.lock');
 
-  it('holds the lock while fn runs (also async) and releases it afterwards', async () => {
-    expect(withOutboxLock(() => existsSync(lockFile()))).toBe(true);
+  it('holds the lock while fn runs (also async), tells fn so, and releases it afterwards', async () => {
+    expect(withOutboxLock((held) => held && existsSync(lockFile()))).toBe(true);
     expect(existsSync(lockFile())).toBe(false);
-    const p = withOutboxLock(async () => {
+    const p = withOutboxLock(async (held) => {
       await new Promise((r) => setTimeout(r, 10));
-      return existsSync(lockFile());
+      return held && existsSync(lockFile());
     });
     expect(await p).toBe(true);
     expect(existsSync(lockFile())).toBe(false);
@@ -353,16 +443,17 @@ describe('withOutboxLock', () => {
     writeFileSync(lockFile(), '');
     const old = new Date(Date.now() - 60_000);
     utimesSync(lockFile(), old, old);
-    const mtime = withOutboxLock(() => statSync(lockFile()).mtimeMs);
+    const [held, mtime] = withOutboxLock((h) => [h, statSync(lockFile()).mtimeMs]);
+    expect(held).toBe(true);
     expect(Date.now() - mtime).toBeLessThan(10_000);
     expect(existsSync(lockFile())).toBe(false);
   });
 
-  it('a fresh foreign lock: fn still runs after waitMs (fail-open) and the foreign lock stays', () => {
+  it('a fresh foreign lock: fn(false) still runs after waitMs (fail-open) and the foreign lock stays', () => {
     mkdirSync(awmHome, { recursive: true });
     writeFileSync(lockFile(), '');
     const started = Date.now();
-    expect(withOutboxLock(() => 'ran', { waitMs: 60 })).toBe('ran');
+    expect(withOutboxLock((held) => `ran held=${held}`, { waitMs: 60 })).toBe('ran held=false');
     expect(Date.now() - started).toBeGreaterThanOrEqual(50);
     expect(existsSync(lockFile())).toBe(true);
   });
@@ -387,6 +478,11 @@ describe('readRepoSettings', () => {
     expect(readRepoSettings(repo())).toEqual({});
     write('"block"');
     expect(readRepoSettings(repo())).toEqual({});
+  });
+
+  it('reads a file with a leading UTF-8 BOM (PowerShell 5.1)', () => {
+    write(`﻿${JSON.stringify({ gate: 'block' })}`);
+    expect(readRepoSettings(repo())).toEqual({ gate: 'block' });
   });
 
   it('keeps gate "warn" / "block", drops other values, passes unknown keys through', () => {

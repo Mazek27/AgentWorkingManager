@@ -23,8 +23,9 @@ export function createSubtasksService(
 ) {
   const { db } = ctx;
 
+  // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
-    if (actor?.agentId) deps.agents.touch(actor.agentId);
+    if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
   };
 
   /** The subtask row, deleted ones included (callers check `deletedAt`). */

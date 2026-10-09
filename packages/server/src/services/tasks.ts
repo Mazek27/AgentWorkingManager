@@ -197,8 +197,9 @@ export function createTasksService(
     return m.id;
   };
 
+  // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
-    if (actor?.agentId) deps.agents.touch(actor.agentId);
+    if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
   };
 
   /** NotFoundError for a task that is missing, with the restore hint when it is in the trash. */
