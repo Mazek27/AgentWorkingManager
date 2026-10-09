@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useSearchParams } from 'react-router';
 import { useProjectQuestions } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
@@ -11,16 +12,36 @@ import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
 import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
+import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { parseAt } from '@/lib/timeTravel';
 
 /**
  * The Board tab (`/projects/:id`, spec 3.1): search + agent filter in the tab bar (more filters behind a
  * disclosure), the single-line questions banner, then the kanban columns, each paged (infinite scroll at its end).
  * Hotkeys, URL filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task"
- * modal from the project layout.
+ * modal from the project layout. With `?at=<ISO time>` it shows the board at that moment instead, read only
+ * (`TimeTravelView`, CONTRACT "Time travel").
  */
 export function BoardPage() {
+  const { project } = useProjectLayout();
+  const [params, setParams] = useSearchParams();
+  const at = parseAt(params.get('at'));
+  if (at) {
+    const exit = () =>
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('at');
+        return next;
+      });
+    return <TimeTravelView projectId={project.id} at={at} onExit={exit} />;
+  }
+  return <LiveBoard />;
+}
+
+/** The live, editable board. */
+function LiveBoard() {
   const { project, agents, openNewTask } = useProjectLayout();
   const projectId = project.id;
   const pt = useProjectTasks({ projectId, view: 'board', openNewTask });

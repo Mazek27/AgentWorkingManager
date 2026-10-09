@@ -1,0 +1,103 @@
+import { Link } from 'react-router';
+import type { Status, TimeTravelBoard as Board, TimeTravelTask } from '@awm/shared';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { Dot } from '@/components/ui/Dot';
+import { countLabel } from '@/lib/format';
+import { taskPath } from '@/lib/hrefs';
+import { STATUS_STYLE } from '@/lib/status';
+import { fieldsText, timeTravelColumns, timeTravelStatusLabel } from '@/lib/timeTravel';
+
+/** `2/3 subtasks done` from per-status counts; null without subtasks. */
+function subtaskText(counts: Record<string, number>): string | null {
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  if (total === 0) return null;
+  return `${counts.done ?? 0}/${countLabel(total, 'subtask')} done`;
+}
+
+/** One read-only card: title (link to the task as it is now), what differs from now, what the log cannot tell. */
+function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTravelTask }) {
+  const subs = subtaskText(task.subtaskCounts);
+  return (
+    <Card
+      radius="board"
+      data-task-id={task.id}
+      data-change={task.change ?? 'same'}
+      className={task.change === 'removed' ? 'border-red-button/60 p-3' : task.change === 'changed' ? 'border-amber-bar/60 p-3' : 'p-3'}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Link to={taskPath(projectId, task.id)} className="text-sm font-medium text-fg hover:underline">
+          {task.title}
+        </Link>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          {task.change === 'removed' && (
+            <Badge tone="red" semantic tip="In the trash now; a restore brings it back">
+              removed since
+            </Badge>
+          )}
+          {task.change === 'changed' && (
+            <Badge tone="amber" semantic tip={`Different now: ${fieldsText(task.changedFields)}`}>
+              changed: {fieldsText(task.changedFields)}
+            </Badge>
+          )}
+          {task.archived && <Badge>archived</Badge>}
+          {task.unknown.length > 0 && (
+            <Badge tip="The activity log has no earlier value for these fields; shown as they are now">
+              unknown: {fieldsText(task.unknown)}
+            </Badge>
+          )}
+          {subs && <span>{subs}</span>}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The board at a past moment, read only (CONTRACT "Time travel"): one column per status (unknown statuses get their
+ * own), cards marked `changed` / `removed since` against now, then the tasks added since (a restore moves them to
+ * the trash).
+ */
+export function TimeTravelBoard({ projectId, board }: { projectId: string; board: Board }) {
+  const columns = timeTravelColumns(board.tasks);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {columns.map((col) => (
+          <section key={col.status} aria-label={`${col.label} (${col.tasks.length})`} data-column={col.status} className="flex min-w-0 flex-col gap-2">
+            <header className="flex items-center justify-between gap-2 px-1 pb-1">
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <Dot tone={col.status in STATUS_STYLE ? STATUS_STYLE[col.status as Status].dot : 'neutral'} square />
+                {col.label}
+              </span>
+              <span className="text-[13px] text-muted tabular-nums">{col.tasks.length}</span>
+            </header>
+            {col.tasks.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted">No tasks</p>
+            ) : (
+              col.tasks.map((t) => <TimeTravelCard key={t.id} projectId={projectId} task={t} />)
+            )}
+          </section>
+        ))}
+      </div>
+      {board.added.length > 0 && (
+        <section aria-label={`Added since (${board.added.length})`} className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Added since ({board.added.length})</h3>
+          <ul className="flex flex-col gap-1 text-sm">
+            {board.added.map((t) => (
+              <li key={t.id} data-task-id={t.id} className="flex items-center gap-2">
+                <Badge tone="green" semantic>
+                  added
+                </Badge>
+                <Link to={taskPath(projectId, t.id)} className="hover:underline">
+                  {t.title}
+                </Link>
+                <span className="text-xs text-muted">{timeTravelStatusLabel(t.status)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
