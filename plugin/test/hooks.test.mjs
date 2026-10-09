@@ -1846,7 +1846,7 @@ describe('hooks.json', () => {
         }
       }
     }
-    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs']));
+    expect(scripts).toEqual(expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'notify.mjs']));
   });
 });
 
@@ -2495,5 +2495,124 @@ describe('repo settings (.claude/awm.json)', () => {
       expect(json.hookSpecificOutput.additionalContext).toContain('project "Other" (projectId p2)');
       expect(requests.some((r) => r.url === '/api/projects/p1/tasks')).toBe(false);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Notification hook: one desktop toast per open question (AWM_TOAST_LOG instead of a real toast)
+// ---------------------------------------------------------------------------
+
+describe('notify (Notification hook)', () => {
+  let toastLog;
+  beforeEach(() => {
+    toastLog = join(awmHome, 'toasts.log');
+  });
+  const toasts = () =>
+    existsSync(toastLog)
+      ? readFileSync(toastLog, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : [];
+  const notify = (payload, opts = {}) =>
+    runHook('notify.mjs', { hook_event_name: 'Notification', message: 'Claude is waiting for your input', ...payload }, {
+      ...opts,
+      env: { AWM_TOAST_LOG: toastLog, AWM_NOTIFY: '', ...(opts.env || {}) },
+    });
+  const question = (id, over = {}) => ({
+    id,
+    projectId: 'p1',
+    taskId: 't1',
+    subtaskId: null,
+    askedByAgentId: 'a1',
+    askedByName: 'claude-code-x',
+    question: `Question ${id}?`,
+    options: null,
+    status: 'open',
+    answer: null,
+    answeredByAgentId: null,
+    answeredAt: null,
+    createdAt: minutesAgo(1),
+    updatedAt: minutesAgo(1),
+    ...over,
+  });
+
+  it('toasts the newest open question once; the next run takes the next open one, then nothing', async () => {
+    writeState('n1', { agentId: 'a1', taskId: 't1', toastedQuestionIds: ['old'] });
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({
+        openQuestions: 3,
+        questions: [
+          question('q3', { status: 'answered', answer: 'yes' }),
+          question('q2', { question: 'Which DB?', options: ['sqlite', 'pg'] }),
+          question('q1'),
+          question('old'),
+        ],
+      }),
+    ];
+    const first = await notify({ session_id: 'n1', cwd: awmHome });
+    expect(first.code).toBe(0);
+    expect(first.stdout).toBe('');
+    expect(toasts()).toEqual([{ title: 'AWM: input needed on #t1', body: 'Which DB? [sqlite / pg]' }]);
+    expect(readState('n1').toastedQuestionIds).toEqual(['old', 'q2']);
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0']);
+
+    await notify({ session_id: 'n1', cwd: awmHome });
+    expect(toasts().map((t) => t.body)).toEqual(['Which DB? [sqlite / pg]', 'Question q1?']);
+    expect(readState('n1').toastedQuestionIds).toEqual(['old', 'q2', 'q1']);
+
+    const third = await notify({ session_id: 'n1', cwd: awmHome });
+    expect(third.stdout).toBe('');
+    expect(toasts()).toHaveLength(2);
+  });
+
+  it('keeps only the last 20 toasted question ids', async () => {
+    const prev = Array.from({ length: 20 }, (_, i) => `x${i}`);
+    writeState('n2', { agentId: 'a1', taskId: 't1', toastedQuestionIds: prev });
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ questions: [question('q9')] })];
+    await notify({ session_id: 'n2', cwd: awmHome });
+    expect(readState('n2').toastedQuestionIds).toEqual([...prev.slice(1), 'q9']);
+  });
+
+  it('no toast without a session, without a taskId, or with no open questions', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ questions: [question('q1', { status: 'cancelled' })] })];
+    writeState('n3', { agentId: 'a1' });
+    expect((await notify({ session_id: 'n3', cwd: awmHome })).stdout).toBe('');
+    expect((await notify({ cwd: awmHome })).stdout).toBe('');
+    expect(requests).toHaveLength(0);
+
+    writeState('n4', { agentId: 'a1', taskId: 't1' });
+    const r = await notify({ session_id: 'n4', cwd: awmHome });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('');
+    expect(requests).toHaveLength(1);
+    expect(toasts()).toEqual([]);
+    expect(readState('n4').toastedQuestionIds).toBeUndefined();
+  });
+
+  it('no toast and exit 0 when the server is down or the task is gone', async () => {
+    writeState('n5', { agentId: 'a1', taskId: 't1' });
+    const down = await notify({ session_id: 'n5', cwd: awmHome }, { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('');
+    const gone = await notify({ session_id: 'n5', cwd: awmHome }); // no route -> 404
+    expect(gone.code).toBe(0);
+    expect(gone.stdout).toBe('');
+    expect(toasts()).toEqual([]);
+    expect(readState('n5').toastedQuestionIds).toBeUndefined();
+  });
+
+  it('hooks.notify false in cwd/.claude/awm.json makes no request and shows nothing', async () => {
+    const repo = join(awmHome, 'notify-repo');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { notify: false } }));
+    writeState('n6', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ questions: [question('q1')] })];
+    const r = await notify({ session_id: 'n6', cwd: repo });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(toasts()).toEqual([]);
   });
 });
