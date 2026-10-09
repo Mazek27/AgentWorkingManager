@@ -14,6 +14,8 @@ import {
   ProjectMetricsSchema,
   SESSION_GAP_MS,
   ScheduleRunResultSchema,
+  ProjectDigestSchema,
+  ProjectDigestSettingsSchema,
   ScheduleSchema,
   ServerEventSchema,
   TimelineSchema,
@@ -1867,6 +1869,64 @@ describe('GET /api/projects/:id/export', () => {
     expect((await bad('since=2026-03-02&until=2026-03-01')).status).toBe(400);
     expect((await bad('includeArchived=maybe')).status).toBe(400);
     expect((await bad('since=2026-03-01&until=2026-03-01')).status).toBe(200);
+  });
+});
+
+describe('project digest over REST', () => {
+  const hookBody = { name: 'chat', url: 'https://hooks.example.com/services/T0/B0/abcdefgh', events: ['task.status_changed'], format: 'slack' };
+  const seedDigest = async () => {
+    const p = await createProject();
+    const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody))).json()) as { id: string };
+    services.tasks.create({ projectId: p.id, title: 'Open task' });
+    return { p, hook };
+  };
+
+  it('GET /digest: json by default, md with format=md, no-store; 400 bad query, 404 unknown project', async () => {
+    const { p } = await seedDigest();
+    const res = await app.request(`/api/projects/${p.id}/digest`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const d = ProjectDigestSchema.parse(await res.json());
+    expect(d.project).toEqual({ id: p.id, name: 'demo' });
+    expect(d.opened.items.map((t) => t.title)).toEqual(['Open task']);
+
+    const md = await app.request(`/api/projects/${p.id}/digest?format=md&since=2000-01-01`);
+    expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(await md.text()).toContain('## Opened (1)');
+    expect((await app.request(`/api/projects/${p.id}/digest?since=2026-02-02&until=2026-01-01`)).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/digest?format=xml`)).status).toBe(400);
+    // Unparsable bounds are rejected by the zod schema before build() runs (never a 500 from toISOString).
+    for (const bad of ['until=2026-13-45T99:99:99Z', 'until=2026-02-30T00:00:00Z', 'until=garbage', 'since=2026-02-30T00:00:00Z', 'until=2026-02-30']) {
+      expect((await app.request(`/api/projects/${p.id}/digest?${bad}`)).status, bad).toBe(400);
+    }
+    expect((await app.request('/api/projects/nope/digest')).status).toBe(404);
+  });
+
+  it('digest-settings: null, PUT 200 (400 bad cron / foreign webhook, 404 unknown webhook), GET, DELETE 204', async () => {
+    const { p, hook } = await seedDigest();
+    expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toBeNull();
+    const put = await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: hook.id }));
+    expect(put.status).toBe(200);
+    expect(ProjectDigestSettingsSchema.parse(await put.json())).toMatchObject({ cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: hook.id, webhookName: 'chat' });
+    expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toMatchObject({ webhookId: hook.id });
+    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '61 * * * *', webhookId: hook.id }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '@daily', webhookId: 'nope' }))).status).toBe(404);
+    const other = await createProject('other');
+    const foreign = (await (await app.request(`/api/projects/${other.id}/webhooks`, json('POST', hookBody))).json()) as { id: string };
+    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '@daily', webhookId: foreign.id }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/digest-settings`, { method: 'DELETE' })).status).toBe(204);
+    expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toBeNull();
+    expect((await app.request('/api/projects/nope/digest-settings')).status).toBe(404);
+  });
+
+  it('POST /digest/send: 202 with a pending project.digest delivery; 409 without a webhook', async () => {
+    const { p, hook } = await seedDigest();
+    expect((await app.request(`/api/projects/${p.id}/digest/send`, json('POST', {}))).status).toBe(409);
+    const res = await app.request(`/api/projects/${p.id}/digest/send`, json('POST', { webhookId: hook.id }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ webhookId: hook.id, event: 'project.digest', status: 'pending' });
+    const list = (await (await app.request(`/api/webhooks/${hook.id}/deliveries`)).json()) as Array<{ event: string }>;
+    expect(list.map((d) => d.event)).toEqual(['project.digest']);
   });
 });
 

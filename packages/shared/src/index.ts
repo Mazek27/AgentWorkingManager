@@ -2235,8 +2235,11 @@ export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
-/** Event of a delivery: an activity type, or `ping` for "Send test". */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping')]);
+/**
+ * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ */
+export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -2694,6 +2697,128 @@ export const GithubStatusSchema = z.object({
   reason: z.string().nullable(),
 });
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
+
+// ---------------------------------------------------------------------------
+// Project digest (CONTRACT "Project digest")
+// ---------------------------------------------------------------------------
+
+/** Limits of the digest report and its scheduled delivery. */
+export const DIGEST_LIMITS = {
+  /** Items listed per section (`total` still counts all). */
+  listMax: 20,
+  /** Chars of one free-text field (summary, reason, question) in the report. */
+  textMax: 200,
+  /** Chars of the Markdown report; longer text is cut with a note. */
+  markdownMax: 16_000,
+  /** Default report window in days (`until` - `since`) when `since` is omitted. */
+  defaultDays: 7,
+} as const;
+
+/** `GET /api/projects/:id/digest` query. */
+export const DigestQuery = z
+  .object({
+    /** Response format: `json` (ProjectDigest, default) or `md` (text/markdown). */
+    format: z.preprocess(emptyAsAbsent, ExportFormatSchema.default('json')),
+    /** Inclusive lower bound (`YYYY-MM-DD` = start of that UTC day); default `until` minus 7 days. */
+    since: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+    /** Inclusive upper bound (`YYYY-MM-DD` = end of that UTC day); default now. */
+    until: z.preprocess(emptyAsAbsent, DateOrDatetime.optional()),
+  })
+  .refine(
+    (q) => {
+      const r = resolveChangelogRange(q.since, q.until);
+      return r.since === null || r.until === null || r.since <= r.until;
+    },
+    { message: 'since must not be after until', path: ['since'] },
+  );
+export type DigestQuery = z.output<typeof DigestQuery>;
+
+const DigestSection = <T extends z.ZodType>(item: T) => z.object({ total: z.number().int().nonnegative(), items: z.array(item) });
+
+/** Report of one project over `[since, until]` (activity-based sections) plus the board's state at `generatedAt`. */
+export const ProjectDigestSchema = z.object({
+  project: z.object({ id: Id, name: z.string() }),
+  since: Timestamp,
+  until: Timestamp,
+  generatedAt: Timestamp,
+  /** Live, non-archived tasks per status at generation time. */
+  statusCounts: z.record(StatusSchema, z.number().int().nonnegative()),
+  /** Tasks that reached `done` in the window (handoff `changed` as summary). */
+  closed: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      completedAt: Timestamp,
+      completedBy: z.string().nullable(),
+      summary: z.string().nullable(),
+      remaining: z.string(),
+      commits: z.number().int().nonnegative(),
+    }),
+  ),
+  /** Tasks created in the window. */
+  opened: DigestSection(z.object({ taskId: Id, title: z.string(), status: StatusSchema, createdAt: Timestamp })),
+  /** Blocked tasks and steps now, with the latest note as the reason. */
+  blocked: DigestSection(
+    z.object({
+      taskId: Id,
+      subtaskId: Id.nullable(),
+      title: z.string(),
+      /** The task title for a blocked step. */
+      taskTitle: z.string(),
+      reason: z.string().nullable(),
+      agentName: z.string().nullable(),
+    }),
+  ),
+  /** Questions to the human that are open now. */
+  questions: DigestSection(
+    z.object({ questionId: Id, taskId: Id, taskTitle: z.string(), question: z.string(), askedBy: z.string().nullable(), askedAt: Timestamp }),
+  ),
+  /** Open tasks held by a stale agent now. */
+  orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
+  agents: DigestSection(
+    z.object({
+      agentId: Id,
+      name: z.string(),
+      changes: z.number().int().nonnegative(),
+      tasksClosed: z.number().int().nonnegative(),
+      commits: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
+
+/** `PUT /api/projects/:id/digest-settings`: the webhook must belong to the project. */
+export const SetProjectDigestInput = z.object({
+  cron: CronExpression,
+  timezone: TimeZoneName.optional(),
+  webhookId: Id,
+});
+export type SetProjectDigestInput = z.infer<typeof SetProjectDigestInput>;
+
+/** The project's digest schedule (`null` from the API = disabled). */
+export const ProjectDigestSettingsSchema = z.object({
+  projectId: Id,
+  cron: z.string(),
+  timezone: z.string(),
+  webhookId: Id,
+  webhookName: z.string(),
+  /** End of the last digest window (the setup time until the first run). */
+  lastRunAt: Timestamp,
+  /** The next scheduled digest; null when the expression never fires again. */
+  nextRunAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ProjectDigestSettings = z.infer<typeof ProjectDigestSettingsSchema>;
+
+/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+export const SendDigestInput = z.object({
+  webhookId: Id.optional(),
+  since: DateOrDatetime.optional(),
+  until: DateOrDatetime.optional(),
+});
+export type SendDigestInput = z.infer<typeof SendDigestInput>;
 
 // ---------------------------------------------------------------------------
 // Authentication (CONTRACT "Authentication")

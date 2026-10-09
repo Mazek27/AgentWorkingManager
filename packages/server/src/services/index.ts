@@ -3,6 +3,7 @@ import type { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
+import { createDigestService, type DigestConfig } from './digest.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
@@ -30,6 +31,7 @@ export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
+export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -57,6 +59,8 @@ export type ServicesConfig = AgentsConfig & {
   github?: GitHubClient;
   /** Recurring tasks (clock injectable for tests). */
   schedules?: SchedulesConfig;
+  /** Project digest (clock injectable for tests). */
+  digest?: DigestConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -83,6 +87,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeTravel = createTimeTravelService(ctx, { activity, agents, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
     projects,
@@ -103,6 +108,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    digest,
     trash,
     timeTravel,
     webhooks,

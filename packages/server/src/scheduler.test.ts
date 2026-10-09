@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
-import type { RunDueResult } from './services/index.js';
+import { projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import type { DigestRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -84,5 +84,29 @@ describe('recurringTasksJob', () => {
     runDue.mockReturnValue({ created: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('projectDigestJob', () => {
+  it('runs the due digests at the tick time, logs sent / skipped counts and reports failures', () => {
+    const at = new Date('2026-10-12T07:00:00.000Z');
+    const result: DigestRunResult = {
+      sent: [{ projectId: 'p1', webhookId: 'w1', deliveryId: 'd1' }],
+      skipped: [{ projectId: 'p2', reason: 'webhook disabled' }],
+      failed: [{ projectId: 'p3', error: new Error('boom') }],
+    };
+    const runDue = vi.fn(() => result);
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = projectDigestJob({ runDue }, { log, onError });
+    expect(job.name).toBe('project-digest');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] queued 1 project digest(s)');
+    expect(log).toHaveBeenCalledWith('[awm] project digest of p2 skipped: webhook disabled');
+    expect(onError).toHaveBeenCalledWith('[awm] project digest of p3 failed', result.failed[0]!.error);
+    runDue.mockReturnValue({ sent: [], skipped: [], failed: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(2);
   });
 });
