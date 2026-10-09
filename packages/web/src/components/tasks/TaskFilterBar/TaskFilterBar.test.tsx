@@ -32,3 +32,25 @@ describe('TaskFilterBar priority and sort', () => {
     expect(trigger(html, 'Priority')).toBeDefined();
   });
 });
+
+describe('TaskFilterBar labels', () => {
+  const labels = [
+    { id: 'l1', projectId: 'p1', name: 'api', color: 'blue' as const, createdAt: '', updatedAt: '' },
+    { id: 'l2', projectId: 'p1', name: 'bug', color: 'red' as const, createdAt: '', updatedAt: '' },
+  ];
+  const withLabels = (filters: UiFilters, list = labels) =>
+    renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} labels={list} onChange={() => {}} />);
+
+  it('shows the Labels multi-select only when the project has labels or the URL names one', () => {
+    expect(trigger(render(EMPTY_FILTERS), 'Labels')).toBeUndefined();
+    expect(trigger(withLabels(EMPTY_FILTERS), 'Labels')).toContain('All labels');
+    expect(trigger(withLabels({ ...EMPTY_FILTERS, label: ['gone'] }, []), 'Labels')).toContain('Labels: Unknown label');
+  });
+
+  it('summarises the picked labels or "No labels"; a label filter is active', () => {
+    const picked = withLabels({ ...EMPTY_FILTERS, label: ['l2', 'l1'] });
+    expect(trigger(picked, 'Labels')).toContain('Labels: api, bug');
+    expect(picked).toContain('>Clear filters<');
+    expect(trigger(withLabels({ ...EMPTY_FILTERS, label: 'none' }), 'Labels')).toContain('No labels');
+  });
+});

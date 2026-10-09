@@ -74,6 +74,27 @@ describe('describeActivity (decisions)', () => {
   });
 });
 
+describe('describeActivity (labels)', () => {
+  it('describes label create, update and delete', () => {
+    expect(describeActivity(row('label.created', { name: 'bug', color: 'red' }))).toBe('created label "bug"');
+    expect(describeActivity(row('label.updated', { name: 'Defect', changed: ['name', 'color'] }))).toBe(
+      'updated label "Defect" (name, color)',
+    );
+    expect(describeActivity(row('label.deleted', { name: 'bug', detachedTasks: 0 }))).toBe('deleted label "bug"');
+    expect(describeActivity(row('label.deleted', { name: 'bug', detachedTasks: 3 }))).toBe('deleted label "bug" (removed from 3 tasks)');
+  });
+
+  it('describes a task.updated labels diff, alone or after other changed fields', () => {
+    expect(describeActivity(row('task.updated', { changed: ['labels'], labels: { added: ['api'], removed: ['ui', 'docs'] } }))).toBe(
+      'added label "api", removed labels "ui", "docs"',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['title', 'labels'], labels: { added: ['a', 'b'], removed: [] } }))).toBe(
+      'updated task (title); added labels "a", "b"',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['title'] }))).toBe('updated task (title)');
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');

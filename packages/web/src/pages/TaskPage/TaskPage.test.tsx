@@ -53,6 +53,7 @@ const task = {
   isReady: true,
   orphaned: false,
   openQuestions: 1,
+  labels: [],
   summary: null,
   files: ['packages/web/src/components/GithubImportModal.tsx'],
   commits: ['a41c9e2a41c9e2'],

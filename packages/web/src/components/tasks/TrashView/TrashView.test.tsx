@@ -29,6 +29,7 @@ const trash: Trash = {
       isReady: true,
       orphaned: false,
       openQuestions: 0,
+      labels: [],
     },
   ],
   subtasks: [],

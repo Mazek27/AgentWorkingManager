@@ -16,6 +16,7 @@ export * from './messages';
 export * from './questions';
 export * from './milestones';
 export * from './decisions';
+export * from './labels';
 export * from './templates';
 export * from './schedules';
 export * from './webhooks';

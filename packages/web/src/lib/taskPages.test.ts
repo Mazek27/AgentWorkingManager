@@ -152,6 +152,10 @@ describe('applyTaskMove', () => {
     expect(applyTaskMove(key, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
     const prio = keys.taskPages('p1', { priority: ['p0'], limit: 50 });
     expect(applyTaskMove(prio, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    for (const label of ['none', ['l1']] as const) {
+      const labelled = keys.taskPages('p1', { label: label === 'none' ? label : [...label], limit: 50 });
+      expect(applyTaskMove(labelled, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    }
     // A priority-sorted list does not follow the board order either.
     const sorted = keys.taskPages('p1', { sort: 'priority', limit: 50 });
     expect(applyTaskMove(sorted, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);

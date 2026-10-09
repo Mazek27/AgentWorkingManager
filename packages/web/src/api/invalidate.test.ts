@@ -59,6 +59,14 @@ describe('invalidateForEvent: decisions', () => {
   });
 });
 
+describe('invalidateForEvent: labels', () => {
+  it('label.changed refreshes the label list only; task.changed refreshes its counts', () => {
+    expect(invalidatedBy({ type: 'label.changed', projectId: 'p' })).toEqual([['labels', 'p']]);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).toContainEqual(['labels', 'p']);
+    expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['labels', 'p']);
+  });
+});
+
 describe('invalidateForEvent: metrics', () => {
   it('activity.added and agent.changed refresh every metrics query of the project', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);

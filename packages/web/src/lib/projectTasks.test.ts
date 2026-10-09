@@ -64,6 +64,9 @@ describe('moreFiltersCount', () => {
       moreFiltersCount({ ...EMPTY_FILTERS, milestone: 'm1', orphaned: true, needsInput: true, archived: true }, true),
     ).toBe(5);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, priority: ['p0', 'p1'] })).toBe(1);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: ['l1', 'l2'] })).toBe(1);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: 'none', priority: ['p0'] })).toBe(2);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: [] })).toBe(0);
   });
 });
 

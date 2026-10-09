@@ -28,6 +28,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     isReady: true,
     orphaned: false,
     openQuestions: 0,
+    labels: [],
     summary: null,
     files: [],
     commits: [],

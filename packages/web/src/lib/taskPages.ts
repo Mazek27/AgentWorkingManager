@@ -103,6 +103,7 @@ function onlyStatusFilter(p: TaskPageParams): boolean {
     !p.agent &&
     !p.milestone &&
     !p.priority?.length &&
+    !p.label &&
     !p.updatedFrom &&
     !p.updatedTo &&
     !p.orphaned &&

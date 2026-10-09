@@ -64,8 +64,31 @@ describe('taskFilters: priority and sort', () => {
   });
 });
 
+describe('taskFilters: labels', () => {
+  it('round-trips label ids (any of) and none through the URL and the API query, next to priority', () => {
+    const f = parseFilters(new URLSearchParams('label=l1,l2,l1&priority=p0'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, label: ['l1', 'l2'], priority: ['p0'] });
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, label: ['l1'] })).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, label: 'none' })).toBe(true);
+    expect(toSearchParams(f).toString()).toBe('priority=p0&label=l1%2Cl2');
+    expect(toApiQuery(f)).toEqual({ priority: ['p0'], label: ['l1', 'l2'] });
+    expect(toPageFilter({ ...EMPTY_FILTERS, label: 'none', sort: 'priority' })).toEqual({ label: 'none', sort: 'priority' });
+    expect(taskFilterQueryString({ label: ['l1', 'l2'], priority: ['p1'] })).toBe('?priority=p1&label=l1%2Cl2');
+    expect(taskFilterQueryString({ label: 'none' })).toBe('?label=none');
+  });
+
+  it('parses none alone, drops none mixed with ids and ignores an empty value', () => {
+    expect(parseFilters(new URLSearchParams('label=none')).label).toBe('none');
+    expect(parseFilters(new URLSearchParams('label=none,l1')).label).toEqual(['l1']);
+    expect(parseFilters(new URLSearchParams('label=')).label).toEqual([]);
+    expect(toSearchParams({ ...EMPTY_FILTERS, label: 'none' }).toString()).toBe('label=none');
+    expect(toApiQuery({ ...EMPTY_FILTERS, label: [] })).toBeUndefined();
+  });
+});
+
 describe('taskFilters: Clear filters', () => {
   it('resets every narrowing filter but keeps the view options (archived, sort) and other params of the URL', () => {
+    expect(applyFilterPatch(new URLSearchParams('label=l1&sort=priority'), clearFiltersPatch()).toString()).toBe('sort=priority');
     const prev = new URLSearchParams('sort=priority&archived=1&priority=p0&q=x&milestone=m1&trash=1');
     expect(applyFilterPatch(prev, clearFiltersPatch()).toString()).toBe('trash=1&archived=1&sort=priority');
   });
