@@ -1,6 +1,7 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { DodItem, Subtask, TaskDetail } from '@awm/shared';
+import type { Activity, DodItem, Subtask, TaskDetail } from '@awm/shared';
+import { withoutUndoData } from '../services/activity.js';
 
 /** get_task / awm://task/{taskId} return at most this many activity entries (newest first). */
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
@@ -21,12 +22,18 @@ export function lean<T extends { deletedAt: string | null }>(row: T): T {
 
 const leanSubtasks = (subtasks: Subtask[]): Subtask[] => subtasks.map(lean);
 
+/** The activity row without the time-travel undo data (`withoutUndoData`). */
+function leanActivity(row: Activity): Activity {
+  const payload = withoutUndoData(row.payload);
+  return payload === row.payload ? row : { ...row, payload };
+}
+
 // structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity and
 // questions trimmed (cancelled questions are noise for agents) and null `deletedAt` dropped.
 export const trim = (detail: TaskDetail): TaskDetail => ({
   ...lean(detail),
   subtasks: leanSubtasks(detail.subtasks),
-  activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT),
+  activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT).map(leanActivity),
   questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
   noteEntries: detail.noteEntries.slice(-MCP_TASK_NOTE_ENTRIES_LIMIT),
 });

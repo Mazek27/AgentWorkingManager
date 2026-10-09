@@ -21,6 +21,7 @@ import { createTasksService } from './tasks.js';
 import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
+import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
@@ -45,6 +46,7 @@ export type { TasksService } from './tasks.js';
 export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 
@@ -78,6 +80,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
@@ -101,6 +104,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeline,
     changelog,
     trash,
+    timeTravel,
     webhooks,
     github,
   };

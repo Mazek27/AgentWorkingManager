@@ -143,3 +143,15 @@ describe('describeActivity (recurring tasks)', () => {
     expect(actorLabel(manual)).toBe('You');
   });
 });
+
+describe('describeActivity (time travel)', () => {
+  it('describes project.restored and marks the rows a restore wrote', () => {
+    const at = '2026-10-08T12:00:00.000Z';
+    expect(describeActivity(row('project.restored', { at, changes: 3, backupPath: '/b/awm-pre-restore.db' }))).toBe(
+      `restored the board to ${new Date(at).toLocaleString()} (3 changes; backup /b/awm-pre-restore.db)`,
+    );
+    expect(actorLabel(row('project.restored', { at, changes: 1 }))).toBe('You');
+    expect(describeActivity(row('task.restored', { title: 'A', via: 'restore' }))).toBe('restored task "A" (board restore)');
+    expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
+  });
+});
