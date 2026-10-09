@@ -455,7 +455,12 @@ export function createTasksService(
     if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-    if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+    if (statusChanged && input.status === 'done') {
+      deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+      // Agent cleanup (CONTRACT "Agent cleanup"): the assignee's last open task is done.
+      const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
+      deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
+    }
     // Crossing the done boundary changes the readiness of the tasks waiting on this one.
     if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
   };
@@ -711,7 +716,8 @@ export function createTasksService(
      * Records `task.status_changed` for a status change and `task.updated {changed}` for other fields.
      * `blockedBy` replaces the prerequisites (`task.dependencies_changed`). An agent actor cannot move a
      * not-ready task to `in_progress` (ConflictError); the UI can. Moving to `done` cancels the task's open
-     * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction.
+     * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction, and may remove the assignee from
+     * the agent lists (`agent.removed {reason: 'task_done'}`, CONTRACT "Agent cleanup"); the actor is touched first.
      * `summary` (any status) stores the handoff with author + time and records `task.handoff {changed, files,
      * remaining}` after `task.status_changed`; an identical summary is a no-op; `null` clears it
      * (`task.updated {changed: ['summary']}`). Status changes never touch the summary.
@@ -726,8 +732,9 @@ export function createTasksService(
      * (`task.unarchived {reason: 'reopened'}`). A value equal to the current state is a no-op. Both bump `updatedAt`.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
-      ctx.mutate(() => applyUpdate(id, input, actor));
+      // Touch first: becoming done may remove the actor (CONTRACT "Agent cleanup"), which a later touch would undo.
       touch(actor);
+      ctx.mutate(() => applyUpdate(id, input, actor));
       return mustGetDetail(id);
     },
 
@@ -743,6 +750,7 @@ export function createTasksService(
      * same-status move logs `task.updated {changed: ['position'], from, to}` (1-based). Nothing changed -> no writes.
      */
     move(id: string, input: MoveTaskInput, actor?: Actor): TaskDetail {
+      touch(actor); // first, like `update`
       ctx.mutate(() => {
         const cur = mustGetTask(id);
         const target = input.status ?? cur.status;
@@ -781,7 +789,6 @@ export function createTasksService(
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
-      touch(actor);
       return mustGetDetail(id);
     },
 

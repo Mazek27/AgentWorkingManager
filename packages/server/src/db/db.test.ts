@@ -1,9 +1,12 @@
 import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { openDb } from './index.js';
+import { DEFAULT_AGENT_CLEANUP } from '@awm/shared';
+import { openDb, schema, type Db } from './index.js';
 import { runMigrations } from './migrate.js';
 import { MIGRATIONS } from './migrations.js';
 import { EventBus } from '../events.js';
+import { createServices } from '../services/index.js';
 
 describe('openDb / migrations', () => {
   it('creates all tables, enables foreign keys and is idempotent', () => {
@@ -680,5 +683,31 @@ describe('EventBus', () => {
     expect(seen).toEqual(['project.changed']);
     expect(errSpy).toHaveBeenCalledTimes(2);
     errSpy.mockRestore();
+  });
+});
+
+describe('migration 0021_agent_cleanup', () => {
+  it('adds projects.agent_cleanup (existing projects read as DEFAULT_AGENT_CLEANUP) and agents.removed_at; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0021'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'alice', 'p', ts, ts);
+
+    const upTo0021 = MIGRATIONS.filter((m) => m.id < '0022');
+    expect(runMigrations(sqlite, upTo0021)).toEqual(['0021_agent_cleanup']);
+    expect(runMigrations(sqlite, upTo0021)).toEqual([]);
+    const raw = sqlite.prepare('SELECT agent_cleanup FROM projects WHERE id = ?').pluck().get('p') as string;
+    expect(JSON.parse(raw)).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(sqlite.prepare('SELECT removed_at FROM agents WHERE id = ?').pluck().get('a')).toBeNull();
+
+    // Read through the services: the stored default is the Project field.
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(services.agents.mustGet('a').removedAt).toBeNull();
+    sqlite.close();
   });
 });

@@ -41,7 +41,13 @@ export function createOverviewService(ctx: ServiceContext, deps: { milestones: M
       const overviewAgents = db
         .select()
         .from(agents)
-        .where(or(gte(agents.lastSeenAt, cutoff), assignees.length > 0 ? inArray(agents.id, assignees) : undefined))
+        .where(
+          and(
+            // Removed agents (CONTRACT "Agent cleanup") are left out; tasks still carry them as `assignedAgent`.
+            isNull(agents.removedAt),
+            or(gte(agents.lastSeenAt, cutoff), assignees.length > 0 ? inArray(agents.id, assignees) : undefined),
+          ),
+        )
         .orderBy(desc(agents.lastSeenAt), agents.id)
         .all()
         .map((a) => ({ ...a, projectName: names.get(a.projectId) ?? '' }));

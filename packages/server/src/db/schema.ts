@@ -3,10 +3,12 @@ import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
   DECISION_STATUSES,
+  DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
   QUESTION_STATUSES,
   STATUSES,
   WEBHOOK_FORMATS,
+  type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Status,
@@ -29,6 +31,11 @@ export const projects = sqliteTable('projects', {
   description: text('description'),
   /** Definition of Done: JSON DodItem[] in order (CONTRACT "Definition of done"); '[]' = none. */
   definitionOfDone: text('definition_of_done', { mode: 'json' }).$type<DodItem[]>().notNull().$defaultFn(() => []),
+  /** Agent cleanup setting: JSON AgentCleanup (CONTRACT "Agent cleanup"); the DDL default is DEFAULT_AGENT_CLEANUP. */
+  agentCleanup: text('agent_cleanup', { mode: 'json' })
+    .$type<AgentCleanup>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -102,6 +109,8 @@ export const agents = sqliteTable(
     lastSeenAt: text('last_seen_at').notNull(),
     /** ISO time the stale sweep marked the agent stale; null = not stale. */
     staleAt: text('stale_at'),
+    /** ISO time the project's agent cleanup removed the agent from the lists; null = listed. */
+    removedAt: text('removed_at'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
