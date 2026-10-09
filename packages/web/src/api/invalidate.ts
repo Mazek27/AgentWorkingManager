@@ -66,6 +66,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'milestone.changed':
       inv(keys.milestones(ev.projectId));
+      // A due date change moves the "milestones at risk" tile.
+      inv(keys.overview());
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
