@@ -174,10 +174,12 @@ describe('TaskPage (static)', () => {
     expect(html).toContain('>In progress<');
     expect(html).toContain('href="https://github.com/owner/AgentWorkingManager/commit/a41c9e2a41c9e2"');
     expect(html).toContain('placeholder="Add a subtask"');
-    // Files and commits table.
-    expect(html).toContain('Files and commits');
-    expect(html).toContain('>file<');
-    expect(html).toContain('>commit<');
+    // Files and commits: separate sections, each with its own add button.
+    expect(html).toContain('<h2 id="files-heading" class="text-base font-semibold">Files</h2>');
+    expect(html).toContain('<h2 id="commits-heading" class="text-base font-semibold">Commits</h2>');
+    expect(html).not.toContain('Files and commits');
+    expect(html).toContain('>Add files</button>');
+    expect(html).toContain('>Add commits</button>');
     // Notes header links and append row.
     expect(html).toContain('History · 3 versions');
     expect(html).toContain('>Edit<');
