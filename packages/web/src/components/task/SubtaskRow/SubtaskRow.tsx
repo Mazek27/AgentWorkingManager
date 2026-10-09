@@ -10,6 +10,7 @@ import { statusLabel } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { SubtaskCommit } from './SubtaskCommit';
 import { SubtaskDetails } from './SubtaskDetails';
+import { SubtaskEffortChip } from './SubtaskEffortChip';
 
 export interface SubtaskRowProps {
   subtask: Subtask;
@@ -29,7 +30,7 @@ export interface SubtaskRowProps {
 
 /**
  * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
- * "In progress" badge, the latest commit links on the right; the status select, Move to trash, notes and links
+ * "In progress" badge, the measured effort chip and the latest commit link on the right; the status select, Move to trash, notes and links
  * live in the expanded details.
  */
 export function SubtaskRow({
@@ -91,6 +92,7 @@ export function SubtaskRow({
             Blocked
           </Badge>
         )}
+        <SubtaskEffortChip effort={subtask.effort} />
         <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
           <button

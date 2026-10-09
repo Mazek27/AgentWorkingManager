@@ -2,8 +2,9 @@
  * Activity-log helpers: the one-line description of an entry (`describeActivity`), who did it (`actorLabel`),
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
-import type { Activity, Status } from '@awm/shared';
+import type { Activity, Effort, Status } from '@awm/shared';
 import { absoluteTime, countLabel, truncate } from '@/lib/format';
+import { effortChipText } from './effort';
 import { externalRefLabel } from './github';
 import { statusLabel } from './status';
 
@@ -14,6 +15,13 @@ function str(v: unknown): string {
 function statusText(v: unknown): string {
   const s = str(v);
   return s ? statusLabel(s as Status) : '?';
+}
+
+/** A measured-effort write: `subtask.updated {changed: ['effort'], effort: Effort | null}` (CONTRACT "Subtask effort"). */
+function isEffortWrite(p: Record<string, unknown>): boolean {
+  const effort = p.effort;
+  const valid = effort === null || (typeof effort === 'object' && typeof (effort as { seconds?: unknown }).seconds === 'number');
+  return Array.isArray(p.changed) && p.changed.length === 1 && p.changed[0] === 'effort' && valid;
 }
 
 /** `ADR-3 "Use SQLite"` from a `decision.*` payload. */
@@ -72,6 +80,7 @@ function describe(a: Activity): string {
       return `added subtask "${str(p.title)}"`;
     case 'subtask.updated':
       if (isMove(p)) return `moved subtask from position ${p.from} to ${p.to}`;
+      if (isEffortWrite(p)) return p.effort ? `recorded effort ${effortChipText(p.effort as Effort)}` : 'cleared the effort';
       return `updated subtask (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'subtask.status_changed':
       return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;
