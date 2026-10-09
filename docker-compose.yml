@@ -28,13 +28,14 @@ x-awm: &awm
 
 services:
   proxy:
-    image: caddy:2.11.7-alpine
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.proxy   # Caddyfile baked into the image (no bind mount): survives a deleted checkout
+    image: awm-proxy:local
     ports:
       - "127.0.0.1:${AWM_PORT:-4000}:${AWM_PORT:-4000}"   # loopback only (no API token)
     environment:
       AWM_PORT: ${AWM_PORT:-4000}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
 
   awm-blue:

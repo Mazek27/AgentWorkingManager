@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
-//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy]
+//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]
 //
+// --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
 // Flow: build -> backup -> start the idle colour -> wait healthy -> make sure the proxy runs -> stop (drain) the
@@ -29,7 +30,7 @@ const log = (msg) => console.log(`[deploy] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false };
+  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project' || a === '-p') o.project = argv[++i] ?? usage('--project needs a name');
@@ -37,6 +38,7 @@ function parseArgs(argv) {
     else if (a === '--no-backup') o.backup = false;
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--migrate-legacy') o.migrateLegacy = true;
+    else if (a === '--proxy') o.proxy = true;
     else usage(`unknown argument ${a}`);
   }
   return o;
@@ -44,7 +46,7 @@ function parseArgs(argv) {
 
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
-  console.error('usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy]');
+  console.error('usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]');
   process.exit(2);
 }
 
@@ -161,6 +163,11 @@ async function verify(expectColour) {
   fail(`verification through the proxy failed (${url}: ${last}); check \`docker compose ps\` and \`docker compose logs proxy\``);
 }
 
+function proxyImageExists() {
+  if (opts.dryRun) return true;
+  return docker(['image', 'inspect', 'awm-proxy:local'], { mutating: false, allowFail: true }).status === 0;
+}
+
 function imageId() {
   if (opts.dryRun) return '(dry-run)';
   return docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() || '?';
@@ -185,6 +192,9 @@ async function main() {
 
   if (opts.build) compose(['build', 'awm-blue'], { inherit: true });
   else log('skipping build (--no-build)');
+  // the proxy image bakes in deploy/Caddyfile; build it when asked (--proxy) or when it does not exist yet
+  // (first deploy, --migrate-legacy), before anything is stopped
+  if (opts.proxy || !proxyImageExists()) compose(['build', 'proxy'], { inherit: true });
 
   if (!opts.backup) log('skipping backup (--no-backup)');
   else if (legacy) backup(LEGACY_CONTAINER);
@@ -200,7 +210,12 @@ async function main() {
     compose(['up', '-d', 'proxy'], { inherit: true });
     docker(['rm', LEGACY_CONTAINER], { inherit: true });
   } else {
-    compose(['up', '-d', '--no-recreate', 'proxy'], { inherit: true });
+    if (opts.proxy) {
+      log('--proxy: recreating the proxy with the new Caddyfile; ~1 s gap while the port changes hands');
+      compose(['up', '-d', '--no-deps', '--force-recreate', 'proxy'], { inherit: true });
+    } else {
+      compose(['up', '-d', '--no-recreate', 'proxy'], { inherit: true });
+    }
     if (old) compose(['stop', '-t', String(STOP_TIMEOUT_S), old], { inherit: true });
   }
 
