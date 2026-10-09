@@ -10,6 +10,7 @@ import {
   QUESTION_STATUSES,
   STATUSES,
   VIEW_TABS,
+  SUBTASK_STATUSES,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
@@ -42,6 +43,8 @@ export const projects = sqliteTable('projects', {
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
   /** Max live in_progress tasks per agent before claim_task warns (CONTRACT "Priority and WIP limit"); 0 = off. */
   wipLimit: integer('wip_limit').notNull().default(0),
+  /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
+  reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -197,7 +200,7 @@ export const subtasks = sqliteTable(
       .notNull()
       .references(() => tasks.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
-    status: text('status', { enum: STATUSES }).notNull().default('todo'),
+    status: text('status', { enum: SUBTASK_STATUSES }).notNull().default('todo'),
     notes: text('notes'),
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),

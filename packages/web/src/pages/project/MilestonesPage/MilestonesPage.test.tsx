@@ -19,6 +19,7 @@ const project: Project = {
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
   wipLimit: 0,
+  reviewRequired: false,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -39,7 +40,7 @@ const milestone: MilestoneWithCounts = {
   dueDate: '2026-12-01',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
-  taskCounts: { total: 8, todo: 4, in_progress: 2, blocked: 1, done: 1 },
+  taskCounts: { total: 8, todo: 4, in_progress: 2, in_review: 0, blocked: 1, done: 1 },
 };
 
 describe('MilestonesPage', () => {

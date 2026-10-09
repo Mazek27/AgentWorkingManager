@@ -3,6 +3,7 @@ import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, type ProjectDig
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
+import { renderBody } from '../webhooks/format.js';
 import { mdEscape, renderDigestMarkdown } from './digest-markdown.js';
 import { createServices, type Services } from './index.js';
 
@@ -108,7 +109,7 @@ describe('digest.build', () => {
     expect(byName.alice).toMatchObject({ tasksClosed: 1, commits: 2 });
     expect(byName.alice!.changes).toBeGreaterThan(0);
     expect(byName.bob).toMatchObject({ tasksClosed: 0, commits: 0 });
-    expect(d.statusCounts).toEqual({ todo: 1, in_progress: 1, blocked: 1, done: 2 });
+    expect(d.statusCounts).toEqual({ todo: 1, in_progress: 1, in_review: 0, blocked: 1, done: 2 });
   });
 
   it('excludes what happened outside the window and defaults to the 7 days before now', () => {
@@ -186,6 +187,53 @@ describe('digest.build', () => {
     expect(events).toEqual([]);
     expect(() => svc.digest.build(project.id, { since: '2026-10-06', until: '2026-10-01' })).toThrow(InvalidInputError);
     expect(() => svc.digest.build('nope')).toThrow(NotFoundError);
+  });
+
+  it('lists tasks in review (review gate): bounded, with the handoff, never as orphaned; Markdown, Slack and Discord show them', () => {
+    const { project, agent, actor } = setup();
+    svc.projects.update(project.id, { reviewRequired: true });
+    const ids: string[] = [];
+    for (let i = 0; i < DIGEST_LIMITS.listMax + 2; i++) {
+      at(`2026-10-0${1 + (i % 3)}T0${i % 10}:00:00Z`);
+      const t = svc.tasks.create({ projectId: project.id, title: `Review ${i}` });
+      svc.tasks.claim(t.id, agent.id);
+      svc.tasks.update(t.id, { status: 'in_review', summary: { changed: `Built feature ${i}.`, files: [], remaining: '' } }, actor);
+      ids.push(t.id);
+    }
+    // The agent goes stale: its tasks in review are finished work, not orphaned.
+    sqlite.prepare('UPDATE agents SET stale_at = ? WHERE id = ?').run('2026-10-04T12:00:00.000Z', agent.id);
+    at('2026-10-05T08:00:00Z');
+    const d = ProjectDigestSchema.parse(svc.digest.build(project.id));
+    expect(d.inReview.total).toBe(DIGEST_LIMITS.listMax + 2);
+    expect(d.inReview.items).toHaveLength(DIGEST_LIMITS.listMax);
+    expect(d.inReview.items[0]).toMatchObject({ agentName: 'alice', summary: expect.stringMatching(/^Built feature \d+\.$/) });
+    // Longest waiting first.
+    const waited = d.inReview.items.map((i) => i.updatedAt);
+    expect(waited).toEqual([...waited].sort());
+    expect(d.orphaned.total).toBe(0);
+    expect(d.statusCounts.in_review).toBe(DIGEST_LIMITS.listMax + 2);
+
+    const md = renderDigestMarkdown(d);
+    expect(md).toContain(`## In review (${DIGEST_LIMITS.listMax + 2})`);
+    expect(md).toContain(`in review ${DIGEST_LIMITS.listMax + 2}`);
+    expect(md).toMatch(/- \*\*Review \d+\*\* — Built feature \d+\. \(alice\), waiting since 2026-10-0\d \d\d:00/);
+    expect(md).toContain('- … and 2 more tasks');
+
+    const w = hook(project.id);
+    const delivery = svc.digest.sendNow(project.id, { webhookId: w.id });
+    const envelope = svc.webhooks.getDelivery(delivery.id).envelope;
+    expect(envelope.data).toMatchObject({ counts: { inReview: DIGEST_LIMITS.listMax + 2 } });
+    const slack = JSON.parse(renderBody('slack', envelope).body) as { text: string };
+    expect(slack.text).toContain(`*In review (${DIGEST_LIMITS.listMax + 2})*`);
+    const discord = JSON.parse(renderBody('discord', envelope).body) as { content: string };
+    expect(discord.content).toContain(`## In review (${DIGEST_LIMITS.listMax + 2})`);
+  });
+
+  it('leaves the review gate out for a project without tasks in review', () => {
+    const { project } = seedWeek();
+    const d = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
+    expect(d.inReview).toEqual({ total: 0, items: [] });
+    expect(renderDigestMarkdown(d)).not.toMatch(/in review/i);
   });
 
   it('ignores trashed and archived tasks in the board sections', () => {

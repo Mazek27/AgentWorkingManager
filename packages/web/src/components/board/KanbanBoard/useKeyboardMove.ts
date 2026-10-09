@@ -20,9 +20,12 @@ export function useKeyboardMove({
   announce,
   isPartial,
   onNeedMore,
+  order,
 }: {
   /** `groupByStatus(tasks)`: the order the keys move in. */
   grouped: BoardColumns;
+  /** The visible columns, in board order (Left / Right skip a hidden In review column). */
+  order?: readonly Status[];
   /** True while a dnd-kit drag runs: the keyboard drag owns the arrow keys then. */
   dragging: RefObject<boolean>;
   titleOf: (id: string) => string;
@@ -50,7 +53,7 @@ export function useKeyboardMove({
 
   const onKeyMove = (id: string, key: ArrowKey) => {
     if (dragging.current) return;
-    const m = keyboardMove(grouped, id, key, isPartial);
+    const m = keyboardMove(grouped, id, key, isPartial, order);
     const title = titleOf(id);
     if (m === 'load-more') {
       onNeedMore(columnOf(grouped, id)!, title, 'move');

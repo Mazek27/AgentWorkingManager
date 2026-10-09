@@ -13,7 +13,17 @@ export type TaskView = 'board' | 'list';
 export type TaskCounts = TaskIndexCounts;
 
 /** All zeros: the counts until the task index arrives. */
-export const NO_COUNTS: TaskCounts = { all: 0, todo: 0, in_progress: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
+export const NO_COUNTS: TaskCounts = {
+  all: 0,
+  todo: 0,
+  in_progress: 0,
+  in_review: 0,
+  blocked: 0,
+  done: 0,
+  orphaned: 0,
+  needsInput: 0,
+  archived: 0,
+};
 
 /** Done tasks that "Archive done" would archive now (the archived ones are already hidden). */
 export function archivableCount(counts: Pick<TaskCounts, 'done' | 'archived'>): number {

@@ -29,6 +29,7 @@ import { createTrashService } from './trash.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
+export { isAgentActor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
@@ -81,6 +82,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
+  const messages = createMessagesService(ctx, { activity, agents, projects });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -92,10 +94,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteVersions,
     noteEntries,
     documents,
+    messages,
   });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones }, config.schedules);
-  const messages = createMessagesService(ctx, { activity, agents, projects });
   const overview = createOverviewService(ctx, { milestones });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });

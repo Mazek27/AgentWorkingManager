@@ -8,14 +8,15 @@ import {
   type ProjectNotes,
   type ProjectWithCounts,
   type SetProjectNotesInput,
+  type TaskCounts,
   type UpdateProjectInput,
 } from '@awm/shared';
 import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
-import { emptyCounts, newId, now, type StatusCounts } from '../util.js';
+import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
-import { normalizeRepoUrl } from './links.js';
+import { isAbsolutePath, normalizeRepoUrl } from './links.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
 export type ProjectWithTaskCounts = ProjectWithCounts;
@@ -93,7 +94,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const patch: Partial<
         Pick<
           Project,
-          'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'wipLimit'
+          'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -121,6 +122,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         }
       }
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
+      if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
+        patch.reviewRequired = input.reviewRequired;
+      }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;
       const project = db
@@ -232,9 +236,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           .all()
           .map((r) => [r.projectId, r.n]),
       );
-      const byProject = new Map<string, StatusCounts>();
+      const byProject = new Map<string, TaskCounts>();
       for (const g of grouped) {
-        const c = byProject.get(g.projectId) ?? emptyCounts();
+        const c = byProject.get(g.projectId) ?? emptyTaskCounts();
         c[g.status] += g.n;
         c.total += g.n;
         byProject.set(g.projectId, c);
@@ -252,7 +256,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       );
       return rows.map((p) => ({
         ...p,
-        taskCounts: byProject.get(p.id) ?? emptyCounts(),
+        taskCounts: byProject.get(p.id) ?? emptyTaskCounts(),
         archivedCount: archived.get(p.id) ?? 0,
         openQuestions: open.get(p.id) ?? 0,
       }));
@@ -265,12 +269,19 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     update,
     getNotes,
     setNotes,
-    /** Fills in rootPath on an existing project that has none. */
+    /**
+     * Fills in rootPath on an existing project that has none, and repairs a stored rootPath that is not
+     * absolute (e.g. `C:Users...` after lost backslashes) when the caller sends an absolute one. A valid
+     * stored rootPath is kept.
+     */
     getOrCreateByName(name: string, rootPath?: string): Project {
       return ctx.mutate(() => {
         const existing = getByName(name);
         if (!existing) return create({ name, ...(rootPath ? { rootPath } : {}) });
         if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
+        if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
+          return update(existing.id, { rootPath });
+        }
         return existing;
       });
     },
