@@ -77,7 +77,7 @@ With findings the message is `AWM gate (<command>) for task #<id> '<title>': <fi
 { "gate": "block" }
 ```
 
-Any other value (or an invalid file) means `warn`. The gate never blocks when it cannot check: no current task, server unreachable or a failed request give no output in both modes.
+Text inside quoted strings and heredoc bodies is ignored, so `git commit -m "... git push ..."` is not gated. `awm init --hooks pretool` writes `push-gate` as its own `Bash|PowerShell` PreToolUse group next to `pretool-reminder`'s (valid; it differs from the plugin's single group only in layout). Any other value (or an invalid file) means `warn`. The gate never blocks when it cannot check: no current task, server unreachable or a failed request give no output in both modes.
 
 ### Installed via `awm init --hooks`
 
