@@ -140,4 +140,55 @@ describe('computeMilestoneForecast', () => {
     expect(f.points.find((p) => p.date === '2026-10-04')).toMatchObject({ done: 1, open: 0 });
     expect(f.points.at(-1)).toMatchObject({ done: 0, open: 1 });
   });
+  it('does not count a task that was already done when it joined the milestone as velocity', () => {
+    const f = computeMilestoneForecast({
+      milestone: base(null).milestone,
+      tasks: [task('a', 'done'), task('x', 'done'), task('d', 'todo')],
+      rows: [
+        created('a'),
+        created('d'),
+        moved('a', '2026-10-02T08:00:00.000Z', 'todo', 'done'),
+        created('x', '2026-09-20T09:00:00.000Z', 'done'),
+        { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-07T08:00:00.000Z' },
+      ],
+      now: NOW,
+    });
+    expect(f.velocityPerDay).toBe(0);
+    expect(f.etaDate).toBeNull();
+  });
+
+  it('counts a task that joined open and was closed inside the window', () => {
+    const f = computeMilestoneForecast({
+      milestone: base(null).milestone,
+      tasks: [task('x', 'done'), task('d', 'todo')],
+      rows: [
+        created('d'),
+        created('x', '2026-09-20T09:00:00.000Z'),
+        { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-07T08:00:00.000Z' },
+        moved('x', '2026-10-08T08:00:00.000Z', 'todo', 'done'),
+      ],
+      now: NOW,
+    });
+    expect(f.velocityPerDay).toBeCloseTo(1 / 7);
+  });
+
+  it('switches days on UTC midnight', () => {
+    const rows = [created('a'), moved('a', '2026-10-05T23:59:59.999Z', 'todo', 'done'), created('b'), moved('b', '2026-10-06T00:00:00.000Z', 'todo', 'done')];
+    const f = computeMilestoneForecast({ milestone: base(null).milestone, tasks: [task('a', 'done'), task('b', 'done')], rows, now: NOW });
+    expect(f.points.find((p) => p.date === '2026-10-05')).toMatchObject({ done: 1, open: 1 });
+    expect(f.points.find((p) => p.date === '2026-10-06')).toMatchObject({ done: 2, open: 0 });
+  });
+
+  it('caps the burn-down at 366 points, keeping the most recent days', () => {
+    const f = computeMilestoneForecast({
+      milestone: { id: 'm1', name: 'v1', dueDate: null, createdAt: '2024-01-01T00:00:00.000Z' },
+      tasks: [task('a', 'todo', '2024-01-01T00:00:00.000Z')],
+      rows: [created('a', '2024-01-01T00:00:00.000Z')],
+      now: NOW,
+    });
+    expect(f.points).toHaveLength(366);
+    expect(f.points.at(-1)!.date).toBe('2026-10-09');
+    expect(f.points[0]!.date).toBe('2025-10-09');
+    expect(f.points[0]).toMatchObject({ total: 1, open: 1 });
+  });
 });

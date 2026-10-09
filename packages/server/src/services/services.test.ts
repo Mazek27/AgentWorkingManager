@@ -16,6 +16,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
+import { computeMilestoneForecast } from './milestone-forecast.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -2169,6 +2170,36 @@ describe('milestones', () => {
     const third = svc.milestones.upsertByName({ projectId: p.id, name: 'v1.0' });
     expect(third.milestone).toEqual(second.milestone);
     expect(svc.milestones.list(p.id)).toHaveLength(1);
+  });
+
+  it('forecast and atRisk replay only milestone-relevant activity, with the same result as the full log', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const m = svc.milestones.create(p.id, { name: 'v1.0', dueDate: '2026-01-01' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', milestoneId: m.id });
+    const b = svc.tasks.create({ projectId: p.id, title: 'B' });
+    svc.tasks.update(a.id, { title: 'A2', description: 'noise' });
+    svc.tasks.update(a.id, { status: 'done' });
+    svc.tasks.update(b.id, { title: 'B2' });
+    svc.tasks.update(b.id, { milestoneId: m.id });
+    svc.tasks.update(b.id, { description: 'more noise' });
+    const nowMs = Date.now() + 3 * 86_400_000;
+
+    const ids = [a.id, b.id];
+    const all = ids.flatMap((id) => svc.activity.listForTask(id)).filter((r) => ['task.created', 'task.status_changed', 'task.updated'].includes(r.type));
+    all.sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+    const expected = computeMilestoneForecast({
+      milestone: m,
+      tasks: ids.map((id) => svc.tasks.mustGet(id)),
+      rows: all.map((r) => ({ type: r.type, taskId: r.taskId, payload: r.payload, createdAt: r.createdAt })),
+      now: nowMs,
+    });
+    expect(svc.milestones.forecast(m.id, nowMs)).toEqual(expected);
+    expect(expected.open).toBe(1);
+
+    // Past due with open work: at risk; once everything is done it drops out without replaying anything.
+    expect(svc.milestones.atRisk(new Map([[p.id, 'demo']]), nowMs).map((x) => x.name)).toEqual(['v1.0']);
+    svc.tasks.update(b.id, { status: 'done' });
+    expect(svc.milestones.atRisk(new Map([[p.id, 'demo']]), nowMs)).toEqual([]);
   });
 
   it('tasks carry a milestone by name or id; list filters by milestone / none; counts follow status', () => {

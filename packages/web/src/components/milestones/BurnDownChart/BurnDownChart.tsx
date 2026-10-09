@@ -6,11 +6,20 @@ import { burnDownGeometry, CHART_SIZE, forecastSummary } from '@/lib/forecast';
  * (dashed grey), a due-date marker (red) and the ETA marker (green). Colours are the AWM tokens through
  * `currentColor`, so it follows the theme; the numbers are also in the `aria-label` and the legend below.
  */
+/** Legend line sample: the same stroke (colour and dash) as the series it names, so the key is not colour-only. */
+function Swatch({ className, dash }: { className?: string; dash?: string }) {
+  return (
+    <svg width={20} height={6} viewBox="0 0 20 6" aria-hidden="true" className={className}>
+      <line x1={0} x2={20} y1={3} y2={3} stroke="currentColor" strokeWidth={2} strokeDasharray={dash} />
+    </svg>
+  );
+}
+
 export function BurnDownChart({ forecast }: { forecast: MilestoneForecast }) {
   const { width, height, pad } = CHART_SIZE;
   const g = burnDownGeometry(forecast);
   const bottom = height - pad.b;
-  const label = `Burn-down of ${forecast.name}: ${forecast.open} open tasks, ${forecast.points.length} days of data. ${forecastSummary(forecast)}`;
+  const label = `Burn-down of ${forecast.name}: ${forecast.open} open ${forecast.open === 1 ? 'task' : 'tasks'}, ${forecast.points.length} ${forecast.points.length === 1 ? 'day' : 'days'} of data. ${forecastSummary(forecast)}`;
   return (
     <figure className="m-0 flex flex-col gap-1.5">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className="h-auto w-full max-w-[560px] text-muted">
@@ -51,11 +60,27 @@ export function BurnDownChart({ forecast }: { forecast: MilestoneForecast }) {
         </text>
       </svg>
       <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span className="text-accent-text">Open tasks</span>
-        {g.ideal && <span>Ideal</span>}
-        {g.dueX !== null && <span className="text-red-text">Due {forecast.dueDate}</span>}
+        <span className="inline-flex items-center gap-1.5 text-accent-text">
+          <Swatch className="text-accent" />
+          Open tasks
+        </span>
+        {g.ideal && (
+          <span className="inline-flex items-center gap-1.5">
+            <Swatch dash="5 4" />
+            Ideal
+          </span>
+        )}
+        {g.dueX !== null && (
+          <span className="inline-flex items-center gap-1.5 text-red-text">
+            <Swatch className="text-red" />
+            Due {forecast.dueDate}
+          </span>
+        )}
         {g.etaX !== null ? (
-          <span className="text-green-text">ETA {forecast.etaDate}</span>
+          <span className="inline-flex items-center gap-1.5 text-green-text">
+            <Swatch className="text-green" dash="2 3" />
+            ETA {forecast.etaDate}
+          </span>
         ) : (
           <span>{forecast.etaDate ? `ETA ${forecast.etaDate}` : forecast.open === 0 ? 'Nothing open' : 'No ETA: nothing closed lately'}</span>
         )}

@@ -7,13 +7,25 @@ describe('BurnDownChart', () => {
   it('draws the open line, the ideal line and the due / ETA markers with a descriptive label', () => {
     const html = renderStatic(<BurnDownChart forecast={forecast()} />);
     expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Burn-down of v1: 1 open tasks, 3 days of data. ETA 2026-10-04 · due 2026-10-11"');
+    expect(html).toContain('aria-label="Burn-down of v1: 1 open task, 3 days of data. ETA 2026-10-04 · due 2026-10-11"');
     expect(html).toContain('data-series="open"');
     expect(html).toContain('data-series="ideal"');
     expect(html).toContain('data-marker="due"');
     expect(html).toContain('data-marker="eta"');
     expect(html).toContain('Due 2026-10-11');
     expect(html).toContain('ETA 2026-10-04');
+  });
+
+  it('has line swatches in the legend (dash cue for ideal / ETA), not colour alone', () => {
+    const html = renderStatic(<BurnDownChart forecast={forecast()} />);
+    const legend = html.slice(html.indexOf('<figcaption'));
+    expect(legend.match(/<svg/g)).toHaveLength(4);
+    expect(legend).toContain('stroke-dasharray="5 4"');
+    expect(legend).toContain('stroke-dasharray="2 3"');
+  });
+
+  it('pluralises the open count', () => {
+    expect(renderStatic(<BurnDownChart forecast={forecast({ open: 3 })} />)).toContain('3 open tasks');
   });
 
   it('colours through theme tokens only (no hard-coded colours)', () => {

@@ -907,8 +907,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       ]);
       // Forecast fields: a fresh milestone has < 3 days of data (uncertain); an empty one has no ETA.
       expect(listed.milestones[0]).toMatchObject({ etaDate: null, risk: 'ok', uncertain: true });
-      expect(listed.milestones[1]).toMatchObject({ risk: 'ok', uncertain: true });
-      expect(listed.milestones[1]!.etaDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // A is open and B was created done: nothing was closed in the milestone, so no ETA and the due date is at risk.
+      expect(listed.milestones[1]).toMatchObject({ etaDate: null, risk: 'at_risk', uncertain: true });
       const titles = async (args: Record<string, unknown>) =>
         (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
       expect(await titles({ milestone: 'v1.0' })).toEqual(['A', 'B']);
