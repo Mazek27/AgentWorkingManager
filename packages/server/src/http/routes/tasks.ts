@@ -104,7 +104,7 @@ export function taskRoutes(s: Services) {
 
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
-    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   app.post('/:id/notes', async (c) => {

@@ -1205,6 +1205,13 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
   });
   const recent = (iso: string) => Math.abs(Date.now() - Date.parse(iso)) < 10_000;
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  /** Waits a few ms, then returns "now": strictly ordered times for writes made around it. */
+  const later = async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    const at = new Date().toISOString();
+    await new Promise((r) => setTimeout(r, 5));
+    return at;
+  };
 
   it('POST links / notes with a past header date the activity row and the note entry; updatedAt stays now', async () => {
     const p = await createProject();
@@ -1277,6 +1284,67 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     // Control: the same write without the header is a heartbeat.
     await app.request(`/api/tasks/${t.id}/notes`, asAgent(json('POST', { text: 'live' })));
     expect(seen()).not.toBe(before);
+  });
+
+  it('PATCH: a replayed status older than the live change is skipped (other fields apply); a newer one applies', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const subId = t.subtasks[0]!.id;
+    const queuedAt = await later(); // queued while the server was down, before the live "done" below
+    await later();
+    expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { status: 'done' }))).status).toBe(200);
+    const statusRows = async () =>
+      ((await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail).activity.filter((a) => a.type === 'subtask.status_changed');
+    const before = (await statusRows()).length;
+
+    const stale = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'in_progress', effort: { seconds: 12 } }), queuedAt),
+    );
+    expect(stale.status).toBe(200);
+    const kept = (await stale.json()) as { status: string; effort: { seconds: number } | null };
+    expect(kept.status).toBe('done');
+    expect(kept.effort?.seconds).toBe(12);
+    expect(await statusRows()).toHaveLength(before);
+
+    // Newer than the subtask's last change (a time up to 60 s ahead clamps to now): applied.
+    const newer = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'in_progress' }), new Date(Date.now() + 30_000).toISOString()));
+    expect(((await newer.json()) as { status: string }).status).toBe('in_progress');
+    expect(await statusRows()).toHaveLength(before + 1);
+
+    // An invalid header is "now" (no guard), as before.
+    const garbage = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'done' }), 'garbage'));
+    expect(((await garbage.json()) as { status: string }).status).toBe('done');
+  });
+
+  it('sync: the guard applies per subtask; writes of one outage replayed in order all apply', async () => {
+    const p = await createProject();
+    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }));
+    const t = (await created.json()) as Detail;
+    const [a, b] = t.subtasks;
+    const t0 = await later();
+    await later();
+    // Live after the outage started: a was finished.
+    await app.request(`/api/subtasks/${a!.id}`, json('PATCH', { status: 'done' }));
+    const t1 = await later();
+    const t2 = await later();
+
+    // Replayed in order: a sync (t0), a note on b (t1), then b done (t2).
+    const sync = await app.request(
+      `/api/tasks/${t.id}/subtasks/sync`,
+      withOriginal(json('PUT', { items: [{ title: 'a', status: 'in_progress' }, { title: 'b', status: 'in_progress' }, { title: 'c', status: 'in_progress' }] }), t0),
+    );
+    const afterSync = (await sync.json()) as Detail & { subtasks: Array<{ id: string; title: string; status: string; updatedAt: string }> };
+    const status = (d: typeof afterSync) => Object.fromEntries(d.subtasks.map((s) => [s.title, s.status]));
+    expect(status(afterSync)).toEqual({ a: 'done', b: 'in_progress', c: 'in_progress' });
+    const c = afterSync.subtasks.find((s) => s.title === 'c')!;
+    expect(c.updatedAt).toBe(t0); // created by the replay: dated by it, so later replayed changes still apply
+
+    await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'step report', subtaskId: b!.id }), t1));
+    const done = await app.request(`/api/subtasks/${b!.id}`, withOriginal(json('PATCH', { status: 'done' }), t2));
+    expect(((await done.json()) as { status: string }).status).toBe('done');
+    const doneC = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 'c', status: 'done' }] }), t2));
+    expect(status((await doneC.json()) as typeof afterSync)).toEqual({ a: 'done', b: 'done', c: 'done' });
   });
 
   it('a header up to 60 s ahead clamps to now', async () => {
