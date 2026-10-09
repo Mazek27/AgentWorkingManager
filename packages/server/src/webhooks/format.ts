@@ -82,6 +82,17 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
       break;
+    case 'decision.proposed':
+    case 'decision.accepted':
+    case 'decision.rejected':
+    case 'decision.updated': {
+      const verb = { 'decision.proposed': 'proposed', 'decision.accepted': 'accepted', 'decision.rejected': 'rejected', 'decision.updated': 'updated' }[env.event];
+      what = `${verb} decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}"`;
+      break;
+    }
+    case 'decision.superseded':
+      what = `superseded decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}" by ADR-${typeof d.byNumber === 'number' ? d.byNumber : '?'}`;
+      break;
     case 'agent.registered':
       what = 'registered';
       break;

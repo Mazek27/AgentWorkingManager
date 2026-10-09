@@ -12,6 +12,8 @@ import {
   CreateTaskInput,
   CreateTasksInput,
   CreateTasksItem,
+  DECISION_TITLE_MAX,
+  DecisionStatusSchema,
   DOCUMENT_GET_MAX_CHARS,
   DOCUMENT_MCP_MAX_CHARS,
   DOCUMENT_VERSIONS_KEPT,
@@ -23,6 +25,7 @@ import {
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
   PostMessageInput,
+  ProposeDecisionInput,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
   ReadMessagesInput,
@@ -141,7 +144,7 @@ const scheduleResult = (s: Schedule) => ({
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents, decisions } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -159,6 +162,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
         'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
         'call get_project_notes when truncated; follow them; null = none), ' +
+        'decisions (short form {text, truncated, count} of the accepted decisions (ADRs), one "ADR-<n> <title>: <decision>" ' +
+        'line each, newest first; follow them; call list_decisions when truncated; null = none), ' +
         "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
         "milestones (names of the project's milestones: groups of tasks; pass one as list_tasks / create_task milestone), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
@@ -711,6 +716,70 @@ export function registerTools(server: McpServer, services: Services): void {
         const n = projects.setNotes(projectId, input, actorOf(agentId));
         const length = n.notes?.length ?? 0;
         return { projectId, version: n.version, length, truncatedInRegister: length > PROJECT_NOTES_SHORT_MAX };
+      }),
+  );
+
+  server.registerTool(
+    'propose_decision',
+    {
+      title: 'Propose decision',
+      description:
+        'Proposes a project-wide decision (an ADR: architecture, technology, a convention chosen over alternatives) for the ' +
+        'human to accept or reject on the board. It is numbered ADR-<n>; once accepted it reaches every agent in ' +
+        'register_agent decisions. Pass supersedes = the number of an accepted decision this one replaces (it becomes ' +
+        'superseded when this one is accepted) and taskId = the task it came from. Do not wait for the verdict. ' +
+        'Returns { decisionId, number, status: "proposed" }.',
+      inputSchema: {
+        ...projectIdField,
+        title: ProposeDecisionInput.shape.title.describe(`Short title, e.g. "Use SQLite in WAL mode" (max ${DECISION_TITLE_MAX} chars).`),
+        context: ProposeDecisionInput.shape.context.describe(`Why a decision is needed: the problem and constraints. ${MARKDOWN_TEXT}`),
+        decision: ProposeDecisionInput.shape.decision.describe(`What is decided, in a few sentences. ${MARKDOWN_TEXT}`),
+        consequences: ProposeDecisionInput.shape.consequences.describe(`What follows: trade-offs, follow-ups. ${MARKDOWN_TEXT}`),
+        taskId: ProposeDecisionInput.shape.taskId.describe('The task this decision came from (usually your current task).'),
+        supersedes: ProposeDecisionInput.shape.supersedes.describe('Number n of the accepted ADR-<n> this decision replaces.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const d = decisions.propose(ProposeDecisionInput.parse(rest), actorOf(agentId));
+        return { decisionId: d.id, number: d.number, status: d.status };
+      }),
+  );
+
+  server.registerTool(
+    'list_decisions',
+    {
+      title: 'List decisions',
+      description:
+        "Lists the project's decision log (ADRs) by number, optionally only one status (proposed | accepted | rejected | " +
+        'superseded). Accepted decisions are binding; superseded ones name their replacement. ' +
+        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, createdAt, decidedAt }] }.',
+      inputSchema: {
+        ...projectIdField,
+        status: DecisionStatusSchema.optional().describe('Only decisions with this status; omit for all.'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, status, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          decisions: decisions.list(projectId, status ? { status } : {}).map((d) => ({
+            number: d.number,
+            title: d.title,
+            status: d.status,
+            context: d.context,
+            decision: d.decision,
+            consequences: d.consequences,
+            supersedes: d.supersedesNumber,
+            supersededBy: d.supersededByNumber,
+            taskId: d.taskId,
+            agentName: d.agentName,
+            createdAt: d.createdAt,
+            decidedAt: d.decidedAt,
+          })),
+        };
       }),
   );
 
