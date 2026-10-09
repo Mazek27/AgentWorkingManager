@@ -1,6 +1,6 @@
 // Runs each hook script as a child process against a tiny in-process fake AWM server.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -41,6 +41,8 @@ import {
   sessionActor,
   shortenNotes,
   templatesLine,
+  effortOf,
+  transcriptUsage,
 } from '../hooks/scripts/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
@@ -2910,12 +2912,14 @@ describe('subagent-lifecycle', () => {
     const report = `  ${'r'.repeat(2500)}  `;
     const res = await stop('sa7', SUB, report);
     expect(res.stdout).toBe('');
-    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1']);
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
     expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'sub1')).toBe(true);
+    // No transcript: the effort has seconds only.
+    expect(Object.keys(requests[1].body.effort)).toEqual(['seconds']);
     const { text, subtaskId } = requests[0].body;
     expect(subtaskId).toBe('st1');
     expect(text).toBe(`Subagent report (general-purpose):\n\n${'r'.repeat(1999)}…`);
-    expect(requests[1].body).toEqual({ status: 'done' });
+    expect(requests[2].body).toEqual({ status: 'done' });
     expect(existsSync(join(awmHome, 'sessions', 'sa7.subagents', `${SUB}.json`))).toBe(false);
   });
 
@@ -2926,7 +2930,8 @@ describe('subagent-lifecycle', () => {
     routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
     await stop('sa8', SUB, '   ');
     expect(requests[0].body).toEqual({ text: 'Subagent ended without a final report (error or interrupted).', subtaskId: 'st1' });
-    expect(requests[1].body).toEqual({ status: 'blocked' });
+    expect(requests[1].body.effort).toEqual({ seconds: expect.any(Number) });
+    expect(requests[2].body).toEqual({ status: 'blocked' });
     expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'a1')).toBe(true);
   });
 
@@ -2937,9 +2942,10 @@ describe('subagent-lifecycle', () => {
     expect(res.code).toBe(0);
     expect(res.stdout).toBe('');
     const lines = outboxLines();
-    expect(lines.map((l) => `${l.method} ${l.path}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1']);
+    expect(lines.map((l) => `${l.method} ${l.path}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
+    expect(lines[1]).toMatchObject({ agentId: 'sub1', body: { effort: { seconds: expect.any(Number) } } });
     expect(lines[0]).toMatchObject({ agentId: 'sub1', sessionId: 'sa9', body: { text: 'Subagent report (general-purpose):\n\nAll done.', subtaskId: 'st1' } });
-    expect(lines[1]).toMatchObject({ agentId: 'sub1', body: { status: 'done' } });
+    expect(lines[2]).toMatchObject({ agentId: 'sub1', body: { status: 'done' } });
     expect(existsSync(join(awmHome, 'sessions', 'sa9.subagents', `${SUB}.json`))).toBe(false);
   });
 
@@ -3229,5 +3235,212 @@ describe('awm-update hooks', () => {
     expect(skill).toMatch(/^---\nname: awm-update\ndescription: .+\n---\n/);
     expect(skill).toContain('/api/meta');
     expect(skill).toContain('installed_plugins.json');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Subtask effort (time + tokens per subtask)
+// ---------------------------------------------------------------------------
+
+describe('subtask effort', () => {
+  const T = Date.parse('2026-05-01T10:00:00.000Z');
+  const at = (min) => new Date(T + min * 60000).toISOString();
+  const assistant = (id, timestamp, usage, extra = {}) =>
+    JSON.stringify({ type: 'assistant', timestamp, message: { id, role: 'assistant', usage, content: [] }, ...extra });
+  const outboxLines = () => {
+    const file = join(awmHome, 'outbox.jsonl');
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+
+  /** A transcript with two messages in [T, T+5min] (one split over two lines), one after, a corrupt line and noise. */
+  function writeTranscript(name = 'session.jsonl', times = [at(1), at(1), at(3), at(10)]) {
+    const file = join(awmHome, name);
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: 'user', timestamp: at(0), message: { role: 'user', content: 'go' } }),
+        assistant('msg_1', times[0], { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 1000, output_tokens: 5 }),
+        assistant('msg_1', times[1], { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 1000, output_tokens: 50 }),
+        assistant('msg_2', times[2], { input_tokens: 10, cache_read_input_tokens: 500, output_tokens: 7 }),
+        assistant('msg_3', times[3], { input_tokens: 9999, output_tokens: 1 }),
+        '{"type":"assistant", not json',
+        JSON.stringify({ type: 'assistant', timestamp: at(2), message: { id: 'msg_4', content: [] } }),
+        '',
+      ].join('\n'),
+    );
+    return file;
+  }
+
+  describe('transcriptUsage', () => {
+    it('sums the window, de-duplicated by message.id, input = input + cache creation, cache reads separate', () => {
+      const file = writeTranscript();
+      expect(transcriptUsage(file, at(0), at(5))).toEqual({ inputTokens: 130, outputTokens: 57, cacheReadTokens: 1500 });
+      expect(transcriptUsage(file, at(2), at(5))).toEqual({ inputTokens: 10, outputTokens: 7, cacheReadTokens: 500 });
+      expect(transcriptUsage(file, at(20), at(30))).toBeNull();
+    });
+
+    it('whole file when from is null (subagent transcripts)', () => {
+      expect(transcriptUsage(writeTranscript(), null, null)).toEqual({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
+    });
+
+    it('missing file, no path or a file over 50 MB -> null', () => {
+      expect(transcriptUsage(join(awmHome, 'nope.jsonl'), null, null)).toBeNull();
+      expect(transcriptUsage(undefined, null, null)).toBeNull();
+      const big = writeTranscript('big.jsonl');
+      truncateSync(big, 50 * 1024 * 1024 + 1);
+      expect(transcriptUsage(big, null, null)).toBeNull();
+    });
+
+    it('effortOf: whole seconds since the start (never negative), tokens when known', () => {
+      expect(effortOf(at(0), { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3 }, T + 90_400)).toEqual({
+        seconds: 90,
+        inputTokens: 1,
+        outputTokens: 2,
+        cacheReadTokens: 3,
+      });
+      expect(effortOf(at(5), null, T)).toEqual({ seconds: 0 });
+      expect(effortOf('garbage', null, T)).toBeNull();
+    });
+  });
+
+  const captureSubtask = (sid, sub, extra = {}) =>
+    runHook('capture-state.mjs', {
+      session_id: sid,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__plugin_awm_awm__update_subtask',
+      tool_input: { subtaskId: sub.id, status: sub.status, agentId: 'a1' },
+      tool_response: mcpResult({ taskId: 't1', title: 'step', ...sub }),
+      ...extra,
+    });
+
+  it('capture-state: update_subtask in_progress starts a timer; done PATCHes the effort with tokens of the window', async () => {
+    writeState('ef1', { agentId: 'a1', taskId: 't1' });
+    await captureSubtask('ef1', { id: 's1', status: 'in_progress' });
+    const timer = readState('ef1').subtaskTimers.s1;
+    expect(Date.now() - Date.parse(timer.startedAt)).toBeLessThan(60_000);
+    expect(requests).toHaveLength(0);
+
+    // Started 4 minutes ago; the transcript has two messages since then and one older.
+    const now = Date.now();
+    const iso = (msAgo) => new Date(now - msAgo).toISOString();
+    writeState('ef1', { agentId: 'a1', taskId: 't1', subtaskTimers: { s1: { startedAt: iso(240_000) } } });
+    const transcript = writeTranscript('ef1.jsonl', [iso(120_000), iso(120_000), iso(60_000), iso(600_000)]);
+    routes['PATCH /api/subtasks/s1'] = (body) => [200, { id: 's1', taskId: 't1', status: 'done', effort: body.effort }];
+    await captureSubtask('ef1', { id: 's1', status: 'done' }, { transcript_path: transcript });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s1']);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    const { effort } = requests[0].body;
+    expect(effort.seconds).toBeGreaterThanOrEqual(239);
+    expect(effort.seconds).toBeLessThan(300);
+    expect(effort).toMatchObject({ inputTokens: 130, outputTokens: 57, cacheReadTokens: 1500 });
+    expect(readState('ef1').subtaskTimers).toBeUndefined();
+
+    // Done again without a timer: nothing.
+    await captureSubtask('ef1', { id: 's1', status: 'done' }, { transcript_path: transcript });
+    expect(requests).toHaveLength(1);
+  });
+
+  it('capture-state: todo drops a timer, blocked keeps it; timers over 7 days old are pruned', async () => {
+    writeState('ef2', {
+      agentId: 'a1',
+      taskId: 't1',
+      subtaskTimers: { s1: { startedAt: minutesAgo(5) }, s2: { startedAt: minutesAgo(5) }, old: { startedAt: minutesAgo(8 * 24 * 60) } },
+    });
+    await captureSubtask('ef2', { id: 's1', status: 'todo' });
+    await captureSubtask('ef2', { id: 's2', status: 'blocked' });
+    expect(Object.keys(readState('ef2').subtaskTimers)).toEqual(['s2']);
+    expect(requests).toHaveLength(0);
+  });
+
+  it('capture-state: sync_subtasks results time every subtask; inside a subagent nothing is timed', async () => {
+    writeState('ef3', { agentId: 'a1', taskId: 't1', subtaskTimers: { s2: { startedAt: minutesAgo(2) } } });
+    routes['PATCH /api/subtasks/s2'] = () => [200, { id: 's2' }];
+    const subtasks = [
+      { id: 's1', title: 'a', status: 'in_progress' },
+      { id: 's2', title: 'b', status: 'done' },
+      { id: 's3', title: 'c', status: 'todo' },
+    ];
+    await runHook('capture-state.mjs', {
+      session_id: 'ef3',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__awm__sync_subtasks',
+      tool_input: { taskId: 't1', items: [], agentId: 'a1' },
+      tool_response: mcpResult(task({ subtasks })),
+    });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s2']);
+    // No transcript_path: seconds only.
+    expect(requests[0].body.effort).toEqual({ seconds: expect.any(Number) });
+    expect(Object.keys(readState('ef3').subtaskTimers)).toEqual(['s1']);
+
+    await captureSubtask('ef3', { id: 's9', status: 'in_progress' }, { agent_id: 'agent-sub', agent_type: 'general-purpose' });
+    expect(Object.keys(readState('ef3').subtaskTimers)).toEqual(['s1']);
+  });
+
+  it('capture-state: server down -> the effort PATCH is queued in the outbox', async () => {
+    writeState('ef4', { agentId: 'a1', taskId: 't1', subtaskTimers: { s1: { startedAt: minutesAgo(3) } } });
+    const down = await runHook(
+      'capture-state.mjs',
+      {
+        session_id: 'ef4',
+        hook_event_name: 'PostToolUse',
+        tool_name: 'mcp__plugin_awm_awm__update_subtask',
+        tool_input: { subtaskId: 's1', status: 'done', agentId: 'a1' },
+        tool_response: mcpResult({ id: 's1', taskId: 't1', title: 'step', status: 'done' }),
+      },
+      { url: 'http://127.0.0.1:1' },
+    );
+    expect(down.code).toBe(0);
+    expect(down.stdout).toBe('');
+    expect(readState('ef4').subtaskTimers).toBeUndefined();
+    const lines = outboxLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ method: 'PATCH', path: '/api/subtasks/s1', agentId: 'a1', sessionId: 'ef4' });
+    expect(lines[0].body.effort.seconds).toBeGreaterThanOrEqual(179);
+  });
+
+  it('todo-sync: the statuses returned for the synced titles start timers and close timed steps', async () => {
+    writeState('ef5', { agentId: 'a1', taskId: 't1', subtaskTimers: { x1: { startedAt: minutesAgo(10) } } });
+    routes['PUT /api/tasks/t1/subtasks/sync'] = () => [
+      200,
+      task({
+        subtasks: [
+          { id: 'x0', title: 'Unrelated', status: 'in_progress' },
+          { id: 'x1', title: 'Write hooks', status: 'done' },
+          { id: 'x2', title: 'Write tests', status: 'in_progress' },
+          { id: 'x3', title: 'Update README', status: 'todo' },
+        ],
+      }),
+    ];
+    routes['PATCH /api/subtasks/x1'] = () => [200, { id: 'x1' }];
+    const todos = [
+      { content: 'Write hooks', status: 'completed', activeForm: 'w' },
+      { content: 'Write tests', status: 'in_progress', activeForm: 'w' },
+      { content: 'Update README', status: 'pending', activeForm: 'u' },
+    ];
+    await runHook('todo-sync.mjs', { session_id: 'ef5', tool_name: 'TodoWrite', tool_input: { todos } });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PUT /api/tasks/t1/subtasks/sync', 'PATCH /api/subtasks/x1']);
+    expect(requests[1].body.effort.seconds).toBeGreaterThanOrEqual(599);
+    expect(Object.keys(readState('ef5').subtaskTimers)).toEqual(['x2']);
+  });
+
+  it('subagent-lifecycle SubagentStop: effort from the start time and the whole subagent transcript, before the status', async () => {
+    writeState('ef6', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('ef6', 'agent-x', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(5) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await runHook('subagent-lifecycle.mjs', {
+      session_id: 'ef6',
+      hook_event_name: 'SubagentStop',
+      agent_id: 'agent-x',
+      agent_type: 'general-purpose',
+      agent_transcript_path: writeTranscript('agent-x.jsonl'),
+      last_assistant_message: 'Done.',
+    });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
+    const { effort } = requests[1].body;
+    expect(effort.seconds).toBeGreaterThanOrEqual(299);
+    expect(effort).toMatchObject({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
+    expect(requests[1].headers['x-awm-agent-id']).toBe('sub1');
+    expect(requests[2].body).toEqual({ status: 'done' });
   });
 });

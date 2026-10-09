@@ -4,8 +4,9 @@
 // - SubagentStart: claims the oldest pending call (same subagent_type first), creates a subtask titled after it,
 //   registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the mapping, sets the subtask
 //   in_progress and tells the subagent its agentId and subtask.
-// - SubagentStop: records the subagent's final message as the subtask's report note and closes the step (done, or
-//   blocked when there is no final message). Both writes may be queued in the outbox.
+// - SubagentStop: records the subagent's final message as the subtask's report note, its effort (seconds since
+//   SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is no final
+//   message). Every write may be queued in the outbox.
 import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -14,6 +15,7 @@ import {
   agentName,
   api,
   debug,
+  effortOf,
   emit,
   loadState,
   loadSubagent,
@@ -24,6 +26,7 @@ import {
   removeSubagent,
   saveSubagent,
   sendOrQueue,
+  transcriptUsage,
 } from './lib.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
@@ -229,6 +232,19 @@ async function subagentStop(input) {
     });
   } catch (err) {
     debug(`subagent report note failed: ${errText(err)}`);
+  }
+  const effort = effortOf(sub.startedAt, transcriptUsage(input.agent_transcript_path, null, null));
+  if (effort) {
+    try {
+      await sendOrQueue(`/api/subtasks/${encodeURIComponent(sub.subtaskId)}`, {
+        method: 'PATCH',
+        body: { effort },
+        agentId,
+        sessionId,
+      });
+    } catch (err) {
+      debug(`subagent effort not sent: ${errText(err)}`);
+    }
   }
   try {
     await sendOrQueue(`/api/subtasks/${encodeURIComponent(sub.subtaskId)}`, {
