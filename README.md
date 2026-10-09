@@ -273,6 +273,13 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 The protocol above is **AWM protocol v23** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=23 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
+Upgrading to protocol 23 / plugin 0.31.0 (plugin hooks; details in [plugin/README.md](plugin/README.md)):
+
+- Rebuild and restart AWM first: migrations `0028_task_prs` (task PR links) and `0029_subtask_effort` (measured subtask effort) run at startup.
+- Update the plugin, then `/reload-plugins` or a new session: 0.31.0 registers new hook events (`SubagentStart`, `SubagentStop`, `PostToolUseFailure`, and `PreToolUse` on `Agent|Task`), which need a Claude Code version that supports them in plugin hooks.
+- Repos wired with `awm init --hooks pretool` (or `--hooks all`): run `awm init <repo> --hooks pretool` (resp. `--hooks all`) again. A plain `awm init <repo>` only refreshes the hooks already installed, so it does not add the new `push-gate` and `test-result` entries.
+- Every Bash / PowerShell call now runs more hook processes: `pretool-reminder` + `push-gate` before it and `posttool-links` + `test-result` after it (also after a failed command, `PostToolUseFailure`), each a short `node` start; most exit at once when the command is not a commit, push, PR or test run.
+
 Rolling out a new protocol: rebuild and restart AWM, update the plugin (`/plugin` → awm → update, then `/reload-plugins`), and refresh repos set up with `awm init` (`awm init --check <repo>` shows whether a repo's block or hooks are outdated; `awm init <repo>` upgrades the block and refreshes installed hooks in place). Details and the bump rule: [docs/CONTRACT.md](docs/CONTRACT.md#protocol-versioning).
 
 ## MCP tools
