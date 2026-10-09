@@ -167,7 +167,7 @@ describe('runInit', () => {
     const cfg = JSON.parse(mcp1);
     expect(cfg.extra).toBe(1);
     expect(cfg.mcpServers.other).toEqual({ command: 'x' });
-    expect(cfg.mcpServers.awm).toEqual({ type: 'http', url: 'http://localhost:4000/mcp' });
+    expect(cfg.mcpServers.awm).toEqual({ type: 'http', url: 'http://127.0.0.1:4000/mcp' });
 
     expect(md1.startsWith('# My project\n\nExisting text.\n\n')).toBe(true);
     expect(count(md1, CLAUDE_MD_START)).toBe(1);
@@ -260,7 +260,7 @@ describe('runInit token header', () => {
     const res = await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
     expect((await mcpJson()).mcpServers.awm).toEqual({
       type: 'http',
-      url: 'http://localhost:4000/mcp',
+      url: 'http://127.0.0.1:4000/mcp',
       headers: { Authorization: `Bearer ${TOKEN}` },
     });
     expect(res.tokenHeader.state).toBe('literal');
@@ -306,7 +306,7 @@ describe('runInit token header', () => {
     expect(cfg.mcpServers.awm.headers).toEqual({ 'X-Extra': '1' });
     await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'u', headers: { authorization: 'Bearer x' } } } }));
     await runInit({ targetDir: dir, token: { mode: 'none' } });
-    expect((await mcpJson()).mcpServers.awm).toEqual({ type: 'http', url: 'http://localhost:4000/mcp' });
+    expect((await mcpJson()).mcpServers.awm).toEqual({ type: 'http', url: 'http://127.0.0.1:4000/mcp' });
   });
 
   it('init --check reports the token header state (informational)', async () => {

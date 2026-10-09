@@ -2,7 +2,7 @@
   "mcpServers": {
     "awm": {
       "type": "http",
-      "url": "http://localhost:4000/mcp",
+      "url": "http://127.0.0.1:4000/mcp",
       "headers": {
         "Authorization": "Bearer ${AWM_TOKEN:-}"
       }

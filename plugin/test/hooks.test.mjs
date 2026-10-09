@@ -326,7 +326,7 @@ describe('API token', () => {
     const cfg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', '.mcp.json'), 'utf8'));
     expect(cfg.mcpServers.awm).toEqual({
       type: 'http',
-      url: 'http://localhost:4000/mcp',
+      url: 'http://127.0.0.1:4000/mcp',
       headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' },
     });
   });
