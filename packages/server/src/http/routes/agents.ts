@@ -16,8 +16,8 @@ export function agentRoutes(s: Services) {
     return c.json(registerAgentResult(s.agents.register(input), input.protocolVersion));
   });
   /**
-   * Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent, but does not restore a removed one
-   * (CONTRACT "Agent cleanup"). 404 for unknown ids.
+   * Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent; restores a removed one only while it
+   * holds an open task (CONTRACT "Agent cleanup"). 404 for unknown ids.
    */
   app.post('/:id/heartbeat', (c) => {
     s.agents.heartbeat(c.req.param('id'));
