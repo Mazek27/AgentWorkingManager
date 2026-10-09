@@ -25,7 +25,7 @@ import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
-import { MARKDOWN_TEXT } from './tools.js';
+import { MARKDOWN_TEXT, REVIEW_HANDOFF_HINT } from './tools.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
 let handler: McpHandler;
@@ -1254,6 +1254,39 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await errorText('claim_task', { taskId: task.id, agentId: reg.agentId })).toMatch(/in review/);
       const again = await call<RegisterAgentResult>('register_agent', { name: 'rg2', project: 'review-a' });
       expect(again.claimableTasks.map((t) => t.id)).not.toContain(task.id);
+    });
+
+    it('update_task in_review gets the missing-handoff hint and the dodWarning, like done', async () => {
+      type Finished = TaskDetail & { dodWarning?: string; hint?: string };
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'rg3', project: 'review-b' });
+      const p = services.projects.update(reg.projectId, { reviewRequired: true, definitionOfDone: ['Tests pass', 'Docs updated'] });
+      const items = p.definitionOfDone;
+      const task = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'X' });
+      const bare = await call<Finished>('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review', dodConfirmed: [items[0]!.id] });
+      expect(bare.status).toBe('in_review');
+      expect(bare.hint).toBe(REVIEW_HANDOFF_HINT);
+      expect(bare.dodWarning).toBe(
+        '1/2 DoD items unconfirmed: Docs updated. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.',
+      );
+      // Confirming the rest on the task in review clears the warning; a handoff clears the hint.
+      const all = await call<Finished>('update_task', {
+        taskId: task.id,
+        agentId: reg.agentId,
+        dodConfirmed: items.map((i) => i.id),
+        summary: { changed: 'Built X.', files: [], remaining: '' },
+      });
+      expect(all.dodWarning).toBeUndefined();
+      expect(all.hint).toBeUndefined();
+      // Nothing confirmed at all: the warning lists every item.
+      const other = await call<TaskDetail>('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'Y' });
+      const none = await call<Finished>('update_task', {
+        taskId: other.id,
+        agentId: reg.agentId,
+        status: 'in_review',
+        summary: { changed: 'Built Y.', files: [], remaining: '' },
+      });
+      expect(none.hint).toBeUndefined();
+      expect(none.dodWarning).toMatch(/^2\/2 DoD items unconfirmed: Tests pass; Docs updated\./);
     });
   });
 

@@ -2817,6 +2817,10 @@ export const ProjectDigestSchema = z.object({
   questions: DigestSection(
     z.object({ questionId: Id, taskId: Id, taskTitle: z.string(), question: z.string(), askedBy: z.string().nullable(), askedAt: Timestamp }),
   ),
+  /** Tasks waiting for the human's review now (CONTRACT "Review gate"), with the agent's handoff `changed`. */
+  inReview: DigestSection(
+    z.object({ taskId: Id, title: z.string(), agentName: z.string().nullable(), summary: z.string().nullable(), updatedAt: Timestamp }),
+  ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
