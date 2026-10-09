@@ -38,6 +38,16 @@ describe('describeActivity (links)', () => {
   });
 });
 
+describe('describeActivity (subtask effort)', () => {
+  it('describes a recorded and a cleared effort; other subtask updates are unchanged', () => {
+    const effort = { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, measuredAt: '2026-10-09T10:00:00.000Z', agentId: 'a1' };
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'], effort }))).toBe('recorded effort 12m · 34k tok');
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'], effort: null }))).toBe('cleared the effort');
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'] }))).toBe('updated subtask (effort)');
+    expect(describeActivity(row('subtask.updated', { changed: ['title'] }))).toBe('updated subtask (title)');
+  });
+});
+
 describe('describeActivity (milestones)', () => {
   it('describes create, update and delete', () => {
     expect(describeActivity(row('milestone.created', { name: 'v1.0' }))).toBe('created milestone "v1.0"');
