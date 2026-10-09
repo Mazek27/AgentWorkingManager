@@ -2,8 +2,18 @@ import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { RemoveButton } from '@/components/task/RemoveButton';
 import type { LinkRow } from '@/lib/links';
 
-/** One row of the link table: the path / short SHA (full value as tooltip), its kind and the unlink button. */
-export function LinkRowItem({ row, removing, onRemove }: { row: LinkRow; removing: boolean; onRemove?: () => void }) {
+/** One row of the link table: the path / short SHA (full value as tooltip), its kind (unless `showKind` is off) and the unlink button. */
+export function LinkRowItem({
+  row,
+  removing,
+  onRemove,
+  showKind = true,
+}: {
+  row: LinkRow;
+  removing: boolean;
+  onRemove?: () => void;
+  showKind?: boolean;
+}) {
   return (
     <li className="flex items-center justify-between gap-3 border-b border-divider px-4 py-2.5 last:border-b-0">
       <LinkAnchor
@@ -16,7 +26,7 @@ export function LinkRowItem({ row, removing, onRemove }: { row: LinkRow; removin
         {row.text}
       </LinkAnchor>
       <span className="flex shrink-0 items-center gap-2 text-muted">
-        {row.kind === 'files' ? 'file' : 'commit'}
+        {showKind && (row.kind === 'files' ? 'file' : 'commit')}
         {onRemove && <RemoveButton label={`Unlink ${row.value}`} tip="Unlink" className="font-sans" disabled={removing} onClick={onRemove} />}
       </span>
     </li>
