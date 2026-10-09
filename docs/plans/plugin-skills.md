@@ -1,0 +1,113 @@
+# Plan: plugin-skills
+
+Record of what was built for the AWM milestone "Plugin: skille i konfiguracja" (plugin 0.27.0, no protocol bump).
+User documentation lives in `plugin/README.md` (hooks, skills, scripts, statusline, repo settings) and the root
+`README.md` (`awm init`); this file is the design record.
+
+## Goal
+
+Make the AWM plugin more useful in daily work without changing the agent protocol:
+
+- per-repository settings (`.claude/awm.json`) instead of one-size-fits-all hooks;
+- four user-invoked skills that wrap common steps of the protocol: `awm-handoff`, `awm-review`, `awm-resume`, `awm-ask`;
+- a desktop toast when a question to the human is waiting (Notification hook);
+- an optional statusline segment (`AWM ▸ <task> · 3/7 · ?1 · stale in 12 min`) and `awm init --statusline`.
+
+## AWM tasks
+
+| AWM task | Feature | Main files |
+|---|---|---|
+| `bTh68B-v5ZZt` | `.claude/awm.json` settings, `awm init` defaults, docs and versions (this task also carries the integration work) | `plugin/hooks/scripts/{settings,lib,session-start,todo-sync,stop-reminder,pretool-reminder,posttool-links}.mjs`, `packages/server/src/cli/{repo-settings,init}.ts`, `plugin/test/settings.test.mjs` |
+| `pt_bvAs0QzB9` | `/awm:awm-handoff` | `plugin/skills/awm-handoff/SKILL.md`, `plugin/scripts/awm-handoff.mjs`, `plugin/scripts/lib/{cli,git,handoff}.mjs` |
+| `BgvUjPSim6bm` | `/awm:awm-review` | `plugin/skills/awm-review/SKILL.md`, `plugin/scripts/awm-review.mjs`, `plugin/scripts/lib/review.mjs` |
+| `sXXvoYid86g8` | `/awm:awm-resume` | `plugin/skills/awm-resume/SKILL.md`, `plugin/scripts/awm-resume.mjs`, `plugin/scripts/lib/resume.mjs` |
+| `esdwioF0ltMN` | `/awm:awm-ask` and the Notification toast | `plugin/skills/awm-ask/SKILL.md`, `plugin/hooks/scripts/{notify,toast}.mjs`, `plugin/scripts/awm-notify.mjs`, `plugin/hooks/hooks.json` |
+| `6ngjaZMTx4KH` | statusline and `awm init --statusline` | `plugin/statusline/{awm-status,format}.mjs`, `packages/server/src/cli/{statusline,init,hooks}.ts`, `packages/server/src/cli.ts` |
+
+Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks branch (it builds on the `gate` /
+`dodAutoConfirm` keys of the same `.claude/awm.json`).
+
+## What was built
+
+### Repo settings (`bTh68B-v5ZZt`)
+
+- `readRepoSettings(cwd)` and `validProjectName` in `lib.mjs` (raw reader: `{}` on missing or invalid, BOM stripped, never
+  throws). The same function is added by the plugin-hooks branch (keys `gate`, `dodAutoConfirm`); keep ONE when merging.
+- `settings.mjs`: `DEFAULT_SETTINGS`, `HOOK_SWITCHES`, `validateSettings` (invalid value = default + warning, unknown keys
+  preserved), `loadSettings` / `hookEnabled` / `settingsWarnings` (cached per cwd), `pickAutoClaimTask`, `autoClaimLine`.
+- Hooks read the switches (`todoSync`, `stopReminder`, `commitReminder`, `commitLinks`, `notify`), `staleReminderMin`
+  and `autoClaim`; `project` is applied inside `projectIdentity` and wins over the `rootPath` match in `findProject`.
+- `awm init`: `repo-settings.ts` (`DEFAULT_REPO_SETTINGS`, `defaultRepoSettingsText`, `inspectRepoSettings`,
+  `isDefaultRepoSettings`), `--no-repo-settings`, removal only while unmodified, informational `--check`. A server test
+  keeps the defaults in sync with the plugin's `DEFAULT_SETTINGS` (values and key order).
+- `awm-start` / `awm-plan` skills read `project` and `defaults.template` / `defaults.milestone`.
+
+### Skills and scripts
+
+- Shared helpers: `plugin/scripts/lib/cli.mjs` (`UsageError`, `parseArgs`, `runCli`, `fetchTask`, `fetchTaskActivity`,
+  `fetchProject`), `lib/git.mjs` (`git`, `repoRoot`, `claimTime`, `resolveBase`, `diffFiles`, `uncommittedFiles`,
+  `commitsSince`, `linkedCommitsOf`), and the pure modules `lib/handoff.mjs`, `lib/review.mjs`, `lib/resume.mjs`.
+  Test helper: `plugin/test/helpers/git-repo.mjs` (temp repos).
+- Script rules: dependency-free ESM, `--awm-url` / `AWM_URL`, token as in the hooks, 10 s timeout, one JSON (or Markdown)
+  result, exit 0 / 1 (usage) / 2 (server, network, git). Skills locate the scripts through the directory of the
+  `awm-doc.mjs` path in the SessionStart context.
+- `awm-handoff`: the script is read-only and measures the changes from the last commit before the claim (fallbacks: the
+  parent of the first linked commit, the whole history; `--base` overrides); the skill writes the `summary`, confirms only
+  verified Definition-of-Done items and finishes or releases the task.
+- `awm-review`: `scope` picks the level from the changed lines (low = haiku up to 200, medium = sonnet up to 1000, high =
+  opus above); one reviewer subagent returns findings JSON; `apply` files `confirmed` ones as `review: <file>:<line> <summary>`
+  subtasks, de-duplicated against earlier reviews (also for paths with spaces), and adds one summary note.
+- `awm-resume`: a capped Markdown digest (files to open limited to 15, symlinks leaving the repo are not offered, linked
+  commits ordered by commit time); `--latest` reads the session state.
+- `awm-ask`: `ask_human`, best-effort toast, `wait_for_answer` rounds of 120 s, the timeout choices. The `awm-notify.mjs`
+  call uses the `--title="..."` / `--message="..."` form so a question starting with `-` is not parsed as a flag.
+
+### Notification toast (`esdwioF0ltMN`)
+
+- `toast.mjs` (text cleaning, per-platform command, `showToast`; Windows runs a fixed PowerShell script via
+  `-EncodedCommand` with the text passed in environment variables), `notify.mjs` (one toast per open question, state
+  `toastedQuestionIds`, last 20), the `Notification` entry in `hooks.json` (also picked up by `awm init --hooks all`).
+- Off with `hooks.notify: false` or `AWM_NOTIFY=0`; `AWM_TOAST_LOG` writes toasts to a file for tests.
+
+### Statusline (`6ngjaZMTx4KH`)
+
+- `format.mjs` (pure `formatSegment`), `awm-status.mjs` (stdin JSON, session state, 10 s cache, 800 ms API timeout, any
+  failure = empty output and exit 0; not a hook, so it does not go through `main()`).
+- `awm init --statusline [none]` writes the marked entry into `.claude/settings.local.json` (`statusline.ts`:
+  `buildStatusLineCommand`, `inspectStatusLine`, `upsertAwmStatusLine`, `removeAwmStatusLine`); a custom statusLine is never
+  replaced; re-runs refresh the entry; `--check` / `--remove` cover it.
+
+## Protocol decision: no bump
+
+`AWM_PROTOCOL_VERSION` and the plugin `PROTOCOL_VERSION` are unchanged (main was at protocol 19 when this was merged).
+Per "Protocol versioning" in `docs/CONTRACT.md` a bump is for changed agent behaviour, not for optional tools or wording:
+
+- the four skills are optional and user-invoked; they only orchestrate existing MCP tools (`update_task`, `release_task`,
+  `add_subtasks`, `add_note`, `claim_task`, `ask_human`, `wait_for_answer`, `cancel_question`);
+- the Notification hook, the statusline and `awm init --statusline` are user-facing, not agent-facing;
+- `.claude/awm.json` is opt-in per repository; the hooks announce what it changes (project name, auto-claim line);
+- no fingerprinted text changed, so `packages/server/src/protocol.test.ts` passes unchanged. The new skills contain no
+  protocol number so later bumps never touch them.
+
+Only the plugin got a feature minor bump, 0.27.0 (`plugin.json`, `package.json`, `marketplace.json`, kept equal). If another
+branch already took 0.27.0 at merge time, take the next free minor.
+
+## Known limitations
+
+- `.claude/awm.json` is read from the session's cwd, not the repository root: a session started in a subdirectory does not
+  see it.
+- `hooks.stopReminder: false` silences every Stop-hook nudge (task, handoff, follow-ups, version check, inbox); only the
+  heartbeat is still sent.
+- Statusline: the stale countdown assumes the default 15 minutes (`AGENT_STALE_AFTER_MS`); a server started with
+  `--stale-after` differs. `awm init --statusline` writes the project-local file, which overrides a statusLine in
+  `.claude/settings.json` or `~/.claude/settings.json`; a user-level statusLine is not inspected. To keep your own
+  statusline, call `awm-status.mjs` from it.
+- `awm-ask` shows its own toast and the Notification hook may toast the same question once more when Claude Code next goes
+  idle (at most one extra reminder). `awm-notify.mjs` parses `--message` as a flag when the value starts with `-`; use
+  the `=` form. The macOS toast (`osascript`) was not tested and may mangle non-ASCII text.
+- `awm-review`: findings travel through a UTF-8 temp file (`--findings <file>`); stdin is only a fallback because of shell
+  quoting and Windows PowerShell 5.1 encoding. `apply` is idempotent, so a partial failure can be re-run.
+- `awm-handoff` takes the Definition of Done from the project (the task detail has none); `awm-resume` shows linked commits
+  by commit time, but commits unknown to the clone are listed last as "(not in this clone)".
+- Merge note: `session-start.mjs` has a second `import ... from './lib.mjs'` line (kept to leave the shared import list
+  untouched); fold it into the main import after the plugin-hooks merge.

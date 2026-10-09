@@ -237,7 +237,8 @@ describe('awm-ask skill', () => {
     expect(text).toContain('cancel_question');
     expect(text).toContain('get_task');
     expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-notify.mjs');
+    expect(text).toContain('awm-notify.mjs" --title="AWM: question on #<taskId>" --message="');
+    expect(text).not.toMatch(/awm-notify.mjs" --title "/);
     expect(text).toContain('Still waiting for an answer to <questionId> (<elapsed> of <timeout> min).');
     expect(text).toContain('/awm:awm-start');
     expect(text).toContain('AWM_NOTIFY=0');
