@@ -31,8 +31,11 @@ import {
   RestoreTaskInput,
   SetProjectNotesInput,
   MilestoneName,
+  ScheduleName,
   SetMilestoneInput,
+  SetScheduleInput,
   SetTemplateInput,
+  type Schedule,
   TEMPLATE_STEPS_MAX,
   TemplateName,
   SyncSubtasksInput,
@@ -46,7 +49,7 @@ import {
   type DodCheck,
   type Question,
 } from '@awm/shared';
-import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
@@ -87,7 +90,14 @@ const fail = (message: string): CallToolResult => ({ isError: true, content: [{ 
 
 /** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
 const toFailure = (err: unknown): CallToolResult => {
-  if (err instanceof NotFoundError || err instanceof ConflictError || err instanceof UpstreamError) return fail(err.message);
+  if (
+    err instanceof NotFoundError ||
+    err instanceof ConflictError ||
+    err instanceof InvalidInputError ||
+    err instanceof UpstreamError
+  ) {
+    return fail(err.message);
+  }
   if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
   throw err;
 };
@@ -114,10 +124,24 @@ const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefi
 
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
+const scheduleResult = (s: Schedule) => ({
+  name: s.name,
+  cron: s.cron,
+  timezone: s.timezone,
+  title: s.title,
+  description: s.description,
+  template: s.template,
+  milestone: s.milestone,
+  enabled: s.enabled,
+  nextRunAt: s.nextRunAt,
+  lastRunAt: s.lastRunAt,
+  lastTaskId: s.lastTaskId,
+});
+
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, documents } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -805,6 +829,66 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: milestones.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  server.registerTool(
+    'list_schedules',
+    {
+      title: 'List schedules',
+      description:
+        "Shows the project's recurring-task schedules: each creates a task \"<title> <YYYY-MM-DD>\" on its cron schedule " +
+        '(with the template steps and milestone; blockedBy the previous run while that task is open). ' +
+        'Returns { schedules: [{ name, cron, timezone, title, description, template, milestone, enabled, nextRunAt, lastRunAt, lastTaskId }] }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return { schedules: schedules.list(projectId).map(scheduleResult) };
+      }),
+  );
+
+  server.registerTool(
+    'set_schedule',
+    {
+      title: 'Set schedule',
+      description:
+        'Creates a recurring-task schedule by name (case-insensitive), or updates the given fields of the existing one ' +
+        '(omitted fields are kept; null clears description / template / milestone). A new schedule needs cron and title. ' +
+        'Only when the user asks for a recurring task. Returns the schedule (with nextRunAt) and created.',
+      inputSchema: {
+        ...projectIdField,
+        name: ScheduleName.describe('Schedule name, e.g. "Dependency update" (unique per project, case-insensitive).'),
+        cron: SetScheduleInput.shape.cron.describe(
+          '5-field cron "minute hour day-of-month month day-of-week" (e.g. "0 9 * * 1" = Mondays 09:00) or @daily / @weekly / @monthly.',
+        ),
+        timezone: SetScheduleInput.shape.timezone.describe('IANA time zone of the cron fields, e.g. "Europe/Warsaw" (default UTC).'),
+        title: SetScheduleInput.shape.title.describe('Task title; each run appends its date, e.g. "Dependency update 2026-10-13".'),
+        description: SetScheduleInput.shape.description.describe(`Task description. ${MARKDOWN_TEXT} null clears it.`),
+        template: SetScheduleInput.shape.template.describe('Template name whose steps each task gets; null clears it.'),
+        milestone: SetScheduleInput.shape.milestone.describe('Milestone name to file each task under; null clears it.'),
+        enabled: SetScheduleInput.shape.enabled.describe('false pauses the schedule (default true for a new one).'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetScheduleInput.parse(rest);
+        const { schedule, created } = schedules.upsertByName(input, actorOf(agentId));
+        return { ...scheduleResult(schedule), created };
+      }),
+  );
+
+  server.registerTool(
+    'delete_schedule',
+    {
+      title: 'Delete schedule',
+      description:
+        'Deletes a recurring-task schedule by name (case-insensitive). Tasks it already created stay. Returns { deleted: name }.',
+      inputSchema: { ...projectIdField, name: ScheduleName.describe('Schedule name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: schedules.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   server.registerTool(
