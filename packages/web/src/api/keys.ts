@@ -31,6 +31,10 @@ export const keys = {
   milestoneForecast: (projectId: string, milestoneId: string) => ['milestones', projectId, 'forecast', milestoneId] as const,
   /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
   milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
+  /** Prefix of every decision-log query of a project (`decision.changed` invalidates it). */
+  decisions: (projectId: string) => ['decisions', projectId] as const,
+  /** The decision log (`taskId` omitted) or the decisions of one task (`GET /api/projects/:id/decisions?taskId=`). */
+  decisionsFor: (projectId: string, taskId?: string) => ['decisions', projectId, taskId ?? 'all'] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */

@@ -49,6 +49,16 @@ describe('invalidateForEvent: schedules', () => {
   });
 });
 
+describe('invalidateForEvent: decisions', () => {
+  it('decision.changed refreshes every decision list of the project; task.changed refreshes their task titles', () => {
+    expect(invalidatedBy({ type: 'decision.changed', projectId: 'p' })).toEqual([['decisions', 'p']]);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['decisions', 'p']);
+    const prefix = keys.decisions('p');
+    expect(keys.decisionsFor('p').slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.decisionsFor('p', 't').slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});
+
 describe('invalidateForEvent: metrics', () => {
   it('activity.added and agent.changed refresh every metrics query of the project', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);

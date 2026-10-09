@@ -73,7 +73,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 31 tools', async () => {
+  it('exposes the server instructions and 33 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -86,6 +86,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('After each commit, call add_links');
     expect(client.getInstructions()).toContain('Read projectNotes');
     expect(client.getInstructions()).toContain('set_project_notes mode "append"');
+    expect(client.getInstructions()).toContain('Read projectNotes and decisions');
+    expect(client.getInstructions()).toContain('propose it with propose_decision');
     expect(client.getInstructions()).toContain('pass template: "<name>" to create_task');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -105,10 +107,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_document',
         'get_project_notes',
         'get_task',
+        'list_decisions',
         'list_documents',
         'list_projects',
         'list_milestones',
         'list_schedules',
+        'propose_decision',
         'list_tasks',
         'list_templates',
         'post_message',
@@ -1031,6 +1035,73 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('decisions', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Listed = { decisions: Array<Record<string, unknown>> };
+
+    it('propose_decision numbers proposals; list_decisions filters; register_agent shows only accepted ones', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dec-a' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Storage' });
+      expect(
+        await call('propose_decision', {
+          projectId,
+          agentId,
+          title: 'Use SQLite',
+          context: 'One process, local data',
+          decision: 'SQLite in WAL mode',
+          consequences: 'No server DB',
+          taskId: t.id,
+        }),
+      ).toMatchObject({ number: 1, status: 'proposed' });
+      const second = await call<{ decisionId: string; number: number }>('propose_decision', { projectId, agentId, title: 'Use Hono', decision: 'Hono' });
+      expect(second.number).toBe(2);
+      expect((await call<RegisterAgentResult>('register_agent', { name: 'd1', project: 'dec-a' })).decisions).toBeNull();
+
+      const first = services.decisions.list(projectId)[0]!;
+      services.decisions.update(first.id, { status: 'accepted' });
+      const replacement = await call<{ number: number }>('propose_decision', { projectId, agentId, title: 'Use Postgres', decision: 'Postgres', supersedes: 1 });
+      services.decisions.update(services.decisions.list(projectId)[2]!.id, { status: 'accepted' });
+
+      const all = await call<Listed>('list_decisions', { projectId, agentId });
+      expect(all.decisions.map((d) => [d.number, d.status, d.supersedes, d.supersededBy])).toEqual([
+        [1, 'superseded', null, replacement.number],
+        [2, 'proposed', null, null],
+        [3, 'accepted', 1, null],
+      ]);
+      expect(all.decisions[0]).toMatchObject({ context: 'One process, local data', consequences: 'No server DB', taskId: t.id, agentName: 'd1' });
+      expect((await call<Listed>('list_decisions', { projectId, status: 'proposed' })).decisions.map((d) => d.title)).toEqual(['Use Hono']);
+
+      const reg = RegisterAgentResultSchema.parse(await call('register_agent', { name: 'd1', project: 'dec-a' }));
+      expect(reg.decisions).toEqual({ text: 'ADR-3 Use Postgres: Postgres', truncated: false, count: 1 });
+      const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('decision.'));
+      expect(acts.map((x) => x.type)).toEqual([
+        'decision.superseded',
+        'decision.accepted',
+        'decision.proposed',
+        'decision.accepted',
+        'decision.proposed',
+        'decision.proposed',
+      ]);
+      expect(events).toContainEqual({ type: 'decision.changed', projectId });
+    });
+
+    it('invalid proposals return isError', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'd2', project: 'dec-b' });
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', supersedes: 4 })).toBe('Decision not found: ADR-4');
+      await call('propose_decision', { projectId, agentId, title: 'x', decision: 'y' });
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'z', decision: 'y', supersedes: 1 })).toBe(
+        'ADR-1 is proposed; only an accepted decision can be superseded',
+      );
+      expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', taskId: 'nope' })).toBe('Task not found: nope');
+      expect(await errorText('propose_decision', { projectId, agentId, title: '', decision: 'y' })).toMatch(/Invalid input|validation/);
+      expect(await errorText('list_decisions', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
   describe('project notes', () => {
     type SetResult = { projectId: string; version: number; length: number; truncatedInRegister: boolean };
     const isErrorText = async (name: string, args: Record<string, unknown>) => {
@@ -1069,6 +1140,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(third.projectNotes).toEqual({ text: 'x'.repeat(1500), truncated: true, version: 3 });
       const activity = services.activity.listForProject(projectId, 5);
       expect(activity.find((a) => a.type === 'project.notes_updated')).toMatchObject({ agentName: 'n1', taskId: null });
+    });
+
+    it('set_project_notes: truncatedInRegister follows the budget shared with the accepted decisions', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'n4', project: 'notes-shared-budget' });
+      const notes = 'y'.repeat(1495); // fits PROJECT_NOTES_SHORT_MAX alone
+      expect(await call<SetResult>('set_project_notes', { projectId, agentId, text: notes })).toMatchObject({ version: 1, truncatedInRegister: false });
+      services.decisions.create(projectId, { title: 'Use pnpm', decision: 'Always pnpm, never npm.', status: 'accepted' });
+      const r = await call<SetResult>('set_project_notes', { projectId, agentId, text: notes, baseVersion: 1 });
+      expect(r).toMatchObject({ version: 1, truncatedInRegister: true }); // identical replace is a no-op, still reports the register cut
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'n5', project: 'notes-shared-budget' });
+      expect(reg.projectNotes!.truncated).toBe(true);
+      expect(reg.projectNotes!.text.length + reg.decisions!.text.length).toBeLessThanOrEqual(1500);
     });
 
     it('set_project_notes returns isError for unknown project, stale baseVersion and over-cap append', async () => {

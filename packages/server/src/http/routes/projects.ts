@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import {
   ArchiveDoneInput,
+  CreateDecisionInput,
   CreateProjectInput,
   CreateMilestoneInput,
   CreateScheduleInput,
+  ListDecisionsQuery,
   CreateTasksBody,
   CreateTemplateInput,
   CreateWebhookInput,
@@ -98,6 +100,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/schedules', async (c) => {
     const input = await parseBody(c, CreateScheduleInput);
     return c.json(s.schedules.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** The decision log by number, optionally one status / one task's (CONTRACT "Decision log"); 404 unknown project. */
+  app.get('/:id/decisions', (c) => c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery))));
+
+  app.post('/:id/decisions', async (c) => {
+    const input = await parseBody(c, CreateDecisionInput);
+    return c.json(s.decisions.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Outgoing webhooks of the project, by creation time (CONTRACT "Webhooks"). */

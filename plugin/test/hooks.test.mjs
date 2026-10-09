@@ -496,13 +496,14 @@ describe('session-start', () => {
     expect(older).not.toContain('Definition of done (');
   });
 
-  it('protocol tells the agent to follow project notes and record decisions with set_project_notes', async () => {
+  it('protocol tells the agent to follow notes and decisions, propose decisions and record conventions in the notes', async () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('11. Project notes hold durable decisions/conventions: follow them');
+    expect(ctx).toContain('11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them');
+    expect(ctx).toContain('get_project_notes / list_decisions when truncated');
+    expect(ctx).toContain('propose_decision (title, context, decision, consequences, taskId; supersedes =');
     expect(ctx).toContain('set_project_notes mode "append"');
-    expect(ctx).toContain('get_project_notes when truncated');
   });
 
   it('marks not-ready tasks "waiting on #id" and lists ready ones first within a status', async () => {
@@ -880,6 +881,38 @@ describe('session-start registration', () => {
     // Notes, handoffs, templates and unread count come with the register result.
     expect(requests.filter((r) => /notes|handoffs|templates|inbox|heartbeat/.test(r.url))).toEqual([]);
     expect(json.systemMessage).toBe(`AWM: registered as claude-code-s1abcd · project MyRepo · 1 ready task · board ${fakeUrl}`);
+  });
+
+  it('shows the accepted decisions from the register result after the notes (protocol 19)', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['POST /api/agents/register'] = () => [
+      200,
+      regResult({
+        projectNotes: { text: 'Use pnpm.', truncated: false, version: 1 },
+        decisions: { text: 'ADR-2 Use Hono: one router\nADR-1 SQLite: WAL mode', truncated: true, count: 3 },
+      }),
+    ];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    const at = lines.indexOf('Use pnpm.');
+    expect(lines.slice(at + 1, at + 5)).toEqual([
+      'Accepted decisions (3; follow them, propose changes with propose_decision):',
+      'ADR-2 Use Hono: one router',
+      'ADR-1 SQLite: WAL mode',
+      '… (more: list_decisions)',
+    ]);
+  });
+
+  it('shows no decisions line without accepted decisions (null) or from an older server (field missing)', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['POST /api/agents/register'] = () => [200, regResult({ decisions: null })];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    const first = await runHook('session-start.mjs', { session_id: 's1', cwd });
+    expect(first.json.hookSpecificOutput.additionalContext).not.toContain('Accepted decisions');
+    routes['POST /api/agents/register'] = () => [200, regResult()];
+    const second = await runHook('session-start.mjs', { session_id: 's2', cwd });
+    expect(second.json.hookSpecificOutput.additionalContext).not.toContain('Accepted decisions');
   });
 
   it('registers under the name of a project matched by rootPath (no duplicate project)', async () => {

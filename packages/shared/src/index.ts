@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 15 as const;
+export const AWM_PROTOCOL_VERSION = 19 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -294,6 +294,11 @@ export const ACTIVITY_TYPES = [
   'schedule.created',
   'schedule.updated',
   'schedule.deleted',
+  'decision.proposed',
+  'decision.accepted',
+  'decision.rejected',
+  'decision.superseded',
+  'decision.updated',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -702,6 +707,166 @@ export const ScheduleRunResultSchema = z.object({ schedule: ScheduleSchema, task
 export type ScheduleRunResult = z.infer<typeof ScheduleRunResultSchema>;
 
 // ---------------------------------------------------------------------------
+// Decision log (per-project ADRs next to the project notes, CONTRACT "Decision log")
+// ---------------------------------------------------------------------------
+
+/**
+ * `proposed` (an agent's or the human's draft) -> `accepted` | `rejected` (the human decides); `accepted` ->
+ * `superseded` when a decision that supersedes it is accepted. Only accepted decisions reach register_agent.
+ */
+export const DECISION_STATUSES = ['proposed', 'accepted', 'rejected', 'superseded'] as const;
+export const DecisionStatusSchema = z.enum(DECISION_STATUSES);
+export type DecisionStatus = z.infer<typeof DecisionStatusSchema>;
+
+/** Limits of a decision's texts. */
+export const DECISION_TITLE_MAX = 200;
+export const DECISION_TEXT_MAX = 5000;
+/** One accepted decision's line in the register_agent short form is clipped to this many chars. */
+export const DECISION_LINE_MAX = 240;
+/**
+ * When the project notes and the accepted decisions do not both fit into PROJECT_NOTES_SHORT_MAX, the decisions
+ * keep at least this many chars of it (or all they need when less) and the notes get the rest.
+ */
+export const DECISIONS_SHORT_MIN = 500;
+
+export const DecisionSchema = z.object({
+  id: Id,
+  projectId: Id,
+  /** Sequential per project, from 1 (shown as `ADR-<number>`). */
+  number: z.number().int().min(1),
+  title: z.string(),
+  /** Why the decision is needed (Markdown), or null. */
+  context: z.string().nullable(),
+  /** What was decided (Markdown). */
+  decision: z.string(),
+  /** What follows from it (Markdown), or null. */
+  consequences: z.string().nullable(),
+  status: DecisionStatusSchema,
+  /** The accepted decision this one replaces once accepted, else null. */
+  supersedesId: Id.nullable(),
+  supersedesNumber: z.number().int().nullable(),
+  /** The decision that replaced this one (status `superseded`), else null. */
+  supersededById: Id.nullable(),
+  supersededByNumber: z.number().int().nullable(),
+  /** The task the decision came from, else null (cleared when the task is purged). */
+  taskId: Id.nullable(),
+  taskTitle: z.string().nullable(),
+  /** Author; null = the human (UI). */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  /** When it was accepted or rejected; null while proposed. */
+  decidedAt: Timestamp.nullable(),
+});
+export type Decision = z.infer<typeof DecisionSchema>;
+
+const DecisionTitle = z.string().trim().min(1).max(DECISION_TITLE_MAX);
+const DecisionText = z.string().trim().min(1).max(DECISION_TEXT_MAX);
+const DecisionOptionalText = z.string().trim().max(DECISION_TEXT_MAX);
+
+/** MCP `propose_decision`: always created `proposed`; `supersedes` = the number of an accepted decision. */
+export const ProposeDecisionInput = z.object({
+  projectId: Id,
+  title: DecisionTitle,
+  context: DecisionOptionalText.optional(),
+  decision: DecisionText,
+  consequences: DecisionOptionalText.optional(),
+  taskId: Id.optional(),
+  supersedes: z.number().int().min(1).optional(),
+});
+export type ProposeDecisionInput = z.infer<typeof ProposeDecisionInput>;
+
+/** `POST /api/projects/:id/decisions`: the human may record a decision as `accepted` right away. */
+export const CreateDecisionInput = z.object({
+  title: DecisionTitle,
+  context: DecisionOptionalText.optional(),
+  decision: DecisionText,
+  consequences: DecisionOptionalText.optional(),
+  taskId: Id.optional(),
+  /** The accepted decision (id) this one replaces. */
+  supersedesId: Id.optional(),
+  status: z.enum(['proposed', 'accepted']).optional(),
+});
+export type CreateDecisionInput = z.infer<typeof CreateDecisionInput>;
+
+/**
+ * `PATCH /api/decisions/:id`: text edits (any status; `''` / `null` clears `context` / `consequences`, `taskId: null`
+ * unlinks the task) and the human's verdict on a proposed decision (`status: accepted | rejected`).
+ */
+export const UpdateDecisionInput = z.object({
+  title: DecisionTitle.optional(),
+  context: DecisionOptionalText.nullable().optional(),
+  decision: DecisionText.optional(),
+  consequences: DecisionOptionalText.nullable().optional(),
+  taskId: Id.nullable().optional(),
+  status: z.enum(['accepted', 'rejected']).optional(),
+});
+export type UpdateDecisionInput = z.infer<typeof UpdateDecisionInput>;
+
+const emptyAsUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/projects/:id/decisions?status=&taskId=` (and MCP `list_decisions` `status`). */
+export const ListDecisionsQuery = z.object({
+  status: z.preprocess(emptyAsUndefined, DecisionStatusSchema.optional()),
+  taskId: z.preprocess(emptyAsUndefined, Id.optional()),
+});
+export type ListDecisionsQuery = z.infer<typeof ListDecisionsQuery>;
+
+/** Short form of the accepted decisions (`register_agent` decisions): one line per decision, newest first. */
+export const ProjectDecisionsShortSchema = z.object({
+  /** `ADR-<n> <title>: <decision>` lines (each clipped to DECISION_LINE_MAX chars), joined with `\n`. */
+  text: z.string(),
+  /** True when lines were left out: call list_decisions for the rest. */
+  truncated: z.boolean(),
+  /** Number of accepted decisions in the project. */
+  count: z.number().int(),
+});
+export type ProjectDecisionsShort = z.infer<typeof ProjectDecisionsShortSchema>;
+
+/** `ADR-<number>`. */
+export const decisionLabel = (number: number): string => `ADR-${number}`;
+
+/** The register_agent line of one accepted decision: `ADR-<n> <title>: <decision>` (whitespace collapsed, clipped). */
+export function decisionLine(d: Pick<Decision, 'number' | 'title' | 'decision'>, max: number = DECISION_LINE_MAX): string {
+  const line = `${decisionLabel(d.number)} ${d.title}: ${d.decision}`.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/**
+ * register_agent's combined short form of the project notes and the accepted decisions: together at most `max`
+ * chars of text. Both fit: both whole. Otherwise the decisions get what the notes leave, but at least
+ * DECISIONS_SHORT_MIN (or all they need when less), and the notes get the rest (shortenProjectNotes). Decision lines
+ * are taken whole, in the given order (newest first), while they fit. `lines` = the lines of all accepted decisions.
+ */
+export function shortenNotesAndDecisions(
+  notes: string | null,
+  lines: string[],
+  max: number = PROJECT_NOTES_SHORT_MAX,
+): {
+  notes: { text: string; truncated: boolean } | null;
+  decisions: { text: string; truncated: boolean } | null;
+} {
+  const notesText = notes ? notes : null;
+  let decisions: { text: string; truncated: boolean } | null = null;
+  if (lines.length > 0) {
+    const full = lines.join('\n').length;
+    const budget = Math.min(full, Math.max(max - (notesText?.length ?? 0), DECISIONS_SHORT_MIN));
+    const shown: string[] = [];
+    let used = 0;
+    for (const line of lines) {
+      const cost = line.length + (shown.length > 0 ? 1 : 0);
+      if (used + cost > budget) break;
+      shown.push(line);
+      used += cost;
+    }
+    decisions = { text: shown.join('\n'), truncated: shown.length < lines.length };
+  }
+  const notesBudget = max - (decisions?.text.length ?? 0);
+  return { notes: notesText === null ? null : shortenProjectNotes(notesText, notesBudget), decisions };
+}
+
+// ---------------------------------------------------------------------------
 // Note entries and task documents (CONTRACT "Note entries", "Documents")
 // ---------------------------------------------------------------------------
 
@@ -985,6 +1150,12 @@ export const RegisterAgentResultSchema = z.object({
    * null when there are none. Call get_project_notes when `truncated`.
    */
   projectNotes: ProjectNotesShortSchema.nullable(),
+  /**
+   * Short form of the project's accepted decisions (ADRs), newest first, null when there are none. Shares the
+   * PROJECT_NOTES_SHORT_MAX chars with `projectNotes` (see shortenNotesAndDecisions); call list_decisions when
+   * `truncated`.
+   */
+  decisions: ProjectDecisionsShortSchema.nullable(),
   /** Names of the project's task templates (sorted); pass one as create_task `template`. */
   templates: z.array(z.string()),
   /** Names of the project's milestones (sorted); pass one as create_task / update_task / list_tasks `milestone`. */
@@ -2197,6 +2368,7 @@ export const ServerEventSchema = z.object({
     'milestone.changed',
     'webhook.changed',
     'schedule.changed',
+    'decision.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
