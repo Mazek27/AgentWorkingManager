@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectIdentity, readRepoSettings, validProjectName } from '../hooks/scripts/lib.mjs';
+import { findProject, projectIdentity, readRepoSettings, validProjectName } from '../hooks/scripts/lib.mjs';
 import {
   DEFAULT_SETTINGS,
   HOOK_SWITCHES,
@@ -209,8 +209,16 @@ describe('pickAutoClaimTask', () => {
 describe('projectIdentity with .claude/awm.json', () => {
   it('a "project" value overrides the name; rootPath stays', () => {
     writeSettings({ project: 'Other' });
-    expect(projectIdentity(dir, () => '')).toEqual({ name: 'Other', rootPath: dir });
+    expect(projectIdentity(dir, () => '')).toEqual({ name: 'Other', rootPath: dir, fromSettings: true });
     writeSettings({ project: '' });
-    expect(projectIdentity(dir, () => '').name).toBe(basename(dir));
+    expect(projectIdentity(dir, () => '')).toEqual({ name: basename(dir), rootPath: dir });
+  });
+
+  it('findProject matches an override by name only (no rootPath fallback to the repo project)', () => {
+    const list = [{ id: 'p1', name: 'MyRepo', rootPath: 'C:/src/MyRepo' }];
+    const override = { name: 'Other', rootPath: 'C:/src/MyRepo', fromSettings: true };
+    expect(findProject(list, override, 'C:/src/MyRepo')).toBeUndefined();
+    expect(findProject([...list, { id: 'p2', name: 'other', rootPath: null }], override, 'C:/src/MyRepo').id).toBe('p2');
+    expect(findProject(list, { name: 'x', rootPath: 'C:/src/MyRepo' }, 'C:/src/MyRepo').id).toBe('p1');
   });
 });

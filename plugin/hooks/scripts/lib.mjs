@@ -603,9 +603,10 @@ export function projectIdentity(cwd, run = gitRevParse) {
   const cached = run === gitRevParse ? identityCache.get(key) : undefined;
   if (cached) return cached;
   let identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
-  // A "project" in .claude/awm.json names the board project; the rootPath stays the repository's.
+  // A "project" in .claude/awm.json names the board project (fromSettings: findProject matches it by name only);
+  // the rootPath stays the repository's.
   const override = validProjectName(readRepoSettings(cwd).project);
-  if (override) identity = { ...identity, name: override };
+  if (override) identity = { ...identity, name: override, fromSettings: true };
   if (run === gitRevParse) identityCache.set(key, identity);
   return identity;
 }
@@ -620,7 +621,8 @@ export function findProject(projects, identity, cwd) {
   const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
   return (
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
-    list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath)))
+    // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
+    (identity.fromSettings ? undefined : list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath))))
   );
 }
 
