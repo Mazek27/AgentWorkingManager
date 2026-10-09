@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { AWM_PROTOCOL_VERSION, type Meta } from '@awm/shared';
+import type { ServerLifecycle } from '../../lifecycle.js';
 import { serverVersion } from '../../util.js';
 
 const metaBody = (): Meta => ({ name: 'awm', serverVersion: serverVersion(), protocolVersion: AWM_PROTOCOL_VERSION });
@@ -15,13 +16,16 @@ export function metaRoutes() {
 }
 
 /**
- * `GET /api/health`: unauthenticated, rate-limit-exempt liveness / readiness probe (Docker, Kubernetes). Same body
- * as `/api/meta`, never cached. Still behind the Host guard.
+ * `GET /api/health`: unauthenticated, rate-limit-exempt liveness / readiness probe (Docker, Kubernetes, the deploy
+ * proxy). Same body as `/api/meta`, never cached. Still behind the Host guard. While the server drains before
+ * shutting down it answers 503 with `status: "draining"`, so a proxy stops sending it new requests
+ * (CONTRACT "Graceful shutdown").
  */
-export function healthRoutes() {
+export function healthRoutes(lifecycle?: Pick<ServerLifecycle, 'isDraining'>) {
   const app = new Hono();
   app.get('/', (c) => {
     c.header('Cache-Control', 'no-store');
+    if (lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody() }, 503);
     return c.json({ status: 'ok' as const, ...metaBody() });
   });
   return app;

@@ -499,4 +499,16 @@ ALTER TABLE projects ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;
     run: widenTaskStatusCheck,
     foreignKeysOff: true,
   },
+  {
+    // Leader lease (CONTRACT "Leader lease"): named leases so that only one of several server processes sharing the
+    // DB (blue/green deploy) runs the background loops. New table only; `expires_at` is ISO-8601 like every timestamp.
+    id: '0024_leases',
+    sql: `
+CREATE TABLE IF NOT EXISTS leases (
+  name TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+`,
+  },
 ];

@@ -37,6 +37,24 @@ Dev mode:
 pnpm dev            # server on :4000 (tsx watch) + Vite UI on :5173 (proxies /api and /mcp to :4000)
 ```
 
+### Docker (zero-downtime updates)
+
+`docker-compose.yml` runs a Caddy `proxy` (the only published port, `127.0.0.1:4000`) in front of two identical server containers, `awm-blue` and `awm-green`, on one data volume (`agentworkingmanager_awm-data`; the compose project name is pinned, so any folder or git worktree reuses it). Only one colour runs in steady state. `node scripts/deploy.mjs` is the only way to update:
+
+```bash
+node scripts/deploy.mjs                    # build, back up, start the idle colour, wait healthy, drain the old one
+node scripts/deploy.mjs --dry-run          # print the docker commands only
+node scripts/deploy.mjs --no-build --no-backup
+```
+
+Flow: `docker compose build`, a backup inside the active container (`/data/backups/awm-deploy-<timestamp>.db`), start the idle colour and wait for its Docker health (120 s; if it never gets healthy its logs are printed, it is removed and the old colour keeps serving), make sure the proxy runs, `docker compose stop -t 40` the old colour (SIGTERM, the server drains in-flight requests; see `AWM_DRAIN_DELAY_MS` / `AWM_DRAIN_TIMEOUT_MS` in docs/CONTRACT.md), then check `/api/health` through the proxy. Caddy health-checks both colours every second and holds requests up to 15 s while none is healthy; it starts fine with a colour stopped.
+
+- **First run from the old single-container layout** (a container named `awm` holds port 4000): `node scripts/deploy.mjs --migrate-legacy`, once. It starts `awm-blue` on the same volume, then stops and removes `awm` and starts the proxy; that port handover has a gap of about 1-2 s. Without the flag the script refuses.
+- **Which colour is active**: the proxy adds an `X-AWM-Upstream` response header (`curl -si http://127.0.0.1:4000/api/health | grep -i x-awm-upstream`), or `docker compose ps`.
+- **Rollback**: check out the older revision and run `node scripts/deploy.mjs`. Migrations are expand/contract so the previous version can run on the migrated database (docs/CONTRACT.md); a restore from `/data/backups` (`import`, see Backup & restore) is the last resort.
+- **Test stack** (does not touch the real board): `AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data node scripts/deploy.mjs --project awm-zdtest`, remove with `AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data docker compose -p awm-zdtest down -v`. The host port must equal `AWM_PORT` (Host allowlist); Caddy passes the `Host` header through unchanged.
+- Do not use `docker compose up -d --build` or stop the active colour by hand.
+
 ## Web UI
 
 - **Layout**: a sidebar with the global pages (**Projects** `/`, **Overview** `/overview`, **Inbox** `/inbox` with the open-question count, **Agents** `/agents`) and the projects; a project opens on its tabs **Board** (`/projects/:id`, kanban with drag-and-drop), **List** (`/projects/:id/list`, rows with the filter pills and the activity aside), **Timeline**, **Metrics**, **Notes** (project notes + messages) and **Settings** (general fields, definition of done, templates, milestones, webhooks, GitHub, export and trash). On a phone the sidebar folds into a top bar. The List / Board choice is the route (no toggle to remember).
@@ -388,7 +406,7 @@ pnpm awm import ~/.awm/backups/awm-20261008-143000.db   # asks [y/N]; --yes in s
   - Windows (once, in a terminal): `schtasks /Create /SC DAILY /ST 03:00 /TN "AWM backup" /TR "node C:\path\to\AgentWorkingManager\packages\server\dist\cli.js backup"`
 
   Old backups are not pruned; delete them yourself (or append `; find ~/.awm/backups -name 'awm-*.db' -mtime +30 -delete` to the cron line).
-- **Docker / containers**: keep the database on a volume and write backups to a mounted path, e.g. `docker exec <container> node packages/server/dist/cli.js backup --out /data/backups/awm.db --force` (adjust the path to the image's layout and `AWM_DB_PATH`); a backup written to the container's own filesystem is lost with the container. For `import`, stop the service first and run the import in a one-off container on the same volume (`docker compose run --rm <service> node packages/server/dist/cli.js import /data/backups/awm.db --yes`), then start the service again.
+- **Docker / containers**: keep the database on a volume and write backups to a mounted path, e.g. `docker compose exec <active colour> node packages/server/dist/cli.js backup --out /data/backups/awm.db --force` (adjust the path to the image's layout and `AWM_DB_PATH`); a backup written to the container's own filesystem is lost with the container. For `import`, stop the service first and run the import in a one-off container on the same volume (`docker compose run --rm <service> node packages/server/dist/cli.js import /data/backups/awm.db --yes`), then start the service again.
 
 **Maintenance.** `awm serve` runs a maintenance pass every 24 hours (`AWM_MAINTENANCE_HOURS`, `0` = off; the first pass one interval after start): `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)` (shrinks `awm.db-wal` back to zero; `PASSIVE` when another process holds a read) and `VACUUM` only when at least 20 % of the pages and at least 1 MiB are free (after large deletes). Each pass logs one `[awm] maintenance: ...` line; a failure is logged and retried at the next pass. `VACUUM` briefly blocks the server and needs up to twice the database size in free disk space. Backup, import and maintenance are operational and deliberately bypass the services layer: they write no activity rows and send no SSE events (activity is per project, and an import replaces the activity log itself); see [docs/CONTRACT.md](docs/CONTRACT.md#database-maintenance-backup-and-restore).
 

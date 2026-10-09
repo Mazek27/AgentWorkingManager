@@ -1,18 +1,45 @@
-name: agentworkingmanager   # pinned: the awm-data volume is agentworkingmanager_awm-data from any folder or git worktree
+# AWM board behind a Caddy proxy with two interchangeable server colours (blue/green).
+# Update with `node scripts/deploy.mjs` (builds, starts the idle colour, waits for health, drains the old one);
+# never `docker compose up -d --build`. See README "Docker (zero-downtime updates)".
+name: agentworkingmanager   # pinned: the same project (and volume) from any folder or git worktree
+
+x-awm: &awm
+  build: .
+  image: awm:local
+  # no published ports and no container_name: only the proxy owns the host port
+  environment:
+    AWM_PORT: ${AWM_PORT:-4000}   # must equal the host-published proxy port (Host allowlist)
+    AWM_AUTH: "off"               # local tool: no API token
+    AWM_DRAIN_DELAY_MS: "3000"    # SIGTERM -> keep accepting 3 s while the proxy notices, then drain
+    # AWM_LOG: "1"
+  volumes:
+    - awm-data:/data
+  restart: unless-stopped
+  stop_grace_period: 40s
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.AWM_PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    interval: 5s
+    timeout: 3s
+    start_period: 30s
+    start_interval: 1s
+
 services:
-  awm:
-    build: .
-    image: awm:local
-    container_name: awm
+  proxy:
+    image: caddy:2.11.7-alpine
     ports:
-      - "127.0.0.1:4000:4000"   # loopback only (no API token); host port must equal AWM_PORT (Host allowlist)
+      - "127.0.0.1:${AWM_PORT:-4000}:${AWM_PORT:-4000}"   # loopback only (no API token)
     environment:
-      AWM_PORT: "4000"
-      AWM_AUTH: "off"      # local tool: no API token
-      # AWM_LOG: "1"
+      AWM_PORT: ${AWM_PORT:-4000}
     volumes:
-      - awm-data:/data
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
     restart: unless-stopped
+
+  awm-blue:
+    <<: *awm
+
+  awm-green:
+    <<: *awm
 
 volumes:
   awm-data:
+    name: ${AWM_VOLUME:-agentworkingmanager_awm-data}
