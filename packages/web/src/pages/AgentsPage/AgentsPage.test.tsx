@@ -113,4 +113,26 @@ describe('AgentsPage', () => {
     expect(html).not.toContain('docs-writer');
     expect(html).toContain('aria-selected="true"');
   });
+
+  it('has a Show removed toggle (off by default); with ?removed=1 removed agents get a dimmed row and a removed badge', () => {
+    const off = render('/agents');
+    expect(off).toMatch(/aria-pressed="false"[^>]*>Show removed</);
+    expect(off).not.toContain('>removed<');
+
+    const qc = seeded();
+    const gone: Agent = { ...agent('a5', 'old-session', 3 * 60 * 60_000), removedAt: iso(60_000) };
+    qc.setQueryData(keys.agentsWithRemoved(), [live, gone]);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/agents?removed=1']}>
+          <AgentsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Show removed</);
+    expect(html).toContain('old-session');
+    expect(html).toContain('>removed<');
+    expect(html).toContain('data-tip="Removed from the list 1m ago"');
+    expect(html).toContain('opacity-60');
+  });
 });
