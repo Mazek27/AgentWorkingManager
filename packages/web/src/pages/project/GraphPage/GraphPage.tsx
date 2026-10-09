@@ -1,28 +1,35 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import type { TaskWithCounts } from '@awm/shared';
 import { useMilestones, useTasks, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
-import { StatusBadge } from '@/components/common/StatusBadge';
 import { DependencyGraph } from '@/components/graph/DependencyGraph';
+import { DragLine } from '@/components/graph/DragLine';
 import { GraphToolbar } from '@/components/graph/GraphToolbar';
+import { UnlinkedTasks } from '@/components/graph/UnlinkedTasks';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { Card } from '@/components/ui/Card';
+import { useEdgeDrag } from '@/hooks/useEdgeDrag';
+import { useHotkeys } from '@/hooks/useHotkeys';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { layoutGraph } from '@/lib/graphLayout';
-import { taskHref } from '@/lib/hrefs';
+import { connectPatch, connectProblem, layoutGraph } from '@/lib/graphLayout';
 
 const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
-const ref = (t: TaskWithCounts) => `'#${t.id} ${t.title}'`;
+
+/** A proposed edge: `to` waits for `from`; the titles as at the drop (the dialog shows the current ones). */
+interface PendingEdge {
+  from: string;
+  to: string;
+  titles: Record<string, string>;
+}
 
 /**
  * `/projects/:id/graph` (tab after List): the `blockedBy` dependency graph of the project's live, non-archived tasks
- * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, tasks without any dependency listed below it. Dragging
- * an edge asks for confirmation, then saves the dependent's `blockedBy` (`PATCH /api/tasks/:id`; the server rejects
- * cycles with 409, shown in the dialog).
+ * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, tasks without any dependency listed below it. A
+ * dependency is dragged from a task's handle (graph node or unlinked row) onto another task; after the client checks
+ * and a confirmation, the dependent's `blockedBy` is saved (`PATCH /api/tasks/:id`, built from the tasks as they are at
+ * save time; the server rejects cycles with 409, shown in the dialog).
  */
 export function GraphPage() {
   const { project } = useProjectLayout();
@@ -32,23 +39,42 @@ export function GraphPage() {
   const tasks = useTasks(project.id, milestone ? { milestone } : undefined);
   const milestones = useMilestones(project.id);
   const update = useUpdateTask();
-  const [pending, setPending] = useState<{ from: TaskWithCounts; to: TaskWithCounts } | null>(null);
+  const [pending, setPending] = useState<PendingEdge | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
   const all = tasks.data;
   const layout = useMemo(() => layoutGraph(all ?? [], { showDone }), [all, showDone]);
+  const shownCount = layout.nodes.length + layout.unlinked.length;
 
-  const askConnect = (from: string, to: string) => {
-    const a = all?.find((t) => t.id === from);
-    const b = all?.find((t) => t.id === to);
-    if (a && b) setPending({ from: a, to: b });
-  };
+  const { drag, start, cancel } = useEdgeDrag((from, to) => {
+    const why = connectProblem(from, to, all ?? []);
+    setProblem(why);
+    if (why) return;
+    const titles = Object.fromEntries((all ?? []).filter((t) => t.id === from || t.id === to).map((t) => [t.id, t.title]));
+    setSaveProblem(null);
+    setPending({ from, to, titles });
+  });
+  useHotkeys({
+    Escape: () => {
+      if (drag) cancel();
+      else if (problem) setProblem(null);
+      else return false;
+    },
+  });
+
+  const title = (id: string) => all?.find((t) => t.id === id)?.title ?? pending?.titles[id] ?? '';
+  const ref = (id: string) => `'#${id} ${title(id)}'`;
   const save = () => {
     if (!pending) return;
-    const { from, to } = pending;
-    update.mutate(
-      { id: to.id, projectId: project.id, patch: { blockedBy: [...to.blockedBy, from.id] } },
-      { onSuccess: () => setPending(null) },
-    );
+    // From the current list, not the drop-time snapshot: an SSE refresh may have changed the dependent's blockedBy.
+    const patch = connectPatch(pending.from, pending.to, all ?? []);
+    if (!patch.ok) {
+      setSaveProblem(patch.problem);
+      return;
+    }
+    setSaveProblem(null);
+    update.mutate({ id: patch.id, projectId: project.id, patch: { blockedBy: patch.blockedBy } }, { onSuccess: () => setPending(null) });
   };
 
   return (
@@ -59,36 +85,30 @@ export function GraphPage() {
         onMilestoneChange={setMilestone}
         showDone={showDone}
         onShowDoneChange={(on) => setDone(on ? '1' : '')}
-        counts={{ tasks: layout.nodes.length + layout.unlinked.length, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
+        counts={{ tasks: shownCount, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
       />
 
+      {problem && (
+        <p role="status" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
+          {problem}
+        </p>
+      )}
       {tasks.isPending && <Loading />}
       {tasks.error && !all && <EmptyState title="Could not load the tasks" description={tasks.error.message} />}
-      {all && layout.nodes.length === 0 && (
-        <EmptyState title="No dependencies yet: add blockedBy on a task, or drag from one node to another" />
+      {all && shownCount === 0 && <EmptyState title="No tasks in this view" description="Pick another milestone or turn on Show done." />}
+      {all && shownCount > 0 && layout.nodes.length === 0 && (
+        <EmptyState
+          title="No dependencies yet"
+          description="Drag the handle of a task below onto another task to make that task wait for it, or add blockedBy on a task page."
+        />
       )}
       {all && layout.nodes.length > 0 && (
         <Card className="p-3">
-          <DependencyGraph layout={layout} tasks={all} onConnect={askConnect} />
+          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={start} />
         </Card>
       )}
-      {layout.unlinked.length > 0 && (
-        <Card as="section" aria-labelledby="graph-unlinked" className="flex flex-col">
-          <h2 id="graph-unlinked" className="px-4 pt-3 pb-2 text-sm font-semibold">
-            Unlinked tasks
-          </h2>
-          <ul className="divide-y divide-divider border-t border-divider">
-            {layout.unlinked.map((t) => (
-              <li key={t.id}>
-                <Link to={taskHref(t)} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-bg">
-                  <StatusBadge status={t.status} />
-                  <span className="min-w-0 truncate">{t.title}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      {layout.unlinked.length > 0 && <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={start} />}
+      <DragLine drag={drag} />
 
       <ConfirmDialog
         open={pending !== null}
@@ -98,6 +118,7 @@ export function GraphPage() {
         pendingLabel="Saving..."
         danger={false}
         mutation={update}
+        error={saveProblem ? new Error(saveProblem) : update.error}
         onConfirm={save}
       >
         {pending && `Make ${ref(pending.to)} wait for ${ref(pending.from)}?`}

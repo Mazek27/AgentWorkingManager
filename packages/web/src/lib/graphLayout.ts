@@ -308,3 +308,19 @@ export function connectProblem(from: string, to: string, tasks: readonly TaskWit
   if (waitsOn(a, to, byId)) return `#${from} already waits for #${to}, so this would close a cycle.`;
   return null;
 }
+
+/**
+ * The `PATCH /api/tasks/:id` that makes `to` wait for `from`, built from `tasks` as they are now (call it at save
+ * time, not with a snapshot from the drop: `blockedBy` replaces the list, so a stale copy would drop a prerequisite
+ * added meanwhile). The dependent `to` gets `[...its current blockedBy, from]`; `connectProblem` runs again first.
+ */
+export function connectPatch(
+  from: string,
+  to: string,
+  tasks: readonly TaskWithCounts[],
+): { ok: true; id: string; blockedBy: string[] } | { ok: false; problem: string } {
+  const problem = connectProblem(from, to, tasks);
+  if (problem) return { ok: false, problem };
+  const dependent = tasks.find((t) => t.id === to)!;
+  return { ok: true, id: to, blockedBy: [...dependent.blockedBy, from] };
+}

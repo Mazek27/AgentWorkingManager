@@ -9,6 +9,7 @@ import {
   ROW_GAP,
   assignLayers,
   buildGraph,
+  connectPatch,
   connectProblem,
   criticalPath,
   edgeKey,
@@ -260,5 +261,31 @@ describe('connectProblem', () => {
   it('terminates on an existing cycle', () => {
     const loop = [task('p', { blockedBy: ['q'] }), task('q', { blockedBy: ['p'] }), task('r')];
     expect(connectProblem('p', 'r', loop)).toBeNull();
+  });
+
+  it('works between two tasks without any dependency (unlinked)', () => {
+    expect(connectProblem('u1', 'u2', [task('u1'), task('u2')])).toBeNull();
+  });
+});
+
+describe('connectPatch', () => {
+  it('appends the prerequisite to the dependent: "to" waits for "from"', () => {
+    const tasks = [task('a'), task('b', { blockedBy: ['x'] })];
+    expect(connectPatch('a', 'b', tasks)).toEqual({ ok: true, id: 'b', blockedBy: ['x', 'a'] });
+  });
+
+  it('builds on the current blockedBy, not on an earlier snapshot', () => {
+    const atDrop = [task('a'), task('b', { blockedBy: [] }), task('c')];
+    const now = [atDrop[0]!, { ...atDrop[1]!, blockedBy: ['c'] }, atDrop[2]!];
+    expect(connectPatch('a', 'b', now)).toEqual({ ok: true, id: 'b', blockedBy: ['c', 'a'] });
+  });
+
+  it('re-checks on the current data (edge added meanwhile, task gone, cycle closed meanwhile)', () => {
+    expect(connectPatch('a', 'b', [task('a'), task('b', { blockedBy: ['a'] })])).toEqual({ ok: false, problem: '#b already waits for #a.' });
+    expect(connectPatch('a', 'b', [task('a')])).toEqual({ ok: false, problem: 'That task is not in this view any more.' });
+    expect(connectPatch('a', 'b', [task('a', { blockedBy: ['b'] }), task('b')])).toEqual({
+      ok: false,
+      problem: '#a already waits for #b, so this would close a cycle.',
+    });
   });
 });
