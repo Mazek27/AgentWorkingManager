@@ -62,7 +62,11 @@ describe('GraphPage', () => {
     expect(html).toMatch(/data-node-id="b" data-critical="true"/);
     expect(html).toContain('>Unlinked tasks</h2>');
     expect(html).toContain('href="/projects/p1/tasks/lone"');
+    // The unlinked row takes part in drags too: a drop target with its own handle.
+    expect(html).toContain('<li data-node-id="lone"');
+    expect(html).toContain('data-handle="lone"');
     expect(html).toContain('3 tasks · 1 dependency · 1 unlinked');
+    expect(html).not.toContain('data-drag-line');
     expect(html).toMatch(/aria-pressed="false"[^>]*>Show done</);
   });
 
@@ -79,13 +83,22 @@ describe('GraphPage', () => {
       [keys.milestones('p1'), milestones],
     ]);
     expect(html).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>v1\.0</);
-    expect(html).toContain('No dependencies yet: add blockedBy on a task, or drag from one node to another');
     expect(html).toContain('In v1');
   });
 
-  it('shows the empty state for a project without tasks', () => {
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), []]]);
+  it('without any dependency: no graph, the unlinked tasks are the drag sources and targets', () => {
+    const html = page('/projects/p1/graph', [[keys.tasks('p1'), [graphTask('u1'), graphTask('u2')]]]);
+    expect(html).not.toContain('aria-label="Dependency graph"');
     expect(html).toContain('No dependencies yet');
+    expect(html).toContain('Drag the handle of a task below onto another task to make that task wait for it');
+    expect(html).toContain('data-handle="u1"');
+    expect(html).toContain('<li data-node-id="u2"');
+  });
+
+  it('shows an empty view without tasks (no drag hint)', () => {
+    const html = page('/projects/p1/graph', [[keys.tasks('p1'), []]]);
+    expect(html).toContain('No tasks in this view');
+    expect(html).not.toContain('No dependencies yet');
     expect(html).not.toContain('Unlinked tasks');
   });
 });

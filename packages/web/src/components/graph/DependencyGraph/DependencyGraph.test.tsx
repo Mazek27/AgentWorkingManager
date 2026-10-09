@@ -3,7 +3,6 @@ import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
 import { layoutGraph } from '@/lib/graphLayout';
 import { DependencyGraph } from './DependencyGraph';
-import { nodeIdAt } from './useEdgeDrag';
 
 const tasks = [
   graphTask('a', { title: 'Schema' }),
@@ -12,9 +11,9 @@ const tasks = [
   graphTask('d', { title: 'Docs', blockedBy: ['a'] }),
 ];
 
-const render = () => {
+const render = (dropTarget: string | null = null) => {
   const layout = layoutGraph(tasks, { showDone: false });
-  return { layout, html: renderStatic(<DependencyGraph layout={layout} tasks={tasks} onConnect={() => {}} />) };
+  return { layout, html: renderStatic(<DependencyGraph layout={layout} dropTarget={dropTarget} />) };
 };
 
 describe('DependencyGraph', () => {
@@ -24,9 +23,12 @@ describe('DependencyGraph', () => {
     expect(html).toContain('<marker id="awm-graph-arrow"');
   });
 
-  it('renders every node as a link and every edge with an arrow', () => {
+  it('renders every node as a link with a drag handle and every edge with an arrow', () => {
     const { html } = render();
-    for (const t of tasks) expect(html).toContain(`aria-label="#${t.id} ${t.title} (To do)"`);
+    for (const t of tasks) {
+      expect(html).toContain(`aria-label="#${t.id} ${t.title} (To do)"`);
+      expect(html).toContain(`data-handle="${t.id}"`);
+    }
     expect([...html.matchAll(/data-edge="/g)]).toHaveLength(3);
     expect(html).toContain('marker-end="url(#awm-graph-arrow)"');
   });
@@ -40,21 +42,9 @@ describe('DependencyGraph', () => {
     expect(critical.sort()).toEqual(['a', 'b', 'c']);
   });
 
-  it('shows no drag line or problem before a drag', () => {
-    const { html } = render();
-    expect(html).not.toContain('data-drag-line');
-    expect(html).not.toContain('role="status"');
-  });
-});
-
-describe('nodeIdAt', () => {
-  const el = (id: string | null) => ({
-    closest: (sel: string) => (sel === '[data-node-id]' && id ? ({ getAttribute: (a: string) => (a === 'data-node-id' ? id : null) } as unknown as Element) : null),
-  });
-
-  it('finds the node an element belongs to', () => {
-    expect(nodeIdAt(el('b'))).toBe('b');
-    expect(nodeIdAt(el(null))).toBeNull();
-    expect(nodeIdAt(null)).toBeNull();
+  it('highlights the drop target of a drag in progress', () => {
+    const { html } = render('d');
+    expect(html).toMatch(/data-node-id="d"[^]*?stroke-width="2" class="fill-chip stroke-accent/);
+    expect(render().html).not.toContain('class="fill-chip stroke-accent');
   });
 });
