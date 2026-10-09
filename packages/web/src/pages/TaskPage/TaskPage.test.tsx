@@ -55,6 +55,7 @@ const task = {
   summary: null,
   files: ['packages/web/src/components/GithubImportModal.tsx'],
   commits: ['a41c9e2a41c9e2'],
+  prs: ['https://github.com/owner/AgentWorkingManager/pull/42'],
   noteEntries: [],
   noteEntriesTotal: 0,
   documents: [],
@@ -180,6 +181,11 @@ describe('TaskPage (static)', () => {
     expect(html).not.toContain('Files and commits');
     expect(html).toContain('>Add files</button>');
     expect(html).toContain('>Add commits</button>');
+    // Pull requests: chips in the Commits section, once (not in the Files section or the subtask rows).
+    const commitsSection = html.slice(html.indexOf('id="commits-heading"'));
+    expect(commitsSection).toContain('id="task-commits-prs-heading"');
+    expect(commitsSection).toContain('PR #42</a>');
+    expect(html.split('PR #42</a>')).toHaveLength(2);
     // Notes header links and append row.
     expect(html).toContain('History · 3 versions');
     expect(html).toContain('>Edit<');
