@@ -91,7 +91,7 @@ export function SubtaskRow({
             Blocked
           </Badge>
         )}
-        <SubtaskCommit commits={subtask.commits} repoUrl={project?.repoUrl} />
+        <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
           <button
             type="button"

@@ -1,23 +1,24 @@
-import { Tip } from '@/components/ui/Tooltip';
-import { commitHref, shortSha } from '@/lib/links';
+import { LinkAnchor } from '@/components/task/LinkAnchor';
+import { commitLink, shortSha } from '@/lib/links';
+import type { LinkProject } from '@/lib/links';
 
-/** The latest linked commit of a subtask as a short SHA (a link when the repo URL is known); nothing without one. */
-export function SubtaskCommit({ commits, repoUrl }: { commits: readonly string[]; repoUrl: string | null | undefined }) {
+/**
+ * The latest linked commit of a subtask as a short SHA (a link to the repository host when the project has a
+ * Repository URL or GitHub repo; else plain text whose tooltip says how to get the link); nothing without one.
+ */
+export function SubtaskCommit({ commits, project }: { commits: readonly string[]; project: LinkProject | undefined }) {
   const last = commits[commits.length - 1];
   if (!last) return null;
-  const url = commitHref(last, repoUrl);
-  if (!url) {
-    return (
-      <Tip content={last}>
-        <span className="font-mono text-xs text-muted">{shortSha(last)}</span>
-      </Tip>
-    );
-  }
+  const { href, reason } = commitLink(last, project);
   return (
-    <Tip content={commits.length > 1 ? `${commits.length} commits (latest ${last})` : last}>
-      <a href={url} target="_blank" rel="noreferrer noopener" className="font-mono text-xs text-accent-text hover:underline">
-        {shortSha(last)}
-      </a>
-    </Tip>
+    <LinkAnchor
+      href={href}
+      reason={reason}
+      tip={commits.length > 1 && href ? `${commits.length} commits (latest ${last})` : last}
+      className="font-mono text-xs"
+      linkClassName="text-accent-text hover:underline"
+    >
+      {shortSha(last)}
+    </LinkAnchor>
   );
 }

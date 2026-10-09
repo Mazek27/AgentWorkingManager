@@ -1,5 +1,6 @@
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General' },
+  { id: 'editor', label: 'Editor' },
   { id: 'dod', label: 'Definition of Done' },
   { id: 'templates', label: 'Templates' },
   { id: 'webhooks', label: 'Webhooks' },
