@@ -2,8 +2,12 @@ import type { ServerEvent } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import type { EventBus, EventListener } from '../events.js';
 
-/** Who performed a mutation. `undefined` / no agentId means the UI (REST). */
-export type Actor = { agentId?: string } | undefined;
+/**
+ * Who performed a mutation. `undefined` / no agentId means the UI (REST). `replayed`: a write replayed from the
+ * plugin's hook outbox (`x-awm-original-timestamp` header): attributed to the agent, but task and subtask writes do
+ * not refresh its liveness (CONTRACT "Original timestamp (hook outbox)").
+ */
+export type Actor = { agentId?: string; replayed?: boolean } | undefined;
 
 export interface ServiceContext {
   db: Db;
