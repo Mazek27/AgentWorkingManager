@@ -1390,6 +1390,46 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('subtask effort', () => {
+    it('update_subtask effort stores it stamped with the agent; results omit effort while null', async () => {
+      const { tools } = await client.listTools();
+      type Schema = { description?: string; properties?: Record<string, Schema> };
+      const schema = tools.find((t) => t.name === 'update_subtask')?.inputSchema as Schema;
+      expect(schema.properties?.effort?.description).toContain('normally sent by the AWM plugin');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'eff', project: 'eff-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, title: 'Effort', subtasks: ['a', 'b'], agentId });
+      expect(Object.keys(t)).not.toContain('effort');
+      expect(Object.keys(t.subtasks[0]!)).not.toContain('effort');
+
+      const sub = await call<Subtask>('update_subtask', {
+        subtaskId: t.subtasks[0]!.id,
+        agentId,
+        effort: { seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000 },
+      });
+      expect(sub.effort).toEqual({
+        seconds: 120,
+        inputTokens: 2000,
+        outputTokens: 100,
+        cacheReadTokens: 50000,
+        measuredAt: expect.any(String),
+        agentId,
+      });
+      expect(sub.status).toBe('todo');
+      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(detail.status).toBe('todo');
+      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1 });
+      expect(Object.keys(detail.subtasks[1]!)).not.toContain('effort');
+      expect(detail.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'] } });
+
+      const bad = (await client.callTool({
+        name: 'update_subtask',
+        arguments: { subtaskId: t.subtasks[0]!.id, agentId, effort: { seconds: -1 } },
+      })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+  });
+
   describe('archiving', () => {
     it('update_task archived / list_tasks includeArchived / list_projects archivedCount', async () => {
       const { tools } = await client.listTools();

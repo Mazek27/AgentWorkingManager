@@ -8,6 +8,7 @@ import {
   decisionLine,
   shortenNotesAndDecisions,
   isTaskOrphaned,
+  type EffortTotals,
   type HandoffBrief,
   type Links,
   type Question,
@@ -513,6 +514,23 @@ export function subtasksOf(db: Db, taskId: string): Subtask[] {
     .where(and(eq(subtasks.taskId, taskId), liveSubtask))
     .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
     .all();
+}
+
+/** `TaskDetail.effort` (CONTRACT "Subtask effort"): sums over the given live subtasks; null when none has effort. */
+export function effortTotals(subs: readonly Pick<Subtask, 'effort'>[]): EffortTotals | null {
+  const totals: EffortTotals = { seconds: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, measured: 0, withTokens: 0 };
+  for (const { effort } of subs) {
+    if (!effort) continue;
+    totals.measured++;
+    totals.seconds += effort.seconds;
+    const hasTokens = effort.inputTokens !== undefined || effort.outputTokens !== undefined || effort.cacheReadTokens !== undefined;
+    if (!hasTokens) continue;
+    totals.withTokens++;
+    totals.inputTokens += effort.inputTokens ?? 0;
+    totals.outputTokens += effort.outputTokens ?? 0;
+    totals.cacheReadTokens += effort.cacheReadTokens ?? 0;
+  }
+  return totals.measured > 0 ? totals : null;
 }
 
 // ---------------------------------------------------------------------------

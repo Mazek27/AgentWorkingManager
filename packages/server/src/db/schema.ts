@@ -11,6 +11,7 @@ import {
   type AgentCleanup,
   type DodCheck,
   type DodItem,
+  type Effort,
   type Status,
   type WebhookDeliveryEvent,
   type WebhookEnvelope,
@@ -178,6 +179,8 @@ export const subtasks = sqliteTable(
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** When the subtask was moved to the trash; null = live (visible only while its task is live too). */
     deletedAt: text('deleted_at'),
+    /** Measured effort (CONTRACT "Subtask effort"); null = not measured. */
+    effort: text('effort', { mode: 'json' }).$type<Effort>(),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );

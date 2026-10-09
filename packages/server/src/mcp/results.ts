@@ -12,11 +12,16 @@ export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
- * `deleted: true` and restore_task). REST always includes it.
+ * `deleted: true` and restore_task), and `effort` while null (unmeasured subtasks; a task detail without measured
+ * subtasks). REST always includes both.
  */
-export function lean<T extends { deletedAt: string | null }>(row: T): T {
-  if (row.deletedAt !== null) return row;
-  const { deletedAt: _deletedAt, ...rest } = row;
+export function lean<T extends { deletedAt: string | null; effort?: unknown }>(row: T): T {
+  const dropDeleted = row.deletedAt === null;
+  const dropEffort = 'effort' in row && row.effort === null;
+  if (!dropDeleted && !dropEffort) return row;
+  const rest: Record<string, unknown> = { ...row };
+  if (dropDeleted) delete rest.deletedAt;
+  if (dropEffort) delete rest.effort;
   return rest as T;
 }
 

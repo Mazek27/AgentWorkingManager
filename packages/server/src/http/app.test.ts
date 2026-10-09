@@ -1139,6 +1139,23 @@ describe('links over REST', () => {
     expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { commits: ['nope'] }))).status).toBe(400);
   });
 
+  it('PATCH /api/subtasks/:id effort: stamped with the header agent, null clears, 400 for invalid values', async () => {
+    const { agent } = services.agents.register({ name: 'measurer', project: 'demo' });
+    const t = await createTask(agent.projectId);
+    const subId = t.subtasks[0]!.id;
+    const headers = { 'content-type': 'application/json', 'x-awm-agent-id': agent.id };
+    const res = await app.request(`/api/subtasks/${subId}`, { ...json('PATCH', { effort: { seconds: 30, outputTokens: 7 } }), headers });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: subId, status: 'todo', effort: { seconds: 30, outputTokens: 7, agentId: agent.id } });
+    const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail;
+    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1 });
+    const cleared = await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort: null }));
+    expect(await cleared.json()).toMatchObject({ effort: null });
+    for (const effort of [{ seconds: -1 }, { seconds: 1.5 }, { seconds: 31 * 24 * 3600 }, { inputTokens: 5 }]) {
+      expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort }))).status, JSON.stringify(effort)).toBe(400);
+    }
+  });
+
   it('links via x-awm-agent-id are attributed to the agent', async () => {
     const { agent } = services.agents.register({ name: 'linker', project: 'demo' });
     const t = await createTask(agent.projectId);

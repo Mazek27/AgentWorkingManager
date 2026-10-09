@@ -756,12 +756,41 @@ describe('migration 0023_task_prs', () => {
     expect(runMigrations(sqlite, upTo0023)).toEqual([]);
     expect(sqlite.prepare('SELECT prs FROM tasks WHERE id = ?').pluck().get('t')).toBe('[]');
 
+    // The services read the current schema (later migrations too).
+    runMigrations(sqlite, MIGRATIONS);
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.tasks.get('t')).toMatchObject({ prs: [], prCount: 0 });
     expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
     // A corrupt value never breaks the lists: prCount reads 0.
     sqlite.prepare('UPDATE tasks SET prs = ? WHERE id = ?').run('not json', 't');
     expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
+    sqlite.close();
+  });
+});
+
+describe('migration 0024_subtask_effort', () => {
+  it('adds subtasks.effort (existing subtasks read as null, the detail has no effort); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0024'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('s', 't', 'S', ts, ts);
+
+    const upTo0024 = MIGRATIONS.filter((m) => m.id < '0025');
+    expect(runMigrations(sqlite, upTo0024)).toEqual(['0024_subtask_effort']);
+    expect(runMigrations(sqlite, upTo0024)).toEqual([]);
+    expect(sqlite.prepare('SELECT effort FROM subtasks WHERE id = ?').pluck().get('s')).toBeNull();
+
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    const detail = services.tasks.get('t')!;
+    expect(detail.subtasks[0]).toMatchObject({ id: 's', effort: null });
+    expect(detail.effort).toBeNull();
     sqlite.close();
   });
 });

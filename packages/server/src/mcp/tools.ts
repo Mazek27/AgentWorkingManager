@@ -476,6 +476,9 @@ export function registerTools(server: McpServer, services: Services): void {
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
         notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
+        effort: UpdateSubtaskInput.shape.effort.describe(
+          'Measured time ({seconds, inputTokens?, outputTokens?, cacheReadTokens?}); normally sent by the AWM plugin, so leave it out. REPLACES the stored effort; null clears.',
+        ),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>

@@ -273,6 +273,75 @@ describe('subtasks', () => {
   });
 });
 
+describe('subtask effort', () => {
+  it('stores the effort stamped with measuredAt + agent, records subtask.updated, never changes a status', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-05-01T10:00:00.000Z'));
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b'] });
+    const subId = t.subtasks[0]!.id;
+    events.length = 0;
+    const sub = svc.subtasks.update(subId, { effort: { seconds: 90, inputTokens: 1200, outputTokens: 300 } }, { agentId: agent.id });
+    const effort = { seconds: 90, inputTokens: 1200, outputTokens: 300, measuredAt: '2026-05-01T10:00:00.000Z', agentId: agent.id };
+    expect(sub.effort).toEqual(effort);
+    expect(sub.status).toBe('todo');
+    const d = svc.tasks.get(t.id)!;
+    // A todo parent is not promoted: an effort write is no status change.
+    expect(d.status).toBe('todo');
+    expect(d.activity.map((a) => a.type)).not.toContain('subtask.status_changed');
+    expect(d.activity[0]).toMatchObject({ type: 'subtask.updated', subtaskId: subId, agentId: agent.id, payload: { changed: ['effort'], effort } });
+    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['subtask.changed']));
+
+    // Without an actor (UI / REST without the header) the agent is null.
+    expect(svc.subtasks.update(subId, { effort: { seconds: 5 } }).effort).toEqual({ seconds: 5, measuredAt: expect.any(String), agentId: null });
+  });
+
+  it('null clears (activity with effort null); clearing an unmeasured subtask writes nothing', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    const subId = t.subtasks[0]!.id;
+    const before = svc.tasks.get(t.id)!.activity.length;
+    events.length = 0;
+    expect(svc.subtasks.update(subId, { effort: null }).effort).toBeNull();
+    expect(svc.tasks.get(t.id)!.activity.length).toBe(before);
+    expect(events).toEqual([]);
+
+    svc.subtasks.update(subId, { effort: { seconds: 10 } });
+    const cleared = svc.subtasks.update(subId, { effort: null });
+    expect(cleared.effort).toBeNull();
+    expect(svc.tasks.get(t.id)!.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'], effort: null } });
+  });
+
+  it('effort and a status change in one PATCH: both rows, the parent promoted by the status only', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.subtasks.update(t.subtasks[0]!.id, { status: 'done', effort: { seconds: 3 } }, { agentId: agent.id });
+    const d = svc.tasks.get(t.id)!;
+    expect(d.status).toBe('in_progress');
+    expect(d.activity.map((a) => a.type)).toEqual(expect.arrayContaining(['subtask.status_changed', 'subtask.updated', 'task.status_changed']));
+  });
+
+  it('TaskDetail.effort sums the live subtasks (null when none is measured)', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c', 'd'] });
+    expect(svc.tasks.get(t.id)!.effort).toBeNull();
+    const [a, b, c, d] = t.subtasks;
+    svc.subtasks.update(a!.id, { effort: { seconds: 60, inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000 } });
+    svc.subtasks.update(b!.id, { effort: { seconds: 30, outputTokens: 5 } });
+    svc.subtasks.update(c!.id, { effort: { seconds: 15 } });
+    svc.subtasks.update(d!.id, { effort: { seconds: 999, inputTokens: 999 } });
+    svc.subtasks.delete(d!.id);
+    expect(svc.tasks.get(t.id)!.effort).toEqual({
+      seconds: 105,
+      inputTokens: 100,
+      outputTokens: 15,
+      cacheReadTokens: 1000,
+      measured: 3,
+      withTokens: 2,
+    });
+  });
+});
+
 describe('subtasks.sync', () => {
   const setup = (status: 'todo' | 'in_progress' = 'in_progress') => {
     const { project, agent } = register();
