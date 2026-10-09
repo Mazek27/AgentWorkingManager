@@ -6,9 +6,9 @@
 //   --json        the structured digest instead of Markdown
 // Exit 0 = done (Markdown or one JSON line on stdout), 1 = bad usage or input, 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the session-state folder with the hooks.
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { projectIdentity, stateDir } from '../hooks/scripts/lib.mjs';
+import { normalizePath, projectIdentity, stateDir } from '../hooks/scripts/lib.mjs';
 import { UsageError, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
 import { git, linkedCommitsOf, repoRoot } from './lib/git.mjs';
 import { LIMITS, latestSessionTask, nextStep, pickFilesToOpen, renderResume } from './lib/resume.mjs';
@@ -24,6 +24,33 @@ function showCommit(sha, cwd) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The linked commits newest first by commit time (ties keep the list position), then the ones this clone does not
+ * have in their list order. One `git show -s` for all of them; if it fails (an unknown sha), one call per sha.
+ */
+function orderByCommitTime(shas, cwd) {
+  const valid = shas.filter((sha) => SHA_RE.test(sha));
+  const times = new Map(); // sha -> commit time (seconds)
+  const parse = (out) => [...out.matchAll(/^[0-9a-f]{40,64}\t(\d+)$/gm)].map((m) => Number(m[1]));
+  const timesOf = (list) => {
+    try {
+      const found = parse(git(['show', '-s', '--no-color', '--no-show-signature', '--format=%H%x09%ct', ...list, '--'], { cwd, timeoutMs: 5000 }));
+      return found.length === list.length ? found : null;
+    } catch {
+      return null;
+    }
+  };
+  const batch = timesOf(valid);
+  if (batch) valid.forEach((sha, i) => times.set(sha, batch[i]));
+  else
+    for (const sha of valid) {
+      const one = timesOf([sha]);
+      if (one) times.set(sha, one[0]);
+    }
+  const known = shas.filter((sha) => times.has(sha)).sort((a, b) => times.get(b) - times.get(a));
+  return [...known, ...shas.filter((sha) => !times.has(sha))];
 }
 
 async function run(argv) {
@@ -44,9 +71,20 @@ async function run(argv) {
 
   const task = await fetchTask(taskId);
   const root = repoRoot(cwd) ?? cwd;
+  // Only regular files that really live inside the repository: a symlink (or a symlinked folder in the path) that
+  // leads out of it, or one that cannot be resolved, is not offered for reading.
+  let realRoot = null;
+  try {
+    realRoot = normalizePath(realpathSync(root));
+  } catch {
+    realRoot = null;
+  }
   const exists = (rel) => {
+    if (realRoot === null) return false;
     try {
-      const st = statSync(join(root, rel));
+      const real = realpathSync(join(root, rel));
+      if (!normalizePath(real).startsWith(`${realRoot}/`)) return false;
+      const st = statSync(real);
       return st.isFile() ? { size: st.size } : false;
     } catch {
       return false;
@@ -54,10 +92,9 @@ async function run(argv) {
   };
   const files = pickFilesToOpen(task, { exists });
 
-  const linked = linkedCommitsOf(task); // oldest first: the newest is last
-  const commits = linked
-    .slice(-LIMITS.commits)
-    .reverse()
+  const linked = linkedCommitsOf(task);
+  const commits = orderByCommitTime(linked, root)
+    .slice(0, LIMITS.commits)
     .map((sha) => ({ sha, text: showCommit(sha, root) }));
 
   const digest = {

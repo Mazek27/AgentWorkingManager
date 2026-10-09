@@ -133,10 +133,10 @@ function subtasksSection(task) {
   const lines = [`## Subtasks (${done}/${subtasks.length})`];
   for (const s of subtasks) {
     const note = typeof s.notes === 'string' && s.notes.trim() !== '' ? ` — ${clip(oneLine(s.notes), LIMITS.subtaskNote)}` : '';
-    lines.push(`- [${MARK[s.status] ?? ' '}] ${s.title} #${s.id}${note}`);
+    lines.push(`- [${MARK[s.status] ?? ' '}] ${oneLine(s.title)} #${s.id}${note}`);
   }
   const next = nextStep(subtasks);
-  if (next) lines.push(`Next step: '${next.title}' #${next.id}`);
+  if (next) lines.push(`Next step: '${oneLine(next.title)}' #${next.id}`);
   return lines;
 }
 
@@ -182,7 +182,10 @@ function commitsSection(d) {
     const all = c.text.replace(/\s+$/, '').split(/\r?\n/);
     const shown = all.slice(0, LIMITS.commitLines);
     if (all.length > shown.length) shown.push('…');
-    lines.push('```', ...shown, '```');
+    // a fence longer than any backtick run in the output, so the output cannot close it
+    const longest = Math.max(0, ...(shown.join('\n').match(/`+/g) ?? []).map((r) => r.length));
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    lines.push(fence, ...shown, fence);
   }
   return lines;
 }
@@ -193,7 +196,7 @@ export function renderResume(d) {
   const holder = task.assignedAgent
     ? `${task.assignedAgent.name} (${task.assignedAgent.staleAt || task.orphaned ? 'stale' : 'live'})`
     : 'unassigned';
-  const out = [`# Resume #${task.id} '${task.title}' [${task.status}]`];
+  const out = [`# Resume #${task.id} '${oneLine(task.title)}' [${task.status}]`];
   if (d.picked) out.push(`Picked from session state (last updated ${d.picked.updatedAt}; agent ${d.picked.agentName ?? 'unknown'}): confirm with the user.`);
   out.push(`Holder: ${holder}`);
   out.push(...handoffSection(task.summary));
