@@ -9,9 +9,9 @@ import { cn } from '@/lib/utils';
 /** Characters of the title that fit the node at 13px (the full title is in the `aria-label`). */
 const TITLE_CHARS = 28;
 
-/** "+N" marker text and tooltip: dependencies whose other task is not in this view. */
+/** "+N" marker text and tooltip: prerequisites that are not in this view. */
 export function hiddenEdgesTip(n: number): string {
-  return `${n} ${n === 1 ? 'dependency' : 'dependencies'} outside this view`;
+  return `${n} ${n === 1 ? 'prerequisite' : 'prerequisites'} outside this view`;
 }
 
 export interface GraphNodeProps {

@@ -290,6 +290,12 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'decision.rejected': 'rejected decisions',
   'decision.superseded': 'superseded decisions',
   'decision.updated': 'decision edits',
+  'label.created': 'new labels',
+  'label.updated': 'label edits',
+  'label.deleted': 'deleted labels',
+  'view.created': 'new views',
+  'view.updated': 'view edits',
+  'view.deleted': 'deleted views',
 };
 
 const STATUS_WORDS: Record<Status, string> = {

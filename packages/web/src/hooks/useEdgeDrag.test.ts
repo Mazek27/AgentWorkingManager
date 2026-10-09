@@ -22,6 +22,10 @@ describe('dropTarget', () => {
     expect(dropTarget(drag, { x: 300, y: 140 }, null)).toBeNull();
   });
 
+  it('treats a drop back on the source task as a cancel', () => {
+    expect(dropTarget(drag, { x: 300, y: 140 }, 'a')).toBeNull();
+  });
+
   it('ignores a click without movement', () => {
     expect(dropTarget(drag, { x: 100 + DRAG_MIN_PX - 1, y: 100 }, 'b')).toBeNull();
   });

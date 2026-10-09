@@ -58,7 +58,7 @@ describe('GraphPage', () => {
     expect(html).toContain('aria-label="#c UI (To do)"');
     expect(html).not.toContain('aria-label="#a Schema');
     // b waits on the hidden done task a.
-    expect(html).toContain('data-tip="1 dependency outside this view"');
+    expect(html).toContain('data-tip="1 prerequisite outside this view"');
     expect(html).toMatch(/data-node-id="b" data-critical="true"/);
     expect(html).toContain('>Unlinked tasks</h2>');
     expect(html).toContain('href="/projects/p1/tasks/lone"');
