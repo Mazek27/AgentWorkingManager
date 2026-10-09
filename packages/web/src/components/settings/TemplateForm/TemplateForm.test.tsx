@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskTemplate } from '@awm/shared';
+import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { TemplateForm } from './TemplateForm';
 
@@ -9,6 +10,7 @@ const template: TaskTemplate = {
   name: 'feature',
   description: 'New feature steps',
   subtasks: ['Run tests', 'Update docs'],
+  labels: ['bug'],
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -33,5 +35,20 @@ describe('TemplateForm', () => {
     const submit = /<button[^>]*type="submit"[^>]*>Save<\/button>/.exec(html)?.[0];
     expect(submit).toBeDefined();
     expect(submit).not.toContain('disabled=""');
+  });
+
+  it('shows the Labels multi-select only when the project has labels (or the template carries some)', () => {
+    const create = renderStatic(<TemplateForm projectId="p1" template={null} onDone={() => {}} />);
+    expect(create).not.toContain('aria-label="Template labels"');
+    const label = { id: 'l1', projectId: 'p1', name: 'bug', color: 'red', taskCount: 0, createdAt: '', updatedAt: '' };
+    const withLabels = renderStatic(<TemplateForm projectId="p1" template={null} onDone={() => {}} />, {
+      data: [[keys.labels('p1'), [label]]],
+    });
+    expect(withLabels).toContain('aria-label="Template labels"');
+    expect(withLabels).toContain('>No labels<');
+    const edit = renderStatic(<TemplateForm projectId="p1" template={template} onDone={() => {}} />, {
+      data: [[keys.labels('p1'), [label]]],
+    });
+    expect(edit).toMatch(/aria-label="Template labels"[^>]*>.*1 label/);
   });
 });

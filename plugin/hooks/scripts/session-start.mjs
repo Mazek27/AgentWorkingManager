@@ -1,6 +1,6 @@
 // SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
 // /api/agents/register; older servers: leave it to the model), then inject the project's notes and accepted decisions (short form),
-// open AWM tasks (and the ones in review), its task template names, its Definition of Done, the review gate line,
+// open AWM tasks (and the ones in review), its task template and label names, its Definition of Done, the review gate line,
 // the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
 // version check (awm-update).
@@ -21,11 +21,13 @@ import {
   findProject,
   inbox,
   inReviewLine,
+  labelsLine,
   loadState,
   messagePreview,
   main,
   metaFromSettled,
   pluginVersion,
+  priorityRank,
   projectIdentity,
   protocolLines,
   protocolMismatchLine,
@@ -114,7 +116,8 @@ const readyCount = (open, myAgentId) =>
   open.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !notReady(t) && !heldByOther(t, myAgentId)).length;
 
 /**
- * `- [status] title (done/total subtasks) #id`, plus ` (held by <name>)` when a live other agent holds it,
+ * `- [status] [p0] title (done/total subtasks) #id` (the priority mark only for `p0` urgent / `p1` high tasks),
+ * plus ` (held by <name>)` when a live other agent holds it,
  * ` (orphaned: ...)` when its agent stopped responding, ` waiting on #a, #b` when a prerequisite
  * (blockedBy) is not done, and ` [needs input: N]` when it has open questions to the human.
  */
@@ -127,7 +130,8 @@ function taskLine(t, myAgentId) {
   const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
   const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
   const input = t.openQuestions > 0 ? ` [needs input: ${t.openQuestions}]` : '';
-  return `- [${t.status}] ${t.title}${counts} #${t.id}${held}${orphan}${waiting}${input}`;
+  const prio = t.priority === 'p0' || t.priority === 'p1' ? ` [${t.priority}]` : '';
+  return `- [${t.status}]${prio} ${t.title}${counts} #${t.id}${held}${orphan}${waiting}${input}`;
 }
 
 await main(async (input) => {
@@ -176,32 +180,40 @@ await main(async (input) => {
   if (onBoard) lines.push(registeredLine(reg));
   if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
+  let labels = '';
   let dod = [];
   let review = '';
   let ready = 0;
   if (project) {
     const pid = encodeURIComponent(project.id);
-    // The register result carries handoffs, notes and templates; older servers: separate requests
-    // (/handoffs, /notes and /templates are missing on even older ones (404): ignore them).
-    const [tasks, handoffs, notes, tpls] = await Promise.all([
+    // The register result carries handoffs, notes, templates and label names; older servers: separate requests
+    // (/handoffs, /notes, /templates and /labels are missing on even older ones (404): ignore them).
+    const [tasks, handoffs, notes, tpls, labelNames] = await Promise.all([
       api(`/api/projects/${pid}/tasks`).catch(() => []),
       result ? result.recentHandoffs : api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
       result ? result.projectNotes : api(`/api/projects/${pid}/notes`).catch(() => null),
       result ? result.templates : api(`/api/projects/${pid}/templates`).catch(() => []),
+      result
+        ? result.labels
+        : api(`/api/projects/${pid}/labels`)
+            .then((ls) => (Array.isArray(ls) ? ls.map((l) => l && l.name) : []))
+            .catch(() => []),
     ]);
     templates = templatesLine(tpls);
+    labels = labelsLine(labelNames);
     // definitionOfDone comes with the project (GET /api/projects or the register result); missing on older servers.
     dod = dodLines(project.definitionOfDone);
     review = reviewGateLine(project);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
-      // By status, then ready before waiting, then orphaned first, then board order.
+      // By status, then ready before waiting, then orphaned first, then priority (p0 first), then board order.
       .sort(
         (a, b) =>
           STATUS_ORDER[a.t.status] - STATUS_ORDER[b.t.status] ||
           Number(notReady(a.t)) - Number(notReady(b.t)) ||
           Number(orphaned(b.t)) - Number(orphaned(a.t)) ||
+          priorityRank(a.t.priority) - priorityRank(b.t.priority) ||
           a.i - b.i,
       )
       .map(({ t }) => t);
@@ -261,6 +273,7 @@ await main(async (input) => {
     });
   }
   if (templates) lines.push(templates);
+  if (labels) lines.push(labels);
   lines.push(...dod);
   if (review) lines.push(review);
   const settingsWarn = settingsWarnings(cwd);

@@ -73,6 +73,32 @@ describe('Sidebar', () => {
     expect(offline).toContain('bg-red');
   });
 
+  it('lists the saved views indented under the active project only, marking the active and default ones', () => {
+    const views: SidebarProps['views'] = {
+      projectId: 'p1',
+      items: [
+        { id: 'v1', name: 'Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
+        { id: 'v2', name: 'Mine', href: '/projects/p1?agent=a1', isDefault: false, active: false },
+      ],
+    };
+    const html = render('/projects/p1/list?priority=p0', { views });
+    expect(html).toContain('aria-label="Saved views of AgentWorkingManager"');
+    const urgent = linkOf(html, '/projects/p1/list?priority=p0')!;
+    expect(urgent).toContain('Urgent');
+    expect(urgent).toContain('default');
+    expect(urgent).toContain('aria-current="true"');
+    expect(urgent).toContain('bg-accent-bg');
+    const mine = linkOf(html, '/projects/p1?agent=a1')!;
+    expect(mine).toContain('Mine');
+    expect(mine).not.toContain('aria-current');
+    expect(mine).not.toContain('default');
+    // a project that is not the views' project gets no sub-list; no views = no sub-list at all
+    expect(render('/projects/p2', { views })).toContain('Saved views of AgentWorkingManager');
+    expect(render('/projects/p2', { views })).not.toContain('Saved views of docs-site');
+    expect(render('/projects/p1', { views: { projectId: 'p1', items: [] } })).not.toContain('Saved views of');
+    expect(render('/projects/p1')).not.toContain('Saved views of');
+  });
+
   it('renders the footer controls when given', () => {
     expect(render('/', { controls: <button type="button">theme</button> })).toContain('>theme</button>');
     expect(render('/')).not.toContain('theme');

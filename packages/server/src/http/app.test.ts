@@ -2271,3 +2271,215 @@ describe('Host allowlist for a wildcard bind', () => {
     expect((await local.request('/api/meta', { headers: { host: '192.168.1.20:4000' } })).status).toBe(403);
   });
 });
+
+describe('priority and WIP limit over REST', () => {
+  type Item = { id: string; title: string; priority: string };
+
+  it('task create / bulk / PATCH take priority; ?priority= filters; p9 is a 400', async () => {
+    const p = await createProject();
+    const created = async (body: unknown) => {
+      const res = await app.request('/api/tasks', json('POST', body));
+      expect(res.status).toBe(201);
+      return (await res.json()) as Item;
+    };
+    const a = await created({ projectId: p.id, title: 'A' });
+    const b = await created({ projectId: p.id, title: 'B', priority: 'p0' });
+    expect([a.priority, b.priority]).toEqual(['p2', 'p0']);
+    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', priority: 'p9' }))).status).toBe(400);
+
+    const bulk = await app.request(`/api/projects/${p.id}/tasks/bulk`, json('POST', { tasks: [{ title: 'C', priority: 'p3' }] }));
+    expect(bulk.status).toBe(201);
+    const patched = await app.request(`/api/tasks/${a.id}`, json('PATCH', { priority: 'p1' }));
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as Item).priority).toBe('p1');
+    expect((await app.request(`/api/tasks/${a.id}`, json('PATCH', { priority: 'p9' }))).status).toBe(400);
+
+    const titles = async (query: string) => {
+      const res = await app.request(`/api/projects/${p.id}/tasks${query}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as Item[]).map((t) => `${t.title}:${t.priority}`);
+    };
+    expect(await titles('')).toEqual(['A:p1', 'B:p0', 'C:p3']);
+    expect(await titles('?priority=p0,p1')).toEqual(['A:p1', 'B:p0']);
+    expect(await titles('?priority=p3&status=todo')).toEqual(['C:p3']);
+    expect(await titles('?priority=')).toEqual(['A:p1', 'B:p0', 'C:p3']);
+    expect((await app.request(`/api/projects/${p.id}/tasks?priority=p0,p9`)).status).toBe(400);
+  });
+
+  it('GET /tasks/page?sort=priority orders by priority, then board order; bad sort / wrong-kind cursor is a 400', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'a', priority: 'p2' });
+    services.tasks.create({ projectId: p.id, title: 'b', priority: 'p0' });
+    services.tasks.create({ projectId: p.id, title: 'c', priority: 'p1' });
+    const page = async (query: string) => {
+      const res = await app.request(`/api/projects/${p.id}/tasks/page${query}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as { items: Item[]; nextCursor: string | null; total: number };
+    };
+    const first = await page('?sort=priority&limit=2');
+    expect(first.items.map((t) => t.title)).toEqual(['b', 'c']);
+    const second = await page(`?sort=priority&limit=2&cursor=${first.nextCursor}`);
+    expect(second.items.map((t) => t.title)).toEqual(['a']);
+    expect((await page('?limit=3')).items.map((t) => t.title)).toEqual(['a', 'b', 'c']);
+    expect((await page('?sort=priority&priority=p1,p2')).items.map((t) => t.title)).toEqual(['c', 'a']);
+    expect((await app.request(`/api/projects/${p.id}/tasks/page?sort=title`)).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/tasks/page?cursor=${first.nextCursor}`)).status).toBe(400);
+  });
+
+  it('PATCH /api/projects/:id takes wipLimit (0..100)', async () => {
+    const p = await createProject();
+    const patch = (body: unknown) => app.request(`/api/projects/${p.id}`, json('PATCH', body));
+    const res = await patch({ wipLimit: 2 });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { wipLimit: number }).wipLimit).toBe(2);
+    expect((await patch({ wipLimit: -1 })).status).toBe(400);
+    expect((await patch({ wipLimit: 101 })).status).toBe(400);
+    expect((await patch({ wipLimit: 1.5 })).status).toBe(400);
+    expect(services.projects.mustGet(p.id).wipLimit).toBe(2);
+  });
+
+  it('claim returns wipWarning once the agent holds more in_progress tasks than wipLimit (never blocks)', async () => {
+    const { agent, project } = services.agents.register({ name: 'cli-agent', project: 'demo' });
+    services.projects.update(project.id, { wipLimit: 1 });
+    const t1 = services.tasks.create({ projectId: project.id, title: 'One' });
+    const t2 = services.tasks.create({ projectId: project.id, title: 'Two' });
+    const claim = async (id: string) => {
+      const res = await app.request(`/api/tasks/${id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': agent.id } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { status: string; assignedAgentId: string; wipWarning?: string };
+    };
+    const first = await claim(t1.id);
+    expect(first).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+    expect(first).not.toHaveProperty('wipWarning');
+    const second = await claim(t2.id);
+    expect(second).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+    expect(second.wipWarning).toBe(
+      `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${t1.id} 'One', #${t2.id} 'Two'. ` +
+        'Finish or release_task one before taking more.',
+    );
+  });
+});
+
+describe('labels over REST', () => {
+  type LabelRow = { id: string; name: string; color: string; taskCount?: number };
+  type Item = { id: string; title: string; labels: LabelRow[] };
+
+  it('labels CRUD: 201 with default colour, 409 duplicate, 400 bad colour, PATCH rename/recolour, DELETE 204, 404 unknown', async () => {
+    const p = await createProject();
+    expect(await (await app.request(`/api/projects/${p.id}/labels`)).json()).toEqual([]);
+    const created = await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'bug' }));
+    expect(created.status).toBe(201);
+    const bug = (await created.json()) as LabelRow;
+    expect(bug).toMatchObject({ projectId: p.id, name: 'bug', color: 'gray' });
+    const ui = (await (await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'UI', color: 'teal' }))).json()) as LabelRow;
+    expect(ui.color).toBe('teal');
+    expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'BUG' }))).status).toBe(409);
+    expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'x', color: 'mauve' }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: ' ' }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/labels', json('POST', { name: 'x' }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/labels')).status).toBe(404);
+
+    services.tasks.create({ projectId: p.id, title: 'T', labelIds: [bug.id] });
+    const listed = (await (await app.request(`/api/projects/${p.id}/labels`)).json()) as LabelRow[];
+    expect(listed.map((l) => [l.name, l.taskCount])).toEqual([
+      ['bug', 1],
+      ['UI', 0],
+    ]);
+    const patched = await app.request(`/api/labels/${bug.id}`, json('PATCH', { name: 'Defect', color: 'red' }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ name: 'Defect', color: 'red' });
+    expect((await app.request(`/api/labels/${bug.id}`, json('PATCH', { name: 'ui' }))).status).toBe(409);
+    expect((await app.request(`/api/labels/${bug.id}`, json('PATCH', { color: 'mauve' }))).status).toBe(400);
+    expect((await app.request('/api/labels/nope', json('PATCH', { name: 'y' }))).status).toBe(404);
+    expect((await app.request(`/api/labels/${bug.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`/api/labels/${bug.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+
+  it('task create / bulk / PATCH take labels or labelIds; ?label= filters (none, any of); none mixed with ids is a 400', async () => {
+    const p = await createProject();
+    const other = await createProject('other-labels');
+    const bug = services.labels.create(p.id, { name: 'bug' });
+    const ui = services.labels.create(p.id, { name: 'ui' });
+    const foreign = services.labels.create(other.id, { name: 'foreign' });
+    const a = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'A', labels: ['BUG'] }))).json()) as Item;
+    expect(a.labels).toEqual([{ id: bug.id, name: 'bug', color: bug.color }]);
+    const b = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', labelIds: [ui.id] }))).json()) as Item;
+    expect(b.labels.map((l) => l.name)).toEqual(['ui']);
+    const bulk = await app.request(
+      `/api/projects/${p.id}/tasks/bulk`,
+      json('POST', { tasks: [{ title: 'C' }, { title: 'D', labels: ['ui', 'bug'] }] }),
+    );
+    expect(bulk.status).toBe(201);
+    const unknown = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', labels: ['nope'] }));
+    expect(unknown.status).toBe(404);
+    expect(((await unknown.json()) as { error: string }).error).toBe('Label not found: nope (available: bug, ui)');
+    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', labelIds: [foreign.id] }))).status).toBe(409);
+
+    const patched = await app.request(`/api/tasks/${a.id}`, json('PATCH', { labelIds: [ui.id, bug.id] }));
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as Item).labels.map((l) => l.name)).toEqual(['bug', 'ui']);
+    expect(((await (await app.request(`/api/tasks/${b.id}`, json('PATCH', { labelIds: [] }))).json()) as Item).labels).toEqual([]);
+    expect((await app.request(`/api/tasks/${b.id}`, json('PATCH', { labelIds: ['nope'] }))).status).toBe(404);
+
+    const titles = async (query: string) => {
+      const res = await app.request(`/api/projects/${p.id}/tasks${query}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as Item[]).map((t) => t.title);
+    };
+    expect(await titles(`?label=${bug.id}`)).toEqual(['A', 'D']);
+    expect(await titles(`?label=${bug.id},${ui.id}`)).toEqual(['A', 'D']);
+    expect(await titles('?label=none')).toEqual(['B', 'C']);
+    expect(await titles('?label=')).toEqual(['A', 'B', 'C', 'D']);
+    expect(await titles(`?label=${ui.id}&status=todo`)).toEqual(['A', 'D']);
+    expect((await app.request(`/api/projects/${p.id}/tasks?label=none,${bug.id}`)).status).toBe(400);
+    const page = await app.request(`/api/projects/${p.id}/tasks/page?label=none`);
+    expect(page.status).toBe(200);
+    expect(((await page.json()) as { items: Item[]; total: number }).total).toBe(2);
+    expect((await app.request(`/api/projects/${p.id}/tasks/page?label=${bug.id},none`)).status).toBe(400);
+  });
+});
+
+describe('saved views over REST', () => {
+  type ViewRow = { id: string; projectId: string; name: string; tab: string; query: Record<string, string>; isDefault: boolean };
+  const base = (pid: string) => `/api/projects/${pid}/views`;
+
+  it('CRUD: 201, list by name, PATCH (default switch), DELETE 204, 409 duplicate, 400 unknown query key / bad tab / blank name, 404 unknown project', async () => {
+    const p = await createProject();
+    expect(await (await app.request(base(p.id))).json()).toEqual([]);
+    const res = await app.request(base(p.id), json('POST', { name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' } }));
+    expect(res.status).toBe(201);
+    const urgent = (await res.json()) as ViewRow;
+    expect(urgent).toMatchObject({ projectId: p.id, name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' }, isDefault: false });
+    const mine = (await (await app.request(base(p.id), json('POST', { name: 'Mine', tab: 'board', query: { agent: 'me' }, isDefault: true }))).json()) as ViewRow;
+    expect(mine.isDefault).toBe(true);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['Mine', 'Urgent']);
+
+    expect((await app.request(base(p.id), json('POST', { name: 'URGENT', tab: 'board', query: {} }))).status).toBe(409);
+    expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'board', query: { trash: '1' } }))).status).toBe(400);
+    expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'graph', query: {} }))).status).toBe(400);
+    expect((await app.request(base(p.id), json('POST', { name: ' ', tab: 'board', query: {} }))).status).toBe(400);
+    expect((await app.request('/api/projects/nope/views', json('POST', { name: 'x', tab: 'board', query: {} }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/views')).status).toBe(404);
+
+    const patched = await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'P0', isDefault: true, query: { priority: 'p0' } }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ name: 'P0', isDefault: true, query: { priority: 'p0' } });
+    const listed = (await (await app.request(base(p.id))).json()) as ViewRow[];
+    expect(listed.map((v) => [v.name, v.isDefault])).toEqual([['Mine', false], ['P0', true]]);
+    expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { query: { nope: '1' } }))).status).toBe(400);
+    expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'mine' }))).status).toBe(409);
+
+    expect((await app.request(`${base(p.id)}/${mine.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`${base(p.id)}/${mine.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['P0']);
+  });
+
+  it('PATCH / DELETE of a view under another project is 404', async () => {
+    const p = await createProject('one');
+    const q = await createProject('two');
+    const v = (await (await app.request(base(p.id), json('POST', { name: 'a', tab: 'board', query: {} }))).json()) as ViewRow;
+    expect((await app.request(`${base(q.id)}/${v.id}`, json('PATCH', { name: 'b' }))).status).toBe(404);
+    expect((await app.request(`${base(q.id)}/${v.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
+  });
+});

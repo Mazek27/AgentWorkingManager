@@ -1,5 +1,5 @@
-import { STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { Status, TaskFilter } from '@awm/shared';
+import { MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the search box (focused by the `/` shortcut). */
@@ -7,10 +7,11 @@ export const TASK_SEARCH_ID = 'task-search';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `from` / `to` (local `YYYY-MM-DD`, inclusive),
- * `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged list, CONTRACT "Pagination");
- * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving"). It widens the list, so it is a
- * view option, not a filter.
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
+ * (comma list of label ids, or `none`), `from` / `to`
+ * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
+ * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
+ * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
  */
 export interface UiFilters {
   status: Status | null;
@@ -18,12 +19,18 @@ export interface UiFilters {
   agent: string;
   /** A milestone id, `none` (tasks without one) or '' (all). */
   milestone: string;
+  /** Priorities to show (OR within the list); [] = all. */
+  priority: Priority[];
+  /** Label ids (tasks carrying any of them), `none` (tasks without labels) or [] (all). */
+  label: string[] | 'none';
   from: string;
   to: string;
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
   archived: boolean;
+  /** List order: board order (`position`, the default) or `priority` first. */
+  sort: TaskSort;
 }
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
@@ -43,18 +50,65 @@ export const EMPTY_FILTERS: UiFilters = {
   q: '',
   agent: '',
   milestone: '',
+  priority: [],
+  label: [],
   from: '',
   to: '',
   orphaned: false,
   needsInput: false,
   archived: false,
+  sort: 'position',
 };
 
-const PARAMS = ['status', 'q', 'agent', 'milestone', 'from', 'to', 'orphaned', 'needsInput', 'archived'] as const;
+/** Every URL param the List / Board filters own (others in the query string are kept). */
+export const FILTER_PARAMS = [
+  'status',
+  'q',
+  'agent',
+  'milestone',
+  'priority',
+  'label',
+  'from',
+  'to',
+  'orphaned',
+  'needsInput',
+  'archived',
+  'sort',
+] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
 const dateOrEmpty = (v: string | null) => (v && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
+/** `p0,p1` -> the known priorities, deduplicated, in URL order (unknown values are ignored). */
+const priorityList = (v: string | null): Priority[] => [
+  ...new Set(
+    (v ?? '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(isPriority),
+  ),
+];
+
+/**
+ * `label=none` -> `none`; `label=<id>,<id>` -> the ids, deduplicated, at most MAX_LABELS_PER_TASK (a `none` mixed in
+ * is dropped, so the server never sees the invalid mix).
+ */
+export function labelFilter(v: string | null): string[] | 'none' {
+  const parts = [
+    ...new Set(
+      (v ?? '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (parts.length === 1 && parts[0] === 'none') return 'none';
+  return parts.filter((p) => p !== 'none').slice(0, MAX_LABELS_PER_TASK);
+}
+
+/** Whether a label filter narrows the list (`none` or at least one id). */
+export const hasLabelFilter = (label: UiFilters['label']): boolean => label === 'none' || label.length > 0;
 
 /** Reads the filters from the URL; invalid values are ignored (never throws). */
 export function parseFilters(params: URLSearchParams): UiFilters {
@@ -64,33 +118,65 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     q: (params.get('q') ?? '').slice(0, TASK_FILTER_Q_MAX),
     agent: (params.get('agent') ?? '').trim(),
     milestone: (params.get('milestone') ?? '').trim(),
+    priority: priorityList(params.get('priority')),
+    label: labelFilter(params.get('label')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
+    sort: params.get('sort') === 'priority' ? 'priority' : 'position',
   };
+}
+
+/**
+ * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`) left out, so
+ * `applyFilterPatch` keeps them as they are in the URL (the board, which forces `sort: 'position'` in its effective
+ * filters, must not drop the List's `sort=priority`).
+ */
+export function clearFiltersPatch(): Partial<UiFilters> {
+  const { archived: _archived, sort: _sort, ...narrowing } = EMPTY_FILTERS;
+  return narrowing;
+}
+
+/** The URL after a filter change: `patch` over the filters parsed from `prev` (other params are kept). */
+export function applyFilterPatch(prev: URLSearchParams, patch: Partial<UiFilters>): URLSearchParams {
+  return toSearchParams({ ...parseFilters(prev), ...patch }, prev);
 }
 
 /** Writes `filters` over `base` (other params are kept); defaults are omitted from the URL. */
 export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLSearchParams {
   const out = new URLSearchParams(base);
-  for (const k of PARAMS) out.delete(k);
+  for (const k of FILTER_PARAMS) out.delete(k);
   if (filters.status) out.set('status', filters.status);
   if (filters.q.trim()) out.set('q', filters.q.trim());
   if (filters.agent) out.set('agent', filters.agent);
   if (filters.milestone) out.set('milestone', filters.milestone);
+  if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
+  if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
+  if (filters.sort === 'priority') out.set('sort', 'priority');
   return out;
 }
 
-/** Whether any narrowing filter is set (`archived` only widens the list, so it does not count). */
+/** Whether any narrowing filter is set (`archived` only widens the list and `sort` only orders it: neither counts). */
 export function hasActiveFilters(f: UiFilters): boolean {
-  return !!(f.status || f.q.trim() || f.agent || f.milestone || f.from || f.to || f.orphaned || f.needsInput);
+  return !!(
+    f.status ||
+    f.q.trim() ||
+    f.agent ||
+    f.milestone ||
+    f.priority.length > 0 ||
+    hasLabelFilter(f.label) ||
+    f.from ||
+    f.to ||
+    f.orphaned ||
+    f.needsInput
+  );
 }
 
 /** Local midnight (`end` = last millisecond) of a `YYYY-MM-DD` date, as an ISO UTC string. */
@@ -108,6 +194,8 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.agent ? { agent: f.agent } : {}),
     ...(f.milestone ? { milestone: f.milestone } : {}),
+    ...(f.priority.length > 0 ? { priority: f.priority } : {}),
+    ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -115,12 +203,13 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
   return Object.keys(q).length > 0 ? q : undefined;
 }
 
-/** The filters of the paged list (`GET /tasks/page`): the server query plus the derived-field toggles. */
+/** The filters of the paged list (`GET /tasks/page`): the server query plus the derived-field toggles and `sort`. */
 export function toPageFilter(f: UiFilters): TaskPageFilter {
   return {
     ...toApiQuery(f),
     ...(f.orphaned ? { orphaned: true } : {}),
     ...(f.needsInput ? { needsInput: true } : {}),
+    ...(f.sort === 'priority' ? { sort: 'priority' as const } : {}),
   };
 }
 
@@ -132,6 +221,8 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
   if (filter.milestone) p.set('milestone', filter.milestone);
+  if (filter.priority?.length) p.set('priority', filter.priority.join(','));
+  if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

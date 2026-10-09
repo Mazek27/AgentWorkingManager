@@ -4,6 +4,7 @@ import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import { isNavActive, projectIdFromPath } from '@/lib/nav';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { countLabel } from '@/lib/format/text';
+import type { SidebarViews } from '@/lib/views';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
 import { navItemVariants } from '@/components/ui/NavItem';
@@ -28,6 +29,8 @@ export interface SidebarProps {
   status: LiveStatus;
   /** Footer controls (theme, notifications, shortcuts); omitted in tests and in the mobile sheet copy. */
   controls?: ReactNode;
+  /** Saved views of the active project: listed indented under its row. */
+  views?: SidebarViews;
   /** Called after any link is clicked (the mobile sheet closes itself). */
   onNavigate?: () => void;
   /** Accessible name of the `<nav>`; the mobile sheet uses a different one so both can be mounted. */
@@ -53,7 +56,7 @@ function NavLink({ to, active, className, children }: { to: string; active: bool
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents, the projects group with purple dots for open
  * questions and "+ New project", and the live-updates footer. Pure: every count arrives as a prop.
  */
-export function Sidebar({ projects, inboxCount, liveCount, status, controls, onNavigate, label = 'Main' }: SidebarProps) {
+export function Sidebar({ projects, inboxCount, liveCount, status, controls, views, onNavigate, label = 'Main' }: SidebarProps) {
   const { pathname } = useLocation();
   const activeProjectId = projectIdFromPath(pathname);
   const live = LIVE_STATUS_UI[status];
@@ -101,6 +104,22 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, onN
                   {p.openQuestions > 0 && <Dot tone="purple" label={countLabel(p.openQuestions, 'open question')} />}
                 </Link>
               </Tip>
+              {views && views.projectId === p.id && views.items.length > 0 && (
+                <ul className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5" aria-label={`Saved views of ${p.name}`}>
+                  {views.items.map((v) => (
+                    <li key={v.id}>
+                      <Link
+                        to={v.href}
+                        className={navItemVariants({ active: v.active, className: 'min-h-6 py-1 text-[13px]' })}
+                        aria-current={v.active ? 'true' : undefined}
+                      >
+                        <span className="truncate">{v.name}</span>
+                        {v.isDefault && <span className="text-xs font-normal text-muted">default</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

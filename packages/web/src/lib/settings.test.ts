@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
-import { exportCountsText, fieldErrorsOf, generalDraftOf, generalPatch, generalProblem } from './settings';
+import { exportCountsText, fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem } from './settings';
 
 const project = {
   name: 'AgentWorkingManager',
   rootPath: 'C:\\code\\AgentWorkingManager',
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   description: null,
+  wipLimit: 0,
 };
 
 describe('General form', () => {
@@ -16,8 +17,15 @@ describe('General form', () => {
       rootPath: 'C:\\code\\AgentWorkingManager',
       repoUrl: 'https://github.com/owner/AgentWorkingManager',
       description: '',
+      wipLimit: '0',
     });
-    expect(generalDraftOf({ name: 'x', rootPath: null, repoUrl: null, description: 'd' })).toEqual({ name: 'x', rootPath: '', repoUrl: '', description: 'd' });
+    expect(generalDraftOf({ name: 'x', rootPath: null, repoUrl: null, description: 'd', wipLimit: 3 })).toEqual({
+      name: 'x',
+      rootPath: '',
+      repoUrl: '',
+      description: 'd',
+      wipLimit: '3',
+    });
   });
 
   it('generalPatch sends only changed fields, trimmed, emptied optionals as null; null when clean', () => {
@@ -28,12 +36,22 @@ describe('General form', () => {
     expect(generalPatch(project, { ...draft, name: 'AWM ' })).toEqual({ name: 'AWM' });
     expect(generalPatch(project, { ...draft, repoUrl: '', rootPath: '' })).toEqual({ repoUrl: null, rootPath: null });
     expect(generalPatch(project, { ...draft, description: 'Local task board.' })).toEqual({ description: 'Local task board.' });
+    expect(generalPatch(project, { ...draft, wipLimit: ' 2 ' })).toEqual({ wipLimit: 2 });
+    expect(generalPatch({ ...project, wipLimit: 2 }, { ...draft, wipLimit: '0' })).toEqual({ wipLimit: 0 });
+    expect(generalPatch(project, { ...draft, wipLimit: '101' })).toBeNull();
+    expect(generalPatch(project, { ...draft, wipLimit: '' })).toBeNull();
+  });
+
+  it('wipLimitProblem: a whole number from 0 to 100', () => {
+    expect(wipLimitProblem({ wipLimit: '0' })).toBeNull();
+    expect(wipLimitProblem({ wipLimit: '100' })).toBeNull();
+    for (const bad of ['', '-1', '101', '1.5', 'x']) expect(wipLimitProblem({ wipLimit: bad })).toMatch(/0 to 100/);
   });
 
   it('generalProblem: only the name is required', () => {
     expect(generalProblem(generalDraftOf(project))).toBeNull();
     expect(generalProblem({ ...generalDraftOf(project), name: '  ' })).toBe('Name is required.');
-    expect(generalProblem({ name: 'x', rootPath: '', repoUrl: '', description: '' })).toBeNull();
+    expect(generalProblem({ name: 'x' })).toBeNull();
   });
 
   it('fieldErrorsOf maps zod issues to fields and keeps the rest as a form message', () => {

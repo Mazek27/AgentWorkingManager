@@ -19,6 +19,7 @@ import {
   DOCUMENT_VERSIONS_KEPT,
   DocumentName,
   GetDocumentMcpInput,
+  LabelName,
   ListTasksInput,
   MAX_BULK_TASKS,
   MESSAGE_TEXT_MAX,
@@ -35,6 +36,7 @@ import {
   SetProjectNotesInput,
   MilestoneName,
   ScheduleName,
+  SetLabelInput,
   SetMilestoneInput,
   SetScheduleInput,
   SetTemplateInput,
@@ -85,6 +87,11 @@ const Id = z.string().min(1);
 export const MARKDOWN_TEXT =
   'Markdown (GFM): short paragraphs, "-" lists for enumerations, backticks for paths/commands/ids/SHAs, ' +
   'fenced code blocks for multi-line code/output.';
+/** create_task / create_tasks `priority` (CONTRACT "Priority and WIP limit"). */
+const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' low.";
+/** create_task / create_tasks `labels` (CONTRACT "Labels"). */
+const LABELS_TEXT = 'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
+const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -150,7 +157,8 @@ const scheduleResult = (s: Schedule) => ({
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents, decisions } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
+    services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -161,8 +169,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
-        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady, orphaned and hasNotes; no notes text: get_task has it), otherOpenCount ' +
+        'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (the ready todo/in_progress tasks you ' +
+        'may claim: unassigned, yours, or held by a stale agent (orphaned: true); yours first, then by priority (p0 first), ' +
+        'then board order; each item has priority, labels, blockedBy, isReady, orphaned and hasNotes but not the notes text, ' +
+        'which get_task returns), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
@@ -172,6 +182,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'line each, newest first; follow them; call list_decisions when truncated; null = none), ' +
         "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
         "milestones (names of the project's milestones: groups of tasks; pass one as list_tasks / create_task milestone), " +
+        "labels (names of the project's labels; pass them as create_task / update_task labels or one as list_tasks label), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
         '"in_review" instead of "done"; a human approves it or sends it back) ' +
@@ -208,13 +219,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'List tasks',
       description:
-        'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on), ' +
-        'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
-        'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
-        'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
-        'Pass milestone: "<name>" to list only the tasks of that milestone ("none" = tasks without one). ' +
-        'Items carry hasNotes instead of the notes text: read notes, noteEntries and documents with get_task. ' +
-        'Returns { tasks }.',
+        "Lists a project's tasks. Each item has priority, labels, subtask counts, blockedBy (ids of tasks it waits on), " +
+        'isReady (all of them done), orphaned (its agent stopped responding; claim_task may take it over) and hasNotes; ' +
+        'the notes text is not included: read notes, noteEntries and documents with get_task. ' +
+        'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
+        'milestone) and label: "<name>" ("none" = tasks without labels). Archived (old done) tasks are hidden unless ' +
+        'includeArchived: true. Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
+        'restore_task brings one back. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
@@ -227,13 +238,21 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
             : input.milestone.toLowerCase() === 'none'
               ? ('none' as const)
               : milestones.mustGetByName(input.projectId, input.milestone).id;
+        const label =
+          input.label === undefined
+            ? undefined
+            : input.label.toLowerCase() === 'none'
+              ? ('none' as const)
+              : [labels.mustGetByName(input.projectId, input.label).id];
         return {
           tasks: tasks
             .list(input.projectId, {
               status: input.status ? [input.status] : undefined,
+              priority: input.priority ? [input.priority] : undefined,
               includeArchived: input.includeArchived,
               deleted: input.deleted,
               milestone,
+              label,
             })
             .map(lean),
         };
@@ -270,7 +289,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
         'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
-        '(names: register_agent milestones / list_milestones). Returns the task with subtask ids.',
+        '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
+        'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
+        "template's labels are added). Returns the task with subtask ids.",
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -280,6 +301,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
         template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
+        priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
+        labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
+        labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
       },
     },
     (args) =>
@@ -296,7 +320,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, priority, labels) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -315,6 +339,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
+              priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
+              labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
+              labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
             }),
           )
           .min(1)
@@ -334,7 +361,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -367,6 +394,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         ),
         milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
         milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
+        priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
+        labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
+        labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -396,7 +426,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'Takes over orphaned tasks (held by a stale agent). ' +
         'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, or if it is not ready ' +
         '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
-        'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open).',
+        'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open). ' +
+        "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks).",
       inputSchema: {
         taskId: Id,
         agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
@@ -406,7 +437,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         const { agentId } = ClaimTaskInput.parse(rest);
         const detail = trim(tasks.claim(taskId, agentId));
-        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId) };
+        // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
+        const warning = tasks.wipWarning(agentId);
+        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId), ...(warning ? { wipWarning: warning } : {}) };
       }),
   );
 
@@ -807,14 +840,16 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'List templates',
       description:
         "Shows the project's task templates (named standard step lists, by name). Pass a name as create_task template " +
-        'to append its steps after your own subtasks. Returns { templates: [{ name, description, subtasks }] }.',
+        'to append its steps after your own subtasks (and add its labels). Returns { templates: [{ name, description, subtasks, labels }] }.',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
       run(() => {
         touch(agentId);
         return {
-          templates: templates.list(projectId).map((t) => ({ name: t.name, description: t.description, subtasks: t.subtasks })),
+          templates: templates
+            .list(projectId)
+            .map((t) => ({ name: t.name, description: t.description, subtasks: t.subtasks, labels: t.labels })),
         };
       }),
   );
@@ -825,13 +860,16 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'Set template',
       description:
         'Creates or replaces a project task template by name (case-insensitive): its ordered step titles, and the ' +
-        'description unless omitted. Only when the user asks to define one. Tasks already created from it are unchanged. ' +
-        'Returns { name, subtasks, created }.',
+        'description and labels unless omitted. Only when the user asks to define one. Tasks already created from it are unchanged. ' +
+        'Returns { name, subtasks, labels, created }.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName.describe('Template name, e.g. "feature" (unique per project, case-insensitive).'),
         subtasks: SetTemplateInput.shape.subtasks.describe(`Step titles in order (1-${TEMPLATE_STEPS_MAX}).`),
         description: SetTemplateInput.shape.description.describe('What the template is for; null clears it, omitted keeps it.'),
+        labels: SetTemplateInput.shape.labels.describe(
+          'Label names (existing, case-insensitive) added to tasks created from the template; [] clears, omitted keeps them.',
+        ),
         ...agentIdField,
       },
     },
@@ -839,7 +877,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         const input = SetTemplateInput.parse(rest);
         const { template, created } = templates.upsertByName(input, actorOf(agentId));
-        return { name: template.name, subtasks: template.subtasks, created };
+        return { name: template.name, subtasks: template.subtasks, labels: template.labels, created };
       }),
   );
 
@@ -976,6 +1014,58 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: schedules.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  server.registerTool(
+    'list_labels',
+    {
+      title: 'List labels',
+      description:
+        "Shows the project's labels (named, coloured tags; a task can carry several) with the number of tasks carrying " +
+        'each. Pass names as create_task / update_task labels, or one as list_tasks label. ' +
+        'Returns { labels: [{ name, color, taskCount }] }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return { labels: labels.list(projectId).map((l) => ({ name: l.name, color: l.color, taskCount: l.taskCount })) };
+      }),
+  );
+
+  server.registerTool(
+    'set_label',
+    {
+      title: 'Set label',
+      description:
+        'Creates a project label by name (case-insensitive), or changes the colour of the existing one (omitted color ' +
+        'keeps it; a new label without color gets the first unused palette colour). Only when the user asks to define one. ' +
+        'Returns { name, color, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: LabelName.describe('Label name, e.g. "bug" or "frontend" (unique per project, case-insensitive).'),
+        color: SetLabelInput.shape.color.describe('One of the palette colours.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetLabelInput.parse(rest);
+        const { label, created } = labels.upsertByName(input, actorOf(agentId));
+        return { name: label.name, color: label.color, created };
+      }),
+  );
+
+  server.registerTool(
+    'delete_label',
+    {
+      title: 'Delete label',
+      description:
+        'Deletes a project label by name (case-insensitive). Its tasks stay and lose the label. Returns { deleted: name }.',
+      inputSchema: { ...projectIdField, name: LabelName.describe('Label name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: labels.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   server.registerTool(

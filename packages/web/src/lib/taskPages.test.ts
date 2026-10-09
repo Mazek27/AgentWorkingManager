@@ -38,6 +38,13 @@ describe('taskPageQueryString', () => {
     );
   });
 
+  it('writes the priority filter and sort=priority (board order is the default, left out)', () => {
+    expect(taskPageQueryString({ priority: ['p0', 'p1'], sort: 'priority', limit: 50 }, 'c')).toBe(
+      '?priority=p0%2Cp1&sort=priority&limit=50&cursor=c',
+    );
+    expect(taskPageQueryString({ sort: 'position', limit: 50 })).toBe('?limit=50');
+  });
+
   it('starts without a cursor (first page) and leaves default toggles out', () => {
     expect(taskPageQueryString({ limit: 50 }, null)).toBe('?limit=50');
     expect(taskPageQueryString({ includeArchived: true, limit: 50 })).toBe('?includeArchived=true&limit=50');
@@ -143,6 +150,15 @@ describe('applyTaskMove', () => {
     const searched = pages(page(['a'], null, 1));
     const key = keys.taskPages('p1', { q: 'zzz', limit: 50 });
     expect(applyTaskMove(key, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    const prio = keys.taskPages('p1', { priority: ['p0'], limit: 50 });
+    expect(applyTaskMove(prio, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    for (const label of ['none', ['l1']] as const) {
+      const labelled = keys.taskPages('p1', { label: label === 'none' ? label : [...label], limit: 50 });
+      expect(applyTaskMove(labelled, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    }
+    // A priority-sorted list does not follow the board order either.
+    const sorted = keys.taskPages('p1', { sort: 'priority', limit: 50 });
+    expect(applyTaskMove(sorted, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
     const milestoneTasks = pages(page(['a', 'x'], null, 2));
     const msKey = ['tasks', 'p1', 'milestone', 'm1'];
     expect(ids(applyTaskMove(msKey, milestoneTasks, { id: 'x', beforeId: 'a' }, undefined))).toEqual([['x', 'a']]);
@@ -150,7 +166,7 @@ describe('applyTaskMove', () => {
 
   it('updates status and counts in the task index', () => {
     const index: TaskIndex = {
-      tasks: [{ id: 'x', title: 'X', status: 'todo', archivedAt: null }],
+      tasks: [{ id: 'x', title: 'X', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: null }],
       counts: { all: 1, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 },
     };
     const next = applyTaskMove(keys.taskIndex('p1', false), index, { id: 'x', status: 'done', beforeId: null }, undefined) as TaskIndex;
