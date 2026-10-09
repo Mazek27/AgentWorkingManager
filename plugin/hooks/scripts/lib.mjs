@@ -796,10 +796,20 @@ const GH_PR_MERGE_RE = new RegExp(`${BOUNDARY}gh${GH_OPTS}\\s+pr\\s+merge(?![\\w
  */
 export function gateCommand(command) {
   if (typeof command !== 'string') return '';
-  if (GH_PR_MERGE_RE.test(command)) return 'pr-merge';
-  if (GH_PR_CREATE_RE.test(command)) return 'pr-create';
-  if (GIT_PUSH_RE.test(command)) return 'push';
+  const text = blankQuoted(command);
+  if (GH_PR_MERGE_RE.test(text)) return 'pr-merge';
+  if (GH_PR_CREATE_RE.test(text)) return 'pr-create';
+  if (GIT_PUSH_RE.test(text)) return 'push';
   return '';
+}
+
+// Heredoc (header kept, body dropped), PowerShell here-strings, double- and single-quoted strings; leftmost wins.
+const QUOTED_RE =
+  /(<<-?[ \t]*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)|@'[\s\S]*?'@|@"[\s\S]*?"@|"(?:\\.|[^"\\])*"|'[^']*'/g;
+
+/** The command with the contents of quoted strings and heredoc bodies removed, so quoted text never matches. */
+function blankQuoted(command) {
+  return command.replace(QUOTED_RE, (m, header) => (header !== undefined ? header : '""'));
 }
 
 /** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
