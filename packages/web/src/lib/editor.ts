@@ -40,7 +40,7 @@ const fileUri = (id: string, label: string, scheme: string): EditorPreset => ({
 });
 
 const JB_HINT =
-  'Needs the JetBrains Toolbox app (it handles jetbrains:// links) and the project root path; the project is matched by the name of its folder.';
+  'Needs the JetBrains Toolbox app (it handles jetbrains:// links) and the project root path; the IDE matches the project by name, which is its folder name unless renamed in the IDE.';
 const jetbrains = (id: string, label: string, tool: string): EditorPreset => ({
   id,
   label: `${label} (JetBrains Toolbox)`,
@@ -52,8 +52,12 @@ const jetbrains = (id: string, label: string, tool: string): EditorPreset => ({
 /**
  * The presets, in select order. Add an editor by adding a row (`fileUri(...)` for `<scheme>://file/<abs>` handlers).
  * JetBrains tool tags: idea, pycharm, web-storm, php-storm, goland, rd (Rider), clion, rubymine, rustrover. JetBrains
- * does not document the Toolbox URL scheme (TBX-3965); the tags come from the community list
- * github.com/alanhe421/jetbrains-url-schemes.
+ * does not document the Toolbox URL scheme (TBX-3965). All tags except rustrover match the IDE's own "Copy Toolbox
+ * link" action (`IDE_TAGS` in `com.intellij.ide.actions.CopyTBXReferenceAction`, checked in PyCharm 2025.3), which
+ * builds the same `jetbrains://<tool>/navigate/reference?project=<IDE project name>&path=<rel path>` form; rustrover
+ * is missing there and comes from the community list github.com/alanhe421/jetbrains-url-schemes. Toolbox passes the
+ * URL to the IDE launcher: `webstorm64.exe "jetbrains://web-storm/navigate/reference?project=X&path=a.yml"` opened
+ * the file in a running WebStorm 2025.3.
  */
 export const EDITOR_PRESETS = [
   fileUri('vscode', 'VS Code', 'vscode'),
