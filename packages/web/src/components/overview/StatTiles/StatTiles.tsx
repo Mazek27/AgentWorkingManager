@@ -1,5 +1,6 @@
 import { tileLabels, type OverviewTileCounts } from '@/lib/overview';
 import { StatTile } from '@/components/ui/StatTile';
+import { MILESTONES_AT_RISK_ANCHOR } from '@/components/overview/MilestonesAtRisk';
 
 /**
  * The four Overview stat tiles (`minmax(200px, 1fr)` grid, gap 12px): "need your input" (purple panel) → Inbox,
@@ -13,6 +14,12 @@ export function StatTiles({ counts }: { counts: OverviewTileCounts }) {
       <StatTile value={counts.blocked} label={labels.blocked} tone="amber" to="#blocked" />
       <StatTile value={counts.inProgress} label={labels.inProgress} tone="accent" to="#progress" />
       <StatTile value={counts.agentsLive} label={labels.agentsLive} tone="green" to="/agents" />
+      <StatTile
+        value={counts.milestonesAtRisk}
+        label={labels.milestonesAtRisk}
+        tone={counts.milestonesAtRisk > 0 ? 'amber' : 'neutral'}
+        to={counts.milestonesAtRisk > 0 ? `#${MILESTONES_AT_RISK_ANCHOR}` : undefined}
+      />
     </div>
   );
 }
