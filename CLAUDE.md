@@ -8,12 +8,19 @@ Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `
 
 - Before anything else, make sure the AWM server is up, Docker first:
   1. `curl -s http://localhost:4000/api/health`. If it answers `{"status":"ok","name":"awm",...}`, go on.
-  2. Otherwise check Docker: `docker ps -a --filter name=^awm$`. If the `awm` container exists but is stopped, run `docker start awm`; if there is none, run `docker compose up -d --build` from the repo root (`docker-compose.yml`, data on the `awm-data` volume).
-  3. Re-check `/api/health` until it answers (a few seconds; the first build takes longer). If Docker itself is not available, or the container does not come up (`docker logs awm`), tell the user. Don't start a second instance with `pnpm serve` on :4000 without asking.
+  2. Otherwise check Docker: `docker compose -p agentworkingmanager ps -a` (services `proxy`, `awm-blue`, `awm-green`; the board is the proxy plus one running colour). If containers exist but are stopped, run `docker compose up -d proxy awm-blue` from the repo root (`docker-compose.yml`, data on the `agentworkingmanager_awm-data` volume); if there are none and no image, use `node scripts/deploy.mjs`. A leftover container named `awm` is the legacy layout: `node scripts/deploy.mjs --migrate-legacy` once.
+  3. Re-check `/api/health` until it answers (a few seconds; the first build takes longer). If Docker itself is not available, or the containers do not come up (`docker compose -p agentworkingmanager logs`), tell the user. Don't start a second instance with `pnpm serve` on :4000 without asking.
 - Then, at session start, run `/awm:awm-start` (registers the agent and lets you claim a task). For new work (a spec, feature, bug) use `/awm:awm-plan` to create a task with a subtask plan before writing code.
 - Follow the AWM protocol from the plugin / MCP instructions: subtask statuses, `add_links` after every commit, `ask_human` for decisions, `update_task` with `summary` + `dodConfirmed` when finished, `release_task` if you stop early.
 - Subagents you spawn work on their own AWM task or subtask (pass them the `taskId`), and they report through AWM too.
 - If the `awm` MCP server is still unavailable after that (plugin not installed, server not reachable), tell the user and ask before going on without the board. Don't silently skip it.
+
+## Updating the board container (zero downtime)
+
+- Always `node scripts/deploy.mjs` from the repo root. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. It builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
+- Announce on the board with `post_message` before deploying.
+- `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
+- Migrations must be expand/contract (old and new server run on one DB for a moment; see docs/CONTRACT.md). A migration that rebuilds, drops or renames a table needs a planned stop/start deploy, noted in the PR.
 
 ## Layout
 
