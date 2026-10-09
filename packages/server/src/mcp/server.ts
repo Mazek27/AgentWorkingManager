@@ -24,9 +24,14 @@ Protocol:
 
 Statuses: todo | in_progress | in_review | done | blocked (in_review only with the project's review gate: finished work waiting for the human; subtasks never use it). Open questions are separate from status: a task with openQuestions > 0 needs human input. All IDs (agentId, projectId, taskId, subtaskId) are returned by the tools; never invent them. Keep notes concise: a sentence or two, facts over narration. Use list_tasks / get_task to re-read state if unsure. The same data is also readable as MCP resources (awm://project/{projectId}/tasks, awm://task/{taskId}); all changes go through the tools. Done tasks are archived automatically after some days and hidden from list_tasks and register_agent; pass includeArchived: true to list_tasks to see them. Deleted tasks are hidden and report "not found (deleted)"; list_tasks with deleted: true shows them and restore_task brings one back. Do not keep working on a deleted task; tell the user.`;
 
-export function createMcpServer(services: Services): McpServer {
+export interface McpServerOptions {
+  /** Aborted on graceful shutdown: in-flight `wait_for_answer` calls return their timed-out result right away. */
+  shutdown?: AbortSignal;
+}
+
+export function createMcpServer(services: Services, opts: McpServerOptions = {}): McpServer {
   const server = new McpServer({ name: 'awm', version: serverVersion() }, { instructions: MCP_INSTRUCTIONS });
-  registerTools(server, services);
+  registerTools(server, services, opts);
   registerResources(server, services);
   return server;
 }
