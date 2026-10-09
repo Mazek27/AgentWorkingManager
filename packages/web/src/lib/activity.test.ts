@@ -27,6 +27,17 @@ describe('describeActivity (GitHub)', () => {
   });
 });
 
+describe('describeActivity (links)', () => {
+  it('counts files, commits and PRs', () => {
+    expect(
+      describeActivity(row('links.changed', { subtaskId: null, added: { files: [], commits: ['abc1234'], prs: ['u'] }, removed: { files: [], commits: [] } })),
+    ).toBe('linked 1 commit, 1 PR');
+    expect(
+      describeActivity(row('links.changed', { subtaskId: null, added: { files: [], commits: [] }, removed: { files: [], commits: [], prs: ['a', 'b'] } })),
+    ).toBe('unlinked 2 PRs');
+  });
+});
+
 describe('describeActivity (milestones)', () => {
   it('describes create, update and delete', () => {
     expect(describeActivity(row('milestone.created', { name: 'v1.0' }))).toBe('created milestone "v1.0"');

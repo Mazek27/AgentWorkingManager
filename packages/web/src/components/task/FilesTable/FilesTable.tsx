@@ -14,6 +14,7 @@ export function FilesTable({ task, project }: { task: TaskDetail; project?: Proj
       <LinkList
         files={task.files}
         commits={task.commits}
+        prs={task.prs}
         project={project}
         idPrefix="task-links"
         removing={update.isPending}

@@ -36,7 +36,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
@@ -434,8 +434,18 @@ export function createTasksService(
         nextLinks = { ...nextLinks, files: mergeFiles(nextLinks.files, handoff.files, root).next.slice(0, limit) };
       }
     }
-    const linkDiff = diffLinks(prevLinks, nextLinks);
-    const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+    // PRs: `prs` REPLACES the task's list (normalised, de-duplicated); the diff joins the same `links.changed`.
+    const nextPrs = input.prs !== undefined ? mergePrs([], input.prs).next : cur.prs;
+    const prsAdded = nextPrs.filter((u) => !cur.prs.includes(u));
+    const prsRemoved = cur.prs.filter((u) => !nextPrs.includes(u));
+    const prsChanged = prsAdded.length > 0 || prsRemoved.length > 0;
+    const fileDiff = diffLinks(prevLinks, nextLinks);
+    const linkDiff = {
+      added: { ...fileDiff.added, ...(prsAdded.length > 0 ? { prs: prsAdded } : {}) },
+      removed: { ...fileDiff.removed, ...(prsRemoved.length > 0 ? { prs: prsRemoved } : {}) },
+    };
+    const fileLinksChanged = !isEmptyLinks(fileDiff.added) || !isEmptyLinks(fileDiff.removed);
+    const linksChanged = fileLinksChanged || prsChanged;
 
     // Archiving: archived => done. Evaluated against the resulting status (status is applied first).
     const nextStatus = statusChanged ? input.status! : cur.status;
@@ -461,7 +471,8 @@ export function createTasksService(
         ...patch,
         ...(statusChanged ? { status: input.status } : {}),
         ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
-        ...(linksChanged ? nextLinks : {}),
+        ...(fileLinksChanged ? nextLinks : {}),
+        ...(prsChanged ? { prs: nextPrs } : {}),
         ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
         ...(archive ? { archivedAt: archive.archivedAt } : {}),
         updatedAt: now(),
@@ -1004,7 +1015,7 @@ export function createTasksService(
 
     /**
      * Appends files/commits (normalised, de-duplicated, SHA prefix rule) to the task, or to its subtask
-     * `subtaskId` (CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
+     * `subtaskId`, and PR URLs to the task (task-level only; CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
      * duplicates records no activity and emits no events. Never changes a status. `opts.at` (ISO) dates the
      * activity row only (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); `updatedAt` stays now.
      */
@@ -1021,15 +1032,31 @@ export function createTasksService(
         const target = sub ?? task;
         const files = mergeFiles(target.files, input.files ?? [], rootPathOf(db, task.projectId));
         const commits = mergeCommits(target.commits, input.commits ?? []);
+        // PRs are task-level (the schema rejects them with subtaskId), so they always merge into the task.
+        const prs = mergePrs(task.prs, input.prs ?? []);
         if (files.next.length > LINK_LIMITS.filesPerEntity) {
           throw new ConflictError(`Too many files linked (max ${LINK_LIMITS.filesPerEntity})`);
         }
         if (commits.next.length > LINK_LIMITS.commitsPerEntity) {
           throw new ConflictError(`Too many commits linked (max ${LINK_LIMITS.commitsPerEntity})`);
         }
-        const added: Links = { files: files.added, commits: commits.added };
-        const out: LinksResult = { taskId: id, subtaskId: sub?.id ?? null, files: files.next, commits: commits.next, added };
-        if (isEmptyLinks(added)) return out;
+        if (prs.next.length > LINK_LIMITS.prsPerEntity) {
+          throw new ConflictError(`Too many PRs linked (max ${LINK_LIMITS.prsPerEntity})`);
+        }
+        const added: LinksResult['added'] = {
+          files: files.added,
+          commits: commits.added,
+          ...(prs.added.length > 0 ? { prs: prs.added } : {}),
+        };
+        const out: LinksResult = {
+          taskId: id,
+          subtaskId: sub?.id ?? null,
+          files: files.next,
+          commits: commits.next,
+          prs: prs.next,
+          added,
+        };
+        if (isEmptyLinks(added) && prs.added.length === 0) return out;
 
         const ts = now();
         if (sub) {
@@ -1037,7 +1064,7 @@ export function createTasksService(
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
         } else {
-          db.update(tasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
+          db.update(tasks).set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
         }
         deps.activity.record({
           projectId: task.projectId,

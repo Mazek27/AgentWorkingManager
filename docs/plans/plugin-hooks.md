@@ -35,7 +35,7 @@ Binding for every task below.
   `PUT /api/tasks/:id/subtasks/sync`, `PATCH /api/subtasks/:id`. Never queued: GETs, register, heartbeat, subtask creation.
 - **Original-time header.** `X-AWM-Original-Timestamp: <ISO-8601>`; honoured only by `POST /api/tasks/:id/links` and
   `POST /api/tasks/:id/notes` (activity row `createdAt`, note entry `createdAt`). Never 400s.
-- **Migrations.** Main's latest is `0018_note_entries_documents`. This milestone adds `0019_task_prs` (Task 4) and
+- **Migrations.** Main's latest is `0018_note_entries_documents`. This milestone adds `0019_task_prs` (Task 4; landed as `0023_task_prs`) and
   `0020_subtask_effort` (Task 5). Parallel branches (`feat/board-organization` and others) also add migrations: at
   rebase time renumber ours to follow whatever main has (ids sort lexicographically in `runMigrations`; never reuse an
   id that main already applied).
@@ -297,7 +297,7 @@ Depends on Task 1 (`sendOrQueue`, `outputText`), Task 2 (`sessionActor`).
 `components/task/FilesTable/FilesTable.tsx`, `components/tasks/TaskChips/TaskChips.tsx` (+ tests), plugin README.
 
 **Steps**
-1. Migration `0019_task_prs`: `ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';` Drizzle:
+1. Migration `0023_task_prs` (renumbered from `0019`: main took 0019-0022): `ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';` Drizzle:
    `prs: text('prs', {mode: 'json'}).$type<string[]>().notNull().$defaultFn(() => [])` (not selected for lists,
    like `files`).
 2. Shared: `LINK_LIMITS.prsPerCall = 20`, `LINK_LIMITS.prsPerEntity = 20`;

@@ -59,6 +59,8 @@ export const LINK_LIMITS = {
   commitsPerCall: 50,
   filesPerEntity: 200,
   commitsPerEntity: 100,
+  prsPerCall: 20,
+  prsPerEntity: 20,
 } as const;
 
 /** A file path (repo-relative preferred); normalised server-side (slashes, `./`, rootPath prefix). */
@@ -68,6 +70,9 @@ export const CommitShaSchema = z
   .string()
   .trim()
   .regex(/^[0-9a-fA-F]{7,40}$/, 'commit must be a 7-40 char hex SHA');
+
+/** A pull request URL (http(s) only, safe as an `href`); query, hash and a trailing `/` are dropped server-side. */
+export const PrUrlSchema = z.url({ protocol: /^https?$/ }).max(500);
 
 export const LinksSchema = z.object({
   files: z.array(z.string()),
@@ -277,6 +282,8 @@ export const TaskWithCountsSchema = TaskSchema.extend({
   orphaned: z.boolean(),
   /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
   openQuestions: z.number().int(),
+  /** Number of pull requests linked to the task (CONTRACT "Links"); the URLs are on the detail only. */
+  prCount: z.number().int(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -1105,6 +1112,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   files: z.array(z.string()),
   /** Commit SHAs linked to the task itself; only on the detail. */
   commits: z.array(z.string()),
+  /** Pull request URLs linked to the task (task-level only); only on the detail. */
+  prs: z.array(z.string()),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -1558,6 +1567,8 @@ export const UpdateTaskInput = z.object({
   files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
   /** REPLACES the task's linked commits (`[]` clears); use add_links to append. */
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
+  /** REPLACES the task's linked pull request URLs (`[]` clears); use add_links to append. */
+  prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerEntity).optional(),
   /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
   /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
@@ -1609,9 +1620,15 @@ export const AddLinksInput = z
     subtaskId: Id.optional(),
     files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerCall).optional(),
     commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
+    /** Pull request URLs; task-level only (400 together with `subtaskId`). */
+    prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
   })
-  .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) > 0, {
-    message: 'provide files or commits',
+  .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
+    message: 'provide files, commits or prs',
+  })
+  .refine((v) => !(v.subtaskId && v.prs?.length), {
+    message: 'prs are task-level: omit subtaskId',
+    path: ['prs'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 
@@ -1621,7 +1638,10 @@ export const LinksResultSchema = z.object({
   subtaskId: Id.nullable(),
   files: z.array(z.string()),
   commits: z.array(z.string()),
-  added: LinksSchema,
+  /** The task's linked pull request URLs (also for a subtask target: PRs are task-level). */
+  prs: z.array(z.string()),
+  /** What this call added; `prs` only when it added any. */
+  added: LinksSchema.extend({ prs: z.array(z.string()).optional() }),
 });
 export type LinksResult = z.infer<typeof LinksResultSchema>;
 

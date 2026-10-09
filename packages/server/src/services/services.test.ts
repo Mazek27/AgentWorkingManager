@@ -1641,6 +1641,7 @@ describe('links', () => {
       subtaskId: null,
       files: ['a.ts', 'b.ts'],
       commits: ['abc1234'],
+      prs: [],
       added: { files: ['a.ts', 'b.ts'], commits: ['abc1234'] },
     });
     const again = svc.tasks.addLinks(task.id, { files: ['b.ts', 'c.ts'] }, actor);
@@ -1805,6 +1806,69 @@ describe('links', () => {
     expect(listed).not.toHaveProperty('commits');
     const { claimableTasks } = register('bob');
     expect(claimableTasks[0]).not.toHaveProperty('files');
+  });
+
+  it('add appends PR URLs to the task (normalised: trailing slash, query, hash) and records added.prs', () => {
+    const { agent, project, task, actor } = setup();
+    const pr = 'https://github.com/o/r/pull/7';
+    const r = svc.tasks.addLinks(task.id, { prs: [`${pr}/`] }, actor);
+    expect(r).toMatchObject({ taskId: task.id, subtaskId: null, prs: [pr], added: { files: [], commits: [], prs: [pr] } });
+    expect(linkActivity(task.id)[0]).toMatchObject({
+      agentId: agent.id,
+      payload: { subtaskId: null, added: { files: [], commits: [], prs: [pr] }, removed: { files: [], commits: [] } },
+    });
+    // Duplicates after normalising: no activity, no events, no `added.prs`.
+    events.length = 0;
+    const n = linkActivity(task.id).length;
+    const dup = svc.tasks.addLinks(task.id, { prs: [`${pr}?w=1`, `${pr}#discussion`] }, actor);
+    expect(dup).toMatchObject({ prs: [pr], added: { files: [], commits: [] } });
+    expect(dup.added).not.toHaveProperty('prs');
+    expect(linkActivity(task.id)).toHaveLength(n);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+    // A commit-only call keeps the task's prs in the result and records no `prs` key.
+    const commit = svc.tasks.addLinks(task.id, { commits: ['abc1234'] }, actor);
+    expect(commit.prs).toEqual([pr]);
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: null,
+      added: { files: [], commits: ['abc1234'] },
+      removed: { files: [], commits: [] },
+    });
+    expect(svc.tasks.get(task.id)!.prs).toEqual([pr]);
+    const [listed] = svc.tasks.list(project.id);
+    expect(listed).toMatchObject({ prCount: 1 });
+    expect(listed).not.toHaveProperty('prs');
+  });
+
+  it('throws ConflictError over 20 PRs per task, without writing', () => {
+    const { task } = setup();
+    const prs = Array.from({ length: 20 }, (_, i) => `https://github.com/o/r/pull/${i + 1}`);
+    svc.tasks.addLinks(task.id, { prs });
+    expect(() => svc.tasks.addLinks(task.id, { prs: ['https://github.com/o/r/pull/99'] })).toThrow(
+      new ConflictError('Too many PRs linked (max 20)'),
+    );
+    expect(svc.tasks.get(task.id)!.prs).toHaveLength(20);
+    // Re-adding a linked one is still fine at the cap.
+    expect(svc.tasks.addLinks(task.id, { prs: [prs[0]!] }).prs).toHaveLength(20);
+  });
+
+  it('tasks.update with prs replaces the list and records removed/added prs in links.changed', () => {
+    const { project, task, actor } = setup();
+    const a = 'https://github.com/o/r/pull/1';
+    const b = 'https://github.com/o/r/pull/2';
+    svc.tasks.addLinks(task.id, { prs: [a] }, actor);
+    const d = svc.tasks.update(task.id, { prs: [`${b}/`, b] }, actor);
+    expect(d.prs).toEqual([b]);
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: null,
+      added: { files: [], commits: [], prs: [b] },
+      removed: { files: [], commits: [], prs: [a] },
+    });
+    expect(svc.activity.listForTask(task.id, 50).some((x) => x.type === 'task.updated')).toBe(false);
+    const n = linkActivity(task.id).length;
+    svc.tasks.update(task.id, { prs: [b] }, actor);
+    expect(linkActivity(task.id)).toHaveLength(n);
+    expect(svc.tasks.update(task.id, { prs: [] }, actor).prs).toEqual([]);
+    expect(svc.tasks.list(project.id)[0]).toMatchObject({ prCount: 0 });
   });
 
   it('projects.update normalises repoUrl (trailing slash, .git) and null clears it', () => {
