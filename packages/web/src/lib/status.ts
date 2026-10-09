@@ -42,6 +42,8 @@ export interface StatusStyle {
   mark: { glyph: string; className: string };
   /** Subtask glyph of the inbox task summary. */
   glyph: { glyph: string; className: string };
+  /** Graph tab node (SVG): box fill, box stroke and status-text fill. */
+  graph: { fill: string; stroke: string; text: string };
 }
 
 export const STATUS_STYLE: Record<Status, StatusStyle> = {
@@ -53,6 +55,7 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     bar: { projects: 'bg-col-todo', metrics: 'bg-dot-idle' },
     mark: { glyph: '', className: 'border-line-input text-transparent' },
     glyph: { glyph: '○', className: 'text-col-todo' },
+    graph: { fill: 'fill-chip', stroke: 'stroke-col-todo', text: 'fill-fg-body' },
   },
   in_progress: {
     label: 'In progress',
@@ -62,6 +65,7 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     bar: { projects: 'bg-accent', metrics: 'bg-accent' },
     mark: { glyph: '~', className: 'border-accent bg-accent-chip text-accent-text' },
     glyph: { glyph: '●', className: 'text-accent' },
+    graph: { fill: 'fill-accent-chip', stroke: 'stroke-accent', text: 'fill-accent-text' },
   },
   blocked: {
     label: 'Blocked',
@@ -71,6 +75,7 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     bar: { projects: 'bg-amber', metrics: 'bg-amber-bar' },
     mark: { glyph: '!', className: 'border-amber bg-amber-chip text-amber-text' },
     glyph: { glyph: '●', className: 'text-amber' },
+    graph: { fill: 'fill-amber-chip', stroke: 'stroke-amber', text: 'fill-amber-text' },
   },
   in_review: {
     label: 'In review',
@@ -81,6 +86,7 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     // Subtasks never take in_review; the mark / glyph only complete the record.
     mark: { glyph: '?', className: 'border-purple bg-purple-chip text-purple-text' },
     glyph: { glyph: '◐', className: 'text-purple' },
+    graph: { fill: 'fill-purple-chip', stroke: 'stroke-purple', text: 'fill-purple-text' },
   },
   done: {
     label: 'Done',
@@ -90,6 +96,7 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     bar: { projects: 'bg-green', metrics: 'bg-green' },
     mark: { glyph: '✓', className: 'border-green bg-green text-white' },
     glyph: { glyph: '✓', className: 'font-bold text-green' },
+    graph: { fill: 'fill-green-chip', stroke: 'stroke-green', text: 'fill-green-text' },
   },
 };
 

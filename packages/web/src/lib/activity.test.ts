@@ -27,6 +27,16 @@ describe('describeActivity (GitHub)', () => {
   });
 });
 
+describe('describeActivity (priority and WIP limit)', () => {
+  it('names the changed priority / wipLimit fields; task.created reads the same with a priority', () => {
+    expect(describeActivity(row('task.updated', { changed: ['priority'] }))).toBe('updated task (priority)');
+    expect(describeActivity(row('project.updated', { changed: ['wipLimit'] }))).toBe('updated the project (wipLimit)');
+    expect(describeActivity(row('task.created', { title: 'Plain', subtaskCount: 0, status: 'todo', priority: 'p0' }))).toBe(
+      'created task "Plain"',
+    );
+  });
+});
+
 describe('describeActivity (milestones)', () => {
   it('describes create, update and delete', () => {
     expect(describeActivity(row('milestone.created', { name: 'v1.0' }))).toBe('created milestone "v1.0"');
@@ -61,6 +71,36 @@ describe('describeActivity (decisions)', () => {
   it('tolerates a payload without number, title or changed fields', () => {
     expect(describeActivity(row('decision.rejected', {}))).toBe('rejected ADR-? ""');
     expect(describeActivity(row('decision.updated', adr))).toBe('updated ADR-3 "Use SQLite" (fields)');
+  });
+});
+
+describe('describeActivity (views)', () => {
+  it('describes view create, update and delete', () => {
+    expect(describeActivity(row('view.created', { name: 'Urgent', tab: 'list', isDefault: false }))).toBe('saved view "Urgent"');
+    expect(describeActivity(row('view.created', { name: 'Mine', tab: 'board', isDefault: true }))).toBe('saved view "Mine" (default)');
+    expect(describeActivity(row('view.updated', { name: 'P0', changed: ['name', 'isDefault'] }))).toBe('updated view "P0" (name, isDefault)');
+    expect(describeActivity(row('view.deleted', { name: 'Old' }))).toBe('deleted view "Old"');
+  });
+});
+
+describe('describeActivity (labels)', () => {
+  it('describes label create, update and delete', () => {
+    expect(describeActivity(row('label.created', { name: 'bug', color: 'red' }))).toBe('created label "bug"');
+    expect(describeActivity(row('label.updated', { name: 'Defect', changed: ['name', 'color'] }))).toBe(
+      'updated label "Defect" (name, color)',
+    );
+    expect(describeActivity(row('label.deleted', { name: 'bug', detachedTasks: 0 }))).toBe('deleted label "bug"');
+    expect(describeActivity(row('label.deleted', { name: 'bug', detachedTasks: 3 }))).toBe('deleted label "bug" (removed from 3 tasks)');
+  });
+
+  it('describes a task.updated labels diff, alone or after other changed fields', () => {
+    expect(describeActivity(row('task.updated', { changed: ['labels'], labels: { added: ['api'], removed: ['ui', 'docs'] } }))).toBe(
+      'added label "api", removed labels "ui", "docs"',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['title', 'labels'], labels: { added: ['a', 'b'], removed: [] } }))).toBe(
+      'updated task (title); added labels "a", "b"',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['title'] }))).toBe('updated task (title)');
   });
 });
 

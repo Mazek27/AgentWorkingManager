@@ -16,10 +16,12 @@ import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { TrashView } from '@/components/tasks/TrashView';
 import { Button } from '@/components/ui/Button';
+import { ViewBar } from '@/components/views/ViewBar';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { reorderHint } from '@/lib/projectTasks';
 import { LIST_SHORTCUTS } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
@@ -46,11 +48,13 @@ export function ListPage() {
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <div className="flex flex-wrap items-start gap-6">
         <section aria-label="Tasks" className="flex min-w-0 flex-[3_1_520px] flex-col gap-3">
+          <ViewBar projectId={projectId} tab="list" />
           <TaskFilterBar
             filters={pt.filters}
             counts={counts}
             agents={agents}
             milestones={pt.milestones.data ?? []}
+            labels={pt.labels.data ?? []}
             onChange={pt.changeFilters}
             showReview={project.reviewRequired}
             trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
@@ -118,9 +122,7 @@ export function ListPage() {
                 <ShortcutsFooter shortcuts={LIST_SHORTCUTS} className="items-center gap-4">
                   {visible.length > 1 && (
                     <li>
-                      {reorderable
-                        ? 'Drag a row to reorder'
-                        : `Clear the filters${pt.filters.archived ? ' and hide archived tasks' : ''} to reorder`}
+                      {reorderable ? 'Drag a row to reorder' : reorderHint(pt.filters, filtersActive)}
                     </li>
                   )}
                 </ShortcutsFooter>

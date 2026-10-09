@@ -92,7 +92,10 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     return ctx.mutate(() => {
       const cur = mustGet(id);
       const patch: Partial<
-        Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired'>
+        Pick<
+          Project,
+          'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
+        >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
@@ -118,6 +121,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           patch.agentCleanup = next;
         }
       }
+      if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
       }

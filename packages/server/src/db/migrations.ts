@@ -511,4 +511,58 @@ CREATE TABLE IF NOT EXISTS leases (
 );
 `,
   },
+  {
+    // Task priority + per-agent WIP limit (CONTRACT "Priority and WIP limit"). Additive only; existing tasks get
+    // 'p2' (normal) and existing projects 0 (WIP limit off). The text order p0 < p1 < p2 < p3 is the priority order.
+    id: '0025_task_priority_wip',
+    sql: `
+ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'p2' CHECK (priority IN ('p0', 'p1', 'p2', 'p3'));
+ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS tasks_project_priority_idx ON tasks(project_id, priority, position);
+`,
+  },
+  {
+    // Task labels (CONTRACT "Labels"): per-project named labels (name unique case-insensitively, colour = one of the
+    // LABEL_COLORS keys) and the task <-> label join. Templates keep label ids (JSON) so a rename never breaks them.
+    // A trashed task keeps its task_labels rows; `awm purge` and a label delete cascade.
+    id: '0026_labels',
+    sql: `
+CREATE TABLE IF NOT EXISTS labels (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  color TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS labels_project_name_uq ON labels(project_id, name);
+CREATE TABLE IF NOT EXISTS task_labels (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS task_labels_label_idx ON task_labels(label_id);
+ALTER TABLE task_templates ADD COLUMN label_ids TEXT NOT NULL DEFAULT '[]';
+`,
+  },
+  {
+    // Saved views (CONTRACT "Saved views"): a named set of List / Board URL params (JSON) plus the tab it opens.
+    // Name unique per project case-insensitively; at most one default per project (partial unique index).
+    id: '0027_views',
+    sql: `
+CREATE TABLE IF NOT EXISTS views (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  tab TEXT NOT NULL DEFAULT 'board' CHECK (tab IN ('board', 'list')),
+  query TEXT NOT NULL DEFAULT '{}',
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS views_project_name_uq ON views(project_id, name);
+CREATE UNIQUE INDEX IF NOT EXISTS views_project_default_uq ON views(project_id) WHERE is_default = 1;
+`,
+  },
 ];

@@ -1,0 +1,128 @@
+import { useMemo, useState } from 'react';
+import { useMilestones, useTasks, useUpdateTask } from '@/api/queries';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { EmptyState } from '@/components/common/EmptyState';
+import { Loading } from '@/components/common/Loading';
+import { DependencyGraph } from '@/components/graph/DependencyGraph';
+import { DragLine } from '@/components/graph/DragLine';
+import { GraphToolbar } from '@/components/graph/GraphToolbar';
+import { UnlinkedTasks } from '@/components/graph/UnlinkedTasks';
+import { useProjectLayout } from '@/components/shell/ProjectLayout';
+import { Card } from '@/components/ui/Card';
+import { useEdgeDrag } from '@/hooks/useEdgeDrag';
+import { useHotkeys } from '@/hooks/useHotkeys';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
+import { connectPatch, connectProblem, layoutGraph } from '@/lib/graphLayout';
+
+const parseMilestone = (raw: string | null) => raw ?? '';
+const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
+
+/** A proposed edge: `to` waits for `from`; the titles as at the drop (the dialog shows the current ones). */
+interface PendingEdge {
+  from: string;
+  to: string;
+  titles: Record<string, string>;
+}
+
+/**
+ * `/projects/:id/graph` (tab after List): the `blockedBy` dependency graph of the project's live, non-archived tasks
+ * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, tasks without any dependency listed below it. A
+ * dependency is dragged from a task's handle (graph node or unlinked row) onto another task; after the client checks
+ * and a confirmation, the dependent's `blockedBy` is saved (`PATCH /api/tasks/:id`, built from the tasks as they are at
+ * save time; the server rejects cycles with 409, shown in the dialog).
+ */
+export function GraphPage() {
+  const { project } = useProjectLayout();
+  const [milestone, setMilestone] = useSearchParamState('milestone', parseMilestone, { default: '' });
+  const [done, setDone] = useSearchParamState('done', parseDone, { default: '' });
+  const showDone = done === '1';
+  const tasks = useTasks(project.id, milestone ? { milestone } : undefined);
+  const milestones = useMilestones(project.id);
+  const update = useUpdateTask();
+  const [pending, setPending] = useState<PendingEdge | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+
+  const all = tasks.data;
+  const layout = useMemo(() => layoutGraph(all ?? [], { showDone }), [all, showDone]);
+  const shownCount = layout.nodes.length + layout.unlinked.length;
+
+  const { drag, start, cancel } = useEdgeDrag((from, to) => {
+    const why = connectProblem(from, to, all ?? []);
+    setProblem(why);
+    if (why) return;
+    const titles = Object.fromEntries((all ?? []).filter((t) => t.id === from || t.id === to).map((t) => [t.id, t.title]));
+    setSaveProblem(null);
+    setPending({ from, to, titles });
+  });
+  useHotkeys({
+    Escape: () => {
+      if (drag) cancel();
+      else if (problem) setProblem(null);
+      else return false;
+    },
+  });
+
+  const title = (id: string) => all?.find((t) => t.id === id)?.title ?? pending?.titles[id] ?? '';
+  const ref = (id: string) => `'#${id} ${title(id)}'`;
+  const save = () => {
+    if (!pending) return;
+    // From the current list, not the drop-time snapshot: an SSE refresh may have changed the dependent's blockedBy.
+    const patch = connectPatch(pending.from, pending.to, all ?? []);
+    if (!patch.ok) {
+      setSaveProblem(patch.problem);
+      return;
+    }
+    setSaveProblem(null);
+    update.mutate({ id: patch.id, projectId: project.id, patch: { blockedBy: patch.blockedBy } }, { onSuccess: () => setPending(null) });
+  };
+
+  return (
+    <div className="flex flex-col gap-[18px]">
+      <GraphToolbar
+        milestones={milestones.data ?? []}
+        milestone={milestone}
+        onMilestoneChange={setMilestone}
+        showDone={showDone}
+        onShowDoneChange={(on) => setDone(on ? '1' : '')}
+        counts={{ tasks: shownCount, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
+      />
+
+      {problem && (
+        <p role="status" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
+          {problem}
+        </p>
+      )}
+      {tasks.isPending && <Loading />}
+      {tasks.error && !all && <EmptyState title="Could not load the tasks" description={tasks.error.message} />}
+      {all && shownCount === 0 && <EmptyState title="No tasks in this view" description="Pick another milestone or turn on Show done." />}
+      {all && shownCount > 0 && layout.nodes.length === 0 && (
+        <EmptyState
+          title="No dependencies yet"
+          description="Drag the handle of a task below onto another task to make that task wait for it, or add blockedBy on a task page."
+        />
+      )}
+      {all && layout.nodes.length > 0 && (
+        <Card className="p-3">
+          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={start} />
+        </Card>
+      )}
+      {layout.unlinked.length > 0 && <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={start} />}
+      <DragLine drag={drag} />
+
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && setPending(null)}
+        title="Add dependency"
+        confirmLabel="Add dependency"
+        pendingLabel="Saving..."
+        danger={false}
+        mutation={update}
+        error={saveProblem ? new Error(saveProblem) : update.error}
+        onConfirm={save}
+      >
+        {pending && `Make ${ref(pending.to)} wait for ${ref(pending.from)}?`}
+      </ConfirmDialog>
+    </div>
+  );
+}

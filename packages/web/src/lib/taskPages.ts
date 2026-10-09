@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryKey } from '@tanstack/react-query';
-import type { Status, TaskFilter, TaskIndex, TaskPage, TaskWithCounts } from '@awm/shared';
+import type { Status, TaskFilter, TaskIndex, TaskPage, TaskSort, TaskWithCounts } from '@awm/shared';
 import { moveBefore } from './reorder';
 import { taskFilterParams } from './taskFilters';
 
@@ -8,8 +8,11 @@ export const LIST_PAGE = 50;
 /** Tasks per page of each Board column. */
 export const BOARD_COLUMN_PAGE = 20;
 
-/** The filters of `GET /api/projects/:id/tasks/page` (CONTRACT "Pagination"): the task list filters plus the derived ones. */
-export type TaskPageFilter = TaskFilter & { orphaned?: boolean; needsInput?: boolean };
+/**
+ * The filters of `GET /api/projects/:id/tasks/page` (CONTRACT "Pagination"): the task list filters plus the derived
+ * ones and the order (`sort`, absent = board order).
+ */
+export type TaskPageFilter = TaskFilter & { orphaned?: boolean; needsInput?: boolean; sort?: TaskSort };
 /** One paged task list: its filters and page size (part of the query key). */
 export type TaskPageParams = TaskPageFilter & { limit: number };
 
@@ -33,6 +36,7 @@ export function taskPageQueryString(params: TaskPageParams, cursor?: string | nu
   const p = taskFilterParams(params);
   if (params.orphaned) p.set('orphaned', 'true');
   if (params.needsInput) p.set('needsInput', 'true');
+  if (params.sort === 'priority') p.set('sort', 'priority');
   p.set('limit', String(params.limit));
   if (cursor) p.set('cursor', cursor);
   return `?${p.toString()}`;
@@ -89,9 +93,24 @@ function pageParamsOf(key: QueryKey): TaskPageParams | null {
   return key[2] === 'page' && key[3] && typeof key[3] === 'object' ? (key[3] as TaskPageParams) : null;
 }
 
-/** A paged list narrowed by status at most, so a task that moves into it can be placed there. */
+/**
+ * A paged list in board order narrowed by status at most, so a task that moves into it can be placed there (a
+ * priority-sorted list does not follow the board order).
+ */
 function onlyStatusFilter(p: TaskPageParams): boolean {
-  return !p.q && !p.agent && !p.milestone && !p.updatedFrom && !p.updatedTo && !p.orphaned && !p.needsInput && !p.deleted;
+  return (
+    !p.q &&
+    !p.agent &&
+    !p.milestone &&
+    !p.priority?.length &&
+    !p.label &&
+    !p.updatedFrom &&
+    !p.updatedTo &&
+    !p.orphaned &&
+    !p.needsInput &&
+    !p.deleted &&
+    p.sort !== 'priority'
+  );
 }
 
 /** The task object of `id` in any cached list (arrays or pages), for placing it in a list that did not hold it. */

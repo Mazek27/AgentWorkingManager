@@ -15,6 +15,7 @@ import {
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   UpdateTaskInput,
+  type ClaimTaskResult,
 } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { AGENT_HEADER, actorFrom } from '../actor.js';
@@ -65,7 +66,11 @@ export function taskRoutes(s: Services) {
   app.post('/:id/claim', (c) => {
     const agentId = actorFrom(c, s)?.agentId;
     if (!agentId) return noAgent(c);
-    return c.json(s.tasks.claim(c.req.param('id'), agentId));
+    const detail = s.tasks.claim(c.req.param('id'), agentId);
+    // Computed after the claim committed: the WIP limit only warns, it never blocks (CONTRACT "Priority and WIP limit").
+    const wipWarning = s.tasks.wipWarning(agentId);
+    const result: ClaimTaskResult = wipWarning ? { ...detail, wipWarning } : detail;
+    return c.json(result);
   });
 
   app.post('/:id/release', async (c) => {

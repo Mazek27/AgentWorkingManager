@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  DEFAULT_PRIORITY,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
+  MAX_LABELS_PER_TASK,
   MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
   isDodStatus,
@@ -34,7 +36,7 @@ import {
   type Trash,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { projects, subtasks, taskDependencies, tasks } from '../db/schema.js';
+import { labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -48,6 +50,7 @@ import { undoData, type NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
+import type { LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { TemplatesService } from './templates.js';
 import {
@@ -58,6 +61,7 @@ import {
   dependencyRefs,
   decodeTaskCursor,
   dependentIds,
+  inProgressOf,
   liveTask,
   needsInputTask,
   orphanedTask,
@@ -81,6 +85,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Statuses `listOpenRefs` includes (the open ones agents work on: not done, not waiting for review). */
 const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'] as const satisfies readonly Status[];
+/** WIP warning: at most this many held tasks are listed, titles clipped to this many chars. */
+const WIP_LIST_MAX = 5;
+const WIP_TITLE_MAX = 60;
 
 /** 409 for `in_review` in a project without the review gate (CONTRACT "Review gate"). */
 export const REVIEW_GATE_OFF_MESSAGE =
@@ -192,8 +199,10 @@ export interface GetTaskOptions {
   activityLimit?: number;
 }
 
-type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId'>>;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId'] as const;
+type TaskPatch = Partial<
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority'>
+>;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -206,6 +215,7 @@ export function createTasksService(
     questions: QuestionsService;
     templates: TemplatesService;
     milestones: MilestonesService;
+    labels: LabelsService;
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
     documents: DocumentsService;
@@ -231,6 +241,34 @@ export function createTasksService(
     if (m.projectId !== projectId) throw new ConflictError(`Milestone ${m.name} belongs to another project`);
     return m.id;
   };
+
+  /**
+   * The labels an input asks for (CONTRACT "Labels"): `labels` (names, case-insensitive; NotFoundError lists the
+   * available ones) wins over `labelIds` (NotFoundError for an unknown id, ConflictError for another project's
+   * label); deduplicated; undefined = not mentioned.
+   */
+  const resolveLabels = (
+    projectId: string,
+    input: { labels?: string[]; labelIds?: string[] },
+  ): { id: string; name: string }[] | undefined => {
+    if (input.labels !== undefined) return deps.labels.resolveNames(projectId, input.labels);
+    if (input.labelIds !== undefined) return deps.labels.resolveIds(projectId, input.labelIds);
+    return undefined;
+  };
+
+  const assertLabelCount = (n: number) => {
+    if (n > MAX_LABELS_PER_TASK) throw new ConflictError(`Too many labels (max ${MAX_LABELS_PER_TASK})`);
+  };
+
+  /** The task's current labels (id + name), by name. */
+  const labelsOfTask = (taskId: string): { id: string; name: string }[] =>
+    db
+      .select({ id: labels.id, name: labels.name })
+      .from(taskLabels)
+      .innerJoin(labels, eq(labels.id, taskLabels.labelId))
+      .where(eq(taskLabels.taskId, taskId))
+      .orderBy(asc(labels.name))
+      .all();
 
   const touch = (actor: Actor) => {
     if (actor?.agentId) deps.agents.touch(actor.agentId);
@@ -409,6 +447,22 @@ export function createTasksService(
       if (holder) throw new ConflictError(`Task is held by ${holder.name}; use claim_task`);
     }
     const changed: string[] = Object.keys(patch);
+    // Labels REPLACE the set (`[]` clears); the name diff goes into the `task.updated` payload.
+    const wantedLabels = resolveLabels(cur.projectId, input);
+    // `before` = the replaced label ids, sorted: time travel undoes the set with it (`before.labels`).
+    let labelDiff:
+      | { add: { id: string; name: string }[]; remove: { id: string; name: string }[]; before: string[] }
+      | undefined;
+    if (wantedLabels !== undefined) {
+      assertLabelCount(wantedLabels.length);
+      const current = labelsOfTask(id);
+      const add = wantedLabels.filter((l) => !current.some((c) => c.id === l.id));
+      const remove = current.filter((c) => !wantedLabels.some((l) => l.id === c.id));
+      if (add.length > 0 || remove.length > 0) {
+        labelDiff = { add, remove, before: current.map((c) => c.id).sort() };
+        changed.push('labels');
+      }
+    }
     const statusChanged = input.status !== undefined && input.status !== cur.status;
     const project = deps.projects.mustGet(cur.projectId);
     if (statusChanged) assertReviewGate(project, input.status, actor);
@@ -508,6 +562,15 @@ export function createTasksService(
       })
       .where(eq(tasks.id, id))
       .run();
+    if (labelDiff) {
+      if (labelDiff.remove.length > 0) {
+        db.delete(taskLabels)
+          .where(and(eq(taskLabels.taskId, id), inArray(taskLabels.labelId, labelDiff.remove.map((l) => l.id))))
+          .run();
+      }
+      const ts = now();
+      for (const l of labelDiff.add) db.insert(taskLabels).values({ taskId: id, labelId: l.id, createdAt: ts }).run();
+    }
     const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
     if (statusChanged) {
       deps.activity.record({
@@ -521,8 +584,13 @@ export function createTasksService(
     }
     if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
     if (changed.length > 0) {
-      // Time travel undoes the row with the replaced values (`undoData`).
-      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...undoData(cur, Object.keys(patch), notesVersionId) } });
+      const labelsPayload = labelDiff
+        ? { labels: { added: labelDiff.add.map((l) => l.name), removed: labelDiff.remove.map((l) => l.name) } }
+        : {};
+      // Time travel undoes the row with the replaced values (`undoData`; the label set as `before.labels`, ids).
+      const undo = undoData(cur, Object.keys(patch), notesVersionId);
+      if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
+      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...undo } });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
@@ -563,8 +631,14 @@ export function createTasksService(
     opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; emit: boolean },
   ): { task: TaskRow; subtaskIds: string[] } => {
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
-    const template = input.template ? deps.templates.mustGetByName(project.id, input.template) : null;
+    const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
+    const template = fromTemplate?.template ?? null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
+    // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
+    const explicitLabels = resolveLabels(project.id, input) ?? [];
+    const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
+    const taskLabelList = [...explicitLabels, ...templateLabels.filter((l) => !explicitLabels.some((e) => e.id === l.id))];
+    assertLabelCount(taskLabelList.length);
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
     const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
@@ -584,9 +658,11 @@ export function createTasksService(
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
+        priority: input.priority ?? DEFAULT_PRIORITY,
       })
       .returning()
       .get();
+    for (const l of taskLabelList) db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const titles = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
@@ -598,8 +674,10 @@ export function createTasksService(
           title: task.title,
           subtaskCount: titles.length,
           status: task.status,
+          priority: task.priority,
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
+          ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
         },
@@ -633,12 +711,13 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), keyset `cursor` (InvalidInputError when malformed), `total` of all matches.
+     * (in SQL, so pages are never thinned), `sort` (board order or priority first; the trash ignores it), keyset
+     * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
-      const { limit, cursor, orphaned, needsInput, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : 'board';
+      const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
+      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : 'board';
       const where = and(
         taskFilterWhere(projectId, filter),
         orphaned ? orphanedTask : undefined,
@@ -813,6 +892,9 @@ export function createTasksService(
      * `done` (ConflictError otherwise, nothing written) and records `task.archived {auto: false}`; `archived: false`
      * records `task.unarchived {reason: 'manual'}`; leaving `done` on an archived task unarchives it
      * (`task.unarchived {reason: 'reopened'}`). A value equal to the current state is a no-op. Both bump `updatedAt`.
+     * Labels (CONTRACT "Labels"): `labels` (names) or `labelIds` replace the set (`[]` clears); a change adds
+     * `'labels'` to `task.updated` `changed` with `labels {added, removed}` (names); an unknown label is a
+     * NotFoundError, another project's a ConflictError (nothing written).
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       // Touch first: becoming done may remove the actor (CONTRACT "Agent cleanup"), which a later touch would undo.
@@ -915,6 +997,23 @@ export function createTasksService(
       });
       deps.agents.touch(agentId);
       return mustGetDetail(id);
+    },
+
+    /**
+     * The WIP warning for `agentId` (CONTRACT "Priority and WIP limit"): text when the project's `wipLimit` is > 0 and
+     * the agent holds more live in_progress tasks than that, else undefined. Read-only (no activity, no event); the
+     * claim REST route / MCP tool call it after the claim committed, so it never changes the claim.
+     */
+    wipWarning(agentId: string): string | undefined {
+      const agent = deps.agents.mustGet(agentId);
+      const limit = deps.projects.mustGet(agent.projectId).wipLimit;
+      if (limit <= 0) return undefined;
+      const held = inProgressOf(db, agentId);
+      if (held.length <= limit) return undefined;
+      const clip = (title: string) => (title.length > WIP_TITLE_MAX ? `${title.slice(0, WIP_TITLE_MAX - 1)}…` : title);
+      const listed = held.slice(0, WIP_LIST_MAX).map((t) => `#${t.id} '${clip(t.title)}'`);
+      const list = listed.join(', ') + (held.length > WIP_LIST_MAX ? ', …' : '');
+      return `WIP limit exceeded: you now have ${held.length} tasks in progress (limit ${limit}): ${list}. Finish or release_task one before taking more.`;
     },
 
     /**

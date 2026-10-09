@@ -1,6 +1,6 @@
 // Pure helpers of the project Settings tab (docs/plans/ui-redesign-a.md section 3.9): the General form's
 // dirty state and patch, server 400 details per field, and the "Export and trash" counts line.
-import type { Project, UpdateProjectInput } from '@awm/shared';
+import { WIP_LIMIT_MAX, type Project, type UpdateProjectInput } from '@awm/shared';
 import { countLabel } from '@/lib/format';
 import { isApiError, zodIssues } from './errors';
 
@@ -10,11 +10,13 @@ export interface GeneralDraft {
   rootPath: string;
   repoUrl: string;
   description: string;
+  /** WIP limit per agent as typed (`0` = off). */
+  wipLimit: string;
 }
 
-export const GENERAL_FIELDS = ['name', 'rootPath', 'repoUrl', 'description'] as const satisfies readonly (keyof GeneralDraft)[];
+export const GENERAL_FIELDS = ['name', 'rootPath', 'repoUrl', 'description', 'wipLimit'] as const satisfies readonly (keyof GeneralDraft)[];
 
-type GeneralSource = Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description'>;
+type GeneralSource = Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'wipLimit'>;
 
 export function generalDraftOf(project: GeneralSource): GeneralDraft {
   return {
@@ -22,12 +24,26 @@ export function generalDraftOf(project: GeneralSource): GeneralDraft {
     rootPath: project.rootPath ?? '',
     repoUrl: project.repoUrl ?? '',
     description: project.description ?? '',
+    wipLimit: String(project.wipLimit),
   };
 }
 
-/** Client-side problem of the draft (the server checks the same): only the name is required. */
-export function generalProblem(draft: GeneralDraft): string | null {
+/** Client-side problem of the name (the server checks the same): it is required. */
+export function generalProblem(draft: Pick<GeneralDraft, 'name'>): string | null {
   return draft.name.trim() === '' ? 'Name is required.' : null;
+}
+
+/** The typed WIP limit as a number, or null when it is not a whole number in 0..WIP_LIMIT_MAX. */
+function wipLimitOf(draft: Pick<GeneralDraft, 'wipLimit'>): number | null {
+  const text = draft.wipLimit.trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n <= WIP_LIMIT_MAX ? n : null;
+}
+
+/** Client-side problem of the WIP limit (the server checks the same range). */
+export function wipLimitProblem(draft: Pick<GeneralDraft, 'wipLimit'>): string | null {
+  return wipLimitOf(draft) === null ? `Enter a whole number from 0 to ${WIP_LIMIT_MAX} (0 = off).` : null;
 }
 
 /**
@@ -44,6 +60,8 @@ export function generalPatch(project: GeneralSource, draft: GeneralDraft): Updat
   if (repoUrl !== project.repoUrl) patch.repoUrl = repoUrl;
   const description = draft.description.trim() || null;
   if (description !== project.description) patch.description = description;
+  const wipLimit = wipLimitOf(draft);
+  if (wipLimit !== null && wipLimit !== project.wipLimit) patch.wipLimit = wipLimit;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

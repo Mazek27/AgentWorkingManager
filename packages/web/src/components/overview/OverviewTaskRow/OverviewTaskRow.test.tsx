@@ -36,6 +36,7 @@ function task(over: Partial<OverviewTask> = {}): OverviewTask {
     title: 'GitHub import: map labels to templates',
     status: 'in_progress',
     openQuestions: 0,
+    labels: [],
     assignedAgentId: 'a1',
     assignedAgent: agent(),
     subtaskCounts: { total: 5, todo: 2, in_progress: 0, done: 3, blocked: 0 },

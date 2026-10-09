@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskIndex } from '@awm/shared';
-import { NO_COUNTS, archivableCount, moreFiltersCount, navColumns, taskIndexOf } from './projectTasks';
+import { NO_COUNTS, archivableCount, moreFiltersCount, navColumns, reorderHint, taskIndexOf } from './projectTasks';
 import { EMPTY_FILTERS, type UiFilters } from './taskFilters';
 
 const t = (id: string, status: 'todo' | 'in_progress' | 'blocked' | 'done', extra: Partial<{ orphaned: boolean; openQuestions: number; archivedAt: string | null }> = {}) => ({
@@ -29,7 +29,9 @@ describe('taskIndexOf', () => {
   });
 
   it('takes the task index entries of GET /tasks/index', () => {
-    const entries: TaskIndex['tasks'] = [{ id: 'x', title: 'X', status: 'blocked', archivedAt: null }];
+    const entries: TaskIndex['tasks'] = [
+      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null },
+    ];
     const index = taskIndexOf(entries);
     expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });
   });
@@ -61,5 +63,19 @@ describe('moreFiltersCount', () => {
     expect(
       moreFiltersCount({ ...EMPTY_FILTERS, milestone: 'm1', orphaned: true, needsInput: true, archived: true }, true),
     ).toBe(5);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, priority: ['p0', 'p1'] })).toBe(1);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: ['l1', 'l2'] })).toBe(1);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: 'none', priority: ['p0'] })).toBe(2);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: [] })).toBe(0);
+  });
+});
+
+describe('reorderHint', () => {
+  it('names what to undo to get the full list in board order back', () => {
+    expect(reorderHint(EMPTY_FILTERS, true)).toBe('Clear the filters to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, true)).toBe('Clear the filters and hide archived tasks to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, false)).toBe('Hide archived tasks to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, false)).toBe('Sort by board order to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, true)).toBe('Clear the filters and sort by board order to reorder');
   });
 });

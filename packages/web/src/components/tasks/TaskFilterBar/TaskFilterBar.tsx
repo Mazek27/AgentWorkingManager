@@ -1,11 +1,21 @@
-import type { Agent, Milestone, Status } from '@awm/shared';
+import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/labels';
+import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
 import { statusLabel } from '@/lib/status';
-import { EMPTY_FILTERS, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
+import {
+  clearFiltersPatch,
+  hasActiveFilters,
+  hasLabelFilter,
+  type FilterChange,
+  type FilterCounts,
+  type UiFilters,
+} from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
@@ -23,25 +33,35 @@ const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
 /** The date inputs: 13px text at the full field padding (`py-2`, 36.56px tall). */
 const DATE_INPUT = 'py-2';
 
+const PRIORITY_FILTER_OPTIONS = priorityOptions();
+const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
+  { value: 'position', label: 'Sort: board order' },
+  { value: 'priority', label: 'Sort: priority' },
+];
+
 /**
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
  * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
- * has any), last-updated date range and "Clear filters" (which keeps "Show archived").
+ * has any), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
+ * names one), the sort (board order / priority), last-updated date range and "Clear filters"
+ * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
- * tab bar). The "In review" tab shows with `showReview` (the project's review gate), while tasks are in review, or
- * while it is the filter (CONTRACT "Review gate").
+ * tab bar); `hideSort` drops the sort (board columns keep board order). The "In review" tab shows with `showReview`
+ * (the project's review gate), while tasks are in review, or while it is the filter (CONTRACT "Review gate").
  */
 export function TaskFilterBar({
   filters,
   counts,
   agents,
   milestones = [],
+  labels = [],
   onChange,
   hideStatus = false,
   hideSearch = false,
   hideAgent = false,
+  hideSort = false,
   showReview = false,
   trash,
 }: {
@@ -50,10 +70,13 @@ export function TaskFilterBar({
   agents: Agent[];
   /** The project's milestones; the select is shown only when there are any (or the URL names one). */
   milestones?: Milestone[];
+  /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
+  labels?: ProjectLabel[];
   onChange: FilterChange;
   hideStatus?: boolean;
   hideSearch?: boolean;
   hideAgent?: boolean;
+  hideSort?: boolean;
   /** The project has the review gate on: always offer the "In review" tab. */
   showReview?: boolean;
   /** "Trash N" toggle at the end of the pills (CONTRACT "Soft delete"); shown while n > 0 or open. */
@@ -144,6 +167,38 @@ export function TaskFilterBar({
             options={milestoneOptions}
           />
         )}
+        <MultiSelect
+          aria-label="Priority"
+          size="sm"
+          className={FILTER_SELECT}
+          value={filters.priority}
+          onValueChange={(priority) => onChange({ priority: priority as Priority[] })}
+          options={PRIORITY_FILTER_OPTIONS}
+          placeholder="All priorities"
+          summary={(picked) => `Priority: ${picked.map((o) => PRIORITY_STYLE[o.value as Priority].short).join(', ')}`}
+        />
+        {(labels.length > 0 || hasLabelFilter(filters.label)) && (
+          <MultiSelect
+            aria-label="Labels"
+            size="sm"
+            className={FILTER_SELECT}
+            value={labelFilterValue(filters.label)}
+            onValueChange={(next) => onChange({ label: pickLabelFilter(filters.label, next) })}
+            options={labelFilterOptions(labels, filters.label)}
+            placeholder="All labels"
+            summary={(picked) => (filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`)}
+          />
+        )}
+        {!hideSort && (
+          <Select
+            aria-label="Sort"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.sort}
+            onValueChange={(sort) => onChange({ sort })}
+            options={SORT_OPTIONS}
+          />
+        )}
         <Label variant="inline">
           Updated
           <Input
@@ -170,7 +225,7 @@ export function TaskFilterBar({
             onChange={(e) => onChange({ to: e.target.value })}
           />
         </Label>
-        {active && <Button onClick={() => onChange({ ...EMPTY_FILTERS, archived: filters.archived })}>Clear filters</Button>}
+        {active && <Button onClick={() => onChange(clearFiltersPatch())}>Clear filters</Button>}
       </div>
     </div>
   );

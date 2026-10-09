@@ -5,14 +5,18 @@ import {
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
+  LABEL_COLORS,
+  PRIORITIES,
   QUESTION_STATUSES,
   STATUSES,
+  VIEW_TABS,
   SUBTASK_STATUSES,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Status,
+  type ViewQuery,
   type WebhookDeliveryEvent,
   type WebhookEnvelope,
   type WebhookEventType,
@@ -37,6 +41,8 @@ export const projects = sqliteTable('projects', {
     .$type<AgentCleanup>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
+  /** Max live in_progress tasks per agent before claim_task warns (CONTRACT "Priority and WIP limit"); 0 = off. */
+  wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
@@ -72,6 +78,8 @@ export const taskTemplates = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
+    labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -97,6 +105,25 @@ export const milestones = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('milestones_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Named per-project labels (CONTRACT "Labels"). `name` is COLLATE NOCASE in the DDL, so the unique index makes
+ * names unique per project case-insensitively. `color` is one of LABEL_COLORS (a palette key, not a hex value).
+ */
+export const labels = sqliteTable(
+  'labels',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color', { enum: LABEL_COLORS }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('labels_project_name_uq').on(t.projectId, t.name)],
 );
 
 export const agents = sqliteTable(
@@ -151,11 +178,14 @@ export const tasks = sqliteTable(
     deletedAt: text('deleted_at'),
     /** The milestone the task belongs to (CONTRACT "Milestones"); null = none. Cleared when the milestone is deleted. */
     milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
+    /** 'p0' urgent .. 'p3' low (CONTRACT "Priority and WIP limit"); the text order is the priority order. */
+    priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
+    index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
@@ -321,6 +351,21 @@ export const taskDependencies = sqliteTable(
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
   ],
+);
+
+/** Task <-> label join (CONTRACT "Labels"). Kept while the task is in the trash; cascades on purge / label delete. */
+export const taskLabels = sqliteTable(
+  'task_labels',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    labelId: text('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index('task_labels_label_idx').on(t.labelId)],
 );
 
 /** Questions to the human about a task (CONTRACT "Questions"). Removed with their task (CASCADE). */
@@ -518,6 +563,31 @@ export const projectDigests = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [index('project_digests_due_idx').on(t.nextRunAt)],
+);
+
+/**
+ * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
+ * insensitively); `query` = flat JSON object of List / Board URL params; at most one `is_default` row per project
+ * (partial unique index in the DDL).
+ */
+export const views = sqliteTable(
+  'views',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tab: text('tab', { enum: VIEW_TABS }).notNull().default('board'),
+    query: text('query', { mode: 'json' }).$type<ViewQuery>().notNull(),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('views_project_name_uq').on(t.projectId, t.name),
+    uniqueIndex('views_project_default_uq').on(t.projectId).where(sql`${t.isDefault} = 1`),
+  ],
 );
 
 /**

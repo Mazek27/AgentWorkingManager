@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
-import { useProject, useProjectAgents } from '@/api/queries';
+import { useProject, useProjectAgents, useViews } from '@/api/queries';
+import { useHotkeys } from '@/hooks/useHotkeys';
+import { ViewPicker } from '@/components/views/ViewPicker';
+import { useDefaultViewRedirect } from './useDefaultViewRedirect';
 import { activeProjectTab, type ProjectTab } from '@/lib/nav';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -22,13 +25,19 @@ const ACTION_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['board', 'list
  */
 export function ProjectLayout() {
   const { projectId = '' } = useParams();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const project = useProject(projectId);
   const agents = useProjectAgents(projectId);
   const tab = activeProjectTab(pathname);
   const newTask = useDisclosure();
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
   const openNewTask = newTask.onOpen;
+  // Saved views: `v` opens the picker on every project tab; the default view opens when entering the project.
+  const views = useViews(projectId);
+  const picker = useDisclosure();
+  const openPicker = picker.onOpen;
+  useHotkeys({ v: () => (tab === null ? false : openPicker()) });
+  useDefaultViewRedirect(projectId, views.data, { tab, search });
 
   const agentList = useMemo(() => agents.data ?? [], [agents.data]);
   const ctx = useMemo<ProjectOutletContext | null>(
@@ -59,6 +68,7 @@ export function ProjectLayout() {
       <TabBarSlotContext.Provider value={slotEl}>
         <Outlet context={ctx} />
       </TabBarSlotContext.Provider>
+      <ViewPicker projectId={projectId} {...picker.dialogProps} />
       <Dialog {...newTask.dialogProps}>
         <DialogContent title="New task">
           <NewTaskForm projectId={projectId} onDone={newTask.onClose} />

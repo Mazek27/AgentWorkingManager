@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Agent, Milestone } from '@awm/shared';
+import type { Agent, Label, Milestone } from '@awm/shared';
 import { moreFiltersCount } from '@/lib/projectTasks';
 import type { FilterChange, FilterCounts, UiFilters } from '@/lib/taskFilters';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
@@ -15,7 +15,8 @@ export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
 /**
  * Board filters (spec 2.3 / 3.1): the search box (`/`) and the "Agent: all" menu (a Select in the secondary-button
  * look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
- * (milestone, date range, orphaned, needs input, show archived, trash) under the tab bar, so every URL filter stays
+ * (milestone, priority, labels, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
+ * order) under the tab bar, so every URL filter stays
  * reachable. The disclosure opens by itself when a deep link activates one of those.
  */
 export function BoardFilters({
@@ -23,6 +24,7 @@ export function BoardFilters({
   counts,
   agents,
   milestones = [],
+  labels = [],
   onChange,
   trash,
 }: {
@@ -30,6 +32,7 @@ export function BoardFilters({
   counts: FilterCounts;
   agents: Agent[];
   milestones?: Milestone[];
+  labels?: Label[];
   onChange: FilterChange;
   trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
@@ -68,10 +71,12 @@ export function BoardFilters({
             counts={counts}
             agents={agents}
             milestones={milestones}
+            labels={labels}
             onChange={onChange}
             hideStatus
             hideSearch
             hideAgent
+            hideSort
             trash={trash}
           />
         </Card>
