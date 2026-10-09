@@ -75,7 +75,7 @@ export function GeneralSection({ project }: { project: Project }) {
             />
           </FormField>
         </div>
-        <FormField id="g-repo" label="Repository URL" labelVariant="strong" hint="Used to link files and commits on tasks." error={errors.repoUrl}>
+        <FormField id="g-repo" label="Repository URL" labelVariant="strong" hint="Used to link commits on tasks (and files, with the Repository editor)." error={errors.repoUrl}>
           <Input
             id="g-repo"
             type="url"

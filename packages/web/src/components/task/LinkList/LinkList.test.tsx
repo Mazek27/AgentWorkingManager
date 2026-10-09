@@ -1,16 +1,21 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setEditorPrefs } from '@/hooks/useEditorPrefs';
+import { DEFAULT_EDITOR_PREFS } from '@/lib/editor';
+import { renderStatic } from '@/test/renderStatic';
 import { LinkList } from './LinkList';
 
-const project = { rootPath: null, repoUrl: 'https://github.com/o/r' };
+const project = { rootPath: '/home/me/r', repoUrl: 'https://github.com/o/r' };
 const links = { files: ['src/a.ts'], commits: ['abcdef1234567'] };
 
+afterEach(() => setEditorPrefs(DEFAULT_EDITOR_PREFS));
+
 describe('LinkList', () => {
-  it('lists files first, then commits as short SHAs, with the full value as tooltip', () => {
+  it('lists files first, then commits as short SHAs; files open in VS Code by default, commits on the repo', () => {
     const html = renderToStaticMarkup(<LinkList {...links} project={project} />);
     expect(html).toContain('font-mono text-xs');
     expect(html.indexOf('src/a.ts')).toBeLessThan(html.indexOf('abcdef1<'));
-    expect(html).toContain('href="https://github.com/o/r/blob/HEAD/src/a.ts"');
+    expect(html).toContain('href="vscode://file/home/me/r/src/a.ts"');
     expect(html).toContain('href="https://github.com/o/r/commit/abcdef1234567"');
     expect(html).toContain('data-tip="abcdef1234567"');
     expect(html).toContain('>file<');
@@ -19,9 +24,44 @@ describe('LinkList', () => {
     expect(html).not.toContain('Add links');
   });
 
-  it('renders plain text without a link target', () => {
-    const html = renderToStaticMarkup(<LinkList files={['src/a.ts']} commits={[]} project={undefined} />);
-    expect(html).toContain('<span class="min-w-0 break-all" data-state="closed" data-tip="src/a.ts">src/a.ts</span>');
+  it('opens editor links in the same tab and repository links in a new one', () => {
+    const editor = renderToStaticMarkup(<LinkList {...links} project={project} />);
+    expect(/<a[^>]*href="vscode:[^>]*>/.exec(editor)?.[0]).not.toContain('target=');
+    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/commit[^>]*>/.exec(editor)?.[0]).toContain('target="_blank" rel="noreferrer noopener"');
+    setEditorPrefs({ editor: 'repo', customTemplate: '' });
+    const repo = renderToStaticMarkup(<LinkList {...links} project={project} />);
+    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/blob\/HEAD\/src\/a.ts"[^>]*>/.exec(repo)?.[0]).toContain('target="_blank"');
+  });
+
+  it('follows the editor chosen in the settings', () => {
+    setEditorPrefs({ editor: 'pycharm', customTemplate: '' });
+    expect(renderToStaticMarkup(<LinkList {...links} project={project} />)).toContain(
+      'href="jetbrains://pycharm/navigate/reference?project=r&amp;path=src/a.ts"',
+    );
+    setEditorPrefs({ editor: 'custom', customTemplate: 'myed://{relPath}' });
+    expect(renderToStaticMarkup(<LinkList {...links} project={project} />)).toContain('href="myed://src/a.ts"');
+    setEditorPrefs({ editor: 'none', customTemplate: '' });
+    const none = renderToStaticMarkup(<LinkList {...links} project={project} />);
+    expect(none).not.toContain('vscode:');
+    expect(none).not.toContain('myed:');
+    expect(none).toContain('Editor links are off');
+    expect(none).toContain('href="https://github.com/o/r/commit/abcdef1234567"');
+  });
+
+  it('renders plain text with the reason as tooltip when there is no link target', () => {
+    const html = renderStatic(<LinkList files={['src/a.ts']} commits={['abcdef1234567']} project={undefined} />);
+    expect(html).not.toContain('<a ');
+    expect(html).toContain('<span class="min-w-0 break-all" data-state="closed" data-tip="src/a.ts\nSet the project root path in Settings → General to open files in VS Code.">src/a.ts</span>');
+    expect(html).toContain('abcdef1234567\nSet the Repository URL in Settings → General to link commits.');
+  });
+
+  it('links commits of a GitLab project and of a project with only a GitHub repo', () => {
+    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} project={{ rootPath: null, repoUrl: 'https://gitlab.com/g/p' }} />)).toContain(
+      'href="https://gitlab.com/g/p/-/commit/abcdef1"',
+    );
+    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} project={{ githubRepo: 'o/r' }} />)).toContain(
+      'href="https://github.com/o/r/commit/abcdef1"',
+    );
   });
 
   it('adds unlink buttons and the Add links button when editable', () => {
