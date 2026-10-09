@@ -42,6 +42,11 @@ export function invalidateDecisions(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateViews(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'view.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 export function invalidateLabels(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'label.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });

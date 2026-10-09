@@ -120,6 +120,7 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: s
   { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
   { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
   { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
+  { keys: ['v'], action: 'Pick a saved view', where: 'Project tabs' },
   { keys: ['1', '2', '3', '4'], action: 'Range 6h / 24h / 7d / 30d', where: 'Timeline' },
   { keys: ['1-9'], action: 'Pick an option of the selected question (again to unpick)', where: 'Inbox' },
   { keys: ['Ctrl+Enter'], action: 'Send the answer', where: 'Inbox' },
@@ -149,6 +150,7 @@ export const LIST_SHORTCUTS: ReadonlyArray<FooterShortcut> = [
   { keys: ['n'], label: 'new task' },
   { keys: ['/'], label: 'search' },
   { keys: ['t'], label: 'timeline' },
+  { keys: ['v'], label: 'views' },
 ];
 
 /** Inbox list pane (`variant="text"`): `j / k next, previous · 1–9 pick an option · Ctrl Enter send`. */

@@ -47,6 +47,7 @@ const GROUP_OF: Record<string, string> = {
   template: 'Project',
   decision: 'Project',
   label: 'Project',
+  view: 'Project',
 };
 const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Other'];
 

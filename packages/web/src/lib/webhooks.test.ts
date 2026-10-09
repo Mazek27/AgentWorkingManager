@@ -50,6 +50,8 @@ describe('event picker', () => {
     expect(groups.find((g) => g.label === 'Questions')?.types).toContain('question.asked');
     expect(groups.find((g) => g.label === 'Notes & links')?.types).toEqual(expect.arrayContaining(['document.attached', 'document.deleted']));
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('document.attached');
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['view.created', 'view.updated', 'view.deleted']));
+    expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('view.created');
   });
 
   it('labels and presets', () => {

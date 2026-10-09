@@ -168,6 +168,12 @@ function describe(a: Activity): string {
       const n = Number(p.detachedTasks) || 0;
       return `deleted label "${str(p.name)}"${n > 0 ? ` (removed from ${countLabel(n, 'task')})` : ''}`;
     }
+    case 'view.created':
+      return `saved view "${str(p.name)}"${p.isDefault === true ? ' (default)' : ''}`;
+    case 'view.updated':
+      return `updated view "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'view.deleted':
+      return `deleted view "${str(p.name)}"`;
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':
