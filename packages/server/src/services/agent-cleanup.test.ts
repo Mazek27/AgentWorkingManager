@@ -140,6 +140,11 @@ describe('removed agents in lists', () => {
 });
 
 describe('restoring a removed agent', () => {
+  /** Marks the agent removed (again) and stale, without going through the services. */
+  const reRemoveAndStale = (agentId: string) => {
+    const ts = new Date().toISOString();
+    sqlite.prepare('UPDATE agents SET removed_at = ?, stale_at = ? WHERE id = ?').run(ts, ts, agentId);
+  };
   const removed = () => {
     const { agent, project } = register('alice');
     enable(project.id);
@@ -151,11 +156,34 @@ describe('restoring a removed agent', () => {
     return { agent, project, removedAt };
   };
 
-  it('touch (any agent call) restores it with agent.restored {name, removedSince}', () => {
-    const { agent, project, removedAt } = removed();
-    const back = svc.agents.touch(agent.id);
-    expect(back?.removedAt).toBeNull();
-    expect(Date.now() - Date.parse(back!.lastSeenAt)).toBeLessThan(5000);
+  it('without open work, calls and the heartbeat keep it removed (lastSeenAt bumped, no activity)', () => {
+    const { agent, project } = removed();
+    const task = svc.tasks.create({ projectId: project.id, title: 'unassigned' });
+    const touched = svc.agents.touch(agent.id);
+    expect(touched?.removedAt).not.toBeNull();
+    expect(Date.now() - Date.parse(touched!.lastSeenAt)).toBeLessThan(5000);
+    svc.tasks.addNote(task.id, { text: 'note' }, { agentId: agent.id });
+    svc.messages.post({ projectId: project.id, text: 'hi' }, { agentId: agent.id });
+    svc.messages.read({ agentId: agent.id });
+    const hb = svc.agents.heartbeat(agent.id);
+    expect(hb.removedAt).not.toBeNull();
+    expect(types(project.id)).not.toContain('agent.restored');
+    // Fresh lastSeenAt: the idle sweep does not remove it again (it is still removed, nothing to do).
+    expect(svc.agents.sweepRemoved()).toEqual({ agentIds: [] });
+  });
+
+  it('an idle-removed agent that still holds an open task is restored by its next call or heartbeat', () => {
+    const { agent, project } = register('alice');
+    svc.tasks.claim(svc.tasks.create({ projectId: project.id, title: 'T' }).id, agent.id);
+    enable(project.id);
+    lastSeen(agent.id, 31);
+    svc.agents.sweepRemoved();
+    const removedAt = svc.agents.get(agent.id)!.removedAt;
+    expect(removedAt).toEqual(expect.any(String));
+    events.length = 0;
+
+    const back = svc.agents.heartbeat(agent.id);
+    expect(back.removedAt).toBeNull();
     expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
       type: 'agent.restored',
       agentId: agent.id,
@@ -170,22 +198,53 @@ describe('restoring a removed agent', () => {
     expect(types(project.id)).toEqual(before);
   });
 
-  it('a mutation with the agent as actor restores it', () => {
+  it('is restored in the mutation that gives it work: claim, create with agentId, assignment, reopening', () => {
     const { agent, project } = removed();
-    const task = svc.tasks.create({ projectId: project.id, title: 'T' });
-    svc.tasks.addNote(task.id, { text: 'back' }, { agentId: agent.id });
+    const restoredCount = () => types(project.id).filter((t) => t === 'agent.restored').length;
+    const reRemove = () => {
+      sqlite.prepare('UPDATE agents SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), agent.id);
+    };
+
+    // claim_task
+    const a = svc.tasks.create({ projectId: project.id, title: 'A' });
+    svc.tasks.claim(a.id, agent.id);
     expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
+    expect(restoredCount()).toBe(1);
+    // The restore row comes after the claim rows of the same mutation.
+    expect(types(project.id).slice(0, 3)).toEqual(['agent.restored', 'task.status_changed', 'task.claimed']);
+    svc.tasks.update(a.id, { status: 'done' }); // UI: removes it again (last open task)
+    expect(svc.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
+
+    // create_task with agentId (open); a task created as done is no work
+    svc.tasks.create({ projectId: project.id, title: 'already done', agentId: agent.id, status: 'done' });
+    expect(svc.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
+    svc.tasks.create({ projectId: project.id, title: 'B', agentId: agent.id });
+    expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
+
+    // create_tasks with agentId
+    reRemove();
+    svc.tasks.createMany({ projectId: project.id, agentId: agent.id, tasks: [{ title: 'C' }] });
+    expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
+
+    // update that assigns an open task to it (UI)
+    reRemove();
+    const d = svc.tasks.create({ projectId: project.id, title: 'D' });
+    svc.tasks.update(d.id, { assignedAgentId: agent.id });
+    expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
+
+    // a task of its going back from done to an open status
+    for (const t of svc.tasks.list(project.id)) if (t.status !== 'done') svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
+    svc.tasks.update(d.id, { status: 'todo' });
+    expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
+    expect(restoredCount()).toBe(5);
   });
 
-  it('the heartbeat keeps a removed agent removed but bumps lastSeenAt', () => {
+  it('creating tasks for nobody does not restore it', () => {
     const { agent, project } = removed();
-    const before = types(project.id);
-    const hb = svc.agents.heartbeat(agent.id);
-    expect(hb.removedAt).not.toBeNull();
-    expect(Date.now() - Date.parse(hb.lastSeenAt)).toBeLessThan(5000);
-    expect(types(project.id)).toEqual(before);
-    // Fresh lastSeenAt: the idle sweep does not remove it again (it is still removed, nothing to do).
-    expect(svc.agents.sweepRemoved()).toEqual({ agentIds: [] });
+    svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'follow-up' }] }, { agentId: agent.id });
+    svc.tasks.create({ projectId: project.id, title: 'other' }, { agentId: agent.id });
+    expect(svc.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
   });
 
   it('register restores it under the same agentId with agent.restored', () => {
@@ -197,16 +256,16 @@ describe('restoring a removed agent', () => {
     expect(types(project.id).slice(0, 2)).toEqual(['agent.restored', 'agent.registered']); // newest first
   });
 
-  it('a stale and removed agent records both agent.resumed and agent.restored on its next call', () => {
+  it('a stale and removed agent holding work records both agent.resumed and agent.restored on its next call', () => {
     const { agent, project } = removed();
-    svc.agents.sweepStale(15 * MIN);
-    expect(svc.agents.get(agent.id)?.staleAt).toEqual(expect.any(String));
+    svc.tasks.create({ projectId: project.id, title: 'held', agentId: agent.id, status: 'blocked' });
+    reRemoveAndStale(agent.id);
     svc.agents.touch(agent.id);
     expect(svc.agents.get(agent.id)).toMatchObject({ staleAt: null, removedAt: null });
     expect(types(project.id).slice(0, 2)).toEqual(['agent.restored', 'agent.resumed']);
   });
 
-  it('the heartbeat of a stale and removed agent resumes it but keeps it removed', () => {
+  it('the heartbeat of a stale and removed agent without work resumes it but keeps it removed', () => {
     const { agent, project } = removed();
     svc.agents.sweepStale(15 * MIN);
     svc.agents.heartbeat(agent.id);
@@ -224,7 +283,7 @@ describe('removal when the task is done (onTaskDone)', () => {
     return { agent, project, task, actor: { agentId: agent.id } };
   };
 
-  it('the agent finishing its only open task is removed, and its next call restores it', () => {
+  it('the agent finishing its only open task is removed; follow-up calls keep it removed until it takes work', () => {
     const { agent, project, task, actor } = setup();
     svc.tasks.update(task.id, { status: 'done' }, actor);
     const after = svc.agents.get(agent.id)!;
@@ -237,7 +296,20 @@ describe('removal when the task is done (onTaskDone)', () => {
     expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
     expect(svc.agents.list(project.id)).toEqual([]);
 
+    // What the Stop hook and protocol make it do next: read, post, a follow-up update, heartbeat.
+    svc.tasks.list(project.id);
     svc.agents.touch(agent.id);
+    svc.messages.post({ projectId: project.id, text: 'done with T' }, actor);
+    svc.messages.read({ agentId: agent.id });
+    svc.tasks.update(task.id, { summary: { changed: 'did T', files: [], remaining: 'follow-up' } }, actor);
+    svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'follow-up' }] }, actor); // unassigned
+    svc.agents.heartbeat(agent.id);
+    expect(svc.agents.get(agent.id)?.removedAt).toBe(after.removedAt);
+    expect(types(project.id)).not.toContain('agent.restored');
+
+    // Taking work restores it.
+    const next = svc.tasks.create({ projectId: project.id, title: 'next' });
+    svc.tasks.claim(next.id, agent.id);
     expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
     expect(latest(project.id, 'agent.restored')?.payload).toMatchObject({ name: 'alice', removedSince: after.removedAt });
   });

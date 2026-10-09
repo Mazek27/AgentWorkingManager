@@ -740,12 +740,15 @@ describe('agent cleanup over REST', () => {
     expect((await app.request(`/api/projects/${p.id}`, json('PATCH', { agentCleanup: { idleMinutes: 0 } }))).status).toBe(400);
   });
 
-  it('agent lists hide removed agents unless ?includeRemoved=true; the heartbeat keeps them removed, an agent call restores', async () => {
+  it('agent lists hide removed agents unless ?includeRemoved=true; calls keep them removed until they hold work', async () => {
     const { agent, project } = services.agents.register({ name: 'gone', project: 'demo' });
     const kept = services.agents.register({ name: 'kept', project: 'demo' }).agent;
+    services.tasks.claim(services.tasks.create({ projectId: project.id, title: 'held' }).id, kept.id);
     services.projects.update(project.id, { agentCleanup: { enabled: true, idleMinutes: 1 } });
     services.agents.sweepRemoved(Date.now() + 90_000); // both idle by then
-    services.agents.touch(kept.id); // kept calls again -> restored
+    // kept holds an open task: its heartbeat restores it.
+    expect((await app.request(`/api/agents/${kept.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
+    expect(services.agents.get(kept.id)?.removedAt).toBeNull();
 
     expect(await ids('/api/agents')).toEqual([kept.id]);
     expect(await ids(`/api/projects/${project.id}/agents`)).toEqual([kept.id]);
@@ -757,9 +760,13 @@ describe('agent cleanup over REST', () => {
     expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
     expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
 
+    // A REST mutation by gone without work keeps it removed; claiming a task restores it.
     const task = services.tasks.create({ projectId: project.id, title: 'T' });
-    const note = await app.request(`/api/tasks/${task.id}/notes`, asAgent(agent.id, 'POST', { text: 'back' }));
+    const note = await app.request(`/api/tasks/${task.id}/notes`, asAgent(agent.id, 'POST', { text: 'still here' }));
     expect(note.status).toBeLessThan(300);
+    expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
+    const claim = await app.request(`/api/tasks/${task.id}/claim`, asAgent(agent.id, 'POST'));
+    expect(claim.status).toBe(200);
     expect(services.agents.get(agent.id)?.removedAt).toBeNull();
     const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=5`)).json()) as Act[];
     expect(acts.find((a) => a.type === 'agent.restored')).toMatchObject({ agentName: 'gone', payload: { name: 'gone' } });

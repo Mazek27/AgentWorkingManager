@@ -455,11 +455,14 @@ export function createTasksService(
     if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+    // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
+    // got an open task (assigned, or reopened from done) -> restore it.
+    const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
-      // Agent cleanup (CONTRACT "Agent cleanup"): the assignee's last open task is done.
-      const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
+    } else if (assignedAgentId && nextStatus !== 'done' && (patch.assignedAgentId || (statusChanged && cur.status === 'done'))) {
+      deps.agents.restoreIfWorking(assignedAgentId);
     }
     // Crossing the done boundary changes the readiness of the tasks waiting on this one.
     if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
@@ -634,6 +637,7 @@ export function createTasksService(
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
+        if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
         return task.id;
       });
@@ -678,6 +682,7 @@ export function createTasksService(
           }
         });
         for (const { task } of rows) if (task.status === 'in_progress') assertReady(db, task, creator);
+        if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: project.id });
         ctx.emit({ type: 'activity.added', projectId: project.id });
         return rows;
@@ -821,6 +826,7 @@ export function createTasksService(
         if (statusChanged) {
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: 'in_progress' } });
         }
+        deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
       deps.agents.touch(agentId);
