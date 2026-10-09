@@ -419,3 +419,36 @@ export const webhookDeliveries = sqliteTable(
     index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt),
   ],
 );
+
+/**
+ * Recurring tasks (CONTRACT "Recurring tasks"): a cron schedule per project that creates a task per run. `name` is
+ * COLLATE NOCASE in the DDL (unique per project case-insensitively). `next_run_at` is null while disabled.
+ */
+export const schedules = sqliteTable(
+  'schedules',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    cron: text('cron').notNull(),
+    /** IANA time zone the cron fields are read in. */
+    timezone: text('timezone').notNull().default('UTC'),
+    title: text('title').notNull(),
+    description: text('description'),
+    templateId: text('template_id').references(() => taskTemplates.id, { onDelete: 'set null' }),
+    milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** The task the last run created (the previous instance of the `blockedBy` rule). */
+    lastTaskId: text('last_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('schedules_project_name_uq').on(t.projectId, t.name),
+    index('schedules_due_idx').on(t.enabled, t.nextRunAt),
+  ],
+);

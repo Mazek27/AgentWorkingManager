@@ -13,6 +13,8 @@ import {
   ProjectChangelogSchema,
   ProjectMetricsSchema,
   SESSION_GAP_MS,
+  ScheduleRunResultSchema,
+  ScheduleSchema,
   ServerEventSchema,
   TimelineSchema,
   type Milestone,
@@ -1266,6 +1268,54 @@ describe('task templates over REST', () => {
       'milestone.created',
     ]);
     expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({ name: 'Beta', detachedTasks: 1 });
+  });
+
+  it('schedules CRUD + run now: 201, 400 bad cron / zone, 409 duplicate, PATCH, run 201, DELETE 204, 404 unknown', async () => {
+    const p = await createProject();
+    await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'chore', subtasks: ['Update', 'Test'] }));
+    expect(await (await app.request(`/api/projects/${p.id}/schedules`)).json()).toEqual([]);
+    const created = await app.request(
+      `/api/projects/${p.id}/schedules`,
+      json('POST', { name: ' Deps ', cron: '0 9 * * mon', timezone: 'Europe/Warsaw', title: 'Dependency update', template: 'CHORE' }),
+    );
+    expect(created.status).toBe(201);
+    const s = ScheduleSchema.parse(await created.json());
+    expect(s).toMatchObject({ projectId: p.id, name: 'Deps', template: 'chore', enabled: true, lastRunAt: null });
+    expect(s.nextRunAt).not.toBeNull();
+
+    const bad = await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '61 * * * *', title: 'X' }));
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(await bad.json())).toContain('minute value 61 is out of range 0-59');
+    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '0 0 30 2 *', title: 'X' }))).status).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '@daily', title: 'X', timezone: 'Mars/Base' }))).status,
+    ).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'deps', cron: '@daily', title: 'X' }))).status).toBe(409);
+    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'y', cron: '@daily', title: 'Y', milestone: 'nope' }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/schedules')).status).toBe(404);
+
+    const patched = await app.request(`/api/schedules/${s.id}`, json('PATCH', { enabled: false, template: null }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ enabled: false, nextRunAt: null, template: null, templateId: null });
+    expect((await app.request('/api/schedules/nope', json('PATCH', { enabled: true }))).status).toBe(404);
+
+    const run = await app.request(`/api/schedules/${s.id}/run`, { method: 'POST' });
+    expect(run.status).toBe(201);
+    const result = ScheduleRunResultSchema.parse(await run.json());
+    const task = (await (await app.request(`/api/tasks/${result.taskId}`)).json()) as { title: string };
+    expect(task.title).toMatch(/^Dependency update \d{4}-\d{2}-\d{2}$/);
+    expect(result.schedule).toMatchObject({ lastTaskId: result.taskId, nextRunAt: null });
+    expect((await app.request('/api/schedules/nope/run', { method: 'POST' })).status).toBe(404);
+
+    expect((await app.request(`/api/schedules/${s.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`/api/schedules/${s.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await app.request(`/api/tasks/${result.taskId}`)).status).toBe(200);
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{ type: string }>;
+    expect(acts.filter((x) => x.type.startsWith('schedule.')).map((x) => x.type)).toEqual([
+      'schedule.deleted',
+      'schedule.updated',
+      'schedule.created',
+    ]);
   });
 
   it('attributes template changes to the agent from x-awm-agent-id', async () => {

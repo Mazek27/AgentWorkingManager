@@ -21,6 +21,8 @@ export const keys = {
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
+  /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
+  schedules: (projectId: string) => ['schedules', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { cronProblem, isValidTimeZone } from './cron.js';
+
+export * from './cron.js';
 
 // ---------------------------------------------------------------------------
 // Protocol versioning (see CONTRACT "Protocol versioning")
@@ -288,6 +291,9 @@ export const ACTIVITY_TYPES = [
   'trash.purged',
   'document.attached',
   'document.deleted',
+  'schedule.created',
+  'schedule.updated',
+  'schedule.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -601,6 +607,99 @@ export type MilestoneForecast = z.infer<typeof MilestoneForecastSchema>;
 /** Compact forecast fields (MCP `list_milestones`, overview tile). */
 export const MilestoneForecastSummarySchema = MilestoneForecastSchema.pick({ etaDate: true, risk: true, uncertain: true });
 export type MilestoneForecastSummary = z.infer<typeof MilestoneForecastSummarySchema>;
+
+// ---------------------------------------------------------------------------
+// Recurring tasks (per-project cron schedules that create a task per run, CONTRACT "Recurring tasks")
+// ---------------------------------------------------------------------------
+
+/** Schedule name: free text, trimmed; unique per project case-insensitively. */
+export const ScheduleName = z.string().trim().min(1).max(80);
+/** Max chars of a schedule's task title: the run date ` YYYY-MM-DD` is appended (tasks allow 300). */
+export const SCHEDULE_TITLE_MAX = 280;
+/** Time zone of a schedule created without one. */
+export const DEFAULT_SCHEDULE_TIMEZONE = 'UTC';
+/** Next runs shown by the Settings preview. */
+export const SCHEDULE_PREVIEW_RUNS = 3;
+
+/** 5-field cron expression or `@` macro (see `parseCron`) that fires at least once. */
+export const CronExpression = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .superRefine((value, ctx) => {
+    const problem = cronProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
+/** IANA time zone name, e.g. `UTC` or `Europe/Warsaw`. */
+export const TimeZoneName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isValidTimeZone, { message: 'Unknown time zone (use an IANA name such as UTC or Europe/Warsaw)' });
+export const ScheduleTitle = z.string().trim().min(1).max(SCHEDULE_TITLE_MAX);
+
+export const ScheduleSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  cron: z.string(),
+  timezone: z.string(),
+  /** Task title; each run appends its date (` YYYY-MM-DD` in `timezone`). */
+  title: z.string(),
+  description: z.string().nullable(),
+  /** Template whose steps each task gets; null = none (also after the template was deleted). */
+  templateId: Id.nullable(),
+  template: z.string().nullable(),
+  /** Milestone each task is filed under; null = none (also after the milestone was deleted). */
+  milestoneId: Id.nullable(),
+  milestone: z.string().nullable(),
+  enabled: z.boolean(),
+  /** When the last task was created (scheduled or "run now"), else null. */
+  lastRunAt: Timestamp.nullable(),
+  /** The next scheduled run; null while disabled (or when the expression never fires again). */
+  nextRunAt: Timestamp.nullable(),
+  /** The task the last run created (null once it is purged). */
+  lastTaskId: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+/** `POST /api/projects/:id/schedules`; template / milestone by name (case-insensitive). */
+export const CreateScheduleInput = z.object({
+  name: ScheduleName,
+  cron: CronExpression,
+  timezone: TimeZoneName.optional(),
+  title: ScheduleTitle,
+  description: z.string().max(10000).optional(),
+  template: TemplateName.optional(),
+  milestone: MilestoneName.optional(),
+  enabled: z.boolean().optional(),
+});
+export type CreateScheduleInput = z.infer<typeof CreateScheduleInput>;
+
+/** `PATCH /api/schedules/:id`; `null` clears description / template / milestone. */
+export const UpdateScheduleInput = z.object({
+  name: ScheduleName.optional(),
+  cron: CronExpression.optional(),
+  timezone: TimeZoneName.optional(),
+  title: ScheduleTitle.optional(),
+  description: z.string().max(10000).nullable().optional(),
+  template: TemplateName.nullable().optional(),
+  milestone: MilestoneName.nullable().optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInput>;
+
+/** MCP `set_schedule` (upsert by name): omitted = keep, `null` = clear; a new schedule needs `cron` and `title`. */
+export const SetScheduleInput = UpdateScheduleInput.omit({ name: true }).extend({ projectId: Id, name: ScheduleName });
+export type SetScheduleInput = z.infer<typeof SetScheduleInput>;
+
+/** `POST /api/schedules/:id/run`: the schedule after the run and the created task. */
+export const ScheduleRunResultSchema = z.object({ schedule: ScheduleSchema, taskId: Id });
+export type ScheduleRunResult = z.infer<typeof ScheduleRunResultSchema>;
 
 // ---------------------------------------------------------------------------
 // Note entries and task documents (CONTRACT "Note entries", "Documents")
@@ -2097,6 +2196,7 @@ export const ServerEventSchema = z.object({
     'template.changed',
     'milestone.changed',
     'webhook.changed',
+    'schedule.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),

@@ -21,6 +21,11 @@ export function invalidateTemplates(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateSchedules(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'schedule.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 export function invalidateMilestones(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'milestone.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
