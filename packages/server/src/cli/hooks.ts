@@ -142,12 +142,14 @@ export function hooksOrigin(mcpUrl: string): string {
  * double-quoted; `--awm-url` only when `url` is given, quoted when it has shell-special characters).
  */
 export function buildHookCommand(pluginDir: string, script: string, opts: { url?: string } = {}): string {
-  let cmd = `node "${toPosix(path.resolve(pluginDir))}/hooks/scripts/${script}" ${AWM_HOOK_MARKER}`;
-  if (opts.url) {
-    const origin = hooksOrigin(opts.url);
-    cmd += /^[\w:/.\-[\]%@~+]+$/.test(origin) ? ` --awm-url=${origin}` : ` "--awm-url=${origin.replace(/"/g, '%22')}"`;
-  }
-  return cmd;
+  return `node "${toPosix(path.resolve(pluginDir))}/hooks/scripts/${script}" ${AWM_HOOK_MARKER}${awmUrlArg(opts.url)}`;
+}
+
+/** ` --awm-url=<origin>` (quoted when it has shell-special characters) for a non-default MCP URL, else ''. */
+export function awmUrlArg(url?: string): string {
+  if (!url) return '';
+  const origin = hooksOrigin(url);
+  return /^[\w:/.\-[\]%@~+]+$/.test(origin) ? ` --awm-url=${origin}` : ` "--awm-url=${origin.replace(/"/g, '%22')}"`;
 }
 
 /** Entries to write for `template` (`url` = a non-default MCP URL, else undefined). */
