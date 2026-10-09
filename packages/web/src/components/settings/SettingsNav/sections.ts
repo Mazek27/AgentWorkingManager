@@ -3,6 +3,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'editor', label: 'Editor' },
   { id: 'dod', label: 'Definition of Done' },
   { id: 'templates', label: 'Templates' },
+  { id: 'schedules', label: 'Recurring tasks' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'github', label: 'GitHub' },
   { id: 'export', label: 'Export and trash' },

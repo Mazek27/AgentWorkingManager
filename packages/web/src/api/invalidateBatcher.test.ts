@@ -88,10 +88,10 @@ describe('createInvalidationBatcher', () => {
 
   it('dispose flushes the queue at once and ignores later events', () => {
     const { spy, batcher } = setup();
-    batcher.push({ type: 'template.changed', projectId: 'p' });
+    batcher.push({ type: 'message.changed', projectId: 'p' }); // one key
     batcher.dispose();
     expect(spy).toHaveBeenCalledTimes(1);
-    batcher.push({ type: 'template.changed', projectId: 'p' });
+    batcher.push({ type: 'message.changed', projectId: 'p' });
     vi.advanceTimersByTime(5000);
     expect(spy).toHaveBeenCalledTimes(1);
   });
