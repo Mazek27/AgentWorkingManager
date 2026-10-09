@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/Textarea';
 
 /** What the form does: record a new decision, edit one's texts, or record one that replaces an accepted decision. */
 export type DecisionFormTarget =
-  | { mode: 'new'; taskId?: string }
+  | { mode: 'new' }
   | { mode: 'edit'; decision: Decision }
   | { mode: 'supersede'; decision: Decision };
 
@@ -63,7 +63,6 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
         ...(context.trim() ? { context: context.trim() } : {}),
         ...(consequences.trim() ? { consequences: consequences.trim() } : {}),
         ...(target.mode === 'supersede' ? { supersedesId: target.decision.id } : {}),
-        ...(target.mode === 'new' && target.taskId ? { taskId: target.taskId } : {}),
         status,
       },
       { onSuccess: onDone },

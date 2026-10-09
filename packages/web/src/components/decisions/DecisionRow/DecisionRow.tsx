@@ -56,7 +56,7 @@ export function DecisionRow({
               type="button"
               className="min-w-0 text-left font-semibold text-fg hover:underline"
               aria-expanded={open}
-              aria-controls={bodyId}
+              aria-controls={open ? bodyId : undefined}
               onClick={() => setOpen((v) => !v)}
             >
               {d.title}
