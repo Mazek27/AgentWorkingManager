@@ -1898,13 +1898,17 @@ describe('hooks.json', () => {
       }
     }
     expect(scripts).toEqual(
-      expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'subagent-lifecycle.mjs', 'push-gate.mjs', 'notify.mjs']),
+      expect.arrayContaining(['pretool-reminder.mjs', 'posttool-links.mjs', 'stop-reminder.mjs', 'prompt-context.mjs', 'subagent-lifecycle.mjs', 'push-gate.mjs', 'notify.mjs', 'test-result.mjs']),
     );
     const lifecycle = (event) =>
       (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('subagent-lifecycle.mjs')));
     expect(lifecycle('PreToolUse').map((g) => g.matcher)).toEqual(['Agent|Task']);
     expect(lifecycle('SubagentStart').map((g) => g.matcher)).toEqual([undefined]);
     expect(lifecycle('SubagentStop').map((g) => g.matcher)).toEqual([undefined]);
+    const testResult = (event) =>
+      (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('test-result.mjs'))).map((g) => g.matcher);
+    expect(testResult('PostToolUse')).toEqual(['Bash|PowerShell']);
+    expect(testResult('PostToolUseFailure')).toEqual(['Bash|PowerShell']);
   });
 });
 
@@ -2984,6 +2988,7 @@ describe('subagent-lifecycle', () => {
     expect(s).toMatchObject({ taskId: 't1', taskTitle: 'Build plugin', agentId: 'a1' });
     expect(s.versionCheckDue).toBeUndefined();
     expect(s.followUpsDue).toBeUndefined();
+    expect(s.lastFinishedTask).toBeUndefined();
   });
 
   it('a register_agent result captured inside a subagent leaves the session agentId, name and project unchanged', async () => {
@@ -3846,6 +3851,8 @@ describe('review gate (in_review)', () => {
     });
     const s = readState('rg3');
     expect(s.taskId).toBeUndefined();
+    expect(s.lastFinishedTask).toMatchObject({ id: 't1', title: 'Build plugin' });
+    expect(Date.now() - Date.parse(s.lastFinishedTask.at)).toBeLessThan(60_000);
     expect(s.versionCheckDue).toBe(true);
     expect(s.followUpsDue).toMatchObject({ t1: { remaining: 'docs' } });
   });
@@ -3860,5 +3867,273 @@ describe('review gate (in_review)', () => {
     writeState('rg5', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
     await runHook('prompt-context.mjs', { session_id: 'rg5', hook_event_name: 'UserPromptSubmit', cwd: 'C:\\work\\MyRepo' });
     expect(readState('rg5').taskId).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// test-result: test runs as notes and Definition-of-Done evidence
+// ---------------------------------------------------------------------------
+
+const TEST_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'test-output');
+const testOutput = (name) => readFileSync(join(TEST_FIXTURES, name), 'utf8');
+const VITEST_GREEN_SUMMARY = 'tests: 438 passed, 0 failed, 2 skipped (61.5 s) — vitest';
+const VITEST_RED_SUMMARY = 'tests: 20 passed, 1 failed, 1 skipped (0.23 s) — vitest';
+
+describe('test-result', () => {
+  const ran = (sid, command, stdout, extra = {}, opts = {}) =>
+    runHook(
+      'test-result.mjs',
+      {
+        session_id: sid,
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command },
+        tool_response: { stdout, stderr: '', interrupted: false, isImage: false },
+        ...extra,
+      },
+      opts,
+    );
+  const failed = (sid, command, error, extra = {}) =>
+    runHook('test-result.mjs', {
+      session_id: sid,
+      hook_event_name: 'PostToolUseFailure',
+      tool_name: 'Bash',
+      tool_input: { command },
+      error,
+      is_interrupt: false,
+      ...extra,
+    });
+  const notes = () => requests.filter((r) => r.method === 'POST' && r.url === '/api/tasks/t1/notes');
+  const dod = [
+    { id: 'd1', text: 'All tests pass' },
+    { id: 'd2', text: 'Docs updated' },
+    { id: 'd3', text: 'Lint is clean' },
+  ];
+  const serve = ({ subtasks = [], definitionOfDone = dod } = {}) => {
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtasks })];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'myrepo', definitionOfDone }];
+  };
+  const steps = [
+    { id: 's1', title: 'Parsers', status: 'done' },
+    { id: 's2', title: 'Hook', status: 'in_progress' },
+    { id: 's3', title: 'Docs', status: 'in_progress' },
+  ];
+
+  it('green run: note on the first in_progress subtask as the session agent, lastTestRun recorded', async () => {
+    writeState('tr1', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    const res = await ran('tr1', 'pnpm test', testOutput('vitest-green.txt'));
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a1');
+    const s = readState('tr1');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: true, summary: VITEST_GREEN_SUMMARY });
+    expect(s.dodEvidence).toBeUndefined();
+  });
+
+  it('no in_progress subtask: the note goes to the task; jest output on stderr is read too', async () => {
+    writeState('tr2', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: [steps[0]], definitionOfDone: [] });
+    await runHook('test-result.mjs', {
+      session_id: 'tr2',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'PowerShell',
+      tool_input: { command: 'npx jest --ci' },
+      tool_response: { stdout: '', stderr: testOutput('jest-green.txt') },
+    });
+    expect(notes()[0].body).toEqual({ text: 'tests: 41 passed, 0 failed, 1 skipped (6 s) — jest' });
+  });
+
+  it('red run: failures listed, at most 5 then "… N more"', async () => {
+    writeState('tr3', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    const fails = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => ` FAIL  x.test.ts > ${n}`).join('\n');
+    await ran('tr3', 'npx vitest run', `${fails}\n      Tests  7 failed | 3 passed (10)\n   Duration  1.20s\n`);
+    expect(notes()[0].body.text).toBe(
+      'tests: 3 passed, 7 failed (1.2 s) — vitest\nFailures:\n- x.test.ts > a\n- x.test.ts > b\n- x.test.ts > c\n- x.test.ts > d\n- x.test.ts > e\n- … 2 more',
+    );
+    expect(readState('tr3').lastTestRun).toMatchObject({ taskId: 't1', ok: false });
+    // A red run asks for no Definition of Done.
+    expect(requests.some((r) => r.url === '/api/projects/p1')).toBe(false);
+  });
+
+  it('PostToolUseFailure: the error text is parsed; is_interrupt and unparsable failures are skipped', async () => {
+    writeState('tr4', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    await failed('tr4', 'pnpm --filter @awm/plugin test', `Exit code 1\n${testOutput('vitest-red.txt')}`);
+    expect(notes()[0].body).toEqual({
+      text: `${VITEST_RED_SUMMARY}\nFailures:\n- test/zz.test.mjs > suite a > fails here`,
+      subtaskId: 's2',
+    });
+    expect(readState('tr4').lastTestRun).toMatchObject({ ok: false, summary: VITEST_RED_SUMMARY });
+
+    requests = [];
+    writeState('tr5', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    await failed('tr5', 'pnpm test', `Exit code 1\n${testOutput('vitest-red.txt')}`, { is_interrupt: true });
+    await failed('tr5', 'pnpm test', 'Exit code 127\nsh: vitest: command not found');
+    expect(requests).toHaveLength(0);
+    expect(readState('tr5').lastTestRun).toBeUndefined();
+  });
+
+  it('red after green of the same task starts with the warning; not after a red one or another task', async () => {
+    writeState('tr6', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'x' } });
+    serve({ subtasks: steps });
+    await ran('tr6', 'pnpm test', testOutput('vitest-red.txt'));
+    await ran('tr6', 'pnpm test', testOutput('vitest-red.txt'));
+    writeState('tr7', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: { taskId: 't9', ok: true, at: minutesAgo(5), summary: 'x' } });
+    await ran('tr7', 'pnpm test', testOutput('vitest-red.txt'));
+    const texts = notes().map((r) => r.body.text);
+    expect(texts[0]).toMatch(/^Warning: tests failed after a green run\.\ntests: 20 passed, 1 failed/);
+    expect(texts[1]).toMatch(/^tests: 20 passed, 1 failed/);
+    expect(texts[2]).toMatch(/^tests: 20 passed, 1 failed/);
+  });
+
+  it('green run: DoD items with "test" become evidence and Claude is told which ids it may confirm', async () => {
+    writeState('tr8', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    const res = await ran('tr8', 'pnpm -r test', testOutput('vitest-green.txt'));
+    expect(res.json.hookSpecificOutput).toEqual({
+      hookEventName: 'PostToolUse',
+      additionalContext: `AWM: tests green (${VITEST_GREEN_SUMMARY}). Definition-of-Done item(s) #d1 can be confirmed via dodConfirmed when you finish the task.`,
+    });
+    const s = readState('tr8');
+    expect(s.dodEvidence).toEqual({ t1: { itemIds: ['d1'], at: s.lastTestRun.at, summary: VITEST_GREEN_SUMMARY } });
+  });
+
+  it('dodAutoConfirm in .claude/awm.json adds keywords (case-insensitive)', async () => {
+    const cwd = join(awmHome, 'repo');
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+    writeFileSync(join(cwd, '.claude', 'awm.json'), JSON.stringify({ dodAutoConfirm: ['LINT', 42] }));
+    writeState('tr9', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    const res = await ran('tr9', 'pnpm test', testOutput('vitest-green.txt'), { cwd });
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Definition-of-Done item(s) #d1, #d3 can be confirmed');
+    expect(readState('tr9').dodEvidence.t1.itemIds).toEqual(['d1', 'd3']);
+  });
+
+  it('a red run clears the evidence of its task only', async () => {
+    const other = { itemIds: ['d1'], at: minutesAgo(30), summary: 'old' };
+    writeState('tr10', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other, t2: other } });
+    serve({ subtasks: steps });
+    const res = await ran('tr10', 'pnpm test', testOutput('vitest-red.txt'));
+    expect(res.stdout).toBe('');
+    expect(readState('tr10').dodEvidence).toEqual({ t2: other });
+    writeState('tr11', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other } });
+    await ran('tr11', 'pnpm test', testOutput('vitest-red.txt'));
+    expect(readState('tr11').dodEvidence).toBeUndefined();
+  });
+
+  it('inside a known subagent: the note goes to its subtask as the subagent, without reading the task', async () => {
+    writeState('tr12', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    writeSubagent('tr12', 'agent-1', { agentId: 'a2', taskId: 't1', subtaskId: 's9' });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    await ran('tr12', 'go test ./...', testOutput('go-pkg-green.txt'), { agent_id: 'agent-1', agent_type: 'general-purpose' });
+    expect(notes()[0].body).toEqual({ text: 'packages: 2 passed, 0 failed (0.01 s) — go', subtaskId: 's9' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a2');
+    expect(requests.some((r) => r.url === '/api/tasks/t1')).toBe(false);
+  });
+
+  it('non-test commands, no output summary, no current task or no session: no request', async () => {
+    writeState('tr13', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    await ran('tr13', 'git status', testOutput('vitest-green.txt'));
+    await ran('tr13', 'git commit -m "run pnpm test later"', testOutput('vitest-green.txt'));
+    await ran('tr13', 'pnpm test', 'nothing to see');
+    writeState('tr14', { agentId: 'a1' });
+    await ran('tr14', 'pnpm test', testOutput('vitest-green.txt'));
+    await ran(undefined, 'pnpm test', testOutput('vitest-green.txt'));
+    expect(requests).toHaveLength(0);
+    expect(readState('tr13').lastTestRun).toBeUndefined();
+  });
+
+  it('server down: the note is queued in the outbox (task-level), state still recorded', async () => {
+    writeState('tr15', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    const res = await ran('tr15', 'pnpm test', testOutput('vitest-green.txt'), {}, { url: 'http://127.0.0.1:1' });
+    expect(res.code).toBe(0);
+    const lines = readFileSync(join(awmHome, 'outbox.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(lines.map((l) => [l.method, l.path, l.body, l.agentId])).toEqual([['POST', '/api/tasks/t1/notes', { text: VITEST_GREEN_SUMMARY }, 'a1']]);
+    expect(readState('tr15').lastTestRun).toMatchObject({ taskId: 't1', ok: true });
+  });
+});
+
+describe('test evidence in stop-reminder and push-gate', () => {
+  const allDone = { total: 3, todo: 0, in_progress: 0, done: 3, blocked: 0 };
+
+  it('the Stop handoff reminder names the test evidence of the task', async () => {
+    const at = minutesAgo(3);
+    writeState('te1', {
+      agentId: 'a1',
+      taskId: 't1',
+      dodEvidence: { t1: { itemIds: ['d1', 'd3'], at, summary: VITEST_GREEN_SUMMARY }, t2: { itemIds: ['x'], at, summary: 'other' } },
+    });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(1) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'te1', stop_hook_active: false });
+    expect(res.json.reason).toContain(
+      `otherwise add_subtasks for the remaining work. Then stop. Test evidence: ${VITEST_GREEN_SUMMARY} at ${at}; confirm #d1, #d3 in dodConfirmed.`,
+    );
+    writeState('te2', { agentId: 'a1', taskId: 't1', dodEvidence: { t2: { itemIds: ['x'], at, summary: 'other' } } });
+    const plain = await runHook('stop-reminder.mjs', { session_id: 'te2', stop_hook_active: false });
+    expect(plain.json.reason).not.toContain('Test evidence');
+  });
+
+  const gate = (sid, command) =>
+    runHook('push-gate.mjs', { session_id: sid, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+  const ctx = (res) => res.json && res.json.hookSpecificOutput.additionalContext;
+  const clean = (over = {}) =>
+    task({ subtasks: [{ id: 's1', title: 'Done step', status: 'done' }], summary: { changed: 'x', files: [], remaining: '' }, ...over });
+  const serveGate = (t) => {
+    routes['GET /api/tasks/t1'] = () => [200, t];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: [] }];
+  };
+  const red = { taskId: 't1', ok: false, at: minutesAgo(2), summary: 'tests: 1 passed, 1 failed — vitest' };
+
+  it('gate: a red last test run of the task is a finding for gh pr create / merge, not for git push', async () => {
+    writeState('te3', { agentId: 'a1', taskId: 't1', lastTestRun: red });
+    serveGate(clean());
+    expect((await gate('te3', 'git push')).stdout).toBe('');
+    expect(ctx(await gate('te3', 'gh pr create --fill'))).toBe(
+      "AWM gate (gh pr create) for task #t1 'Build plugin': last test run failed (tests: 1 passed, 1 failed — vitest). Resolve these or tell the user why it is fine.",
+    );
+    expect(ctx(await gate('te3', 'gh pr merge 1'))).toContain('last test run failed (tests: 1 passed, 1 failed — vitest)');
+    writeState('te4', { agentId: 'a1', taskId: 't1', lastTestRun: { ...red, ok: true } });
+    expect((await gate('te4', 'gh pr merge 1')).stdout).toBe('');
+    writeState('te5', { agentId: 'a1', taskId: 't1', lastTestRun: { ...red, taskId: 't2' } });
+    expect((await gate('te5', 'gh pr merge 1')).stdout).toBe('');
+  });
+
+  it('gate without a current task falls back to the last finished task: in_review is a finding', async () => {
+    writeState('te6', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) } });
+    serveGate(clean({ status: 'in_review' }));
+    expect(ctx(await gate('te6', 'gh pr merge 1'))).toBe(
+      "AWM gate (gh pr merge) for task #t1 'Build plugin': task #t1 is in_review: waiting for the human's approval. Resolve these or tell the user why it is fine.",
+    );
+    expect(ctx(await gate('te6', 'gh pr create'))).toContain("task #t1 is in_review: waiting for the human's approval");
+    requests = [];
+    expect((await gate('te6', 'git push')).stdout).toBe('');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('gate fallback: a done task gets the normal rules (summary, red tests)', async () => {
+    writeState('te7', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) } });
+    serveGate(clean({ status: 'done' }));
+    expect((await gate('te7', 'gh pr merge 1')).stdout).toBe('');
+    serveGate(clean({ status: 'done', summary: null }));
+    writeState('te8', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) }, lastTestRun: red });
+    const msg = ctx(await gate('te8', 'gh pr merge 1'));
+    expect(msg).toContain('no handoff summary');
+    expect(msg).toContain('last test run failed');
+    expect(msg).not.toContain('in_review: waiting');
+  });
+
+  it('gate fallback: a last finished task older than 24 h (or with a bad time) is ignored', async () => {
+    serveGate(clean({ status: 'in_review' }));
+    writeState('te9', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(25 * 60) } });
+    expect((await gate('te9', 'gh pr merge 1')).stdout).toBe('');
+    writeState('te10', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: 'yesterday' } });
+    expect((await gate('te10', 'gh pr merge 1')).stdout).toBe('');
+    expect(requests).toHaveLength(0);
   });
 });

@@ -1,22 +1,29 @@
 // PreToolUse on Bash / PowerShell: a gate before `git push`, `gh pr create` and `gh pr merge`. With a current
 // AWM task it checks the task over REST and lists what is still open (open questions, in_progress subtasks, no
-// handoff summary, unconfirmed Definition-of-Done items). Default mode "warn": the findings go to Claude as
-// additionalContext; `{"gate": "block"}` in <cwd>/.claude/awm.json denies the command instead. No current task,
-// an unreachable server or any error: no output (never blocks). Writes no session state, also in a subagent.
+// handoff summary, unconfirmed Definition-of-Done items, a red last test run from test-result). For a PR step
+// without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
+// most 24 h old), so a merge while that task waits in review (`in_review`) is flagged. Default mode "warn": the
+// findings go to Claude as additionalContext; `{"gate": "block"}` in <cwd>/.claude/awm.json denies the command
+// instead. No task, an unreachable server or any error: no output (never blocks). Writes no session state, also
+// in a subagent.
 import { api, emit, gateCommand, loadState, main, readRepoSettings, sessionActor } from './lib.mjs';
 
 const LABEL = { push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' };
 const MAX_TITLES = 3;
 // Two sequential fetches (task, project) must fit the 5 s hook timeout.
 const GATE_TIMEOUT_MS = 2000;
+/** How long after finishing a task its PR steps are still checked against it (no current task). */
+const LAST_FINISHED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Findings (short strings) for `kind`. Add new rules here, one `if` each. */
-function gateFindings(kind, task, dodItems) {
+function gateFindings(kind, task, dodItems, lastTestRun) {
   const findings = [];
+  const isPr = kind === 'pr-create' || kind === 'pr-merge';
+  if (isPr && task.status === 'in_review') findings.push(`task #${task.id} is in_review: waiting for the human's approval`);
   const questions = Number(task.openQuestions) || 0;
   if (questions > 0) findings.push(`${questions} open question(s) to the human`);
 
-  if (kind === 'pr-create' || kind === 'pr-merge') {
+  if (isPr) {
     const running = (Array.isArray(task.subtasks) ? task.subtasks : []).filter((s) => s.status === 'in_progress');
     if (running.length > 0) {
       const titles = running.slice(0, MAX_TITLES).map((s) => `'${s.title}'`);
@@ -34,14 +41,29 @@ function gateFindings(kind, task, dodItems) {
       findings.push(`${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`);
     }
   }
+
+  if (isPr && lastTestRun && lastTestRun.taskId === task.id && lastTestRun.ok === false) {
+    findings.push(`last test run failed (${lastTestRun.summary})`);
+  }
   return findings;
+}
+
+/** The id of the session's last finished task when it was finished less than 24 h ago, else null. */
+function recentFinishedTaskId(state) {
+  const last = state.lastFinishedTask;
+  if (!last || typeof last !== 'object' || typeof last.id !== 'string' || !last.id) return null;
+  const at = Date.parse(last.at || '');
+  return Number.isFinite(at) && Date.now() - at < LAST_FINISHED_MAX_AGE_MS ? last.id : null;
 }
 
 await main(async (input) => {
   const sessionId = input.session_id;
   const kind = gateCommand(input.tool_input && input.tool_input.command);
   if (!sessionId || !kind) return;
-  const { taskId } = sessionActor(input, loadState(sessionId));
+  const state = loadState(sessionId);
+  let { taskId } = sessionActor(input, state);
+  // No current task: a PR step may still belong to the task just finished (e.g. waiting in review).
+  if (!taskId && kind !== 'push') taskId = recentFinishedTaskId(state);
   if (!taskId) return;
 
   const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { timeoutMs: GATE_TIMEOUT_MS });
@@ -52,7 +74,7 @@ await main(async (input) => {
     if (project && Array.isArray(project.definitionOfDone)) dodItems = project.definitionOfDone;
   }
 
-  const findings = gateFindings(kind, task, dodItems);
+  const findings = gateFindings(kind, task, dodItems, state.lastTestRun);
   if (findings.length === 0) return;
   const msg = `AWM gate (${LABEL[kind]}) for task #${task.id} '${task.title}': ${findings.join('; ')}.`;
   if (readRepoSettings(input.cwd || process.cwd()).gate === 'block') {

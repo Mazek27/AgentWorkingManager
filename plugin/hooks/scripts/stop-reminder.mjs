@@ -1,8 +1,8 @@
 // Stop: heartbeat the session's agent; nudge (once per newest unread message) when the agent has unread AWM
 // messages; if every subtask of the current in_progress task is done, ask once per task for the handoff
-// (update_task done + summary); otherwise, if the task has gone quiet, ask Claude (once per 30 min) to update
-// it. No task reminder while the task has open questions (waiting on a human). After a finished task
-// (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
+// (update_task done + summary; plus the DoD ids green tests evidenced, dodEvidence from test-result); otherwise,
+// if the task has gone quiet, ask Claude (once per 30 min) to update it. No task reminder while the task has open
+// questions (waiting on a human). After a finished task (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
 // ask for the awm-update skill. When a finished task's handoff left open follow-ups (followUpsDue, set by
 // capture-state), ask once per task to file them as unassigned board tasks with one create_tasks call.
 // Reasons share one block.
@@ -86,8 +86,16 @@ function handoffReason(sessionId, state, task) {
     `AWM: all ${c.total} subtasks of task #${task.id} '${task.title}' are done but the task is still in_progress. ` +
     'If it is finished, call update_task status "done" with summary {changed, files, remaining} (and dodConfirmed for the ' +
     'Definition-of-Done items you verified; status "in_review" instead of "done" when the project requires review); ' +
-    'otherwise add_subtasks for the remaining work. Then stop.'
+    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}`
   );
+}
+
+/** ` Test evidence: <summary> at <at>; confirm #a, #b in dodConfirmed.` from test-result's dodEvidence, or ''. */
+function testEvidence(state, taskId) {
+  const e = state.dodEvidence && typeof state.dodEvidence === 'object' ? state.dodEvidence[taskId] : null;
+  const ids = e && Array.isArray(e.itemIds) ? e.itemIds.filter((id) => typeof id === 'string' && id) : [];
+  if (ids.length === 0) return '';
+  return ` Test evidence: ${e.summary} at ${e.at}; confirm ${ids.map((id) => `#${id}`).join(', ')} in dodConfirmed.`;
 }
 
 /** Sentence about the quiet in_progress task, or '' (also for staleMs 0: no quiet-task reminder). */

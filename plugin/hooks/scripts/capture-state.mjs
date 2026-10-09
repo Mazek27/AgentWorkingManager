@@ -1,4 +1,5 @@
-// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session, flag a
+// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session (and, when the current
+// task is finished, `lastFinishedTask` {id, title, at} for push-gate's PR checks), flag a
 // version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
 // (followUpsDue) for the Stop hook. Inside a subagent (`input.agent_id`) the session's current task and identity
 // stay as they are: a subagent's AWM calls (its own register_agent, get_task, ...) must not move the orchestrator.
@@ -21,6 +22,7 @@ const QUESTION_TOOLS = new Set(['ask_human', 'wait_for_answer', 'cancel_question
 const SESSION_ONLY_KEYS = [
   'taskId',
   'taskTitle',
+  'lastFinishedTask',
   'lastRemindedAt',
   'versionCheckDue',
   'followUpsDue',
@@ -115,6 +117,8 @@ await main(async (input) => {
       patch.taskId = null;
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
+      // push-gate falls back to it for a later `gh pr create` / `gh pr merge` (e.g. while it waits in review).
+      patch.lastFinishedTask = { id: result.id, title: result.title, at: new Date().toISOString() };
       // A task loop ended: the next Stop checks plugin/server versions (awm-update skill).
       if (tool === 'update_task') patch.versionCheckDue = true;
       // Open follow-ups in its handoff: the next Stop asks to file them as board tasks (once per task).
