@@ -3908,6 +3908,9 @@ describe('test-result', () => {
     { id: 'd1', text: 'All tests pass' },
     { id: 'd2', text: 'Docs updated' },
     { id: 'd3', text: 'Lint is clean' },
+    // Word start only: "latest" does not contain the word "test", "unlinted" not "lint".
+    { id: 'd4', text: 'Latest changelog entry, unlinted code removed' },
+    { id: 'd5', text: 'Testy przechodzą' },
   ];
   const serve = ({ subtasks = [], definitionOfDone = dod } = {}) => {
     routes['GET /api/tasks/t1'] = () => [200, task({ subtasks })];
@@ -3997,10 +4000,10 @@ describe('test-result', () => {
     const res = await ran('tr8', 'pnpm -r test', testOutput('vitest-green.txt'));
     expect(res.json.hookSpecificOutput).toEqual({
       hookEventName: 'PostToolUse',
-      additionalContext: `AWM: tests green (${VITEST_GREEN_SUMMARY}). Definition-of-Done item(s) #d1 can be confirmed via dodConfirmed when you finish the task.`,
+      additionalContext: `AWM: tests green (${VITEST_GREEN_SUMMARY}). Definition-of-Done item(s) #d1, #d5 can be confirmed via dodConfirmed when you finish the task.`,
     });
     const s = readState('tr8');
-    expect(s.dodEvidence).toEqual({ t1: { itemIds: ['d1'], at: s.lastTestRun.at, summary: VITEST_GREEN_SUMMARY } });
+    expect(s.dodEvidence).toEqual({ t1: { itemIds: ['d1', 'd5'], at: s.lastTestRun.at, summary: VITEST_GREEN_SUMMARY } });
   });
 
   it('dodAutoConfirm in .claude/awm.json adds keywords (case-insensitive)', async () => {
@@ -4010,8 +4013,8 @@ describe('test-result', () => {
     writeState('tr9', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     serve({ subtasks: steps });
     const res = await ran('tr9', 'pnpm test', testOutput('vitest-green.txt'), { cwd });
-    expect(res.json.hookSpecificOutput.additionalContext).toContain('Definition-of-Done item(s) #d1, #d3 can be confirmed');
-    expect(readState('tr9').dodEvidence.t1.itemIds).toEqual(['d1', 'd3']);
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Definition-of-Done item(s) #d1, #d3, #d5 can be confirmed');
+    expect(readState('tr9').dodEvidence.t1.itemIds).toEqual(['d1', 'd3', 'd5']);
   });
 
   it('a red run clears the evidence of its task only', async () => {
@@ -4026,14 +4029,88 @@ describe('test-result', () => {
     expect(readState('tr11').dodEvidence).toBeUndefined();
   });
 
-  it('inside a known subagent: the note goes to its subtask as the subagent, without reading the task', async () => {
-    writeState('tr12', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+  it('inside a known subagent: the note only, to its subtask as the subagent; no session state, no DoD context', async () => {
+    const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'orchestrator run' };
+    const evidence = { t1: { itemIds: ['d1'], at: minutesAgo(5), summary: 'orchestrator run' } };
+    writeState('tr12', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: evidence });
     writeSubagent('tr12', 'agent-1', { agentId: 'a2', taskId: 't1', subtaskId: 's9' });
-    serve({ subtasks: steps, definitionOfDone: [] });
-    await ran('tr12', 'go test ./...', testOutput('go-pkg-green.txt'), { agent_id: 'agent-1', agent_type: 'general-purpose' });
+    serve({ subtasks: steps });
+    const before = readFileSync(statePath('tr12'), 'utf8');
+    const res = await ran('tr12', 'go test ./...', testOutput('go-pkg-green.txt'), { agent_id: 'agent-1', agent_type: 'general-purpose' });
+    expect(res.stdout).toBe('');
     expect(notes()[0].body).toEqual({ text: 'packages: 2 passed, 0 failed (0.01 s) — go', subtaskId: 's9' });
     expect(notes()[0].headers['x-awm-agent-id']).toBe('a2');
-    expect(requests.some((r) => r.url === '/api/tasks/t1')).toBe(false);
+    expect(requests.some((r) => r.url === '/api/tasks/t1' || r.url === '/api/projects/p1')).toBe(false);
+    // A red run of the subagent: no warning, the orchestrator's green record and evidence stay.
+    await ran('tr12', 'pnpm test', testOutput('vitest-red.txt'), { agent_id: 'agent-1', agent_type: 'general-purpose' });
+    expect(notes()[1].body.text).toMatch(/^tests: 20 passed, 1 failed/);
+    expect(readFileSync(statePath('tr12'), 'utf8')).toBe(before);
+  });
+
+  it('inside an unknown subagent: the note goes to the first in_progress subtask; no session state', async () => {
+    writeState('tr16', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    const before = readFileSync(statePath('tr16'), 'utf8');
+    const res = await ran('tr16', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'agent-x', agent_type: 'Explore' });
+    expect(res.stdout).toBe('');
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+    expect(readFileSync(statePath('tr16'), 'utf8')).toBe(before);
+  });
+
+  it('a failed command is red even with a green summary: no evidence, no context, exit code in the summary', async () => {
+    const evidence = { t1: { itemIds: ['d1'], at: minutesAgo(5), summary: 'old' } };
+    writeState('tr17', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: evidence });
+    serve({ subtasks: steps });
+    const res = await failed('tr17', 'pnpm test && pnpm lint', `Exit code 2\n${testOutput('vitest-green.txt')}\nlint: 3 problems`);
+    expect(res.stdout).toBe('');
+    const summary = `${VITEST_GREEN_SUMMARY}; exit code 2`;
+    expect(notes()[0].body).toEqual({ text: summary, subtaskId: 's2' });
+    const s = readState('tr17');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: false, summary });
+    expect(s.dodEvidence).toBeUndefined();
+    expect(requests.some((r) => r.url === '/api/projects/p1')).toBe(false);
+  });
+
+  it('nothing ran (only skipped): the note only; lastTestRun and dodEvidence stay, no warning', async () => {
+    const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'earlier' };
+    const evidence = { t1: { itemIds: ['d1'], at: minutesAgo(5), summary: 'earlier' } };
+    writeState('tr18', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: evidence });
+    serve({ subtasks: steps });
+    const res = await ran('tr18', 'pnpm test -- --passWithNoTests', '      Tests  2 skipped (2)\n   Duration  0.10s\n');
+    expect(res.stdout).toBe('');
+    expect(notes()[0].body).toEqual({ text: 'tests: 0 passed, 0 failed, 2 skipped (0.1 s) — vitest', subtaskId: 's2' });
+    expect(readState('tr18')).toMatchObject({ lastTestRun: green, dodEvidence: evidence });
+  });
+
+  it('a stderr-only response is read as text (jest), never as JSON', async () => {
+    writeState('tr19', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    await runHook('test-result.mjs', {
+      session_id: 'tr19',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'npx jest' },
+      tool_response: { stderr: testOutput('jest-red.txt') },
+    });
+    expect(notes()[0].body.text).toBe('tests: 40 passed, 1 failed, 2 skipped (3.2 s) — jest\nFailures:\n- math › adds two numbers');
+  });
+
+  it('pnpm -r output: the prefixed summaries of two packages are summed', async () => {
+    writeState('tr20', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    const out = [
+      'packages/server test$ vitest run',
+      'packages/web test$ vitest run',
+      'packages/server test:  Test Files  2 passed (2)',
+      'packages/server test:       Tests  3 passed (3)',
+      'packages/server test:    Duration  1.50s (transform 10ms)',
+      'packages/web test:  Test Files  1 passed (1)',
+      'packages/web test:       Tests  4 passed | 1 skipped (5)',
+      'packages/web test:    Duration  2.00s (transform 10ms)',
+    ].join('\n');
+    await ran('tr20', 'pnpm -r test', out);
+    expect(notes()[0].body).toEqual({ text: 'tests: 7 passed, 0 failed, 1 skipped (3.5 s) — vitest', subtaskId: 's2' });
+    expect(readState('tr20').lastTestRun).toMatchObject({ ok: true });
   });
 
   it('non-test commands, no output summary, no current task or no session: no request', async () => {
@@ -4090,6 +4167,21 @@ describe('test evidence in stop-reminder and push-gate', () => {
   };
   const red = { taskId: 't1', ok: false, at: minutesAgo(2), summary: 'tests: 1 passed, 1 failed — vitest' };
 
+  it('stop-reminder records a task finished elsewhere as lastFinishedTask (not inside a subagent)', async () => {
+    writeState('te11', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ status: 'in_review' })];
+    await runHook('stop-reminder.mjs', { session_id: 'te11', hook_event_name: 'Stop', stop_hook_active: false });
+    const s = readState('te11');
+    expect(s.taskId).toBeUndefined();
+    expect(s.lastFinishedTask).toMatchObject({ id: 't1', title: 'Build plugin' });
+    expect(Date.now() - Date.parse(s.lastFinishedTask.at)).toBeLessThan(60_000);
+
+    writeState('te12', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ status: 'done' })];
+    await runHook('stop-reminder.mjs', { session_id: 'te12', hook_event_name: 'Stop', stop_hook_active: false, agent_id: 'agent-1' });
+    expect(readState('te12').lastFinishedTask).toBeUndefined();
+  });
+
   it('gate: a red last test run of the task is a finding for gh pr create / merge, not for git push', async () => {
     writeState('te3', { agentId: 'a1', taskId: 't1', lastTestRun: red });
     serveGate(clean());
@@ -4110,7 +4202,8 @@ describe('test evidence in stop-reminder and push-gate', () => {
     expect(ctx(await gate('te6', 'gh pr merge 1'))).toBe(
       "AWM gate (gh pr merge) for task #t1 'Build plugin': task #t1 is in_review: waiting for the human's approval. Resolve these or tell the user why it is fine.",
     );
-    expect(ctx(await gate('te6', 'gh pr create'))).toContain("task #t1 is in_review: waiting for the human's approval");
+    // Opening a PR while the task waits in review is the normal flow: no finding for gh pr create.
+    expect((await gate('te6', 'gh pr create')).stdout).toBe('');
     requests = [];
     expect((await gate('te6', 'git push')).stdout).toBe('');
     expect(requests).toHaveLength(0);

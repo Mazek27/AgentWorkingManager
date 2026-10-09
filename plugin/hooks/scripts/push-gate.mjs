@@ -19,7 +19,8 @@ const LAST_FINISHED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 function gateFindings(kind, task, dodItems, lastTestRun) {
   const findings = [];
   const isPr = kind === 'pr-create' || kind === 'pr-merge';
-  if (isPr && task.status === 'in_review') findings.push(`task #${task.id} is in_review: waiting for the human's approval`);
+  // A PR may be opened while the task waits in review (that is what gets reviewed); merging it may not.
+  if (kind === 'pr-merge' && task.status === 'in_review') findings.push(`task #${task.id} is in_review: waiting for the human's approval`);
   const questions = Number(task.openQuestions) || 0;
   if (questions > 0) findings.push(`${questions} open question(s) to the human`);
 
