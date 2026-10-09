@@ -3,7 +3,7 @@
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
 import type { Activity, Status } from '@awm/shared';
-import { countLabel, truncate } from '@/lib/format';
+import { absoluteTime, countLabel, truncate } from '@/lib/format';
 import { externalRefLabel } from './github';
 import { statusLabel } from './status';
 
@@ -30,7 +30,7 @@ function isMove(p: Record<string, unknown>): p is { changed: string[]; from: num
   );
 }
 
-export function describeActivity(a: Activity): string {
+function describe(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
     case 'project.created':
@@ -174,7 +174,18 @@ export function describeActivity(a: Activity): string {
       return `updated schedule "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'schedule.deleted':
       return `deleted schedule "${str(p.name)}"`;
+    case 'project.restored': {
+      const n = typeof p.changes === 'number' ? p.changes : 0;
+      const at = str(p.at) ? absoluteTime(str(p.at)) : '?';
+      return `restored the board to ${at} (${countLabel(n, 'change')}; backup ${str(p.backupPath) || '?'})`;
+    }
   }
+}
+
+/** One-line description of an activity entry; rows a board restore wrote (`via: 'restore'`) say so. */
+export function describeActivity(a: Activity): string {
+  const text = describe(a);
+  return a.payload.via === 'restore' ? `${text} (board restore)` : text;
 }
 
 /** "linked 2 files, 1 commit" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */

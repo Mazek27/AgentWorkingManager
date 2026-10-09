@@ -1746,6 +1746,8 @@ describe('links', () => {
       subtaskId: null,
       added: { files: ['c.ts'], commits: [] },
       removed: { files: ['a.ts'], commits: ['abc1234'] },
+      // Time-travel undo data: the replaced lists (CONTRACT "Time travel").
+      before: { files: ['a.ts', 'b.ts'], commits: ['abc1234'] },
     });
     expect(svc.activity.listForTask(task.id, 50).some((a) => a.type === 'task.updated')).toBe(false);
     events.length = 0;
@@ -1789,6 +1791,7 @@ describe('links', () => {
       subtaskId: sub.id,
       added: { files: [], commits: [] },
       removed: { files: [], commits: ['abc1234'] },
+      before: { files: [], commits: ['abc1234', 'def5678'] },
     });
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
     expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
@@ -2136,7 +2139,7 @@ describe('milestones', () => {
       ['milestone.created', { name: 'v1.0', dueDate: '2026-12-01' }, null],
       ['milestone.created', { name: 'Beta' }, null],
       ['milestone.updated', { name: 'V1', changed: ['name', 'description', 'dueDate'] }, null],
-      ['milestone.deleted', { name: 'V1', detachedTasks: 0 }, null],
+      ['milestone.deleted', { name: 'V1', detachedTasks: 0, milestoneId: expect.any(String), taskIds: [] }, null],
     ]);
   });
 
@@ -2230,7 +2233,7 @@ describe('milestones', () => {
     expect(svc.tasks.update(a.id, { milestoneId: v2.id }).milestoneId).toBe(v2.id);
     expect(svc.tasks.update(b.id, { milestoneId: null }).milestoneId).toBeNull();
     expect(svc.tasks.update(b.id, { milestone: null }).milestoneId).toBeNull();
-    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'] });
+    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'], before: { milestoneId: expect.toSatisfy((v) => v === null || typeof v === 'string') } });
     expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id });
     expect(titles({ milestone: v2.id })).toEqual(['A', 'C']);
     expect(titles({ milestone: 'none' })).toEqual(['B']);
@@ -3400,13 +3403,18 @@ describe('note versions', () => {
     expect(svc.noteVersions.list(t.id).map((v) => v.body)).toEqual(['summary', 'original']);
   });
 
-  it('task.updated activity still lists only field names (no notes text)', () => {
+  it('task.updated activity never carries notes text (replaced notes are referenced by their version)', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T' });
     svc.tasks.update(t.id, { notes: 'secret' });
     svc.tasks.update(t.id, { notes: 'next' });
     const updated = svc.tasks.get(t.id)!.activity.filter((a) => a.type === 'task.updated');
-    expect(updated.map((a) => a.payload)).toEqual([{ changed: ['notes'] }, { changed: ['notes'] }]);
+    const [version] = svc.noteVersions.list(t.id);
+    expect(updated.map((a) => a.payload)).toEqual([
+      { changed: ['notes'], notesVersionId: version!.id },
+      { changed: ['notes'], before: { notes: null } },
+    ]);
+    expect(JSON.stringify(updated)).not.toMatch(/secret|next/);
   });
 });
 

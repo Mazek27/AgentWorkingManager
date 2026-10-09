@@ -1335,7 +1335,7 @@ describe('task templates over REST', () => {
       'milestone.created',
       'milestone.created',
     ]);
-    expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({ name: 'Beta', detachedTasks: 1 });
+    expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({ name: 'Beta', detachedTasks: 1, milestoneId: expect.any(String), taskIds: [expect.any(String)] });
   });
 
   it('schedules CRUD + run now: 201, 400 bad cron / zone, 409 duplicate, PATCH, run 201, DELETE 204, 404 unknown', async () => {

@@ -13,6 +13,16 @@ export interface NoteTarget {
 
 export type NoteVersionsService = ReturnType<typeof createNoteVersionsService>;
 
+/**
+ * Time-travel undo data of a `task.updated` / `subtask.updated` row (CONTRACT "Time travel"): `before` = the replaced
+ * values of `keys` in `cur`. Notes text never goes into the activity log: a replaced non-blank text is referenced as
+ * `notesVersionId` (the version `snapshot` just wrote); a blank / null one is kept in `before.notes`.
+ */
+export function undoData(cur: Record<string, unknown>, keys: readonly string[], notesVersionId: string | null): Record<string, unknown> {
+  const before = Object.fromEntries(keys.filter((k) => k !== 'notes' || notesVersionId === null).map((k) => [k, cur[k] ?? null]));
+  return { ...(Object.keys(before).length > 0 ? { before } : {}), ...(notesVersionId !== null ? { notesVersionId } : {}) };
+}
+
 // rowid breaks ties between versions written in the same millisecond.
 const newestFirst = [desc(noteVersions.createdAt), desc(sql`rowid`)];
 
@@ -33,18 +43,19 @@ export function createNoteVersionsService(ctx: ServiceContext) {
   return {
     /**
      * Saves `previous` as a version of `target`'s notes and prunes the target to the newest
-     * NOTE_VERSIONS_PER_TARGET rows. No-op when `previous` is null or blank. Must run inside the caller's
-     * `ctx.mutate` (same transaction as the notes write, so a failing update rolls the snapshot back).
+     * NOTE_VERSIONS_PER_TARGET rows; returns the version id. No-op (null) when `previous` is null or blank. Must run
+     * inside the caller's `ctx.mutate` (same transaction as the notes write, so a failing update rolls the snapshot back).
      */
-    snapshot(target: NoteTarget, previous: string | null, actor: Actor): void {
-      if (previous === null || previous.trim() === '') return;
+    snapshot(target: NoteTarget, previous: string | null, actor: Actor): string | null {
+      if (previous === null || previous.trim() === '') return null;
+      const id = newId();
       const agentId = actor?.agentId ?? null;
       const agentName = agentId
         ? (db.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).get()?.name ?? null)
         : null;
       db.insert(noteVersions)
         .values({
-          id: newId(),
+          id,
           taskId: target.taskId,
           subtaskId: target.subtaskId ?? null,
           body: previous,
@@ -60,6 +71,12 @@ export function createNoteVersionsService(ctx: ServiceContext) {
         .orderBy(...newestFirst)
         .limit(NOTE_VERSIONS_PER_TARGET);
       db.delete(noteVersions).where(and(targetWhere(target), notInArray(noteVersions.id, keep))).run();
+      return id;
+    },
+
+    /** The text of version `id` (time travel), undefined when it is gone (pruned, or its task purged). */
+    body(id: string): string | undefined {
+      return db.select({ body: noteVersions.body }).from(noteVersions).where(eq(noteVersions.id, id)).get()?.body;
     },
 
     /**

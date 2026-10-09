@@ -10,6 +10,11 @@ export const keys = {
   taskPages: (projectId: string, params: TaskPageParams) => ['tasks', projectId, 'page', params] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
   taskIndex: (projectId: string, includeArchived: boolean) => ['tasks', projectId, 'index', includeArchived] as const,
+  /**
+   * The board at a past moment (`GET /api/projects/:id/time-travel?at=`): child of tasks(projectId), so every task /
+   * subtask change refreshes the difference to now and the restore token.
+   */
+  timeTravel: (projectId: string, at: string) => ['tasks', projectId, 'time-travel', at] as const,
   task: (id: string) => ['task', id] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
