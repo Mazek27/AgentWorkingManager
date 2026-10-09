@@ -1,7 +1,5 @@
 // Unit tests for plugin/scripts/lib/cli.mjs and git.mjs (pure parts, plus a temporary git repository).
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UsageError, parseArgs } from '../scripts/lib/cli.mjs';
@@ -17,15 +15,7 @@ import {
   resolveBase,
   uncommittedFiles,
 } from '../scripts/lib/git.mjs';
-
-const HAS_GIT = (() => {
-  try {
-    execFileSync('git', ['--version'], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-})();
+import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 
 describe('parseArgs', () => {
   const spec = { values: ['task', 'awm-url', 'base'], booleans: ['yes'] };
@@ -118,29 +108,6 @@ describe('claimTime', () => {
     expect(claimTime(task, undefined)).toBe(task.createdAt);
   });
 });
-
-/** A temporary repo whose path has a space and non-ASCII characters. */
-function makeRepo() {
-  const base = mkdtempSync(join(tmpdir(), 'awm gił-'));
-  const repo = join(base, 'repo ż');
-  mkdirSync(repo);
-  const run = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  run('init', '-q');
-  const commit = (date, message) => {
-    run('add', '-A');
-    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], {
-      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
-      stdio: 'ignore',
-    });
-    return run('rev-parse', 'HEAD');
-  };
-  const write = (rel, content) => {
-    const p = join(repo, rel);
-    mkdirSync(join(p, '..'), { recursive: true });
-    writeFileSync(p, content);
-  };
-  return { base, repo, run, commit, write };
-}
 
 describe.skipIf(!HAS_GIT)('git helpers on a temporary repository', () => {
   let r;
@@ -243,6 +210,37 @@ describe.skipIf(!HAS_GIT)('git helpers on a temporary repository', () => {
     expect(commitsSince(r.repo, c3)).toEqual([]);
     expect(commitsSince(r.repo, EMPTY_TREE)).toHaveLength(3);
     expect(commitsSince(r.repo, EMPTY_TREE, 1)).toEqual([{ sha: c3, subject: 'third: add b ł' }]);
+  });
+
+  it('log.showSignature=true and color.ui=always in the repo config cannot corrupt parsing', () => {
+    const cfg = makeRepo();
+    try {
+      cfg.run('config', 'log.showSignature', 'true');
+      cfg.run('config', 'color.ui', 'always');
+      cfg.run('config', 'diff.external', 'false');
+      cfg.write('a.txt', 'one\n');
+      const a = cfg.commit('2026-01-01T10:00:00Z', 'first');
+      cfg.write('a.txt', 'one\ntwo\n');
+      const b = cfg.commit('2026-01-02T10:00:00Z', 'second ł');
+      expect(commitsSince(cfg.repo, a)).toEqual([{ sha: b, subject: 'second ł' }]);
+      cfg.write('a.txt', 'one\ntwo\nthree\n');
+      expect(diffFiles(cfg.repo, a).files).toEqual([{ path: 'a.txt', insertions: 2, deletions: 0, binary: false }]);
+      expect(uncommittedFiles(cfg.repo)).toEqual(['a.txt']);
+    } finally {
+      rmSync(cfg.base, { recursive: true, force: true });
+    }
+  });
+
+  it('helpers accept an already resolved top level / HEAD state and give the same results', () => {
+    const top = repoRoot(join(r.repo, 'dir with space'));
+    const sub = join(r.repo, 'dir with space');
+    const d = diffFiles(sub, c1, { top });
+    expect(d).toEqual(diffFiles(r.repo, c1));
+    expect(commitsSince(sub, c1, 50, { top, head: true })).toEqual(commitsSince(r.repo, c1));
+    expect(uncommittedFiles(sub, { top, head: true, untracked: d.untracked })).toEqual(['b.txt', 'new ł.txt']);
+    expect(commitsSince(sub, c1, 50, { top, head: false })).toEqual([]);
+    expect(resolveBase({ cwd: top, since: '2026-01-02T12:00:00.000Z', head: true }).sha).toBe(c2);
+    expect(resolveBase({ cwd: top, since: '2026-01-02T12:00:00.000Z', head: false }).source).toBe('root');
   });
 
   it('a repository without commits: no commits, no crash', () => {
