@@ -20,6 +20,7 @@ describe('openDb / migrations', () => {
         '_migrations',
         'activity',
         'agents',
+        'labels',
         'message_cursors',
         'messages',
         'milestones',
@@ -35,6 +36,7 @@ describe('openDb / migrations', () => {
         'subtasks',
         'task_dependencies',
         'task_documents',
+        'task_labels',
         'task_templates',
         'tasks',
         'webhook_deliveries',
@@ -720,6 +722,53 @@ describe('migration 0023_task_priority_wip', () => {
     expect(sqlite.prepare('SELECT priority FROM tasks WHERE id = ?').pluck().get('t1')).toBe('p0');
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
     expect(indexes).toContain('tasks_project_priority_idx');
+    sqlite.close();
+  });
+});
+
+describe('migration 0024_labels', () => {
+  it('adds labels, task_labels and task_templates.label_ids to a DB at 0023 with data; NOCASE unique; cascades; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0024'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+    addTask.run('t1', 'p', 'Second', 'todo', 2, ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('tpl', 'p', 'Bug', '["Fix"]', ts, ts);
+
+    const upTo0024 = MIGRATIONS.filter((m) => m.id < '0025');
+    expect(runMigrations(sqlite, upTo0024)).toEqual(['0024_labels']);
+    expect(runMigrations(sqlite, upTo0024)).toEqual([]);
+    expect(sqlite.prepare('SELECT label_ids FROM task_templates').pluck().get()).toBe('[]');
+
+    const addLabel = sqlite.prepare(
+      'INSERT INTO labels (id, project_id, name, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    addLabel.run('l1', 'p', 'Bug', 'red', ts, ts);
+    addLabel.run('l2', 'p', 'Docs', 'blue', ts, ts);
+    expect(() => addLabel.run('l3', 'p', 'BUG', 'red', ts, ts)).toThrow(/UNIQUE/);
+    addLabel.run('l4', 'q', 'bug', 'red', ts, ts); // another project: fine
+    expect(sqlite.prepare("SELECT id FROM labels WHERE project_id = 'p' AND name = 'bUg'").pluck().get()).toBe('l1');
+
+    const tag = sqlite.prepare('INSERT INTO task_labels (task_id, label_id, created_at) VALUES (?, ?, ?)');
+    tag.run('t0', 'l1', ts);
+    tag.run('t0', 'l2', ts);
+    tag.run('t1', 'l1', ts);
+    expect(() => tag.run('t0', 'l1', ts)).toThrow(/UNIQUE|PRIMARY/);
+    const count = sqlite.prepare('SELECT count(*) FROM task_labels').pluck();
+    sqlite.prepare("DELETE FROM labels WHERE id = 'l2'").run(); // label delete detaches
+    expect(count.get()).toBe(2);
+    sqlite.prepare("DELETE FROM tasks WHERE id = 't1'").run(); // purge cascades
+    expect(sqlite.prepare('SELECT task_id || label_id FROM task_labels').pluck().all()).toEqual(['t0l1']);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_labels'").pluck().all();
+    expect(indexes).toContain('task_labels_label_idx');
     sqlite.close();
   });
 });

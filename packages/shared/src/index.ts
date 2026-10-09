@@ -283,6 +283,57 @@ export const TaskSchema = z.object({
 });
 export type Task = z.infer<typeof TaskSchema>;
 
+// ---------------------------------------------------------------------------
+// Labels (named, coloured per-project tags; many per task, CONTRACT "Labels")
+// ---------------------------------------------------------------------------
+
+/** Label palette: stored as the key (not a hex value) so each theme renders its own shade. */
+export const LABEL_COLORS = ['gray', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'violet', 'pink'] as const;
+export const LabelColorSchema = z.enum(LABEL_COLORS);
+export type LabelColor = z.infer<typeof LabelColorSchema>;
+/** Max labels per project; creating more is a conflict. */
+export const MAX_LABELS_PER_PROJECT = 50;
+/** Max labels on one task (and on one template). */
+export const MAX_LABELS_PER_TASK = 10;
+
+/** Label name: free text, trimmed; unique per project case-insensitively (stored as first written). */
+export const LabelName = z.string().trim().min(1).max(40);
+
+export const LabelSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  color: LabelColorSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Label = z.infer<typeof LabelSchema>;
+
+/** Label as listed (`GET /api/projects/:id/labels`): with the number of live tasks (archived included) carrying it. */
+export const LabelWithCountSchema = LabelSchema.extend({ taskCount: z.number().int() });
+export type LabelWithCount = z.infer<typeof LabelWithCountSchema>;
+
+/** A label on a task (`TaskWithCounts.labels`). */
+export const TaskLabelRefSchema = z.object({ id: Id, name: z.string(), color: LabelColorSchema });
+export type TaskLabelRef = z.infer<typeof TaskLabelRefSchema>;
+
+/** `POST /api/projects/:id/labels`; `color` omitted = the first palette colour no label of the project uses. */
+export const CreateLabelInput = z.object({ name: LabelName, color: LabelColorSchema.optional() });
+export type CreateLabelInput = z.infer<typeof CreateLabelInput>;
+
+/** `PATCH /api/labels/:id` (rename and / or recolour). */
+export const UpdateLabelInput = z.object({ name: LabelName.optional(), color: LabelColorSchema.optional() });
+export type UpdateLabelInput = z.infer<typeof UpdateLabelInput>;
+
+/** MCP `set_label` (upsert by name): `color` omitted = keep (existing) or the first unused colour (new). */
+export const SetLabelInput = z.object({ projectId: Id, name: LabelName, color: LabelColorSchema.optional() });
+export type SetLabelInput = z.infer<typeof SetLabelInput>;
+
+/** Label names (case-insensitive) on task / template inputs. */
+const LabelNames = z.array(LabelName).max(MAX_LABELS_PER_TASK);
+/** Label ids on task inputs (UI / REST). */
+const LabelIds = z.array(Id).max(MAX_LABELS_PER_TASK);
+
 /** Max prerequisites (`blockedBy`) per task. */
 export const MAX_DEPENDENCIES = 20;
 
@@ -297,6 +348,8 @@ export const TaskWithCountsSchema = TaskSchema.extend({
   orphaned: z.boolean(),
   /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
   openQuestions: z.number().int(),
+  /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
+  labels: z.array(TaskLabelRefSchema),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -356,6 +409,9 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'project.restored',
+  'label.created',
+  'label.updated',
+  'label.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -533,6 +589,8 @@ export const TaskTemplateSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   subtasks: z.array(z.string()),
+  /** Names of the labels added to tasks created from the template (labels deleted since are left out). */
+  labels: z.array(z.string()),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -543,23 +601,27 @@ export const CreateTemplateInput = z.object({
   name: TemplateName,
   description: z.string().max(2000).optional(),
   subtasks: TemplateSteps,
+  /** Label names (case-insensitive; must exist) added to tasks created from the template. */
+  labels: LabelNames.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
-/** `PATCH /api/templates/:id`; `description: null` clears it. */
+/** `PATCH /api/templates/:id`; `description: null` clears it; `labels` replaces (`[]` clears). */
 export const UpdateTemplateInput = z.object({
   name: TemplateName.optional(),
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps.optional(),
+  labels: LabelNames.optional(),
 });
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
 
-/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear. */
+/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear; `labels` omitted = keep. */
 export const SetTemplateInput = z.object({
   projectId: Id,
   name: TemplateName,
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps,
+  labels: LabelNames.optional(),
 });
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
@@ -1221,6 +1283,8 @@ export const RegisterAgentResultSchema = z.object({
   templates: z.array(z.string()),
   /** Names of the project's milestones (sorted); pass one as create_task / update_task / list_tasks `milestone`. */
   milestones: z.array(z.string()),
+  /** Names of the project's labels (sorted case-insensitively); pass them as create_task / update_task `labels`. */
+  labels: z.array(z.string()),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
 });
@@ -1264,6 +1328,13 @@ export const ListTasksInput = z.object({
     .optional()
     .describe('Only tasks of this milestone (by name, case-insensitive), or "none" for tasks without one.'),
   priority: PrioritySchema.optional().describe('Only tasks with this priority.'),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .optional()
+    .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1337,37 +1408,41 @@ export const TASK_FILTER_MAX_TERMS = 5;
 /** Query-string values: `''` / whitespace-only are treated as absent, so a half-cleared URL never 400s. */
 const emptyAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
+/** A query-string comma list (`a, b`) split into its non-empty trimmed parts; no parts = absent. Non-strings pass. */
+const splitCommaList = (v: unknown) => {
+  if (typeof v !== 'string') return v;
+  const parts = v
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : undefined;
+};
+
+const dedupe = <T>(list: T[]): T[] => [...new Set(list)];
+
+/** One value or a comma list of `item`, or an array; deduplicated; an empty list is absent. */
+const commaList = <T extends z.ZodType>(item: T) =>
+  z.preprocess(splitCommaList, z.array(item).min(1).transform(dedupe).optional());
+
 /** One status or a comma list (`todo,blocked`), or an array; deduplicated; an empty list is absent. */
-const StatusList = z.preprocess(
-  (v) => {
-    if (typeof v !== 'string') return v;
-    const parts = v
-      .split(',')
-      .map((p) => p.trim())
-      .filter(Boolean);
-    return parts.length > 0 ? parts : undefined;
-  },
-  z
-    .array(StatusSchema)
-    .min(1)
-    .transform((list) => [...new Set(list)])
-    .optional(),
-);
+const StatusList = commaList(StatusSchema);
 
 /** One priority or a comma list (`p0,p1`), or an array; deduplicated; an empty list is absent. */
-const PriorityList = z.preprocess(
-  (v) => {
-    if (typeof v !== 'string') return v;
-    const parts = v
-      .split(',')
-      .map((p) => p.trim())
-      .filter(Boolean);
-    return parts.length > 0 ? parts : undefined;
-  },
+const PriorityList = commaList(PrioritySchema);
+
+/**
+ * `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them), or an array;
+ * deduplicated; an empty list is absent. `none` mixed with ids is invalid.
+ */
+const LabelFilter = z.preprocess(
+  splitCommaList,
   z
-    .array(PrioritySchema)
+    .array(Id)
     .min(1)
-    .transform((list) => [...new Set(list)])
+    .max(MAX_LABELS_PER_TASK)
+    .transform(dedupe)
+    .refine((ids) => !ids.includes('none') || ids.length === 1, { message: "label 'none' cannot be combined with label ids" })
+    .transform((ids): 'none' | string[] => (ids[0] === 'none' ? 'none' : ids))
     .optional(),
 );
 
@@ -1388,6 +1463,8 @@ export const TaskFilterBaseSchema = z.object({
   milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** One priority or a comma list (`p0,p1`, OR within the list). */
   priority: PriorityList,
+  /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
+  label: LabelFilter,
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
@@ -1541,6 +1618,10 @@ export const CreateTaskInput = z.object({
   milestone: MilestoneName.optional(),
   /** `p0` urgent | `p1` high | `p2` normal (default) | `p3` low. */
   priority: PrioritySchema.optional(),
+  /** Label names (case-insensitive; must exist in the project); win over `labelIds` when both are given. */
+  labels: LabelNames.optional(),
+  /** Label ids (UI / REST). */
+  labelIds: LabelIds.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -1624,6 +1705,10 @@ export const UpdateTaskInput = z.object({
   milestone: MilestoneName.nullable().optional(),
   /** `p0` urgent | `p1` high | `p2` normal | `p3` low. */
   priority: PrioritySchema.optional(),
+  /** REPLACES the task's labels by name (case-insensitive; `[]` clears). Wins over `labelIds`. */
+  labels: LabelNames.optional(),
+  /** REPLACES the task's labels by id (`[]` clears). */
+  labelIds: LabelIds.optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -2457,8 +2542,6 @@ const WebhookHeaders = z.record(z.string(), WebhookHeaderValue).superRefine((h, 
   }
 });
 
-const dedupe = <T,>(xs: T[]): T[] => [...new Set(xs)];
-
 const WebhookUrl = z.url({ protocol: /^https?$/ }).max(2000);
 const WebhookEvents = z.array(WebhookEventTypeSchema).min(1).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe);
 const WebhookToStatuses = z.array(StatusSchema).min(1).max(STATUSES.length).transform(dedupe);
@@ -2579,6 +2662,7 @@ export const ServerEventSchema = z.object({
     'message.changed',
     'template.changed',
     'milestone.changed',
+    'label.changed',
     'webhook.changed',
     'schedule.changed',
     'decision.changed',

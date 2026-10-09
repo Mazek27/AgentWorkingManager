@@ -5,6 +5,7 @@ import {
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
+  LABEL_COLORS,
   PRIORITIES,
   QUESTION_STATUSES,
   STATUSES,
@@ -72,6 +73,8 @@ export const taskTemplates = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
+    labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -97,6 +100,25 @@ export const milestones = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('milestones_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Named per-project labels (CONTRACT "Labels"). `name` is COLLATE NOCASE in the DDL, so the unique index makes
+ * names unique per project case-insensitively. `color` is one of LABEL_COLORS (a palette key, not a hex value).
+ */
+export const labels = sqliteTable(
+  'labels',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color', { enum: LABEL_COLORS }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('labels_project_name_uq').on(t.projectId, t.name)],
 );
 
 export const agents = sqliteTable(
@@ -324,6 +346,21 @@ export const taskDependencies = sqliteTable(
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
   ],
+);
+
+/** Task <-> label join (CONTRACT "Labels"). Kept while the task is in the trash; cascades on purge / label delete. */
+export const taskLabels = sqliteTable(
+  'task_labels',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    labelId: text('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index('task_labels_label_idx').on(t.labelId)],
 );
 
 /** Questions to the human about a task (CONTRACT "Questions"). Removed with their task (CASCADE). */

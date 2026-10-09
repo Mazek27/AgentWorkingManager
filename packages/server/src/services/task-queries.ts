@@ -19,13 +19,27 @@ import {
   type Task,
   type TaskFilter,
   type TaskIndex,
+  type TaskLabelRef,
   type TaskPage,
   type TaskRef,
   type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, decisions, milestones, noteEntries, questions, subtasks, taskDependencies, taskDocuments, taskTemplates, tasks } from '../db/schema.js';
+import {
+  agents,
+  decisions,
+  labels,
+  milestones,
+  noteEntries,
+  questions,
+  subtasks,
+  taskDependencies,
+  taskDocuments,
+  taskLabels,
+  taskTemplates,
+  tasks,
+} from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
@@ -98,6 +112,36 @@ export function acceptedDecisionLines(db: Db, projectId: string): string[] {
 export function notesAndDecisionsShort(db: Db, projectId: string, notes: string | null) {
   const lines = acceptedDecisionLines(db, projectId);
   return { lines, short: shortenNotesAndDecisions(notes, lines) };
+}
+
+/** Names of the project's labels, sorted case-insensitively (register_agent `labels`). */
+export function labelNamesOf(db: Db, projectId: string): string[] {
+  return db
+    .select({ name: labels.name })
+    .from(labels)
+    .where(eq(labels.projectId, projectId))
+    .orderBy(asc(labels.name))
+    .all()
+    .map((r) => r.name);
+}
+
+/** Labels per task matching `where` (a condition on `tasks`), each list sorted by name case-insensitively. */
+export function labelsByTask(db: Db, where: SQL): Map<string, TaskLabelRef[]> {
+  const rows = db
+    .select({ taskId: taskLabels.taskId, id: labels.id, name: labels.name, color: labels.color })
+    .from(taskLabels)
+    .innerJoin(tasks, eq(tasks.id, taskLabels.taskId))
+    .innerJoin(labels, eq(labels.id, taskLabels.labelId))
+    .where(where)
+    .orderBy(asc(labels.name), asc(labels.id))
+    .all();
+  const map = new Map<string, TaskLabelRef[]>();
+  for (const { taskId, ...label } of rows) {
+    const list = map.get(taskId);
+    if (list) list.push(label);
+    else map.set(taskId, [label]);
+  }
+  return map;
 }
 
 /** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */
@@ -203,6 +247,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const counts = subtaskCounts(db, scope);
   const deps = dependencyState(db, scope);
   const open = openQuestionCounts(db, scope);
+  const labelMap = labelsByTask(db, scope);
   return rows.map(({ task, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
@@ -211,6 +256,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     isReady: deps.get(task.id)?.isReady ?? true,
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
     openQuestions: open.get(task.id) ?? 0,
+    labels: labelMap.get(task.id) ?? [],
   }));
 }
 
@@ -346,6 +392,8 @@ const MATCH_ENTRY = 'match_entry';
 const matchEntry = alias(noteEntries, MATCH_ENTRY);
 const MATCH_DOC = 'match_doc';
 const matchDoc = alias(taskDocuments, MATCH_DOC);
+const MATCH_LABEL = 'match_label';
+const matchLabel = alias(taskLabels, MATCH_LABEL);
 const TRASHED_SUB = 'trashed_sub';
 const trashedSub = alias(subtasks, TRASHED_SUB);
 
@@ -369,9 +417,17 @@ function termMatch(term: string): SQL {
   )!;
 }
 
+/** Condition on `tasks` for the `label` filter: `none` = no labels; ids = carries any of them. */
+function labelMatch(label: 'none' | string[]): SQL {
+  const from = sql`${taskLabels} AS ${sql.identifier(MATCH_LABEL)} WHERE ${matchLabel.taskId} = ${tasks.id}`;
+  return label === 'none'
+    ? sql`NOT EXISTS (SELECT 1 FROM ${from})`
+    : sql`EXISTS (SELECT 1 FROM ${from} AND ${inArray(matchLabel.labelId, label)})`;
+}
+
 /**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list, priority
- * list, agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * Values are bound parameters.
@@ -382,6 +438,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     eq(tasks.projectId, projectId),
     filter.status?.length ? inArray(tasks.status, filter.status) : undefined,
     filter.priority?.length ? inArray(tasks.priority, filter.priority) : undefined,
+    filter.label === undefined ? undefined : labelMatch(filter.label),
     filter.agent === undefined
       ? undefined
       : filter.agent === 'none'

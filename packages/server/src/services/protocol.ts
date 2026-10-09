@@ -36,6 +36,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     decisions: r.decisions,
     templates: r.templates,
     milestones: r.milestones,
+    labels: r.labels,
     definitionOfDone: r.definitionOfDone,
   };
 }
