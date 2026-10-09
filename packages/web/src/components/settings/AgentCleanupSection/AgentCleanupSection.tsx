@@ -16,8 +16,8 @@ export function parseIdleMinutes(text: string): number | null {
 
 /**
  * "Agents" section of the project Settings: the self-cleaning agent list (`Project.agentCleanup`, CONTRACT
- * "Agent cleanup"). Removed agents only leave the Agents list: they return when they call AWM again, nothing is
- * deleted. Saves the changed fields with `PATCH /api/projects/:id`.
+ * "Agent cleanup"). Removed agents only leave the Agents list: they return once they hold an open task again or
+ * re-register, nothing is deleted. Saves the changed fields with `PATCH /api/projects/:id`.
  */
 export function AgentCleanupSection({ project }: { project: Project }) {
   const update = useUpdateProject();
@@ -46,7 +46,7 @@ export function AgentCleanupSection({ project }: { project: Project }) {
     <SectionCard
       id="agents"
       title="Agents"
-      intro="Keep the Agents list tidy. Removed agents disappear from the list but come back automatically when they call AWM again; nothing is deleted."
+      intro="Keep the Agents list tidy. Removed agents disappear from the list but come back automatically when they take on a task again or re-register; nothing is deleted."
     >
       <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Agent cleanup settings">
         <label className="inline-flex items-center gap-2 text-sm font-semibold">
