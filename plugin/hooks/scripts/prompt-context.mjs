@@ -2,7 +2,7 @@
 // and step are (or that it has none), plus unread messages. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
 // read in parallel; silent when the server is unreachable or there is no agent.
-import { ApiError, agentLiveness, api, emit, ensureRegistered, inbox, loadState, main, saveState } from './lib.mjs';
+import { ApiError, FINISHED_STATUSES, agentLiveness, api, emit, ensureRegistered, inbox, loadState, main, saveState } from './lib.mjs';
 
 const TITLE_MAX = 80;
 const STEP_MAX = 60;
@@ -12,9 +12,9 @@ const clip = (text, max) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-/** The current task when it is still open and not held by another agent; forgets a deleted or finished one. */
+/** The current task when it is still open and not held by another agent; forgets a deleted or finished (done / in review) one. */
 function currentTask(sessionId, state, task, agentId) {
-  if (task === 'gone' || (task && task.status === 'done')) {
+  if (task === 'gone' || (task && FINISHED_STATUSES.includes(task.status))) {
     saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
     return null;
   }
