@@ -15,6 +15,13 @@ import {
   selectHooks,
   upsertAwmHooks,
 } from './hooks.js';
+import {
+  REPO_SETTINGS_FILE,
+  type RepoSettingsInspection,
+  defaultRepoSettingsText,
+  inspectRepoSettings,
+  isDefaultRepoSettings,
+} from './repo-settings.js';
 
 export const DEFAULT_MCP_URL = 'http://localhost:4000/mcp';
 
@@ -55,6 +62,8 @@ export interface InitOptions {
   token?: TokenHeaderOption;
   /** `$AWM_HOME` for `--token` without a value (default env `AWM_HOME`, else `~/.awm`). */
   awmHome?: string;
+  /** Create `.claude/awm.json` with the AWM plugin defaults when it does not exist (default true; never overwrites). */
+  repoSettings?: boolean;
 }
 
 export type TokenHeaderOption = { mode: 'literal'; token?: string } | { mode: 'env'; variable?: string } | { mode: 'none' };
@@ -90,6 +99,9 @@ export interface InitResult {
   hookScripts: string[];
   /** The Authorization header of mcpServers.awm after this run. */
   tokenHeader: TokenHeaderInspection;
+  repoSettingsPath: string;
+  /** `created` = written now, `kept` = the file already existed (left as is), `skipped` = disabled (repoSettings: false). */
+  repoSettingsAction: 'created' | 'kept' | 'skipped';
   /** Non-fatal hints (printed by the CLI). */
   warnings: string[];
 }
@@ -104,6 +116,9 @@ export interface RemoveResult {
   mcpJson: RemoveAction;
   claudeMd: RemoveAction;
   settings: RemoveAction;
+  repoSettingsPath: string;
+  /** `deleted` = an unmodified default awm.json was removed, `kept` = it was customised (or unreadable), `absent` = none. */
+  repoSettings: 'deleted' | 'kept' | 'absent';
 }
 
 export type HooksState = 'none' | 'current' | 'outdated' | 'unknown';
@@ -120,6 +135,8 @@ export interface CheckResult {
   mcpJsonPath: string;
   /** Informational only (never changes the exit code). */
   tokenHeader: TokenHeaderInspection;
+  /** Informational only (never changes the exit code). */
+  repoSettings: RepoSettingsInspection & { path: string };
 }
 
 /** `awm init` refused to touch CLAUDE.md (corrupt block, or newer block without --force). */
@@ -416,6 +433,8 @@ export async function runCheck(opts: {
   } catch (err) {
     tokenHeader = { state: 'other', message: (err as Error).message };
   }
+  const repoSettingsPath = path.join(targetDir, REPO_SETTINGS_FILE);
+  const repoSettings = { path: repoSettingsPath, ...inspectRepoSettings(await readIfExists(repoSettingsPath)) };
   return {
     claudeMdPath,
     state: info.state,
@@ -426,6 +445,7 @@ export async function runCheck(opts: {
     hooks,
     mcpJsonPath,
     tokenHeader,
+    repoSettings,
   };
 }
 
@@ -478,6 +498,19 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     warnings.push(...(await hookWarnings(targetDir, hooks.next)));
   }
 
+  // (d) .claude/awm.json — plugin defaults, only when absent (an existing file is never read or changed).
+  const repoSettingsPath = path.join(targetDir, REPO_SETTINGS_FILE);
+  let repoSettingsAction: InitResult['repoSettingsAction'] = 'skipped';
+  if (opts.repoSettings !== false) {
+    if (existsSync(repoSettingsPath)) {
+      repoSettingsAction = 'kept';
+    } else {
+      await mkdir(path.dirname(repoSettingsPath), { recursive: true });
+      await writeFile(repoSettingsPath, defaultRepoSettingsText(), 'utf8');
+      repoSettingsAction = 'created';
+    }
+  }
+
   return {
     mcpJsonPath,
     claudeMdPath,
@@ -487,6 +520,8 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     hooksAction: hooks.action,
     hookScripts: hooks.scripts,
     tokenHeader: inspectTokenHeader(config),
+    repoSettingsPath,
+    repoSettingsAction,
     warnings,
   };
 }
@@ -506,6 +541,7 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
   const nextMd = removeBlock(md);
   const config = await readJsonObject(mcpJsonPath);
   const settings = await readJsonObject(settingsPath);
+  const repoSettingsRaw = await readIfExists(path.join(targetDir, REPO_SETTINGS_FILE));
 
   // .mcp.json
   let mcpJson: RemoveAction = 'absent';
@@ -536,6 +572,18 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
     }
   }
 
+  // .claude/awm.json — only an unmodified default is ours to delete; before settings.local.json's `.claude/` rmdir.
+  const repoSettingsPath = path.join(targetDir, REPO_SETTINGS_FILE);
+  let repoSettings: RemoveResult['repoSettings'] = 'absent';
+  if (repoSettingsRaw !== null) {
+    if (isDefaultRepoSettings(repoSettingsRaw)) {
+      await rm(repoSettingsPath, { force: true });
+      repoSettings = 'deleted';
+    } else {
+      repoSettings = 'kept';
+    }
+  }
+
   // .claude/settings.local.json
   let settingsAction: RemoveAction = 'absent';
   if (settings && installedAwmScripts(settings).length > 0) {
@@ -549,5 +597,7 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
     }
   }
 
-  return { mcpJsonPath, claudeMdPath, settingsPath, mcpJson, claudeMd, settings: settingsAction };
+  if (repoSettings === 'deleted') await rmdir(path.dirname(repoSettingsPath)).catch(() => undefined); // not empty: keep
+
+  return { mcpJsonPath, claudeMdPath, settingsPath, mcpJson, claudeMd, settings: settingsAction, repoSettingsPath, repoSettings };
 }

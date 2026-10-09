@@ -189,6 +189,7 @@ program
   .option('--token [value]', 'send this API token from .mcp.json (default: the ~/.awm/token file); plain text, prefer --token-env')
   .option('--token-env [var]', 'send the token from an env variable: Authorization "Bearer ${VAR}" (default AWM_TOKEN)')
   .option('--no-token', 'remove the Authorization header from mcpServers.awm')
+  .option('--no-repo-settings', 'do not create .claude/awm.json with the AWM plugin defaults')
   .action(
     async (
       targetDir: string,
@@ -201,6 +202,7 @@ program
         remove?: boolean;
         token?: string | boolean;
         tokenEnv?: string | true;
+        repoSettings?: boolean;
       },
     ) => {
       if (opts.check) {
@@ -208,6 +210,7 @@ program
         console.log(`${check.claudeMdPath}: ${check.message}`);
         console.log(`${check.settingsPath}: ${check.hooks.message}`);
         console.log(`${check.mcpJsonPath}: ${check.tokenHeader.message}`);
+        console.log(`${check.repoSettings.path}: ${check.repoSettings.message}`);
         process.exitCode = check.exitCode;
         return;
       }
@@ -224,13 +227,15 @@ program
         console.log(`${removed.mcpJsonPath}: ${removeLabel(removed.mcpJson, 'mcpServers.awm')}`);
         console.log(`${removed.claudeMdPath}: ${removeLabel(removed.claudeMd, 'AWM block')}`);
         console.log(`${removed.settingsPath}: ${removeLabel(removed.settings, 'AWM hooks')}`);
+        const repoLabel = { deleted: 'removed default repo settings', kept: 'kept (modified)', absent: 'nothing to remove' }[removed.repoSettings];
+        console.log(`${removed.repoSettingsPath}: ${repoLabel}`);
         return;
       }
       const hooks = opts.hooks === undefined ? undefined : parseHookSets(opts.hooks);
       let result;
       try {
         const token = tokenOption(opts.token, opts.tokenEnv);
-        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir, token });
+        result = await runInit({ targetDir, url: opts.url, force: opts.force, hooks, pluginDir: opts.pluginDir, token, repoSettings: opts.repoSettings });
       } catch (err) {
         if (!(err instanceof InitRefusedError)) throw err;
         console.error(err.message);
@@ -257,6 +262,11 @@ program
           break;
         case 'skipped':
           break;
+      }
+      if (result.repoSettingsAction === 'created') {
+        console.log(`Wrote (created) ${result.repoSettingsPath} (AWM plugin repo settings; commit it to share them)`);
+      } else if (result.repoSettingsAction === 'kept') {
+        console.log(`Kept ${result.repoSettingsPath}`);
       }
       for (const w of result.warnings) console.log(`warning: ${w}`);
     },
