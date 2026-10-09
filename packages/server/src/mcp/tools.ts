@@ -48,6 +48,7 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  isDodStatus,
   type DocumentChunk,
   type DodCheck,
   type Question,
@@ -59,6 +60,9 @@ import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTION
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
   'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
+/** The same for a task sent to review (CONTRACT "Review gate"): the human reviewer reads the handoff. */
+export const REVIEW_HANDOFF_HINT =
+  'Task in review without a handoff. Call update_task with summary {changed, files, remaining}; the reviewer reads it.';
 /**
  * Added to the update_task result when a done task's DoD check has unconfirmed items (never blocks), e.g.
  * `2/4 DoD items unconfirmed: Tests pass; Docs updated. ...`.
@@ -366,16 +370,15 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const input = UpdateTaskInput.parse(rest);
         const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
-        // Soft enforcement (CONTRACT "Handoff summary"): done without any handoff succeeds with a hint.
-        const missing = input.status === 'done' && input.summary === undefined && detail.summary === null;
-        // Definition of done never blocks: unconfirmed items on a done task only add a warning.
+        // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
+        const finishing = input.status !== undefined && isDodStatus(input.status);
+        const missing = finishing && input.summary === undefined && detail.summary === null;
+        // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
-          detail.status === 'done' && (input.status === 'done' || input.dodConfirmed !== undefined)
-            ? dodWarning(detail.dodCheck)
-            : undefined;
+          isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
         return {
           ...detail,
-          ...(missing ? { hint: HANDOFF_HINT } : {}),
+          ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
         };
       }),
