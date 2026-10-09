@@ -38,6 +38,15 @@ function fakeSend(reply: (req: OutgoingRequest, n: number) => Promise<TransportR
   return { send, calls };
 }
 
+/** Polls until `cond` holds (state, not a fixed sleep: slow CI / parallel packages stretch timings). */
+async function waitFor(cond: () => boolean, what: string, timeoutMs = 5_000) {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 const ok = (): TransportResponse => ({ status: 200, retryAfter: null, snippet: 'ok' });
 
 function start(send: SendFn, concurrency = 4) {
@@ -164,19 +173,21 @@ describe('webhook dispatcher', () => {
     const d = start(fake.send);
     svc.tasks.addNote(task.id, { text: 'a' });
     svc.tasks.addNote(task.id, { text: 'b' });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => fake.calls.length >= 2, '2 requests in flight');
+    await new Promise((r) => setTimeout(r, 20)); // grace: a wrongly parallel 3rd request would show up
     // One per webhook in flight: hook 0 and hook 1, first note each.
     expect(fake.calls.map((c) => [c.url.slice(-1), (JSON.parse(c.body) as { data: { text: string } }).data.text])).toEqual([
       ['0', 'a'],
       ['1', 'a'],
     ]);
     gates.shift()!();
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => fake.calls.length >= 3, 'the 3rd request');
     expect(fake.calls).toHaveLength(3);
     expect(fake.calls[2]!.url.endsWith('/0')).toBe(true);
     while (gates.length) {
+      const before = deliveries().filter((r) => r.status === 'success').length;
       gates.shift()!();
-      await new Promise((r) => setTimeout(r, 10));
+      await waitFor(() => deliveries().filter((r) => r.status === 'success').length > before, 'a delivery to complete');
     }
     await d.idle();
     expect(deliveries().every((r) => r.status === 'success')).toBe(true);
@@ -188,10 +199,11 @@ describe('webhook dispatcher', () => {
     const fake = fakeSend(() => new Promise<TransportResponse>((resolve) => gates.push(() => resolve(ok()))));
     const d = start(fake.send, 2);
     svc.tasks.addNote(task.id, { text: 'a' });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => fake.calls.length >= 2, '2 requests in flight');
+    await new Promise((r) => setTimeout(r, 20)); // grace: a 3rd request would exceed the cap
     expect(fake.calls).toHaveLength(2);
     gates.shift()!();
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => fake.calls.length >= 3, 'the 3rd request');
     expect(fake.calls).toHaveLength(3);
     while (gates.length) gates.shift()!();
     await d.idle();
@@ -203,8 +215,7 @@ describe('webhook dispatcher', () => {
       new Promise((_resolve, reject) => opts.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
     const d = start(send);
     svc.tasks.addNote(task.id, { text: 'x' });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(deliveries()[0]!.status).toBe('sending');
+    await waitFor(() => deliveries()[0]?.status === 'sending', 'the delivery to be leased');
     await d.stop();
     expect(deliveries()[0]).toMatchObject({ status: 'sending', attempts: 0 });
     expect(svc.webhooks.recoverExpiredLeases(clock + 31_000)).toBe(1);
