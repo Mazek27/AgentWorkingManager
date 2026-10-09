@@ -76,15 +76,17 @@ function buildHistory() {
   const bob = svc.agents.register({ name: 'bob', project: 'demo' }).agent;
   const m1 = svc.milestones.create(projectId, { name: 'v1' });
   const m2 = svc.milestones.create(projectId, { name: 'v2' });
+  // Labels (CONTRACT "Labels"): `tmp` is put on tasks late and deleted, detaching them (`label.deleted` undo data).
+  const [bug, ui, tmp] = ['bug', 'ui', 'tmp'].map((name) => svc.labels.create(projectId, { name }));
   checkpoint('empty project');
 
-  const a = svc.tasks.create({ projectId, title: 'A', description: 'first', subtasks: ['a1', 'a2', 'a3'], milestone: 'v1' });
+  const a = svc.tasks.create({ projectId, title: 'A', description: 'first', subtasks: ['a1', 'a2', 'a3'], milestone: 'v1', labels: ['bug'] });
   checkpoint('create A');
-  const b = svc.tasks.create({ projectId, title: 'B', status: 'in_progress', agentId: alice.id });
+  const b = svc.tasks.create({ projectId, title: 'B', status: 'in_progress', agentId: alice.id, priority: 'p1' });
   const c = svc.tasks.create({ projectId, title: 'C', blockedBy: [a.id] });
   checkpoint('create B, C');
 
-  svc.tasks.update(a.id, { title: 'A2', description: null, notes: 'note 1', milestoneId: m2.id }, { agentId: alice.id });
+  svc.tasks.update(a.id, { title: 'A2', description: null, notes: 'note 1', milestoneId: m2.id, priority: 'p0', labels: ['ui', 'bug'] }, { agentId: alice.id });
   checkpoint('update A fields');
   svc.tasks.update(a.id, { notes: 'note 2', assignedAgentId: bob.id });
   svc.tasks.update(b.id, { status: 'blocked' });
@@ -127,6 +129,13 @@ function buildHistory() {
     ],
   });
   checkpoint('milestone delete + createMany');
+
+  svc.tasks.update(c.id, { labels: ['tmp', 'ui'], priority: 'p3' });
+  svc.tasks.update(b.id, { labelIds: [tmp!.id] });
+  svc.tasks.update(a.id, { labels: ['bug'], priority: 'p2' });
+  checkpoint('labels + priority on A, B, C');
+  svc.labels.delete(tmp!.id);
+  checkpoint('label delete detaches B, C');
 
   svc.subtasks.sync(c.id, { items: [{ title: 'c1', status: 'done' }, { title: 'c3', status: 'todo' }], prune: true });
   checkpoint('sync with prune (promotes C)');
@@ -175,7 +184,11 @@ function buildHistory() {
   svc.tasks.move(q.id, { status: 'blocked', beforeId: r.id });
   checkpoint('status-only move renumbers the siblings');
 
-  return { projectId, checkpoints, ids: { a: a.id, b: b.id, c: c.id, m1: m1.id, alice: alice.id, bob: bob.id, carol: carol.id, job: job.id } };
+  return {
+    projectId,
+    checkpoints,
+    ids: { a: a.id, b: b.id, c: c.id, m1: m1.id, alice: alice.id, bob: bob.id, carol: carol.id, job: job.id, bug: bug!.id, ui: ui!.id, tmp: tmp!.id },
+  };
 }
 
 /** `state` without the tasks / subtasks that no longer exist (purged: not part of any past board, CONTRACT). */
@@ -202,6 +215,11 @@ describe('reconstruct', () => {
     const statusMove = JSON.parse(lastStatusMove.payload) as Record<string, unknown>;
     expect(Object.keys(statusMove.positions as Record<string, number>).length).toBeGreaterThan(0);
     expect(statusMove).not.toHaveProperty('position');
+    // Labels and priority changed along the way, and the label delete detached tasks.
+    const labelSets = new Set(checkpoints.flatMap((cp) => cp.state.map((t) => `${t.id}:${t.labels.join(',')}`)));
+    const priorities = new Set(checkpoints.flatMap((cp) => cp.state.map((t) => t.priority)));
+    expect(labelSets.size).toBeGreaterThan(5);
+    expect([...priorities].sort()).toEqual(['p0', 'p1', 'p2', 'p3']);
     for (const cp of checkpoints) {
       expect({ label: cp.label, state: plain(svc.timeTravel.reconstruct(projectId, cp.at)) }).toEqual({
         label: cp.label,
@@ -312,6 +330,18 @@ describe('undoActivity on legacy rows (no undo data)', () => {
     for (const t of state.values()) expect(t.unknown.has('milestoneId')).toBe(t.milestoneId === null);
   });
 
+  it('a label.deleted puts the label back on its tasks; a legacy one makes every task\'s labels unknown', () => {
+    const state = base();
+    const [t, u] = state.values();
+    undoActivity(state, [
+      { type: 'label.deleted', taskId: null, subtaskId: null, agentId: null, payload: { name: 'x', detachedTasks: 1, labelId: 'zz', taskIds: [t!.id, 'gone'] } },
+    ]);
+    expect(state.get(t!.id)!.labels.at(-1)).toBe('zz');
+    expect(state.get(u!.id)!.labels).not.toContain('zz');
+    undoActivity(state, [{ type: 'label.deleted', taskId: null, subtaskId: null, agentId: null, payload: { name: 'x', detachedTasks: 2 } }]);
+    for (const task of state.values()) expect(task.unknown.has('labels')).toBe(true);
+  });
+
   it('skips rows of tasks it does not know (purged)', () => {
     const state = base();
     const before = plain(state);
@@ -329,7 +359,7 @@ describe('planRestore', () => {
     t!.title = 'was';
     t!.notes = 'unknowable';
     t!.unknown.add('notes');
-    const refs = { milestoneIds: new Set<string>(), agentIds: new Set<string>() };
+    const refs = { milestoneIds: new Set<string>(), agentIds: new Set<string>(), labelIds: new Set<string>() };
     const plan = planRestore(checkpoints[0]!.at, target, current, refs);
     expect(plan.changes).toContainEqual({ kind: 'task', id: t!.id, fields: { title: 'was' } });
     expect(plan.unrecoverable.find((u) => u.taskId === t!.id && u.subtaskId === null)?.fields).toEqual(['notes']);
@@ -346,6 +376,17 @@ describe('planRestore', () => {
     // A had milestone v2 then; v2 is deleted now: shown, but not restorable.
     expect(a.milestoneId).not.toBeNull();
     expect(board.restore.unrecoverable.find((u) => u.taskId === ids.a)?.fields).toContain('milestoneId');
+  });
+
+  it('never puts a label deleted since back on a task', () => {
+    const { projectId, checkpoints, ids } = buildHistory();
+    const at = checkpoints.find((c) => c.label === 'labels + priority on A, B, C')!.at;
+    // C had tmp + ui then; tmp is deleted now: its label set is shown but not restorable.
+    expect(svc.timeTravel.reconstruct(projectId, at).get(ids.c)!.labels).toEqual([ids.tmp, ids.ui].sort());
+    const board = svc.timeTravel.board(projectId, at);
+    expect(board.tasks.find((t) => t.id === ids.c)!.changedFields).toContain('labels');
+    expect(board.restore.unrecoverable.find((u) => u.taskId === ids.c)?.fields).toEqual(['labels']);
+    expect(board.restore.unrecoverable.find((u) => u.taskId === ids.a)).toBeUndefined();
   });
 });
 
@@ -407,6 +448,14 @@ describe('restore', () => {
 
     const log = svc.activity.listForProject(projectId, 1);
     expect(log[0]).toMatchObject({ type: 'project.restored', agentId: null, payload: { at: target.at, backupPath: result.backupPath } });
+    // C's label (ui) and priority (p3) since the moment are taken back like a regular update, with undo data.
+    expect(svc.tasks.mustGet(ids.c)).toMatchObject({ priority: 'p2', labels: [] });
+    const cUpdate = svc.activity.listForTask(ids.c, 50).find((a) => a.type === 'task.updated' && a.payload.via === 'restore')!;
+    expect(cUpdate.payload).toMatchObject({
+      changed: expect.arrayContaining(['priority', 'labels']),
+      labels: { added: [], removed: ['ui'] },
+      before: { priority: 'p3', labels: [ids.ui] },
+    });
     // Like the regular services: task.changed per written task, subtask.changed per written subtask, one activity.added.
     const after = plain(loadBoardState(db, projectId));
     const changedTasks = after.filter((t) => JSON.stringify(t) !== JSON.stringify(beforeRestore.find((b) => b.id === t.id))).map((t) => t.id);

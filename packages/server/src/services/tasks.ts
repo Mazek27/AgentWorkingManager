@@ -413,14 +413,17 @@ export function createTasksService(
     const changed: string[] = Object.keys(patch);
     // Labels REPLACE the set (`[]` clears); the name diff goes into the `task.updated` payload.
     const wantedLabels = resolveLabels(cur.projectId, input);
-    let labelDiff: { add: { id: string; name: string }[]; remove: { id: string; name: string }[] } | undefined;
+    // `before` = the replaced label ids, sorted: time travel undoes the set with it (`before.labels`).
+    let labelDiff:
+      | { add: { id: string; name: string }[]; remove: { id: string; name: string }[]; before: string[] }
+      | undefined;
     if (wantedLabels !== undefined) {
       assertLabelCount(wantedLabels.length);
       const current = labelsOfTask(id);
       const add = wantedLabels.filter((l) => !current.some((c) => c.id === l.id));
       const remove = current.filter((c) => !wantedLabels.some((l) => l.id === c.id));
       if (add.length > 0 || remove.length > 0) {
-        labelDiff = { add, remove };
+        labelDiff = { add, remove, before: current.map((c) => c.id).sort() };
         changed.push('labels');
       }
     }
@@ -543,12 +546,10 @@ export function createTasksService(
       const labelsPayload = labelDiff
         ? { labels: { added: labelDiff.add.map((l) => l.name), removed: labelDiff.remove.map((l) => l.name) } }
         : {};
-      // Time travel undoes the row with the replaced values (`undoData`).
-      deps.activity.record({
-        ...base,
-        type: 'task.updated',
-        payload: { changed, ...labelsPayload, ...undoData(cur, Object.keys(patch), notesVersionId) },
-      });
+      // Time travel undoes the row with the replaced values (`undoData`; the label set as `before.labels`, ids).
+      const undo = undoData(cur, Object.keys(patch), notesVersionId);
+      if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
+      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...undo } });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });

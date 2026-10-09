@@ -3723,7 +3723,7 @@ describe('priority and WIP', () => {
 
     expect(svc.tasks.update(a.id, { priority: 'p1' }).priority).toBe('p1');
     const updates = () => svc.activity.listForTask(a.id).filter((x) => x.type === 'task.updated');
-    expect(updates().map((x) => x.payload)).toEqual([{ changed: ['priority'] }]);
+    expect(updates().map((x) => x.payload)).toEqual([{ changed: ['priority'], before: { priority: 'p2' } }]);
     svc.tasks.update(a.id, { priority: 'p1' });
     expect(updates()).toHaveLength(1);
     expect(svc.tasks.list(p.id).find((t) => t.id === a.id)?.priority).toBe('p1');

@@ -2179,6 +2179,9 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'files',
   'commits',
   'blockedBy',
+  'priority',
+  /** The task's label ids, sorted. */
+  'labels',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
 
