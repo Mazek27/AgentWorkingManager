@@ -38,7 +38,9 @@ export function previewRuns(cron: string, timeZone: string, now: Date, n: number
 export function upcomingRuns(s: Pick<Schedule, 'cron' | 'timezone' | 'enabled' | 'nextRunAt'>, n: number = SCHEDULE_PREVIEW_RUNS): Date[] {
   if (!s.enabled || !s.nextRunAt) return [];
   try {
-    return nextCronRuns(s.cron, new Date(Date.parse(s.nextRunAt) - 1), n, s.timezone);
+    // Start from the stored run itself: recomputing from it would drop a DST-shifted time (02:30 -> 03:30).
+    const first = new Date(s.nextRunAt);
+    return n <= 0 ? [] : [first, ...nextCronRuns(s.cron, first, n - 1, s.timezone)];
   } catch {
     return [new Date(s.nextRunAt)];
   }
