@@ -826,8 +826,10 @@ export function isGhPrMerge(command) {
 const GH_MERGE_VALUE_FLAGS = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
 
 /**
- * The PR argument (number, URL or branch; '' = none) and the `-R/--repo` value ('' = none) of the first `gh pr merge`
- * in a shell command, or null without one. Quoted values are unknown (blanked), so they count as absent.
+ * The PR argument (number, URL or branch; '' = none), the `-R/--repo` value ('' = none) and whether it only
+ * (un)schedules an auto-merge (`auto`: `--auto` / `--disable-auto`) of the first `gh pr merge` in a shell command, or
+ * null without one. Quoted values are unknown (blanked), so they count as absent; a redirection (`2>&1`, `> out`,
+ * `</dev/null`) ends the arguments.
  */
 export function ghPrMergeTarget(command) {
   if (typeof command !== 'string') return null;
@@ -837,9 +839,11 @@ export function ghPrMergeTarget(command) {
   const known = (v) => (v && v !== '""' ? v : '');
   let repo = known((/(?:-R|--repo)(?:\s+|=)(\S+)/.exec(m[0]) || [])[1]);
   let arg = '';
+  let auto = false;
   const tokens = text.slice(m.index + m[0].length).split(/[;&|\n)`]/)[0].trim().split(/\s+/).filter(Boolean);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    if (/^\d*[<>&]/.test(t)) break;
     if (!t.startsWith('-')) {
       if (!arg) arg = known(t);
       continue;
@@ -848,8 +852,9 @@ export function ghPrMergeTarget(command) {
     const name = eq >= 0 ? t.slice(0, eq) : t;
     const value = eq >= 0 ? t.slice(eq + 1) : GH_MERGE_VALUE_FLAGS.has(name) ? tokens[++i] : undefined;
     if (name === '-R' || name === '--repo') repo = known(value);
+    if (name === '--auto' || name === '--disable-auto') auto = true;
   }
-  return { arg, repo };
+  return { arg, repo, auto };
 }
 
 const PR_URL_RE = /https?:\/\/[^\s"'<>]+\/pull\/\d+/g;
@@ -860,11 +865,11 @@ export function prUrlFrom(text) {
   return all ? all[all.length - 1] : '';
 }
 
-/** PR number from the last PR URL in a text, else from gh's "pull request #<n>" wording, or ''. */
+/** PR number from the last PR URL in a text, else from gh's "pull request OWNER/REPO#<n>" wording, or ''. */
 export function prNumberFrom(text) {
   const url = prUrlFrom(text);
   if (url) return /(\d+)$/.exec(url)[1];
-  const m = /pull request #(\d+)/i.exec(String(text ?? ''));
+  const m = /pull request (?:[\w.-]+\/[\w.-]+)?#(\d+)/i.exec(String(text ?? ''));
   return m ? m[1] : '';
 }
 

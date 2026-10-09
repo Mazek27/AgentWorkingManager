@@ -188,7 +188,7 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
  */
 export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
   const rows = db
-    .select({ task: listColumns, prCount: sql<number>`json_array_length(${tasks.prs})`, agent: agents })
+    .select({ task: listColumns, prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`, agent: agents })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
     .where(where)

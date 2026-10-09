@@ -80,7 +80,9 @@ describe('LinkList', () => {
   it('shows linked pull requests as chips above the files, opening in a new tab with the URL as tooltip', () => {
     const pr = 'https://github.com/o/r/pull/12';
     const html = renderStatic(<LinkList {...links} prs={[pr]} project={project} />);
-    expect(html).toContain('>Pull requests</h3>');
+    expect(html).toContain('<h3 id="links-prs-heading" class="text-xs font-medium text-muted">Pull requests</h3>');
+    expect(html).toContain('aria-labelledby="links-prs-heading"');
+    expect(renderStatic(<LinkList {...links} prs={[pr]} project={project} idPrefix="task-links" />)).toContain('id="task-links-prs-heading"');
     expect(html).toMatch(/<a href="https:\/\/github.com\/o\/r\/pull\/12" target="_blank" rel="noreferrer"[^>]*>/);
     expect(html).toContain(`data-tip="${pr}"`);
     expect(html).toContain('PR #12</a>');

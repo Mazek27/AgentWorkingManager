@@ -8,8 +8,9 @@
 //   another task.
 // - `gh pr create`: the PR URL printed by gh, as `prs` on the task (task-level only, also inside a subagent).
 //   Task = marker in the command, else the current task.
-// - `gh pr merge` (only when gh reports "Merged pull request", not `--auto`): `gh pr view` resolves the PR's URL and
-//   merge commit; both are linked and a note `Merged PR #<n> (<sha7>)` is added. gh failing -> the note only.
+// - `gh pr merge` (not `--auto` / `--disable-auto`): `gh pr view` resolves the PR; only when it is MERGED its URL and
+//   merge commit are linked and a note `Merged PR #<n> (<sha7>)` is added. gh failing -> the note only, and only when
+//   the output names the merged PR (gh prints that line only to a terminal).
 import { execFileSync } from 'node:child_process';
 import {
   ApiError,
@@ -34,7 +35,10 @@ import {
 const MAX_FILES = 100;
 const MAX_PATH = 500;
 const GIT_TIMEOUT_MS = 3000;
-const GH_TIMEOUT_MS = 5000;
+// gh 3 s + links 3 s + note 3 s stay inside the hook's 15 s timeout (hooks.json).
+const GH_TIMEOUT_MS = 3000;
+/** `owner/repo` or `host/owner/repo`, the only `--repo` values passed on to gh. */
+const REPO_RE = /^[\w.-]+(\/[\w.-]+){1,2}$/;
 
 /** Full SHA, message and changed files of a commit, or null when git fails (not a repo, other repo, timeout). */
 function gitCommit(sha, cwd) {
@@ -66,7 +70,8 @@ function gitCommit(sha, cwd) {
 function ghPrView(arg, repo, cwd) {
   const bin = process.env.AWM_GH_BIN || 'gh';
   const [file, pre] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
-  const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...(repo ? ['--repo', repo] : []), '--json', 'number,url,state,mergeCommit'];
+  const repoArg = REPO_RE.test(repo) ? [`--repo=${repo}`] : [];
+  const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...repoArg, '--json', 'number,url,state,mergeCommit'];
   try {
     const out = execFileSync(file, args, { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     const pr = JSON.parse(out);
@@ -133,19 +138,27 @@ async function linkCreatedPr(input, command, actor) {
   return `AWM: linked PR #${n} to task #${taskId}.`;
 }
 
-/** After a completed `gh pr merge`: links the PR + merge commit and notes the merge; returns the context line or ''. */
+/**
+ * After a `gh pr merge` (not `--auto` / `--disable-auto`, which only (un)schedule one): `gh pr view` decides. Only a
+ * `MERGED` PR is recorded: its URL and merge commit are linked and the merge is noted. gh prints its "Merged pull
+ * request OWNER/REPO#12" line only to a terminal, so the tool output is at most a hint for the number. When gh
+ * fails, a merge line in the output still gives the note (without SHA); otherwise nothing. Returns the context
+ * line or ''.
+ */
 async function recordMergedPr(input, command, actor) {
-  const output = allOutput(input.tool_response);
-  if (!/merged pull request/i.test(output)) return ''; // --auto ("will be automatically merged") or not merged
+  const target = ghPrMergeTarget(command);
+  if (!target || target.auto) return '';
   const taskId = commitMarker(command) || actor.taskId;
   if (!taskId) return '';
-  const target = ghPrMergeTarget(command) || { arg: '', repo: '' };
-  const outputNumber = prNumberFrom(output);
+  const output = allOutput(input.tool_response);
+  const outputNumber = /merged pull request/i.test(output) ? prNumberFrom(output) : '';
+  // No argument: the number from the output, else the current branch's PR.
   const view = ghPrView(target.arg || outputNumber, target.repo, input.cwd || process.cwd());
+  if (view ? view.state !== 'MERGED' : !outputNumber) return '';
 
-  const n = (view && Number.isInteger(view.number) && String(view.number)) || outputNumber || prNumberFrom(target.arg);
+  const n = (view && Number.isInteger(view.number) && String(view.number)) || outputNumber;
   const url = (view && typeof view.url === 'string' && prUrlFrom(view.url)) || prUrlFrom(target.arg);
-  const oid = view && view.state === 'MERGED' && view.mergeCommit && view.mergeCommit.oid;
+  const oid = view && view.mergeCommit && view.mergeCommit.oid;
   const sha = typeof oid === 'string' && /^[0-9a-f]{40}$/i.test(oid) ? oid.toLowerCase() : '';
   const label = n ? `PR #${n}` : 'PR';
 
@@ -153,7 +166,15 @@ async function recordMergedPr(input, command, actor) {
   const opts = { method: 'POST', agentId: actor.agentId, sessionId: input.session_id };
   const links = { ...(url ? { prs: [url] } : {}), ...(sha ? { commits: [sha] } : {}) };
   let queued = false;
-  if (url || sha) queued = (await sendOrQueue(`${base}/links`, { ...opts, body: links })).status === 'queued';
+  if (url || sha) {
+    try {
+      queued = (await sendOrQueue(`${base}/links`, { ...opts, body: links })).status === 'queued';
+    } catch (err) {
+      // A rejected link (409 cap, 400 on an older server) must not lose the merge note.
+      if (!(err instanceof ApiError)) throw err;
+      debug(`posttool-links: merge links rejected (${err.status}): ${err.message}`);
+    }
+  }
   const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
   queued = (await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } })).status === 'queued' || queued;
   if (queued) return queuedText(`the merge of ${label}`);

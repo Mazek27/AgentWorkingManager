@@ -12,7 +12,7 @@ import {
   type ServerEvent,
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
@@ -1837,6 +1837,15 @@ describe('links', () => {
     const [listed] = svc.tasks.list(project.id);
     expect(listed).toMatchObject({ prCount: 1 });
     expect(listed).not.toHaveProperty('prs');
+  });
+
+  it('rejects prs together with subtaskId (task-level only), without writing', () => {
+    const { task, sub, actor } = setup();
+    expect(() => svc.tasks.addLinks(task.id, { subtaskId: sub.id, prs: ['https://github.com/o/r/pull/1'] }, actor)).toThrow(
+      new InvalidInputError('prs are task-level: omit subtaskId'),
+    );
+    expect(svc.tasks.get(task.id)!.prs).toEqual([]);
+    expect(linkActivity(task.id)).toHaveLength(0);
   });
 
   it('throws ConflictError over 20 PRs per task, without writing', () => {
