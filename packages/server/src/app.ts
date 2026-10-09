@@ -29,6 +29,7 @@ import { decisionRoutes } from './http/routes/decisions.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { sseRoutes } from './http/sse.js';
+import type { ServerLifecycle } from './lifecycle.js';
 import type { McpHandler } from './mcp/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
@@ -62,6 +63,8 @@ export interface CreateAppOptions {
   heartbeatMs?: number;
   /** Webhook dispatcher (`POST /api/webhooks/:id/test` waits for the first attempt); absent = the test stays pending. */
   dispatcher?: DispatcherLike;
+  /** Graceful shutdown state: health 503 while draining, SSE streams end on shutdown (absent = never draining). */
+  lifecycle?: ServerLifecycle;
 }
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
@@ -128,7 +131,7 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   const api = new Hono();
   api.route('/auth', authRoutes(auth));
-  api.route('/health', healthRoutes());
+  api.route('/health', healthRoutes(opts.lifecycle));
   api.route('/meta', metaRoutes());
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
@@ -146,7 +149,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
   api.route('/', githubRoutes(services));
-  api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs }));
+  api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs, ...(opts.lifecycle ? { shutdown: opts.lifecycle.shutdown } : {}) }));
   app.route('/api', api);
 
   app.all('/mcp', (c) => mcp.handle(c.req.raw));

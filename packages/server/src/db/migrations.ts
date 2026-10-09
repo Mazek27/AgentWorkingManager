@@ -500,9 +500,21 @@ ALTER TABLE projects ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;
     foreignKeysOff: true,
   },
   {
+    // Leader lease (CONTRACT "Leader lease"): named leases so that only one of several server processes sharing the
+    // DB (blue/green deploy) runs the background loops. New table only; `expires_at` is ISO-8601 like every timestamp.
+    id: '0024_leases',
+    sql: `
+CREATE TABLE IF NOT EXISTS leases (
+  name TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+`,
+  },
+  {
     // Task priority + per-agent WIP limit (CONTRACT "Priority and WIP limit"). Additive only; existing tasks get
     // 'p2' (normal) and existing projects 0 (WIP limit off). The text order p0 < p1 < p2 < p3 is the priority order.
-    id: '0024_task_priority_wip',
+    id: '0025_task_priority_wip',
     sql: `
 ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'p2' CHECK (priority IN ('p0', 'p1', 'p2', 'p3'));
 ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0;
@@ -513,7 +525,7 @@ CREATE INDEX IF NOT EXISTS tasks_project_priority_idx ON tasks(project_id, prior
     // Task labels (CONTRACT "Labels"): per-project named labels (name unique case-insensitively, colour = one of the
     // LABEL_COLORS keys) and the task <-> label join. Templates keep label ids (JSON) so a rename never breaks them.
     // A trashed task keeps its task_labels rows; `awm purge` and a label delete cascade.
-    id: '0025_labels',
+    id: '0026_labels',
     sql: `
 CREATE TABLE IF NOT EXISTS labels (
   id TEXT PRIMARY KEY,
@@ -537,7 +549,7 @@ ALTER TABLE task_templates ADD COLUMN label_ids TEXT NOT NULL DEFAULT '[]';
   {
     // Saved views (CONTRACT "Saved views"): a named set of List / Board URL params (JSON) plus the tab it opens.
     // Name unique per project case-insensitively; at most one default per project (partial unique index).
-    id: '0026_views',
+    id: '0027_views',
     sql: `
 CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY,

@@ -589,3 +589,13 @@ export const views = sqliteTable(
     uniqueIndex('views_project_default_uq').on(t.projectId).where(sql`${t.isDefault} = 1`),
   ],
 );
+
+/**
+ * Named leases (CONTRACT "Leader lease"): `holder` (one server process) owns `name` until `expires_at`. Written only
+ * by `src/leader.ts` with raw SQL (one atomic upsert); declared here to keep the schema complete.
+ */
+export const leases = sqliteTable('leases', {
+  name: text('name').primaryKey(),
+  holder: text('holder').notNull(),
+  expiresAt: text('expires_at').notNull(),
+});

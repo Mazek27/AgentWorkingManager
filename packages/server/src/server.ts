@@ -1,3 +1,4 @@
+import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
@@ -7,8 +8,11 @@ import { createApp } from './app.js';
 import { type AuthConfig, resolveAuth } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
+import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
 import { type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
+import { startLeaderLease } from './leader.js';
+import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
@@ -73,6 +77,32 @@ export interface StartServerOptions {
    * it off. The first tick runs at start (catching up runs missed while the server was down).
    */
   schedulerIntervalMs?: number;
+  /**
+   * Graceful shutdown: time between entering draining (`/api/health` answers 503) and closing the listener, so a
+   * proxy's health check notices; requests are served normally meanwhile. Default env `AWM_DRAIN_DELAY_MS`, else 0.
+   */
+  drainDelayMs?: number;
+  /**
+   * Graceful shutdown: how long in-flight requests may finish after the listener closed before the remaining
+   * connections are cut. Default env `AWM_DRAIN_TIMEOUT_MS`, else 25 000 (CONTRACT "Graceful shutdown").
+   */
+  drainTimeoutMs?: number;
+  /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
+  leaderLease?: { ttlMs?: number; renewMs?: number };
+}
+
+export const DEFAULT_DRAIN_DELAY_MS = 0;
+export const DEFAULT_DRAIN_TIMEOUT_MS = 25_000;
+
+/** A duration env var: a whole number of ms >= 0; unset / empty = `fallback`, invalid = `fallback` with a warning. */
+export function msFromEnv(name: string, value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') return fallback;
+  const ms = Number(value);
+  if (!Number.isInteger(ms) || ms < 0) {
+    console.warn(`[awm] ignoring ${name}=${value} (not a whole number of ms >= 0); using ${fallback}`);
+    return fallback;
+  }
+  return ms;
 }
 
 export { isLoopbackHost } from './net.js';
@@ -126,10 +156,18 @@ export interface RunningServer {
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
   const limits = opts.limits ?? loadLimits(process.env);
+  const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
+  const drainTimeoutMs = opts.drainTimeoutMs ?? msFromEnv('AWM_DRAIN_TIMEOUT_MS', process.env.AWM_DRAIN_TIMEOUT_MS, DEFAULT_DRAIN_TIMEOUT_MS);
   const dbPath = opts.dbPath ?? defaultDbPath();
   const host = opts.hostname ?? '127.0.0.1';
   const { sqlite, db } = openDb(dbPath);
+  const unknown = unknownMigrations(sqlite);
+  if (unknown.length > 0) {
+    // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
+    console.warn(`[awm] the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`);
+  }
   const bus = new EventBus();
+  const lifecycle = createLifecycle();
   const requestedPort = opts.port ?? 4000;
   // Both objects are read on every use; selfPort / publicUrl are completed once the server listens.
   const policy: WebhookPolicy = {
@@ -151,7 +189,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     webhooks: webhookConfig,
     github: createGitHubClient({ enabled: githubEnabled }),
   });
-  const mcp = createMcpHandler(services);
+  const mcp = createMcpHandler(services, { shutdown: lifecycle.shutdown });
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
   const app = createApp({
     services,
@@ -161,6 +199,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     hostname: host,
     auth,
     limits,
+    lifecycle,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
   });
@@ -177,15 +216,47 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     throw err;
   }
 
-  const sweeper = startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs });
-  const archiver = startArchiveSweeper(services.tasks, {
-    afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
-    ...(opts.quiet ? { log: () => {} } : {}),
+  const httpServer = server as HttpServer;
+  // In-flight requests (an SSE stream counts until it ends), for the drain. Prepended so it runs before the Hono
+  // listener writes any header: while draining, responses carry `Connection: close`.
+  let inFlight = 0;
+  let onIdle: (() => void) | undefined;
+  httpServer.prependListener('request', (_req: IncomingMessage, res: ServerResponse) => {
+    inFlight++;
+    if (lifecycle.isDraining()) res.shouldKeepAlive = false;
+    res.once('close', () => {
+      if (--inFlight === 0) onIdle?.();
+    });
   });
-  const maintenance = startMaintenance(sqlite, {
-    everyMs: opts.maintenanceEveryMs ?? maintenanceIntervalMs(process.env.AWM_MAINTENANCE_HOURS),
-    ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
-  });
+
+  // Background loops run only in the instance holding the leader lease (CONTRACT "Leader lease"); the webhook
+  // dispatcher runs everywhere (it leases each delivery).
+  const maintenanceEveryMs = opts.maintenanceEveryMs ?? maintenanceIntervalMs(process.env.AWM_MAINTENANCE_HOURS);
+  let loops: { stop(): void }[] = [];
+  const startLoops = () => {
+    loops = [
+      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs }),
+      startArchiveSweeper(services.tasks, {
+        afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
+        ...(opts.quiet ? { log: () => {} } : {}),
+      }),
+      startMaintenance(sqlite, {
+        everyMs: maintenanceEveryMs,
+        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
+      }),
+      startScheduler(
+        [
+          recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
+          projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
+        ],
+        { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
+      ),
+    ];
+  };
+  const stopLoops = () => {
+    for (const loop of loops) loop.stop();
+    loops = [];
+  };
   const port = (server.address() as AddressInfo).port;
   const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
@@ -193,34 +264,69 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   policy.selfPort = port;
   webhookConfig.selfPort = port;
   webhookConfig.publicUrl = configuredPublicUrl ?? url;
-  // After selfPort / publicUrl are set: the scheduler ticks immediately and a catch-up digest due at boot
-  // stores its delivery envelope (with the "Open in AWM" url) at enqueue time.
-  const scheduler = startScheduler(
-    [
-      recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
-      projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
-    ],
-    { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
-  );
+  // After selfPort / publicUrl are set: acquiring the lease starts the scheduler, which ticks immediately and a
+  // catch-up digest due at boot stores its delivery envelope (with the "Open in AWM" url) at enqueue time.
+  let started = false;
+  const lease = startLeaderLease(sqlite, {
+    ...(opts.leaderLease?.ttlMs === undefined ? {} : { ttlMs: opts.leaderLease.ttlMs }),
+    ...(opts.leaderLease?.renewMs === undefined ? {} : { renewMs: opts.leaderLease.renewMs }),
+    onAcquire() {
+      if (started && !opts.quiet) console.log('[awm] leader lease acquired: running the background loops');
+      startLoops();
+    },
+    onLose() {
+      if (!lifecycle.isDraining() && !opts.quiet) console.log('[awm] leader lease lost: background loops stopped');
+      stopLoops();
+    },
+  });
+  started = true;
+  if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
 
+  /** Resolves true once no request is in flight, false after `ms`. */
+  const requestsFinished = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      if (inFlight === 0) return resolve(true);
+      const timer = setTimeout(() => {
+        onIdle = undefined;
+        resolve(false);
+      }, ms);
+      onIdle = () => {
+        clearTimeout(timer);
+        onIdle = undefined;
+        resolve(true);
+      };
+    });
+
+  // Graceful shutdown (CONTRACT "Graceful shutdown"): drain -> wait -> stop accepting -> let in-flight requests finish.
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {
     closing ??= (async () => {
       process.off('SIGINT', onSignal);
       process.off('SIGTERM', onSignal);
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        // Drop keep-alive / SSE connections so close() resolves promptly.
-        (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
-      });
+      lifecycle.startDraining();
+      lease.release(); // stops the loops; the other instance takes them over on its next renew
+      if (!opts.quiet) console.log(`[awm] draining: /api/health answers 503; closing the listener in ${drainDelayMs} ms`);
+      if (drainDelayMs > 0) await new Promise((r) => setTimeout(r, drainDelayMs));
+      const listenerClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      lifecycle.stop(); // ends SSE streams and wait_for_answer long polls
+      httpServer.closeIdleConnections();
+      const pending = inFlight;
+      const finished = await requestsFinished(drainTimeoutMs);
+      const cut = inFlight;
+      httpServer.closeAllConnections();
+      await listenerClosed;
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
       await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
-      sweeper.stop();
-      archiver.stop();
-      maintenance.stop();
-      scheduler.stop();
+      stopLoops();
       sqlite.close();
+      if (!opts.quiet) {
+        console.log(
+          finished
+            ? `[awm] drained (${pending} in-flight request(s) finished)`
+            : `[awm] drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut`,
+        );
+      }
     })();
     return closing;
   };

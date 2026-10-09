@@ -214,7 +214,17 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
 }
 
 // Task lists never carry the handoff summary or the linked files/commits (TaskDetail only).
-const { summary: _summary, files: _files, commits: _commits, ...listColumns } = getTableColumns(tasks);
+// List items carry no notes text (CONTRACT "Task list items"): only whether there are any.
+const { summary: _summary, files: _files, commits: _commits, notes: _notes, ...taskColumns } = getTableColumns(tasks);
+const listColumns = {
+  ...taskColumns,
+  hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
+};
+
+/** The task's notes scratchpad (TaskDetail only; list items carry `hasNotes`); null for an unknown task. */
+export function notesOf(db: Db, taskId: string): string | null {
+  return db.select({ notes: tasks.notes }).from(tasks).where(eq(tasks.id, taskId)).get()?.notes ?? null;
+}
 
 /** The task's own linked files and commits (TaskDetail); empty lists for an unknown task. */
 export function taskLinksOf(db: Db, taskId: string): Links {

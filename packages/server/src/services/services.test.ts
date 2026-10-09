@@ -188,6 +188,29 @@ describe('tasks', () => {
     expect(svc.tasks.list(project.id).map((x) => x.title)).toEqual(['Build', 'Next']);
   });
 
+  it('list items carry hasNotes instead of the notes text; the detail keeps the notes', () => {
+    const { agent, project } = register();
+    const withNotes = svc.tasks.create({ projectId: project.id, title: 'Noted', agentId: agent.id }, { agentId: agent.id });
+    svc.tasks.update(withNotes.id, { notes: 'long scratchpad' }, { agentId: agent.id });
+    const blank = svc.tasks.create({ projectId: project.id, title: 'Blank' });
+    svc.tasks.update(blank.id, { notes: '   ' }, {});
+    const bare = svc.tasks.create({ projectId: project.id, title: 'Bare' });
+
+    const list = svc.tasks.list(project.id);
+    for (const t of list) expect(t).not.toHaveProperty('notes');
+    expect(Object.fromEntries(list.map((t) => [t.title, t.hasNotes]))).toEqual({ Noted: true, Blank: false, Bare: false });
+    expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => 'notes' in t)).toEqual([false, false, false]);
+    expect(svc.agents.register({ name: 'alice', project: 'demo' }).claimableTasks.every((t) => !('notes' in t))).toBe(true);
+
+    expect(svc.tasks.get(withNotes.id)).toMatchObject({ notes: 'long scratchpad', hasNotes: true });
+    expect(svc.tasks.get(bare.id)).toMatchObject({ notes: null, hasNotes: false });
+
+    svc.tasks.delete(withNotes.id, {});
+    const [trashed] = svc.tasks.trash(project.id).tasks;
+    expect(trashed).toMatchObject({ id: withNotes.id, hasNotes: true });
+    expect(trashed).not.toHaveProperty('notes');
+  });
+
   it('emits events only after the transaction commits', () => {
     const { project } = register();
     const inTx: boolean[] = [];

@@ -58,6 +58,7 @@ import {
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
@@ -155,7 +156,7 @@ const scheduleResult = (s: Schedule) => ({
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
-export function registerTools(server: McpServer, services: Services): void {
+export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
     services;
   const touch = (agentId: string | undefined) => {
@@ -170,7 +171,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
         'unassigned, yours, or held by stale agents (orphaned: true); yours first, then by priority (p0 first), then position; ' +
-        'each has priority, blockedBy, isReady and orphaned), otherOpenCount ' +
+        'each has priority, blockedBy, isReady, orphaned and hasNotes; no notes text: get_task has it), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
@@ -223,6 +224,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
         'Pass milestone: "<name>" to list only the tasks of that milestone ("none" = tasks without one), ' +
         'label: "<name>" to list only the tasks carrying that label ("none" = tasks without labels). ' +
+        'Items carry hasNotes instead of the notes text: read notes, noteEntries and documents with get_task. ' +
         'Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
@@ -696,7 +698,9 @@ export function registerTools(server: McpServer, services: Services): void {
         const input = WaitForAnswerInput.parse(rest);
         touch(agentId);
         const timeoutMs = (input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC) * 1000;
-        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, extra.signal);
+        // Graceful shutdown ends the wait early with the normal timed-out result; the client repeats the call.
+        const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
+        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, signal);
         touch(agentId);
         return { ...questionResult(question), answer: question.answer, timedOut };
       }),
