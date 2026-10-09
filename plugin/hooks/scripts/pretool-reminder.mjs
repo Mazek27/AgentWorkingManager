@@ -24,7 +24,7 @@ await main(async (input) => {
     const actor = sessionActor(input, state);
     if (actor.subtaskId && actor.taskId) {
       context(
-        `AWM: the plugin links this commit to subtask #${actor.subtaskId} of task #${actor.taskId}; record progress with add_note (subtaskId ${actor.subtaskId}). Do not change the task status.`,
+        `AWM: the plugin links this commit to subtask #${actor.subtaskId} of task #${actor.taskId} unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId ${actor.subtaskId} for this step) and leave this task's status to the orchestrator.`,
       );
     }
     return;

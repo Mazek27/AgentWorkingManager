@@ -386,6 +386,29 @@ describe('replayOutbox', () => {
     expect(outbox().map((e) => e.id)).toEqual([foreignA.id, foreignB.id]);
   });
 
+  it("only another server's fresh entries: 'empty' without the lock or a rewrite, and a new write is sent, not queued behind them", async () => {
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    const other = 'http://127.0.0.1:4555';
+    const [foreignA, foreignB] = [entry({ url: other }), entry({ url: other })];
+    writeOutbox([foreignA, foreignB]);
+    const before = readFileSync(outboxPath(), 'utf8');
+    // A fresh lock held by someone else: a replay that needed it would return 'partial' and queue the write "behind".
+    writeFileSync(join(awmHome, 'outbox.lock'), '');
+    expect(await replayOutbox()).toBe('empty');
+    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({ status: 'sent' });
+    expect(requests.map((r) => r.body.text)).toEqual(['new']);
+    expect(readFileSync(outboxPath(), 'utf8')).toBe(before);
+    expect(existsSync(join(awmHome, 'outbox.lock'))).toBe(true);
+
+    // An expired foreign entry is still dead-lettered (it needs the lock: released here).
+    rmSync(join(awmHome, 'outbox.lock'));
+    const foreignOld = entry({ url: other, ts: ago(25 * 60 * 60 * 1000) });
+    writeOutbox([foreignA, foreignOld]);
+    expect(await replayOutbox()).toBe('drained');
+    expect(outbox().map((e) => e.id)).toEqual([foreignA.id]);
+    expect(failed()).toEqual([expect.objectContaining({ id: foreignOld.id, reason: 'expired' })]);
+  });
+
   it('enqueue records the server origin the write is meant for (baseUrl())', () => {
     process.env.AWM_URL = `${fakeUrl}/mcp/`;
     expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'x' } })).toBe(true);

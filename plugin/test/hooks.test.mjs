@@ -2246,7 +2246,7 @@ describe('pretool-reminder', () => {
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           additionalContext:
-            'AWM: the plugin links this commit to subtask #st1 of task #t1; record progress with add_note (subtaskId st1). Do not change the task status.',
+            "AWM: the plugin links this commit to subtask #st1 of task #t1 unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId st1 for this step) and leave this task's status to the orchestrator.",
         },
       });
     }
