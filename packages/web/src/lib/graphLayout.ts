@@ -25,7 +25,7 @@ export interface GraphNode {
   x: number;
   y: number;
   critical: boolean;
-  /** Dependencies (either direction) whose other task is not in this view (hidden done, other milestone, archived). */
+  /** Prerequisites outside this view (hidden done, other milestone, archived); dependents outside the list are unknown. */
   hiddenEdges: number;
 }
 

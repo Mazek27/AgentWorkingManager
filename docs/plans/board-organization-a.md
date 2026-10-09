@@ -1,5 +1,7 @@
 # Plan: board organization, wave A (priority + WIP, labels, saved views, dependency graph)
 
+> Note: the version and migration numbers in this plan were superseded during execution. The work shipped as protocol v22 / plugin 0.30.0 and migrations 0025_task_priority_wip, 0026_labels, 0027_views (main took 0019-0024 and v16-v21 meanwhile).
+
 Milestone "Board: organizacja pracy", wave A. Branch `feat/board-organization` (worktree
 `.claude/worktrees/board-organization`, based on `main` 37d7929). Five tasks, executed strictly in order.
 

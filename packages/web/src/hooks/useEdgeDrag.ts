@@ -23,7 +23,7 @@ export interface EdgeDrag {
 /** Where a drag ended: on another task (`to`), or nowhere / a click without movement (null). */
 export function dropTarget(drag: EdgeDrag, end: { x: number; y: number }, overId: string | null): string | null {
   if (Math.hypot(end.x - drag.x1, end.y - drag.y1) < DRAG_MIN_PX) return null;
-  return overId;
+  return overId === drag.from ? null : overId;
 }
 
 /**

@@ -157,7 +157,7 @@ export function PropertyCard({
               aria-label="Labels"
               size="sm"
               className="w-auto max-w-[14rem]"
-              options={taskLabelOptions(labels, task.labels)}
+              options={taskLabelOptions(labels, task.labels).map((o) => ({ ...o, disabled: pending }))}
               value={task.labels.map((l) => l.id)}
               onValueChange={onLabelsChange}
               placeholder="Add labels"

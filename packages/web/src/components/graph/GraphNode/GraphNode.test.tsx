@@ -71,8 +71,8 @@ describe('GraphNode', () => {
     const html = render(node({}, { hiddenEdges: 2 }));
     expect(html).toContain('>+2</text>');
     expect(html).toContain(`data-tip="${hiddenEdgesTip(2)}"`);
-    expect(hiddenEdgesTip(2)).toBe('2 dependencies outside this view');
-    expect(hiddenEdgesTip(1)).toBe('1 dependency outside this view');
+    expect(hiddenEdgesTip(2)).toBe('2 prerequisites outside this view');
+    expect(hiddenEdgesTip(1)).toBe('1 prerequisite outside this view');
     expect(render(node())).not.toContain('outside this view');
   });
 
