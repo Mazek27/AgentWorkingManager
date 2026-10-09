@@ -250,7 +250,7 @@ describe('GET /api/projects/:id/tasks/index', () => {
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null });
+    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id });
     expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
 
     const withArchived = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index?includeArchived=true`));

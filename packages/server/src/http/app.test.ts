@@ -2010,3 +2010,91 @@ describe('Host allowlist for a wildcard bind', () => {
     expect((await local.request('/api/meta', { headers: { host: '192.168.1.20:4000' } })).status).toBe(403);
   });
 });
+
+describe('priority and WIP limit over REST', () => {
+  type Item = { id: string; title: string; priority: string };
+
+  it('task create / bulk / PATCH take priority; ?priority= filters; p9 is a 400', async () => {
+    const p = await createProject();
+    const created = async (body: unknown) => {
+      const res = await app.request('/api/tasks', json('POST', body));
+      expect(res.status).toBe(201);
+      return (await res.json()) as Item;
+    };
+    const a = await created({ projectId: p.id, title: 'A' });
+    const b = await created({ projectId: p.id, title: 'B', priority: 'p0' });
+    expect([a.priority, b.priority]).toEqual(['p2', 'p0']);
+    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', priority: 'p9' }))).status).toBe(400);
+
+    const bulk = await app.request(`/api/projects/${p.id}/tasks/bulk`, json('POST', { tasks: [{ title: 'C', priority: 'p3' }] }));
+    expect(bulk.status).toBe(201);
+    const patched = await app.request(`/api/tasks/${a.id}`, json('PATCH', { priority: 'p1' }));
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as Item).priority).toBe('p1');
+    expect((await app.request(`/api/tasks/${a.id}`, json('PATCH', { priority: 'p9' }))).status).toBe(400);
+
+    const titles = async (query: string) => {
+      const res = await app.request(`/api/projects/${p.id}/tasks${query}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as Item[]).map((t) => `${t.title}:${t.priority}`);
+    };
+    expect(await titles('')).toEqual(['A:p1', 'B:p0', 'C:p3']);
+    expect(await titles('?priority=p0,p1')).toEqual(['A:p1', 'B:p0']);
+    expect(await titles('?priority=p3&status=todo')).toEqual(['C:p3']);
+    expect(await titles('?priority=')).toEqual(['A:p1', 'B:p0', 'C:p3']);
+    expect((await app.request(`/api/projects/${p.id}/tasks?priority=p0,p9`)).status).toBe(400);
+  });
+
+  it('GET /tasks/page?sort=priority orders by priority, then board order; bad sort / wrong-kind cursor is a 400', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'a', priority: 'p2' });
+    services.tasks.create({ projectId: p.id, title: 'b', priority: 'p0' });
+    services.tasks.create({ projectId: p.id, title: 'c', priority: 'p1' });
+    const page = async (query: string) => {
+      const res = await app.request(`/api/projects/${p.id}/tasks/page${query}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as { items: Item[]; nextCursor: string | null; total: number };
+    };
+    const first = await page('?sort=priority&limit=2');
+    expect(first.items.map((t) => t.title)).toEqual(['b', 'c']);
+    const second = await page(`?sort=priority&limit=2&cursor=${first.nextCursor}`);
+    expect(second.items.map((t) => t.title)).toEqual(['a']);
+    expect((await page('?limit=3')).items.map((t) => t.title)).toEqual(['a', 'b', 'c']);
+    expect((await page('?sort=priority&priority=p1,p2')).items.map((t) => t.title)).toEqual(['c', 'a']);
+    expect((await app.request(`/api/projects/${p.id}/tasks/page?sort=title`)).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/tasks/page?cursor=${first.nextCursor}`)).status).toBe(400);
+  });
+
+  it('PATCH /api/projects/:id takes wipLimit (0..100)', async () => {
+    const p = await createProject();
+    const patch = (body: unknown) => app.request(`/api/projects/${p.id}`, json('PATCH', body));
+    const res = await patch({ wipLimit: 2 });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { wipLimit: number }).wipLimit).toBe(2);
+    expect((await patch({ wipLimit: -1 })).status).toBe(400);
+    expect((await patch({ wipLimit: 101 })).status).toBe(400);
+    expect((await patch({ wipLimit: 1.5 })).status).toBe(400);
+    expect(services.projects.mustGet(p.id).wipLimit).toBe(2);
+  });
+
+  it('claim returns wipWarning once the agent holds more in_progress tasks than wipLimit (never blocks)', async () => {
+    const { agent, project } = services.agents.register({ name: 'cli-agent', project: 'demo' });
+    services.projects.update(project.id, { wipLimit: 1 });
+    const t1 = services.tasks.create({ projectId: project.id, title: 'One' });
+    const t2 = services.tasks.create({ projectId: project.id, title: 'Two' });
+    const claim = async (id: string) => {
+      const res = await app.request(`/api/tasks/${id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': agent.id } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { status: string; assignedAgentId: string; wipWarning?: string };
+    };
+    const first = await claim(t1.id);
+    expect(first).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+    expect(first).not.toHaveProperty('wipWarning');
+    const second = await claim(t2.id);
+    expect(second).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+    expect(second.wipWarning).toBe(
+      `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${t1.id} 'One', #${t2.id} 'Two'. ` +
+        'Finish or release_task one before taking more.',
+    );
+  });
+});

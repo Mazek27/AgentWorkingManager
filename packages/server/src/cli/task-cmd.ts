@@ -1,4 +1,4 @@
-import type { ProjectWithCounts, Status, TaskDetail, TaskWithCounts } from '@awm/shared';
+import type { ClaimTaskResult, ProjectWithCounts, Status, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { type Api, type CliContext, CliError, type CommonOptions, createApi } from './client.js';
 import { DEFAULT_COLUMNS, agentLabel, shortId, taskDetailText, taskLine } from './format.js';
 import { resolveProject, resolveTask } from './resolve.js';
@@ -68,8 +68,9 @@ export async function taskClaim(ctx: CliContext, ref: string, opts: CommonOption
   const { api, project } = session(ctx, opts);
   const task = await resolveTask(api, ref, project);
   if (api.agentId) {
-    const claimed = await api.call<TaskDetail>({ method: 'POST', path: `/api/tasks/${task.id}/claim` });
+    const claimed = await api.call<ClaimTaskResult>({ method: 'POST', path: `/api/tasks/${task.id}/claim` });
     ctx.stdout(`claimed ${quoted(claimed)}\n`);
+    if (claimed.wipWarning) ctx.stdout(`${claimed.wipWarning}\n`);
     return;
   }
   if (task.status === 'done') throw new CliError('Task is done');

@@ -217,6 +217,20 @@ describe('awm task', () => {
     expect(o.err()).toMatch(/^Task is held by cli-agent \(last seen .+\)\n$/);
   });
 
+  it('task claim prints the wipWarning on its own line when the agent exceeds the WIP limit', async () => {
+    const { project, todo, doing, agent } = seed();
+    services.tasks.claim(doing.id, agent.id);
+    services.projects.update(project.id, { wipLimit: 1 });
+    const c = cli({ cwd: '/work/demo', env: { AWM_AGENT_ID: agent.id } });
+    expect(await runCliCommand(c.ctx, () => taskClaim(c.ctx, todo.id, {}))).toBe(0);
+    expect(c.out()).toBe(
+      `claimed ${todo.id.slice(0, 8)} "Todo task"\n` +
+        `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${todo.id} 'Todo task', #${doing.id} 'Doing task'. ` +
+        'Finish or release_task one before taking more.\n',
+    );
+    expect(services.tasks.get(todo.id)).toMatchObject({ status: 'in_progress', assignedAgentId: agent.id });
+  });
+
   it('task claim as human sets in_progress without assignee and refuses done/blocked', async () => {
     const { todo, blocked, done } = seed();
     const c = cli({ cwd: '/work/demo' });

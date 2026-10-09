@@ -80,6 +80,8 @@ const Id = z.string().min(1);
 export const MARKDOWN_TEXT =
   'Markdown (GFM): short paragraphs, "-" lists for enumerations, backticks for paths/commands/ids/SHAs, ' +
   'fenced code blocks for multi-line code/output.';
+/** create_task / create_tasks `priority` (CONTRACT "Priority and WIP limit"). */
+const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' low.";
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -156,7 +158,8 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
-        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
+        'unassigned, yours, or held by stale agents (orphaned: true); yours first, then by priority (p0 first), then position; ' +
+        'each has priority, blockedBy, isReady and orphaned), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
@@ -201,7 +204,7 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'List tasks',
       description:
-        'Lists tasks of a project (optionally filtered by status) with subtask counts, blockedBy (ids of tasks it waits on), ' +
+        'Lists tasks of a project (optionally filtered by status or priority) with priority, subtask counts, blockedBy (ids of tasks it waits on), ' +
         'isReady (all of them done) and orphaned (its agent stopped responding; claim_task may take it over). ' +
         'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
         'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
@@ -223,6 +226,7 @@ export function registerTools(server: McpServer, services: Services): void {
           tasks: tasks
             .list(input.projectId, {
               status: input.status ? [input.status] : undefined,
+              priority: input.priority ? [input.priority] : undefined,
               includeArchived: input.includeArchived,
               deleted: input.deleted,
               milestone,
@@ -262,7 +266,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
         'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
-        '(names: register_agent milestones / list_milestones). Returns the task with subtask ids.',
+        '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
+        'p3 low. Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -272,6 +277,7 @@ export function registerTools(server: McpServer, services: Services): void {
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
         template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
+        priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
       },
     },
     (args) =>
@@ -288,7 +294,7 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, priority) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -307,6 +313,7 @@ export function registerTools(server: McpServer, services: Services): void {
               template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
+              priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
             }),
           )
           .min(1)
@@ -326,7 +333,7 @@ export function registerTools(server: McpServer, services: Services): void {
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
@@ -356,6 +363,7 @@ export function registerTools(server: McpServer, services: Services): void {
         ),
         milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
         milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
+        priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -386,7 +394,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'Takes over orphaned tasks (held by a stale agent). ' +
         'Fails if another live agent holds it (then pick another task), if it is done or blocked, or if it is not ready ' +
         '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
-        'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open).',
+        'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open). ' +
+        "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks).",
       inputSchema: {
         taskId: Id,
         agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
@@ -396,7 +405,9 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const { agentId } = ClaimTaskInput.parse(rest);
         const detail = trim(tasks.claim(taskId, agentId));
-        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId) };
+        // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
+        const warning = tasks.wipWarning(agentId);
+        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId), ...(warning ? { wipWarning: warning } : {}) };
       }),
   );
 

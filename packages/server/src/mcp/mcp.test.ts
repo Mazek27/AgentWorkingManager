@@ -832,7 +832,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
@@ -905,7 +905,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
-      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', milestone: 'v1.0' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
       expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
       const listed = await call<Listed>('list_milestones', { projectId, agentId });
       expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
@@ -1388,6 +1388,49 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       );
       expect(projects.find((p) => p.name === 'arch-p')).toMatchObject({ archivedCount: 1, taskCounts: { total: 1 } });
       expect((await call<TaskDetail>('get_task', { taskId: done.id })).archivedAt).not.toBeNull();
+    });
+  });
+
+  describe('priority and WIP', () => {
+    it('create_task / create_tasks / update_task priority, list_tasks priority filter, register_agent claimable order', async () => {
+      const { tools } = await client.listTools();
+      const props = (name: string) => Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
+      for (const name of ['create_task', 'update_task', 'list_tasks']) expect(props(name)).toContain('priority');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'prio', project: 'prio-p' });
+      const normal = await call<TaskDetail>('create_task', { projectId, title: 'Normal' });
+      const urgent = await call<TaskDetail>('create_task', { projectId, title: 'Urgent', priority: 'p0' });
+      expect([normal.priority, urgent.priority]).toEqual(['p2', 'p0']);
+      await call('create_tasks', { projectId, tasks: [{ title: 'Low', priority: 'p3' }, { title: 'High', priority: 'p1' }] });
+      expect((await call<TaskDetail>('update_task', { taskId: normal.id, agentId, priority: 'p1' })).priority).toBe('p1');
+      const bad = (await client.callTool({ name: 'create_task', arguments: { projectId, title: 'X', priority: 'p9' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
+      expect(await titles({ priority: 'p1' })).toEqual(['Normal', 'High']);
+      expect(await titles({ priority: 'p1', status: 'done' })).toEqual([]);
+
+      await call('create_task', { projectId, title: 'Mine', agentId, priority: 'p3' });
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'prio', project: 'prio-p' });
+      expect(reg.claimableTasks.map((t) => t.title)).toEqual(['Mine', 'Urgent', 'Normal', 'High', 'Low']);
+    });
+
+    it('claim_task returns wipWarning only above the project wipLimit', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'wip', project: 'wip-p' });
+      services.projects.update(projectId, { wipLimit: 1 });
+      const one = await call<TaskDetail>('create_task', { projectId, title: 'One' });
+      const two = await call<TaskDetail>('create_task', { projectId, title: 'Two' });
+      type Claimed = TaskDetail & { wipWarning?: string };
+      const first = await call<Claimed>('claim_task', { taskId: one.id, agentId });
+      expect(first.status).toBe('in_progress');
+      expect(first).not.toHaveProperty('wipWarning');
+      const second = await call<Claimed>('claim_task', { taskId: two.id, agentId });
+      expect(second).toMatchObject({ status: 'in_progress', assignedAgentId: agentId });
+      expect(second.wipWarning).toBe(
+        `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${one.id} 'One', #${two.id} 'Two'. ` +
+          'Finish or release_task one before taking more.',
+      );
     });
   });
 

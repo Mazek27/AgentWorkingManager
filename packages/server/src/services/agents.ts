@@ -3,6 +3,7 @@ import {
   AGENT_STALE_AFTER_MS,
   AWM_PROTOCOL_VERSION,
   DEFAULT_AGENT_CLEANUP,
+  PRIORITIES,
   REGISTER_HANDOFF_LIMIT,
   isAgentStale,
   isTaskClaimableBy,
@@ -29,10 +30,14 @@ import { milestoneNamesOf, notesAndDecisionsShort, recentHandoffs, tasksInProjec
 
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
+/** Stable sort by priority (p0 first); tasks of equal priority keep their order (board order from tasksInProject). */
+const byPriority = (list: TaskWithCounts[]): TaskWithCounts[] =>
+  [...list].sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority));
+
 export interface RegisterResult {
   agent: Agent;
   project: Project;
-  /** Open tasks this agent may claim (see isTaskClaimableBy); its own tasks first, then by position. */
+  /** Open tasks this agent may claim (see isTaskClaimableBy); its own tasks first, then by priority, then position. */
   claimableTasks: TaskWithCounts[];
   /** Open tasks not in claimableTasks: blocked, or held by a live other agent. */
   otherOpenCount: number;
@@ -238,14 +243,15 @@ export function createAgentsService(
       const open = tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']);
       const t = Date.now();
       const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t, staleAfterMs));
-      const own = claimable.filter((task) => task.assignedAgentId === agent.id);
+      const own = byPriority(claimable.filter((task) => task.assignedAgentId === agent.id));
+      const others = byPriority(claimable.filter((task) => task.assignedAgentId !== agent.id));
       // Notes and accepted decisions share one PROJECT_NOTES_SHORT_MAX budget (CONTRACT "Decision log").
       const notes = deps.projects.getNotes(project.id);
       const { lines: decisionLines, short } = notesAndDecisionsShort(db, project.id, notes.notes);
       return {
         agent,
         project,
-        claimableTasks: [...own, ...claimable.filter((task) => task.assignedAgentId !== agent.id)],
+        claimableTasks: [...own, ...others],
         otherOpenCount: open.length - claimable.length,
         unreadMessages: unreadCountFor(db, agent),
         liveAgents: liveAgentsOf(db, project.id, agent.id, t),
