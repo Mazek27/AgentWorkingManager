@@ -387,7 +387,9 @@ describe('repo settings (.claude/awm.json)', () => {
   });
 });
 
-describe('awm init --statusline', () => {
+// Several runInit calls per test, each with a dozen file operations: under a parallel `pnpm test` on Windows one test
+// took over the 5 s default, so this block gets more room.
+describe('awm init --statusline', { timeout: 20_000 }, () => {
   const REPO_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../plugin');
   let fix: string; // holds the fixture plugin dirs (paths with a space), outside the target project
   let plugin: string; // fixture plugin dir: hooks.json + the statusline script

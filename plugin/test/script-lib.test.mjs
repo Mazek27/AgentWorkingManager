@@ -217,63 +217,89 @@ describe.skipIf(!HAS_GIT)('git helpers on a temporary repository', () => {
       expect(resolveBase({ cwd: r.repo, linkedCommits: [c2] })).toMatchObject({ sha: c1, source: 'linked' });
     });
 
-    it('2b. a resumed task: the base reaches back to the parent of the oldest linked commit (earlier sessions)', () => {
-      const s = makeRepo();
-      try {
+    // Read-only tests on fixtures built once (git processes are slow on Windows under a parallel `pnpm test`).
+    describe('2b. a resumed task: the base reaches back to the parent of the oldest linked commit (earlier sessions)', () => {
+      const since = '2026-02-04T00:00:00.000Z'; // session 2 claims the task
+      let s;
+      let s0;
+      let s1;
+      let s2;
+      let s3;
+      let side;
+
+      beforeAll(() => {
+        s = makeRepo();
         s.write('a.txt', '0\n');
-        const s0 = s.commit('2026-02-01T10:00:00Z', 'before the task');
+        s0 = s.commit('2026-02-01T10:00:00Z', 'before the task');
         s.write('a.txt', '1\n');
-        const s1 = s.commit('2026-02-02T10:00:00Z', 'session 1: first');
+        s1 = s.commit('2026-02-02T10:00:00Z', 'session 1: first');
         s.write('b.txt', '2\n');
-        const s2 = s.commit('2026-02-03T10:00:00Z', 'session 1: second');
-        // session 2 claims the task on 2026-02-04
+        s2 = s.commit('2026-02-03T10:00:00Z', 'session 1: second');
         s.write('c.txt', '3\n');
-        const s3 = s.commit('2026-02-05T10:00:00Z', 'session 2');
-        const since = '2026-02-04T00:00:00.000Z';
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3, s1] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s2, s1, s3] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
-        // abbreviated and unknown linked shas
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: ['deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', s1.slice(0, 12)], head: true }).sha).toBe(s0);
-        // no earlier work: the claim base stays
-        expect(resolveBase({ cwd: s.repo, since })).toEqual({ ref: s2, sha: s2, source: 'claim' });
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3] })).toEqual({ ref: s2, sha: s2, source: 'claim' });
-        // --base always wins
-        expect(resolveBase({ cwd: s.repo, argBase: s2, since, linkedCommits: [s1] })).toEqual({ ref: s2, sha: s2, source: 'arg' });
-        // a linked commit that is not in HEAD's history (another branch, a rebased-away sha) is ignored
+        s3 = s.commit('2026-02-05T10:00:00Z', 'session 2');
+        // a commit that is not in HEAD's history (another branch, or a sha rebased away)
         s.run('checkout', '-q', '-b', 'side', s0);
         s.write('side.txt', 'x\n');
-        const side = s.commit('2026-02-01T12:00:00Z', 'side branch');
+        side = s.commit('2026-02-01T12:00:00Z', 'side branch');
         s.run('checkout', '-q', '-');
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3] })).toEqual({ ref: s2, sha: s2, source: 'claim' });
-        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3, s1] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
-      } finally {
-        rmSync(s.base, { recursive: true, force: true });
-      }
+      });
+
+      afterAll(() => rmSync(s.base, { recursive: true, force: true }));
+
+      it('earlier linked work moves the base back, whatever the link order (source linked)', () => {
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3, s1] })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s2, s1, s3], head: true })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+      });
+
+      it('abbreviated linked shas count, unknown ones are skipped', () => {
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: ['deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', s1.slice(0, 12)], head: true }).sha).toBe(s0);
+      });
+
+      it('no earlier work: the claim base stays (source claim)', () => {
+        expect(resolveBase({ cwd: s.repo, since, head: true })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [s3], head: true })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+      });
+
+      it('--base always wins', () => {
+        expect(resolveBase({ cwd: s.repo, argBase: s2, since, linkedCommits: [s1] })).toEqual({ ref: s2, sha: s2, source: 'arg' });
+      });
+
+      it('a linked commit outside HEAD\'s history is ignored', () => {
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3], head: true })).toEqual({ ref: s2, sha: s2, source: 'claim' });
+        expect(resolveBase({ cwd: s.repo, since, linkedCommits: [side, s3, s1], head: true })).toEqual({ ref: s0, sha: s0, source: 'linked' });
+      });
     });
 
-    it('2c. since follows the first-parent history: a commit merged in after the claim is not the base', () => {
-      const f = makeRepo();
-      try {
+    describe('2c. since follows the first-parent history', () => {
+      const since = '2026-03-03T00:00:00.000Z'; // the claim
+      let f;
+      let f0;
+      let f1;
+
+      beforeAll(() => {
+        f = makeRepo();
         f.write('a.txt', '0\n');
-        const f0 = f.commit('2026-03-01T10:00:00Z', 'feature start');
+        f0 = f.commit('2026-03-01T10:00:00Z', 'feature start');
         f.run('checkout', '-q', '-b', 'upstream');
         f.write('m.txt', 'm\n');
         f.commit('2026-03-02T10:00:00Z', 'main commit, dated before the claim');
         f.run('checkout', '-q', '-');
-        // claim on 2026-03-03
         f.write('f.txt', 'f\n');
-        const f1 = f.commit('2026-03-04T10:00:00Z', 'feature work');
+        f1 = f.commit('2026-03-04T10:00:00Z', 'feature work');
         execFileSync('git', ['-C', f.repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-ff', '-m', 'merge upstream', 'upstream'], {
           env: { ...process.env, GIT_AUTHOR_DATE: '2026-03-05T10:00:00Z', GIT_COMMITTER_DATE: '2026-03-05T10:00:00Z' },
           stdio: 'ignore',
         });
-        const since = '2026-03-03T00:00:00.000Z';
-        expect(resolveBase({ cwd: f.repo, since })).toEqual({ ref: f0, sha: f0, source: 'claim' });
-        expect(resolveBase({ cwd: f.repo, since, linkedCommits: [f1] })).toEqual({ ref: f0, sha: f0, source: 'claim' });
-      } finally {
-        rmSync(f.base, { recursive: true, force: true });
-      }
+      });
+
+      afterAll(() => rmSync(f.base, { recursive: true, force: true }));
+
+      it('a commit merged in after the claim is not the base', () => {
+        expect(resolveBase({ cwd: f.repo, since, head: true })).toEqual({ ref: f0, sha: f0, source: 'claim' });
+        expect(resolveBase({ cwd: f.repo, since, linkedCommits: [f1], head: true })).toEqual({ ref: f0, sha: f0, source: 'claim' });
+      });
     });
+
 
     it('4. root when nothing else resolves (a linked root commit too)', () => {
       const root = { ref: 'root', sha: EMPTY_TREE, source: 'root' };
