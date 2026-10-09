@@ -56,6 +56,7 @@ import {
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
@@ -148,7 +149,7 @@ const scheduleResult = (s: Schedule) => ({
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
-export function registerTools(server: McpServer, services: Services): void {
+export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents, decisions } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -663,7 +664,9 @@ export function registerTools(server: McpServer, services: Services): void {
         const input = WaitForAnswerInput.parse(rest);
         touch(agentId);
         const timeoutMs = (input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC) * 1000;
-        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, extra.signal);
+        // Graceful shutdown ends the wait early with the normal timed-out result; the client repeats the call.
+        const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
+        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, signal);
         touch(agentId);
         return { ...questionResult(question), answer: question.answer, timedOut };
       }),
