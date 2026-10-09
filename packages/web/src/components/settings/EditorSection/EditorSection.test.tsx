@@ -13,6 +13,7 @@ const project: Project = {
   githubRepo: null,
   description: null,
   definitionOfDone: [],
+  reviewRequired: false,
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
   createdAt: '2026-10-08T00:00:00.000Z',

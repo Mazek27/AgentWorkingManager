@@ -20,6 +20,7 @@ const project: Project = {
     { id: 'd2', text: 'docs/CONTRACT.md updated together with any API change' },
   ],
   wipLimit: 0,
+  reviewRequired: false,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };

@@ -4,7 +4,7 @@ import { columnId } from '@/components/board/KanbanColumn';
 import type { BoardColumns } from '@/lib/board';
 import { boardAccessibility, containerOf } from './dnd';
 
-const cols: BoardColumns = { todo: ['a', 'b'], in_progress: ['c'], blocked: [], done: ['d'] };
+const cols: BoardColumns = { todo: ['a', 'b'], in_progress: ['c'], in_review: [], blocked: [], done: ['d'] };
 
 describe('containerOf', () => {
   it('maps a card id to its column and a column id to its status', () => {

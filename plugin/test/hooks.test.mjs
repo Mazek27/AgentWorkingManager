@@ -20,6 +20,8 @@ import {
   dodLines,
   findProject,
   identityFromGit,
+  inReviewLine,
+  reviewGateLine,
   installedPluginVersion,
   projectIdentity,
   pluginVersion,
@@ -324,7 +326,7 @@ describe('API token', () => {
     const cfg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', '.mcp.json'), 'utf8'));
     expect(cfg.mcpServers.awm).toEqual({
       type: 'http',
-      url: 'http://localhost:4000/mcp',
+      url: 'http://127.0.0.1:4000/mcp',
       headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' },
     });
   });
@@ -2376,5 +2378,70 @@ describe('awm-update hooks', () => {
     expect(skill).toMatch(/^---\nname: awm-update\ndescription: .+\n---\n/);
     expect(skill).toContain('/api/meta');
     expect(skill).toContain('installed_plugins.json');
+  });
+});
+
+describe('review gate (in_review)', () => {
+  it('reviewGateLine / inReviewLine', () => {
+    expect(reviewGateLine({ reviewRequired: true })).toMatch(/^Review gate: .*status "in_review" \(never "done"\)/);
+    expect(reviewGateLine({ reviewRequired: false })).toBe('');
+    expect(reviewGateLine({})).toBe('');
+    expect(reviewGateLine(null)).toBe('');
+    expect(inReviewLine([task({ id: 'a', status: 'in_review' }), task({ id: 'b', status: 'todo' }), task({ id: 'c', status: 'in_review' })])).toBe(
+      'In review (waiting for the human, not claimable): #a, #c',
+    );
+    expect(inReviewLine([task({ status: 'done' })])).toBe('');
+    expect(inReviewLine(undefined)).toBe('');
+  });
+
+  it('protocolLines tell agents to finish with in_review under the gate', () => {
+    expect(protocolLines('claude-code').join('\n')).toContain('status "in_review" instead of "done"');
+  });
+
+  it('session-start shows the review gate line and the tasks in review (not among the open tasks)', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null, reviewRequired: true }]];
+    routes['GET /api/projects/p1/tasks'] = () => [
+      200,
+      [task({ id: 't1', title: 'Build plugin', status: 'in_progress' }), task({ id: 't2', title: 'Fix login', status: 'in_review' })],
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 'rg1', cwd: 'C:\\work\\MyRepo', hook_event_name: 'SessionStart', source: 'startup' });
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('Review gate: this project requires human review.');
+    expect(ctx).toContain('In review (waiting for the human, not claimable): #t2');
+    expect(ctx).not.toContain('[in_review] Fix login');
+    expect(ctx).toContain('- [in_progress] Build plugin');
+  });
+
+  it('session-start without the gate has no review line', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null, reviewRequired: false }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    const { json } = await runHook('session-start.mjs', { session_id: 'rg2', cwd: 'C:\\work\\MyRepo', hook_event_name: 'SessionStart', source: 'startup' });
+    expect(json.hookSpecificOutput.additionalContext).not.toContain('Review gate: this project requires');
+  });
+
+  it('capture-state treats update_task in_review like done (finished: version check, follow-ups)', async () => {
+    writeState('rg3', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    await runHook('capture-state.mjs', {
+      session_id: 'rg3',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'in_review', agentId: 'a1', summary: { changed: 'x', files: [], remaining: 'docs' } },
+      tool_response: mcpResult(task({ status: 'in_review', summary: { changed: 'x', files: [], remaining: 'docs' } })),
+    });
+    const s = readState('rg3');
+    expect(s.taskId).toBeUndefined();
+    expect(s.versionCheckDue).toBe(true);
+    expect(s.followUpsDue).toMatchObject({ t1: { remaining: 'docs' } });
+  });
+
+  it('stop-reminder and prompt-context forget a current task that is in review', async () => {
+    writeState('rg4', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ status: 'in_review', activity: [{ createdAt: minutesAgo(40) }] })];
+    const stop = await runHook('stop-reminder.mjs', { session_id: 'rg4', hook_event_name: 'Stop', stop_hook_active: false });
+    expect(stop.stdout).toBe('');
+    expect(readState('rg4').taskId).toBeUndefined();
+
+    writeState('rg5', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    await runHook('prompt-context.mjs', { session_id: 'rg5', hook_event_name: 'UserPromptSubmit', cwd: 'C:\\work\\MyRepo' });
+    expect(readState('rg5').taskId).toBeUndefined();
   });
 });

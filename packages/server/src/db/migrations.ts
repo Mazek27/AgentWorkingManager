@@ -1,6 +1,46 @@
+import type BetterSqlite3 from 'better-sqlite3';
+
 export interface Migration {
   id: string;
+  /** DDL, run in the migration's IMMEDIATE transaction. */
   sql: string;
+  /** A programmatic step after `sql` in the same transaction (rebuilds that read the current schema). */
+  run?: (sqlite: BetterSqlite3.Database) => void;
+  /**
+   * Run with `foreign_keys = OFF` (a table rebuild, SQLite's ALTER TABLE procedure: dropping the old table must not
+   * cascade); `foreign_key_check` must be clean before the commit, and the previous setting is restored afterwards.
+   */
+  foreignKeysOff?: boolean;
+}
+
+const TASK_STATUS_CHECK_V0 = "CHECK (status IN ('todo', 'in_progress', 'done', 'blocked'))";
+const TASK_STATUS_CHECK_V1 = "CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked'))";
+
+/**
+ * Rebuilds `tasks` with the status CHECK widened by `in_review` (CONTRACT "Review gate"). The new table is created
+ * from the stored DDL (so columns added by any earlier migration are kept, in order), rows are copied with
+ * `SELECT *`, and the table's indexes and triggers are recreated from their stored SQL. Needs foreign_keys OFF.
+ */
+export function widenTaskStatusCheck(sqlite: BetterSqlite3.Database): void {
+  const ddl = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").pluck().get() as
+    | string
+    | undefined;
+  if (!ddl) throw new Error('widenTaskStatusCheck: table tasks not found');
+  if (ddl.includes(TASK_STATUS_CHECK_V1)) return;
+  if (!ddl.includes(TASK_STATUS_CHECK_V0)) throw new Error('widenTaskStatusCheck: unexpected tasks.status CHECK');
+  const create = ddl
+    .replace(TASK_STATUS_CHECK_V0, TASK_STATUS_CHECK_V1)
+    .replace(/^CREATE TABLE\s+("tasks"|`tasks`|\[tasks\]|tasks)\s*\(/i, 'CREATE TABLE tasks_rebuild (');
+  if (!create.startsWith('CREATE TABLE tasks_rebuild (')) throw new Error('widenTaskStatusCheck: unexpected tasks DDL');
+  const dependents = sqlite
+    .prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'tasks' AND sql IS NOT NULL")
+    .pluck()
+    .all() as string[];
+  sqlite.exec(create);
+  sqlite.exec('INSERT INTO tasks_rebuild SELECT * FROM tasks');
+  sqlite.exec('DROP TABLE tasks');
+  sqlite.exec('ALTER TABLE tasks_rebuild RENAME TO tasks');
+  for (const sql of dependents) sqlite.exec(sql);
 }
 
 // Embedded so the build needs no asset copying. Append new entries; never edit applied ones.
@@ -449,9 +489,20 @@ CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_a
 `,
   },
   {
+    // Review gate (CONTRACT "Review gate"): the per-project switch (existing projects: off) and the task status
+    // `in_review`. SQLite cannot alter a CHECK constraint, so `tasks` is rebuilt (foreign keys off while the old
+    // table is dropped); rows, columns, indexes and the FKs pointing at it are unchanged. Subtasks keep their CHECK.
+    id: '0023_review_gate',
+    sql: `
+ALTER TABLE projects ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;
+`,
+    run: widenTaskStatusCheck,
+    foreignKeysOff: true,
+  },
+  {
     // Task priority + per-agent WIP limit (CONTRACT "Priority and WIP limit"). Additive only; existing tasks get
     // 'p2' (normal) and existing projects 0 (WIP limit off). The text order p0 < p1 < p2 < p3 is the priority order.
-    id: '0023_task_priority_wip',
+    id: '0024_task_priority_wip',
     sql: `
 ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'p2' CHECK (priority IN ('p0', 'p1', 'p2', 'p3'));
 ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0;
@@ -462,7 +513,7 @@ CREATE INDEX IF NOT EXISTS tasks_project_priority_idx ON tasks(project_id, prior
     // Task labels (CONTRACT "Labels"): per-project named labels (name unique case-insensitively, colour = one of the
     // LABEL_COLORS keys) and the task <-> label join. Templates keep label ids (JSON) so a rename never breaks them.
     // A trashed task keeps its task_labels rows; `awm purge` and a label delete cascade.
-    id: '0024_labels',
+    id: '0025_labels',
     sql: `
 CREATE TABLE IF NOT EXISTS labels (
   id TEXT PRIMARY KEY,
@@ -486,7 +537,7 @@ ALTER TABLE task_templates ADD COLUMN label_ids TEXT NOT NULL DEFAULT '[]';
   {
     // Saved views (CONTRACT "Saved views"): a named set of List / Board URL params (JSON) plus the tab it opens.
     // Name unique per project case-insensitively; at most one default per project (partial unique index).
-    id: '0025_views',
+    id: '0026_views',
     sql: `
 CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY,

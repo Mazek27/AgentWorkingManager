@@ -5,7 +5,9 @@ import {
   LINK_LIMITS,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
+  MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
+  isDodStatus,
   type Activity,
   type AddLinksInput,
   type AddNoteInput,
@@ -13,6 +15,8 @@ import {
   type LinksResult,
   type MoveTaskInput,
   type HandoffBrief,
+  type Project,
+  type ReturnTaskInput,
   type CreateTaskInput,
   type CreateTasksInput,
   type CreateTasksResult,
@@ -37,9 +41,10 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError }
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
-import type { Actor, ServiceContext } from './context.js';
+import { isAgentActor, type Actor, type ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
+import type { MessagesService } from './messages.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
@@ -77,11 +82,33 @@ import {
 export const ARCHIVE_CHUNK = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Statuses `listOpenRefs` includes (everything except done). */
+/** Statuses `listOpenRefs` includes (the open ones agents work on: not done, not waiting for review). */
 const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'] as const satisfies readonly Status[];
 /** WIP warning: at most this many held tasks are listed, titles clipped to this many chars. */
 const WIP_LIST_MAX = 5;
 const WIP_TITLE_MAX = 60;
+
+/** 409 for `in_review` in a project without the review gate (CONTRACT "Review gate"). */
+export const REVIEW_GATE_OFF_MESSAGE =
+  'This project has no review gate: in_review is not available; set the task to done (the gate is turned on in the project Settings)';
+/** 409 / isError for an agent setting `done` while the project requires review. */
+export const REVIEW_REQUIRED_MESSAGE =
+  'This project requires review: finish with status "in_review" (+ summary, dodConfirmed); a human approves it (done) or sends it back';
+
+/**
+ * The review gate (CONTRACT "Review gate") on a move of a task to `to`: `in_review` needs the project's gate;
+ * with the gate on, only a human may set `done`. Other statuses pass.
+ */
+export function assertReviewGate(project: Pick<Project, 'reviewRequired'>, to: Status | undefined, actor: Actor): void {
+  if (to === 'in_review' && !project.reviewRequired) throw new ConflictError(REVIEW_GATE_OFF_MESSAGE);
+  if (to === 'done' && project.reviewRequired && isAgentActor(actor)) throw new ConflictError(REVIEW_REQUIRED_MESSAGE);
+}
+
+/** The text of the direct message to the assignee of a task sent back from review (capped at MESSAGE_TEXT_MAX). */
+export function returnMessageText(task: { id: string; title: string }, comment: string): string {
+  const text = `Task #${task.id} "${task.title}" was sent back from review: ${comment}`;
+  return text.length > MESSAGE_TEXT_MAX ? `${text.slice(0, MESSAGE_TEXT_MAX - 1)}…` : text;
+}
 
 /** Lightweight reference to an open task (MCP resource list); server-local, never on the wire as-is. */
 export interface OpenTaskRef {
@@ -131,24 +158,30 @@ export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: str
 }
 
 /**
- * The DoD check after a status change from `cur.status` to `to` (CONTRACT "Definition of done"): becoming `done`
- * snapshots `dod` (the project's DoD) with the `confirmed` ids ticked (unknown ids -> ConflictError; no DoD clears a
- * stale check), leaving `done` clears it; undefined = unchanged. Shared by `update` / `move` and the time-travel
- * restore.
+ * The DoD check after a status change from `cur.status` to `to` (CONTRACT "Definition of done", "Review gate"):
+ * becoming a DoD status (`done`, or `in_review` under the review gate) snapshots `dod` (the project's DoD) with the
+ * `confirmed` ids ticked (unknown ids -> ConflictError; no DoD clears a stale check), leaving one clears it;
+ * undefined = unchanged. `confirmed` undefined on `in_review -> done` (a human approving without ticking) keeps the
+ * confirmations recorded with `in_review`. Shared by `update` / `move` and the time-travel restore.
  */
 export function dodOnStatusChange(
-  cur: { status: string; dodCheck: DodCheck | null },
-  to: string,
+  cur: { status: Status; dodCheck: DodCheck | null },
+  to: Status,
   dod: DodItem[],
-  confirmed: string[],
+  confirmed: string[] | undefined,
   ts: string,
 ): DodCheck | null | undefined {
-  if (to === 'done') {
-    assertKnownDodIds(confirmed, dod);
-    if (dod.length > 0) return dodCheckOf(dod, confirmed, ts);
+  if (isDodStatus(to)) {
+    assertKnownDodIds(confirmed ?? [], dod);
+    const carried =
+      confirmed ??
+      (cur.status === 'in_review' && cur.dodCheck
+        ? cur.dodCheck.items.filter((i) => i.confirmed && dod.some((d) => d.id === i.id)).map((i) => i.id)
+        : []);
+    if (dod.length > 0) return dodCheckOf(dod, carried, ts);
     return cur.dodCheck !== null ? null : undefined;
   }
-  if (cur.status === 'done' && cur.dodCheck !== null) return null;
+  if (isDodStatus(cur.status) && cur.dodCheck !== null) return null;
   return undefined;
 }
 
@@ -185,6 +218,7 @@ export function createTasksService(
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
     documents: DocumentsService;
+    messages: MessagesService;
   },
 ) {
   const { db } = ctx;
@@ -428,23 +462,28 @@ export function createTasksService(
       }
     }
     const statusChanged = input.status !== undefined && input.status !== cur.status;
-    // Definition of done: undefined = leave dod_check as is.
+    const project = deps.projects.mustGet(cur.projectId);
+    if (statusChanged) assertReviewGate(project, input.status, actor);
+    // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
-    if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
-      throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
+    if (confirmed !== undefined && !isDodStatus(input.status ?? cur.status)) {
+      throw new ConflictError(
+        `dodConfirmed only applies when the task is or becomes done${project.reviewRequired ? ' or in_review' : ''}`,
+      );
     }
     if (statusChanged) {
-      const dod = input.status === 'done' ? deps.projects.mustGet(cur.projectId).definitionOfDone : [];
-      dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed ?? [], now());
+      // Approving a task in review without dodConfirmed keeps the confirmations recorded with in_review.
+      const dod = isDodStatus(input.status!) ? project.definitionOfDone : [];
+      dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed, now());
     } else if (confirmed !== undefined) {
-      // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
+      // Already done / in review: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
       if (stored) {
         const next = dodCheckOf(stored.items, confirmed, now());
         if (next.items.some((item, i) => item.confirmed !== stored.items[i].confirmed)) dodValue = next;
       } else {
-        const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
+        const dod = project.definitionOfDone;
         assertKnownDodIds(confirmed, dod);
         if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed, now());
       }
@@ -554,12 +593,17 @@ export function createTasksService(
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
     // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
-    // got an open task (assigned, or reopened from done) -> restore it.
+    // got an open task (assigned, or reopened from done / sent back from review) -> restore it.
     const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
-    } else if (assignedAgentId && nextStatus !== 'done' && (patch.assignedAgentId || (statusChanged && cur.status === 'done'))) {
+    } else if (
+      assignedAgentId &&
+      nextStatus !== 'done' &&
+      nextStatus !== 'in_review' &&
+      (patch.assignedAgentId || (statusChanged && (cur.status === 'done' || cur.status === 'in_review')))
+    ) {
       deps.agents.restoreIfWorking(assignedAgentId);
     }
     // Crossing the done boundary changes the readiness of the tasks waiting on this one.
@@ -578,7 +622,7 @@ export function createTasksService(
    * throws before anything is written.
    */
   const insertTask = (
-    project: { id: string; definitionOfDone: DodItem[] },
+    project: { id: string; definitionOfDone: DodItem[]; reviewRequired: boolean },
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
@@ -594,8 +638,8 @@ export function createTasksService(
     const taskLabelList = [...explicitLabels, ...templateLabels.filter((l) => !explicitLabels.some((e) => e.id === l.id))];
     assertLabelCount(taskLabelList.length);
     const ts = now();
-    // A task created as done gets a DoD snapshot like one set to done later (nothing confirmed yet).
-    const dod = input.status === 'done' ? project.definitionOfDone : [];
+    // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
+    const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
     const task = db
       .insert(tasks)
       .values({
@@ -742,6 +786,7 @@ export function createTasksService(
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
+        assertReviewGate(project, input.status, actor);
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { ...opts, emit: true });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
@@ -769,6 +814,7 @@ export function createTasksService(
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
+        for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
         const rows = input.tasks.map(({ key, blockedBy: _refs, ...item }) => {
@@ -924,6 +970,9 @@ export function createTasksService(
         if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
         if (cur.status === 'done') throw new ConflictError('Task is done');
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');
+        if (cur.status === 'in_review') {
+          throw new ConflictError('Task is in review: it waits for a human to approve it or send it back');
+        }
         assertReady(db, cur, { agentId });
         const holder = liveOtherHolder(cur, agentId, Date.now());
         if (holder) throw new ConflictError(`Task is held by ${holder.name} (last seen ${holder.lastSeenAt})`);
@@ -991,6 +1040,36 @@ export function createTasksService(
       });
       deps.agents.touch(agentId);
       return { taskId: id, status };
+    },
+
+    /**
+     * Sends a task in review back (CONTRACT "Review gate"), human only (an agent actor -> ConflictError), in one
+     * IMMEDIATE transaction: `in_review` -> `in_progress` through `update` (the DoD check is cleared), the comment as a
+     * note entry (`note.added`), a direct message from the human to the assignee (`message.posted`; none when the task
+     * is unassigned) and `task.returned {comment, toAgentId, entryId, messageId}`. The assignee is kept.
+     */
+    returnFromReview(id: string, input: ReturnTaskInput, actor?: Actor): TaskDetail {
+      ctx.mutate(() => {
+        if (isAgentActor(actor)) throw new ConflictError('Only a human can send a task back from review');
+        const cur = mustGetTask(id);
+        if (cur.status !== 'in_review') throw new ConflictError(`Task is not in review (status: ${cur.status})`);
+        applyUpdate(id, { status: 'in_progress' }, actor);
+        const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
+        const text = `**Sent back from review:** ${input.comment}`;
+        const entry = deps.noteEntries.add(id, { text }, actor);
+        deps.activity.record({ ...base, type: 'note.added', payload: { text, subtaskId: null, entryId: entry.id } });
+        const toAgentId = cur.assignedAgentId;
+        const message = toAgentId
+          ? deps.messages.post({ projectId: cur.projectId, text: returnMessageText(cur, input.comment), toAgentId })
+          : null;
+        deps.activity.record({
+          ...base,
+          type: 'task.returned',
+          payload: { comment: input.comment, toAgentId, entryId: entry.id, messageId: message?.id ?? null },
+        });
+        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+      });
+      return mustGetDetail(id);
     },
 
     /**

@@ -3,7 +3,7 @@ import type { Label, Milestone, Priority, Status, TaskDetail, TaskLabelRef, Task
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LabelChip } from '@/components/labels/LabelChip';
-import { STATUS_OPTIONS } from '@/components/task/statusOptions';
+import { taskStatusOptions } from '@/components/task/statusOptions';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -30,6 +30,8 @@ export interface PropertyCardProps {
   dependencyCandidates: readonly TaskRef[];
   onStatusChange: (status: Status) => void;
   onPriorityChange: (priority: Priority) => void;
+  /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
+  reviewRequired?: boolean;
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
@@ -66,6 +68,7 @@ export function PropertyCard({
   dependencyCandidates,
   onStatusChange,
   onPriorityChange,
+  reviewRequired = false,
   onUnassign,
   onAddDependency,
   onRemoveDependency,
@@ -92,7 +95,7 @@ export function PropertyCard({
           id="task-status"
           className={`font-semibold ${STATUS_STYLE[task.status].text}`}
           value={task.status}
-          options={STATUS_OPTIONS}
+          options={taskStatusOptions(reviewRequired || task.status === 'in_review')}
           disabled={pending}
           onValueChange={onStatusChange}
         />

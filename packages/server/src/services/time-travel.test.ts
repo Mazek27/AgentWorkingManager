@@ -234,6 +234,37 @@ describe('reconstruct', () => {
     expect(() => svc.timeTravel.reconstruct('nope', iso(T0))).toThrow(NotFoundError);
   });
 
+  it('equals the database at every checkpoint of a review-gate history (in_review, send back, approve)', () => {
+    const { agent, project } = svc.agents.register({ name: 'rita', project: 'gated' });
+    const projectId = project.id;
+    svc.projects.update(projectId, { reviewRequired: true, definitionOfDone: ['tests green'] });
+    const dodId = svc.projects.mustGet(projectId).definitionOfDone[0]!.id;
+    const checkpoints: { at: string; state: ReturnType<typeof plain>; label: string }[] = [];
+    const checkpoint = (label: string) => {
+      checkpoints.push({ at: iso(clock), state: plain(loadBoardState(db, projectId)), label });
+      tick();
+    };
+    const actor = { agentId: agent.id };
+    const t = svc.tasks.create({ projectId, title: 'Gated', subtasks: ['step'] });
+    const other = svc.tasks.create({ projectId, title: 'Other' });
+    checkpoint('created');
+    svc.tasks.claim(t.id, agent.id);
+    checkpoint('claimed');
+    svc.tasks.update(t.id, { status: 'in_review', summary: { changed: 'Done.', files: [], remaining: '' }, dodConfirmed: [dodId] }, actor);
+    checkpoint('in review');
+    svc.tasks.returnFromReview(t.id, { comment: 'Add a test.' });
+    checkpoint('sent back');
+    svc.tasks.move(t.id, { status: 'in_review' }, actor);
+    checkpoint('moved to review');
+    svc.tasks.update(other.id, { status: 'in_review' });
+    svc.tasks.update(t.id, { status: 'done' });
+    checkpoint('approved');
+    expect(checkpoints.find((c) => c.label === 'in review')!.state.find((x) => x.id === t.id)!.status).toBe('in_review');
+    for (const cp of checkpoints) {
+      expect({ label: cp.label, state: plain(svc.timeTravel.reconstruct(projectId, cp.at)) }).toEqual({ label: cp.label, state: cp.state });
+    }
+  });
+
   it('treats statuses as opaque strings', () => {
     const state: BoardState = new Map();
     const { projectId } = buildHistory();
@@ -539,6 +570,61 @@ describe('restore', () => {
     await svc.timeTravel.restore(projectId, doneAt, redo.restore.token);
     expect(svc.tasks.mustGet(t.id).status).toBe('done');
     expect(svc.agents.get(dana.id)!.removedAt).toBeNull();
+  });
+
+  /** A gated project whose task was in review at `at` and approved (done) since; its agent was removed on approval. */
+  function reviewedSince() {
+    const { agent, project } = svc.agents.register({ name: 'remy', project: 'review' });
+    const projectId = project.id;
+    svc.projects.update(projectId, { reviewRequired: true, definitionOfDone: ['tests green'], agentCleanup: { enabled: true } });
+    const t = svc.tasks.create({ projectId, title: 'T', agentId: agent.id });
+    const dodId = svc.projects.mustGet(projectId).definitionOfDone[0]!.id;
+    svc.tasks.update(t.id, { status: 'in_review', dodConfirmed: [dodId] }, { agentId: agent.id });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.agents.get(agent.id)!.removedAt).not.toBeNull();
+    tick();
+    return { agent, projectId, task: t, at };
+  }
+
+  it('gate on: brings a task back to in_review with a DoD snapshot; finished work does not restore its removed agent', async () => {
+    const { agent, projectId, task, at } = reviewedSince();
+    const preview = svc.timeTravel.board(projectId, at);
+    expect(preview.tasks.find((t) => t.id === task.id)).toMatchObject({ status: 'in_review', change: 'changed', changedFields: ['status'] });
+    expect(preview.restore.unrecoverable).toEqual([]);
+    await svc.timeTravel.restore(projectId, at, preview.restore.token);
+    const restored = svc.tasks.mustGet(task.id);
+    expect(restored.status).toBe('in_review');
+    expect(restored.dodCheck).toMatchObject({ items: [{ text: 'tests green', confirmed: false }] });
+    const log = svc.activity.listForTask(task.id, 10);
+    expect(log.find((a) => a.type === 'task.status_changed')!.payload).toMatchObject({
+      from: 'done',
+      to: 'in_review',
+      dod: { confirmed: 0, total: 1 },
+      via: 'restore',
+    });
+    // In review = finished work waiting for the human, not work for the agent.
+    expect(svc.agents.get(agent.id)!.removedAt).not.toBeNull();
+    // Not claimable after the restore either.
+    expect(svc.agents.register({ name: 'other', project: 'review' }).claimableTasks.map((t) => t.id)).not.toContain(task.id);
+  });
+
+  it('gate off: never writes in_review; the status stays as it is and is listed as unrecoverable', async () => {
+    const { projectId, task, at } = reviewedSince();
+    const gated = svc.timeTravel.board(projectId, at);
+    svc.projects.update(projectId, { reviewRequired: false });
+    const preview = svc.timeTravel.board(projectId, at);
+    // The past board still shows where the task was; only the restore leaves the status alone.
+    expect(preview.tasks.find((t) => t.id === task.id)).toMatchObject({ status: 'in_review', change: 'changed' });
+    expect(preview.restore.unrecoverable).toEqual([{ taskId: task.id, subtaskId: null, title: 'T', fields: ['status'] }]);
+    expect(preview.restore.token).not.toBe(gated.restore.token);
+    await expect(svc.timeTravel.restore(projectId, at, gated.restore.token)).rejects.toThrow(ConflictError);
+    expect(preview.restore.changes).toBe(0);
+    await expect(svc.timeTravel.restore(projectId, at, preview.restore.token)).rejects.toThrow(ConflictError);
+    expect(svc.tasks.mustGet(task.id).status).toBe('done');
+    expect(sqlite.prepare("SELECT COUNT(*) FROM tasks WHERE status = 'in_review'").pluck().get()).toBe(0);
   });
 
   it('a stale token is a 409 and writes nothing (no backup either)', async () => {

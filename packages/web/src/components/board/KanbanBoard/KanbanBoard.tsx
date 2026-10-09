@@ -8,13 +8,13 @@ import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { groupByStatus } from '@/lib/board';
 import type { WipStatus } from '@/lib/priority';
-import { STATUS_ORDER, statusLabel } from '@/lib/status';
+import { boardStatuses, statusLabel } from '@/lib/status';
 import type { NeedMore, SubmitMove } from './dnd';
 import { useBoardDrag } from './useBoardDrag';
 import { useKeyboardMove } from './useKeyboardMove';
 
 /**
- * Kanban board of a project: columns todo / in progress / blocked / done in the server order of `tasks`, laid out
+ * Kanban board of a project: columns todo / in progress / blocked / (in review) / done in the server order of `tasks`, laid out
  * on the page canvas (`auto-fit minmax(240px)`, spec 3.1). Dragging a card (by its handle; pointer, touch, or
  * Space + arrows; `useBoardDrag`) to another column changes its status, within a column it reorders; Alt+Arrow on
  * a focused card (`useKeyboardMove`) moves it to the adjacent column (Left/Right) or one place up/down. Moves go
@@ -38,6 +38,7 @@ export function KanbanBoard({
   partial,
   onLoadMore,
   wip,
+  statuses,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
@@ -58,12 +59,18 @@ export function KanbanBoard({
   onLoadMore?: (status: Status) => void;
   /** Per-agent WIP for the In progress header chip (absent = the project's WIP limit is off). */
   wip?: WipStatus;
+  /**
+   * The columns shown, in board order (default: every status, In review only while a loaded task is in review);
+   * the Board passes `boardStatuses(project.reviewRequired || tasks in review)` (CONTRACT "Review gate").
+   */
+  statuses?: readonly Status[];
 }) {
   const move = useMoveTask(projectId);
   const [announcement, setAnnouncement] = useState('');
   const [notice, setNotice] = useState('');
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const grouped = useMemo(() => groupByStatus(tasks), [tasks]);
+  const columns = statuses ?? boardStatuses(grouped.in_review.length > 0);
   const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? 'task';
   const isPartial = (s: Status) => !!partial?.[s];
   const submit: SubmitMove = (m, onSettled) => {
@@ -87,6 +94,7 @@ export function KanbanBoard({
     announce: setAnnouncement,
     isPartial,
     onNeedMore: needMore,
+    order: columns,
   });
   const activeTask = drag.activeId ? byId.get(drag.activeId) : undefined;
 
@@ -99,7 +107,7 @@ export function KanbanBoard({
       </p>
       <DndContext {...drag.dndProps}>
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
-          {STATUS_ORDER.map((status) => {
+          {columns.map((status) => {
             const ids = drag.columns[status].filter((id) => byId.has(id));
             return (
               <KanbanColumn
