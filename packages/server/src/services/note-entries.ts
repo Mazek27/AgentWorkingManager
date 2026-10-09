@@ -70,10 +70,10 @@ export function createNoteEntriesService(ctx: ServiceContext) {
 
   return {
     /**
-     * Inserts one entry. The task must be live and `subtaskId` a live subtask of it (NotFoundError with the restore
-     * hint otherwise). Call it inside the caller's `ctx.mutate`.
+     * Inserts one entry, created `at` (ISO; default now). The task must be live and `subtaskId` a live subtask of it
+     * (NotFoundError with the restore hint otherwise). Call it inside the caller's `ctx.mutate`.
      */
-    add(taskId: string, input: { text: string; subtaskId?: string }, actor?: Actor): NoteEntry {
+    add(taskId: string, input: { text: string; subtaskId?: string }, actor?: Actor, at?: string): NoteEntry {
       mustGetLiveTaskRef(db, taskId);
       if (input.subtaskId !== undefined) assertLiveSubtaskOf(db, taskId, input.subtaskId);
       return db
@@ -84,7 +84,7 @@ export function createNoteEntriesService(ctx: ServiceContext) {
           subtaskId: input.subtaskId ?? null,
           body: input.text,
           ...authorOf(db, actor),
-          createdAt: now(),
+          createdAt: at ?? now(),
         })
         .returning()
         .get();
