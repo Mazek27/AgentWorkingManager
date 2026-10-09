@@ -43,7 +43,7 @@ export interface TaskFeed {
  * Everything the Board and List tabs share (spec 3.1 / 3.10): the filters (URL state), the paged task queries
  * (List: one; Board: one per status column, CONTRACT "Pagination"), the loaded `visible` rows, counts and the task
  * index (dependency and question titles) from `GET /tasks/index`, milestone names, the trash view toggle, the
- * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, `/`, Esc).
+ * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, g, `/`, Esc).
  */
 export function useProjectTasks({
   projectId,
@@ -160,6 +160,7 @@ export function useProjectTasks({
     Enter: openSelected,
     n: openNewTask,
     t: () => void navigate(projectTabHref(projectId, 'timeline')),
+    g: () => void navigate(projectTabHref(projectId, 'graph')),
     '/': () => {
       const search = document.getElementById(TASK_SEARCH_ID);
       if (!(search instanceof HTMLInputElement)) return false;
