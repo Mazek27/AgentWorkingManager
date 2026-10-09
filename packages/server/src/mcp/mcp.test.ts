@@ -486,6 +486,27 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('blockedBy');
   });
 
+  it('instructions cover priority order, priority and labels on create, and wipWarning (protocol 22)', () => {
+    const text = client.getInstructions() ?? '';
+    expect(text).toContain('claimableTasks lists your own tasks first, then the others by priority');
+    expect(text).toContain('take the highest-priority ready task');
+    expect(text).toContain('create_task, create_tasks and update_task take priority (default p2)');
+    expect(text).toContain("labels: names from register_agent's labels");
+    expect(text).toContain('Never invent a label (an unknown name fails); call set_label only when the user asks.');
+    expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
+  });
+
+  it('register_agent and list_tasks descriptions name priority, labels and hasNotes', async () => {
+    const { tools } = await client.listTools();
+    const reg = tools.find((t) => t.name === 'register_agent')?.description ?? '';
+    expect(reg).toContain('yours first, then by priority (p0 first), then board order');
+    expect(reg).toContain('each item has priority, labels, blockedBy, isReady, orphaned and hasNotes');
+    const list = tools.find((t) => t.name === 'list_tasks')?.description ?? '';
+    expect(list).toContain('Each item has priority, labels, subtask counts');
+    expect(list).toContain('Filters: status, priority, milestone');
+    expect(list).toContain('read notes, noteEntries and documents with get_task');
+  });
+
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
     const reg = await call<RegisterAgentResult>('register_agent', {
       name: 'v-current',
