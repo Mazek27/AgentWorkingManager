@@ -27,7 +27,7 @@ function gateFindings(kind, task, dodItems) {
   }
 
   if (kind === 'pr-merge') {
-    if (!task.summary) findings.push('no handoff summary (update_task done + summary first)');
+    if (!task.summary) findings.push('no handoff summary (update_task done, or in_review under the review gate, + summary first)');
     const confirmed = new Set(((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed).map((i) => i.id));
     const open = dodItems.filter((i) => !confirmed.has(i.id));
     if (open.length > 0) {
