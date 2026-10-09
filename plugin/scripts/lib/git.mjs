@@ -92,28 +92,30 @@ function isAncestor(cwd, ancestor, descendant) {
 }
 
 /**
- * The parent of the oldest (by commit time) of `linkedCommits` that exists locally and is in HEAD's history, or null
- * (none, or that commit is a root commit). One `rev-list` for all of them, then one ancestry check per candidate.
+ * A resumed task's earlier work: the parent of the oldest (by commit time) of `linkedCommits` that exists locally and is
+ * in HEAD's history, when that parent is an older ancestor of `claimSha`; else null (no such commit, it is a root
+ * commit, or the work starts at or after the claim base). One `rev-list --parents` for all linked commits, then at most
+ * two ancestry checks for the usual single candidate.
  */
-function oldestLinkedParent(cwd, linkedCommits) {
+function linkedBaseBefore(cwd, claimSha, linkedCommits) {
   const valid = linkedCommits.filter((c) => typeof c === 'string' && SHA_RE.test(c));
   if (valid.length === 0) return null;
-  let newestFirst;
+  let oldestFirst;
   try {
-    newestFirst = git(['rev-list', '--no-walk', '--ignore-missing', ...valid.map((c) => `${c}^{commit}`)], { cwd })
+    // newest first, one `<sha> <parent>...` line per linked commit; unknown shas are skipped
+    oldestFirst = git(['rev-list', '--no-walk', '--ignore-missing', '--parents', ...valid.map((c) => `${c}^{commit}`)], { cwd })
       .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l !== '');
+      .map((l) => l.trim().split(/\s+/))
+      .filter((parts) => parts[0] !== '')
+      .reverse();
   } catch {
     return null;
   }
-  for (const sha of newestFirst.reverse()) {
-    if (!isAncestor(cwd, sha, 'HEAD')) continue; // another branch, or a sha rebased away
-    try {
-      return git(['rev-parse', '--verify', '--quiet', `${sha}^`], { cwd }).trim() || null;
-    } catch {
-      return null; // a root commit
-    }
+  for (const [commit, parent] of oldestFirst) {
+    if (parent === claimSha) return null; // the work starts at the claim base: nothing earlier
+    if (!isAncestor(cwd, commit, 'HEAD')) continue; // another branch, or a sha rebased away
+    if (!parent) return null; // a root commit
+    return isAncestor(cwd, parent, claimSha) ? parent : null;
   }
   return null;
 }
@@ -149,11 +151,8 @@ export function resolveBase({ cwd, argBase, since, linkedCommits = [], head }) {
     try {
       const sha = git(['rev-list', '-1', '--first-parent', `--before=${iso}`, 'HEAD'], { cwd }).trim();
       if (sha) {
-        const linkedParent = oldestLinkedParent(cwd, linkedCommits);
-        if (linkedParent && linkedParent !== sha && isAncestor(cwd, linkedParent, sha)) {
-          return { ref: linkedParent, sha: linkedParent, source: 'linked' };
-        }
-        return { ref: sha, sha, source: 'claim' };
+        const earlier = linkedBaseBefore(cwd, sha, linkedCommits);
+        return earlier ? { ref: earlier, sha: earlier, source: 'linked' } : { ref: sha, sha, source: 'claim' };
       }
     } catch {
       // fall through to the linked commits

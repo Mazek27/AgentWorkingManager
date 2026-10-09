@@ -204,7 +204,9 @@ describe('awm-status.mjs', () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = 'hang';
     const t0 = Date.now();
     expect(await run({ stdin: JSON.stringify({ session_id: 's2' }) })).toEqual({ code: 0, stdout: '', stderr: '' });
-    expect(Date.now() - t0).toBeLessThan(4000);
+    // The script gives up after its own 800 ms, not the 10 s default API timeout. The bound stays well below 10 s but
+    // leaves room for a slow node start under a parallel `pnpm test` (seen at ~4.8 s).
+    expect(Date.now() - t0).toBeLessThan(9000);
   });
 
   it('prints nothing without an agentId, without state, and on invalid stdin', async () => {
