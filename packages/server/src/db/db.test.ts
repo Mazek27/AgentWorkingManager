@@ -809,7 +809,9 @@ describe('migration 0021_agent_cleanup', () => {
     expect(JSON.parse(raw)).toEqual(DEFAULT_AGENT_CLEANUP);
     expect(sqlite.prepare('SELECT removed_at FROM agents WHERE id = ?').pluck().get('a')).toBeNull();
 
-    // Read through the services: the stored default is the Project field.
+    // Read through the services (they select every column of the current schema, so apply the later, additive
+    // migrations first): the stored default is the Project field.
+    runMigrations(sqlite, MIGRATIONS);
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
     expect(services.agents.mustGet('a').removedAt).toBeNull();

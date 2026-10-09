@@ -11,6 +11,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   githubRepo: null,
   description: null,
   agentCleanup,
+  wipLimit: 0,
   definitionOfDone: [],
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
