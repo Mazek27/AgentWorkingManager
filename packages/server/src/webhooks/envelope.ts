@@ -91,3 +91,32 @@ export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: s
     url: uiUrl(publicUrl, project.id),
   };
 }
+
+/** What a `project.digest` delivery carries in `data` (the structured report stays behind the REST endpoint). */
+export interface DigestDeliveryData {
+  since: string;
+  until: string;
+  counts: { closed: number; opened: number; blocked: number; openQuestions: number; orphaned: number };
+  markdown: string;
+}
+
+/** Envelope of a `project.digest` delivery (CONTRACT "Project digest"); no activity row, no task. */
+export function digestEnvelope(
+  project: Pick<Project, 'id' | 'name'>,
+  publicUrl: string | null,
+  at: string,
+  data: DigestDeliveryData,
+): WebhookEnvelope {
+  return capSize({
+    version: 1,
+    event: 'project.digest',
+    activityId: null,
+    occurredAt: at,
+    project: { id: project.id, name: project.name },
+    task: null,
+    subtask: null,
+    agent: null,
+    data: { ...data },
+    url: uiUrl(publicUrl, project.id),
+  });
+}

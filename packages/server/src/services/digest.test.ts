@@ -1,0 +1,339 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, type ProjectDigest, type ServerEvent } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
+import { renderDigestMarkdown } from './digest-markdown.js';
+import { createServices, type Services } from './index.js';
+
+let svc: Services;
+let events: ServerEvent[];
+let sqlite: ReturnType<typeof openDb>['sqlite'];
+/** The digest service's clock (settings, runDue default). */
+let clockNow: Date;
+
+beforeEach(() => {
+  const opened = openDb(':memory:');
+  sqlite = opened.sqlite;
+  const bus = new EventBus();
+  events = [];
+  bus.subscribe((e) => events.push(e));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-05T08:00:00Z'));
+  clockNow = new Date('2026-10-05T08:00:00Z'); // a Monday
+  svc = createServices(opened.db, bus, { digest: { clock: () => clockNow }, webhooks: { publicUrl: 'http://awm.test' } });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  sqlite.close();
+});
+
+const at = (iso: string) => vi.setSystemTime(new Date(iso));
+const setup = () => {
+  const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+  return { agent, project, actor: { agentId: agent.id } };
+};
+const URL = 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1';
+const hook = (projectId: string, over: Partial<CreateWebhookInput> = {}) =>
+  svc.webhooks.create(projectId, CreateWebhookInput.parse({ name: 'digest-hook', url: URL, events: ['task.status_changed'], ...over }));
+const sqlRows = <T>(sql: string, ...args: unknown[]) => sqlite.prepare(sql).all(...args) as T[];
+
+/** A week of synthetic history in project "demo", all before `2026-10-05T08:00Z`. */
+function seedWeek() {
+  const { agent, project, actor } = setup();
+  const bob = svc.agents.register({ name: 'bob', project: 'demo' }).agent;
+  at('2026-09-28T09:00:00Z'); // before the window
+  const old = svc.tasks.create({ projectId: project.id, title: 'Old task' });
+  svc.tasks.update(old.id, { status: 'done' });
+  at('2026-10-01T09:00:00Z');
+  const shipped = svc.tasks.create({ projectId: project.id, title: 'Ship login', subtasks: ['api'] });
+  svc.tasks.claim(shipped.id, agent.id);
+  svc.tasks.addLinks(shipped.id, { commits: ['abc1234', 'def5678'] }, actor);
+  at('2026-10-02T09:00:00Z');
+  svc.tasks.update(shipped.id, { status: 'done', summary: { changed: 'Login shipped.', files: [], remaining: 'docs' } }, actor);
+  at('2026-10-03T09:00:00Z');
+  const blocked = svc.tasks.create({ projectId: project.id, title: 'Migrate DB', subtasks: ['dump', 'restore'] });
+  svc.tasks.claim(blocked.id, bob.id);
+  svc.tasks.addNote(blocked.id, { text: 'waiting for the DBA' }, { agentId: bob.id });
+  svc.tasks.update(blocked.id, { status: 'blocked' }, { agentId: bob.id });
+  const step = svc.tasks.get(blocked.id)!.subtasks[1]!;
+  svc.tasks.addNote(blocked.id, { text: 'no staging access', subtaskId: step.id }, { agentId: bob.id });
+  svc.subtasks.update(step.id, { status: 'blocked' }, { agentId: bob.id });
+  const asked = svc.tasks.create({ projectId: project.id, title: 'Pick a framework' });
+  svc.questions.ask(asked.id, { question: 'React or Vue?' }, actor);
+  at('2026-10-04T09:00:00Z');
+  const orphan = svc.tasks.create({ projectId: project.id, title: 'Abandoned' });
+  const carol = svc.agents.register({ name: 'carol', project: 'demo' }).agent;
+  svc.tasks.claim(orphan.id, carol.id);
+  sqlite.prepare('UPDATE agents SET stale_at = ? WHERE id = ?').run('2026-10-04T12:00:00.000Z', carol.id);
+  at('2026-10-05T08:00:00Z');
+  return { project, agent, bob, shipped, blocked, step, asked, orphan };
+}
+
+describe('digest.build', () => {
+  it('reports closed, opened, blocked, questions, orphaned and agents for the window (fixed clock)', () => {
+    const { project } = seedWeek();
+    const d = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
+    ProjectDigestSchema.parse(d);
+    expect(d.since).toBe('2026-09-29T00:00:00.000Z');
+    expect(d.until).toBe('2026-10-05T23:59:59.999Z');
+    expect(d.generatedAt).toBe('2026-10-05T08:00:00.000Z');
+
+    expect(d.closed.total).toBe(1);
+    expect(d.closed.items[0]).toMatchObject({
+      title: 'Ship login',
+      completedAt: '2026-10-02T09:00:00.000Z',
+      completedBy: 'alice',
+      summary: 'Login shipped.',
+      remaining: 'docs',
+      commits: 2,
+    });
+    expect(d.opened.items.map((t) => t.title)).toEqual(['Abandoned', 'Pick a framework', 'Migrate DB', 'Ship login']);
+    expect(d.opened.total).toBe(4);
+
+    expect(d.blocked.items.map((b) => [b.title, b.subtaskId ? 'step' : 'task', b.reason, b.agentName])).toEqual([
+      ['Migrate DB', 'task', 'waiting for the DBA', 'bob'],
+      ['restore', 'step', 'no staging access', 'bob'],
+    ]);
+    expect(d.blocked.items[1]!.taskTitle).toBe('Migrate DB');
+    expect(d.questions.items).toEqual([
+      expect.objectContaining({ taskTitle: 'Pick a framework', question: 'React or Vue?', askedBy: 'alice' }),
+    ]);
+    expect(d.orphaned.items).toEqual([
+      expect.objectContaining({ title: 'Abandoned', agentName: 'carol', staleSince: '2026-10-04T12:00:00.000Z' }),
+    ]);
+
+    const byName = Object.fromEntries(d.agents.items.map((a) => [a.name, a]));
+    expect(byName.alice).toMatchObject({ tasksClosed: 1, commits: 2 });
+    expect(byName.alice!.changes).toBeGreaterThan(0);
+    expect(byName.bob).toMatchObject({ tasksClosed: 0, commits: 0 });
+    expect(d.statusCounts).toEqual({ todo: 1, in_progress: 1, blocked: 1, done: 2 });
+  });
+
+  it('excludes what happened outside the window and defaults to the 7 days before now', () => {
+    const { project } = seedWeek();
+    const d = svc.digest.build(project.id, { since: '2026-10-02', until: '2026-10-02' });
+    expect(d.closed.items.map((t) => t.title)).toEqual(['Ship login']);
+    expect(d.opened.total).toBe(0);
+    const dflt = svc.digest.build(project.id);
+    expect([dflt.since, dflt.until]).toEqual(['2026-09-28T08:00:00.000Z', '2026-10-05T08:00:00.000Z']);
+    expect(dflt.closed.total).toBe(2);
+  });
+
+  it('caps the lists at DIGEST_LIMITS.listMax and clips long text, total keeps counting', () => {
+    const { project } = setup();
+    for (let i = 0; i < DIGEST_LIMITS.listMax + 5; i++) svc.tasks.create({ projectId: project.id, title: `Task ${i}` });
+    const long = svc.tasks.create({ projectId: project.id, title: 'Long' });
+    svc.questions.ask(long.id, { question: 'q'.repeat(1000) });
+    const d = svc.digest.build(project.id);
+    expect(d.opened.total).toBe(DIGEST_LIMITS.listMax + 6);
+    expect(d.opened.items).toHaveLength(DIGEST_LIMITS.listMax);
+    expect(d.questions.items[0]!.question).toHaveLength(DIGEST_LIMITS.textMax);
+    expect(renderDigestMarkdown(d)).toContain('- … and 6 more tasks');
+  });
+
+  it('is read-only (no activity, no events) and rejects since after until / unknown projects', () => {
+    const { project } = seedWeek();
+    const before = sqlRows('SELECT COUNT(*) AS n FROM activity')[0];
+    events.length = 0;
+    svc.digest.build(project.id);
+    expect(sqlRows('SELECT COUNT(*) AS n FROM activity')[0]).toEqual(before);
+    expect(events).toEqual([]);
+    expect(() => svc.digest.build(project.id, { since: '2026-10-06', until: '2026-10-01' })).toThrow(InvalidInputError);
+    expect(() => svc.digest.build('nope')).toThrow(NotFoundError);
+  });
+
+  it('ignores trashed and archived tasks in the board sections', () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Gone' });
+    svc.tasks.update(t.id, { status: 'blocked' });
+    expect(svc.digest.build(project.id).blocked.total).toBe(1);
+    svc.tasks.delete(t.id);
+    const d = svc.digest.build(project.id);
+    expect(d.blocked.total).toBe(0);
+    expect(d.opened.total).toBe(0);
+  });
+});
+
+describe('renderDigestMarkdown', () => {
+  it('renders sections in order and leaves empty ones out', () => {
+    const { project } = seedWeek();
+    const md = renderDigestMarkdown(svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' }));
+    expect(md.split('\n').filter((l) => l.startsWith('#') || l.startsWith('_'))).toEqual([
+      '# demo digest',
+      '_2026-09-29 00:00 to 2026-10-05 23:59 UTC_',
+      '## Closed (1)',
+      '## Opened (4)',
+      '## Blocked (2)',
+      '## Open questions (1)',
+      '## Orphaned (1)',
+      '## Agents (3)',
+    ]);
+    expect(md).toContain('**Board now:** todo 1 · in progress 1 · done 2 · blocked 1');
+    expect(md).toContain('- **Ship login** — Login shipped. (by alice, 2 commits) Left: docs');
+    expect(md).toContain('- **restore** (step of Migrate DB) — no staging access [bob]');
+    expect(md).toContain('- React or Vue? — on **Pick a framework**, asked by alice');
+    expect(md).toContain('- **Abandoned** — carol stopped responding 2026-10-04 12:00');
+  });
+
+  it('says so when nothing happened and cuts an over-long report', () => {
+    const { project } = setup();
+    const empty = svc.digest.build(project.id, { since: '2026-01-01', until: '2026-01-02' });
+    expect(renderDigestMarkdown(empty)).toContain('_Nothing to report for this period._');
+    const big = { ...empty, closed: { total: 1, items: Array.from({ length: 1 }, () => ({ ...base(), title: 'x'.repeat(DIGEST_LIMITS.markdownMax * 2) })) } };
+    const md = renderDigestMarkdown(big);
+    expect(md.length).toBeLessThanOrEqual(DIGEST_LIMITS.markdownMax);
+    expect(md.endsWith('fetch the full digest from AWM._')).toBe(true);
+  });
+});
+
+const base = (): ProjectDigest['closed']['items'][number] => ({
+  taskId: 't',
+  title: 't',
+  completedAt: '2026-01-01T00:00:00.000Z',
+  completedBy: null,
+  summary: null,
+  remaining: '',
+  commits: 0,
+});
+
+describe('digest settings', () => {
+  it('validates the webhook (exists, same project), stores the next run, records project.updated, emits project.changed', () => {
+    const { project, actor } = setup();
+    const other = svc.agents.register({ name: 'x', project: 'other' }).project;
+    const w = hook(project.id);
+    const foreign = hook(other.id);
+    expect(svc.digest.getSettings(project.id)).toBeNull();
+    expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: foreign.id })).toThrow(InvalidInputError);
+    expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: 'nope' })).toThrow(NotFoundError);
+    events.length = 0;
+    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: w.id }, actor);
+    expect(s).toMatchObject({
+      projectId: project.id,
+      cron: '0 9 * * 1',
+      timezone: 'Europe/Warsaw',
+      webhookId: w.id,
+      webhookName: 'digest-hook',
+      lastRunAt: '2026-10-05T08:00:00.000Z',
+      // Monday 2026-10-12 09:00 CEST.
+      nextRunAt: '2026-10-12T07:00:00.000Z',
+    });
+    expect(events.map((e) => e.type)).toContain('project.changed');
+    expect(svc.activity.listForProject(project.id, 5)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['digest'] } });
+
+    // Identical call: no-op. Changed cron keeps the window start.
+    const n = svc.activity.listForProject(project.id, 50).length;
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w.id });
+    expect(svc.activity.listForProject(project.id, 50)).toHaveLength(n);
+    clockNow = new Date('2026-10-06T08:00:00Z');
+    const again = svc.digest.setSettings(project.id, { cron: '0 8 * * *', webhookId: w.id });
+    expect(again).toMatchObject({ lastRunAt: '2026-10-05T08:00:00.000Z', timezone: 'Europe/Warsaw', nextRunAt: '2026-10-07T06:00:00.000Z' });
+  });
+
+  it('is removed by clearSettings and with its webhook; unknown project is 404', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w.id });
+    svc.digest.clearSettings(project.id);
+    expect(svc.digest.getSettings(project.id)).toBeNull();
+    svc.digest.clearSettings(project.id); // no-op
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w.id });
+    svc.webhooks.delete(w.id);
+    expect(svc.digest.getSettings(project.id)).toBeNull();
+    expect(() => svc.digest.getSettings('nope')).toThrow(NotFoundError);
+  });
+});
+
+describe('digest delivery', () => {
+  it('sendNow queues a project.digest delivery to the chosen webhook, whatever its event subscription', () => {
+    const { project } = seedWeek();
+    const w = hook(project.id, { events: ['question.asked'] });
+    const d = svc.digest.sendNow(project.id, { webhookId: w.id, since: '2026-09-29', until: '2026-10-05' });
+    expect(d).toMatchObject({ webhookId: w.id, event: 'project.digest', status: 'pending', activityId: null });
+    const detail = svc.webhooks.getDelivery(d.id);
+    expect(detail.envelope).toMatchObject({
+      version: 1,
+      event: 'project.digest',
+      project: { id: project.id, name: 'demo' },
+      url: `http://awm.test/projects/${project.id}`,
+      data: { since: '2026-09-29T00:00:00.000Z', counts: { closed: 1, opened: 4, blocked: 2, openQuestions: 1, orphaned: 1 } },
+    });
+    expect(String(detail.envelope.data.markdown)).toContain('## Closed (1)');
+    expect(events.some((e) => e.type === 'webhook.changed' && e.webhookId === w.id)).toBe(true);
+  });
+
+  it('sendNow: 409 without a webhook or with a disabled one, 400 for a foreign webhook', () => {
+    const { project } = setup();
+    expect(() => svc.digest.sendNow(project.id, {})).toThrow(ConflictError);
+    const w = hook(project.id);
+    svc.webhooks.update(w.id, { enabled: false });
+    expect(() => svc.digest.sendNow(project.id, { webhookId: w.id })).toThrow(ConflictError);
+    const other = svc.agents.register({ name: 'x', project: 'other' }).project;
+    expect(() => svc.digest.sendNow(project.id, { webhookId: hook(other.id).id })).toThrow(InvalidInputError);
+  });
+
+  it('runDue sends nothing before the time, then one digest covering lastRunAt..due run, and advances nextRunAt', () => {
+    const { project } = seedWeek();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id }); // daily 09:00 UTC, window starts 2026-10-05T08:00
+    expect(svc.digest.runDue(new Date('2026-10-05T08:59:00Z'))).toEqual({ sent: [], skipped: [], failed: [] });
+
+    at('2026-10-05T09:00:20Z');
+    svc.tasks.create({ projectId: project.id, title: 'Fresh' });
+    events.length = 0;
+    const r = svc.digest.runDue(new Date('2026-10-05T09:00:30Z'));
+    expect(r.failed).toEqual([]);
+    expect(r.sent).toHaveLength(1);
+    const delivery = svc.webhooks.getDelivery(r.sent[0]!.deliveryId);
+    expect(delivery.envelope.data).toMatchObject({ since: '2026-10-05T08:00:00.000Z', until: '2026-10-05T09:00:00.000Z' });
+    expect(svc.digest.getSettings(project.id)).toMatchObject({
+      lastRunAt: '2026-10-05T09:00:00.000Z',
+      nextRunAt: '2026-10-06T09:00:00.000Z',
+    });
+    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['project.changed', 'webhook.changed']));
+    // The same instant again: nothing is due.
+    expect(svc.digest.runDue(new Date('2026-10-05T09:00:40Z')).sent).toEqual([]);
+    expect(sqlRows("SELECT id FROM webhook_deliveries WHERE event = 'project.digest'")).toHaveLength(1);
+  });
+
+  it('after downtime sends one catch-up digest dated by the latest missed run', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    const r = svc.digest.runDue(new Date('2026-10-08T12:00:00Z'));
+    expect(r.sent).toHaveLength(1);
+    expect(svc.webhooks.getDelivery(r.sent[0]!.deliveryId).envelope.data).toMatchObject({
+      since: '2026-10-05T08:00:00.000Z',
+      until: '2026-10-08T09:00:00.000Z',
+    });
+    expect(svc.digest.getSettings(project.id)!.nextRunAt).toBe('2026-10-09T09:00:00.000Z');
+  });
+
+  it('skips a disabled webhook but still advances the schedule', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    svc.webhooks.update(w.id, { enabled: false });
+    const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
+    expect(r).toEqual({ sent: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
+    expect(svc.digest.getSettings(project.id)!.nextRunAt).toBe('2026-10-06T09:00:00.000Z');
+    expect(sqlRows("SELECT id FROM webhook_deliveries WHERE event = 'project.digest'")).toEqual([]);
+  });
+
+  it('a failing project is reported, rolled back (retried next tick) and does not stop the others', () => {
+    const a = setup().project;
+    const b = svc.agents.register({ name: 'y', project: 'second' }).project;
+    const wa = hook(a.id);
+    const wb = hook(b.id);
+    svc.digest.setSettings(a.id, { cron: '0 9 * * *', webhookId: wa.id });
+    svc.digest.setSettings(b.id, { cron: '0 9 * * *', webhookId: wb.id });
+    sqlite.exec(`CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${wa.id}' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
+    expect(r.sent.map((s) => s.projectId)).toEqual([b.id]);
+    expect(r.failed.map((f) => f.projectId)).toEqual([a.id]);
+    expect(svc.digest.getSettings(a.id)!.nextRunAt).toBe('2026-10-05T09:00:00.000Z'); // unchanged
+    sqlite.exec('DROP TRIGGER boom');
+    expect(svc.digest.runDue(new Date('2026-10-05T09:31:00Z')).sent.map((s) => s.projectId)).toEqual([a.id]);
+  });
+});

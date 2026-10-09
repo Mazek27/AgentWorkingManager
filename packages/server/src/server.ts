@@ -13,7 +13,7 @@ import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { recurringTasksJob, startScheduler } from './scheduler.js';
+import { projectDigestJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -186,9 +186,13 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     everyMs: opts.maintenanceEveryMs ?? maintenanceIntervalMs(process.env.AWM_MAINTENANCE_HOURS),
     ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
   });
-  const scheduler = startScheduler([recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {})], {
-    ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }),
-  });
+  const scheduler = startScheduler(
+    [
+      recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
+      projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
+    ],
+    { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
+  );
   const port = (server.address() as AddressInfo).port;
   const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
