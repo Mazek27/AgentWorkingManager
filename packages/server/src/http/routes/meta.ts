@@ -17,15 +17,16 @@ export function metaRoutes() {
 
 /**
  * `GET /api/health`: unauthenticated, rate-limit-exempt liveness / readiness probe (Docker, Kubernetes, the deploy
- * proxy). Same body as `/api/meta`, never cached. Still behind the Host guard. While the server drains before
- * shutting down it answers 503 with `status: "draining"`, so a proxy stops sending it new requests
- * (CONTRACT "Graceful shutdown").
+ * proxy). Same body as `/api/meta`, never cached. Still behind the Host guard. The readiness form
+ * `?ready=1` answers 503 with `status: "draining"` while the server drains before shutting down, so the proxy stops
+ * sending it new requests; the plain form stays 200 (the instance still serves correctly) (CONTRACT "Graceful
+ * shutdown").
  */
 export function healthRoutes(lifecycle?: Pick<ServerLifecycle, 'isDraining'>) {
   const app = new Hono();
   app.get('/', (c) => {
     c.header('Cache-Control', 'no-store');
-    if (lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody() }, 503);
+    if (c.req.query('ready') === '1' && lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody() }, 503);
     return c.json({ status: 'ok' as const, ...metaBody() });
   });
   return app;

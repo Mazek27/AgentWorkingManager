@@ -11,6 +11,9 @@ x-awm: &awm
     AWM_PORT: ${AWM_PORT:-4000}   # must equal the host-published proxy port (Host allowlist)
     AWM_AUTH: "off"               # local tool: no API token
     AWM_DRAIN_DELAY_MS: "3000"    # SIGTERM -> keep accepting 3 s while the proxy notices, then drain
+    # Every request reaches the server from the proxy's container IP, so a per-IP limit would be one shared bucket
+    # for the whole board. Loopback-only port + no token: nothing to throttle (see CONTRACT "Limits").
+    AWM_RATE_LIMIT: "0"
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data
