@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import type { OverviewMilestone } from '@awm/shared';
+import { renderStatic } from '@/test/renderStatic';
+import { MilestonesAtRisk } from './MilestonesAtRisk';
+
+const m = (over: Partial<OverviewMilestone>): OverviewMilestone => ({
+  id: 'm1',
+  projectId: 'p1',
+  projectName: 'Alpha',
+  name: 'v1',
+  dueDate: '2026-10-11',
+  open: 3,
+  etaDate: '2026-10-15',
+  risk: 'late',
+  uncertain: false,
+  ...over,
+});
+
+describe('MilestonesAtRisk', () => {
+  it('lists each milestone with its risk, project, open count and a link to the project Milestones tab', () => {
+    const html = renderStatic(
+      <MilestonesAtRisk milestones={[m({}), m({ id: 'm2', projectId: 'p2', name: 'v2', risk: 'at_risk', uncertain: true })]} />,
+    );
+    expect(html).toContain('id="milestones-at-risk"');
+    expect(html).toContain('Milestones at risk · 2');
+    expect(html).toContain('href="/projects/p1/milestones"');
+    expect(html).toContain('href="/projects/p2/milestones"');
+    expect(html).toContain('Late');
+    expect(html).toContain('At risk ?');
+    expect(html).toContain('Alpha · 3 open · ETA 2026-10-15 · due 2026-10-11');
+  });
+
+  it('renders nothing without milestones at risk', () => {
+    expect(renderStatic(<MilestonesAtRisk milestones={[]} />)).toBe('');
+  });
+});

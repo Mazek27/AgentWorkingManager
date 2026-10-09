@@ -16,11 +16,13 @@ export interface OverviewTileCounts {
   inProgress: number;
   /** Agents seen within the live window and not stale → `/agents`. */
   agentsLive: number;
+  /** Milestones whose forecast is `at_risk` or `late` → `#milestones-at-risk`. */
+  milestonesAtRisk: number;
 }
 
 /** Counts behind the stat tiles, from the `GET /api/overview` payload (tasks by `overviewGroupOf`). */
 export function overviewTileCounts(
-  overview: Pick<Overview, 'tasks' | 'agents'>,
+  overview: Pick<Overview, 'tasks' | 'agents' | 'atRiskMilestones'>,
   now: number = Date.now(),
 ): OverviewTileCounts {
   const groups: Record<OverviewGroup, number> = { needs_input: 0, blocked: 0, in_progress: 0 };
@@ -33,6 +35,7 @@ export function overviewTileCounts(
     blocked: groups.blocked,
     inProgress: groups.in_progress,
     agentsLive: overview.agents.filter((a) => agentRowState(a, false, now) === 'live').length,
+    milestonesAtRisk: overview.atRiskMilestones.length,
   };
 }
 
@@ -43,6 +46,7 @@ export function tileLabels(counts: OverviewTileCounts): Record<keyof OverviewTil
     blocked: 'blocked',
     inProgress: 'in progress',
     agentsLive: counts.agentsLive === 1 ? 'agent live' : 'agents live',
+    milestonesAtRisk: counts.milestonesAtRisk === 1 ? 'milestone at risk' : 'milestones at risk',
   };
 }
 

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { milestoneProgressText } from '@/components/milestones/MilestoneForm';
+import { MilestoneBurnDown, MilestoneRiskChip } from '@/components/milestones/MilestoneForecast';
 import { MilestoneTasks } from '@/components/milestones/MilestoneTasks';
 
 /**
@@ -18,6 +19,7 @@ export function MilestoneRow({ projectId, milestone: m, onEdit }: { projectId: s
         <Tip content="Edit milestone">
           <button type="button" className="min-w-0 flex-1 rounded-ctl text-left transition-colors hover:bg-bg" onClick={onEdit}>
             <span className="font-semibold">{m.name}</span>{' '}
+            <MilestoneRiskChip projectId={projectId} milestone={m} />{' '}
             <span className="text-xs text-muted">
               {milestoneProgressText(m.taskCounts)}
               {m.dueDate ? ` · due ${m.dueDate}` : ''}
@@ -37,6 +39,7 @@ export function MilestoneRow({ projectId, milestone: m, onEdit }: { projectId: s
         </Tip>
       </div>
       <MilestoneTasks projectId={projectId} milestone={m} />
+      {m.taskCounts.total > 0 && <MilestoneBurnDown projectId={projectId} milestone={m} />}
     </li>
   );
 }

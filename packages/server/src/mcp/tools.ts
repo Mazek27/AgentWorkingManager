@@ -750,16 +750,23 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         "Shows the project's milestones (named groups of tasks, e.g. a release or a feature area) with their task counts " +
         'by status. Pass a name as list_tasks milestone to see its tasks, or as create_task / update_task milestone to file ' +
-        'a task under it. Returns { milestones: [{ name, description, dueDate, taskCounts }] }.',
+        'a task under it. Each milestone also carries a forecast from the last 7 days of throughput: etaDate (YYYY-MM-DD, ' +
+        'null without throughput), risk (ok | at_risk | late against dueDate) and uncertain (true with < 3 days of data). ' +
+        'Returns { milestones: [{ name, description, dueDate, taskCounts, etaDate, risk, uncertain }] }.',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
       run(() => {
         touch(agentId);
+        const forecasts = milestones.forecastSummaries(projectId);
         return {
-          milestones: milestones
-            .list(projectId)
-            .map((m) => ({ name: m.name, description: m.description, dueDate: m.dueDate, taskCounts: m.taskCounts })),
+          milestones: milestones.list(projectId).map((m) => ({
+            name: m.name,
+            description: m.description,
+            dueDate: m.dueDate,
+            taskCounts: m.taskCounts,
+            ...forecasts.get(m.name.toLowerCase()),
+          })),
         };
       }),
   );

@@ -52,28 +52,37 @@ describe('overviewTileCounts', () => {
         task('todo', 0),
       ],
       agents: [agent(5_000), agent(30_000), agent(10 * MIN), agent(5_000, at(MIN))],
-    } as unknown as Pick<Overview, 'tasks' | 'agents'>;
-    expect(overviewTileCounts(overview, NOW)).toEqual({ needsInput: 2, blocked: 1, inProgress: 2, agentsLive: 2 });
+      atRiskMilestones: [{}, {}],
+    } as unknown as Pick<Overview, 'tasks' | 'agents' | 'atRiskMilestones'>;
+    expect(overviewTileCounts(overview, NOW)).toEqual({ needsInput: 2, blocked: 1, inProgress: 2, agentsLive: 2, milestonesAtRisk: 2 });
   });
 
   it('is all zeros for an empty overview', () => {
-    expect(overviewTileCounts({ tasks: [], agents: [] }, NOW)).toEqual({ needsInput: 0, blocked: 0, inProgress: 0, agentsLive: 0 });
+    expect(overviewTileCounts({ tasks: [], agents: [], atRiskMilestones: [] }, NOW)).toEqual({
+      needsInput: 0,
+      blocked: 0,
+      inProgress: 0,
+      agentsLive: 0,
+      milestonesAtRisk: 0,
+    });
   });
 });
 
 describe('tileLabels', () => {
   it('agrees in number with the counts', () => {
-    expect(tileLabels({ needsInput: 3, blocked: 1, inProgress: 3, agentsLive: 2 })).toEqual({
+    expect(tileLabels({ needsInput: 3, blocked: 1, inProgress: 3, agentsLive: 2, milestonesAtRisk: 2 })).toEqual({
       needsInput: 'need your input',
       blocked: 'blocked',
       inProgress: 'in progress',
       agentsLive: 'agents live',
+      milestonesAtRisk: 'milestones at risk',
     });
-    expect(tileLabels({ needsInput: 1, blocked: 0, inProgress: 0, agentsLive: 1 })).toMatchObject({
+    expect(tileLabels({ needsInput: 1, blocked: 0, inProgress: 0, agentsLive: 1, milestonesAtRisk: 1 })).toMatchObject({
       needsInput: 'needs your input',
       agentsLive: 'agent live',
+      milestonesAtRisk: 'milestone at risk',
     });
-    expect(tileLabels({ needsInput: 0, blocked: 0, inProgress: 0, agentsLive: 0 })).toMatchObject({
+    expect(tileLabels({ needsInput: 0, blocked: 0, inProgress: 0, agentsLive: 0, milestonesAtRisk: 0 })).toMatchObject({
       needsInput: 'need your input',
       agentsLive: 'agents live',
     });

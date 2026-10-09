@@ -25,6 +25,8 @@ export const keys = {
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
   milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
+  /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestones(projectId). */
+  milestoneForecast: (projectId: string, milestoneId: string) => ['milestones', projectId, 'forecast', milestoneId] as const,
   /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
   milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
