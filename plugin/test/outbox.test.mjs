@@ -157,7 +157,10 @@ describe('outbox end to end', () => {
   it('server down: posttool-links queues one line and says so; the next hook replays it with the original time', async () => {
     writeState('o1', { agentId: 'a1', taskId: 't1' });
     const { payload, sha } = commitPayload('o1');
-    const down = await runHook('posttool-links.mjs', payload, { url: DOWN_URL });
+    // "Down" = 503 from the same origin (the queued entries name the server they are meant for, see the url test).
+    routes['POST /api/tasks/t1/links'] = () => [503, { error: 'starting' }];
+    routes['POST /api/tasks/t1/notes'] = () => [503, { error: 'starting' }];
+    const down = await runHook('posttool-links.mjs', payload);
     expect(down.code).toBe(0);
     expect(down.json.hookSpecificOutput.additionalContext).toBe(
       `AWM: server unreachable; commit ${sha.slice(0, 7)} link queued and will be sent when the board is back.`,
@@ -166,6 +169,7 @@ describe('outbox end to end', () => {
     expect(more).toHaveLength(0);
     expect(queued).toMatchObject({
       v: 1,
+      url: fakeUrl,
       method: 'POST',
       path: '/api/tasks/t1/links',
       body: { commits: [sha], files: ['a.txt'] },
@@ -177,11 +181,12 @@ describe('outbox end to end', () => {
 
     // Still down: a second write is appended after the first.
     writeState('o1', { agentId: 'a1', taskId: 't1' });
-    await runHook('precompact-note.mjs', { session_id: 'o1', trigger: 'manual' }, { url: DOWN_URL });
+    await runHook('precompact-note.mjs', { session_id: 'o1', trigger: 'manual' });
     expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/links', '/api/tasks/t1/notes']);
     const queuedNote = outbox()[1];
 
     // Server back: the next write replays the queue first, in order, then sends itself.
+    requests = [];
     routes['POST /api/tasks/t1/links'] = () => [200, {}];
     routes['POST /api/tasks/t1/notes'] = () => [200, {}];
     await runHook('precompact-note.mjs', { session_id: 'o1', trigger: 'auto' });
@@ -210,6 +215,39 @@ describe('outbox end to end', () => {
     expect(urls[0]).toBe('/api/agents/a1/heartbeat');
     expect(urls[urls.length - 1]).toBe('/api/tasks/t1/links');
     expect(readFileSync(outboxPath(), 'utf8')).toBe('');
+  });
+
+  it('a PreToolUse hook (push-gate) never replays the outbox after its run; the next PostToolUse hook does', async () => {
+    writeOutbox([entry({ path: '/api/tasks/t1/links', body: { commits: ['abc1234'] } })]);
+    writeState('o4', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/t1'] = () => [200, { id: 't1', projectId: 'p1', title: 'T', status: 'in_progress', openQuestions: 1, subtasks: [] }];
+    routes['POST /api/tasks/t1/links'] = () => [200, {}];
+    const gate = await runHook('push-gate.mjs', {
+      session_id: 'o4',
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'tu-gate',
+      tool_input: { command: 'git push' },
+    });
+    expect(gate.json.hookSpecificOutput.additionalContext).toContain('1 open question(s)');
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1']);
+    expect(outbox()).toHaveLength(1);
+
+    await runHook('stop-reminder.mjs', { session_id: 'o4', hook_event_name: 'Stop', stop_hook_active: true });
+    expect(requests.map((r) => r.url)).toContain('/api/tasks/t1/links');
+    expect(outbox()).toEqual([]);
+  });
+
+  it('posttool-links: a write queued only because the replay could not run (lock busy) says "queued behind earlier writes"', async () => {
+    writeState('o5', { agentId: 'a1', taskId: 't1' });
+    const { payload, sha } = commitPayload('o5');
+    writeOutbox([entry()]);
+    writeFileSync(join(awmHome, 'outbox.lock'), ''); // a fresh lock of another hook process
+    routes['POST /api/tasks/t1/links'] = () => [200, {}];
+    const res = await runHook('posttool-links.mjs', payload);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(`AWM: commit ${sha.slice(0, 7)} link queued behind earlier writes.`);
+    expect(requests).toHaveLength(0);
+    expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/notes', '/api/tasks/t1/links']);
   });
 
   it('todo-sync queues its PUT while down', async () => {
@@ -325,6 +363,35 @@ describe('replayOutbox', () => {
     expect(lines[999]).toMatchObject({ id: old.id, reason: 'expired' });
   });
 
+  it("replays only the current server's entries (url = baseUrl(), or none); another server's stay in place and never block", async () => {
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    const other = 'http://127.0.0.1:4555';
+    const foreignA = entry({ url: other });
+    const mine = entry({ url: fakeUrl });
+    const legacy = entry(); // written by an older plugin: no url
+    const foreignB = entry({ url: other });
+    const foreignOld = entry({ url: other, ts: ago(25 * 60 * 60 * 1000) });
+    writeOutbox([foreignA, mine, foreignOld, legacy, foreignB]);
+    // maxEntries counts only the entries sent: the foreign ones neither block nor use it up.
+    expect(await replayOutbox({ maxEntries: 2 })).toBe('drained');
+    expect(requests.map((r) => r.body.text)).toEqual([mine.body.text, legacy.body.text]);
+    expect(outbox().map((e) => e.id)).toEqual([foreignA.id, foreignB.id]);
+    // The 24 h expiry applies to every entry.
+    expect(failed()).toEqual([expect.objectContaining({ id: foreignOld.id, reason: 'expired' })]);
+
+    // Only foreign entries left: nothing is sent and a new write of this server goes out directly.
+    requests.length = 0;
+    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({ status: 'sent' });
+    expect(requests.map((r) => r.body.text)).toEqual(['new']);
+    expect(outbox().map((e) => e.id)).toEqual([foreignA.id, foreignB.id]);
+  });
+
+  it('enqueue records the server origin the write is meant for (baseUrl())', () => {
+    process.env.AWM_URL = `${fakeUrl}/mcp/`;
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'x' } })).toBe(true);
+    expect(outbox()).toEqual([expect.objectContaining({ v: 1, url: fakeUrl })]);
+  });
+
   it('the rewrite removes only the lines this run handled (by id) and keeps lines written meanwhile, in file order', async () => {
     const [a, b] = [entry(), entry()];
     const x = entry({ body: { text: 'written by another process' } });
@@ -356,7 +423,7 @@ describe('sendOrQueue', () => {
   it('a 5xx queues the write with ts = now', async () => {
     routes['PATCH /api/subtasks/s1'] = () => [500, { error: 'boom' }];
     const r = await sendOrQueue('/api/subtasks/s1', { method: 'PATCH', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' });
-    expect(r).toEqual({ status: 'queued' });
+    expect(r).toEqual({ status: 'queued', reason: 'offline' });
     expect(outbox()).toEqual([
       expect.objectContaining({ method: 'PATCH', path: '/api/subtasks/s1', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' }),
     ]);
@@ -367,7 +434,7 @@ describe('sendOrQueue', () => {
     writeOutbox([old]);
     routes['POST /api/tasks/t1/notes'] = () => [503, { error: 'busy' }];
     const r = await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' }, agentId: 'a1' });
-    expect(r).toEqual({ status: 'queued' });
+    expect(r).toEqual({ status: 'queued', reason: 'offline' });
     expect(requests).toHaveLength(1); // only the replay attempt
     expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
   });
@@ -378,7 +445,7 @@ describe('sendOrQueue', () => {
     writeFileSync(join(awmHome, 'outbox.lock'), '');
     routes['POST /api/tasks/t1/notes'] = () => [200, {}];
     const r = await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' }, agentId: 'a1' });
-    expect(r).toEqual({ status: 'queued' });
+    expect(r).toEqual({ status: 'queued', reason: 'behind' });
     expect(requests).toHaveLength(0);
     expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
     expect(existsSync(join(awmHome, 'outbox.lock'))).toBe(true);
@@ -386,7 +453,7 @@ describe('sendOrQueue', () => {
 
   it('401 queues; a write that cannot be queued rethrows the original error', async () => {
     routes['POST /api/tasks/t1/links'] = () => [401, { error: 'token required' }];
-    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] } })).toEqual({ status: 'queued' });
+    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] } })).toEqual({ status: 'queued', reason: 'offline' });
 
     routes['POST /api/tasks/t2/notes'] = () => [503, { error: 'busy' }];
     rmSync(outboxPath());
