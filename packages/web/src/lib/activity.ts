@@ -104,6 +104,10 @@ export function describeActivity(a: Activity): string {
     }
     case 'agent.resumed':
       return 'is back';
+    case 'agent.removed':
+      return p.reason === 'task_done' ? 'removed from the agent list (its last task is done)' : 'removed from the agent list (idle)';
+    case 'agent.restored':
+      return 'is back on the agent list';
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':

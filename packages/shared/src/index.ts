@@ -132,6 +132,33 @@ export function dodSummary(check: DodCheck | null | undefined): DodSummary | nul
   return { confirmed: check.items.length - missing.length, total: check.items.length, missing };
 }
 
+// ---------------------------------------------------------------------------
+// Agent cleanup (per-project setting, CONTRACT "Agent cleanup")
+// ---------------------------------------------------------------------------
+
+/** Bounds of `AgentCleanup.idleMinutes` (1 minute .. 7 days). */
+export const AGENT_CLEANUP_IDLE_MIN = 1;
+export const AGENT_CLEANUP_IDLE_MAX = 10_080;
+
+/**
+ * When the server hides (soft-removes) a project's agents from the agent lists: `enabled` turns the cleanup on;
+ * then an agent silent for `idleMinutes` is removed, and with `onTaskDone` an agent whose last open task became
+ * done is removed too. A removed agent's next call restores it.
+ */
+export const AgentCleanupSchema = z.object({
+  enabled: z.boolean(),
+  idleMinutes: z.number().int().min(AGENT_CLEANUP_IDLE_MIN).max(AGENT_CLEANUP_IDLE_MAX),
+  onTaskDone: z.boolean(),
+});
+export type AgentCleanup = z.infer<typeof AgentCleanupSchema>;
+
+/** The setting of a project that never changed it: off, 30 minutes, on task done. */
+export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: false, idleMinutes: 30, onTaskDone: true });
+
+/** `UpdateProjectInput.agentCleanup`: the fields to change (omitted ones are kept). */
+export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
+export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
@@ -146,6 +173,8 @@ export const ProjectSchema = z.object({
   description: z.string().nullable(),
   /** Ordered Definition-of-Done checklist (`[]` = none); edited over REST / UI only. */
   definitionOfDone: z.array(DodItemSchema),
+  /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
+  agentCleanup: AgentCleanupSchema,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -163,6 +192,11 @@ export const AgentSchema = z.object({
    * Cleared by the agent's next call (CONTRACT "Agent staleness").
    */
   staleAt: Timestamp.nullable(),
+  /**
+   * When the project's agent cleanup removed this agent from the agent lists (idle, or its last open task done),
+   * else null. Cleared by the agent's next call (CONTRACT "Agent cleanup"); the row and its history stay.
+   */
+  removedAt: Timestamp.nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
@@ -264,6 +298,8 @@ export const ACTIVITY_TYPES = [
   'task.dependencies_changed',
   'agent.stale',
   'agent.resumed',
+  'agent.removed',
+  'agent.restored',
   'task.orphaned',
   'question.asked',
   'question.answered',
@@ -1111,6 +1147,8 @@ export const UpdateProjectInput = z.object({
   description: z.string().max(5000).nullable().optional(),
   /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
   definitionOfDone: DodTextsInput.optional(),
+  /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
+  agentCleanup: AgentCleanupPatchInput.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -1355,6 +1393,12 @@ export const TaskPageSchema = z.object({
   total: z.number().int(),
 });
 export type TaskPage = z.infer<typeof TaskPageSchema>;
+
+/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+export const ListAgentsQuery = z.object({
+  includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
 /** `GET /api/projects/:id/tasks/index?includeArchived=`. */
 export const TaskIndexQuerySchema = z.object({
