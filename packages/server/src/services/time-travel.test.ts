@@ -146,6 +146,20 @@ function buildHistory() {
   svc.tasks.archiveDone({ projectId, olderThanDays: 0 });
   checkpoint('stale claim + archive sweep');
 
+  // Activity of other features: a scheduled task (run now, then a scheduler run blocked by the first), a decision
+  // proposal and an agent removed by agent cleanup when its last task is done. Only the scheduled tasks are tracked.
+  svc.projects.update(projectId, { agentCleanup: { enabled: true } });
+  const carol = svc.agents.register({ name: 'carol', project: 'demo' }).agent;
+  const job = svc.tasks.create({ projectId, title: 'J', agentId: carol.id });
+  svc.tasks.update(job.id, { status: 'done' }, { agentId: carol.id });
+  expect(svc.agents.get(carol.id)!.removedAt).not.toBeNull();
+  const weekly = svc.schedules.create(projectId, { name: 'Weekly', cron: '@weekly', title: 'S' });
+  const run1 = svc.schedules.runNow(weekly.id, { agentId: bob.id });
+  svc.schedules.runDue(new Date(clock + 8 * 24 * 60 * 60 * 1000));
+  expect(svc.tasks.list(projectId).filter((t) => t.title.startsWith('S ')).length).toBe(2);
+  svc.decisions.propose({ projectId, title: 'Use SQLite', decision: 'One file', taskId: run1.taskId }, { agentId: bob.id });
+  checkpoint('scheduled tasks, decision, agent removed');
+
   // Purge leaves gaps in positions (hard-deleted rows keep their slots) and detaches the purged rows' activity, move
   // rows included: their sibling positions must still be undone, and a later status-only move that renumbers the
   // siblings must record them.
@@ -161,7 +175,7 @@ function buildHistory() {
   svc.tasks.move(q.id, { status: 'blocked', beforeId: r.id });
   checkpoint('status-only move renumbers the siblings');
 
-  return { projectId, checkpoints, ids: { a: a.id, b: b.id, c: c.id, m1: m1.id, alice: alice.id, bob: bob.id } };
+  return { projectId, checkpoints, ids: { a: a.id, b: b.id, c: c.id, m1: m1.id, alice: alice.id, bob: bob.id, carol: carol.id, job: job.id } };
 }
 
 /** `state` without the tasks / subtasks that no longer exist (purged: not part of any past board, CONTRACT). */
@@ -343,7 +357,7 @@ describe('board (preview)', () => {
     expect(board.tasks.map((t) => t.title)).toEqual(['A']);
     expect(board.tasks[0]).toMatchObject({ id: ids.a, status: 'todo', change: 'changed', subtaskCounts: { todo: 3 } });
     expect(board.tasks[0]!.changedFields).toEqual(expect.arrayContaining(['title', 'description', 'notes', 'subtasks']));
-    expect(board.added.map((t) => t.title).sort()).toEqual(['B', 'C', 'D', 'E', 'Q', 'R']);
+    expect(board.added.map((t) => t.title).sort()).toEqual(['B', 'C', 'D', 'E', 'J', 'Q', 'R', expect.stringMatching(/^S /), expect.stringMatching(/^S /)]);
     expect(board.restore.changes).toBeGreaterThan(0);
     expect(board.restore.unrecoverable).toEqual([]);
   });
@@ -449,6 +463,33 @@ describe('restore', () => {
     expect(log.find((a) => a.type === 'task.status_changed')!.payload).toMatchObject({ from: 'todo', to: 'done', dod: { confirmed: 0, total: 1 }, via: 'restore' });
     expect(log.find((a) => a.type === 'task.archived')!.payload).toMatchObject({ via: 'restore' });
     expect(svc.tasks.mustGet(kept.id)).toMatchObject({ status: 'done', archivedAt: expect.any(String) });
+  });
+
+  it('restores a removed assignee that gets an open task back (agent cleanup), and never removes one', async () => {
+    const { agent: dana, project } = svc.agents.register({ name: 'dana', project: 'cleanup' });
+    const projectId = project.id;
+    svc.projects.update(projectId, { agentCleanup: { enabled: true } });
+    const t = svc.tasks.create({ projectId, title: 'T', agentId: dana.id });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: dana.id });
+    expect(svc.agents.get(dana.id)!.removedAt).not.toBeNull();
+    tick();
+    const reopen = svc.timeTravel.board(projectId, at);
+    await svc.timeTravel.restore(projectId, at, reopen.restore.token);
+    expect(svc.tasks.mustGet(t.id)).toMatchObject({ status: 'todo', assignedAgentId: dana.id });
+    expect(svc.agents.get(dana.id)!.removedAt).toBeNull();
+    expect(svc.activity.listForProject(projectId, 5).map((a) => a.type)).toContain('agent.restored');
+
+    // Restoring the done moment again does not remove the agent (a restore is not a task-done trigger).
+    tick();
+    const doneAt = iso(clock - 2000);
+    const redo = svc.timeTravel.board(projectId, doneAt);
+    expect(redo.restore.changes).toBeGreaterThan(0);
+    await svc.timeTravel.restore(projectId, doneAt, redo.restore.token);
+    expect(svc.tasks.mustGet(t.id).status).toBe('done');
+    expect(svc.agents.get(dana.id)!.removedAt).toBeNull();
   });
 
   it('a stale token is a 409 and writes nothing (no backup either)', async () => {

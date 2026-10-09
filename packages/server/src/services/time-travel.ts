@@ -21,6 +21,7 @@ import type { Db } from '../db/index.js';
 import { ConflictError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
+import type { AgentsService } from './agents.js';
 import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
@@ -483,7 +484,13 @@ export type TimeTravelService = ReturnType<typeof createTimeTravelService>;
 
 export function createTimeTravelService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; projects: ProjectsService; noteVersions: NoteVersionsService; questions: QuestionsService },
+  deps: {
+    activity: ActivityService;
+    agents: AgentsService;
+    projects: ProjectsService;
+    noteVersions: NoteVersionsService;
+    questions: QuestionsService;
+  },
 ) {
   const { db } = ctx;
 
@@ -588,6 +595,12 @@ export function createTimeTravelService(
       rec('task.deleted', { title: f.title ?? cur.title });
     }
     db.update(tasks).set(set).where(eq(tasks.id, cur.id)).run();
+    // Agent cleanup (CONTRACT "Agent cleanup"): a removed assignee that gets an open task back (assigned, reopened from
+    // done, or back from the trash) is restored, like the regular services do. A restore never removes an agent.
+    const assignee = f.assignedAgentId !== undefined ? f.assignedAgentId : cur.assignedAgentId;
+    const gaveWork = f.assignedAgentId !== undefined || (f.status !== undefined && cur.status === 'done') || f.deleted === false;
+    const open = (f.status ?? cur.status) !== 'done' && (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
+    if (assignee && gaveWork && open) deps.agents.restoreIfWorking(assignee);
 
     ctx.emit({ type: 'task.changed', projectId, taskId: cur.id });
     const trashMoved = f.deleted !== undefined;
