@@ -39,7 +39,7 @@ import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { NoteEntriesService } from './note-entries.js';
-import type { NoteVersionsService } from './note-versions.js';
+import { undoData, type NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
@@ -431,7 +431,7 @@ export function createTasksService(
     if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
     if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
     // Notes history: keep the text being replaced or cleared (no-op when it was empty).
-    if (patch.notes !== undefined) deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor);
+    const notesVersionId = patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor) : null;
 
     db.update(tasks)
       .set({
@@ -450,9 +450,14 @@ export function createTasksService(
       const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
       deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod, ...statusExtra } });
     }
-    if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
+    if (linksChanged) {
+      deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff, before: prevLinks } });
+    }
     if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
-    if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
+    if (changed.length > 0) {
+      // Time travel undoes the row with the replaced values (`undoData`).
+      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...undoData(cur, Object.keys(patch), notesVersionId) } });
+    }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
     // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
@@ -776,12 +781,16 @@ export function createTasksService(
         const orderChanged = plan.to !== plan.from;
         if (!statusChanged && !orderChanged) return;
 
+        // Old positions of every renumbered row (siblings included): time travel undoes the move with them.
+        const positions: Record<string, number> = {};
+        const oldPosition = new Map(rows.map((r) => [r.id, r.position]));
         renumber(plan.next, (rowId, position) => {
+          positions[rowId] = oldPosition.get(rowId)!;
           db.update(tasks).set({ position }).where(eq(tasks.id, rowId)).run();
         });
         const position = { from: plan.from + 1, to: plan.to + 1 };
         if (statusChanged) {
-          applyUpdate(id, { status: target }, actor, orderChanged ? { position } : {});
+          applyUpdate(id, { status: target }, actor, orderChanged ? { position, positions } : {});
           return;
         }
         db.update(tasks).set({ updatedAt: now() }).where(eq(tasks.id, id)).run();
@@ -790,7 +799,7 @@ export function createTasksService(
           taskId: id,
           agentId: actor?.agentId,
           type: 'task.updated',
-          payload: { changed: ['position'], ...position },
+          payload: { changed: ['position'], ...position, positions },
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
@@ -1010,7 +1019,12 @@ export function createTasksService(
           subtaskId: sub?.id ?? null,
           agentId: actor?.agentId,
           type: 'links.changed',
-          payload: { subtaskId: sub?.id ?? null, added, removed: { files: [], commits: [] } },
+          payload: {
+            subtaskId: sub?.id ?? null,
+            added,
+            removed: { files: [], commits: [] },
+            before: { files: target.files, commits: target.commits },
+          },
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
         return out;

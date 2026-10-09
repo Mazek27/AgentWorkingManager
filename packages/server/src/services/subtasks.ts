@@ -6,7 +6,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import type { NoteVersionsService } from './note-versions.js';
+import { undoData, type NoteVersionsService } from './note-versions.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import { assertReady, subtasksOf } from './task-queries.js';
@@ -122,7 +122,8 @@ export function createSubtasksService(
         const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
         if (changed.length === 0 && !statusChanged && !linksChanged) return sub;
         // Notes history: keep the text being replaced or cleared (no-op when it was empty).
-        if (patch.notes !== undefined) deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor);
+        const notesVersionId =
+          patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor) : null;
 
         const ts = now();
         const updated = db
@@ -141,11 +142,14 @@ export function createSubtasksService(
           deps.activity.record({ ...base, type: 'subtask.status_changed', payload: { from: sub.status, to: input.status } });
         }
         if (linksChanged) {
-          deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff } });
+          deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff, before: prevLinks } });
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
           ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
         }
-        if (changed.length > 0) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed } });
+        if (changed.length > 0) {
+          // Time travel undoes the row with the replaced values (`undoData`).
+          deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed, ...undoData(sub, changed, notesVersionId) } });
+        }
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
         if (statusChanged) promoteParent(task, actor, ts);
@@ -171,7 +175,11 @@ export function createSubtasksService(
           .all();
         const plan = planMove(rows, id, (rest) => beforeIndex(rest, input.beforeId))!;
         if (plan.to === plan.from) return sub;
+        // Old positions of every renumbered row (siblings included): time travel undoes the move with them.
+        const positions: Record<string, number> = {};
+        const oldPosition = new Map(rows.map((r) => [r.id, r.position]));
         renumber(plan.next, (rowId, position) => {
+          positions[rowId] = oldPosition.get(rowId)!;
           db.update(subtasks).set({ position }).where(eq(subtasks.id, rowId)).run();
         });
         db.update(subtasks).set({ updatedAt: now() }).where(eq(subtasks.id, id)).run();
@@ -181,7 +189,7 @@ export function createSubtasksService(
           subtaskId: id,
           agentId: actor?.agentId,
           type: 'subtask.updated',
-          payload: { changed: ['position'], from: plan.from + 1, to: plan.to + 1 },
+          payload: { changed: ['position'], from: plan.from + 1, to: plan.to + 1, positions },
         });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
         return get(id)!;

@@ -17,12 +17,14 @@ import {
   MetricsQuery,
   MilestonesPageQuerySchema,
   ProjectActivityQuerySchema,
+  RestoreBoardInput,
   SESSION_GAP_MS,
   SetProjectNotesInput,
   TaskFilterSchema,
   TaskIndexQuerySchema,
   TaskPageQuerySchema,
   TimelineQuery,
+  TimeTravelQuery,
   UpdateProjectInput,
   resolveMetricsWindow,
   resolveTimelineWindow,
@@ -198,6 +200,22 @@ export function projectRoutes(s: Services) {
     if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
     const gapMs = query.gapMin !== undefined ? query.gapMin * 60_000 : SESSION_GAP_MS;
     return c.json(s.timeline.get(c.req.param('id'), { ...window, gapMs }, nowMs));
+  });
+
+  /** The board at `?at=` with its difference to now and the restore preview (CONTRACT "Time travel"); read-only. */
+  app.get('/:id/time-travel', (c) => {
+    const { at } = parseQuery(c, TimeTravelQuery);
+    return c.json(s.timeTravel.board(c.req.param('id'), at));
+  });
+
+  /**
+   * Restores the project's tasks and subtasks to `?at=` (CONTRACT "Time travel"): body `{token}` from the preview;
+   * a stale token or nothing to restore is 409. UI only: there is no MCP tool.
+   */
+  app.post('/:id/restore', async (c) => {
+    const { at } = parseQuery(c, TimeTravelQuery);
+    const { token } = await parseBody(c, RestoreBoardInput);
+    return c.json(await s.timeTravel.restore(c.req.param('id'), at, token));
   });
 
   /** Changelog of done tasks (CONTRACT "Changelog export"); read-only. 400 bad query, 404 unknown project. */
