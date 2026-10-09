@@ -21,8 +21,24 @@ export function invalidateTemplates(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateSchedules(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'schedule.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+/** The digest schedule hangs off the project (`project.changed` refetches `keys.digestSettings`). */
+export function invalidateDigest(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'project.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 export function invalidateMilestones(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'milestone.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+export function invalidateDecisions(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'decision.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 

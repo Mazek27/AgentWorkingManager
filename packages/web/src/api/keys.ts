@@ -10,6 +10,11 @@ export const keys = {
   taskPages: (projectId: string, params: TaskPageParams) => ['tasks', projectId, 'page', params] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
   taskIndex: (projectId: string, includeArchived: boolean) => ['tasks', projectId, 'index', includeArchived] as const,
+  /**
+   * The board at a past moment (`GET /api/projects/:id/time-travel?at=`): child of tasks(projectId), so every task /
+   * subtask change refreshes the difference to now and the restore token.
+   */
+  timeTravel: (projectId: string, at: string) => ['tasks', projectId, 'time-travel', at] as const,
   task: (id: string) => ['task', id] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
@@ -17,16 +22,26 @@ export const keys = {
   /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
   taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
   agents: () => ['agents'] as const,
+  /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
+  agentsWithRemoved: () => ['agents', 'with-removed'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
+  /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
+  schedules: (projectId: string) => ['schedules', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
   milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
+  /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestones(projectId). */
+  milestoneForecast: (projectId: string, milestoneId: string) => ['milestones', projectId, 'forecast', milestoneId] as const,
   /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
   milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
+  /** Prefix of every decision-log query of a project (`decision.changed` invalidates it). */
+  decisions: (projectId: string) => ['decisions', projectId] as const,
+  /** The decision log (`taskId` omitted) or the decisions of one task (`GET /api/projects/:id/decisions?taskId=`). */
+  decisionsFor: (projectId: string, taskId?: string) => ['decisions', projectId, taskId ?? 'all'] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
@@ -55,6 +70,10 @@ export const keys = {
   timeline: (projectId: string) => ['timeline', projectId] as const,
   /** One timeline query: child of timeline(projectId). */
   timelineFor: (projectId: string, range: string) => ['timeline', projectId, range] as const,
+  /** The project's digest schedule (`GET /api/projects/:id/digest-settings`): child of project(id). */
+  digestSettings: (id: string) => ['project', id, 'digest-settings'] as const,
+  /** One Markdown digest preview (`search` = its query string); not SSE-invalidated, fetched while the dialog is open. */
+  digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
   /** Prefix of every changelog preview of a project. */
   changelog: (projectId: string) => ['changelog', projectId] as const,
   /** One changelog preview (`search` = its query string): child of changelog(projectId). */

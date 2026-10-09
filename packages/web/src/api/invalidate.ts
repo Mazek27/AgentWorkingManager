@@ -21,6 +21,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts.
       inv(keys.milestones(ev.projectId));
+      // Decisions show the title of the task they came from.
+      inv(keys.decisions(ev.projectId));
       // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       // Note entries and documents are written with task.changed (add_note, attach / delete document).
@@ -63,9 +65,22 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'template.changed':
       inv(keys.templates(ev.projectId));
+      // Schedules show their template by name (renamed / deleted = cleared).
+      inv(keys.schedules(ev.projectId));
       break;
     case 'milestone.changed':
       inv(keys.milestones(ev.projectId));
+      // A due date change moves the "milestones at risk" tile.
+      inv(keys.overview());
+      inv(keys.schedules(ev.projectId));
+      break;
+    case 'schedule.changed':
+      // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.
+      inv(keys.schedules(ev.projectId));
+      break;
+    case 'decision.changed':
+      // Propose / create, edit, accept, reject, supersede (the timeline entry comes via activity.added).
+      inv(keys.decisions(ev.projectId));
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).

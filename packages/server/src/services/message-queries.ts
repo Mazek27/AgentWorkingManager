@@ -56,8 +56,8 @@ export function latestUnreadFor(db: Db, agent: AgentKey): Message | null {
 }
 
 /**
- * Agents of the project seen within AGENT_LIVE_WINDOW_MS and not marked stale, except `exceptId`;
- * newest-seen first.
+ * Agents of the project seen within AGENT_LIVE_WINDOW_MS and not marked stale or removed (CONTRACT "Agent
+ * cleanup"), except `exceptId`; newest-seen first.
  */
 export function liveAgentsOf(db: Db, projectId: string, exceptId: string, nowMs: number = Date.now()): AgentRef[] {
   const since = new Date(nowMs - AGENT_LIVE_WINDOW_MS).toISOString();
@@ -65,7 +65,13 @@ export function liveAgentsOf(db: Db, projectId: string, exceptId: string, nowMs:
     .select({ id: agents.id, name: agents.name })
     .from(agents)
     .where(
-      and(eq(agents.projectId, projectId), ne(agents.id, exceptId), isNull(agents.staleAt), gt(agents.lastSeenAt, since)),
+      and(
+        eq(agents.projectId, projectId),
+        ne(agents.id, exceptId),
+        isNull(agents.staleAt),
+        isNull(agents.removedAt),
+        gt(agents.lastSeenAt, since),
+      ),
     )
     .orderBy(desc(agents.lastSeenAt))
     .all();

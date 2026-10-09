@@ -367,4 +367,85 @@ CREATE TABLE IF NOT EXISTS document_versions (
 CREATE UNIQUE INDEX IF NOT EXISTS document_versions_doc_version_uq ON document_versions(document_id, version);
 `,
   },
+  {
+    // Recurring tasks (CONTRACT "Recurring tasks"): per-project cron schedules that create a task per run. New table
+    // only. Template / milestone / last task are kept by id and cleared when those are deleted (ON DELETE SET NULL),
+    // so a schedule outlives them; the due index serves the scheduler's `enabled AND next_run_at <= now` scan.
+    id: '0019_schedules',
+    sql: `
+CREATE TABLE IF NOT EXISTS schedules (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  title TEXT NOT NULL,
+  description TEXT,
+  template_id TEXT REFERENCES task_templates(id) ON DELETE SET NULL,
+  milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  last_task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS schedules_project_name_uq ON schedules(project_id, name);
+CREATE INDEX IF NOT EXISTS schedules_due_idx ON schedules(enabled, next_run_at);
+`,
+  },
+  {
+    // Decision log (CONTRACT "Decision log"): per-project ADRs numbered 1, 2, ... (unique per project). New table
+    // only. The task link is cleared when `awm purge` hard-deletes the task; `supersedes_id` points at another
+    // decision of the project. Author columns have no FK (name denormalised, like activity).
+    id: '0020_decisions',
+    sql: `
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  context TEXT,
+  decision TEXT NOT NULL,
+  consequences TEXT,
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'accepted', 'rejected', 'superseded')),
+  supersedes_id TEXT REFERENCES decisions(id) ON DELETE SET NULL,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS decisions_project_number_uq ON decisions(project_id, number);
+CREATE INDEX IF NOT EXISTS decisions_task_idx ON decisions(task_id);
+`,
+  },
+  {
+    // Agent cleanup (CONTRACT "Agent cleanup"): a per-project setting (JSON, default = off / 30 min / on task done,
+    // so existing projects read as DEFAULT_AGENT_CLEANUP) and the soft-removal mark on agents (null = listed).
+    id: '0021_agent_cleanup',
+    sql: `
+ALTER TABLE projects ADD COLUMN agent_cleanup TEXT NOT NULL DEFAULT '{"enabled":false,"idleMinutes":30,"onTaskDone":true}';
+ALTER TABLE agents ADD COLUMN removed_at TEXT;
+`,
+  },
+  {
+    // Periodic project digest (CONTRACT "Project digest"): one schedule row per project. New table only. The webhook
+    // is the delivery target; deleting it removes the setting (ON DELETE CASCADE).
+    id: '0022_project_digest',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_digests (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  webhook_id TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+  last_run_at TEXT NOT NULL,
+  next_run_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_at);
+`,
+  },
 ];

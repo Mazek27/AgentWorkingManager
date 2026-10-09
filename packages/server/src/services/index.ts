@@ -3,7 +3,9 @@ import type { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
+import { createDigestService, type DigestConfig } from './digest.js';
 import { createContext } from './context.js';
+import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
@@ -14,18 +16,22 @@ import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
 import { createQuestionsService } from './questions.js';
+import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
+import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
-export type { AgentsConfig, AgentsService, RegisterResult, SweepResult } from './agents.js';
+export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { DecisionsService } from './decisions.js';
+export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -36,11 +42,13 @@ export type { NoteTarget, NoteVersionsService } from './note-versions.js';
 export type { OverviewService } from './overview.js';
 export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
+export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 
@@ -49,6 +57,10 @@ export type ServicesConfig = AgentsConfig & {
   webhooks?: WebhooksConfig;
   /** GitHub REST client (default: `createGitHubClient()`, token from env / `gh auth token`, resolved lazily). */
   github?: GitHubClient;
+  /** Recurring tasks (clock injectable for tests). */
+  schedules?: SchedulesConfig;
+  /** Project digest (clock injectable for tests). */
+  digest?: DigestConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -59,19 +71,23 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const questions = createQuestionsService(ctx, { activity, agents, projects });
   const templates = createTemplatesService(ctx, { activity, agents, projects });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
+  const decisions = createDecisionsService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const tasks = createTasksService(ctx, { activity, agents, projects, questions, templates, milestones, noteVersions, noteEntries, documents });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
+  const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones }, config.schedules);
   const messages = createMessagesService(ctx, { activity, agents, projects });
-  const overview = createOverviewService(ctx);
+  const overview = createOverviewService(ctx, { milestones });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
     projects,
@@ -82,6 +98,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     messages,
     templates,
     milestones,
+    schedules,
+    decisions,
     activity,
     overview,
     noteVersions,
@@ -90,7 +108,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    digest,
     trash,
+    timeTravel,
     webhooks,
     github,
   };

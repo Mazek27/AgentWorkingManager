@@ -39,7 +39,7 @@ import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { NoteEntriesService } from './note-entries.js';
-import type { NoteVersionsService } from './note-versions.js';
+import { undoData, type NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
@@ -122,6 +122,32 @@ export function dodCheckOf(items: DodItem[], confirmed: string[], checkedAt: str
   assertKnownDodIds(confirmed, items);
   return { checkedAt, items: items.map(({ id, text }) => ({ id, text, confirmed: confirmed.includes(id) })) };
 }
+
+/**
+ * The DoD check after a status change from `cur.status` to `to` (CONTRACT "Definition of done"): becoming `done`
+ * snapshots `dod` (the project's DoD) with the `confirmed` ids ticked (unknown ids -> ConflictError; no DoD clears a
+ * stale check), leaving `done` clears it; undefined = unchanged. Shared by `update` / `move` and the time-travel
+ * restore.
+ */
+export function dodOnStatusChange(
+  cur: { status: string; dodCheck: DodCheck | null },
+  to: string,
+  dod: DodItem[],
+  confirmed: string[],
+  ts: string,
+): DodCheck | null | undefined {
+  if (to === 'done') {
+    assertKnownDodIds(confirmed, dod);
+    if (dod.length > 0) return dodCheckOf(dod, confirmed, ts);
+    return cur.dodCheck !== null ? null : undefined;
+  }
+  if (cur.status === 'done' && cur.dodCheck !== null) return null;
+  return undefined;
+}
+
+/** `dod {confirmed, total}` of a `task.status_changed` payload for a new DoD check (empty when there is none). */
+export const dodSummary = (check: DodCheck | null | undefined): { dod?: { confirmed: number; total: number } } =>
+  check ? { dod: { confirmed: check.items.filter((i) => i.confirmed).length, total: check.items.length } } : {};
 
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
@@ -354,13 +380,9 @@ export function createTasksService(
     if (confirmed !== undefined && (input.status ?? cur.status) !== 'done') {
       throw new ConflictError('dodConfirmed only applies when the task is or becomes done');
     }
-    if (statusChanged && input.status === 'done') {
-      const dod = deps.projects.mustGet(cur.projectId).definitionOfDone;
-      assertKnownDodIds(confirmed ?? [], dod);
-      if (dod.length > 0) dodValue = dodCheckOf(dod, confirmed ?? [], now());
-      else if (cur.dodCheck !== null) dodValue = null;
-    } else if (statusChanged && cur.status === 'done') {
-      if (cur.dodCheck !== null) dodValue = null;
+    if (statusChanged) {
+      const dod = input.status === 'done' ? deps.projects.mustGet(cur.projectId).definitionOfDone : [];
+      dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed ?? [], now());
     } else if (confirmed !== undefined) {
       // Already done: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -431,7 +453,7 @@ export function createTasksService(
     if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
     if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
     // Notes history: keep the text being replaced or cleared (no-op when it was empty).
-    if (patch.notes !== undefined) deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor);
+    const notesVersionId = patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor) : null;
 
     db.update(tasks)
       .set({
@@ -447,15 +469,31 @@ export function createTasksService(
       .run();
     const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
     if (statusChanged) {
-      const dod = dodValue ? { dod: { confirmed: dodValue.items.filter((i) => i.confirmed).length, total: dodValue.items.length } } : {};
-      deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: input.status, ...dod, ...statusExtra } });
+      deps.activity.record({
+        ...base,
+        type: 'task.status_changed',
+        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+      });
     }
-    if (linksChanged) deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff } });
+    if (linksChanged) {
+      deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff, before: prevLinks } });
+    }
     if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
-    if (changed.length > 0) deps.activity.record({ ...base, type: 'task.updated', payload: { changed } });
+    if (changed.length > 0) {
+      // Time travel undoes the row with the replaced values (`undoData`).
+      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...undoData(cur, Object.keys(patch), notesVersionId) } });
+    }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-    if (statusChanged && input.status === 'done') deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+    // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
+    // got an open task (assigned, or reopened from done) -> restore it.
+    const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
+    if (statusChanged && input.status === 'done') {
+      deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+      deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
+    } else if (assignedAgentId && nextStatus !== 'done' && (patch.assignedAgentId || (statusChanged && cur.status === 'done'))) {
+      deps.agents.restoreIfWorking(assignedAgentId);
+    }
     // Crossing the done boundary changes the readiness of the tasks waiting on this one.
     if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
   };
@@ -476,7 +514,7 @@ export function createTasksService(
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
-    opts: { externalRef?: string; emit: boolean },
+    opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; emit: boolean },
   ): { task: TaskRow; subtaskIds: string[] } => {
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
     const template = input.template ? deps.templates.mustGetByName(project.id, input.template) : null;
@@ -517,6 +555,7 @@ export function createTasksService(
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
+          ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
         },
       },
       { emit: opts.emit },
@@ -615,9 +654,11 @@ export function createTasksService(
 
     /**
      * `opts.externalRef` is internal (GitHub import; REST / MCP never pass it): stored on the row and added to
-     * the `task.created` payload. Callers must have checked it is not linked yet (unique per project).
+     * the `task.created` payload. Callers must have checked it is not linked yet (unique per project). `opts.schedule`
+     * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
+     * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string } = {}): TaskDetail {
+    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' } } = {}): TaskDetail {
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
@@ -626,6 +667,7 @@ export function createTasksService(
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
+        if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
         return task.id;
       });
@@ -670,6 +712,7 @@ export function createTasksService(
           }
         });
         for (const { task } of rows) if (task.status === 'in_progress') assertReady(db, task, creator);
+        if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: project.id });
         ctx.emit({ type: 'activity.added', projectId: project.id });
         return rows;
@@ -708,7 +751,8 @@ export function createTasksService(
      * Records `task.status_changed` for a status change and `task.updated {changed}` for other fields.
      * `blockedBy` replaces the prerequisites (`task.dependencies_changed`). An agent actor cannot move a
      * not-ready task to `in_progress` (ConflictError); the UI can. Moving to `done` cancels the task's open
-     * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction.
+     * questions (`question.cancelled {reason: 'task_done'}`) in the same transaction, and may remove the assignee from
+     * the agent lists (`agent.removed {reason: 'task_done'}`, CONTRACT "Agent cleanup"); the actor is touched first.
      * `summary` (any status) stores the handoff with author + time and records `task.handoff {changed, files,
      * remaining}` after `task.status_changed`; an identical summary is a no-op; `null` clears it
      * (`task.updated {changed: ['summary']}`). Status changes never touch the summary.
@@ -723,8 +767,9 @@ export function createTasksService(
      * (`task.unarchived {reason: 'reopened'}`). A value equal to the current state is a no-op. Both bump `updatedAt`.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
-      ctx.mutate(() => applyUpdate(id, input, actor));
+      // Touch first: becoming done may remove the actor (CONTRACT "Agent cleanup"), which a later touch would undo.
       touch(actor);
+      ctx.mutate(() => applyUpdate(id, input, actor));
       return mustGetDetail(id);
     },
 
@@ -740,6 +785,7 @@ export function createTasksService(
      * same-status move logs `task.updated {changed: ['position'], from, to}` (1-based). Nothing changed -> no writes.
      */
     move(id: string, input: MoveTaskInput, actor?: Actor): TaskDetail {
+      touch(actor); // first, like `update`
       ctx.mutate(() => {
         const cur = mustGetTask(id);
         const target = input.status ?? cur.status;
@@ -760,12 +806,15 @@ export function createTasksService(
         const orderChanged = plan.to !== plan.from;
         if (!statusChanged && !orderChanged) return;
 
-        renumber(plan.next, (rowId, position) => {
+        // Old positions of every renumbered row (siblings included): time travel undoes the move with them.
+        const positions = renumber(plan.next, (rowId, position) => {
           db.update(tasks).set({ position }).where(eq(tasks.id, rowId)).run();
         });
         const position = { from: plan.from + 1, to: plan.to + 1 };
         if (statusChanged) {
-          applyUpdate(id, { status: target }, actor, orderChanged ? { position } : {});
+          // `positions` even when the order did not change: closing gaps (purge, legacy data) renumbers siblings too.
+          const renumbered = Object.keys(positions).length > 0 ? { positions } : {};
+          applyUpdate(id, { status: target }, actor, { ...(orderChanged ? { position } : {}), ...renumbered });
           return;
         }
         db.update(tasks).set({ updatedAt: now() }).where(eq(tasks.id, id)).run();
@@ -774,11 +823,10 @@ export function createTasksService(
           taskId: id,
           agentId: actor?.agentId,
           type: 'task.updated',
-          payload: { changed: ['position'], ...position },
+          payload: { changed: ['position'], ...position, positions },
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
-      touch(actor);
       return mustGetDetail(id);
     },
 
@@ -811,6 +859,7 @@ export function createTasksService(
         if (statusChanged) {
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: 'in_progress' } });
         }
+        deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
       deps.agents.touch(agentId);
@@ -994,7 +1043,12 @@ export function createTasksService(
           subtaskId: sub?.id ?? null,
           agentId: actor?.agentId,
           type: 'links.changed',
-          payload: { subtaskId: sub?.id ?? null, added, removed: { files: [], commits: [] } },
+          payload: {
+            subtaskId: sub?.id ?? null,
+            added,
+            removed: { files: [], commits: [] },
+            before: { files: target.files, commits: target.commits },
+          },
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
         return out;

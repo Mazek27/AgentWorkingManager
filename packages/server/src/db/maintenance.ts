@@ -80,7 +80,7 @@ export function defaultBackupPath(dbPath: string, now: Date = new Date(), env: N
 }
 
 /** `base.db`, else `base-2.db`, `base-3.db`, ... (first one that does not exist). */
-function uniquePath(path: string): string {
+export function uniquePath(path: string): string {
   if (!existsSync(path)) return path;
   const dot = path.toLowerCase().endsWith('.db') ? path.length - 3 : path.length;
   for (let i = 2; ; i++) {

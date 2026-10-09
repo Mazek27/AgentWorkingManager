@@ -12,6 +12,8 @@ import {
   CreateTaskInput,
   CreateTasksInput,
   CreateTasksItem,
+  DECISION_TITLE_MAX,
+  DecisionStatusSchema,
   DOCUMENT_GET_MAX_CHARS,
   DOCUMENT_MCP_MAX_CHARS,
   DOCUMENT_VERSIONS_KEPT,
@@ -23,6 +25,7 @@ import {
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
   PostMessageInput,
+  ProposeDecisionInput,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
   ReadMessagesInput,
@@ -31,8 +34,11 @@ import {
   RestoreTaskInput,
   SetProjectNotesInput,
   MilestoneName,
+  ScheduleName,
   SetMilestoneInput,
+  SetScheduleInput,
   SetTemplateInput,
+  type Schedule,
   TEMPLATE_STEPS_MAX,
   TemplateName,
   SyncSubtasksInput,
@@ -46,7 +52,7 @@ import {
   type DodCheck,
   type Question,
 } from '@awm/shared';
-import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
 
@@ -87,7 +93,14 @@ const fail = (message: string): CallToolResult => ({ isError: true, content: [{ 
 
 /** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
 const toFailure = (err: unknown): CallToolResult => {
-  if (err instanceof NotFoundError || err instanceof ConflictError || err instanceof UpstreamError) return fail(err.message);
+  if (
+    err instanceof NotFoundError ||
+    err instanceof ConflictError ||
+    err instanceof InvalidInputError ||
+    err instanceof UpstreamError
+  ) {
+    return fail(err.message);
+  }
   if (err instanceof z.ZodError) return fail(`Invalid input:\n${z.prettifyError(err)}`);
   throw err;
 };
@@ -114,10 +127,24 @@ const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefi
 
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
+const scheduleResult = (s: Schedule) => ({
+  name: s.name,
+  cron: s.cron,
+  timezone: s.timezone,
+  title: s.title,
+  description: s.description,
+  template: s.template,
+  milestone: s.milestone,
+  enabled: s.enabled,
+  nextRunAt: s.nextRunAt,
+  lastRunAt: s.lastRunAt,
+  lastTaskId: s.lastTaskId,
+});
+
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, documents } = services;
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents, decisions } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -135,6 +162,8 @@ export function registerTools(server: McpServer, services: Services): void {
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
         'projectNotes (short form {text, truncated, version} of the project notes: durable decisions and conventions; ' +
         'call get_project_notes when truncated; follow them; null = none), ' +
+        'decisions (short form {text, truncated, count} of the accepted decisions (ADRs), one "ADR-<n> <title>: <decision>" ' +
+        'line each, newest first; follow them; call list_decisions when truncated; null = none), ' +
         "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
         "milestones (names of the project's milestones: groups of tasks; pass one as list_tasks / create_task milestone), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
@@ -666,7 +695,7 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Saves project notes: durable decisions and conventions for all future agents (not task progress). ' +
         'mode "append" adds a paragraph (preferred); "replace" rewrites all (pass baseVersion from get_project_notes). ' +
-        `Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} at register_agent, so keep key rules at the top. ` +
+        `Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} chars at register_agent (shared with the accepted decisions, so often fewer), so keep key rules at the top. ` +
         'Returns { projectId, version, length, truncatedInRegister }.',
       inputSchema: {
         projectId: Id.describe('Your projectId from register_agent.'),
@@ -686,7 +715,72 @@ export function registerTools(server: McpServer, services: Services): void {
         touch(agentId);
         const n = projects.setNotes(projectId, input, actorOf(agentId));
         const length = n.notes?.length ?? 0;
-        return { projectId, version: n.version, length, truncatedInRegister: length > PROJECT_NOTES_SHORT_MAX };
+        // Notes share the register budget with the accepted decisions (CONTRACT "Decision log").
+        return { projectId, version: n.version, length, truncatedInRegister: decisions.notesTruncatedInRegister(projectId) };
+      }),
+  );
+
+  server.registerTool(
+    'propose_decision',
+    {
+      title: 'Propose decision',
+      description:
+        'Proposes a project-wide decision (an ADR: architecture, technology, a convention chosen over alternatives) for the ' +
+        'human to accept or reject on the board. It is numbered ADR-<n>; once accepted it reaches every agent in ' +
+        'register_agent decisions. Pass supersedes = the number of an accepted decision this one replaces (it becomes ' +
+        'superseded when this one is accepted) and taskId = the task it came from. Do not wait for the verdict. ' +
+        'Returns { decisionId, number, status: "proposed" }.',
+      inputSchema: {
+        ...projectIdField,
+        title: ProposeDecisionInput.shape.title.describe(`Short title, e.g. "Use SQLite in WAL mode" (max ${DECISION_TITLE_MAX} chars).`),
+        context: ProposeDecisionInput.shape.context.describe(`Why a decision is needed: the problem and constraints. ${MARKDOWN_TEXT}`),
+        decision: ProposeDecisionInput.shape.decision.describe(`What is decided, in a few sentences. ${MARKDOWN_TEXT}`),
+        consequences: ProposeDecisionInput.shape.consequences.describe(`What follows: trade-offs, follow-ups. ${MARKDOWN_TEXT}`),
+        taskId: ProposeDecisionInput.shape.taskId.describe('The task this decision came from (usually your current task).'),
+        supersedes: ProposeDecisionInput.shape.supersedes.describe('Number n of the accepted ADR-<n> this decision replaces.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const d = decisions.propose(ProposeDecisionInput.parse(rest), actorOf(agentId));
+        return { decisionId: d.id, number: d.number, status: d.status };
+      }),
+  );
+
+  server.registerTool(
+    'list_decisions',
+    {
+      title: 'List decisions',
+      description:
+        "Lists the project's decision log (ADRs) by number, optionally only one status (proposed | accepted | rejected | " +
+        'superseded). Accepted decisions are binding; superseded ones name their replacement. ' +
+        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, createdAt, decidedAt }] }.',
+      inputSchema: {
+        ...projectIdField,
+        status: DecisionStatusSchema.optional().describe('Only decisions with this status; omit for all.'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, status, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          decisions: decisions.list(projectId, status ? { status } : {}).map((d) => ({
+            number: d.number,
+            title: d.title,
+            status: d.status,
+            context: d.context,
+            decision: d.decision,
+            consequences: d.consequences,
+            supersedes: d.supersedesNumber,
+            supersededBy: d.supersededByNumber,
+            taskId: d.taskId,
+            agentName: d.agentName,
+            createdAt: d.createdAt,
+            decidedAt: d.decidedAt,
+          })),
+        };
       }),
   );
 
@@ -750,16 +844,23 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         "Shows the project's milestones (named groups of tasks, e.g. a release or a feature area) with their task counts " +
         'by status. Pass a name as list_tasks milestone to see its tasks, or as create_task / update_task milestone to file ' +
-        'a task under it. Returns { milestones: [{ name, description, dueDate, taskCounts }] }.',
+        'a task under it. Each milestone also carries a forecast from the last 7 days of throughput: etaDate (YYYY-MM-DD, ' +
+        'null without throughput), risk (ok | at_risk | late against dueDate) and uncertain (true with < 3 days of data). ' +
+        'Returns { milestones: [{ name, description, dueDate, taskCounts, etaDate, risk, uncertain }] }.',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
       run(() => {
         touch(agentId);
+        const forecasts = milestones.forecastSummaries(projectId);
         return {
-          milestones: milestones
-            .list(projectId)
-            .map((m) => ({ name: m.name, description: m.description, dueDate: m.dueDate, taskCounts: m.taskCounts })),
+          milestones: milestones.list(projectId).map((m) => ({
+            name: m.name,
+            description: m.description,
+            dueDate: m.dueDate,
+            taskCounts: m.taskCounts,
+            ...forecasts.get(m.name.toLowerCase()),
+          })),
         };
       }),
   );
@@ -798,6 +899,66 @@ export function registerTools(server: McpServer, services: Services): void {
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: milestones.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  server.registerTool(
+    'list_schedules',
+    {
+      title: 'List schedules',
+      description:
+        "Shows the project's recurring-task schedules: each creates a task \"<title> <YYYY-MM-DD>\" on its cron schedule " +
+        '(with the template steps and milestone; blockedBy the previous run while that task is open). ' +
+        'Returns { schedules: [{ name, cron, timezone, title, description, template, milestone, enabled, nextRunAt, lastRunAt, lastTaskId }] }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return { schedules: schedules.list(projectId).map(scheduleResult) };
+      }),
+  );
+
+  server.registerTool(
+    'set_schedule',
+    {
+      title: 'Set schedule',
+      description:
+        'Creates a recurring-task schedule by name (case-insensitive), or updates the given fields of the existing one ' +
+        '(omitted fields are kept; null clears description / template / milestone). A new schedule needs cron and title. ' +
+        'Only when the user asks for a recurring task. Returns the schedule (with nextRunAt) and created.',
+      inputSchema: {
+        ...projectIdField,
+        name: ScheduleName.describe('Schedule name, e.g. "Dependency update" (unique per project, case-insensitive).'),
+        cron: SetScheduleInput.shape.cron.describe(
+          '5-field cron "minute hour day-of-month month day-of-week" (e.g. "0 9 * * 1" = Mondays 09:00) or @daily / @weekly / @monthly.',
+        ),
+        timezone: SetScheduleInput.shape.timezone.describe('IANA time zone of the cron fields, e.g. "Europe/Warsaw" (default UTC).'),
+        title: SetScheduleInput.shape.title.describe('Task title; each run appends its date, e.g. "Dependency update 2026-10-13".'),
+        description: SetScheduleInput.shape.description.describe(`Task description. ${MARKDOWN_TEXT} null clears it.`),
+        template: SetScheduleInput.shape.template.describe('Template name whose steps each task gets; null clears it.'),
+        milestone: SetScheduleInput.shape.milestone.describe('Milestone name to file each task under; null clears it.'),
+        enabled: SetScheduleInput.shape.enabled.describe('false pauses the schedule (default true for a new one).'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetScheduleInput.parse(rest);
+        const { schedule, created } = schedules.upsertByName(input, actorOf(agentId));
+        return { ...scheduleResult(schedule), created };
+      }),
+  );
+
+  server.registerTool(
+    'delete_schedule',
+    {
+      title: 'Delete schedule',
+      description:
+        'Deletes a recurring-task schedule by name (case-insensitive). Tasks it already created stay. Returns { deleted: name }.',
+      inputSchema: { ...projectIdField, name: ScheduleName.describe('Schedule name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: schedules.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   server.registerTool(

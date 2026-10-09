@@ -8,6 +8,7 @@ import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SessionPanel } from '@/components/timeline/SessionPanel';
 import { TimelineChart } from '@/components/timeline/TimelineChart';
 import { TimelineLegend } from '@/components/timeline/TimelineLegend';
+import { TimeTravelScrubber } from '@/components/timeTravel/TimeTravelScrubber';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -20,7 +21,7 @@ import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTim
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
- * legend line, chart card and the selected-session panel below it.
+ * legend line, chart card and the selected-session panel below it, then the time-travel slider over the same window.
  */
 export function TimelinePage() {
   const { projectId = '' } = useParams();
@@ -91,6 +92,7 @@ export function TimelinePage() {
           />
         </>
       )}
+      {data && win && <TimeTravelScrubber projectId={projectId} fromMs={win.fromMs} toMs={win.toMs} />}
     </div>
   );
 }

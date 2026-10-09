@@ -9,6 +9,7 @@ import {
 } from '@awm/shared';
 import { agents, projects, questions, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
+import type { MilestonesService } from './milestones.js';
 import { queryTasks } from './task-queries.js';
 
 export type OverviewService = ReturnType<typeof createOverviewService>;
@@ -18,7 +19,7 @@ const rank = (t: OverviewTask) => OVERVIEW_GROUPS.indexOf(overviewGroupOf(t) ?? 
 /**
  * Cross-project attention list (CONTRACT "Global overview"). Pure read: no activity, no events.
  */
-export function createOverviewService(ctx: ServiceContext) {
+export function createOverviewService(ctx: ServiceContext, deps: { milestones: MilestonesService }) {
   const { db } = ctx;
 
   function get(nowMs: number = Date.now()): Overview {
@@ -40,12 +41,18 @@ export function createOverviewService(ctx: ServiceContext) {
       const overviewAgents = db
         .select()
         .from(agents)
-        .where(or(gte(agents.lastSeenAt, cutoff), assignees.length > 0 ? inArray(agents.id, assignees) : undefined))
+        .where(
+          and(
+            // Removed agents (CONTRACT "Agent cleanup") are left out; tasks still carry them as `assignedAgent`.
+            isNull(agents.removedAt),
+            or(gte(agents.lastSeenAt, cutoff), assignees.length > 0 ? inArray(agents.id, assignees) : undefined),
+          ),
+        )
         .orderBy(desc(agents.lastSeenAt), agents.id)
         .all()
         .map((a) => ({ ...a, projectName: names.get(a.projectId) ?? '' }));
 
-      return { agents: overviewAgents, tasks: overviewTasks };
+      return { atRiskMilestones: deps.milestones.atRisk(names, nowMs), agents: overviewAgents, tasks: overviewTasks };
     })();
   }
 

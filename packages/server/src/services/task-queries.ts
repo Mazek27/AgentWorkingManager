@@ -5,6 +5,8 @@ import {
   HANDOFF_BRIEF_TEXT_MAX,
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
+  decisionLine,
+  shortenNotesAndDecisions,
   isTaskOrphaned,
   type HandoffBrief,
   type Links,
@@ -22,7 +24,7 @@ import {
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
-import { agents, milestones, noteEntries, questions, subtasks, taskDependencies, taskDocuments, taskTemplates, tasks } from '../db/schema.js';
+import { agents, decisions, milestones, noteEntries, questions, subtasks, taskDependencies, taskDocuments, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
@@ -75,6 +77,26 @@ export function milestoneNamesOf(db: Db, projectId: string): string[] {
     .orderBy(asc(milestones.name))
     .all()
     .map((r) => r.name);
+}
+
+/** register_agent lines of the project's accepted decisions (`decisionLine`), newest (highest number) first. */
+export function acceptedDecisionLines(db: Db, projectId: string): string[] {
+  return db
+    .select({ number: decisions.number, title: decisions.title, decision: decisions.decision })
+    .from(decisions)
+    .where(and(eq(decisions.projectId, projectId), eq(decisions.status, 'accepted')))
+    .orderBy(desc(decisions.number))
+    .all()
+    .map((d) => decisionLine(d));
+}
+
+/**
+ * The combined register_agent short form of a project's notes and accepted decisions (one source of truth:
+ * `shortenNotesAndDecisions`, CONTRACT "Decision log"); `lines` = all accepted decision lines.
+ */
+export function notesAndDecisionsShort(db: Db, projectId: string, notes: string | null) {
+  const lines = acceptedDecisionLines(db, projectId);
+  return { lines, short: shortenNotesAndDecisions(notes, lines) };
 }
 
 /** Names of the project's task templates, sorted case-insensitively (register_agent `templates`). */

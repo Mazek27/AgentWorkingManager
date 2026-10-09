@@ -16,6 +16,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
+import { computeMilestoneForecast } from './milestone-forecast.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -1745,6 +1746,8 @@ describe('links', () => {
       subtaskId: null,
       added: { files: ['c.ts'], commits: [] },
       removed: { files: ['a.ts'], commits: ['abc1234'] },
+      // Time-travel undo data: the replaced lists (CONTRACT "Time travel").
+      before: { files: ['a.ts', 'b.ts'], commits: ['abc1234'] },
     });
     expect(svc.activity.listForTask(task.id, 50).some((a) => a.type === 'task.updated')).toBe(false);
     events.length = 0;
@@ -1788,6 +1791,7 @@ describe('links', () => {
       subtaskId: sub.id,
       added: { files: [], commits: [] },
       removed: { files: [], commits: ['abc1234'] },
+      before: { files: [], commits: ['abc1234', 'def5678'] },
     });
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
     expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
@@ -1822,7 +1826,6 @@ describe('project notes', () => {
   it('getNotes returns version 0 and null notes for a project without notes; NotFoundError for unknown id', () => {
     const p = svc.projects.create({ name: 'demo' });
     expect(svc.projects.getNotes(p.id)).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
-    expect(svc.projects.getNotesShort(p.id)).toBeNull();
     expect(() => svc.projects.getNotes('nope')).toThrow(NotFoundError);
     expect(() => svc.projects.setNotes('nope', { text: 'x' })).toThrow(NotFoundError);
   });
@@ -1907,7 +1910,6 @@ describe('project notes', () => {
     const n = svc.projects.setNotes(p.id, { text: '   ' });
     expect(n).toMatchObject({ notes: null, version: 2 });
     expect(svc.projects.getNotes(p.id)).toMatchObject({ notes: null, version: 2 });
-    expect(svc.projects.getNotesShort(p.id)).toBeNull();
     expect(notesActivity(p.id)[0]!.payload).toMatchObject({ mode: 'replace', version: 2, length: 0, prevLength: 5 });
     expect(svc.projects.setNotes(p.id, { text: 'Again', mode: 'append' })).toMatchObject({ notes: 'Again', version: 3 });
   });
@@ -2137,7 +2139,7 @@ describe('milestones', () => {
       ['milestone.created', { name: 'v1.0', dueDate: '2026-12-01' }, null],
       ['milestone.created', { name: 'Beta' }, null],
       ['milestone.updated', { name: 'V1', changed: ['name', 'description', 'dueDate'] }, null],
-      ['milestone.deleted', { name: 'V1', detachedTasks: 0 }, null],
+      ['milestone.deleted', { name: 'V1', detachedTasks: 0, milestoneId: expect.any(String), taskIds: [] }, null],
     ]);
   });
 
@@ -2171,6 +2173,36 @@ describe('milestones', () => {
     expect(svc.milestones.list(p.id)).toHaveLength(1);
   });
 
+  it('forecast and atRisk replay only milestone-relevant activity, with the same result as the full log', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const m = svc.milestones.create(p.id, { name: 'v1.0', dueDate: '2026-01-01' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', milestoneId: m.id });
+    const b = svc.tasks.create({ projectId: p.id, title: 'B' });
+    svc.tasks.update(a.id, { title: 'A2', description: 'noise' });
+    svc.tasks.update(a.id, { status: 'done' });
+    svc.tasks.update(b.id, { title: 'B2' });
+    svc.tasks.update(b.id, { milestoneId: m.id });
+    svc.tasks.update(b.id, { description: 'more noise' });
+    const nowMs = Date.now() + 3 * 86_400_000;
+
+    const ids = [a.id, b.id];
+    const all = ids.flatMap((id) => svc.activity.listForTask(id)).filter((r) => ['task.created', 'task.status_changed', 'task.updated'].includes(r.type));
+    all.sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+    const expected = computeMilestoneForecast({
+      milestone: m,
+      tasks: ids.map((id) => svc.tasks.mustGet(id)),
+      rows: all.map((r) => ({ type: r.type, taskId: r.taskId, payload: r.payload, createdAt: r.createdAt })),
+      now: nowMs,
+    });
+    expect(svc.milestones.forecast(m.id, nowMs)).toEqual(expected);
+    expect(expected.open).toBe(1);
+
+    // Past due with open work: at risk; once everything is done it drops out without replaying anything.
+    expect(svc.milestones.atRisk(new Map([[p.id, 'demo']]), nowMs).map((x) => x.name)).toEqual(['v1.0']);
+    svc.tasks.update(b.id, { status: 'done' });
+    expect(svc.milestones.atRisk(new Map([[p.id, 'demo']]), nowMs)).toEqual([]);
+  });
+
   it('tasks carry a milestone by name or id; list filters by milestone / none; counts follow status', () => {
     const p = svc.projects.create({ name: 'demo' });
     const v1 = svc.milestones.create(p.id, { name: 'v1.0' });
@@ -2201,7 +2233,7 @@ describe('milestones', () => {
     expect(svc.tasks.update(a.id, { milestoneId: v2.id }).milestoneId).toBe(v2.id);
     expect(svc.tasks.update(b.id, { milestoneId: null }).milestoneId).toBeNull();
     expect(svc.tasks.update(b.id, { milestone: null }).milestoneId).toBeNull();
-    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'] });
+    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'], before: { milestoneId: expect.toSatisfy((v) => v === null || typeof v === 'string') } });
     expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id });
     expect(titles({ milestone: v2.id })).toEqual(['A', 'C']);
     expect(titles({ milestone: 'none' })).toEqual(['B']);
@@ -3059,7 +3091,7 @@ describe('overview', () => {
   });
 
   it('is empty for an empty database', () => {
-    expect(svc.overview.get()).toEqual({ agents: [], tasks: [] });
+    expect(svc.overview.get()).toEqual({ atRiskMilestones: [], agents: [], tasks: [] });
   });
 });
 
@@ -3371,13 +3403,18 @@ describe('note versions', () => {
     expect(svc.noteVersions.list(t.id).map((v) => v.body)).toEqual(['summary', 'original']);
   });
 
-  it('task.updated activity still lists only field names (no notes text)', () => {
+  it('task.updated activity never carries notes text (replaced notes are referenced by their version)', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T' });
     svc.tasks.update(t.id, { notes: 'secret' });
     svc.tasks.update(t.id, { notes: 'next' });
     const updated = svc.tasks.get(t.id)!.activity.filter((a) => a.type === 'task.updated');
-    expect(updated.map((a) => a.payload)).toEqual([{ changed: ['notes'] }, { changed: ['notes'] }]);
+    const [version] = svc.noteVersions.list(t.id);
+    expect(updated.map((a) => a.payload)).toEqual([
+      { changed: ['notes'], notesVersionId: version!.id },
+      { changed: ['notes'], before: { notes: null } },
+    ]);
+    expect(JSON.stringify(updated)).not.toMatch(/secret|next/);
   });
 });
 

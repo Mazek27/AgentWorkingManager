@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WebhookEnvelope } from '@awm/shared';
-import { DISCORD_CONTENT_MAX, asciiHeader, renderBody, summaryLine } from './format.js';
+import { DISCORD_CONTENT_MAX, NTFY_DIGEST_MAX, SLACK_DIGEST_MAX, asciiHeader, clipEscaped, renderBody, slackEscape, slackMarkdown, summaryLine } from './format.js';
 
 const env = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope => ({
   version: 1,
@@ -31,6 +31,26 @@ describe('summaryLine', () => {
       summaryLine(env({ event: 'document.deleted', subtask: { id: 's1', title: 'Write tests', status: 'todo' }, data: { name: 'spec.md' } })),
     ).toBe('awm: claude-code deleted document "spec.md" from subtask "Write tests" of "Fix login"');
     expect(summaryLine(env({ event: 'links.changed' }))).toBe('awm: claude-code links.changed task "Fix login"');
+  });
+});
+
+describe('summaryLine (decisions)', () => {
+  const d = (event: WebhookEnvelope['event'], data: Record<string, unknown>) =>
+    summaryLine(env({ event, task: null, data: { number: 3, title: 'Use SQLite', ...data } }));
+
+  it('describes proposed, accepted, rejected, updated and superseded decisions', () => {
+    expect(d('decision.proposed', {})).toBe('awm: claude-code proposed decision ADR-3 "Use SQLite"');
+    expect(d('decision.accepted', {})).toBe('awm: claude-code accepted decision ADR-3 "Use SQLite"');
+    expect(d('decision.rejected', {})).toBe('awm: claude-code rejected decision ADR-3 "Use SQLite"');
+    expect(d('decision.updated', {})).toBe('awm: claude-code updated decision ADR-3 "Use SQLite"');
+    expect(d('decision.superseded', { byNumber: 5 })).toBe('awm: claude-code superseded decision ADR-3 "Use SQLite" by ADR-5');
+  });
+
+  it('falls back to ? for missing numbers and titles', () => {
+    expect(summaryLine(env({ event: 'decision.accepted', task: null, data: {} }))).toBe('awm: claude-code accepted decision ADR-? "?"');
+    expect(summaryLine(env({ event: 'decision.superseded', task: null, data: { number: 1, title: 'x' } }))).toBe(
+      'awm: claude-code superseded decision ADR-1 "x" by ADR-?',
+    );
   });
 });
 
@@ -80,5 +100,70 @@ describe('renderBody', () => {
   it('asciiHeader keeps printable ASCII only', () => {
     expect(asciiHeader('Café\r\nX')).toBe('Cafe??X');
     expect(asciiHeader('a'.repeat(300))).toHaveLength(202);
+  });
+});
+
+describe('project.digest', () => {
+  const markdown = '# demo digest\n_2026-10-01 00:00 to 2026-10-08 00:00 UTC_\n\n**Board now:** todo 1\n\n## Closed (1)\n- **Ship <it>** — done & dusted @everyone';
+  const digest = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope =>
+    env({
+      event: 'project.digest',
+      activityId: null,
+      task: null,
+      agent: null,
+      url: 'http://localhost:4000/projects/p1',
+      data: { since: '2026-10-01T00:00:00.000Z', until: '2026-10-08T00:00:00.000Z', markdown },
+      ...over,
+    });
+
+  it('summaryLine names the window', () => {
+    expect(summaryLine(digest())).toBe('awm: project digest 2026-10-01 → 2026-10-08');
+  });
+
+  it('slackMarkdown keeps escaped user text out of the conversions and drops the backslashes', () => {
+    expect(slackMarkdown('- **a \\*\\* b \\[x\\]** c')).toBe('• *a ** b [x]* c');
+    expect(slackMarkdown('- **\\*\\*one** and **two**')).toBe('• ***one* and *two*');
+  });
+
+  it('slack clipping never splits an escaped entity', () => {
+    // 3 chars of "&" escape to 5 each: any cut inside "&amp;" would leave a broken entity.
+    for (const len of [7990, 7991, 7992, 7993, 7994, 7995]) {
+      const markdown = `${'a'.repeat(len)}${'&'.repeat(40)}${'<'.repeat(40)}`;
+      const { text } = JSON.parse(renderBody('slack', digest({ data: { markdown } })).body) as { text: string };
+      const body = text.split('\n<')[0]!;
+      expect(body.length).toBeLessThanOrEqual(SLACK_DIGEST_MAX);
+      expect(body.replace(/&(amp|lt|gt);/g, '')).not.toMatch(/&/);
+      expect(clipEscaped(markdown, slackEscape, SLACK_DIGEST_MAX).replace(/&(amp|lt|gt);/g, '')).not.toMatch(/&/);
+    }
+  });
+
+  it('slackMarkdown turns headings and bold into mrkdwn and bullets into dots', () => {
+    expect(slackMarkdown('## Closed (1)\n- **A** b')).toBe('*Closed (1)*\n• *A* b');
+  });
+
+  it('slack: the report as mrkdwn, escaped, with a link, cut at the limit', () => {
+    const { text } = JSON.parse(renderBody('slack', digest()).body) as { text: string };
+    expect(text).toContain('*demo digest*');
+    expect(text).toContain('• *Ship &lt;it&gt;* — done &amp; dusted');
+    expect(text.endsWith('\n<http://localhost:4000/projects/p1|Open in AWM>')).toBe(true);
+    const long = JSON.parse(renderBody('slack', digest({ data: { markdown: 'x'.repeat(20_000) } })).body) as { text: string };
+    expect(long.text.length).toBeLessThanOrEqual(SLACK_DIGEST_MAX + 60);
+  });
+
+  it('discord: allowed_mentions off, @everyone neutralised, at most 2000 chars with the link', () => {
+    const body = JSON.parse(renderBody('discord', digest()).body) as { content: string; allowed_mentions: unknown };
+    expect(body.allowed_mentions).toEqual({ parse: [] });
+    expect(body.content).not.toMatch(/@everyone/);
+    const long = JSON.parse(renderBody('discord', digest({ data: { markdown: 'y'.repeat(9000) } })).body) as { content: string };
+    expect(long.content.length).toBeLessThanOrEqual(DISCORD_CONTENT_MAX);
+    expect(long.content.endsWith('<http://localhost:4000/projects/p1>')).toBe(true);
+  });
+
+  it('ntfy and json', () => {
+    const n = renderBody('ntfy', digest({ data: { markdown: 'z'.repeat(9000) } }));
+    expect(n.headers).toMatchObject({ Title: 'AWM: awm digest', Markdown: 'yes', Click: 'http://localhost:4000/projects/p1' });
+    expect(n.body).toHaveLength(NTFY_DIGEST_MAX);
+    const e = digest();
+    expect(JSON.parse(renderBody('json', e).body)).toEqual(e);
   });
 });

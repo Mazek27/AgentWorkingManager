@@ -17,6 +17,7 @@ const agent = {
   registeredAt: iso(60 * 60_000),
   lastSeenAt: iso(10_000),
   staleAt: null,
+  removedAt: null,
 } satisfies Agent;
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({

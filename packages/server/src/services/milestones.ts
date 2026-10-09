@@ -1,21 +1,25 @@
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type {
   CreateMilestoneInput,
   Milestone,
+  MilestoneForecast,
+  MilestoneForecastSummary,
   MilestoneTaskCounts,
   MilestoneWithCounts,
   MilestonesPage,
   MilestonesPageQuery,
+  OverviewMilestone,
   SetMilestoneInput,
   UpdateMilestoneInput,
 } from '@awm/shared';
-import { milestones, tasks } from '../db/schema.js';
+import { activity, milestones, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { computeMilestoneForecast } from './milestone-forecast.js';
 import { liveTask } from './task-queries.js';
 
 export type MilestonesService = ReturnType<typeof createMilestonesService>;
@@ -106,6 +110,32 @@ export function createMilestonesService(
     throw err;
   };
 
+  /** Forecast of one milestone from its live tasks' activity (pure read; CONTRACT "Milestone forecast"). */
+  const forecastOf = (m: Milestone, nowMs: number): MilestoneForecast => {
+    const rows = db
+      .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt })
+      .from(tasks)
+      .where(and(eq(tasks.milestoneId, m.id), liveTask))
+      .all();
+    const history =
+      rows.length === 0
+        ? []
+        : db
+            .select({ type: activity.type, taskId: activity.taskId, payload: activity.payload, createdAt: activity.createdAt })
+            .from(activity)
+            .where(
+              and(
+                inArray(activity.type, ['task.created', 'task.status_changed', 'task.updated']),
+                // task.updated rows are the bulk of the log; the forecast only reads the milestone moves.
+                sql`(${activity.type} <> 'task.updated' or exists (select 1 from json_each(${activity.payload}, '$.changed') where value = 'milestoneId'))`,
+                sql`${activity.taskId} in (select ${tasks.id} from ${tasks} where ${tasks.milestoneId} = ${m.id} and ${tasks.deletedAt} is null)`,
+              ),
+            )
+            .orderBy(asc(activity.createdAt), sql`${activity}.rowid`)
+            .all();
+    return computeMilestoneForecast({ milestone: m, tasks: rows, rows: history, now: nowMs });
+  };
+
   const emit = (projectId: string) => ctx.emit({ type: 'milestone.changed', projectId });
 
   function createIn(projectId: string, input: CreateMilestoneInput, actor?: Actor): Milestone {
@@ -179,13 +209,15 @@ export function createMilestonesService(
         .from(tasks)
         .where(and(eq(tasks.milestoneId, id), liveTask))
         .get()!.n;
+      // Every task that loses the milestone (deleted ones too): time travel puts it back on them.
+      const taskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.milestoneId, id)).all().map((r) => r.id);
       // ON DELETE SET NULL detaches the tasks (live and deleted ones) in the same statement.
       db.delete(milestones).where(eq(milestones.id, id)).run();
       deps.activity.record({
         projectId: cur.projectId,
         agentId: actor?.agentId,
         type: 'milestone.deleted',
-        payload: { name: cur.name, detachedTasks: detached },
+        payload: { name: cur.name, detachedTasks: detached, milestoneId: id, taskIds },
       });
       emit(cur.projectId);
       if (detached > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });
@@ -219,6 +251,55 @@ export function createMilestonesService(
       const counts = rows.length > 0 ? countsOf(projectId) : new Map<string, MilestoneTaskCounts>();
       return { items: rows.map((m) => ({ ...m, taskCounts: counts.get(m.id) ?? emptyCounts() })), total };
     },
+    /** Burn-down + ETA + risk of one milestone; NotFoundError for an unknown id. */
+    forecast: (id: string, nowMs: number = Date.now()): MilestoneForecast => forecastOf(mustGet(id), nowMs),
+
+    /** ETA / risk of every milestone of the project, by lower-cased name (MCP `list_milestones`). */
+    forecastSummaries(projectId: string, nowMs: number = Date.now()): Map<string, MilestoneForecastSummary> {
+      deps.projects.mustGet(projectId);
+      return new Map(
+        listPlain(projectId).map((m) => {
+          const { etaDate, risk, uncertain } = forecastOf(m, nowMs);
+          return [m.name.toLowerCase(), { etaDate, risk, uncertain }];
+        }),
+      );
+    },
+
+    /**
+     * Milestones of all projects with open work and a risk of `at_risk` / `late` (overview tile), late first,
+     * then by due date and name. Milestones without a due date are never at risk.
+     */
+    atRisk(projectNames: Map<string, string>, nowMs: number = Date.now()): OverviewMilestone[] {
+      const out: OverviewMilestone[] = [];
+      // Milestones without live open tasks are never at risk: skip their activity replay.
+      const withOpen = new Set(
+        db
+          .selectDistinct({ id: tasks.milestoneId })
+          .from(tasks)
+          .where(and(isNotNull(tasks.milestoneId), liveTask, sql`${tasks.status} <> 'done'`))
+          .all()
+          .map((r) => r.id),
+      );
+      for (const m of db.select().from(milestones).where(isNotNull(milestones.dueDate)).all()) {
+        if (!withOpen.has(m.id)) continue;
+        const f = forecastOf(m, nowMs);
+        if (f.risk === 'ok') continue;
+        out.push({
+          id: m.id,
+          projectId: m.projectId,
+          projectName: projectNames.get(m.projectId) ?? '',
+          name: m.name,
+          dueDate: m.dueDate,
+          open: f.open,
+          etaDate: f.etaDate,
+          risk: f.risk,
+          uncertain: f.uncertain,
+        });
+      }
+      const rank = (r: OverviewMilestone) => (r.risk === 'late' ? 0 : 1);
+      return out.sort((a, b) => rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.name.localeCompare(b.name));
+    },
+
     get,
     mustGet,
     getByName,
