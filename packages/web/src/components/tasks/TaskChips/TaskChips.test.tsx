@@ -41,6 +41,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   isReady: true,
   orphaned: false,
   openQuestions: 0,
+  labels: [],
   ...extra,
 });
 
@@ -57,6 +58,25 @@ describe('TaskChips', () => {
     expect(render(task({ priority: 'p1', openQuestions: 1 }))).toMatch(/^<span[^>]*>P1<\/span><span[^>]*>needs input/);
     expect(render(task({ priority: 'p3' }))).toContain('>P3<');
     expect(render(task({ priority: 'p2' }))).toBe('');
+  });
+
+  it('shows up to three label chips in their colours, the rest as "+N" with their names as tooltip', () => {
+    const label = (id: string, name: string, color: ChipTask['labels'][number]['color']) => ({ id, name, color });
+    const two = render(task({ labels: [label('a', 'api', 'blue'), label('b', 'bug', 'red')] }));
+    expect(two).toContain('aria-label="Label: api"');
+    expect(two).toContain('bg-accent-chip text-accent-text');
+    expect(two).toContain('bg-red-bg text-red-text');
+    expect(two).not.toContain('more labels');
+    const five = render(
+      task({
+        labels: [label('a', 'api', 'blue'), label('b', 'bug', 'red'), label('c', 'cli', 'teal'), label('d', 'docs', 'pink'), label('e', 'ui', 'lime')],
+      }),
+    );
+    expect(five.match(/aria-label="Label: /g)).toHaveLength(3);
+    expect(five).not.toContain('Label: docs');
+    expect(five).toMatch(/aria-label="2 more labels"[^>]*data-tip="docs, ui"[^>]*>\+2</);
+    const long = render(task({ labels: [label('a', 'a-very-long-label-name', 'gray')] }));
+    expect(long).toContain('data-tip="a-very-long-label-name"');
   });
 
   it('shows "needs input" (purple, 600) only with open questions, with the count above one', () => {

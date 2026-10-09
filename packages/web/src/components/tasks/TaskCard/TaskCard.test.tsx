@@ -24,6 +24,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   isReady: true,
   orphaned: false,
   openQuestions: 0,
+  labels: [],
   ...extra,
 });
 

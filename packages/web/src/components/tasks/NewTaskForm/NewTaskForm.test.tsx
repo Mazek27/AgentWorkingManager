@@ -42,6 +42,13 @@ describe('NewTaskForm', () => {
     expect(html).toContain('id="t-milestone"');
   });
 
+  it('shows the Labels multi-select only when the project has labels', () => {
+    expect(render()).not.toContain('t-labels');
+    const html = render([[keys.labels('p1'), [{ id: 'l1', name: 'bug', color: 'red', taskCount: 0 }]]]);
+    expect(html).toContain('Labels (optional)');
+    expect(html).toMatch(/id="t-labels"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*id="t-labels"/);
+  });
+
   it('hides Blocked by without open tasks', () => {
     const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.tasks('p1'), []]] });
     expect(html).not.toContain('Blocked by');

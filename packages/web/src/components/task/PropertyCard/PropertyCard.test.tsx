@@ -42,6 +42,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     isReady: true,
     orphaned: false,
     openQuestions: 0,
+    labels: [],
     summary: null,
     files: [],
     commits: [],
@@ -71,6 +72,8 @@ function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> 
       onAddDependency={noop}
       onRemoveDependency={noop}
       onMilestoneChange={noop}
+      labels={[]}
+      onLabelsChange={noop}
       {...extra}
     />,
   );
@@ -138,6 +141,20 @@ describe('PropertyCard', () => {
     expect(withList).toMatch(/id="task-milestone">.*?<span class="col-start-1 row-start-1 min-w-0 truncate"><span[^>]*>None</);
     expect(card(task({ milestoneId: 'm1' }), { milestones })).toContain('v1.0');
     expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
+  });
+
+  it('shows the Labels row (chips + multi-select) only when the project has labels or the task carries some', () => {
+    expect(card(task())).not.toContain('task-labels');
+    const labels = [{ id: 'l1', projectId: 'p1', name: 'bug', color: 'red' as const, createdAt: '', updatedAt: '' }];
+    const empty = card(task(), { labels });
+    expect(empty).toContain('for="task-labels"');
+    expect(empty).toMatch(/id="task-labels"[^>]*>.*Add labels/);
+    const tagged = card(task({ labels: [{ id: 'l1', name: 'bug', color: 'red' }] }), { labels });
+    expect(tagged).toContain('aria-label="Label: bug"');
+    expect(tagged).toMatch(/id="task-labels"[^>]*>.*Edit labels/);
+    // A label the project no longer lists still shows (the task carries it).
+    expect(card(task({ labels: [{ id: 'l9', name: 'old', color: 'teal' }] }))).toContain('aria-label="Label: old"');
+    expect(card(task(), { labels, pending: true })).toMatch(/id="task-labels"[^>]*disabled=""|disabled=""[^>]*id="task-labels"/);
   });
 
   it('renders the GitHub row from the slot', () => {

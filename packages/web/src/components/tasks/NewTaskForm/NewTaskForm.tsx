@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { DEFAULT_PRIORITY, type Priority } from '@awm/shared';
-import { useCreateTask, useMilestones, useTasks, useTemplates } from '@/api/queries';
+import { useCreateTask, useLabels, useMilestones, useTasks, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
@@ -11,10 +11,12 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { countLabel, splitLines } from '@/lib/format';
+import { labelOptions } from '@/lib/labels';
 
 /**
- * The "New task" form (title, description, priority, template, milestone, subtasks, blocked by); shown in the project
- * layout's dialog. "Blocked by" is a `MultiSelect` of the project's open tasks (Q-1).
+ * The "New task" form (title, description, priority, template, milestone, labels, subtasks, blocked by); shown in the
+ * project layout's dialog. "Labels" (when the project has any) and "Blocked by" are `MultiSelect`s (Q-1); a template's
+ * labels are added by the server.
  */
 export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const create = useCreateTask(projectId);
@@ -28,6 +30,8 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const [templateName, setTemplateName] = useState('');
   const milestones = useMilestones(projectId);
   const [milestoneId, setMilestoneId] = useState('');
+  const labels = useLabels(projectId);
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
   const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
 
@@ -45,6 +49,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
         ...(template ? { template: template.name } : {}),
         ...(milestoneId ? { milestoneId } : {}),
+        ...(labelIds.length > 0 ? { labelIds } : {}),
       },
       { onSuccess: onDone },
     );
@@ -81,6 +86,19 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
             value={milestoneId}
             onValueChange={setMilestoneId}
             options={[{ value: '', label: 'None' }, ...milestones.data.map((m) => ({ value: m.id, label: m.name }))]}
+          />
+        </FormField>
+      )}
+      {labels.data && labels.data.length > 0 && (
+        <FormField id="t-labels" label="Labels (optional)">
+          <MultiSelect
+            id="t-labels"
+            aria-label="Labels"
+            options={labelOptions(labels.data)}
+            value={labelIds}
+            onValueChange={setLabelIds}
+            noun="label"
+            placeholder="None"
           />
         </FormField>
       )}

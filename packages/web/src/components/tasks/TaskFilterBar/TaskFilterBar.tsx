@@ -1,7 +1,15 @@
-import type { Agent, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/labels';
 import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
 import { statusLabel } from '@/lib/status';
-import { clearFiltersPatch, hasActiveFilters, type FilterChange, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
+import {
+  clearFiltersPatch,
+  hasActiveFilters,
+  hasLabelFilter,
+  type FilterChange,
+  type FilterCounts,
+  type UiFilters,
+} from '@/lib/taskFilters';
 import { showTrashToggle } from '@/lib/trash';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
@@ -35,7 +43,8 @@ const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
  * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
- * has any), priority (multi-select), the sort (board order / priority), last-updated date range and "Clear filters"
+ * has any), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
+ * names one), the sort (board order / priority), last-updated date range and "Clear filters"
  * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
@@ -46,6 +55,7 @@ export function TaskFilterBar({
   counts,
   agents,
   milestones = [],
+  labels = [],
   onChange,
   hideStatus = false,
   hideSearch = false,
@@ -58,6 +68,8 @@ export function TaskFilterBar({
   agents: Agent[];
   /** The project's milestones; the select is shown only when there are any (or the URL names one). */
   milestones?: Milestone[];
+  /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
+  labels?: ProjectLabel[];
   onChange: FilterChange;
   hideStatus?: boolean;
   hideSearch?: boolean;
@@ -160,6 +172,18 @@ export function TaskFilterBar({
           placeholder="All priorities"
           summary={(picked) => `Priority: ${picked.map((o) => PRIORITY_STYLE[o.value as Priority].short).join(', ')}`}
         />
+        {(labels.length > 0 || hasLabelFilter(filters.label)) && (
+          <MultiSelect
+            aria-label="Labels"
+            size="sm"
+            className={FILTER_SELECT}
+            value={labelFilterValue(filters.label)}
+            onValueChange={(next) => onChange({ label: pickLabelFilter(filters.label, next) })}
+            options={labelFilterOptions(labels, filters.label)}
+            placeholder="All labels"
+            summary={(picked) => (filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`)}
+          />
+        )}
         {!hideSort && (
           <Select
             aria-label="Sort"

@@ -1,4 +1,4 @@
-import { PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import { MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
 import type { Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
@@ -7,7 +7,8 @@ export const TASK_SEARCH_ID = 'task-search';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `from` / `to`
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
+ * (comma list of label ids, or `none`), `from` / `to`
  * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
  * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
@@ -20,6 +21,8 @@ export interface UiFilters {
   milestone: string;
   /** Priorities to show (OR within the list); [] = all. */
   priority: Priority[];
+  /** Label ids (tasks carrying any of them), `none` (tasks without labels) or [] (all). */
+  label: string[] | 'none';
   from: string;
   to: string;
   orphaned: boolean;
@@ -42,6 +45,7 @@ export const EMPTY_FILTERS: UiFilters = {
   agent: '',
   milestone: '',
   priority: [],
+  label: [],
   from: '',
   to: '',
   orphaned: false,
@@ -57,6 +61,7 @@ const PARAMS = [
   'agent',
   'milestone',
   'priority',
+  'label',
   'from',
   'to',
   'orphaned',
@@ -79,6 +84,26 @@ const priorityList = (v: string | null): Priority[] => [
   ),
 ];
 
+/**
+ * `label=none` -> `none`; `label=<id>,<id>` -> the ids, deduplicated, at most MAX_LABELS_PER_TASK (a `none` mixed in
+ * is dropped, so the server never sees the invalid mix).
+ */
+export function labelFilter(v: string | null): string[] | 'none' {
+  const parts = [
+    ...new Set(
+      (v ?? '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (parts.length === 1 && parts[0] === 'none') return 'none';
+  return parts.filter((p) => p !== 'none').slice(0, MAX_LABELS_PER_TASK);
+}
+
+/** Whether a label filter narrows the list (`none` or at least one id). */
+export const hasLabelFilter = (label: UiFilters['label']): boolean => label === 'none' || label.length > 0;
+
 /** Reads the filters from the URL; invalid values are ignored (never throws). */
 export function parseFilters(params: URLSearchParams): UiFilters {
   const status = params.get('status');
@@ -88,6 +113,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     agent: (params.get('agent') ?? '').trim(),
     milestone: (params.get('milestone') ?? '').trim(),
     priority: priorityList(params.get('priority')),
+    label: labelFilter(params.get('label')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
@@ -121,6 +147,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.agent) out.set('agent', filters.agent);
   if (filters.milestone) out.set('milestone', filters.milestone);
   if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
+  if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
@@ -138,6 +165,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.agent ||
     f.milestone ||
     f.priority.length > 0 ||
+    hasLabelFilter(f.label) ||
     f.from ||
     f.to ||
     f.orphaned ||
@@ -161,6 +189,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.agent ? { agent: f.agent } : {}),
     ...(f.milestone ? { milestone: f.milestone } : {}),
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
+    ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -187,6 +216,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.agent) p.set('agent', filter.agent);
   if (filter.milestone) p.set('milestone', filter.milestone);
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
+  if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

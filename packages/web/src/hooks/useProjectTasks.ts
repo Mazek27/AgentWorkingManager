@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
-import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
+import { useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { taskHref } from '@/lib/hrefs';
 import { projectTabHref } from '@/lib/nav';
 import { STATUS_ORDER } from '@/lib/status';
@@ -78,6 +78,7 @@ export function useProjectTasks({
     done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
   };
   const milestones = useMilestones(projectId);
+  const labels = useLabels(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
     [milestones.data],
@@ -177,6 +178,8 @@ export function useProjectTasks({
     archivableCount: archivable,
     milestones,
     milestoneNames,
+    /** The project's labels (the "Labels" filter). */
+    labels,
     trash,
     selection,
     selectedTask,
