@@ -24,8 +24,9 @@ import {
   saveState,
   versionChanges,
 } from './lib.mjs';
+import { loadSettings } from './settings.mjs';
 
-const STALE_MS = 10 * 60 * 1000;
+const STALE_MS = 10 * 60 * 1000; // default; .claude/awm.json staleReminderMin overrides it
 const REMIND_EVERY_MS = 30 * 60 * 1000;
 
 // Rows not written by the working agent (server sweep, the human answering its question); they must not
@@ -89,13 +90,14 @@ function handoffReason(sessionId, state, task) {
   );
 }
 
-/** Sentence about the quiet in_progress task, or ''. */
-function staleReason(sessionId, state, task) {
+/** Sentence about the quiet in_progress task, or '' (also for staleMs 0: no quiet-task reminder). */
+function staleReason(sessionId, state, task, staleMs = STALE_MS) {
+  if (!(staleMs > 0)) return '';
   const now = Date.now();
   const rows = Array.isArray(task.activity) ? task.activity.filter((a) => a && !SERVER_ROWS.has(a.type)) : [];
   const lastActivity = (rows[0] && rows[0].createdAt) || task.updatedAt;
   const quietMs = age(lastActivity, now);
-  if (quietMs < STALE_MS) return '';
+  if (quietMs < staleMs) return '';
   if (age(state.lastRemindedAt, now) < REMIND_EVERY_MS) return '';
 
   saveState(sessionId, { lastRemindedAt: new Date(now).toISOString(), taskTitle: task.title });
@@ -131,10 +133,10 @@ async function versionReason(sessionId, state, cwd) {
 }
 
 /** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
-async function taskReason(sessionId, state) {
+async function taskReason(sessionId, state, staleMs) {
   const task = await currentTask(sessionId, state);
   if (!task) return '';
-  return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task);
+  return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task, staleMs);
 }
 
 const NUDGED_KEEP = 50;
@@ -184,9 +186,11 @@ await main(async (input) => {
   if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   if (!sessionId) return;
   pruneLocks();
+  const settings = loadSettings(input.cwd || process.cwd());
+  if (!settings.hooks.stopReminder) return; // switched off in .claude/awm.json (the heartbeat above still ran)
 
   const reasons = [
-    await taskReason(sessionId, state),
+    await taskReason(sessionId, state, settings.staleReminderMin * 60000),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state),
