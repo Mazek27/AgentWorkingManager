@@ -9,11 +9,13 @@ import {
   PRIORITIES,
   QUESTION_STATUSES,
   STATUSES,
+  VIEW_TABS,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Status,
+  type ViewQuery,
   type WebhookDeliveryEvent,
   type WebhookEnvelope,
   type WebhookEventType,
@@ -558,4 +560,29 @@ export const projectDigests = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [index('project_digests_due_idx').on(t.nextRunAt)],
+);
+
+/**
+ * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
+ * insensitively); `query` = flat JSON object of List / Board URL params; at most one `is_default` row per project
+ * (partial unique index in the DDL).
+ */
+export const views = sqliteTable(
+  'views',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tab: text('tab', { enum: VIEW_TABS }).notNull().default('board'),
+    query: text('query', { mode: 'json' }).$type<ViewQuery>().notNull(),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('views_project_name_uq').on(t.projectId, t.name),
+    uniqueIndex('views_project_default_uq').on(t.projectId).where(sql`${t.isDefault} = 1`),
+  ],
 );
