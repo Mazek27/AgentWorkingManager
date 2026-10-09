@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  DEFAULT_PRIORITY,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
   TASK_DETAIL_ACTIVITY_LIMIT,
@@ -53,6 +54,7 @@ import {
   dependencyRefs,
   decodeTaskCursor,
   dependentIds,
+  inProgressOf,
   liveTask,
   needsInputTask,
   orphanedTask,
@@ -75,6 +77,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Statuses `listOpenRefs` includes (everything except done). */
 const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'] as const satisfies readonly Status[];
+/** WIP warning: at most this many held tasks are listed, titles clipped to this many chars. */
+const WIP_LIST_MAX = 5;
+const WIP_TITLE_MAX = 60;
 
 /** Lightweight reference to an open task (MCP resource list); server-local, never on the wire as-is. */
 export interface OpenTaskRef {
@@ -158,8 +163,10 @@ export interface GetTaskOptions {
   activityLimit?: number;
 }
 
-type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId'>>;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId'] as const;
+type TaskPatch = Partial<
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority'>
+>;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -538,6 +545,7 @@ export function createTasksService(
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
+        priority: input.priority ?? DEFAULT_PRIORITY,
       })
       .returning()
       .get();
@@ -552,6 +560,7 @@ export function createTasksService(
           title: task.title,
           subtaskCount: titles.length,
           status: task.status,
+          priority: task.priority,
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
@@ -587,12 +596,13 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), keyset `cursor` (InvalidInputError when malformed), `total` of all matches.
+     * (in SQL, so pages are never thinned), `sort` (board order or priority first; the trash ignores it), keyset
+     * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
-      const { limit, cursor, orphaned, needsInput, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : 'board';
+      const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
+      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : 'board';
       const where = and(
         taskFilterWhere(projectId, filter),
         orphaned ? orphanedTask : undefined,
@@ -864,6 +874,23 @@ export function createTasksService(
       });
       deps.agents.touch(agentId);
       return mustGetDetail(id);
+    },
+
+    /**
+     * The WIP warning for `agentId` (CONTRACT "Priority and WIP limit"): text when the project's `wipLimit` is > 0 and
+     * the agent holds more live in_progress tasks than that, else undefined. Read-only (no activity, no event); the
+     * claim REST route / MCP tool call it after the claim committed, so it never changes the claim.
+     */
+    wipWarning(agentId: string): string | undefined {
+      const agent = deps.agents.mustGet(agentId);
+      const limit = deps.projects.mustGet(agent.projectId).wipLimit;
+      if (limit <= 0) return undefined;
+      const held = inProgressOf(db, agentId);
+      if (held.length <= limit) return undefined;
+      const clip = (title: string) => (title.length > WIP_TITLE_MAX ? `${title.slice(0, WIP_TITLE_MAX - 1)}…` : title);
+      const listed = held.slice(0, WIP_LIST_MAX).map((t) => `#${t.id} '${clip(t.title)}'`);
+      const list = listed.join(', ') + (held.length > WIP_LIST_MAX ? ', …' : '');
+      return `WIP limit exceeded: you now have ${held.length} tasks in progress (limit ${limit}): ${list}. Finish or release_task one before taking more.`;
     },
 
     /**

@@ -696,6 +696,34 @@ describe('migration 0022_project_digest', () => {
   });
 });
 
+describe('migration 0023_task_priority_wip', () => {
+  it('adds tasks.priority (default p2, CHECKed) and projects.wip_limit (default 0) to a DB at 0022 with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0023 = MIGRATIONS.filter((m) => m.id < '0024');
+    expect(runMigrations(sqlite, upTo0023)).toEqual(['0023_task_priority_wip']);
+    expect(runMigrations(sqlite, upTo0023)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, priority FROM tasks').get()).toEqual({ title: 'Existing', priority: 'p2' });
+    expect(sqlite.prepare('SELECT wip_limit FROM projects').pluck().get()).toBe(0);
+    addTask.run('t1', 'p', 'New', 'todo', 2, ts, ts);
+    expect(sqlite.prepare('SELECT priority FROM tasks WHERE id = ?').pluck().get('t1')).toBe('p2');
+    sqlite.prepare('UPDATE tasks SET priority = ? WHERE id = ?').run('p0', 't1');
+    expect(() => sqlite.prepare('UPDATE tasks SET priority = ? WHERE id = ?').run('p9', 't1')).toThrow(/CHECK/);
+    expect(sqlite.prepare('SELECT priority FROM tasks WHERE id = ?').pluck().get('t1')).toBe('p0');
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_priority_idx');
+    sqlite.close();
+  });
+});
+
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();

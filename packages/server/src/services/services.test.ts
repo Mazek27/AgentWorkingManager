@@ -6,13 +6,14 @@ import {
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
   OverviewSchema,
+  TaskPageQuerySchema,
   ServerEventSchema,
   UpdateTaskInput,
   shortenProjectNotes,
   type ServerEvent,
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
@@ -2080,8 +2081,8 @@ describe('templates', () => {
     const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
     const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
     const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
-    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, status: 'todo', template: 'Feature' });
-    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1, status: 'todo' });
+    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
+    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1, status: 'todo', priority: 'p2' });
   });
 
   it('editing or deleting a template leaves tasks created from it unchanged', () => {
@@ -2215,6 +2216,7 @@ describe('milestones', () => {
       title: 'A',
       subtaskCount: 0,
       status: 'todo',
+      priority: 'p2',
       milestone: 'v1.0',
     });
     const titles = (filter: Parameters<Services['tasks']['list']>[1]) => svc.tasks.list(p.id, filter).map((t) => t.title);
@@ -3705,5 +3707,146 @@ describe('soft delete', () => {
     svc.tasks.restore(t.id);
     expect(svc.changelog.build(project.id).entries.map((e) => e.taskId)).toEqual([t.id]);
     expect(svc.metrics.forProject(project.id, window, now + 1000).tasks.find((x) => x.id === t.id)?.deleted).toBe(false);
+  });
+});
+
+describe('priority and WIP', () => {
+  const pageQuery = (q: Record<string, unknown>) => TaskPageQuerySchema.parse(q);
+
+  it('create defaults to p2, takes p0; update records task.updated {changed: [priority]}; equal value is a no-op', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A' });
+    const b = svc.tasks.create({ projectId: p.id, title: 'B', priority: 'p0' });
+    expect([a.priority, b.priority]).toEqual(['p2', 'p0']);
+    const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
+    expect(created(b.id)).toMatchObject({ priority: 'p0' });
+
+    expect(svc.tasks.update(a.id, { priority: 'p1' }).priority).toBe('p1');
+    const updates = () => svc.activity.listForTask(a.id).filter((x) => x.type === 'task.updated');
+    expect(updates().map((x) => x.payload)).toEqual([{ changed: ['priority'] }]);
+    svc.tasks.update(a.id, { priority: 'p1' });
+    expect(updates()).toHaveLength(1);
+    expect(svc.tasks.list(p.id).find((t) => t.id === a.id)?.priority).toBe('p1');
+  });
+
+  it('list filter priority combines with status and milestone', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const m = svc.milestones.create(p.id, { name: 'v1' });
+    svc.tasks.create({ projectId: p.id, title: 'A', priority: 'p0' });
+    svc.tasks.create({ projectId: p.id, title: 'B', priority: 'p0', status: 'done', milestoneId: m.id });
+    svc.tasks.create({ projectId: p.id, title: 'C', priority: 'p1', milestoneId: m.id });
+    svc.tasks.create({ projectId: p.id, title: 'D' });
+    const titles = (filter: Parameters<Services['tasks']['list']>[1]) => svc.tasks.list(p.id, filter).map((t) => t.title);
+    expect(titles({ priority: ['p0'] })).toEqual(['A', 'B']);
+    expect(titles({ priority: ['p0', 'p1'] })).toEqual(['A', 'B', 'C']);
+    expect(titles({ priority: ['p0'], status: ['todo'] })).toEqual(['A']);
+    expect(titles({ priority: ['p0', 'p1'], milestone: m.id })).toEqual(['B', 'C']);
+    expect(titles({ priority: ['p3'] })).toEqual([]);
+  });
+
+  it('page(sort: priority) orders by priority, then board order, with a continuous priority cursor', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const spec = [
+      ['a', 'p2'],
+      ['b', 'p0'],
+      ['c', 'p3'],
+      ['d', 'p0'],
+      ['e', 'p1'],
+      ['f', 'p2'],
+    ] as const;
+    for (const [title, priority] of spec) svc.tasks.create({ projectId: p.id, title, priority });
+
+    const all: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = svc.tasks.page(p.id, pageQuery({ sort: 'priority', limit: 2, ...(cursor ? { cursor } : {}) }));
+      expect(page.total).toBe(6);
+      all.push(...page.items.map((t) => t.title));
+      cursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(all).toEqual(['b', 'd', 'e', 'a', 'f', 'c']);
+
+    // Default sort is board order; a cursor of one sort is rejected by the other.
+    const board = svc.tasks.page(p.id, pageQuery({ limit: 2 }));
+    expect(board.items.map((t) => t.title)).toEqual(['a', 'b']);
+    const prio = svc.tasks.page(p.id, pageQuery({ sort: 'priority', limit: 2 }));
+    expect(() => svc.tasks.page(p.id, pageQuery({ limit: 2, cursor: prio.nextCursor }))).toThrow(InvalidInputError);
+    expect(() => svc.tasks.page(p.id, pageQuery({ sort: 'priority', limit: 2, cursor: board.nextCursor }))).toThrow(
+      InvalidInputError,
+    );
+    // Filters still apply with the priority sort.
+    const filtered = svc.tasks.page(p.id, pageQuery({ sort: 'priority', priority: 'p2,p3' }));
+    expect(filtered.items.map((t) => t.title)).toEqual(['a', 'f', 'c']);
+  });
+
+  it('register lists claimable tasks: own first, then p0..p3, then position', () => {
+    const { agent, project } = register('alice');
+    const p = project.id;
+    svc.tasks.create({ projectId: p, title: 'low', priority: 'p3' });
+    svc.tasks.create({ projectId: p, title: 'normal' });
+    svc.tasks.create({ projectId: p, title: 'urgent', priority: 'p0' });
+    svc.tasks.create({ projectId: p, title: 'own-normal', agentId: agent.id });
+    svc.tasks.create({ projectId: p, title: 'urgent-2', priority: 'p0' });
+    svc.tasks.create({ projectId: p, title: 'own-high', agentId: agent.id, priority: 'p1' });
+    const r = register('alice');
+    expect(r.claimableTasks.map((t) => t.title)).toEqual(['own-high', 'own-normal', 'urgent', 'urgent-2', 'normal', 'low']);
+  });
+
+  it('wipWarning: off at limit 0, quiet at count == limit, text above it; archived / deleted / other agents never count', () => {
+    const { agent, project } = register('alice');
+    const bob = register('bob').agent;
+    const p = project.id;
+    const long = 'Long title '.repeat(10).trim();
+    const t1 = svc.tasks.create({ projectId: p, title: 'One' });
+    const t2 = svc.tasks.create({ projectId: p, title: long });
+    const t3 = svc.tasks.create({ projectId: p, title: 'Three' });
+    svc.tasks.claim(t1.id, agent.id);
+    svc.tasks.claim(t2.id, agent.id);
+    svc.tasks.create({ projectId: p, title: 'Bob', agentId: bob.id, status: 'in_progress' });
+    expect(svc.tasks.wipWarning(agent.id)).toBeUndefined(); // limit 0 = off
+
+    svc.projects.update(p, { wipLimit: 2 });
+    expect(svc.tasks.wipWarning(agent.id)).toBeUndefined(); // 2 == limit: not exceeded
+    svc.tasks.claim(t3.id, agent.id);
+    const activityCount = svc.activity.listForProject(p, 100).length;
+    expect(svc.tasks.wipWarning(agent.id)).toBe(
+      `WIP limit exceeded: you now have 3 tasks in progress (limit 2): #${t1.id} 'One', #${t2.id} '${long.slice(0, 59)}…', ` +
+        `#${t3.id} 'Three'. Finish or release_task one before taking more.`,
+    );
+    expect(svc.activity.listForProject(p, 100)).toHaveLength(activityCount); // read-only
+    expect(svc.tasks.wipWarning(bob.id)).toBeUndefined();
+
+    // archived (done) and deleted tasks never count
+    svc.tasks.update(t3.id, { status: 'done' });
+    svc.tasks.update(t3.id, { archived: true });
+    expect(svc.tasks.wipWarning(agent.id)).toBeUndefined();
+    const t4 = svc.tasks.create({ projectId: p, title: 'Four', agentId: agent.id, status: 'in_progress' });
+    expect(svc.tasks.wipWarning(agent.id)).toMatch(/you now have 3 tasks/);
+    svc.tasks.delete(t4.id);
+    expect(svc.tasks.wipWarning(agent.id)).toBeUndefined();
+  });
+
+  it('wipWarning lists at most 5 tasks, then an ellipsis', () => {
+    const { agent, project } = register('alice');
+    svc.projects.update(project.id, { wipLimit: 1 });
+    for (let i = 1; i <= 7; i++) {
+      svc.tasks.create({ projectId: project.id, title: `T${i}`, agentId: agent.id, status: 'in_progress' });
+    }
+    const warning = svc.tasks.wipWarning(agent.id)!;
+    expect(warning).toMatch(/^WIP limit exceeded: you now have 7 tasks in progress \(limit 1\): /);
+    expect(warning.match(/#[\w-]+ 'T\d'/g)).toHaveLength(5);
+    expect(warning).toContain("'T5', …. Finish or release_task one before taking more.");
+  });
+
+  it('project wipLimit: update records project.updated {changed: [wipLimit]}; equal value is a no-op', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    expect(p.wipLimit).toBe(0);
+    expect(svc.projects.update(p.id, { wipLimit: 3 }).wipLimit).toBe(3);
+    svc.projects.update(p.id, { wipLimit: 3 });
+    const updates = svc.activity.listForProject(p.id, 10).filter((a) => a.type === 'project.updated');
+    expect(updates.map((a) => a.payload)).toEqual([{ changed: ['wipLimit'] }]);
   });
 });

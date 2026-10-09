@@ -448,4 +448,14 @@ CREATE TABLE IF NOT EXISTS project_digests (
 CREATE INDEX IF NOT EXISTS project_digests_due_idx ON project_digests(next_run_at);
 `,
   },
+  {
+    // Task priority + per-agent WIP limit (CONTRACT "Priority and WIP limit"). Additive only; existing tasks get
+    // 'p2' (normal) and existing projects 0 (WIP limit off). The text order p0 < p1 < p2 < p3 is the priority order.
+    id: '0023_task_priority_wip',
+    sql: `
+ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'p2' CHECK (priority IN ('p0', 'p1', 'p2', 'p3'));
+ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS tasks_project_priority_idx ON tasks(project_id, priority, position);
+`,
+  },
 ];

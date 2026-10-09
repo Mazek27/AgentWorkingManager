@@ -42,6 +42,22 @@ export const StatusSchema = z.enum(STATUSES);
 export type Status = z.infer<typeof StatusSchema>;
 
 // ---------------------------------------------------------------------------
+// Priority and WIP limit (CONTRACT "Priority and WIP limit")
+// ---------------------------------------------------------------------------
+
+/** `p0` urgent, `p1` high, `p2` normal (default), `p3` low; the text order is the priority order. */
+export const PRIORITIES = ['p0', 'p1', 'p2', 'p3'] as const;
+export const PrioritySchema = z.enum(PRIORITIES);
+export type Priority = z.infer<typeof PrioritySchema>;
+export const DEFAULT_PRIORITY: Priority = 'p2';
+/** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
+export const WIP_LIMIT_MAX = 100;
+/** Paged task list order: board order (`position`) or `priority`, then board order. */
+export const TASK_SORTS = ['position', 'priority'] as const;
+export const TaskSortSchema = z.enum(TASK_SORTS);
+export type TaskSort = z.infer<typeof TaskSortSchema>;
+
+// ---------------------------------------------------------------------------
 // Entities (as returned by the API / MCP tools)
 // ---------------------------------------------------------------------------
 
@@ -175,6 +191,8 @@ export const ProjectSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupSchema,
+  /** Max live in_progress tasks per agent before claim_task warns (`wipWarning`, never blocks); 0 = off. */
+  wipLimit: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -260,6 +278,8 @@ export const TaskSchema = z.object({
   deletedAt: Timestamp.nullable(),
   /** The milestone this task belongs to (CONTRACT "Milestones"), else null. Cleared when the milestone is deleted. */
   milestoneId: Id.nullable(),
+  /** `p0` urgent, `p1` high, `p2` normal (default), `p3` low (CONTRACT "Priority and WIP limit"). */
+  priority: PrioritySchema,
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -1150,6 +1170,8 @@ export const UpdateProjectInput = z.object({
   definitionOfDone: DodTextsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
+  /** Max live in_progress tasks per agent before claim_task warns; 0 turns the warning off. */
+  wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -1173,7 +1195,7 @@ export const RegisterAgentResultSchema = z.object({
   protocolNotice: z.string().optional(),
   /**
    * Open tasks you may claim: todo/in_progress, ready (all blockedBy done) and unassigned, yours, or held
-   * by a stale agent. Yours first.
+   * by a stale agent. Yours first, then by priority (p0 first), then position (board order).
    */
   claimableTasks: z.array(TaskWithCountsSchema),
   /** Open tasks not in claimableTasks (blocked, waiting on dependencies, or held by a live other agent). */
@@ -1203,6 +1225,13 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
+
+/**
+ * `POST /api/tasks/:id/claim` response: the task detail plus `wipWarning` when the agent now holds more live
+ * in_progress tasks than the project's `wipLimit` (the claim is never blocked by it).
+ */
+export const ClaimTaskResultSchema = TaskDetailSchema.extend({ wipWarning: z.string().optional() });
+export type ClaimTaskResult = z.infer<typeof ClaimTaskResultSchema>;
 
 /** `claim_task`: agentId is required (unlike the optional agentId of other tools). */
 export const ClaimTaskInput = z.object({ agentId: Id });
@@ -1234,6 +1263,7 @@ export const ListTasksInput = z.object({
     .max(50)
     .optional()
     .describe('Only tasks of this milestone (by name, case-insensitive), or "none" for tasks without one.'),
+  priority: PrioritySchema.optional().describe('Only tasks with this priority.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1324,6 +1354,23 @@ const StatusList = z.preprocess(
     .optional(),
 );
 
+/** One priority or a comma list (`p0,p1`), or an array; deduplicated; an empty list is absent. */
+const PriorityList = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v;
+    const parts = v
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts : undefined;
+  },
+  z
+    .array(PrioritySchema)
+    .min(1)
+    .transform((list) => [...new Set(list)])
+    .optional(),
+);
+
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
@@ -1339,6 +1386,8 @@ export const TaskFilterBaseSchema = z.object({
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** A milestone id, or `none` for tasks without a milestone. */
   milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** One priority or a comma list (`p0,p1`, OR within the list). */
+  priority: PriorityList,
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
@@ -1381,6 +1430,8 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -1412,6 +1463,9 @@ export const TaskIndexEntrySchema = z.object({
   title: z.string(),
   status: StatusSchema,
   archivedAt: Timestamp.nullable(),
+  priority: PrioritySchema,
+  /** The assignee (per-agent WIP counts in the web), else null. */
+  assignedAgentId: Id.nullable(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -1485,6 +1539,8 @@ export const CreateTaskInput = z.object({
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
   milestone: MilestoneName.optional(),
+  /** `p0` urgent | `p1` high | `p2` normal (default) | `p3` low. */
+  priority: PrioritySchema.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -1566,6 +1622,8 @@ export const UpdateTaskInput = z.object({
   milestoneId: Id.nullable().optional(),
   /** Moves the task to a milestone by name (case-insensitive); `null` removes it. Wins over `milestoneId`. */
   milestone: MilestoneName.nullable().optional(),
+  /** `p0` urgent | `p1` high | `p2` normal | `p3` low. */
+  priority: PrioritySchema.optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 

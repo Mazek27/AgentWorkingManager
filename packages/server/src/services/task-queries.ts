@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import {
   HANDOFF_BRIEF_TEXT_MAX,
+  PrioritySchema,
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
@@ -265,6 +266,16 @@ export function unmetDependencies(db: Db, taskId: string): TaskRef[] {
     .all();
 }
 
+/** The agent's live, in_progress tasks (archived ones are done, so never counted), in board order (WIP warning). */
+export function inProgressOf(db: Db, agentId: string): TaskRef[] {
+  return db
+    .select(refColumns)
+    .from(tasks)
+    .where(and(eq(tasks.assignedAgentId, agentId), eq(tasks.status, 'in_progress'), liveTask))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .all();
+}
+
 /** Ids of the tasks that wait on `taskId` (reverse lookup for event fan-out). */
 export function dependentIds(db: Db, taskId: string): string[] {
   return db
@@ -359,8 +370,8 @@ function termMatch(term: string): SQL {
 }
 
 /**
- * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list,
- * agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list, priority
+ * list, agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * Values are bound parameters.
@@ -370,6 +381,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
   return and(
     eq(tasks.projectId, projectId),
     filter.status?.length ? inArray(tasks.status, filter.status) : undefined,
+    filter.priority?.length ? inArray(tasks.priority, filter.priority) : undefined,
     filter.agent === undefined
       ? undefined
       : filter.agent === 'none'
@@ -402,11 +414,13 @@ export const orphanedTask: SQL = and(
 export const needsInputTask: SQL = sql`EXISTS (SELECT 1 FROM ${questions} WHERE ${questions.taskId} = ${tasks.id} AND ${questions.status} = 'open')`;
 
 /**
- * Keyset position after the last row of a page: its sort key in `board` order (`position, createdAt, id`) or in
- * `deleted` order (`deletedAt` desc, rowid desc). Opaque to clients (base64url JSON).
+ * Keyset position after the last row of a page: its sort key in `board` order (`position, createdAt, id`), in
+ * `priority` order (`priority, position, createdAt, id`) or in `deleted` order (`deletedAt` desc, rowid desc).
+ * Opaque to clients (base64url JSON).
  */
 const TaskCursorSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('board'), p: z.number().int(), c: z.string(), i: z.string() }),
+  z.object({ k: z.literal('priority'), r: PrioritySchema, p: z.number().int(), c: z.string(), i: z.string() }),
   z.object({ k: z.literal('deleted'), d: z.string(), r: z.number().int() }),
 ]);
 type TaskCursor = z.infer<typeof TaskCursorSchema>;
@@ -429,20 +443,35 @@ export function decodeTaskCursor(raw: string, order: TaskOrder): TaskCursor {
 
 const taskRowid = sql<number>`${tasks}.rowid`;
 
+/** Condition on `tasks`: rows strictly after (`position`, `createdAt`, `id`) in board order. */
+const boardAfter = (c: { p: number; c: string; i: string }): SQL =>
+  or(
+    gt(tasks.position, c.p),
+    and(eq(tasks.position, c.p), gt(tasks.createdAt, c.c)),
+    and(eq(tasks.position, c.p), eq(tasks.createdAt, c.c), gt(tasks.id, c.i)),
+  )!;
+
 /** Condition on `tasks`: rows strictly after `cursor` in its order. */
 function afterCursor(cursor: TaskCursor): SQL {
   if (cursor.k === 'deleted') {
     return or(lt(tasks.deletedAt, cursor.d), and(eq(tasks.deletedAt, cursor.d), lt(taskRowid, cursor.r)))!;
   }
-  return or(
-    gt(tasks.position, cursor.p),
-    and(eq(tasks.position, cursor.p), gt(tasks.createdAt, cursor.c)),
-    and(eq(tasks.position, cursor.p), eq(tasks.createdAt, cursor.c), gt(tasks.id, cursor.i)),
-  )!;
+  if (cursor.k === 'priority') {
+    return or(gt(tasks.priority, cursor.r), and(eq(tasks.priority, cursor.r), boardAfter(cursor)))!;
+  }
+  return boardAfter(cursor);
 }
 
+const boardOrderBy = [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)];
+const orderByOf = (order: TaskOrder) =>
+  order === 'deleted'
+    ? [desc(tasks.deletedAt), desc(taskRowid)]
+    : order === 'priority'
+      ? [asc(tasks.priority), ...boardOrderBy]
+      : boardOrderBy;
+
 /**
- * One page of the tasks matching `where` in queryTasks order: a lean keyset query picks the page's ids (`limit` + 1
+ * One page of the tasks matching `where` in `order` (`board` = queryTasks order; `priority` = priority first): a lean keyset query picks the page's ids (`limit` + 1
  * to know whether more follow), then only those rows get the list enrichment. `total` counts every matching task.
  */
 export function queryTaskPage(
@@ -452,14 +481,17 @@ export function queryTaskPage(
 ): TaskPage {
   const total = db.select({ n: count() }).from(tasks).where(where).get()?.n ?? 0;
   const keys = db
-    .select({ id: tasks.id, position: tasks.position, createdAt: tasks.createdAt, deletedAt: tasks.deletedAt, rowid: taskRowid })
+    .select({
+      id: tasks.id,
+      priority: tasks.priority,
+      position: tasks.position,
+      createdAt: tasks.createdAt,
+      deletedAt: tasks.deletedAt,
+      rowid: taskRowid,
+    })
     .from(tasks)
     .where(and(where, opts.cursor ? afterCursor(opts.cursor) : undefined))
-    .orderBy(
-      ...(opts.order === 'deleted'
-        ? [desc(tasks.deletedAt), desc(taskRowid)]
-        : [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)]),
-    )
+    .orderBy(...orderByOf(opts.order))
     .limit(opts.limit + 1)
     .all();
   const page = keys.slice(0, opts.limit);
@@ -469,7 +501,9 @@ export function queryTaskPage(
       ? encodeTaskCursor(
           opts.order === 'deleted'
             ? { k: 'deleted', d: last.deletedAt!, r: last.rowid }
-            : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
+            : opts.order === 'priority'
+              ? { k: 'priority', r: last.priority, p: last.position, c: last.createdAt, i: last.id }
+              : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor, total };
@@ -477,7 +511,10 @@ export function queryTaskPage(
   return { items: page.flatMap((k) => byId.get(k.id) ?? []), nextCursor, total };
 }
 
-/** The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt, with counts. */
+/**
+ * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
+ * assignedAgentId, with counts.
+ */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
     .select({
@@ -485,6 +522,8 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       title: tasks.title,
       status: tasks.status,
       archivedAt: tasks.archivedAt,
+      priority: tasks.priority,
+      assignedAgentId: tasks.assignedAgentId,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
@@ -500,7 +539,17 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.needsInput) counts.needsInput += 1;
     if (r.archivedAt) counts.archived += 1;
   }
-  return { tasks: rows.map(({ id, title, status, archivedAt }) => ({ id, title, status, archivedAt })), counts };
+  return {
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId }) => ({
+      id,
+      title,
+      status,
+      archivedAt,
+      priority,
+      assignedAgentId,
+    })),
+    counts,
+  };
 }
 
 /** Live subtasks of a task, in board order (whether the task itself is live is up to the caller). */

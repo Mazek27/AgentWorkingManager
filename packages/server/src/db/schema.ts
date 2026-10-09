@@ -5,6 +5,7 @@ import {
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
+  PRIORITIES,
   QUESTION_STATUSES,
   STATUSES,
   WEBHOOK_FORMATS,
@@ -36,6 +37,8 @@ export const projects = sqliteTable('projects', {
     .$type<AgentCleanup>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
+  /** Max live in_progress tasks per agent before claim_task warns (CONTRACT "Priority and WIP limit"); 0 = off. */
+  wipLimit: integer('wip_limit').notNull().default(0),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -148,11 +151,14 @@ export const tasks = sqliteTable(
     deletedAt: text('deleted_at'),
     /** The milestone the task belongs to (CONTRACT "Milestones"); null = none. Cleared when the milestone is deleted. */
     milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
+    /** 'p0' urgent .. 'p3' low (CONTRACT "Priority and WIP limit"); the text order is the priority order. */
+    priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
+    index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
