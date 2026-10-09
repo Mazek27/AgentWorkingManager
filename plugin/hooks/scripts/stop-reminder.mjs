@@ -55,9 +55,10 @@ async function inboxReason(sessionId, state) {
 
 /**
  * The current task when it is in_progress and not waiting on a human, else null. Forgets a deleted task and
- * clears the current task once it is done or in review.
+ * clears the current task once it is done or in review (finished elsewhere, e.g. in the web UI), recording it as
+ * `lastFinishedTask` for push-gate like capture-state does (not inside a subagent).
  */
-async function currentTask(sessionId, state) {
+async function currentTask(sessionId, state, inSubagent) {
   if (!state.taskId) return null;
   let task;
   try {
@@ -68,7 +69,8 @@ async function currentTask(sessionId, state) {
   }
   if (!task) return null;
   if (FINISHED_STATUSES.includes(task.status)) {
-    saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
+    const finished = inSubagent ? undefined : { id: task.id, title: task.title, at: new Date().toISOString() };
+    saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null, lastFinishedTask: finished });
     return null;
   }
   if (task.status !== 'in_progress') return null;
@@ -141,8 +143,8 @@ async function versionReason(sessionId, state, cwd) {
 }
 
 /** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
-async function taskReason(sessionId, state, staleMs) {
-  const task = await currentTask(sessionId, state);
+async function taskReason(sessionId, state, staleMs, inSubagent) {
+  const task = await currentTask(sessionId, state, inSubagent);
   if (!task) return '';
   return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task, staleMs);
 }
@@ -198,7 +200,7 @@ await main(async (input) => {
   if (!settings.hooks.stopReminder) return; // switched off in .claude/awm.json (the heartbeat above still ran)
 
   const reasons = [
-    await taskReason(sessionId, state, settings.staleReminderMin * 60000),
+    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id)),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state),

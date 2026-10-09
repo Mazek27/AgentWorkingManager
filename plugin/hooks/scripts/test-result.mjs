@@ -6,11 +6,17 @@
 //   (GET /api/tasks/:id), else the task. The note goes through sendOrQueue (outbox when the server is down).
 // - Note: `tests: <passed> passed, <failed> failed[, <skipped> skipped][ (<d> s)] — <runner>` plus up to 5 failures;
 //   a red run after a green one of the same task starts with `Warning: tests failed after a green run.`
-// - State: `lastTestRun: {taskId, ok, at, summary}` (ok = no failures and at least one passed; push-gate reads it).
-//   A green run matches the project's Definition-of-Done items (GET /api/projects/:id) against the keywords
-//   `test` + `dodAutoConfirm` from .claude/awm.json (case-insensitive substring) and records
-//   `dodEvidence: {<taskId>: {itemIds, at, summary}}` (read by stop-reminder and the awm-handoff skill), with a
-//   context line naming the items Claude may pass in dodConfirmed. A red run clears that task's evidence.
+// - Verdict: green = no failures, at least one passed and the command succeeded (PostToolUse). A failed command
+//   (PostToolUseFailure) is always red, also with a green summary (unhandled errors, a coverage threshold,
+//   `pnpm test && pnpm lint`); its summary then ends with `; exit code N`. No passed and no failed test (only
+//   skipped, `--passWithNoTests`) is neither: the note only, no state.
+// - State: `lastTestRun: {taskId, ok, at, summary}` (push-gate reads it). A green run matches the project's
+//   Definition-of-Done items (GET /api/projects/:id) against the keywords `test` + `dodAutoConfirm` from
+//   .claude/awm.json (word start, case-insensitive) and records `dodEvidence: {<taskId>: {itemIds, at, summary}}`
+//   (read by stop-reminder and the awm-handoff skill), with a context line naming the items Claude may pass in
+//   dodConfirmed. A red run clears that task's evidence.
+// - Inside a subagent (`input.agent_id`): the note only; no session state, no warning, no context (the
+//   orchestrator's lastTestRun / dodEvidence stay as they are).
 import { api, debug, emit, loadState, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
 import { detectRunner, formatNote, formatSummary, isGreen, parseTestOutput } from './test-parsers.mjs';
 
@@ -19,18 +25,24 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 // GET task + GET project + the note (+ an outbox replay) stay inside the hook's 10 s timeout (hooks.json).
 const FETCH_TIMEOUT_MS = 2000;
 const RED_AFTER_GREEN = 'Warning: tests failed after a green run.';
-/** Definition-of-Done items whose text contains one of these (or a `dodAutoConfirm` entry) are evidenced by green tests. */
+/** Definition-of-Done items with a word starting with one of these (or a `dodAutoConfirm` entry) are evidenced by green tests. */
 const DOD_KEYWORDS = ['test'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const enc = encodeURIComponent;
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The command's output: `error` for PostToolUseFailure, else stdout (outputText) and stderr (jest prints there). */
+/**
+ * The command's output: `error` for PostToolUseFailure; else the strings `stdout` and `stderr` of the Bash response
+ * (jest prints to stderr), and outputText only for other response shapes.
+ */
 function commandOutput(input) {
   if (input.hook_event_name === 'PostToolUseFailure') return typeof input.error === 'string' ? input.error : '';
   const resp = input.tool_response;
-  const stderr = isObj(resp) && typeof resp.stderr === 'string' ? resp.stderr : '';
-  return [outputText(resp), stderr].filter(Boolean).join('\n');
+  if (isObj(resp) && (typeof resp.stdout === 'string' || typeof resp.stderr === 'string')) {
+    return [resp.stdout, resp.stderr].filter((s) => typeof s === 'string' && s).join('\n');
+  }
+  return outputText(resp);
 }
 
 /** GET with the short timeout; null on any failure. */
@@ -51,12 +63,10 @@ function targetSubtask(actor, task) {
   return running ? running.id : null;
 }
 
-/** Ids of the DoD items whose text contains a keyword (case-insensitive). */
+/** Ids of the DoD items with a word starting with a keyword (case-insensitive: `test` matches "Tests", not "latest"). */
 function matchDodItems(items, keywords) {
-  const keys = keywords.map((k) => String(k).toLowerCase()).filter(Boolean);
-  return items
-    .filter((i) => i && i.id && typeof i.text === 'string' && keys.some((k) => i.text.toLowerCase().includes(k)))
-    .map((i) => i.id);
+  const res = keywords.filter((k) => typeof k === 'string' && k).map((k) => new RegExp(`\\b${escapeRegExp(k)}`, 'i'));
+  return items.filter((i) => i && i.id && typeof i.text === 'string' && res.some((re) => re.test(i.text))).map((i) => i.id);
 }
 
 await main(async (input) => {
@@ -64,7 +74,8 @@ await main(async (input) => {
   const event = input.hook_event_name;
   if (!sessionId || !EVENTS.has(event)) return;
   if (input.tool_name && !SHELL_TOOLS.has(input.tool_name)) return;
-  if (event === 'PostToolUseFailure' && input.is_interrupt === true) return;
+  const commandFailed = event === 'PostToolUseFailure';
+  if (commandFailed && input.is_interrupt === true) return;
   if (!detectRunner(input.tool_input && input.tool_input.command)) return;
   const run = parseTestOutput(commandOutput(input));
   if (!run) return;
@@ -73,15 +84,22 @@ await main(async (input) => {
   const actor = sessionActor(input, state);
   const taskId = actor.taskId;
   if (!taskId) return;
-  const ok = isGreen(run);
-  const summary = formatSummary(run);
+  // Neither green nor red: nothing ran (only skipped, --passWithNoTests).
+  const verdict = run.passed + run.failed > 0;
+  const ok = verdict && !commandFailed && isGreen(run);
+  const exitCode = commandFailed ? (/^Exit code (\d+)/.exec(input.error || '') || [])[1] : undefined;
+  const exitText = commandFailed && run.failed === 0 ? `; exit code ${exitCode || 'non-zero'}` : '';
+  const summary = `${formatSummary(run)}${exitText}`;
   const at = new Date().toISOString();
+  // Session state belongs to the orchestrator: a subagent's run only leaves its note.
+  const record = verdict && !actor.inSubagent;
   const prev = isObj(state.lastTestRun) ? state.lastTestRun : null;
-  const redAfterGreen = !ok && prev !== null && prev.taskId === taskId && prev.ok === true;
+  const redAfterGreen = record && !ok && prev !== null && prev.taskId === taskId && prev.ok === true;
 
   const task = actor.subtaskId ? null : await fetchJson(`/api/tasks/${enc(taskId)}`);
   const subtaskId = targetSubtask(actor, task);
-  const text = `${redAfterGreen ? `${RED_AFTER_GREEN}\n` : ''}${formatNote(run)}`;
+  const note = formatNote(run).replace(/^[^\n]*/, () => summary);
+  const text = `${redAfterGreen ? `${RED_AFTER_GREEN}\n` : ''}${note}`;
   try {
     await sendOrQueue(`/api/tasks/${enc(taskId)}/notes`, {
       method: 'POST',
@@ -92,6 +110,7 @@ await main(async (input) => {
   } catch (err) {
     debug(`test-result: note not sent: ${err && err.message ? err.message : String(err)}`);
   }
+  if (!record) return;
 
   const evidence = isObj(state.dodEvidence) ? { ...state.dodEvidence } : {};
   let context = '';

@@ -292,10 +292,13 @@ describe('replayOutbox', () => {
     expect(await replayOutbox({ budgetMs: 0 })).toBe('partial');
     expect(requests).toHaveLength(0);
 
-    routes['POST /api/tasks/t1/notes'] = () => [200, {}, 300];
+    // The server would answer only after 5 s: the request is cut off at the budget, not waited for. The bound is
+    // loose on purpose (parallel test load slows the process); it only has to stay far below the server's delay.
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}, 5000];
     const started = Date.now();
     expect(await replayOutbox({ budgetMs: 80 })).toBe('offline');
-    expect(Date.now() - started).toBeLessThan(250);
+    expect(Date.now() - started).toBeLessThan(2500);
+    expect(requests).toHaveLength(1); // the first entry was tried, the second never sent
     expect(outbox().map((e) => e.id)).toEqual([a.id, b.id]);
   });
 
