@@ -240,6 +240,40 @@ describe('planApply', () => {
     expect(plan.skipped).toHaveLength(1);
   });
 
+  it('a path with spaces: near-line and reworded duplicates of an existing subtask are skipped', () => {
+    const existing = [sub('s1', 'review: my dir/a b.ts:5 Off by one in loop', 'todo')];
+    const near = finding({ file: 'my dir/a b.ts', line: 7, summary: 'Something else entirely' });
+    const reworded = finding({ file: 'my dir/a b.ts', line: 99, summary: 'off by one in LOOP.' });
+    const far = finding({ file: 'my dir/a b.ts', line: 50, summary: 'Unrelated problem' });
+    const plan = planApply([near, reworded, far], existing);
+    expect(plan.create.map((c) => c.title)).toEqual(['review: my dir/a b.ts:50 Unrelated problem']);
+    expect(plan.skipped.map((s) => s.existingTitle)).toEqual([existing[0].title, existing[0].title]);
+  });
+
+  it('a path with spaces: duplicates within the batch are skipped too, and a line-less title matches', () => {
+    const a = finding({ file: 'my dir/a b.ts', line: 5, summary: 'First' });
+    const b = finding({ file: 'my dir/a b.ts', line: 6, summary: 'Second, nearby' });
+    const c = finding({ file: 'my dir/a b.ts', line: undefined, summary: 'Third' });
+    const plan = planApply([a, b, c], [sub('s1', 'review: my dir/a b.ts Third', 'done')]);
+    expect(plan.create.map((x) => x.title)).toEqual(['review: my dir/a b.ts:5 First']);
+    expect(plan.skipped.map((s) => s.existingStatus)).toEqual(['batch', 'done']);
+  });
+
+  it('attach: a skipped finding with a scenario gets it attached to an existing subtask without notes (once)', () => {
+    const existing = [{ ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }, { ...sub('s2', 'review: src/b.ts:1 Has notes', 'todo'), notes: 'already' }];
+    const plan = planApply(
+      [
+        finding({ line: 10, summary: 'null deref', scenario: 'call f(null)' }),
+        finding({ line: 11, summary: 'again', scenario: 'second scenario' }),
+        finding({ file: 'src/b.ts', line: 1, summary: 'Has notes', scenario: 'lost?' }),
+        finding({ file: 'src/c.ts', line: 1, summary: 'No scenario' }),
+      ],
+      [...existing, sub('s3', 'review: src/c.ts:1 No scenario')],
+    );
+    expect(plan.create).toEqual([]);
+    expect(plan.attach).toEqual([{ subtaskId: 's1', text: 'call f(null)' }]);
+  });
+
   it('ignores deleted subtasks', () => {
     const plan = planApply([finding()], [{ ...sub('s1', 'review: src/a.ts:10 Null deref when empty'), deletedAt: '2026-01-01T00:00:00.000Z' }]);
     expect(plan.create).toHaveLength(1);
@@ -412,11 +446,58 @@ describe('awm-review.mjs apply', () => {
     expect(JSON.parse(r.stdout).noteAdded).toBe(false);
   });
 
+  it('accepts two leading BOMs on stdin (Windows PowerShell 5.1) and in a file', async () => {
+    setup();
+    const doc = '﻿﻿' + JSON.stringify([finding({ scenario: 's' })]);
+    const viaStdin = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: doc });
+    expect(viaStdin.stderr).toBe('');
+    expect(viaStdin.code).toBe(0);
+    expect(JSON.parse(viaStdin.stdout).created).toHaveLength(1);
+    const file = join(dir, 'two boms.json');
+    writeFileSync(file, doc);
+    const viaFile = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', file]);
+    expect(viaFile.code).toBe(0);
+  });
+
+  it('a failing scenario note after the subtasks POST: exit 2 and a JSON line on stderr with what was written', async () => {
+    setup();
+    let notes = 0;
+    routes['POST /api/tasks/t1/notes'] = () => (++notes === 1 ? [200, { id: 't1' }] : [500, { error: 'boom' }]);
+    const two = [finding({ line: 1, summary: 'One', scenario: 'a' }), finding({ file: 'src/b.ts', line: 2, summary: 'Two', scenario: 'b' })];
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify(two) });
+    expect(r.code).toBe(2);
+    expect(r.stdout).toBe('');
+    const lines = r.stderr.trim().split('\n');
+    const state = JSON.parse(lines[0]);
+    expect(state).toMatchObject({
+      partialFailure: true,
+      created: [
+        { subtaskId: 'new0', title: 'review: src/a.ts:1 One' },
+        { subtaskId: 'new1', title: 'review: src/b.ts:2 Two' },
+      ],
+      notesPosted: ['new0'],
+    });
+    expect(state.error).toContain('HTTP 500');
+    expect(lines.slice(1).join('\n')).toContain('awm-review:');
+  });
+
+  it('re-run: a duplicate of a review subtask without notes gets the scenario note', async () => {
+    setup([{ ...sub('old1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }]);
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding({ line: 11, summary: 'null deref', scenario: 'call f(null)' })]) });
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out.created).toEqual([]);
+    expect(out.skipped).toHaveLength(1);
+    expect(out.attached).toEqual(['old1']);
+    expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0', 'POST /api/tasks/t1/notes']);
+    expect(requests[1].body).toEqual({ text: 'call f(null)', subtaskId: 'old1' });
+  });
+
   it('no findings at all posts the "no issues found" note and creates nothing', async () => {
     setup();
     const r = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'low', '--findings', '-'], { stdin: '{"findings":[]}' });
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ created: [], skipped: [], invalid: [], noteAdded: true });
+    expect(JSON.parse(r.stdout)).toEqual({ created: [], skipped: [], attached: [], invalid: [], noteAdded: true });
     expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0', 'POST /api/tasks/t1/notes']);
     expect(requests[1].body.text).toBe('Review (low): no issues found.');
   });
@@ -595,6 +676,14 @@ describe('awm-review skill', () => {
     for (const phrase of ['awm review', 'review this task', 'code review the task', 'review my changes on the board']) {
       expect(text).toContain(`"${phrase}"`);
     }
+  });
+
+  it('tells the reviewer to pass a temp file and only offers quoted stdin fallbacks', () => {
+    expect(text).toContain('--findings "<file>"');
+    expect(text).toContain("<<'EOF'");
+    expect(text).toContain("@'");
+    expect(text).toContain('UTF8Encoding $false');
+    expect(text).not.toMatch(/--findings -\n/);
   });
 
   it('documents the arguments, the script location rule, the subagent hand-off and the fix loop; no protocol number', () => {

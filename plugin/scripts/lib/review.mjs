@@ -97,48 +97,75 @@ function checkFinding(item) {
   return out;
 }
 
+/**
+ * Parses `title` as a review title of file `file` (which may contain spaces, unlike `parseReviewTitle`'s `\S+`):
+ * `{ file, line|null, summary }`, or null when the title does not start with `review: <file>` + `:<line> ` / ` `.
+ */
+function parseTitleForFile(title, file) {
+  const prefix = `review: ${file}`;
+  if (typeof title !== 'string' || !title.startsWith(prefix)) return null;
+  const m = /^(?::(\d+))? (.+)$/.exec(title.slice(prefix.length));
+  return m ? { file, line: m[1] === undefined ? null : Number(m[1]), summary: m[2] } : null;
+}
+
 /** The parsed form of a finding's own title (what a later review will see), so clipped titles still match. */
 function effective(f, title) {
-  return parseReviewTitle(title) ?? { file: f.file, line: hasLine(f.line) ? f.line : null, summary: f.summary };
+  return parseTitleForFile(title, f.file) ?? parseReviewTitle(title) ?? { file: f.file, line: hasLine(f.line) ? f.line : null, summary: f.summary };
 }
 
 /**
  * Maps validated findings to board changes. `subtasks` are the task's subtasks. Returns
- * `{ create: [{ finding, title }], skipped: [{ title, existingTitle, existingStatus }], others }`:
+ * `{ create: [{ finding, title }], skipped: [{ title, existingTitle, existingStatus }], attach, others }`:
  * - confirmed findings that match no existing `review:` subtask (any status) and no earlier finding of the batch are
- *   created; the others are skipped (`existingStatus` is `batch` for a duplicate within the batch);
+ *   created; the others are skipped (`existingStatus` is `batch` for a duplicate within the batch). Existing titles are
+ *   read against the finding's own file first, so paths with spaces still match;
+ * - `attach` is `[{ subtaskId, text }]`: a skipped finding with a `scenario` whose existing subtask has no notes yet
+ *   gets its scenario as a note (once per subtask), so a scenario lost to an earlier partial failure is not lost for good;
  * - `others` are the uncertain and rejected findings (never filed).
  */
 export function planApply(findings, subtasks) {
   const existing = [];
   for (const s of Array.isArray(subtasks) ? subtasks : []) {
     if (!s || s.deletedAt) continue;
-    const parsed = parseReviewTitle(s.title);
-    existing.push({ title: s.title, status: s.status, parsed });
+    existing.push({ id: s.id, title: s.title, status: s.status, notes: s.notes, parsed: parseReviewTitle(s.title) });
   }
   const create = [];
   const skipped = [];
+  const attach = [];
   const others = [];
   const batch = []; // { title, parsed } of the findings created so far
+  const attached = new Set();
+  const matches = (eff, title, parsed, file) => title === eff.title || isDuplicateOf(eff, parseTitleForFile(title, file) ?? parsed);
   for (const f of findings) {
     if (f.verdict !== 'confirmed') {
       others.push(f);
       continue;
     }
     const title = findingTitle(f);
-    const eff = effective(f, title);
-    const hit =
-      existing.find((e) => e.title === title || (e.parsed && isDuplicate(eff, e.parsed))) ??
-      batch.map((b) => ({ ...b, status: 'batch' })).find((b) => b.title === title || (b.parsed && isDuplicate(eff, b.parsed)));
+    const eff = { ...effective(f, title), title };
+    const hit = existing.find((e) => matches(eff, e.title, e.parsed, f.file));
     if (hit) {
       skipped.push({ title, existingTitle: hit.title, existingStatus: hit.status });
+      const hasNotes = typeof hit.notes === 'string' && hit.notes.trim() !== '';
+      if (f.scenario && hit.id && !hasNotes && !attached.has(hit.id)) {
+        attached.add(hit.id);
+        attach.push({ subtaskId: hit.id, text: f.scenario });
+      }
+      continue;
+    }
+    const inBatch = batch.find((b) => matches(eff, b.title, b.parsed, f.file));
+    if (inBatch) {
+      skipped.push({ title, existingTitle: inBatch.title, existingStatus: 'batch' });
       continue;
     }
     create.push({ finding: f, title });
     batch.push({ title, parsed: eff });
   }
-  return { create, skipped, others };
+  return { create, skipped, attach, others };
 }
+
+/** isDuplicate that tolerates a title that does not parse (null). */
+const isDuplicateOf = (f, parsed) => parsed !== null && parsed !== undefined && isDuplicate(f, parsed);
 
 /** First non-empty line of a scenario, clipped to 200 chars; '' when there is none. */
 function firstLine(text) {

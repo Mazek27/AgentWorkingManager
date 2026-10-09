@@ -64,7 +64,7 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/** The findings document: stdin for `-`, else a file; the BOM is stripped; unreadable or invalid JSON is a UsageError. */
+/** The findings document: stdin for `-`, else a file; all leading BOMs are stripped; unreadable or invalid JSON is a UsageError. */
 async function readFindings(source) {
   let text;
   if (source === '-') {
@@ -76,8 +76,10 @@ async function readFindings(source) {
       throw new UsageError(`cannot read --findings ${source}: ${err.code ?? err.message}`);
     }
   }
+  let start = 0;
+  while (text.charCodeAt(start) === 0xfeff) start++; // BOM(s): Windows PowerShell 5.1 can pipe two
   try {
-    return JSON.parse(text.replace(/^﻿/, ''));
+    return JSON.parse(text.slice(start));
   } catch {
     throw new UsageError('--findings is not valid JSON');
   }
@@ -109,25 +111,46 @@ async function apply(argv) {
   const plan = planApply(valid, task.subtasks);
 
   const created = [];
-  for (let i = 0; i < plan.create.length; i += TITLES_PER_REQUEST) {
-    const chunk = plan.create.slice(i, i + TITLES_PER_REQUEST);
-    const subtasks = await post('/subtasks', { titles: chunk.map((c) => c.title) });
-    if (!Array.isArray(subtasks) || subtasks.length !== chunk.length) throw new Error('the server returned an unexpected list of subtasks');
-    chunk.forEach((c, j) => created.push({ subtaskId: subtasks[j].id, title: c.title, finding: c.finding }));
-  }
-  for (const c of created) {
-    if (c.finding.scenario) await post('/notes', { text: c.finding.scenario, subtaskId: c.subtaskId });
-  }
+  const notesPosted = []; // subtask ids that got a scenario note, plus 'task' for the aggregated note
+  try {
+    for (let i = 0; i < plan.create.length; i += TITLES_PER_REQUEST) {
+      const chunk = plan.create.slice(i, i + TITLES_PER_REQUEST);
+      const subtasks = await post('/subtasks', { titles: chunk.map((c) => c.title) });
+      if (!Array.isArray(subtasks) || subtasks.length !== chunk.length) throw new Error('the server returned an unexpected list of subtasks');
+      chunk.forEach((c, j) => created.push({ subtaskId: subtasks[j].id, title: c.title, finding: c.finding }));
+    }
+    for (const c of created) {
+      if (!c.finding.scenario) continue;
+      await post('/notes', { text: c.finding.scenario, subtaskId: c.subtaskId });
+      notesPosted.push(c.subtaskId);
+    }
+    // a duplicate of a review subtask that has no notes yet: give it the scenario (an earlier run may have failed before)
+    for (const a of plan.attach) {
+      await post('/notes', { text: a.text, subtaskId: a.subtaskId });
+      notesPosted.push(a.subtaskId);
+    }
 
-  const note = othersNote({ level: args.level, baseSha, others: plan.others, createdCount: created.length, skippedCount: plan.skipped.length });
-  if (note) await post('/notes', { text: note });
+    const note = othersNote({ level: args.level, baseSha, others: plan.others, createdCount: created.length, skippedCount: plan.skipped.length });
+    if (note) {
+      await post('/notes', { text: note });
+      notesPosted.push('task');
+    }
 
-  return {
-    created: created.map(({ subtaskId, title }) => ({ subtaskId, title })),
-    skipped: plan.skipped,
-    invalid,
-    noteAdded: note !== '',
-  };
+    return {
+      created: created.map(({ subtaskId, title }) => ({ subtaskId, title })),
+      skipped: plan.skipped,
+      attached: plan.attach.map((a) => a.subtaskId),
+      invalid,
+      noteAdded: note !== '',
+    };
+  } catch (err) {
+    // Something was already written: tell the caller what, so it can finish by hand (a re-run skips the filed findings).
+    if (created.length > 0 || notesPosted.length > 0) {
+      const state = { partialFailure: true, error: err.message, created: created.map(({ subtaskId, title }) => ({ subtaskId, title })), notesPosted };
+      process.stderr.write(`${JSON.stringify(state)}\n`);
+    }
+    throw err;
+  }
 }
 
 async function run(argv) {
