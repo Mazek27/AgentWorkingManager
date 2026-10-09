@@ -1,0 +1,429 @@
+// Hook outbox (queue + replay with the original timestamp), per-repo settings and the agent_id dedupe key.
+// In-process tests call lib.mjs directly; end-to-end tests spawn the hook scripts against a fake AWM server.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  acquireOnce,
+  enqueue,
+  outboxFailedPath,
+  outboxPath,
+  outputText,
+  readRepoSettings,
+  replayOutbox,
+  sendOrQueue,
+  withOutboxLock,
+} from '../hooks/scripts/lib.mjs';
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
+const DOWN_URL = 'http://127.0.0.1:1';
+
+let server;
+let fakeUrl;
+let routes; // { 'POST /api/tasks/t1/links': (body) => [status, json] }
+let requests; // [{ method, url, headers, body }]
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : undefined;
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+      const handler = routes[`${req.method} ${req.url}`];
+      const [status, json] = handler ? handler(body) : [404, { error: 'not found' }];
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(json === undefined ? '' : JSON.stringify(json));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(() => new Promise((r) => server.close(r)));
+
+let awmHome;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  awmHome = mkdtempSync(join(tmpdir(), 'awm-outbox-test-'));
+  const saved = { ...process.env };
+  Object.assign(process.env, { AWM_HOME: awmHome, AWM_URL: fakeUrl, AWM_TOKEN: '', AWM_DEBUG: '', AWM_DEDUPE_MS: '0' });
+  return () => {
+    for (const k of ['AWM_HOME', 'AWM_URL', 'AWM_TOKEN', 'AWM_DEBUG', 'AWM_DEDUPE_MS']) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    rmSync(awmHome, { recursive: true, force: true });
+  };
+});
+
+function runHook(name, payload, { url = fakeUrl, env = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
+      env: {
+        ...process.env,
+        AWM_URL: url,
+        AWM_HOME: awmHome,
+        AWM_TOKEN: '',
+        AWM_DEBUG: '',
+        AWM_DEDUPE_MS: '0',
+        CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
+        CLAUDE_PLUGIN_ROOT: '',
+        ...env,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, json: stdout.trim() ? JSON.parse(stdout) : null }));
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+function writeState(sid, state) {
+  mkdirSync(join(awmHome, 'sessions'), { recursive: true });
+  writeFileSync(join(awmHome, 'sessions', `${sid}.json`), JSON.stringify(state));
+}
+
+const readLines = (file) =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
+const outbox = () => readLines(outboxPath());
+const failed = () => readLines(outboxFailedPath());
+
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+let seq = 0;
+/** One v1 outbox entry (object). */
+const entry = (over = {}) => ({
+  v: 1,
+  id: `e${String(++seq).padStart(15, '0')}`,
+  ts: ago(60_000),
+  method: 'POST',
+  path: '/api/tasks/t1/notes',
+  body: { text: `note ${seq}` },
+  agentId: 'a1',
+  sessionId: 's1',
+  ...over,
+});
+function writeOutbox(entries) {
+  mkdirSync(awmHome, { recursive: true });
+  writeFileSync(outboxPath(), entries.map((e) => `${typeof e === 'string' ? e : JSON.stringify(e)}\n`).join(''));
+}
+
+// ---------------------------------------------------------------------------
+// End to end: posttool-links while the server is down, then a later hook replays
+// ---------------------------------------------------------------------------
+
+describe('outbox end to end', () => {
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+  /** A temp repo with one commit; returns the posttool-links payload for it and the full SHA. */
+  function commitPayload(sid) {
+    const repo = join(awmHome, 'repo');
+    mkdirSync(repo, { recursive: true });
+    git(repo, 'init', '-q');
+    git(repo, 'config', 'user.email', 'test@example.com');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git(repo, 'add', '.');
+    const out = git(repo, 'commit', '-m', 'feat: a');
+    const sha = git(repo, 'rev-parse', 'HEAD');
+    const payload = {
+      session_id: sid,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'tu1',
+      cwd: repo,
+      tool_input: { command: 'git commit -m "feat: a"' },
+      tool_response: { stdout: out, stderr: '', interrupted: false, isImage: false },
+    };
+    return { payload, sha };
+  }
+
+  it('server down: posttool-links queues one line and says so; the next hook replays it with the original time', async () => {
+    writeState('o1', { agentId: 'a1', taskId: 't1' });
+    const { payload, sha } = commitPayload('o1');
+    const down = await runHook('posttool-links.mjs', payload, { url: DOWN_URL });
+    expect(down.code).toBe(0);
+    expect(down.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: server unreachable; commit ${sha.slice(0, 7)} link queued and will be sent when the board is back.`,
+    );
+    const [queued, ...more] = outbox();
+    expect(more).toHaveLength(0);
+    expect(queued).toMatchObject({
+      v: 1,
+      method: 'POST',
+      path: '/api/tasks/t1/links',
+      body: { commits: [sha], files: ['a.txt'] },
+      agentId: 'a1',
+      sessionId: 'o1',
+    });
+    expect(queued.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(Math.abs(Date.now() - Date.parse(queued.ts))).toBeLessThan(30_000);
+
+    // Still down: a second write is appended after the first.
+    writeState('o1', { agentId: 'a1', taskId: 't1' });
+    await runHook('precompact-note.mjs', { session_id: 'o1', trigger: 'manual' }, { url: DOWN_URL });
+    expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/links', '/api/tasks/t1/notes']);
+    const queuedNote = outbox()[1];
+
+    // Server back: the next write replays the queue first, in order, then sends itself.
+    routes['POST /api/tasks/t1/links'] = () => [200, {}];
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    await runHook('precompact-note.mjs', { session_id: 'o1', trigger: 'auto' });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'POST /api/tasks/t1/links',
+      'POST /api/tasks/t1/notes',
+      'POST /api/tasks/t1/notes',
+    ]);
+    expect(requests[0].headers['x-awm-original-timestamp']).toBe(queued.ts);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[0].body).toEqual(queued.body);
+    expect(requests[1].headers['x-awm-original-timestamp']).toBe(queuedNote.ts);
+    expect(requests[1].body).toEqual(queuedNote.body);
+    expect(requests[2].headers['x-awm-original-timestamp']).toBeUndefined();
+    expect(requests[2].body.text).toMatch(/^Context compaction \(auto\)/);
+    expect(readFileSync(outboxPath(), 'utf8')).toBe('');
+  });
+
+  it('any hook that reaches the server replays the outbox after its own work', async () => {
+    writeOutbox([entry({ path: '/api/tasks/t1/links', body: { commits: ['abc1234'] } })]);
+    writeState('o2', { agentId: 'a1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [200, {}];
+    routes['POST /api/tasks/t1/links'] = () => [200, {}];
+    await runHook('stop-reminder.mjs', { session_id: 'o2', hook_event_name: 'Stop', stop_hook_active: false });
+    const urls = requests.map((r) => r.url);
+    expect(urls[0]).toBe('/api/agents/a1/heartbeat');
+    expect(urls[urls.length - 1]).toBe('/api/tasks/t1/links');
+    expect(readFileSync(outboxPath(), 'utf8')).toBe('');
+  });
+
+  it('todo-sync queues its PUT while down', async () => {
+    writeState('o3', { agentId: 'a1', taskId: 't1' });
+    const todos = [{ content: 'Step', status: 'in_progress' }];
+    await runHook('todo-sync.mjs', { session_id: 'o3', tool_name: 'TodoWrite', tool_input: { todos } }, { url: DOWN_URL });
+    expect(outbox()).toEqual([
+      expect.objectContaining({ method: 'PUT', path: '/api/tasks/t1/subtasks/sync', body: { items: [{ title: 'Step', status: 'in_progress' }] } }),
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// replayOutbox / sendOrQueue / enqueue (in-process)
+// ---------------------------------------------------------------------------
+
+describe('replayOutbox', () => {
+  it('is empty without a file and drains a queue in order', async () => {
+    expect(await replayOutbox()).toBe('empty');
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    const a = entry();
+    const b = entry({ agentId: null });
+    writeOutbox([a, b]);
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests.map((r) => r.body.text)).toEqual([a.body.text, b.body.text]);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[1].headers['x-awm-agent-id']).toBeUndefined();
+    expect(outbox()).toEqual([]);
+  });
+
+  it('a 400 moves the entry to the failed file (rejected, status) and the next one is still sent', async () => {
+    const bad = entry({ body: { text: '' } });
+    const good = entry();
+    routes['POST /api/tasks/t1/notes'] = (body) => (body.text ? [200, {}] : [400, { error: 'text: too short' }]);
+    writeOutbox([bad, '{not json', good]);
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests).toHaveLength(2);
+    expect(requests[1].body).toEqual(good.body);
+    expect(outbox()).toEqual([]);
+    const [rejected, unparseable] = failed();
+    expect(rejected).toMatchObject({ ...bad, reason: 'rejected', status: 400 });
+    expect(rejected.error).toContain('text: too short');
+    expect(Number.isNaN(Date.parse(rejected.failedAt))).toBe(false);
+    expect(unparseable).toMatchObject({ raw: '{not json', reason: 'rejected' });
+  });
+
+  it('an entry older than 24 h is moved to failed (expired) without a request', async () => {
+    const old = entry({ ts: ago(25 * 60 * 60 * 1000) });
+    writeOutbox([old]);
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests).toHaveLength(0);
+    expect(failed()).toEqual([expect.objectContaining({ id: old.id, reason: 'expired' })]);
+  });
+
+  it('a 5xx (or 429) stops the replay and keeps that entry and the rest', async () => {
+    const [a, b, c] = [entry(), entry(), entry()];
+    routes['POST /api/tasks/t1/notes'] = (body) => (body.text === b.body.text ? [503, { error: 'busy' }] : [200, {}]);
+    writeOutbox([a, b, c]);
+    expect(await replayOutbox()).toBe('offline');
+    expect(requests).toHaveLength(2);
+    expect(outbox().map((e) => e.id)).toEqual([b.id, c.id]);
+    expect(failed()).toEqual([]);
+
+    routes['POST /api/tasks/t1/notes'] = () => [429, { error: 'slow down' }];
+    expect(await replayOutbox()).toBe('offline');
+    expect(outbox().map((e) => e.id)).toEqual([b.id, c.id]);
+  });
+
+  it('stops at maxEntries (partial)', async () => {
+    routes['POST /api/tasks/t1/notes'] = () => [200, {}];
+    writeOutbox([entry(), entry(), entry()]);
+    expect(await replayOutbox({ maxEntries: 2 })).toBe('partial');
+    expect(requests).toHaveLength(2);
+    expect(outbox()).toHaveLength(1);
+  });
+});
+
+describe('sendOrQueue', () => {
+  it('sends directly with an empty outbox; throws a non-transient 4xx like api()', async () => {
+    routes['POST /api/tasks/t1/links'] = () => [200, { ok: true }];
+    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] }, agentId: 'a1' })).toEqual({
+      status: 'sent',
+      result: { ok: true },
+    });
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    await expect(sendOrQueue('/api/tasks/nope/links', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 404 });
+    expect(existsSync(outboxPath())).toBe(false);
+  });
+
+  it('a 5xx queues the write with ts = now', async () => {
+    routes['PATCH /api/subtasks/s1'] = () => [500, { error: 'boom' }];
+    const r = await sendOrQueue('/api/subtasks/s1', { method: 'PATCH', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' });
+    expect(r).toEqual({ status: 'queued' });
+    expect(outbox()).toEqual([
+      expect.objectContaining({ method: 'PATCH', path: '/api/subtasks/s1', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' }),
+    ]);
+  });
+
+  it('when the replay cannot finish, a new write is queued behind the old ones (no direct send)', async () => {
+    const old = entry();
+    writeOutbox([old]);
+    routes['POST /api/tasks/t1/notes'] = () => [503, { error: 'busy' }];
+    const r = await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' }, agentId: 'a1' });
+    expect(r).toEqual({ status: 'queued' });
+    expect(requests).toHaveLength(1); // only the replay attempt
+    expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
+  });
+});
+
+describe('enqueue limits', () => {
+  it('past 500 lines the oldest move to failed (overflow)', () => {
+    const entries = Array.from({ length: 500 }, () => entry());
+    writeOutbox(entries);
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'newest' } })).toBe(true);
+    const lines = outbox();
+    expect(lines).toHaveLength(500);
+    expect(lines[0].id).toBe(entries[1].id);
+    expect(lines[499]).toMatchObject({ body: { text: 'newest' }, agentId: null, sessionId: null });
+    expect(failed()).toEqual([expect.objectContaining({ id: entries[0].id, reason: 'overflow' })]);
+  });
+
+  it('an entry over 64 KiB is not queued', () => {
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'x'.repeat(70 * 1024) } })).toBe(false);
+    expect(existsSync(outboxPath())).toBe(false);
+  });
+});
+
+describe('withOutboxLock', () => {
+  const lockFile = () => join(awmHome, 'outbox.lock');
+
+  it('holds the lock while fn runs (also async) and releases it afterwards', async () => {
+    expect(withOutboxLock(() => existsSync(lockFile()))).toBe(true);
+    expect(existsSync(lockFile())).toBe(false);
+    const p = withOutboxLock(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+      return existsSync(lockFile());
+    });
+    expect(await p).toBe(true);
+    expect(existsSync(lockFile())).toBe(false);
+  });
+
+  it('a stale lock (> 30 s) is taken over', () => {
+    mkdirSync(awmHome, { recursive: true });
+    writeFileSync(lockFile(), '');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lockFile(), old, old);
+    const mtime = withOutboxLock(() => statSync(lockFile()).mtimeMs);
+    expect(Date.now() - mtime).toBeLessThan(10_000);
+    expect(existsSync(lockFile())).toBe(false);
+  });
+
+  it('a fresh foreign lock: fn still runs after waitMs (fail-open) and the foreign lock stays', () => {
+    mkdirSync(awmHome, { recursive: true });
+    writeFileSync(lockFile(), '');
+    const started = Date.now();
+    expect(withOutboxLock(() => 'ran', { waitMs: 60 })).toBe('ran');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+    expect(existsSync(lockFile())).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readRepoSettings, outputText, acquireOnce agent_id
+// ---------------------------------------------------------------------------
+
+describe('readRepoSettings', () => {
+  const repo = () => join(awmHome, 'repo');
+  const write = (text) => {
+    mkdirSync(join(repo(), '.claude'), { recursive: true });
+    writeFileSync(join(repo(), '.claude', 'awm.json'), text);
+  };
+
+  it('missing file, invalid JSON or a non-object -> {}', () => {
+    expect(readRepoSettings(repo())).toEqual({});
+    write('{ nope');
+    expect(readRepoSettings(repo())).toEqual({});
+    write('[1, 2]');
+    expect(readRepoSettings(repo())).toEqual({});
+    write('"block"');
+    expect(readRepoSettings(repo())).toEqual({});
+  });
+
+  it('keeps gate "warn" / "block", drops other values, passes unknown keys through', () => {
+    write(JSON.stringify({ gate: 'block', project: 'other', hooks: { todoSync: false } }));
+    expect(readRepoSettings(repo())).toEqual({ gate: 'block', project: 'other', hooks: { todoSync: false } });
+    write(JSON.stringify({ gate: 'nope', extra: 1 }));
+    expect(readRepoSettings(repo())).toEqual({ extra: 1 });
+  });
+
+  it('dodAutoConfirm: trimmed non-empty strings up to 50 chars, first 20; a non-array is dropped', () => {
+    const many = Array.from({ length: 25 }, (_, i) => `k${i}`);
+    write(JSON.stringify({ dodAutoConfirm: [' test ', '', '  ', 7, null, 'x'.repeat(51), 'docs', ...many] }));
+    expect(readRepoSettings(repo()).dodAutoConfirm).toEqual(['test', 'docs', ...many.slice(0, 18)]);
+    write(JSON.stringify({ dodAutoConfirm: [] }));
+    expect(readRepoSettings(repo())).toEqual({ dodAutoConfirm: [] });
+    write(JSON.stringify({ dodAutoConfirm: 'test', gate: 'warn' }));
+    expect(readRepoSettings(repo())).toEqual({ gate: 'warn' });
+  });
+});
+
+describe('outputText', () => {
+  it('joins Bash stdout, passes strings through and stringifies the rest', () => {
+    expect(outputText({ stdout: 'out', stderr: 'err' })).toBe('out');
+    expect(outputText('plain')).toBe('plain');
+    expect(outputText({ a: 1 })).toBe('{"a":1}');
+    expect(outputText(undefined)).toBe('""');
+  });
+});
+
+describe('acquireOnce agent_id', () => {
+  it('the same event of two subagents (different agent_id) both run; a repeat of one is skipped', () => {
+    process.env.AWM_DEDUPE_MS = '5000';
+    const argv = ['node', 'capture-state.mjs'];
+    const base = { session_id: 'sa', hook_event_name: 'PostToolUse', tool_use_id: 'tu1' };
+    expect(acquireOnce({ ...base, agent_id: 'sub-1' }, argv)).toBe(true);
+    expect(acquireOnce({ ...base, agent_id: 'sub-2' }, argv)).toBe(true);
+    expect(acquireOnce({ ...base, agent_id: 'sub-1' }, argv)).toBe(false);
+    expect(acquireOnce(base, argv)).toBe(true);
+  });
+});

@@ -1,6 +1,7 @@
 // PostToolUse on TodoWrite / TaskCreate / TaskUpdate: mirror Claude's own task list onto the
 // current AWM task's subtasks (PUT /api/tasks/:id/subtasks/sync, which only adds/updates matched titles).
-import { ApiError, agentHeaders, api, emit, loadState, main, saveState } from './lib.mjs';
+// An unreachable server -> the sync is queued in the outbox (sendOrQueue) and replayed later.
+import { ApiError, emit, loadState, main, saveState, sendOrQueue } from './lib.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
 const MAX_ITEMS = 100;
@@ -90,10 +91,11 @@ await main(async (input) => {
   if (!items || items.length === 0) return;
 
   try {
-    await api(`/api/tasks/${encodeURIComponent(state.taskId)}/subtasks/sync`, {
+    await sendOrQueue(`/api/tasks/${encodeURIComponent(state.taskId)}/subtasks/sync`, {
       method: 'PUT',
-      headers: agentHeaders(state.agentId),
       body: { items },
+      agentId: state.agentId,
+      sessionId,
     });
   } catch (err) {
     // Task deleted on the board: forget it so we stop syncing into the void.

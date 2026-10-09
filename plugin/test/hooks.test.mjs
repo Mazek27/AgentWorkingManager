@@ -2188,7 +2188,7 @@ describe('posttool-links', () => {
     expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
   });
 
-  it('a 400 for the files retries with the SHA only; other errors stay silent', async () => {
+  it('a 400 for the files retries with the SHA only; a 404 stays silent; a down server queues the link', async () => {
     makeRepo();
     writeState('l6', { agentId: 'a1', taskId: 't1' });
     routes['POST /api/tasks/t1/links'] = (body) => (body.files ? [400, { error: 'bad path' }] : [200, task()]);
@@ -2204,7 +2204,7 @@ describe('posttool-links', () => {
     expect(gone.stdout).toBe('');
     const down = await runHook('posttool-links.mjs', payload('l6'), { url: 'http://127.0.0.1:1' });
     expect(down.code).toBe(0);
-    expect(down.stdout).toBe('');
+    expect(down.json.hookSpecificOutput.additionalContext).toContain(`commit ${sha.slice(0, 7)} link queued`);
   });
 });
 
