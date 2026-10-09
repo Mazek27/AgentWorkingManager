@@ -4,6 +4,7 @@
 // Skipped inside a subagent (`input.agent_id`): its todos are not the orchestrator's plan.
 // The statuses the sync returns for the synced titles time the steps (trackSubtaskTransitions, subtask effort).
 import { ApiError, emit, loadState, main, saveState, sendOrQueue, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
 const MAX_ITEMS = 100;
@@ -74,6 +75,7 @@ function itemsFor(input, sessionId, state) {
 
 
 await main(async (input) => {
+  if (!hookEnabled(input.cwd || process.cwd(), 'todoSync')) return;
   const sessionId = input.session_id;
   if (!sessionId || input.agent_id) return;
   const items = itemsFor(input, sessionId, loadState(sessionId));

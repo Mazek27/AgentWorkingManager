@@ -30,6 +30,7 @@ import {
   sendOrQueue,
   sessionActor,
 } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
@@ -184,6 +185,8 @@ async function recordMergedPr(input, command, actor) {
 }
 
 await main(async (input) => {
+  // Repo setting hooks.commitLinks: false turns off the whole hook (commit and PR links).
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitLinks')) return;
   const command = input.tool_input && input.tool_input.command;
   if (!input.session_id || typeof command !== 'string') return;
   const steps = [isGitCommit(command) && linkCommit, isGhPrCreate(command) && linkCreatedPr, isGhPrMerge(command) && recordMergedPr].filter(Boolean);

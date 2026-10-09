@@ -169,6 +169,31 @@ export function useUpdateTask() {
   });
 }
 
+export interface ReturnTaskVars {
+  id: string;
+  projectId: string;
+  comment: string;
+}
+
+/**
+ * Sends a task in review back to `in_progress` with a comment (`POST /api/tasks/:id/return`, CONTRACT "Review gate"):
+ * a note entry on the task and a direct message to its agent. Approving is a plain `useUpdateTask` `status: 'done'`.
+ */
+export function useReturnTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, comment }: ReturnTaskVars) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}/return`, { method: 'POST', ...jsonBody({ comment }) }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.id);
+      invalidateForEvent(qc, { type: 'message.changed', projectId: vars.projectId });
+    },
+  });
+}
+
 export interface MoveTaskVars extends MoveTaskInput {
   id: string;
 }

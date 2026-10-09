@@ -1,6 +1,11 @@
-import { STATUSES, type Status } from '@awm/shared';
+import { STATUSES, SUBTASK_STATUSES, type Status, type SubtaskStatus } from '@awm/shared';
 import type { SelectOption } from '@/components/ui/Select';
 import { statusLabel } from '@/lib/status';
 
-/** The four statuses as Select options (task status in the property card, subtask status in its details). */
-export const STATUS_OPTIONS: ReadonlyArray<SelectOption<Status>> = STATUSES.map((s) => ({ value: s, label: statusLabel(s) }));
+/** The subtask statuses as Select options (subtask status in its details; subtasks never take `in_review`). */
+export const STATUS_OPTIONS: ReadonlyArray<SelectOption<SubtaskStatus>> = SUBTASK_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }));
+
+/** Task status options of the property card: `in_review` only with the review gate (or while the task is in review). */
+export function taskStatusOptions(showReview: boolean): ReadonlyArray<SelectOption<Status>> {
+  return STATUSES.filter((s) => s !== 'in_review' || showReview).map((s) => ({ value: s, label: statusLabel(s) }));
+}

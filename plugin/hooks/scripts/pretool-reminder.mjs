@@ -5,6 +5,7 @@
 // Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
 // (never "finish the task"), an unknown one nothing.
 import { emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 const REMIND_EVERY_MS = 10 * 60 * 1000;
 
@@ -13,6 +14,7 @@ function context(text) {
 }
 
 await main(async (input) => {
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitReminder')) return;
   const sessionId = input.session_id;
   const command = input.tool_input && input.tool_input.command;
   if (!sessionId || !isGitCommit(command)) return;
@@ -36,7 +38,7 @@ await main(async (input) => {
     const title = state.taskTitle ? ` '${state.taskTitle}'` : '';
     context(
       `AWM: before this commit, update task #${state.taskId}${title}: update_subtask done for the finished steps ` +
-        '(or update_task status "done" + summary {changed, files, remaining} if the task is finished). ' +
+        '(or update_task status "done" + summary {changed, files, remaining} if the task is finished; status "in_review" instead of "done" when the project requires review). ' +
         'After the commit the AWM hook links its SHA and files to this task (put [awm:<taskId>] in the message to link another task), so no add_links is needed for it.',
     );
     return;

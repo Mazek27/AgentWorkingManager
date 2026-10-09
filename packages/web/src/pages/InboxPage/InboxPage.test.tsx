@@ -125,4 +125,23 @@ describe('InboxPage', () => {
     expect(tab).not.toContain('Send answer');
     expect(tab).not.toContain('and is waiting');
   });
+
+  it('adds the "To review" tab for tasks in review and shows the review pane', () => {
+    const qc = seeded([]);
+    const review = { ...task, id: 't9', title: 'Fix login', status: 'in_review', projectName: 'AgentWorkingManager', openQuestions: 0, updatedAt: iso(5 * 60_000), assignedAgent: agent, subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } };
+    qc.setQueryData(keys.overview(), { agents: [], tasks: [review] } as unknown as Overview);
+    qc.setQueryData(keys.task('t9'), { ...review, summary: null, dodCheck: null });
+    const open = render(qc, '/inbox');
+    expect(open).toContain('To review · 1');
+    const tab = render(qc, '/inbox?tab=review');
+    expect(tab).toContain('href="/inbox?tab=review&amp;task=t9"');
+    expect(tab).toContain('2/2 subtasks done');
+    expect(tab).toContain('Waiting for your review');
+    expect(tab).toContain('>Approve</button>');
+    expect(tab).not.toContain('Nothing waiting for you');
+  });
+
+  it('has no "To review" tab without the review gate or tasks in review', () => {
+    expect(render(seeded([]), '/inbox')).not.toContain('To review');
+  });
 });

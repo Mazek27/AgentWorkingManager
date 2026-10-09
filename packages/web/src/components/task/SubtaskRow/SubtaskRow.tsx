@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Project, Status, Subtask } from '@awm/shared';
+import type { Project, Subtask, SubtaskStatus } from '@awm/shared';
 import { DragHandle } from '@/components/common/DragHandle';
 import { InlineText } from '@/components/common/InlineText';
 import { Badge } from '@/components/ui/Badge';
@@ -17,7 +17,7 @@ export interface SubtaskRowProps {
   projectId: string;
   /** For file/commit link targets (rootPath, repoUrl). */
   project?: Project;
-  onStatusChange: (status: Status) => void;
+  onStatusChange: (status: SubtaskStatus) => void;
   /** Saves a new title (never blank). */
   onRename: (title: string) => void;
   /** Asks the parent to confirm and delete. */

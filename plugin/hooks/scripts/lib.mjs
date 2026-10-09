@@ -11,6 +11,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
+/** Statuses that end this session's work on a task: done, or finished and waiting for the human's review. */
+export const FINISHED_STATUSES = ['done', 'in_review'];
 export const DEFAULT_AGENT_NAME = 'claude-code';
 
 /**
@@ -18,7 +20,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 21;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -70,10 +72,10 @@ export function argValue(name, argv = process.argv) {
 
 /**
  * AWM server origin, without a trailing slash or /mcp suffix: `--awm-url=<url>` argument (written by
- * `awm init --hooks --url ...`) > env AWM_URL > http://localhost:4000.
+ * `awm init --hooks --url ...`) > env AWM_URL > http://127.0.0.1:4000.
  */
 export function baseUrl() {
-  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://localhost:4000').trim();
+  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://127.0.0.1:4000').trim();
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
@@ -479,6 +481,23 @@ export function templatesLine(templates, max = TEMPLATE_NAMES_MAX) {
 }
 
 /**
+ * `Review gate: ...` when the project requires review (CONTRACT "Review gate"): agents finish with `in_review`;
+ * '' when it does not (or an older server without the field).
+ */
+export function reviewGateLine(project) {
+  if (!project || project.reviewRequired !== true) return '';
+  return 'Review gate: this project requires human review. Finish tasks with update_task status "in_review" (never "done"); a human approves them or sends them back to in_progress with a note and a direct message to you.';
+}
+
+/** `In review (waiting for the human, not claimable): #a, #b` for the project's tasks in review, or ''. */
+export function inReviewLine(tasks, max = 10) {
+  const ids = (Array.isArray(tasks) ? tasks : []).filter((t) => t && t.status === 'in_review').map((t) => `#${t.id}`);
+  if (ids.length === 0) return '';
+  const shown = ids.slice(0, max).join(', ') + (ids.length > max ? ', …' : '');
+  return `In review (waiting for the human, not claimable): ${shown}`;
+}
+
+/**
  * `Definition of done (confirm via update_task dodConfirmed):` + `- <text> #<id>` per item of the project's
  * Definition of Done; [] when there is none or the value is not a list (older servers).
  */
@@ -495,12 +514,12 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open.',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
     '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId.',
-    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes).',
+    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes). Review gate (register_agent reviewRequired: true, the "Review gate" line): status "in_review" instead of "done" ("done" from an agent is rejected); a human approves it or sends it back (in_progress + a note and a direct message to you: read_messages, rework, in_review again). Leave tasks in review alone.',
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromName null = the human, follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
@@ -632,6 +651,13 @@ export function projectNameFromCwd(cwd) {
   return String(cwd).split(/[\\/]+/).filter(Boolean).pop() || '';
 }
 
+/** A project name from settings: the trimmed string when it has 1..100 chars, else ''. */
+export function validProjectName(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  return s.length >= 1 && s.length <= 100 ? s : '';
+}
+
 /** Normalizes a path for comparison (slashes, trailing separator, case on Windows-like paths). */
 export function normalizePath(p) {
   if (!p) return '';
@@ -695,7 +721,11 @@ export function projectIdentity(cwd, run = gitRevParse) {
   const key = String(cwd ?? '');
   const cached = run === gitRevParse ? identityCache.get(key) : undefined;
   if (cached) return cached;
-  const identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  let identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  // A "project" in .claude/awm.json names the board project (fromSettings: findProject matches it by name only);
+  // the rootPath stays the repository's.
+  const override = validProjectName(readRepoSettings(cwd).project);
+  if (override) identity = { ...identity, name: override, fromSettings: true };
   if (run === gitRevParse) identityCache.set(key, identity);
   return identity;
 }
@@ -710,7 +740,8 @@ export function findProject(projects, identity, cwd) {
   const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
   return (
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
-    list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath)))
+    // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
+    (identity.fromSettings ? undefined : list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath))))
   );
 }
 
@@ -909,16 +940,18 @@ const DOD_AUTO_CONFIRM_MAX = 20;
 const DOD_AUTO_CONFIRM_ITEM_MAX = 50;
 
 /**
- * Per-repo plugin settings from `<cwd>/.claude/awm.json`; {} when the file is missing, unreadable, not JSON or not
- * an object. Unknown keys pass through. Typed keys whose value is invalid are dropped (consumers apply defaults):
- * `gate` is kept only as "warn" | "block"; `dodAutoConfirm` only as an array, reduced to its trimmed non-empty
- * strings of at most 50 chars (first 20). Never throws; not cached.
+ * Per-repo plugin settings from `<cwd>/.claude/awm.json` (UTF-8, leading BOM stripped); {} when there is no cwd or
+ * the file is missing, unreadable, not JSON or not an object. The one reader of the file (settings.mjs validates
+ * its own keys on top of it). Unknown keys pass through. The hook keys validated here are dropped when invalid
+ * (consumers apply defaults): `gate` is kept only as "warn" | "block"; `dodAutoConfirm` only as an array, reduced to
+ * its trimmed non-empty strings of at most 50 chars (first 20). Never throws; not cached.
  */
 export function readRepoSettings(cwd) {
+  if (!cwd) return {};
   let raw;
   try {
     // A leading UTF-8 BOM (PowerShell 5.1 writes one) is not JSON.
-    raw = JSON.parse(readFileSync(join(String(cwd ?? ''), '.claude', 'awm.json'), 'utf8').replace(/^\uFEFF/, ''));
+    raw = JSON.parse(readFileSync(join(String(cwd), '.claude', 'awm.json'), 'utf8').replace(/^\uFEFF/, ''));
   } catch {
     return {};
   }

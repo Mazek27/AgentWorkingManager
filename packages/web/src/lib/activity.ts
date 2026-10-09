@@ -128,6 +128,8 @@ function describe(a: Activity): string {
       return p.reason === 'task_done' ? 'question closed (task done)' : 'cancelled a question';
     case 'task.handoff':
       return `wrote handoff: ${truncate(str(p.changed))}`;
+    case 'task.returned':
+      return `sent the task back from review: ${truncate(str(p.comment))}`;
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
@@ -257,6 +259,8 @@ function statusTone(to: unknown): ActivityTone {
       return 'amber';
     case 'in_progress':
       return 'accent';
+    case 'in_review':
+      return 'purple';
     default:
       return 'neutral';
   }
@@ -277,6 +281,8 @@ export function activityTone(a: Pick<Activity, 'type' | 'payload'>): ActivityTon
       return 'accent';
     case 'task.handoff':
       return 'green';
+    case 'task.returned':
+      return 'purple';
     case 'task.orphaned':
     case 'agent.stale':
       return 'amber';

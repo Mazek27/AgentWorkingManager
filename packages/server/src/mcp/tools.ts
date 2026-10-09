@@ -48,6 +48,7 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  isDodStatus,
   type DocumentChunk,
   type DodCheck,
   type Question,
@@ -55,10 +56,14 @@ import {
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
 export const HANDOFF_HINT =
   'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
+/** The same for a task sent to review (CONTRACT "Review gate"): the human reviewer reads the handoff. */
+export const REVIEW_HANDOFF_HINT =
+  'Task in review without a handoff. Call update_task with summary {changed, files, remaining}; the reviewer reads it.';
 /**
  * Added to the update_task result when a done task's DoD check has unconfirmed items (never blocks), e.g.
  * `2/4 DoD items unconfirmed: Tests pass; Docs updated. ...`.
@@ -123,7 +128,8 @@ async function runAsync(fn: () => Promise<Record<string, unknown>>): Promise<Cal
   }
 }
 
-const actorOf = (agentId: string | undefined) => (agentId ? { agentId } : undefined);
+/** MCP calls always act as an agent (`via: 'mcp'`), with or without agentId (CONTRACT "Review gate"). */
+const actorOf = (agentId: string | undefined) => ({ via: 'mcp' as const, ...(agentId ? { agentId } : {}) });
 
 const questionResult = (q: Question) => ({ questionId: q.id, taskId: q.taskId, status: q.status });
 
@@ -143,7 +149,7 @@ const scheduleResult = (s: Schedule) => ({
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
-export function registerTools(server: McpServer, services: Services): void {
+export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, schedules, documents, decisions } = services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -156,7 +162,7 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (ready todo/in_progress tasks that are ' +
-        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady and orphaned), otherOpenCount ' +
+        'unassigned, yours, or held by stale agents (orphaned: true); yours first; each has blockedBy, isReady, orphaned and hasNotes; no notes text: get_task has it), otherOpenCount ' +
         '(open tasks held by live others, blocked, or waiting on dependencies), unreadMessages (call read_messages when > 0), ' +
         'liveAgents ([{id, name}] of other live agents, for post_message toAgentId), ' +
         'recentHandoffs (latest task handoffs in the project, newest first: what previous agents changed and left open), ' +
@@ -167,7 +173,8 @@ export function registerTools(server: McpServer, services: Services): void {
         "templates (names of the project's task templates; pass one as create_task template to append its standard steps), " +
         "milestones (names of the project's milestones: groups of tasks; pass one as list_tasks / create_task milestone), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
-        'when setting done; [] = none) ' +
+        'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
+        '"in_review" instead of "done"; a human approves it or sends it back) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
@@ -206,6 +213,7 @@ export function registerTools(server: McpServer, services: Services): void {
         'Only start tasks with isReady: true. Archived (old done) tasks are hidden unless includeArchived: true. ' +
         'Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); restore_task brings one back. ' +
         'Pass milestone: "<name>" to list only the tasks of that milestone ("none" = tasks without one). ' +
+        'Items carry hasNotes instead of the notes text: read notes, noteEntries and documents with get_task. ' +
         'Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
@@ -329,9 +337,11 @@ export function registerTools(server: McpServer, services: Services): void {
         'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
+        'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
+        'a human approves the task (done) or sends it back (in_progress, with a note and a direct message to you); in_review is not available without the gate. ' +
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task. ' +
-        'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done. ' +
+        'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done (or in_review). ' +
         'Done tasks are auto-archived after a while; pass archived: false to restore one.',
       inputSchema: {
         taskId: Id,
@@ -350,7 +360,7 @@ export function registerTools(server: McpServer, services: Services): void {
         prs: UpdateTaskInput.shape.prs.describe('REPLACES the linked pull request URLs ([] clears). Use add_links to append.'),
         dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
           'Ids of Definition-of-Done items you verified (from register_agent/get_task definitionOfDone). ' +
-            'Send with status "done". Replaces the confirmed set.',
+            'Send with status "done" (or "in_review"). Replaces the confirmed set.',
         ),
         archived: UpdateTaskInput.shape.archived.describe(
           'true archives a done task (hidden from lists), false restores it.',
@@ -363,16 +373,15 @@ export function registerTools(server: McpServer, services: Services): void {
       run(() => {
         const input = UpdateTaskInput.parse(rest);
         const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
-        // Soft enforcement (CONTRACT "Handoff summary"): done without any handoff succeeds with a hint.
-        const missing = input.status === 'done' && input.summary === undefined && detail.summary === null;
-        // Definition of done never blocks: unconfirmed items on a done task only add a warning.
+        // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
+        const finishing = input.status !== undefined && isDodStatus(input.status);
+        const missing = finishing && input.summary === undefined && detail.summary === null;
+        // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
-          detail.status === 'done' && (input.status === 'done' || input.dodConfirmed !== undefined)
-            ? dodWarning(detail.dodCheck)
-            : undefined;
+          isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
         return {
           ...detail,
-          ...(missing ? { hint: HANDOFF_HINT } : {}),
+          ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
         };
       }),
@@ -385,7 +394,7 @@ export function registerTools(server: McpServer, services: Services): void {
       description:
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
         'Takes over orphaned tasks (held by a stale agent). ' +
-        'Fails if another live agent holds it (then pick another task), if it is done or blocked, or if it is not ready ' +
+        'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, or if it is not ready ' +
         '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
         'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open).',
       inputSchema: {
@@ -662,7 +671,9 @@ export function registerTools(server: McpServer, services: Services): void {
         const input = WaitForAnswerInput.parse(rest);
         touch(agentId);
         const timeoutMs = (input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC) * 1000;
-        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, extra.signal);
+        // Graceful shutdown ends the wait early with the normal timed-out result; the client repeats the call.
+        const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
+        const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, signal);
         touch(agentId);
         return { ...questionResult(question), answer: question.answer, timedOut };
       }),

@@ -3,11 +3,15 @@ import type { Db } from '../db/index.js';
 import type { EventBus, EventListener } from '../events.js';
 
 /**
- * Who performed a mutation. `undefined` / no agentId means the UI (REST). `replayed`: a write replayed from the
- * plugin's hook outbox (`x-awm-original-timestamp` header): attributed to the agent, but task and subtask writes do
- * not refresh its liveness (CONTRACT "Original timestamp (hook outbox)").
+ * Who performed a mutation. `undefined` / no agentId means the UI (REST). `via: 'mcp'` marks an MCP call: always an
+ * agent, even when it omitted its agentId (the review gate must not take it for the human). `replayed`: a write
+ * replayed from the plugin's hook outbox (`x-awm-original-timestamp` header): attributed to the agent, but task and
+ * subtask writes do not refresh its liveness (CONTRACT "Original timestamp (hook outbox)").
  */
-export type Actor = { agentId?: string; replayed?: boolean } | undefined;
+export type Actor = { agentId?: string; via?: 'mcp'; replayed?: boolean } | undefined;
+
+/** True for an agent: a known agentId (MCP or `x-awm-agent-id`), or any MCP call. */
+export const isAgentActor = (actor: Actor): boolean => !!actor?.agentId || actor?.via === 'mcp';
 
 export interface ServiceContext {
   db: Db;
