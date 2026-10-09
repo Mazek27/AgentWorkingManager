@@ -4,8 +4,11 @@ import type { EventBus } from '../events.js';
 
 export const DEFAULT_HEARTBEAT_MS = 25_000;
 
-/** `GET /api/events` — Server-Sent Events feed of EventBus changes. */
-export function sseRoutes(bus: EventBus, opts: { heartbeatMs?: number } = {}) {
+/**
+ * `GET /api/events` — Server-Sent Events feed of EventBus changes. When `shutdown` aborts (graceful shutdown) every
+ * stream ends cleanly, so EventSource clients reconnect (through the proxy, to the other instance).
+ */
+export function sseRoutes(bus: EventBus, opts: { heartbeatMs?: number; shutdown?: AbortSignal } = {}) {
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const app = new Hono();
 
@@ -22,6 +25,7 @@ export function sseRoutes(bus: EventBus, opts: { heartbeatMs?: number } = {}) {
         closed = true;
         clearInterval(timer);
         unsubscribe();
+        opts.shutdown?.removeEventListener('abort', cleanup);
         wake();
       }
 
@@ -42,8 +46,10 @@ export function sseRoutes(bus: EventBus, opts: { heartbeatMs?: number } = {}) {
 
       stream.onAbort(cleanup);
       c.req.raw.signal.addEventListener('abort', cleanup, { once: true });
+      if (opts.shutdown?.aborted) cleanup();
+      else opts.shutdown?.addEventListener('abort', cleanup, { once: true });
 
-      await stream.writeSSE({ event: 'hello', data: JSON.stringify({ ok: true }) });
+      if (!closed) await stream.writeSSE({ event: 'hello', data: JSON.stringify({ ok: true }) });
       await aborted;
     }),
   );
