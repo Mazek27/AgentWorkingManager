@@ -3864,6 +3864,32 @@ describe('priority and WIP', () => {
     expect(warning).toContain("'T5', …. Finish or release_task one before taking more.");
   });
 
+  it('review gate: in_review tasks are not WIP, not claimable, and keep their priority in the priority sort / filter', () => {
+    const { agent, project } = register('alice');
+    const p = project.id;
+    svc.projects.update(p, { reviewRequired: true, wipLimit: 1 });
+    const done1 = svc.tasks.create({ projectId: p, title: 'review-low', priority: 'p3', agentId: agent.id, status: 'in_progress' });
+    const done2 = svc.tasks.create({ projectId: p, title: 'review-urgent', priority: 'p0', agentId: agent.id, status: 'in_progress' });
+    svc.tasks.update(done1.id, { status: 'in_review' });
+    svc.tasks.update(done2.id, { status: 'in_review' });
+    svc.tasks.create({ projectId: p, title: 'todo-high', priority: 'p1' });
+    const working = svc.tasks.create({ projectId: p, title: 'working', agentId: agent.id, status: 'in_progress' });
+    // One in_progress task at limit 1: tasks waiting for the human's review are finished work, not WIP.
+    expect(svc.tasks.wipWarning(agent.id)).toBeUndefined();
+    expect(register('alice').claimableTasks.map((t) => t.title)).toEqual(['working', 'todo-high']);
+
+    const inReview = svc.tasks.page(p, pageQuery({ sort: 'priority', status: 'in_review' }));
+    expect(inReview.items.map((t) => [t.title, t.priority])).toEqual([
+      ['review-urgent', 'p0'],
+      ['review-low', 'p3'],
+    ]);
+    expect(svc.tasks.list(p, { priority: ['p0'], status: ['in_review'] }).map((t) => t.title)).toEqual(['review-urgent']);
+    // Sent back: in_progress again, so it counts toward the WIP limit.
+    svc.tasks.returnFromReview(done2.id, { comment: 'Needs a test' });
+    expect(svc.tasks.wipWarning(agent.id)).toMatch(/you now have 2 tasks in progress \(limit 1\)/);
+    expect(svc.tasks.mustGet(working.id).status).toBe('in_progress');
+  });
+
   it('project wipLimit: update records project.updated {changed: [wipLimit]}; equal value is a no-op', () => {
     const p = svc.projects.create({ name: 'demo' });
     expect(p.wipLimit).toBe(0);
