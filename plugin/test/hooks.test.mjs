@@ -1,6 +1,6 @@
 // Runs each hook script as a child process against a tiny in-process fake AWM server.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -3265,6 +3265,8 @@ describe('subtask effort', () => {
         assistant('msg_3', times[3], { input_tokens: 9999, output_tokens: 1 }),
         '{"type":"assistant", not json',
         JSON.stringify({ type: 'assistant', timestamp: at(2), message: { id: 'msg_4', content: [] } }),
+        // A sidechain line (e.g. a nested agent's turn in the same file) never counts.
+        assistant('msg_5', times[2], { input_tokens: 77777, output_tokens: 7777 }, { isSidechain: true }),
         '',
       ].join('\n'),
     );
@@ -3272,23 +3274,32 @@ describe('subtask effort', () => {
   }
 
   describe('transcriptUsage', () => {
-    it('sums the window, de-duplicated by message.id, input = input + cache creation, cache reads separate', () => {
+    it('sums the window, de-duplicated by message.id, input = input + cache creation, cache reads separate', async () => {
       const file = writeTranscript();
-      expect(transcriptUsage(file, at(0), at(5))).toEqual({ inputTokens: 130, outputTokens: 57, cacheReadTokens: 1500 });
-      expect(transcriptUsage(file, at(2), at(5))).toEqual({ inputTokens: 10, outputTokens: 7, cacheReadTokens: 500 });
-      expect(transcriptUsage(file, at(20), at(30))).toBeNull();
+      expect(await transcriptUsage(file, at(0), at(5))).toEqual({ inputTokens: 130, outputTokens: 57, cacheReadTokens: 1500 });
+      expect(await transcriptUsage(file, at(2), at(5))).toEqual({ inputTokens: 10, outputTokens: 7, cacheReadTokens: 500 });
+      expect(await transcriptUsage(file, at(20), at(30))).toBeNull();
     });
 
-    it('whole file when from is null (subagent transcripts)', () => {
-      expect(transcriptUsage(writeTranscript(), null, null)).toEqual({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
+    it('whole file when from is null (subagent transcripts)', async () => {
+      expect(await transcriptUsage(writeTranscript(), null, null)).toEqual({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
     });
 
-    it('missing file, no path or a file over 50 MB -> null', () => {
-      expect(transcriptUsage(join(awmHome, 'nope.jsonl'), null, null)).toBeNull();
-      expect(transcriptUsage(undefined, null, null)).toBeNull();
-      const big = writeTranscript('big.jsonl');
-      truncateSync(big, 50 * 1024 * 1024 + 1);
-      expect(transcriptUsage(big, null, null)).toBeNull();
+    it('streams long CRLF files line by line', async () => {
+      const file = join(awmHome, 'long.jsonl');
+      const filler = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(200) } });
+      const lines = Array.from({ length: 20_000 }, (_, i) => (i % 1000 === 0 ? assistant(`m${i}`, at(1), { input_tokens: 1, output_tokens: 2 }) : filler));
+      writeFileSync(file, lines.join('\r\n'));
+      expect(await transcriptUsage(file, null, null)).toEqual({ inputTokens: 20, outputTokens: 40, cacheReadTokens: 0 });
+    });
+
+    it('missing file, no path or a file over the size cap -> null', async () => {
+      expect(await transcriptUsage(join(awmHome, 'nope.jsonl'), null, null)).toBeNull();
+      expect(await transcriptUsage(undefined, null, null)).toBeNull();
+      const file = writeTranscript('big.jsonl');
+      expect(await transcriptUsage(file, null, null, { maxBytes: 100 })).toBeNull();
+      // A directory is unreadable as a file: null, never a rejection.
+      expect(await transcriptUsage(awmHome, null, null)).toBeNull();
     });
 
     it('effortOf: whole seconds since the start (never negative), tokens when known', () => {
@@ -3352,21 +3363,26 @@ describe('subtask effort', () => {
     expect(requests).toHaveLength(0);
   });
 
-  it('capture-state: sync_subtasks results time every subtask; inside a subagent nothing is timed', async () => {
+  const captureSync = (sid, items, subtasks) =>
+    runHook('capture-state.mjs', {
+      session_id: sid,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__awm__sync_subtasks',
+      tool_input: { taskId: 't1', items, agentId: 'a1' },
+      tool_response: mcpResult(task({ subtasks })),
+    });
+
+  it('capture-state: sync_subtasks times only the synced titles; inside a subagent nothing is timed', async () => {
     writeState('ef3', { agentId: 'a1', taskId: 't1', subtaskTimers: { s2: { startedAt: minutesAgo(2) } } });
     routes['PATCH /api/subtasks/s2'] = () => [200, { id: 's2' }];
     const subtasks = [
       { id: 's1', title: 'a', status: 'in_progress' },
       { id: 's2', title: 'b', status: 'done' },
       { id: 's3', title: 'c', status: 'todo' },
+      // Not in the call's items (e.g. another session's step): never timed.
+      { id: 's4', title: 'other', status: 'in_progress' },
     ];
-    await runHook('capture-state.mjs', {
-      session_id: 'ef3',
-      hook_event_name: 'PostToolUse',
-      tool_name: 'mcp__awm__sync_subtasks',
-      tool_input: { taskId: 't1', items: [], agentId: 'a1' },
-      tool_response: mcpResult(task({ subtasks })),
-    });
+    await captureSync('ef3', [{ title: ' a ', status: 'in_progress' }, { title: 'b', status: 'done' }, { title: 'c', status: 'todo' }], subtasks);
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s2']);
     // No transcript_path: seconds only.
     expect(requests[0].body.effort).toEqual({ seconds: expect.any(Number) });
@@ -3374,6 +3390,60 @@ describe('subtask effort', () => {
 
     await captureSubtask('ef3', { id: 's9', status: 'in_progress' }, { agent_id: 'agent-sub', agent_type: 'general-purpose' });
     expect(Object.keys(readState('ef3').subtaskTimers)).toEqual(['s1']);
+  });
+
+  it("a subagent's subtask is measured once, by SubagentStop: the orchestrator's syncs never time or re-measure it", async () => {
+    // 1. A subagent runs on subtask st1 (SubagentStart saved the mapping and set it in_progress).
+    writeState('ef7', { agentId: 'a1', taskId: 't1' });
+    writeSubagent('ef7', 'agent-y', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'Explore', startedAt: minutesAgo(5) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    // 2. The orchestrator syncs while it is in progress, naming its title too.
+    await captureSync('ef7', [{ title: 'Explore', status: 'in_progress' }], [{ id: 'st1', title: 'Explore', status: 'in_progress' }]);
+    expect(readState('ef7').subtaskTimers).toBeUndefined();
+    // 3. SubagentStop measures it.
+    await runHook('subagent-lifecycle.mjs', {
+      session_id: 'ef7',
+      hook_event_name: 'SubagentStop',
+      agent_id: 'agent-y',
+      agent_type: 'Explore',
+      last_assistant_message: 'Found it.',
+    });
+    expect(requests.filter((r) => r.body && r.body.effort)).toHaveLength(1);
+    // 4. A later sync shows it done (with SubagentStop's effort): no second effort PATCH.
+    const effort = { seconds: 300, measuredAt: new Date().toISOString(), agentId: 'sub1' };
+    await captureSync('ef7', [{ title: 'Explore', status: 'done' }], [{ id: 'st1', title: 'Explore', status: 'done', effort }]);
+    expect(requests.filter((r) => r.body && r.body.effort)).toHaveLength(1);
+    expect(requests.filter((r) => r.headers['x-awm-agent-id'] === 'a1')).toHaveLength(0);
+  });
+
+  it('a done subtask whose effort was measured after the timer started is not measured again (the timer is dropped)', async () => {
+    writeState('ef8', { agentId: 'a1', taskId: 't1', subtaskTimers: { s1: { startedAt: minutesAgo(5) }, s2: { startedAt: minutesAgo(5) } } });
+    routes['PATCH /api/subtasks/s2'] = () => [200, { id: 's2' }];
+    // s1: measured 1 min ago (after the timer started) -> skipped; s2: an older measurement (a previous run) -> measured.
+    await captureSubtask('ef8', { id: 's1', status: 'done', effort: { seconds: 60, measuredAt: minutesAgo(1), agentId: 'x' } });
+    await captureSubtask('ef8', { id: 's2', status: 'done', effort: { seconds: 60, measuredAt: minutesAgo(60), agentId: 'x' } });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s2']);
+    expect(readState('ef8').subtaskTimers).toBeUndefined();
+  });
+
+  it('no agentId: no effort PATCH (session without one, subagent without one and no session agent)', async () => {
+    writeState('ef9', { taskId: 't1', subtaskTimers: { s1: { startedAt: minutesAgo(5) } } });
+    await runHook('capture-state.mjs', {
+      session_id: 'ef9',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__plugin_awm_awm__update_subtask',
+      tool_input: { subtaskId: 's1', status: 'done' },
+      tool_response: mcpResult({ id: 's1', taskId: 't1', title: 'step', status: 'done' }),
+    });
+    expect(requests).toHaveLength(0);
+    expect(readState('ef9').subtaskTimers).toBeUndefined();
+
+    writeSubagent('ef9', 'agent-z', { subtaskId: 'st1', taskId: 't1', agentId: null, agentName: null, title: 'T', startedAt: minutesAgo(5) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await runHook('subagent-lifecycle.mjs', { session_id: 'ef9', hook_event_name: 'SubagentStop', agent_id: 'agent-z', agent_type: 'x', last_assistant_message: 'ok' });
+    expect(requests.map((r) => r.body)).toEqual([expect.objectContaining({ subtaskId: 'st1' }), { status: 'done' }]);
   });
 
   it('capture-state: server down -> the effort PATCH is queued in the outbox', async () => {

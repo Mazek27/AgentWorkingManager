@@ -2,10 +2,11 @@
 // version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
 // (followUpsDue) for the Stop hook. Inside a subagent (`input.agent_id`) the session's current task and identity
 // stay as they are: a subagent's AWM calls (its own register_agent, get_task, ...) must not move the orchestrator.
-// Subtask statuses in update_subtask / sync_subtasks results time the session's steps (trackSubtaskTransitions: an
-// effort PATCH when a timed step is done); skipped inside a subagent, whose step subagent-lifecycle measures.
+// Subtask statuses in update_subtask results and in sync_subtasks results (only the synced titles) time the
+// session's steps (trackSubtaskTransitions: an effort PATCH when a timed step is done); skipped inside a subagent,
+// whose step subagent-lifecycle measures.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
-import { loadState, main, saveState, sessionActor, trackSubtaskTransitions } from './lib.mjs';
+import { loadState, main, saveState, sessionActor, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
@@ -76,13 +77,16 @@ function handoffRemaining(result, args) {
   return text && !NONE_RE.test(text) ? text.slice(0, REMAINING_MAX) : '';
 }
 
-/** Subtask statuses a result reports: an update_subtask Subtask, or every subtask of a sync_subtasks TaskDetail. */
-function subtaskTransitions(tool, result) {
+/**
+ * Subtask statuses (with the stored effort) a result reports: the update_subtask Subtask, or the subtasks of a
+ * sync_subtasks TaskDetail that the call's items named (never the task's other subtasks, e.g. a subagent's).
+ */
+function subtaskTransitions(tool, result, args) {
   if (!result) return [];
-  if (tool === 'update_subtask') return typeof result.id === 'string' && result.status ? [{ subtaskId: result.id, status: result.status }] : [];
-  if (tool === 'sync_subtasks' && Array.isArray(result.subtasks)) {
-    return result.subtasks.filter((s) => isObj(s) && typeof s.id === 'string').map((s) => ({ subtaskId: s.id, status: s.status }));
+  if (tool === 'update_subtask') {
+    return typeof result.id === 'string' && result.status ? [{ subtaskId: result.id, status: result.status, effort: result.effort ?? null }] : [];
   }
+  if (tool === 'sync_subtasks') return syncedTransitions(args.items, result);
   return [];
 }
 
@@ -145,5 +149,5 @@ await main(async (input) => {
   const inSubagent = sessionActor(input, state).inSubagent;
   if (inSubagent) for (const k of SESSION_ONLY_KEYS) delete patch[k];
   if (Object.keys(patch).length > 0) saveState(sessionId, patch);
-  if (!inSubagent) await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result), input.transcript_path);
+  if (!inSubagent) await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result, args), input.transcript_path);
 });

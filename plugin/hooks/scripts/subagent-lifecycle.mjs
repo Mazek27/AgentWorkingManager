@@ -233,7 +233,8 @@ async function subagentStop(input) {
   } catch (err) {
     debug(`subagent report note failed: ${errText(err)}`);
   }
-  const effort = effortOf(sub.startedAt, transcriptUsage(input.agent_transcript_path, null, null));
+  const effort = agentId ? effortOf(sub.startedAt, await transcriptUsage(input.agent_transcript_path, null, null)) : null;
+  if (!agentId) debug('no agentId for the subagent or its session: subagent effort not sent');
   if (effort) {
     try {
       await sendOrQueue(`/api/subtasks/${encodeURIComponent(sub.subtaskId)}`, {
