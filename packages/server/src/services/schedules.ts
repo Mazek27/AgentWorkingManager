@@ -1,7 +1,6 @@
 import { and, asc, eq, getTableColumns, lte, type SQL } from 'drizzle-orm';
 import {
   DEFAULT_SCHEDULE_TIMEZONE,
-  nextCronRun,
   zonedDate,
   type CreateScheduleInput,
   type Schedule,
@@ -13,6 +12,7 @@ import { milestones, schedules, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
+import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { MilestonesService } from './milestones.js';
@@ -59,21 +59,7 @@ function mapUnique<T>(name: string, fn: () => T): T {
 
 /** The next scheduled run after `from` as ISO, or null while disabled / when the expression never fires again. */
 const nextRunAfter = (s: Pick<ScheduleRow, 'cron' | 'timezone' | 'enabled'>, from: Date): string | null =>
-  s.enabled ? (nextCronRun(s.cron, from, s.timezone)?.toISOString() ?? null) : null;
-
-/** Bound for the catch-up walk (a per-minute schedule after a long downtime); beyond it the last reached run dates the task. */
-const CATCH_UP_STEPS = 20_000;
-
-/** The most recent scheduled run at or before `at`, starting from the stored `nextRunAt` (which is itself due). */
-function latestRunUpTo(s: Pick<ScheduleRow, 'cron' | 'timezone' | 'nextRunAt'>, at: Date): Date {
-  let latest = new Date(s.nextRunAt!);
-  for (let i = 0; i < CATCH_UP_STEPS; i++) {
-    const next = nextCronRun(s.cron, latest, s.timezone);
-    if (!next || next.getTime() > at.getTime()) break;
-    latest = next;
-  }
-  return latest;
-}
+  s.enabled ? nextCronRunIso(s.cron, from, s.timezone) : null;
 
 /**
  * Recurring tasks (CONTRACT "Recurring tasks"): named per-project cron schedules. Each run creates one task titled

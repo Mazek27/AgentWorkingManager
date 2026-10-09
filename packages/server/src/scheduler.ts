@@ -1,4 +1,4 @@
-import type { SchedulesService } from './services/index.js';
+import type { DigestService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -63,6 +63,28 @@ export function recurringTasksJob(
       const { created, failed } = schedules.runDue(now);
       if (created.length > 0) log(`[awm] created ${created.length} recurring task(s)`);
       for (const f of failed) onError(`[awm] schedule "${f.name}" (${f.scheduleId}) failed to run`, f.error);
+    },
+  };
+}
+
+export interface DigestJobOptions {
+  /** Info sink for "queued N project digest(s)" (default console.log). */
+  log?: (message: string) => void;
+  /** Sink of a digest that failed (default console.error); it is retried on the next tick. */
+  onError?: (message: string, err: unknown) => void;
+}
+
+/** The project-digest job: queues the digest of every project whose schedule is due (`digest.runDue`). */
+export function projectDigestJob(digest: Pick<DigestService, 'runDue'>, opts: DigestJobOptions = {}): SchedulerJob {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => console.error(message, err));
+  return {
+    name: 'project-digest',
+    run(now) {
+      const { sent, skipped, failed } = digest.runDue(now);
+      if (sent.length > 0) log(`[awm] queued ${sent.length} project digest(s)`);
+      for (const s of skipped) log(`[awm] project digest of ${s.projectId} skipped: ${s.reason}`);
+      for (const f of failed) onError(`[awm] project digest of ${f.projectId} failed`, f.error);
     },
   };
 }

@@ -9,6 +9,7 @@ import {
   CreateTasksBody,
   CreateTemplateInput,
   CreateWebhookInput,
+  DigestQuery,
   ExportQuery,
   ListAgentsQuery,
   ListHandoffsQuery,
@@ -19,6 +20,8 @@ import {
   ProjectActivityQuerySchema,
   RestoreBoardInput,
   SESSION_GAP_MS,
+  SendDigestInput,
+  SetProjectDigestInput,
   SetProjectNotesInput,
   TaskFilterSchema,
   TaskIndexQuerySchema,
@@ -30,6 +33,7 @@ import {
   resolveTimelineWindow,
 } from '@awm/shared';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
+import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
@@ -230,6 +234,34 @@ export function projectRoutes(s: Services) {
     }
     c.header('Cache-Control', 'no-store');
     return c.json(changelog);
+  });
+
+  /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */
+  app.get('/:id/digest', (c) => {
+    const { format, since, until } = parseQuery(c, DigestQuery);
+    const digest = s.digest.build(c.req.param('id'), { since, until });
+    c.header('Cache-Control', 'no-store');
+    if (format === 'md') return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    return c.json(digest);
+  });
+
+  /** The project's digest schedule; `null` = disabled. */
+  app.get('/:id/digest-settings', (c) => c.json(s.digest.getSettings(c.req.param('id'))));
+
+  app.put('/:id/digest-settings', async (c) => {
+    const input = await parseBody(c, SetProjectDigestInput);
+    return c.json(s.digest.setSettings(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/digest-settings', (c) => {
+    s.digest.clearSettings(c.req.param('id'), actorFrom(c, s));
+    return c.body(null, 204);
+  });
+
+  /** "Send now": queues a `project.digest` delivery (the WebhookDelivery, status pending). 409 without a usable webhook. */
+  app.post('/:id/digest/send', async (c) => {
+    const input = await parseBody(c, SendDigestInput);
+    return c.json(s.digest.sendNow(c.req.param('id'), input), 202);
   });
 
   /** Newest first; `before` = an activity id of the project (400 when it is not one): only older entries. */

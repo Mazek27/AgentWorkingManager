@@ -492,3 +492,27 @@ export const schedules = sqliteTable(
     index('schedules_due_idx').on(t.enabled, t.nextRunAt),
   ],
 );
+
+/**
+ * Periodic project digest (CONTRACT "Project digest"): the project's schedule, 1:1 with the project (no row =
+ * disabled). Deleting the webhook removes the setting. `last_run_at` is the end of the last digest window (the setup
+ * time before the first run), so consecutive windows are contiguous.
+ */
+export const projectDigests = sqliteTable(
+  'project_digests',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    webhookId: text('webhook_id')
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    lastRunAt: text('last_run_at').notNull(),
+    nextRunAt: text('next_run_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_digests_due_idx').on(t.nextRunAt)],
+);
