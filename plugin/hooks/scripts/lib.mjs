@@ -842,7 +842,7 @@ const QUOTED_RE =
 
 /** The command with the contents of quoted strings and heredoc bodies removed, so quoted text never matches. */
 export function blankQuoted(command) {
-  return command.replace(QUOTED_RE, (m, header) => (header !== undefined ? header : '""'));
+  return command.replace(QUOTED_RE, (_m, header) => (header !== undefined ? header : '""'));
 }
 
 /** True when a shell command runs `gh pr create` (also `gh -R o/r pr create`); quoted text never matches. */
@@ -1112,9 +1112,10 @@ function outboxHasEntries() {
 }
 
 /**
- * Appends one write to the outbox (under the lock): `{v: 1, id, ts, method, path, body, agentId, sessionId}`;
- * `id` (16 hex) and `ts` (now) are filled in when absent. An entry over 64 KiB is not queued; past 500 lines the
- * oldest move to the failed file (`reason: "overflow"`). Returns true when queued. Never throws.
+ * Appends one write to the outbox (under the lock): `{v: 1, id, ts, url, method, path, body, agentId, sessionId}`;
+ * `id` (16 hex), `ts` (now) and `url` (the server origin the write is meant for: `baseUrl()`) are filled in when
+ * absent. An entry over 64 KiB is not queued; past 500 lines the oldest move to the failed file
+ * (`reason: "overflow"`). Returns true when queued. Never throws.
  */
 export function enqueue(entry) {
   try {
@@ -1122,6 +1123,7 @@ export function enqueue(entry) {
       v: 1,
       id: entry.id || randomBytes(8).toString('hex'),
       ts: entry.ts || new Date().toISOString(),
+      url: entry.url || baseUrl(),
       method: entry.method,
       path: entry.path,
       body: entry.body,
@@ -1170,6 +1172,13 @@ function lineKey(line) {
   return e && typeof e.id === 'string' && e.id ? `id:${e.id}` : `raw:${line}`;
 }
 
+/**
+ * True when an entry was queued for another server than the current `baseUrl()` (`awm init --hooks --url` points
+ * projects at different servers, and they all share one outbox). An entry without a `url` (written by an older
+ * plugin) counts as the current server's.
+ */
+const isForeign = (entry) => typeof entry.url === 'string' && entry.url !== '' && entry.url !== baseUrl();
+
 /** Network error, timeout, 5xx, 401, 403, 408 or 429: worth retrying later (the queue is kept). */
 const isTransient = (err) =>
   !(err instanceof ApiError) || err.status >= 500 || [401, 403, 408, 429].includes(err.status);
@@ -1177,12 +1186,14 @@ const isTransient = (err) =>
 /**
  * Sends the queued writes in order, only while holding the lock (not acquired -> 'partial', nothing sent), at most
  * `maxEntries` and within `budgetMs` (each request's timeout is the rest of the budget, at most 3 s). Each is sent
- * with its agent header and `x-awm-original-timestamp: <ts>`. Sent -> dropped; older than 24 h -> failed
+ * with its agent header and `x-awm-original-timestamp: <ts>`. Only entries of the current server are sent (`url`
+ * equal to `baseUrl()`, or no `url`); another server's entries stay in place, in order, and neither block the
+ * others nor count against `maxEntries` (only the 24 h expiry applies to them). Sent -> dropped; older than 24 h -> failed
  * (`expired`); a 4xx other than 401/403/408/429, or a malformed line -> failed (`rejected`, with status + message);
  * network error / timeout / 5xx / 401 / 403 / 408 / 429 -> stop. Dead letters are written first; then the outbox is
  * re-read and rewritten atomically without exactly the lines this run sent or dead-lettered (by entry id, else the
- * raw line), so lines appended meanwhile stay, in file order. Returns 'empty' (nothing queued), 'drained' (all sent
- * or failed), 'partial' (a limit was hit, or the lock was not acquired) or 'offline' (stopped by the server).
+ * raw line), so lines appended meanwhile stay, in file order. Returns 'empty' (nothing queued), 'drained' (all of
+ * this server's entries sent or failed), 'partial' (a limit was hit, or the lock was not acquired) or 'offline' (stopped by the server).
  */
 export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
   outboxReplayed = true;
@@ -1200,12 +1211,8 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
         done.set(key, (done.get(key) || 0) + 1);
       };
       let outcome = 'drained';
+      let attempted = 0;
       for (let i = 0; i < lines.length; i++) {
-        const left = budgetMs - (Date.now() - started);
-        if (i >= maxEntries || left <= 0) {
-          outcome = 'partial';
-          break;
-        }
         const entry = parseLine(lines[i]);
         if (!entry) {
           failed.push(failedRecord({ raw: lines[i] }, 'rejected', { error: 'malformed outbox line' }));
@@ -1217,6 +1224,13 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
           markDone(lines[i]);
           continue;
         }
+        if (isForeign(entry)) continue; // another server's write: kept in place for a hook that talks to it
+        const left = budgetMs - (Date.now() - started);
+        if (attempted >= maxEntries || left <= 0) {
+          outcome = 'partial';
+          break;
+        }
+        attempted++;
         try {
           await api(entry.path, {
             method: entry.method,
@@ -1258,8 +1272,10 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
  * PUT /api/tasks/:id/subtasks/sync, PATCH /api/subtasks/:id) are queued; any other request behaves exactly like
  * `api()`. Queued writes go first: a non-empty outbox is replayed before, and when that replay does not finish
  * the new write is queued behind them. Network error / timeout / 5xx / 401 / 403 / 408 / 429 -> queued (`ts` =
- * now). Returns {status: 'sent', result} | {status: 'queued'}; throws ApiError (other 4xx) like `api()`, and the
- * original error when the write cannot be queued (over 64 KiB, fs failure).
+ * now). Returns {status: 'sent', result} | {status: 'queued', reason}: reason 'behind' when the write only waits
+ * behind earlier ones (the replay returned 'partial': lock busy or a limit hit, the server answers), else 'offline'
+ * (server unreachable or refusing). Throws ApiError (other 4xx) like `api()`, and the original error when the write
+ * cannot be queued (over 64 KiB, fs failure).
  */
 export async function sendOrQueue(path, { method, body, agentId, sessionId } = {}) {
   const send = async () => ({ status: 'sent', result: await api(path, { method, body, headers: agentHeaders(agentId) }) });
@@ -1268,7 +1284,7 @@ export async function sendOrQueue(path, { method, body, agentId, sessionId } = {
   if (outboxHasEntries()) {
     const replay = await replayOutbox();
     if (replay !== 'drained' && replay !== 'empty') {
-      if (enqueue(entry)) return { status: 'queued' };
+      if (enqueue(entry)) return { status: 'queued', reason: replay === 'partial' ? 'behind' : 'offline' };
       throw new Error(`outbox: could not queue ${method} ${path}`);
     }
   }
@@ -1276,7 +1292,7 @@ export async function sendOrQueue(path, { method, body, agentId, sessionId } = {
     return await send();
   } catch (err) {
     if (!isTransient(err)) throw err;
-    if (enqueue(entry)) return { status: 'queued' };
+    if (enqueue(entry)) return { status: 'queued', reason: 'offline' };
     throw err;
   }
 }
@@ -1481,14 +1497,16 @@ export function emit(obj) {
 /**
  * Runs a hook body; any failure is swallowed (optionally logged with AWM_DEBUG=1) and the process exits 0.
  * A second copy of the same invocation (plugin + `awm init` hooks) is skipped by `acquireOnce`. When the body
- * reached the server (any HTTP response) and no replay ran yet, the outbox is replayed afterwards.
+ * reached the server (any HTTP response) and no replay ran yet, the outbox is replayed afterwards, except for
+ * PreToolUse: the tool call waits for that hook, and a replay must not push its output (the gate) past the timeout.
  */
 export async function main(fn) {
   try {
     const input = await readStdin();
     if (acquireOnce(input)) {
       await fn(input);
-      if (serverResponded && !outboxReplayed && outboxHasEntries()) await replayOutbox();
+      const afterRun = serverResponded && !outboxReplayed && input.hook_event_name !== 'PreToolUse';
+      if (afterRun && outboxHasEntries()) await replayOutbox();
     } else debug('duplicate hook invocation skipped');
   } catch (err) {
     debug(err && err.message ? err.message : String(err));
