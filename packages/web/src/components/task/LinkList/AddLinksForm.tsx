@@ -6,8 +6,21 @@ import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
 import { parseLinkInput } from '@/lib/links';
 
-/** "Add links" button that opens a files / commits form (one per line); the SHAs are checked before submit. */
-export function AddLinksForm({ onAdd, idPrefix }: { onAdd: (links: Links) => Promise<unknown>; idPrefix: string }) {
+const BUTTON_LABEL: Record<keyof Links | 'all', string> = { all: 'Add links', files: 'Add files', commits: 'Add commits' };
+
+/**
+ * "Add links" button that opens a files / commits form (one per line); the SHAs are checked before submit. With `kind`
+ * the form has only that field ("Add files" / "Add commits").
+ */
+export function AddLinksForm({
+  onAdd,
+  idPrefix,
+  kind,
+}: {
+  onAdd: (links: Links) => Promise<unknown>;
+  idPrefix: string;
+  kind?: keyof Links;
+}) {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState('');
   const [commits, setCommits] = useState('');
@@ -41,17 +54,28 @@ export function AddLinksForm({ onAdd, idPrefix }: { onAdd: (links: Links) => Pro
     setError(null);
   };
 
-  if (!open) return <Button onClick={() => setOpen(true)}>Add links</Button>;
+  if (!open) return <Button onClick={() => setOpen(true)}>{BUTTON_LABEL[kind ?? 'all']}</Button>;
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-2">
-      <div>
-        <Label htmlFor={`${idPrefix}-files`}>Files (one path per line, repo-relative)</Label>
-        <Textarea id={`${idPrefix}-files`} className="font-mono" rows={3} value={files} autoFocus onChange={(e) => setFiles(e.target.value)} />
-      </div>
-      <div>
-        <Label htmlFor={`${idPrefix}-commits`}>Commits (one SHA per line)</Label>
-        <Textarea id={`${idPrefix}-commits`} className="font-mono" rows={2} value={commits} onChange={(e) => setCommits(e.target.value)} />
-      </div>
+      {kind !== 'commits' && (
+        <div>
+          <Label htmlFor={`${idPrefix}-files`}>Files (one path per line, repo-relative)</Label>
+          <Textarea id={`${idPrefix}-files`} className="font-mono" rows={3} value={files} autoFocus onChange={(e) => setFiles(e.target.value)} />
+        </div>
+      )}
+      {kind !== 'files' && (
+        <div>
+          <Label htmlFor={`${idPrefix}-commits`}>Commits (one SHA per line)</Label>
+          <Textarea
+            id={`${idPrefix}-commits`}
+            className="font-mono"
+            rows={kind === 'commits' ? 3 : 2}
+            value={commits}
+            autoFocus={kind === 'commits'}
+            onChange={(e) => setCommits(e.target.value)}
+          />
+        </div>
+      )}
       <MutationError error={error} />
       <div className="flex gap-2">
         <Button type="submit" variant="primary" disabled={pending || empty}>
