@@ -2118,6 +2118,35 @@ describe('pretool-reminder', () => {
     expect(Object.keys(res.json)).toEqual(['hookSpecificOutput']);
     expect(Object.keys(res.json.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
   });
+
+  it('inside a known subagent: a subtask-scoped line on every commit, no session state written', async () => {
+    const state = { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' };
+    writeState('p6', state);
+    writeSubagent('p6', 'agent-1', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(1) });
+    const before = readFileSync(statePath('p6'), 'utf8');
+    for (let i = 0; i < 2; i++) {
+      const res = await runHook('pretool-reminder.mjs', { ...commit('p6'), agent_id: 'agent-1', agent_type: 'general-purpose' });
+      expect(res.json).toEqual({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext:
+            'AWM: the plugin links this commit to subtask #st1 of task #t1; record progress with add_note (subtaskId st1). Do not change the task status.',
+        },
+      });
+    }
+    expect(readFileSync(statePath('p6'), 'utf8')).toBe(before);
+  });
+
+  it('inside an unknown subagent: no output, no session state written (task or tip)', async () => {
+    writeState('p7', { agentId: 'a1', taskId: 't1' });
+    writeState('p8', { agentId: 'a1' });
+    const before7 = readFileSync(statePath('p7'), 'utf8');
+    const before8 = readFileSync(statePath('p8'), 'utf8');
+    expect((await runHook('pretool-reminder.mjs', { ...commit('p7'), agent_id: 'agent-x' })).stdout).toBe('');
+    expect((await runHook('pretool-reminder.mjs', { ...commit('p8'), agent_id: 'agent-x' })).stdout).toBe('');
+    expect(readFileSync(statePath('p7'), 'utf8')).toBe(before7);
+    expect(readFileSync(statePath('p8'), 'utf8')).toBe(before8);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -2322,6 +2351,14 @@ describe('subagent-lifecycle', () => {
     expect(existsSync(pendingPath('sa1b', 'toolu_2'))).toBe(false);
   });
 
+  it('PreToolUse on the older Task tool writes a pending file; TaskCreate (a todo tool) writes nothing', async () => {
+    writeState('sa1d', parentState);
+    await preTool('sa1d', 'toolu_t', { prompt: 'Old name', description: 'd', subagent_type: 'Explore' }, { tool_name: 'Task' });
+    expect(JSON.parse(readFileSync(pendingPath('sa1d', 'toolu_t'), 'utf8'))).toMatchObject({ toolUseId: 'toolu_t', prompt: 'Old name' });
+    await preTool('sa1d', 'toolu_c', { subject: 'A todo', description: 'd' }, { tool_name: 'TaskCreate' });
+    expect(existsSync(pendingPath('sa1d', 'toolu_c'))).toBe(false);
+  });
+
   it('PreToolUse prunes pending files older than 10 minutes', async () => {
     writeState('sa1c', parentState);
     await preTool('sa1c', 'toolu_old', { prompt: 'old', description: 'old', subagent_type: 'Explore' });
@@ -2343,7 +2380,7 @@ describe('subagent-lifecycle', () => {
     const [create, register, patch] = requests;
     expect(create.body).toEqual({ titles: ['Fix the login bug'] });
     expect(create.headers['x-awm-agent-id']).toBe('a1');
-    expect(register.body).toMatchObject({ name: 'claude-code-sa0001/sub-agent-01', project: 'MyRepo', protocolVersion: PROTOCOL_VERSION });
+    expect(register.body).toMatchObject({ name: 'claude-code-sa0001/sub-01234567', project: 'MyRepo', protocolVersion: PROTOCOL_VERSION });
     expect(patch.body).toEqual({ status: 'in_progress' });
     expect(patch.headers['x-awm-agent-id']).toBe('sub1');
 
@@ -2351,16 +2388,51 @@ describe('subagent-lifecycle', () => {
       hookSpecificOutput: {
         hookEventName: 'SubagentStart',
         additionalContext:
-          'You are registered on the AWM board as agent "claude-code-sa0001/sub-agent-01" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
+          'You are registered on the AWM board as agent "claude-code-sa0001/sub-01234567" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
           "Your step is subtask #st1 'Fix the login bug' of task #t1: use subtaskId st1 for add_note / add_links; do not change other subtasks or the task status. When you finish, your final message is recorded as the step's report and the step is closed.",
       },
     });
 
     const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa2.subagents', `${SUB}.json`), 'utf8'));
-    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'claude-code-sa0001/sub-agent-01', title: 'Fix the login bug' });
+    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'claude-code-sa0001/sub-01234567', title: 'Fix the login bug' });
     expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
     expect(existsSync(pendingPath('sa2', 'toolu_1'))).toBe(false); // claimed
     expect(readState('sa2')).toMatchObject({ agentId: 'a1', taskId: 't1', agentName: 'claude-code-sa0001' }); // session untouched
+  });
+
+  it('the mapping is saved before the in_progress PATCH is sent', async () => {
+    writeState('sa2b', parentState);
+    startRoutes();
+    let savedAtPatch = null;
+    routes['PATCH /api/subtasks/st1'] = () => {
+      savedAtPatch = existsSync(join(awmHome, 'sessions', 'sa2b.subagents', `${SUB}.json`));
+      return [200, { id: 'st1' }];
+    };
+    await start('sa2b', SUB, 'Explore');
+    expect(savedAtPatch).toBe(true);
+  });
+
+  it('the agent name suffix is the first 8 chars of agent_id after a leading "agent-" (any case)', async () => {
+    writeState('sa2c', parentState);
+    startRoutes();
+    await start('sa2c', 'AGENT-a1b2c3d4e5f6', 'Explore');
+    await start('sa2c', 'f00dcafe12345678', 'Explore');
+    await start('sa2c', 'agent-xy', 'Explore');
+    expect(requests.filter((r) => r.url === '/api/agents/register').map((r) => r.body.name)).toEqual([
+      'claude-code-sa0001/sub-a1b2c3d4',
+      'claude-code-sa0001/sub-f00dcafe',
+      'claude-code-sa0001/sub-xy',
+    ]);
+  });
+
+  it('parallel starts claim each pending call once (a file another start took first is skipped)', async () => {
+    writeState('sa2d', parentState);
+    startRoutes();
+    for (const n of [1, 2, 3]) await preTool('sa2d', `toolu_${n}`, { prompt: `Step ${n}`, description: 'd', subagent_type: 'Explore' });
+    await Promise.all(['agent-p1', 'agent-p2', 'agent-p3', 'agent-p4'].map((id) => start('sa2d', id, 'Explore')));
+    const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
+    expect(titles.sort()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Subagent (Explore)']);
+    expect(readdirSync(join(awmHome, 'sessions', 'sa2d.pending'))).toEqual([]);
   });
 
   it('two pending calls are matched by agent_type (case-insensitive); no pending -> "Subagent (<type>)"', async () => {
@@ -2526,6 +2598,30 @@ describe('subagent-lifecycle', () => {
       tool_response: mcpResult({ agentId: 'a2', projectId: 'p1', projectName: 'MyRepo', claimableTasks: [], otherOpenCount: 0 }),
     });
     expect(readState('sa12').agentId).toBe('a2');
+  });
+
+  it('session-start prunes subagent / pending files older than 24 h and old empty dirs', async () => {
+    const sessions = join(awmHome, 'sessions');
+    const day = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    writeSubagent('old', 'agent-stale', { subtaskId: 'st9', taskId: 't9' });
+    writeSubagent('old', 'agent-fresh', { subtaskId: 'st8', taskId: 't9' });
+    utimesSync(join(sessions, 'old.subagents', 'agent-stale.json'), day, day);
+    mkdirSync(join(sessions, 'gone.pending'), { recursive: true });
+    writeFileSync(join(sessions, 'gone.pending', 'toolu_1.json'), '{}');
+    utimesSync(join(sessions, 'gone.pending', 'toolu_1.json'), day, day);
+    mkdirSync(join(sessions, 'fresh-empty.subagents'), { recursive: true });
+    const sessionStart = () =>
+      runHook('session-start.mjs', { session_id: 'new', hook_event_name: 'SessionStart', source: 'startup', cwd: awmHome }, { url: 'http://127.0.0.1:1' });
+
+    await sessionStart();
+    // The stale file goes; the fresh one stays.
+    expect(readdirSync(join(sessions, 'old.subagents'))).toEqual(['agent-fresh.json']);
+    // gone.pending was emptied just now (fresh dir mtime): kept until it is old itself.
+    expect(readdirSync(join(sessions, 'gone.pending'))).toEqual([]);
+    utimesSync(join(sessions, 'gone.pending'), day, day);
+    await sessionStart();
+    expect(existsSync(join(sessions, 'gone.pending'))).toBe(false);
+    expect(existsSync(join(sessions, 'fresh-empty.subagents'))).toBe(true);
   });
 
   it('todo-sync skips hooks fired inside a subagent', async () => {

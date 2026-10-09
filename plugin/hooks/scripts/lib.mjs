@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -282,8 +282,41 @@ export function pruneLocks(now = Date.now()) {
   }
 }
 
-/** A session / agent id as a file name: anything but [A-Za-z0-9_.-] becomes `_` ('unknown' when empty). */
-const safeName = (id) => String(id || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
+const SUBAGENT_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Deletes subagent / pending files (`<sid>.subagents/`, `<sid>.pending/` of any session) older than 24 h: left
+ * behind by a subagent whose SubagentStop never ran, or a call whose subagent never started. A directory is
+ * removed once it is empty and itself older than 24 h (so a session that is using it is never raced). Called
+ * from SessionStart. Never throws.
+ */
+export function pruneSubagentFiles(now = Date.now()) {
+  let dirs;
+  try {
+    dirs = readdirSync(stateDir()).filter((n) => n.endsWith('.subagents') || n.endsWith('.pending'));
+  } catch {
+    return;
+  }
+  const old = (path) => now - statSync(path).mtimeMs > SUBAGENT_FILES_MAX_AGE_MS;
+  for (const name of dirs) {
+    const dir = join(stateDir(), name);
+    try {
+      for (const file of readdirSync(dir)) {
+        try {
+          if (old(join(dir, file))) unlinkSync(join(dir, file));
+        } catch {
+          // vanished or not a file
+        }
+      }
+      if (readdirSync(dir).length === 0 && old(dir)) rmdirSync(dir);
+    } catch {
+      // not a directory, vanished, or not empty any more
+    }
+  }
+}
+
+/** A session / agent / tool-use id as a file name: anything but [A-Za-z0-9_.-] becomes `_` ('unknown' when empty). */
+export const safeName = (id) => String(id || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
 
 export function statePath(sessionId) {
   return join(stateDir(), `${safeName(sessionId)}.json`);
@@ -297,6 +330,11 @@ export function subagentDir(sessionId) {
 /** Directory of the session's pending Agent/Task calls (`<tool_use_id>.json`, written at PreToolUse). */
 export function pendingDir(sessionId) {
   return join(stateDir(), `${safeName(sessionId)}.pending`);
+}
+
+/** Pending file of one Agent/Task call: `<pendingDir>/<safe tool_use_id>.json`. */
+export function pendingPath(sessionId, toolUseId) {
+  return join(pendingDir(sessionId), `${safeName(toolUseId)}.json`);
 }
 
 const subagentPath = (sessionId, agentId) => join(subagentDir(sessionId), `${safeName(agentId)}.json`);

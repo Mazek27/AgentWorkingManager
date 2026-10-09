@@ -2,8 +2,8 @@
 // - PreToolUse on Agent / Task: remembers the call's prompt / description / subagent_type in a pending file
 //   (SubagentStart carries no prompt).
 // - SubagentStart: claims the oldest pending call (same subagent_type first), creates a subtask titled after it,
-//   registers the subagent as `<parent agent>/sub-<agent_id 8>`, sets the subtask in_progress and tells the
-//   subagent its agentId and subtask.
+//   registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the mapping, sets the subtask
+//   in_progress and tells the subagent its agentId and subtask.
 // - SubagentStop: records the subagent's final message as the subtask's report note and closes the step (done, or
 //   blocked when there is no final message). Both writes may be queued in the outbox.
 import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -19,6 +19,7 @@ import {
   loadSubagent,
   main,
   pendingDir,
+  pendingPath,
   projectIdentity,
   removeSubagent,
   saveSubagent,
@@ -72,7 +73,7 @@ function rememberCall(input) {
     prompt: str(args.prompt).slice(0, PROMPT_MAX),
     at: new Date().toISOString(),
   };
-  writeFileSync(join(dir, `${toolUseId.replace(/[^A-Za-z0-9_.-]/g, '_')}.json`), JSON.stringify(entry));
+  writeFileSync(pendingPath(sessionId, toolUseId), JSON.stringify(entry));
 }
 
 /**
@@ -117,6 +118,9 @@ function claimPending(sessionId, agentType) {
   return null;
 }
 
+/** First 8 chars of the agent_id after a leading `agent-` (real ids may all start with it). */
+const subagentSuffix = (id) => String(id).replace(/^agent-/i, '').slice(0, 8) || String(id).slice(0, 8);
+
 /** Subtask title: first non-empty prompt line, else the description, else `Subagent (<type>)`; one line, max 120. */
 function subtaskTitle(pending, agentType) {
   const firstLine = String((pending && pending.prompt) || '')
@@ -152,7 +156,7 @@ async function subagentStart(input) {
   }
   if (!subtaskId) return;
 
-  const name = `${state.agentName || agentName(sessionId)}/sub-${String(subagentId).slice(0, 8)}`;
+  const name = `${state.agentName || agentName(sessionId)}/sub-${subagentSuffix(subagentId)}`;
   const identity = projectIdentity(input.cwd || process.cwd());
   let registered = null;
   try {
@@ -171,6 +175,17 @@ async function subagentStart(input) {
   }
   const subAgentId = registered ? registered.agentId : null;
 
+  // Saved before the PATCH: a hook killed during the PATCH (or an outbox replay) still leaves a mapping that
+  // SubagentStop can close.
+  saveSubagent(sessionId, subagentId, {
+    subtaskId,
+    taskId,
+    agentId: subAgentId,
+    agentName: registered ? name : null,
+    title,
+    startedAt: new Date().toISOString(),
+  });
+
   try {
     await sendOrQueue(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
       method: 'PATCH',
@@ -181,15 +196,6 @@ async function subagentStart(input) {
   } catch (err) {
     debug(`subagent subtask not set in_progress: ${errText(err)}`);
   }
-
-  saveSubagent(sessionId, subagentId, {
-    subtaskId,
-    taskId,
-    agentId: subAgentId,
-    agentName: registered ? name : null,
-    title,
-    startedAt: new Date().toISOString(),
-  });
 
   const lines = [];
   if (registered) {
