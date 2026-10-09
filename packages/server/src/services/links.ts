@@ -10,9 +10,24 @@ const stripTrailing = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 const isWindowsRoot = (p: string) => /^[A-Za-z]:/.test(p);
 
 /**
+ * True for an absolute path: POSIX `/x`, a Windows drive path `C:\x` / `C:/x` or a UNC path `\\host\share`.
+ * A drive path without a separator (`C:Users...`, e.g. after lost backslashes) or a relative path is not.
+ */
+export function isAbsolutePath(p: string | null | undefined): boolean {
+  if (!p) return false;
+  const s = p.trim();
+  return /^[A-Za-z]:[\\/]/.test(s) || /^[\\/]/.test(s);
+}
+
+/** `.claude/worktrees/<name>/` directly under rootPath: a Claude Code git worktree of the same repository. */
+const WORKTREE = /^\.claude\/worktrees\/[^/]+\/(?=.)/;
+const WORKTREE_CI = /^\.claude\/worktrees\/[^/]+\/(?=.)/i;
+
+/**
  * Normalises a linked path: trim, `\` -> `/`, collapse `//`, strip leading `./` and a trailing `/`.
- * A path under `rootPath` becomes relative to it (case-insensitive for drive-letter roots); any other
- * path (absolute, or with no rootPath) is kept as-is. Returns '' for a path that normalises to nothing.
+ * A path under `rootPath` becomes relative to it (case-insensitive for drive-letter roots); a path inside a
+ * worktree at `<rootPath>/.claude/worktrees/<name>/` becomes relative to that worktree. Any other path
+ * (absolute, or with no rootPath) is kept as-is. Returns '' for a path that normalises to nothing.
  */
 export function normalizeFile(p: string, rootPath: string | null): string {
   let s = slashes(p);
@@ -24,7 +39,7 @@ export function normalizeFile(p: string, rootPath: string | null): string {
     const head = s.slice(0, root.length + 1);
     const prefix = `${root}/`;
     if (root.length > 1 && (ci ? head.toLowerCase() === prefix.toLowerCase() : head === prefix)) {
-      s = s.slice(prefix.length);
+      s = s.slice(prefix.length).replace(ci ? WORKTREE_CI : WORKTREE, '');
     }
   }
   return stripTrailing(s);
