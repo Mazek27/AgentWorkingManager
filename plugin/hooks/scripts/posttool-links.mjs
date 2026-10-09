@@ -1,28 +1,15 @@
 // PostToolUse on Bash / PowerShell: after a successful `git commit`, link the new commit (SHA + the files it
 // changed, from `git show --name-only`) to an AWM task via POST /api/tasks/:id/links, attributed to the
 // session's agent. Task = `[awm:<taskId>]` marker in the commit message (or command), else the session's
-// current task. Best effort: no commit SHA in the output, git or network failures -> silently nothing.
+// current task. Best effort: no commit SHA in the output or git failures -> silently nothing; an unreachable
+// server -> the link is queued in the outbox (sendOrQueue) and sent with its original time later.
 import { execFileSync } from 'node:child_process';
-import { ApiError, agentHeaders, api, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main } from './lib.mjs';
+import { ApiError, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main, outputText, sendOrQueue } from './lib.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
 const MAX_PATH = 500;
 const GIT_TIMEOUT_MS = 3000;
-
-/** Text output of the tool call (Bash: {stdout, stderr}; a plain string; anything else as JSON). */
-function outputText(resp) {
-  if (typeof resp === 'string') return resp;
-  if (resp && typeof resp === 'object') {
-    const parts = [resp.stdout, resp.output, resp.result].filter((v) => typeof v === 'string');
-    if (parts.length > 0) return parts.join('\n');
-  }
-  try {
-    return JSON.stringify(resp ?? '');
-  } catch {
-    return '';
-  }
-}
 
 /** Full SHA, message and changed files of a commit, or null when git fails (not a repo, other repo, timeout). */
 function gitCommit(sha, cwd) {
@@ -61,15 +48,25 @@ await main(async (input) => {
   const sha = commit ? commit.sha : short;
   const files = commit ? commit.files : [];
   const path = `/api/tasks/${encodeURIComponent(taskId)}/links`;
-  const headers = agentHeaders(state.agentId);
+  const send = (body) => sendOrQueue(path, { method: 'POST', body, agentId: state.agentId, sessionId });
   let linkedFiles = files.length;
+  let sent;
   try {
-    await api(path, { method: 'POST', headers, body: files.length > 0 ? { commits: [sha], files } : { commits: [sha] } });
+    sent = await send(files.length > 0 ? { commits: [sha], files } : { commits: [sha] });
   } catch (err) {
     // A file path the server rejects must not lose the commit link: retry with the SHA only.
     if (!(err instanceof ApiError && err.status === 400 && files.length > 0)) throw err;
-    await api(path, { method: 'POST', headers, body: { commits: [sha] } });
+    sent = await send({ commits: [sha] });
     linkedFiles = 0;
+  }
+  if (sent.status === 'queued') {
+    emit({
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: `AWM: server unreachable; commit ${sha.slice(0, 7)} link queued and will be sent when the board is back.`,
+      },
+    });
+    return;
   }
   const filesText = linkedFiles > 0 ? ` and ${linkedFiles} file(s)` : '';
   emit({
