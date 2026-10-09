@@ -48,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   blockedBy: 'dependencies',
   files: 'files',
   commits: 'commits',
+  prs: 'pull requests',
   deleted: 'trash',
 };
 

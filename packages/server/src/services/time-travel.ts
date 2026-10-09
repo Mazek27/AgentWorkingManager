@@ -62,6 +62,8 @@ export interface TaskState {
   deleted: boolean;
   files: string[];
   commits: string[];
+  /** Linked pull request URLs (task-level only). */
+  prs: string[];
   /** Every prerequisite edge (edges to deleted tasks included), sorted. */
   blockedBy: string[];
   subtasks: Map<string, SubtaskState>;
@@ -127,6 +129,7 @@ export function loadBoardState(db: Db, projectId: string): BoardState {
       deleted: t.deletedAt !== null,
       files: [...t.files],
       commits: [...t.commits],
+      prs: [...t.prs],
       blockedBy: [],
       subtasks: new Map(),
       unknown: new Set(),
@@ -200,22 +203,27 @@ function undoOrphanMove(rows: Map<string, { position: number } & Unknowing>, pay
   if (isMove && !patched) undoPositions(rows, payload);
 }
 
-/** Undoes a `links.changed` row: `before` when present, else the set difference (legacy rows lose the order). */
-function undoLinks(target: { files: string[]; commits: string[] } & Unknowing, payload: Record<string, unknown>): void {
-  const before = payload.before;
-  if (isRecord(before)) {
-    target.files = strings(before.files);
-    target.commits = strings(before.commits);
-    target.unknown.delete('files');
-    target.unknown.delete('commits');
-    return;
-  }
+type LinkKey = 'files' | 'commits' | 'prs';
+
+/**
+ * Undoes a `links.changed` row, list by list: `before` when it carries the list (`files` / `commits` always; `prs` only
+ * when the row changed the task's PRs), else the set difference of `added` / `removed` (legacy rows; a removal loses
+ * the order). Subtasks have no `prs`.
+ */
+function undoLinks(target: { files: string[]; commits: string[]; prs?: string[] } & Unknowing, payload: Record<string, unknown>): void {
+  const before = isRecord(payload.before) ? payload.before : undefined;
   const added = isRecord(payload.added) ? payload.added : {};
   const removed = isRecord(payload.removed) ? payload.removed : {};
-  for (const key of ['files', 'commits'] as const) {
+  const keys: LinkKey[] = target.prs ? ['files', 'commits', 'prs'] : ['files', 'commits'];
+  for (const key of keys) {
+    if (before && Object.hasOwn(before, key)) {
+      target[key] = strings(before[key]);
+      target.unknown.delete(key);
+      continue;
+    }
     const gone = strings(removed[key]);
     const fresh = strings(added[key]);
-    target[key] = [...target[key].filter((x) => !fresh.includes(x)), ...gone];
+    target[key] = [...(target[key] ?? []).filter((x) => !fresh.includes(x)), ...gone];
     if (gone.length > 0) target.unknown.add(key);
   }
 }
@@ -533,6 +541,21 @@ export function createTimeTravelService(
     return { set: next, payload: { ...diffLinks(prev, next), before: prev } };
   };
 
+  /** A task's PR list a change writes and its `links.changed` payload (task-level, with `before.prs`); null when unchanged. */
+  const prsWrite = (cur: { prs: string[] }, prs: string[] | undefined): { prs: string[]; payload: Record<string, unknown> } | null => {
+    if (prs === undefined) return null;
+    const added = prs.filter((u) => !cur.prs.includes(u));
+    const removed = cur.prs.filter((u) => !prs.includes(u));
+    return {
+      prs,
+      payload: {
+        added: { files: [], commits: [], ...(added.length > 0 ? { prs: added } : {}) },
+        removed: { files: [], commits: [], ...(removed.length > 0 ? { prs: removed } : {}) },
+        before: { prs: cur.prs },
+      },
+    };
+  };
+
   /**
    * Writes one task change (inside `ctx.mutate`); see `restore`. Queues the events of the regular services:
    * `task.changed` for the task, `question.changed` for its open questions when it goes to / comes back from the
@@ -566,6 +589,11 @@ export function createTimeTravelService(
     if (links) {
       Object.assign(set, links.set);
       rec('links.changed', { subtaskId: null, ...links.payload });
+    }
+    const prs = prsWrite(cur, f.prs);
+    if (prs) {
+      set.prs = prs.prs;
+      rec('links.changed', { subtaskId: null, ...prs.payload });
     }
     if (f.archived !== undefined) {
       set.archivedAt = f.archived ? ts : null;

@@ -1815,7 +1815,12 @@ describe('links', () => {
     expect(r).toMatchObject({ taskId: task.id, subtaskId: null, prs: [pr], added: { files: [], commits: [], prs: [pr] } });
     expect(linkActivity(task.id)[0]).toMatchObject({
       agentId: agent.id,
-      payload: { subtaskId: null, added: { files: [], commits: [], prs: [pr] }, removed: { files: [], commits: [] } },
+      payload: {
+        subtaskId: null,
+        added: { files: [], commits: [], prs: [pr] },
+        removed: { files: [], commits: [] },
+        before: { files: [], commits: [], prs: [] },
+      },
     });
     // Duplicates after normalising: no activity, no events, no `added.prs`.
     events.length = 0;
@@ -1832,6 +1837,7 @@ describe('links', () => {
       subtaskId: null,
       added: { files: [], commits: ['abc1234'] },
       removed: { files: [], commits: [] },
+      before: { files: [], commits: [] },
     });
     expect(svc.tasks.get(task.id)!.prs).toEqual([pr]);
     const [listed] = svc.tasks.list(project.id);
@@ -1871,6 +1877,7 @@ describe('links', () => {
       subtaskId: null,
       added: { files: [], commits: [], prs: [b] },
       removed: { files: [], commits: [], prs: [a] },
+      before: { files: [], commits: [], prs: [a] },
     });
     expect(svc.activity.listForTask(task.id, 50).some((x) => x.type === 'task.updated')).toBe(false);
     const n = linkActivity(task.id).length;
