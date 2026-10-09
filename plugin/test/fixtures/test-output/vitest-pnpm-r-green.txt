@@ -1,0 +1,25 @@
+Scope: 4 of 5 workspace projects
+packages/shared test$ echo "no tests in shared"
+packages/shared test: no tests in shared
+packages/shared test: Done
+packages/server test$ vitest run
+plugin test$ vitest run
+packages/web test$ vitest run --passWithNoTests
+packages/server test:  RUN  v4.1.11 C:/repo/packages/server
+packages/web test:  RUN  v4.1.11 C:/repo/packages/web
+plugin test:  RUN  v4.1.11 C:/repo/plugin
+packages/web test:  Test Files  182 passed (182)
+packages/web test:       Tests  788 passed (788)
+packages/web test:    Start at  11:41:02
+packages/web test:    Duration  20.08s (transform 81.74s, setup 0ms, import 194.52s, tests 6.52s, environment 21ms)
+packages/web test: Done
+packages/server test:  Test Files  96 passed (96)
+packages/server test:       Tests  1420 passed | 3 skipped (1423)
+packages/server test:    Start at  11:41:01
+packages/server test:    Duration  48.50s (transform 2.1s, setup 0ms, import 9.2s, tests 120.4s, environment 1ms)
+packages/server test: Done
+plugin test:  Test Files  10 passed (10)
+plugin test:       Tests  505 passed (505)
+plugin test:    Start at  11:41:00
+plugin test:    Duration  75.98s (transform 763ms, setup 0ms, import 2.52s, tests 188.14s, environment 1ms)
+plugin test: Done

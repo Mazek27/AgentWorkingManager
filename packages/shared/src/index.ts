@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 22 as const;
+export const AWM_PROTOCOL_VERSION = 23 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -88,6 +88,8 @@ export const LINK_LIMITS = {
   commitsPerCall: 50,
   filesPerEntity: 200,
   commitsPerEntity: 100,
+  prsPerCall: 20,
+  prsPerEntity: 20,
 } as const;
 
 /** A file path (repo-relative preferred); normalised server-side (slashes, `./`, rootPath prefix). */
@@ -97,6 +99,9 @@ export const CommitShaSchema = z
   .string()
   .trim()
   .regex(/^[0-9a-fA-F]{7,40}$/, 'commit must be a 7-40 char hex SHA');
+
+/** A pull request URL (http(s) only, safe as an `href`); query, hash and a trailing `/` are dropped server-side. */
+export const PrUrlSchema = z.url({ protocol: /^https?$/ }).max(500);
 
 export const LinksSchema = z.object({
   files: z.array(z.string()),
@@ -236,6 +241,41 @@ export const AgentSchema = z.object({
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
+// ---------------------------------------------------------------------------
+// Subtask effort (CONTRACT "Subtask effort")
+// ---------------------------------------------------------------------------
+
+/**
+ * Measured effort of a subtask, as sent (normally by the AWM plugin): wall-clock seconds and, when the transcript was
+ * readable, token counts. `inputTokens` = input + cache-creation tokens; cache reads are separate.
+ */
+export const EffortInput = z.object({
+  seconds: z.number().int().min(0).max(30 * 24 * 3600),
+  inputTokens: z.number().int().min(0).optional(),
+  outputTokens: z.number().int().min(0).optional(),
+  cacheReadTokens: z.number().int().min(0).optional(),
+});
+export type EffortInput = z.infer<typeof EffortInput>;
+
+/** Stored effort: the input plus when it was measured and by whom (both stamped by the server; null agent = UI / REST). */
+export const EffortSchema = EffortInput.extend({ measuredAt: Timestamp, agentId: Id.nullable() });
+export type Effort = z.infer<typeof EffortSchema>;
+
+const Count = z.number().int().nonnegative();
+
+/** `TaskDetail.effort`: sums over the task's live subtasks with effort. */
+export const EffortTotalsSchema = z.object({
+  seconds: Count,
+  inputTokens: Count,
+  outputTokens: Count,
+  cacheReadTokens: Count,
+  /** Live subtasks with effort. */
+  measured: Count,
+  /** Of those, the ones with token counts. */
+  withTokens: Count,
+});
+export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
+
 export const SubtaskSchema = z.object({
   id: Id,
   taskId: Id,
@@ -254,6 +294,8 @@ export const SubtaskSchema = z.object({
    * and the parent task is live. MCP results omit it while null.
    */
   deletedAt: Timestamp.nullable(),
+  /** Measured time / tokens (CONTRACT "Subtask effort"), else null. MCP results omit it while null. */
+  effort: EffortSchema.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -441,6 +483,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   orphaned: z.boolean(),
   /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
   openQuestions: z.number().int(),
+  /** Number of pull requests linked to the task (CONTRACT "Links"); the URLs are on the detail only. */
+  prCount: z.number().int(),
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
 });
@@ -1287,6 +1331,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   files: z.array(z.string()),
   /** Commit SHAs linked to the task itself; only on the detail. */
   commits: z.array(z.string()),
+  /** Pull request URLs linked to the task (task-level only); only on the detail. */
+  prs: z.array(z.string()),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -1304,6 +1350,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   noteEntriesTotal: z.number().int(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
+  /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
+  effort: EffortTotalsSchema.nullable(),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -1800,6 +1848,8 @@ export const UpdateTaskInput = z.object({
   files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
   /** REPLACES the task's linked commits (`[]` clears); use add_links to append. */
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
+  /** REPLACES the task's linked pull request URLs (`[]` clears); use add_links to append. */
+  prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerEntity).optional(),
   /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
   /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
@@ -1831,6 +1881,8 @@ export const UpdateSubtaskInput = z.object({
   files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerEntity).optional(),
   /** REPLACES the subtask's linked commits (`[]` clears). */
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
+  /** Measured effort (normally sent by the AWM plugin); REPLACES the stored one, null clears. */
+  effort: EffortInput.nullable().optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
@@ -1869,9 +1921,15 @@ export const AddLinksInput = z
     subtaskId: Id.optional(),
     files: z.array(FilePathSchema).max(LINK_LIMITS.filesPerCall).optional(),
     commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
+    /** Pull request URLs; task-level only (400 together with `subtaskId`). */
+    prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
   })
-  .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) > 0, {
-    message: 'provide files or commits',
+  .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
+    message: 'provide files, commits or prs',
+  })
+  .refine((v) => !(v.subtaskId && v.prs?.length), {
+    message: 'prs are task-level: omit subtaskId',
+    path: ['prs'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 
@@ -1881,7 +1939,10 @@ export const LinksResultSchema = z.object({
   subtaskId: Id.nullable(),
   files: z.array(z.string()),
   commits: z.array(z.string()),
-  added: LinksSchema,
+  /** The task's linked pull request URLs (also for a subtask target: PRs are task-level). */
+  prs: z.array(z.string()),
+  /** What this call added; `prs` only when it added any. */
+  added: LinksSchema.extend({ prs: z.array(z.string()).optional() }),
 });
 export type LinksResult = z.infer<typeof LinksResultSchema>;
 
@@ -2147,6 +2208,36 @@ export const AgentMetricsSchema = z.object({
 });
 export type AgentMetrics = z.infer<typeof AgentMetricsSchema>;
 
+/** At most this many rows in `ProjectMetrics.effort.steps`. */
+export const METRICS_EFFORT_STEPS_MAX = 100;
+
+/**
+ * Effort of one step: the live subtasks measured in the window whose titles match after trim + lower-case
+ * (`title` = the most recently measured original title). Seconds are wall-clock; token averages cover only the
+ * entries with token counts (null when none has them).
+ */
+export const StepEffortSchema = z.object({
+  title: z.string(),
+  count: Count,
+  totalSeconds: Count,
+  avgSeconds: z.number().nonnegative(),
+  avgInputTokens: z.number().nonnegative().nullable(),
+  avgOutputTokens: z.number().nonnegative().nullable(),
+});
+export type StepEffort = z.infer<typeof StepEffortSchema>;
+
+/** Effort per measuring agent (`agentId` null = UI / REST, METRICS_UI_AGENT_NAME); same averages as StepEffort. */
+export const AgentEffortSchema = z.object({
+  agentId: Id.nullable(),
+  name: z.string(),
+  count: Count,
+  totalSeconds: Count,
+  avgSeconds: z.number().nonnegative(),
+  avgInputTokens: z.number().nonnegative().nullable(),
+  avgOutputTokens: z.number().nonnegative().nullable(),
+});
+export type AgentEffort = z.infer<typeof AgentEffortSchema>;
+
 /** `GET /api/projects/:id/metrics`: derived from the activity log on read; durations in ms. */
 export const ProjectMetricsSchema = z.object({
   projectId: Id,
@@ -2172,6 +2263,11 @@ export const ProjectMetricsSchema = z.object({
   tasks: z.array(TaskMetricsSchema),
   /** Actors with a session or a completion in the window: longest total session time first. */
   agents: z.array(AgentMetricsSchema),
+  /** Measured subtask effort in the window (CONTRACT "Subtask effort"). */
+  effort: z.object({
+    steps: z.array(StepEffortSchema),
+    agents: z.array(AgentEffortSchema),
+  }),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 
@@ -2295,6 +2391,7 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'deleted',
   'files',
   'commits',
+  'prs',
   'blockedBy',
   'priority',
   /** The task's label ids, sorted. */

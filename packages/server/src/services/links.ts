@@ -93,6 +93,24 @@ export function mergeCommits(existing: string[], incoming: string[]): Merge {
   return { next, added };
 }
 
+/** Normalises a pull request URL: trim, drop the query and the hash, strip trailing `/`. */
+export function normalizePrUrl(u: string): string {
+  return u.trim().replace(/#.*$/, '').replace(/\?.*$/, '').replace(/\/+$/, '');
+}
+
+/** Appends normalised, not yet present PR URLs (exact match after normalising) in order. */
+export function mergePrs(existing: string[], incoming: string[]): Merge {
+  const next = [...existing];
+  const added: string[] = [];
+  for (const raw of incoming) {
+    const u = normalizePrUrl(raw);
+    if (!u || next.includes(u)) continue;
+    next.push(u);
+    added.push(u);
+  }
+  return { next, added };
+}
+
 /** Normalised, de-duplicated lists (the value a replace writes). */
 export function normalizeLinks(input: Partial<Links>, rootPath: string | null): Partial<Links> {
   return {

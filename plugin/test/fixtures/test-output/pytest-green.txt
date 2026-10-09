@@ -1,0 +1,9 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.1, pytest-8.0.0, pluggy-1.4.0
+rootdir: /repo
+collected 122 items
+
+tests/test_api.py ..........................................             [ 34%]
+tests/test_models.py ......................................s.s.......... [100%]
+
+======================= 120 passed, 2 skipped in 4.56s ========================

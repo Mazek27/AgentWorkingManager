@@ -919,8 +919,9 @@ describe('migration 0027_views', () => {
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
 
-    expect(runMigrations(sqlite, MIGRATIONS)).toEqual(['0027_views']);
-    expect(runMigrations(sqlite, MIGRATIONS)).toEqual([]);
+    const upTo0027 = MIGRATIONS.filter((m) => m.id < '0028');
+    expect(runMigrations(sqlite, upTo0027)).toEqual(['0027_views']);
+    expect(runMigrations(sqlite, upTo0027)).toEqual([]);
 
     const add = sqlite.prepare(
       'INSERT INTO views (id, project_id, name, tab, query, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -980,6 +981,89 @@ describe('migration 0021_agent_cleanup', () => {
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
     expect(services.agents.mustGet('a').removedAt).toBeNull();
+    sqlite.close();
+  });
+});
+
+describe('migration 0028_task_prs', () => {
+  it('adds tasks.prs after the 0023_review_gate rebuild (existing tasks read as [] and prCount 0); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
+
+    // The review gate rebuilds `tasks` first; prs comes after it.
+    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0028'))).toEqual([
+      '0023_review_gate',
+      '0024_leases',
+      '0025_task_priority_wip',
+      '0026_labels',
+      '0027_views',
+    ]);
+    const upTo0028 = MIGRATIONS.filter((m) => m.id < '0029');
+    expect(runMigrations(sqlite, upTo0028)).toEqual(['0028_task_prs']);
+    expect(runMigrations(sqlite, upTo0028)).toEqual([]);
+    expect(sqlite.prepare('SELECT prs FROM tasks WHERE id = ?').pluck().get('t')).toBe('[]');
+
+    // The services read the current schema (later migrations too).
+    runMigrations(sqlite, MIGRATIONS);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.tasks.get('t')).toMatchObject({ prs: [], prCount: 0 });
+    expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
+    // A corrupt value never breaks the lists: prCount reads 0.
+    sqlite.prepare('UPDATE tasks SET prs = ? WHERE id = ?').run('not json', 't');
+    expect(services.tasks.list('p')[0]).toMatchObject({ prCount: 0 });
+    sqlite.close();
+  });
+
+  it('the full chain keeps tasks.prs and the in_review status (the rebuild ran before the column was added)', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS);
+    const ids = MIGRATIONS.map((m) => m.id);
+    expect(ids.indexOf('0028_task_prs')).toBeGreaterThan(ids.indexOf('0023_review_gate'));
+    expect(ids.indexOf('0029_subtask_effort')).toBe(ids.length - 1);
+    const cols = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    expect(cols('tasks')).toContain('prs');
+    expect(cols('subtasks')).toContain('effort');
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare("INSERT INTO tasks (id, project_id, title, status, prs, created_at, updated_at) VALUES (?, ?, ?, 'in_review', ?, ?, ?)")
+      .run('t', 'p', 'T', '["https://github.com/o/r/pull/1"]', ts, ts);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.tasks.get('t')).toMatchObject({ status: 'in_review', prs: ['https://github.com/o/r/pull/1'], prCount: 1 });
+    sqlite.close();
+  });
+});
+
+describe('migration 0029_subtask_effort', () => {
+  it('adds subtasks.effort (existing subtasks read as null, the detail has no effort); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0029'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('s', 't', 'S', ts, ts);
+
+    const upTo0029 = MIGRATIONS.filter((m) => m.id < '0030');
+    expect(runMigrations(sqlite, upTo0029)).toEqual(['0029_subtask_effort']);
+    expect(runMigrations(sqlite, upTo0029)).toEqual([]);
+    expect(sqlite.prepare('SELECT effort FROM subtasks WHERE id = ?').pluck().get('s')).toBeNull();
+
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    const detail = services.tasks.get('t')!;
+    expect(detail.subtasks[0]).toMatchObject({ id: 's', effort: null });
+    expect(detail.effort).toBeNull();
     sqlite.close();
   });
 });

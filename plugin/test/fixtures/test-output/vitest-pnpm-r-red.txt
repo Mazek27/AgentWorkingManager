@@ -1,0 +1,21 @@
+Scope: 4 of 5 workspace projects
+packages/web test$ vitest run --passWithNoTests
+plugin test$ vitest run
+packages/web test:  RUN  v4.1.11 C:/repo/packages/web
+plugin test:  RUN  v4.1.11 C:/repo/plugin
+plugin test:  ❯ test/outbox.test.mjs (29 tests | 2 failed) 5511ms
+plugin test:      × a spent budget gives partial 997ms
+plugin test:      × replay keeps the order 12ms
+packages/web test:  Test Files  182 passed (182)
+packages/web test:       Tests  788 passed (788)
+packages/web test:    Duration  20.08s (transform 81.74s, setup 0ms, import 194.52s, tests 6.52s, environment 21ms)
+plugin test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+plugin test:  FAIL  test/outbox.test.mjs > replayOutbox > a spent budget gives partial
+plugin test: AssertionError: expected 757 to be less than 250
+plugin test:  FAIL  test/outbox.test.mjs > replayOutbox > replay keeps the order
+plugin test: AssertionError: expected [ 'b', 'a' ] to deeply equal [ 'a', 'b' ]
+plugin test:  Test Files  1 failed | 9 passed (10)
+plugin test:       Tests  2 failed | 503 passed (505)
+plugin test:    Duration  75.98s (transform 763ms, setup 0ms, import 2.52s, tests 188.14s, environment 1ms)
+plugin test: Failed
+[ELIFECYCLE] Test failed. See above for more details.

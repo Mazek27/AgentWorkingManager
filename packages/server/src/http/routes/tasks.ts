@@ -19,6 +19,7 @@ import {
 } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { AGENT_HEADER, actorFrom } from '../actor.js';
+import { originalTimestamp } from '../original-time.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 export function taskRoutes(s: Services) {
@@ -108,12 +109,12 @@ export function taskRoutes(s: Services) {
 
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
-    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
-    return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
@@ -142,7 +143,7 @@ export function taskRoutes(s: Services) {
   app.post('/:id/links', async (c) => {
     const input = await parseBody(c, AddLinksInput);
     const id = c.req.param('id');
-    s.tasks.addLinks(id, input, actorFrom(c, s));
+    s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c) });
     return c.json(s.tasks.mustGet(id));
 
   });

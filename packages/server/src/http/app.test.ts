@@ -1069,6 +1069,7 @@ describe('links over REST', () => {
     id: string;
     files: string[];
     commits: string[];
+    effort: Record<string, number> | null;
     subtasks: Array<{ id: string; files: string[]; commits: string[] }>;
     activity: Array<{ type: string; agentId: string | null; agentName: string | null }>;
   };
@@ -1106,6 +1107,28 @@ describe('links over REST', () => {
     expect(await res.json()).toMatchObject({ error: 'Too many files linked (max 200)' });
   });
 
+  it('POST /api/tasks/:id/links links PRs to the task; 400 with subtaskId or a non-http URL; 409 over 20; PATCH prs replaces', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const pr = 'https://github.com/o/r/pull/5';
+    const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: [`${pr}/`] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: t.id, prs: [pr], prCount: 1 });
+    const withSub = await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: t.subtasks[0]!.id, prs: [pr] }));
+    expect(withSub.status).toBe(400);
+    expect(JSON.stringify(await withSub.json())).toContain('prs are task-level: omit subtaskId');
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: ['javascript:alert(1)'] }))).status).toBe(400);
+    const many = Array.from({ length: 20 }, (_, i) => `https://github.com/o/r/pull/${100 + i}`);
+    const over = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: many }));
+    expect(over.status).toBe(409);
+    expect(await over.json()).toMatchObject({ error: 'Too many PRs linked (max 20)' });
+    const listed = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as Array<Record<string, unknown>>;
+    expect(listed[0]).toMatchObject({ prCount: 1 });
+    expect(listed[0]).not.toHaveProperty('prs');
+    const patched = await app.request(`/api/tasks/${t.id}`, json('PATCH', { prs: [] }));
+    expect(await patched.json()).toMatchObject({ prs: [], prCount: 0 });
+  });
+
   it('PATCH /api/tasks/:id and /api/subtasks/:id replace files/commits', async () => {
     const p = await createProject();
     const t = await createTask(p.id);
@@ -1117,6 +1140,23 @@ describe('links over REST', () => {
     expect(subRes.status).toBe(200);
     expect(await subRes.json()).toMatchObject({ id: subId, commits: ['def5678'], files: [] });
     expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { commits: ['nope'] }))).status).toBe(400);
+  });
+
+  it('PATCH /api/subtasks/:id effort: stamped with the header agent, null clears, 400 for invalid values', async () => {
+    const { agent } = services.agents.register({ name: 'measurer', project: 'demo' });
+    const t = await createTask(agent.projectId);
+    const subId = t.subtasks[0]!.id;
+    const headers = { 'content-type': 'application/json', 'x-awm-agent-id': agent.id };
+    const res = await app.request(`/api/subtasks/${subId}`, { ...json('PATCH', { effort: { seconds: 30, outputTokens: 7 } }), headers });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: subId, status: 'todo', effort: { seconds: 30, outputTokens: 7, agentId: agent.id } });
+    const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail;
+    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1 });
+    const cleared = await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort: null }));
+    expect(await cleared.json()).toMatchObject({ effort: null });
+    for (const effort of [{ seconds: -1 }, { seconds: 1.5 }, { seconds: 31 * 24 * 3600 }, { inputTokens: 5 }]) {
+      expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort }))).status, JSON.stringify(effort)).toBe(400);
+    }
   });
 
   it('links via x-awm-agent-id are attributed to the agent', async () => {
@@ -1145,6 +1185,177 @@ describe('links over REST', () => {
     expect(await cleared.json()).toMatchObject({ repoUrl: null });
     const created = await app.request('/api/projects', json('POST', { name: 'withrepo', repoUrl: 'http://git.local/r/' }));
     expect(await created.json()).toMatchObject({ repoUrl: 'http://git.local/r' });
+  });
+});
+
+describe('x-awm-original-timestamp (hook outbox replay)', () => {
+  type Detail = {
+    id: string;
+    updatedAt: string;
+    subtasks: Array<{ id: string; title: string; status: string; updatedAt: string }>;
+    activity: Array<{ type: string; createdAt: string }>;
+    noteEntries: Array<{ body: string; createdAt: string }>;
+  };
+  const createTask = async (projectId: string) => {
+    const res = await app.request('/api/tasks', json('POST', { projectId, title: 'T', subtasks: ['s1'] }));
+    return (await res.json()) as Detail;
+  };
+  const withOriginal = (init: RequestInit, ts: string): RequestInit => ({
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'x-awm-original-timestamp': ts },
+  });
+  const recent = (iso: string) => Math.abs(Date.now() - Date.parse(iso)) < 10_000;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  /** Waits a few ms, then returns "now": strictly ordered times for writes made around it. */
+  const later = async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    const at = new Date().toISOString();
+    await new Promise((r) => setTimeout(r, 5));
+    return at;
+  };
+
+  it('POST links / notes with a past header date the activity row and the note entry; updatedAt stays now', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const past = ago(2 * 60 * 60 * 1000);
+
+    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { commits: ['abc1234'] }), past));
+    expect(links.status).toBe(200);
+    const afterLinks = (await links.json()) as Detail;
+    expect(afterLinks.activity.find((a) => a.type === 'links.changed')!.createdAt).toBe(past);
+    expect(recent(afterLinks.updatedAt)).toBe(true);
+
+    const subId = t.subtasks[0]!.id;
+    const note = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'queued', subtaskId: subId }), past));
+    expect(note.status).toBe(200);
+    const d = (await note.json()) as Detail;
+    expect(d.noteEntries.find((e) => e.body === 'queued')!.createdAt).toBe(past);
+    expect(d.activity.find((a) => a.type === 'note.added')!.createdAt).toBe(past);
+    expect(recent(d.updatedAt)).toBe(true);
+    expect(recent(d.subtasks[0]!.updatedAt)).toBe(true);
+  });
+
+  it('a header too far in the future, older than 7 days or garbage is ignored (now), never a 400', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const bad = [new Date(Date.now() + 5 * 60 * 1000).toISOString(), ago(8 * 24 * 60 * 60 * 1000), 'yesterday', '2026-10-01 10:00'];
+    for (const [i, ts] of bad.entries()) {
+      const res = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: `n${i}` }), ts));
+      expect(res.status, ts).toBe(200);
+      const d = (await res.json()) as Detail;
+      expect(recent(d.noteEntries.find((e) => e.body === `n${i}`)!.createdAt), ts).toBe(true);
+      expect(recent(d.activity[0]!.createdAt), ts).toBe(true);
+    }
+    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { files: ['a.ts'] }), 'garbage'));
+    expect(links.status).toBe(200);
+    expect(recent(((await links.json()) as Detail).activity[0]!.createdAt)).toBe(true);
+  });
+
+  it('a write carrying the header (valid or not) is attributed to the agent but does not refresh its lastSeenAt', async () => {
+    const { agent } = services.agents.register({ name: 'replayer', project: 'demo' });
+    const t = await createTask(agent.projectId);
+    const subId = t.subtasks[0]!.id;
+    const pause = () => new Promise((r) => setTimeout(r, 5));
+    const asAgent = (init: RequestInit, ts?: string): RequestInit => {
+      const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agent.id };
+      if (ts !== undefined) headers['x-awm-original-timestamp'] = ts;
+      return { ...init, headers };
+    };
+    const seen = () => services.agents.get(agent.id)!.lastSeenAt;
+    const before = seen();
+    await pause();
+    const writes: Array<[string, RequestInit]> = [
+      [`/api/tasks/${t.id}/links`, json('POST', { commits: ['abc1234'] })],
+      [`/api/tasks/${t.id}/notes`, json('POST', { text: 'replayed' })],
+      [`/api/tasks/${t.id}/subtasks/sync`, json('PUT', { items: [{ title: 's1', status: 'in_progress' }] })],
+      [`/api/subtasks/${subId}`, json('PATCH', { status: 'done' })],
+    ];
+    for (const [i, [url, init]] of writes.entries()) {
+      const res = await app.request(url, asAgent(init, i % 2 === 0 ? ago(60_000) : 'garbage'));
+      expect(res.status, url).toBe(200);
+    }
+    expect(seen()).toBe(before);
+    const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as {
+      activity: Array<{ type: string; agentId: string | null }>;
+    };
+    for (const type of ['links.changed', 'note.added', 'subtask.status_changed']) {
+      expect(detail.activity.find((a) => a.type === type)?.agentId, type).toBe(agent.id);
+    }
+
+    // Control: the same write without the header is a heartbeat.
+    await app.request(`/api/tasks/${t.id}/notes`, asAgent(json('POST', { text: 'live' })));
+    expect(seen()).not.toBe(before);
+  });
+
+  it('PATCH: a replayed status older than the live change is skipped (other fields apply); a newer one applies', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const subId = t.subtasks[0]!.id;
+    const queuedAt = await later(); // queued while the server was down, before the live "done" below
+    await later();
+    expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { status: 'done' }))).status).toBe(200);
+    const statusRows = async () =>
+      ((await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail).activity.filter((a) => a.type === 'subtask.status_changed');
+    const before = (await statusRows()).length;
+
+    const stale = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'in_progress', effort: { seconds: 12 } }), queuedAt),
+    );
+    expect(stale.status).toBe(200);
+    const kept = (await stale.json()) as { status: string; effort: { seconds: number } | null };
+    expect(kept.status).toBe('done');
+    expect(kept.effort?.seconds).toBe(12);
+    expect(await statusRows()).toHaveLength(before);
+
+    // Newer than the subtask's last change (a time up to 60 s ahead clamps to now): applied.
+    const newer = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'in_progress' }), new Date(Date.now() + 30_000).toISOString()));
+    expect(((await newer.json()) as { status: string }).status).toBe('in_progress');
+    expect(await statusRows()).toHaveLength(before + 1);
+
+    // An invalid header is "now" (no guard), as before.
+    const garbage = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'done' }), 'garbage'));
+    expect(((await garbage.json()) as { status: string }).status).toBe('done');
+  });
+
+  it('sync: the guard applies per subtask; writes of one outage replayed in order all apply', async () => {
+    const p = await createProject();
+    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }));
+    const t = (await created.json()) as Detail;
+    const [a, b] = t.subtasks;
+    const t0 = await later();
+    await later();
+    // Live after the outage started: a was finished.
+    await app.request(`/api/subtasks/${a!.id}`, json('PATCH', { status: 'done' }));
+    const t1 = await later();
+    const t2 = await later();
+
+    // Replayed in order: a sync (t0), a note on b (t1), then b done (t2).
+    const sync = await app.request(
+      `/api/tasks/${t.id}/subtasks/sync`,
+      withOriginal(json('PUT', { items: [{ title: 'a', status: 'in_progress' }, { title: 'b', status: 'in_progress' }, { title: 'c', status: 'in_progress' }] }), t0),
+    );
+    const afterSync = (await sync.json()) as Detail;
+    const status = (d: Detail) => Object.fromEntries(d.subtasks.map((s) => [s.title, s.status]));
+    expect(status(afterSync)).toEqual({ a: 'done', b: 'in_progress', c: 'in_progress' });
+    const c = afterSync.subtasks.find((s) => s.title === 'c')!;
+    expect(c.updatedAt).toBe(t0); // created by the replay: dated by it, so later replayed changes still apply
+
+    await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'step report', subtaskId: b!.id }), t1));
+    const done = await app.request(`/api/subtasks/${b!.id}`, withOriginal(json('PATCH', { status: 'done' }), t2));
+    expect(((await done.json()) as { status: string }).status).toBe('done');
+    const doneC = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 'c', status: 'done' }] }), t2));
+    expect(status((await doneC.json()) as Detail)).toEqual({ a: 'done', b: 'done', c: 'done' });
+  });
+
+  it('a header up to 60 s ahead clamps to now', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const soon = new Date(Date.now() + 30_000).toISOString();
+    const res = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'soon' }), soon));
+    const entry = ((await res.json()) as Detail).noteEntries.find((e) => e.body === 'soon')!;
+    expect(Date.parse(entry.createdAt)).toBeLessThanOrEqual(Date.now());
+    expect(recent(entry.createdAt)).toBe(true);
   });
 });
 

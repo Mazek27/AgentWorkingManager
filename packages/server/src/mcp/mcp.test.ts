@@ -137,11 +137,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(tools.filter((t) => /view/.test(t.name))).toEqual([]);
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits']),
+      expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits', 'prs']),
     );
     const addLinks = tools.find((t) => t.name === 'add_links');
     expect(Object.keys(addLinks?.inputSchema.properties ?? {}).sort()).toEqual(
-      ['agentId', 'commits', 'files', 'subtaskId', 'taskId'].sort(),
+      ['agentId', 'commits', 'files', 'prs', 'subtaskId', 'taskId'].sort(),
     );
   });
 
@@ -486,7 +486,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('blockedBy');
   });
 
-  it('instructions cover priority order, priority and labels on create, and wipWarning (protocol 22)', () => {
+  it('instructions cover priority order, priority and labels on create, and wipWarning (since protocol 22)', () => {
     const text = client.getInstructions() ?? '';
     expect(text).toContain('claimableTasks lists your own tasks first, then the others by priority');
     expect(text).toContain('take the highest-priority ready task');
@@ -796,7 +796,14 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   });
 
   describe('links', () => {
-    type LinksRes = { taskId: string; subtaskId: string | null; files: string[]; commits: string[]; added: { files: string[]; commits: string[] } };
+    type LinksRes = {
+      taskId: string;
+      subtaskId: string | null;
+      files: string[];
+      commits: string[];
+      prs: string[];
+      added: { files: string[]; commits: string[]; prs?: string[] };
+    };
 
     it('add_links links files and commits to a task and a subtask and returns a small result', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l1', project: 'links-a', rootPath: '/repo' });
@@ -807,6 +814,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         subtaskId: null,
         files: ['src/a.ts', 'b.ts'],
         commits: ['abc1234'],
+        prs: [],
         added: { files: ['src/a.ts', 'b.ts'], commits: ['abc1234'] },
       });
       const sub = t.subtasks[0]!;
@@ -831,7 +839,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'L' });
       const cases: [Record<string, unknown>, RegExp][] = [
         [{ commits: ['not-a-sha'] }, /7-40 char hex SHA/],
-        [{}, /provide files or commits/],
+        [{}, /provide files, commits or prs/],
+        [{ prs: ['ftp://x/pull/1'] }, /Invalid|URL|protocol/i],
         [{ files: ['x'.repeat(501)] }, /Input validation|Invalid input/],
         [{ subtaskId: 'nope', files: ['a.ts'] }, /Subtask not found: nope/],
       ];
@@ -843,6 +852,30 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const unknown = (await client.callTool({ name: 'add_links', arguments: { taskId: 'nope', files: ['a'] } })) as CallToolResult;
       expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
       expect((await call<TaskDetail>('get_task', { taskId: t.id })).files).toEqual([]);
+    });
+
+    it('add_links links PR URLs to the task only; update_task prs replaces them', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l3', project: 'links-c' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'P', subtasks: ['step'] });
+      const pr = 'https://github.com/o/r/pull/12';
+      const r = await call<LinksRes>('add_links', { taskId: t.id, agentId, prs: [`${pr}/`], commits: ['abc1234'] });
+      expect(r).toMatchObject({ prs: [pr], added: { prs: [pr], commits: ['abc1234'] } });
+      const again = await call<LinksRes>('add_links', { taskId: t.id, agentId, prs: [`${pr}?x=1`] });
+      expect(again.added).toEqual({ files: [], commits: [] });
+
+      const sub = (await client.callTool({
+        name: 'add_links',
+        arguments: { taskId: t.id, subtaskId: t.subtasks[0]!.id, agentId, prs: [pr] },
+      })) as CallToolResult;
+      expect(sub.isError).toBe(true);
+      expect((sub.content[0] as { text: string }).text).toMatch(/prs are task-level: omit subtaskId/);
+
+      expect((await call<TaskDetail>('get_task', { taskId: t.id })).prs).toEqual([pr]);
+      const listed = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId });
+      expect(listed.tasks[0]).toMatchObject({ prCount: 1 });
+      expect(listed.tasks[0]).not.toHaveProperty('prs');
+      const replaced = await call<TaskDetail>('update_task', { taskId: t.id, agentId, prs: ['https://github.com/o/r/pull/13'] });
+      expect(replaced.prs).toEqual(['https://github.com/o/r/pull/13']);
     });
   });
 
@@ -1547,6 +1580,46 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(v).toMatchObject({ agentName: 'hist', subtaskId: null });
       expect(v!.body).toBe('Draft.');
       expect(services.noteVersions.list(t.id, t.subtasks[0]!.id).map((x) => x.body)).toEqual(['x']);
+    });
+  });
+
+  describe('subtask effort', () => {
+    it('update_subtask effort stores it stamped with the agent; results omit effort while null', async () => {
+      const { tools } = await client.listTools();
+      type Schema = { description?: string; properties?: Record<string, Schema> };
+      const schema = tools.find((t) => t.name === 'update_subtask')?.inputSchema as Schema;
+      expect(schema.properties?.effort?.description).toContain('normally sent by the AWM plugin');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'eff', project: 'eff-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, title: 'Effort', subtasks: ['a', 'b'], agentId });
+      expect(Object.keys(t)).not.toContain('effort');
+      expect(Object.keys(t.subtasks[0]!)).not.toContain('effort');
+
+      const sub = await call<Subtask>('update_subtask', {
+        subtaskId: t.subtasks[0]!.id,
+        agentId,
+        effort: { seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000 },
+      });
+      expect(sub.effort).toEqual({
+        seconds: 120,
+        inputTokens: 2000,
+        outputTokens: 100,
+        cacheReadTokens: 50000,
+        measuredAt: expect.any(String),
+        agentId,
+      });
+      expect(sub.status).toBe('todo');
+      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      expect(detail.status).toBe('todo');
+      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1 });
+      expect(Object.keys(detail.subtasks[1]!)).not.toContain('effort');
+      expect(detail.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'] } });
+
+      const bad = (await client.callTool({
+        name: 'update_subtask',
+        arguments: { subtaskId: t.subtasks[0]!.id, agentId, effort: { seconds: -1 } },
+      })) as CallToolResult;
+      expect(bad.isError).toBe(true);
     });
   });
 

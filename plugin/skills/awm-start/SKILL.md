@@ -13,7 +13,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `name`: that agent name (the per-session name from the session-start context, `claude-code-<first 6 chars of the session id>`); if there is none, `"claude-code"`. Parallel sessions must not share a name: the server merges same-name agents in a project into one `agentId`.
    - `project`: the repository name: the folder name of the main checkout (also inside a git worktree such as `<repo>/.claude/worktrees/<name>`, use `<repo>`'s name); the `project "..."` of the session-start context when it names one; when the repository has .claude/awm.json with a "project" value, use that name
    - `rootPath`: the main checkout's absolute path
-   - `protocolVersion`: `22` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `23` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId` (they match the plugin's when you used its name and project). If the result has `protocolNotice`, tell the user in one line, then continue.
 
@@ -35,7 +35,7 @@ Connect this session to the AWM task board, show what is open, and start working
 ## While working
 
 - `update_subtask` → `in_progress` right before each step, → `done` right after it. One step at a time.
-- After each commit: `add_links` with the commit SHA and the key files you changed (repo-relative paths) on the task, or on the step with `subtaskId`. Links append and are de-duplicated.
+- After each commit: `add_links` with the commit SHA and the key files you changed (repo-relative paths) on the task, or on the step with `subtaskId`. Links append and are de-duplicated. The AWM plugin links commits and the PRs of `gh pr create` / `gh pr merge` itself; a PR opened or merged another way (e.g. the GitHub MCP): `add_links` with `prs: [url]` on the task (task-level only, never with `subtaskId`).
 - Blocked by something external: set the subtask (or task) to `blocked` and `add_note` with the reason and what is needed.
 - Need a human decision: `ask_human` with the `taskId` (one clear question; `options` for a short choice), then `wait_for_answer` (repeat while it returns `timedOut: true`) or continue with other steps and read the answer later from `get_task` `questions`. `cancel_question` when no longer needed. Do not use `blocked` for questions.
 - Finished: `update_task` with `status: "done"` and `summary: {changed, files, remaining}` (`changed`: what you did in 1-3 sentences; `files`: paths you created or edited, repo-relative, also linked to the task; `remaining`: follow-ups or known issues, `""` if none). It is the handoff the next agent reads; if the result has a `hint`, you forgot it. Pass the same `summary` when handing off unfinished work. If the project has a Definition of Done (`definitionOfDone` from `register_agent` / `get_task`), check each item and pass `dodConfirmed` = the ids of the items you actually verified (never an unchecked one); a `dodWarning` in the result lists the unconfirmed ones: verify them and call `update_task` again with all verified ids, or explain in `add_note` why they do not apply.

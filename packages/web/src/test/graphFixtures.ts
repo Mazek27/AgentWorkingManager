@@ -27,6 +27,7 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     isReady: true,
     orphaned: false,
     openQuestions: 0,
+    prCount: 0,
     labels: [],
     ...extra,
   };

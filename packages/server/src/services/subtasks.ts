@@ -1,5 +1,5 @@
 import { asc, eq, max } from 'drizzle-orm';
-import type { AddSubtasksInput, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
+import type { AddSubtasksInput, Effort, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -9,6 +9,7 @@ import type { Actor, ServiceContext } from './context.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
+import { isStaleReplay, subtaskStamp } from './replay.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
@@ -23,8 +24,9 @@ export function createSubtasksService(
 ) {
   const { db } = ctx;
 
+  // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
-    if (actor?.agentId) deps.agents.touch(actor.agentId);
+    if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
   };
 
   /** The subtask row, deleted ones included (callers check `deletedAt`). */
@@ -101,8 +103,13 @@ export function createSubtasksService(
     /**
      * A status change promotes a `todo` parent task to `in_progress` (CONTRACT status rules).
      * `files` / `commits` REPLACE the subtask's links (`links.changed`; bumps the task, never promotes it).
+     * `effort` REPLACES the measured effort, stamped with `measuredAt` = now and the actor's agent (null clears; CONTRACT
+     * "Subtask effort"): its own `subtask.updated {changed: ['effort'], effort}` row; never a status change or promotion.
+     * `opts.at` (ISO; a replayed hook write, CONTRACT "Original timestamp (hook outbox)"): a status change is skipped
+     * (nothing recorded) when the subtask changed after that time; the other fields still apply; `updatedAt` becomes
+     * `at` (never earlier than before) instead of now.
      */
-    update(id: string, input: UpdateSubtaskInput, actor?: Actor): Subtask {
+    update(id: string, input: UpdateSubtaskInput, actor?: Actor, opts: { at?: string } = {}): Subtask {
       const result = ctx.mutate(() => {
         const { sub, task } = mustGetWithTask(id);
         const patch: SubtaskPatch = {};
@@ -111,7 +118,8 @@ export function createSubtasksService(
           if (value !== undefined && value !== sub[key]) Object.assign(patch, { [key]: value });
         }
         const changed = Object.keys(patch);
-        const statusChanged = input.status !== undefined && input.status !== sub.status;
+        // A replayed status older than the subtask's last change would roll back newer live state.
+        const statusChanged = input.status !== undefined && input.status !== sub.status && !isStaleReplay(sub.updatedAt, opts.at);
         const prevLinks = { files: sub.files, commits: sub.commits };
         let nextLinks = prevLinks;
         if (input.files !== undefined || input.commits !== undefined) {
@@ -120,19 +128,23 @@ export function createSubtasksService(
         }
         const linkDiff = diffLinks(prevLinks, nextLinks);
         const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
-        if (changed.length === 0 && !statusChanged && !linksChanged) return sub;
+        // A measurement always replaces (a new measuredAt); clearing an unmeasured subtask is a no-op.
+        const effortChanged = input.effort !== undefined && (input.effort !== null || sub.effort !== null);
+        if (changed.length === 0 && !statusChanged && !linksChanged && !effortChanged) return sub;
         // Notes history: keep the text being replaced or cleared (no-op when it was empty).
         const notesVersionId =
           patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor) : null;
 
         const ts = now();
+        const effort: Effort | null = input.effort ? { ...input.effort, measuredAt: ts, agentId: actor?.agentId ?? null } : null;
         const updated = db
           .update(subtasks)
           .set({
             ...patch,
             ...(statusChanged ? { status: input.status } : {}),
             ...(linksChanged ? nextLinks : {}),
-            updatedAt: ts,
+            ...(effortChanged ? { effort } : {}),
+            updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts),
           })
           .where(eq(subtasks.id, id))
           .returning()
@@ -150,6 +162,8 @@ export function createSubtasksService(
           // Time travel undoes the row with the replaced values (`undoData`).
           deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed, ...undoData(sub, changed, notesVersionId) } });
         }
+        // Measurement metadata: not tracked by time travel, so no undo data (CONTRACT "Time travel").
+        if (effortChanged) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed: ['effort'], effort } });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
         if (statusChanged) promoteParent(task, actor, ts);
@@ -257,8 +271,10 @@ export function createSubtasksService(
      * matched rows get their status updated, unmatched items are appended in item order, and unmatched
      * subtasks are moved to the trash only with `prune`. Only live subtasks are matched (a trashed one is never
      * resurrected; a matching item creates a new row). A no-op sync writes nothing and emits nothing.
+     * `opts.at` (a replayed hook write): per matched subtask, a status change is skipped when that subtask changed
+     * after `at`; written and created rows get `updatedAt` = `at` (never earlier than before) instead of now.
      */
-    sync(taskId: string, input: SyncSubtasksInput, actor?: Actor): TaskDetail {
+    sync(taskId: string, input: SyncSubtasksInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
       ctx.mutate(() => {
         const task = mustGetTask(taskId);
         const base = { projectId: task.projectId, taskId, agentId: actor?.agentId };
@@ -279,8 +295,12 @@ export function createSubtasksService(
             continue;
           }
           unmatched.delete(match);
-          if (match.status === item.status) continue;
-          db.update(subtasks).set({ status: item.status, updatedAt: ts }).where(eq(subtasks.id, match.id)).run();
+          // Same status, or a replayed status older than the subtask's last change: nothing to write.
+          if (match.status === item.status || isStaleReplay(match.updatedAt, opts.at)) continue;
+          db.update(subtasks)
+            .set({ status: item.status, updatedAt: subtaskStamp(match.updatedAt, opts.at, ts) })
+            .where(eq(subtasks.id, match.id))
+            .run();
           deps.activity.record({
             ...base,
             subtaskId: match.id,
@@ -294,10 +314,12 @@ export function createSubtasksService(
 
         // Trashed subtasks keep their slot: new rows go after every row, deleted ones included.
         const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
+        // A replayed sync dates the rows it creates by its original time (a later replayed status for them applies).
+        const created = opts.at ?? ts;
         toCreate.forEach(({ title, status }, i) => {
           const sub = db
             .insert(subtasks)
-            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts })
+            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: created, updatedAt: created })
             .returning()
             .get();
           deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } });

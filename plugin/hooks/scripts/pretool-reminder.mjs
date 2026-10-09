@@ -2,7 +2,9 @@
 // (at most once per 10 min) to update the task's subtasks first, and that the PostToolUse hook links the
 // commit to the task. Registered but no current task: a one-time tip. No network, never blocks or asks:
 // the output is only `hookSpecificOutput.additionalContext` (no permissionDecision / decision).
-import { emit, isGitCommit, loadState, main, saveState } from './lib.mjs';
+// Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
+// (never "finish the task"), an unknown one nothing.
+import { emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const REMIND_EVERY_MS = 10 * 60 * 1000;
@@ -17,6 +19,16 @@ await main(async (input) => {
   const command = input.tool_input && input.tool_input.command;
   if (!sessionId || !isGitCommit(command)) return;
   const state = loadState(sessionId);
+
+  if (input.agent_id) {
+    const actor = sessionActor(input, state);
+    if (actor.subtaskId && actor.taskId) {
+      context(
+        `AWM: the plugin links this commit to subtask #${actor.subtaskId} of task #${actor.taskId} unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId ${actor.subtaskId} for this step) and leave this task's status to the orchestrator.`,
+      );
+    }
+    return;
+  }
 
   if (state.taskId) {
     const last = Date.parse(state.lastCommitRemindedAt || '');

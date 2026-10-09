@@ -42,6 +42,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   hasNotes: false,
   orphaned: false,
   openQuestions: 0,
+  prCount: 0,
   labels: [],
   ...extra,
 });

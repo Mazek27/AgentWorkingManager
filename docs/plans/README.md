@@ -45,6 +45,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [soft-delete](soft-delete.md) | Infrastructure | [MCP] | Deleting a task or pruning subtasks permanently loses notes and subtasks. |
 | [rate-and-payload-limits](rate-and-payload-limits.md) | Infrastructure | [MCP-cfg] | Nothing bounds request body size or rate on `/api` and `/mcp`. |
 | [plugin-skills](plugin-skills.md) | Plugin | - | Four skills (handoff, review, resume, ask), Notification toast, statusline, per-repo .claude/awm.json settings. |
+| [plugin-hooks](plugin-hooks.md) | Plugin | [MCP] | Hooks do more of the protocol and survive a down server: offline outbox, a subtask + agent per subagent, push / PR gate, automatic PR links, per-subtask effort, test results as DoD evidence. Implemented: protocol v23, plugin 0.31.0, migrations `0028_task_prs`, `0029_subtask_effort`. |
 
 ## Cross-cutting notes
 

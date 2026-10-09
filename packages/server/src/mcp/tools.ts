@@ -384,6 +384,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         ),
         files: UpdateTaskInput.shape.files.describe('REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.'),
         commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked commit SHAs ([] clears). Use add_links to append.'),
+        prs: UpdateTaskInput.shape.prs.describe('REPLACES the linked pull request URLs ([] clears). Use add_links to append.'),
         dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
           'Ids of Definition-of-Done items you verified (from register_agent/get_task definitionOfDone). ' +
             'Send with status "done" (or "in_review"). Replaces the confirmed set.',
@@ -517,6 +518,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
         notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
+        effort: UpdateSubtaskInput.shape.effort.describe(
+          'Measured time ({seconds, inputTokens?, outputTokens?, cacheReadTokens?}); normally sent by the AWM plugin, so leave it out. REPLACES the stored effort; null clears.',
+        ),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
@@ -529,12 +533,14 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'Add links',
       description:
         'Link files you changed (repo-relative paths) and commits you made (SHAs) to a task, or to a subtask with subtaskId. ' +
-        'Appends, de-duplicated. Returns { taskId, subtaskId, files, commits, added } (the current lists).',
+        'Appends, de-duplicated. Pull request URLs (prs) link to the task only. ' +
+        'Returns { taskId, subtaskId, files, commits, prs, added } (the current lists).',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask of the task instead of the task itself.'),
         files: AddLinksInput.shape.files.describe('Paths you changed, repo-relative (absolute paths under rootPath are made relative).'),
         commits: AddLinksInput.shape.commits.describe('Commit SHAs (7-40 hex chars).'),
+        prs: AddLinksInput.shape.prs.describe('Pull request URLs (http/https); task-level only, so omit subtaskId.'),
         ...agentIdField,
       },
     },

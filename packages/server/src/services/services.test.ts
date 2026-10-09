@@ -320,6 +320,75 @@ describe('subtasks', () => {
   });
 });
 
+describe('subtask effort', () => {
+  it('stores the effort stamped with measuredAt + agent, records subtask.updated, never changes a status', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-05-01T10:00:00.000Z'));
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b'] });
+    const subId = t.subtasks[0]!.id;
+    events.length = 0;
+    const sub = svc.subtasks.update(subId, { effort: { seconds: 90, inputTokens: 1200, outputTokens: 300 } }, { agentId: agent.id });
+    const effort = { seconds: 90, inputTokens: 1200, outputTokens: 300, measuredAt: '2026-05-01T10:00:00.000Z', agentId: agent.id };
+    expect(sub.effort).toEqual(effort);
+    expect(sub.status).toBe('todo');
+    const d = svc.tasks.get(t.id)!;
+    // A todo parent is not promoted: an effort write is no status change.
+    expect(d.status).toBe('todo');
+    expect(d.activity.map((a) => a.type)).not.toContain('subtask.status_changed');
+    expect(d.activity[0]).toMatchObject({ type: 'subtask.updated', subtaskId: subId, agentId: agent.id, payload: { changed: ['effort'], effort } });
+    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['subtask.changed']));
+
+    // Without an actor (UI / REST without the header) the agent is null.
+    expect(svc.subtasks.update(subId, { effort: { seconds: 5 } }).effort).toEqual({ seconds: 5, measuredAt: expect.any(String), agentId: null });
+  });
+
+  it('null clears (activity with effort null); clearing an unmeasured subtask writes nothing', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    const subId = t.subtasks[0]!.id;
+    const before = svc.tasks.get(t.id)!.activity.length;
+    events.length = 0;
+    expect(svc.subtasks.update(subId, { effort: null }).effort).toBeNull();
+    expect(svc.tasks.get(t.id)!.activity.length).toBe(before);
+    expect(events).toEqual([]);
+
+    svc.subtasks.update(subId, { effort: { seconds: 10 } });
+    const cleared = svc.subtasks.update(subId, { effort: null });
+    expect(cleared.effort).toBeNull();
+    expect(svc.tasks.get(t.id)!.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'], effort: null } });
+  });
+
+  it('effort and a status change in one PATCH: both rows, the parent promoted by the status only', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
+    svc.subtasks.update(t.subtasks[0]!.id, { status: 'done', effort: { seconds: 3 } }, { agentId: agent.id });
+    const d = svc.tasks.get(t.id)!;
+    expect(d.status).toBe('in_progress');
+    expect(d.activity.map((a) => a.type)).toEqual(expect.arrayContaining(['subtask.status_changed', 'subtask.updated', 'task.status_changed']));
+  });
+
+  it('TaskDetail.effort sums the live subtasks (null when none is measured)', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c', 'd'] });
+    expect(svc.tasks.get(t.id)!.effort).toBeNull();
+    const [a, b, c, d] = t.subtasks;
+    svc.subtasks.update(a!.id, { effort: { seconds: 60, inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000 } });
+    svc.subtasks.update(b!.id, { effort: { seconds: 30, outputTokens: 5 } });
+    svc.subtasks.update(c!.id, { effort: { seconds: 15 } });
+    svc.subtasks.update(d!.id, { effort: { seconds: 999, inputTokens: 999 } });
+    svc.subtasks.delete(d!.id);
+    expect(svc.tasks.get(t.id)!.effort).toEqual({
+      seconds: 105,
+      inputTokens: 100,
+      outputTokens: 15,
+      cacheReadTokens: 1000,
+      measured: 3,
+      withTokens: 2,
+    });
+  });
+});
+
 describe('subtasks.sync', () => {
   const setup = (status: 'todo' | 'in_progress' = 'in_progress') => {
     const { project, agent } = register();
@@ -1688,6 +1757,7 @@ describe('links', () => {
       subtaskId: null,
       files: ['a.ts', 'b.ts'],
       commits: ['abc1234'],
+      prs: [],
       added: { files: ['a.ts', 'b.ts'], commits: ['abc1234'] },
     });
     const again = svc.tasks.addLinks(task.id, { files: ['b.ts', 'c.ts'] }, actor);
@@ -1852,6 +1922,85 @@ describe('links', () => {
     expect(listed).not.toHaveProperty('commits');
     const { claimableTasks } = register('bob');
     expect(claimableTasks[0]).not.toHaveProperty('files');
+  });
+
+  it('add appends PR URLs to the task (normalised: trailing slash, query, hash) and records added.prs', () => {
+    const { agent, project, task, actor } = setup();
+    const pr = 'https://github.com/o/r/pull/7';
+    const r = svc.tasks.addLinks(task.id, { prs: [`${pr}/`] }, actor);
+    expect(r).toMatchObject({ taskId: task.id, subtaskId: null, prs: [pr], added: { files: [], commits: [], prs: [pr] } });
+    expect(linkActivity(task.id)[0]).toMatchObject({
+      agentId: agent.id,
+      payload: {
+        subtaskId: null,
+        added: { files: [], commits: [], prs: [pr] },
+        removed: { files: [], commits: [] },
+        before: { files: [], commits: [], prs: [] },
+      },
+    });
+    // Duplicates after normalising: no activity, no events, no `added.prs`.
+    events.length = 0;
+    const n = linkActivity(task.id).length;
+    const dup = svc.tasks.addLinks(task.id, { prs: [`${pr}?w=1`, `${pr}#discussion`] }, actor);
+    expect(dup).toMatchObject({ prs: [pr], added: { files: [], commits: [] } });
+    expect(dup.added).not.toHaveProperty('prs');
+    expect(linkActivity(task.id)).toHaveLength(n);
+    expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
+    // A commit-only call keeps the task's prs in the result and records no `prs` key.
+    const commit = svc.tasks.addLinks(task.id, { commits: ['abc1234'] }, actor);
+    expect(commit.prs).toEqual([pr]);
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: null,
+      added: { files: [], commits: ['abc1234'] },
+      removed: { files: [], commits: [] },
+      before: { files: [], commits: [] },
+    });
+    expect(svc.tasks.get(task.id)!.prs).toEqual([pr]);
+    const [listed] = svc.tasks.list(project.id);
+    expect(listed).toMatchObject({ prCount: 1 });
+    expect(listed).not.toHaveProperty('prs');
+  });
+
+  it('rejects prs together with subtaskId (task-level only), without writing', () => {
+    const { task, sub, actor } = setup();
+    expect(() => svc.tasks.addLinks(task.id, { subtaskId: sub.id, prs: ['https://github.com/o/r/pull/1'] }, actor)).toThrow(
+      new InvalidInputError('prs are task-level: omit subtaskId'),
+    );
+    expect(svc.tasks.get(task.id)!.prs).toEqual([]);
+    expect(linkActivity(task.id)).toHaveLength(0);
+  });
+
+  it('throws ConflictError over 20 PRs per task, without writing', () => {
+    const { task } = setup();
+    const prs = Array.from({ length: 20 }, (_, i) => `https://github.com/o/r/pull/${i + 1}`);
+    svc.tasks.addLinks(task.id, { prs });
+    expect(() => svc.tasks.addLinks(task.id, { prs: ['https://github.com/o/r/pull/99'] })).toThrow(
+      new ConflictError('Too many PRs linked (max 20)'),
+    );
+    expect(svc.tasks.get(task.id)!.prs).toHaveLength(20);
+    // Re-adding a linked one is still fine at the cap.
+    expect(svc.tasks.addLinks(task.id, { prs: [prs[0]!] }).prs).toHaveLength(20);
+  });
+
+  it('tasks.update with prs replaces the list and records removed/added prs in links.changed', () => {
+    const { project, task, actor } = setup();
+    const a = 'https://github.com/o/r/pull/1';
+    const b = 'https://github.com/o/r/pull/2';
+    svc.tasks.addLinks(task.id, { prs: [a] }, actor);
+    const d = svc.tasks.update(task.id, { prs: [`${b}/`, b] }, actor);
+    expect(d.prs).toEqual([b]);
+    expect(linkActivity(task.id)[0]!.payload).toEqual({
+      subtaskId: null,
+      added: { files: [], commits: [], prs: [b] },
+      removed: { files: [], commits: [], prs: [a] },
+      before: { files: [], commits: [], prs: [a] },
+    });
+    expect(svc.activity.listForTask(task.id, 50).some((x) => x.type === 'task.updated')).toBe(false);
+    const n = linkActivity(task.id).length;
+    svc.tasks.update(task.id, { prs: [b] }, actor);
+    expect(linkActivity(task.id)).toHaveLength(n);
+    expect(svc.tasks.update(task.id, { prs: [] }, actor).prs).toEqual([]);
+    expect(svc.tasks.list(project.id)[0]).toMatchObject({ prCount: 0 });
   });
 
   it('projects.update normalises repoUrl (trailing slash, .git) and null clears it', () => {

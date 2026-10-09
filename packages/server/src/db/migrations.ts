@@ -565,4 +565,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS views_project_name_uq ON views(project_id, nam
 CREATE UNIQUE INDEX IF NOT EXISTS views_project_default_uq ON views(project_id) WHERE is_default = 1;
 `,
   },
+  {
+    // Pull requests linked to a task (CONTRACT "Links"): a JSON array of URLs, task-level only (subtasks have none).
+    // Existing rows read as `[]`. Lists select only its length (`prCount`). Runs after 0023_review_gate rebuilt `tasks`.
+    id: '0028_task_prs',
+    sql: `
+ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
+`,
+  },
+  {
+    // Measured effort of a subtask (CONTRACT "Subtask effort"): nullable JSON {seconds, inputTokens?, outputTokens?,
+    // cacheReadTokens?, measuredAt, agentId}. No backfill: existing rows read as null.
+    id: '0029_subtask_effort',
+    sql: `
+ALTER TABLE subtasks ADD COLUMN effort TEXT;
+`,
+  },
 ];

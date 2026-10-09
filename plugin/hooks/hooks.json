@@ -1,5 +1,5 @@
 {
-  "description": "AWM task board: agent self-registration + session context, per-prompt agent/task line, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, stale-task / handoff reminder, pre-compaction snapshot",
+  "description": "AWM task board: agent self-registration + session context, per-prompt agent/task line, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, a subtask + agentId per subagent, stale-task / handoff reminder, test results as DoD evidence, pre-compaction snapshot",
   "hooks": {
     "SessionStart": [
       {
@@ -31,6 +31,21 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pretool-reminder.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-lifecycle.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -42,7 +57,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/capture-state.mjs\"",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },
@@ -62,6 +77,50 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/posttool-links.mjs\"",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/test-result.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/posttool-links.mjs\"",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/test-result.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-lifecycle.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/subagent-lifecycle.mjs\"",
             "timeout": 10
           }
         ]

@@ -3,6 +3,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { AgentsCard } from '@/components/metrics/AgentsCard';
 import { MetricsTiles } from '@/components/metrics/MetricsTiles';
+import { StepEffortCard } from '@/components/metrics/StepEffortCard';
 import { TimeInStatusCard } from '@/components/metrics/TimeInStatusCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
@@ -18,7 +19,7 @@ const RANGE_TITLES: Record<MetricsRange, string> = {
 
 /**
  * `/projects/:id/metrics` (CONTRACT "Metrics"): window control in the tab bar (URL `?range=`), four stat tiles,
- * the Time-in-status card and the Agents card. The query refetches every 60 s and on `activity.added` /
+ * the Time-in-status card and the Agents card, then the Effort-per-step card. The query refetches every 60 s and on `activity.added` /
  * `agent.changed`.
  */
 export function MetricsPage() {
@@ -49,6 +50,7 @@ export function MetricsPage() {
             <TimeInStatusCard projectId={project.id} range={range} data={data} />
             <AgentsCard agents={data.agents} now={now} />
           </div>
+          <StepEffortCard effort={data.effort} />
         </>
       )}
     </div>

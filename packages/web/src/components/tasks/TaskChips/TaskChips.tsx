@@ -8,8 +8,9 @@ import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Badge } from '@/components/ui/Badge';
+import { Icon } from '@/components/ui/Icon';
 import { agentState } from '@/lib/agents';
-import { timeAgo } from '@/lib/format';
+import { countLabel, timeAgo } from '@/lib/format';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { waitingOn } from './waitingOn';
 
@@ -19,10 +20,13 @@ export const LABEL_CHIPS_SHOWN = 3;
 /** What the chips need: a task list item; description / notes are never shown (overview items omit them). */
 export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes'>;
 
+/** `1 linked PR` / `3 linked PRs`. */
+const prCountText = (n: number) => countLabel(n, 'linked PR');
+
 /**
  * The chip row of a task card / row (spec 3.1): priority (`P0` red / `P1` amber / `P3` neutral; none for `p2`),
- * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub
- * issue), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
+ * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
+ * linked PRs, `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
  * plus milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
  * wraps them); nothing when no chip applies.
  */
@@ -54,6 +58,12 @@ export function TaskChips({
       {refChip && (
         <Badge mono tip={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}>
           {refChip}
+        </Badge>
+      )}
+      {task.prCount > 0 && (
+        <Badge tone="neutral" className="gap-1" aria-label={prCountText(task.prCount)} tip={prCountText(task.prCount)}>
+          <Icon name="git-pull-request" className="size-3" />
+          {task.prCount}
         </Badge>
       )}
       <NeedsInputBadge count={task.openQuestions} />
