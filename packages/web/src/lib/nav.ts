@@ -5,12 +5,13 @@
 import type { Agent, Project } from '@awm/shared';
 import { agentState } from './agents';
 
-export type ProjectTab = 'board' | 'list' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
+export type ProjectTab = 'board' | 'list' | 'graph' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
 
 /** The project tab bar, in display order; `segment` is the path segment after `/projects/:id` ('' = index). */
 export const PROJECT_TABS: ReadonlyArray<{ id: ProjectTab; label: string; segment: string }> = [
   { id: 'board', label: 'Board', segment: '' },
   { id: 'list', label: 'List', segment: 'list' },
+  { id: 'graph', label: 'Graph', segment: 'graph' },
   { id: 'milestones', label: 'Milestones', segment: 'milestones' },
   { id: 'timeline', label: 'Timeline', segment: 'timeline' },
   { id: 'metrics', label: 'Metrics', segment: 'metrics' },

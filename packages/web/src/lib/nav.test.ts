@@ -14,10 +14,11 @@ import {
 } from './nav';
 
 describe('project tabs', () => {
-  it('lists Board · List · Milestones · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
-    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Milestones', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+  it('lists Board · List · Graph · Milestones · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
+    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Graph', 'Milestones', 'Timeline', 'Metrics', 'Notes', 'Settings']);
     expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
     expect(projectTabHref('p1', 'list')).toBe('/projects/p1/list');
+    expect(projectTabHref('p1', 'graph')).toBe('/projects/p1/graph');
     expect(projectTabHref('p1', 'milestones')).toBe('/projects/p1/milestones');
     expect(projectTabHref('p1', 'settings')).toBe('/projects/p1/settings');
     expect(projectTabHref('a b', 'notes')).toBe('/projects/a%20b/notes');
@@ -27,6 +28,7 @@ describe('project tabs', () => {
     expect(activeProjectTab('/projects/p1')).toBe('board');
     expect(activeProjectTab('/projects/p1/')).toBe('board');
     expect(activeProjectTab('/projects/p1/list')).toBe('list');
+    expect(activeProjectTab('/projects/p1/graph')).toBe('graph');
     expect(activeProjectTab('/projects/p1/milestones')).toBe('milestones');
     expect(activeProjectTab('/projects/p1/timeline')).toBe('timeline');
     expect(activeProjectTab('/projects/p1/metrics')).toBe('metrics');
@@ -58,10 +60,19 @@ describe('project tabs', () => {
   });
 });
 
-describe('milestones tab', () => {
-  it('sits between List and Timeline', () => {
+describe('graph tab', () => {
+  it('sits between List and Milestones; deeper graph paths have no tab', () => {
     const ids = PROJECT_TABS.map((t) => t.id);
-    expect(ids.indexOf('milestones')).toBe(ids.indexOf('list') + 1);
+    expect(ids.indexOf('graph')).toBe(ids.indexOf('list') + 1);
+    expect(ids.indexOf('milestones')).toBe(ids.indexOf('graph') + 1);
+    expect(activeProjectTab('/projects/x/graph/extra')).toBeNull();
+  });
+});
+
+describe('milestones tab', () => {
+  it('sits between Graph and Timeline', () => {
+    const ids = PROJECT_TABS.map((t) => t.id);
+    expect(ids.indexOf('milestones')).toBe(ids.indexOf('graph') + 1);
     expect(ids.indexOf('timeline')).toBe(ids.indexOf('milestones') + 1);
   });
 
