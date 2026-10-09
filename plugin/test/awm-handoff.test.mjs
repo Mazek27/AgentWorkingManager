@@ -1,0 +1,342 @@
+// buildHandoffDraft (pure) and plugin/scripts/awm-handoff.mjs as a child process against a fake AWM server.
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildHandoffDraft } from '../scripts/lib/handoff.mjs';
+
+const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = join(PLUGIN, 'scripts', 'awm-handoff.mjs');
+const HAS_GIT = (() => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const sub = (id, title, status, notes = null, position = 0) => ({ id, taskId: 't1', title, status, notes, position });
+const task = (over = {}) => ({
+  id: 't1',
+  title: 'Fix login',
+  status: 'in_progress',
+  assignedAgentId: 'a1',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  commits: [],
+  subtasks: [],
+  ...over,
+});
+const base = { ref: 'root', sha: '4b825dc642cb6eb9a060e54bf8d69288fbee4904', source: 'root' };
+const diff = (over = {}) => ({ files: [], untracked: [], insertions: 0, deletions: 0, ...over });
+const input = (over = {}) => ({
+  task: task(),
+  base,
+  claimedAt: '2026-01-02T00:00:00.000Z',
+  diff: diff(),
+  commits: [],
+  uncommitted: [],
+  ...over,
+});
+const numstat = (path, insertions = 1, deletions = 0) => ({ path, insertions, deletions, binary: false });
+
+describe('buildHandoffDraft', () => {
+  it('fills the header fields and an empty draft', () => {
+    const d = buildHandoffDraft(input());
+    expect(d).toEqual({
+      taskId: 't1',
+      title: 'Fix login',
+      status: 'in_progress',
+      claimedAt: '2026-01-02T00:00:00.000Z',
+      base,
+      commits: [],
+      diff: { files: 0, insertions: 0, deletions: 0 },
+      files: [],
+      filesTruncated: 0,
+      uncommitted: [],
+      openSubtasks: [],
+      dod: [],
+      draft: { changed: '', changedHint: '', files: [], remaining: '' },
+    });
+  });
+
+  it('files: sorted unique union of diff files and untracked, capped at 50 with filesTruncated', () => {
+    const tracked = Array.from({ length: 48 }, (_, i) => numstat(`src/f${String(i).padStart(2, '0')}.ts`));
+    const d = buildHandoffDraft(
+      input({ diff: diff({ files: [...tracked, numstat('a.txt')], untracked: ['new.txt', 'a.txt', 'z ł.txt', 'new.txt'], insertions: 49, deletions: 0 }) }),
+    );
+    // 48 + a.txt + new.txt + z ł.txt = 51 unique paths
+    expect(d.files).toHaveLength(50);
+    expect(d.files[0]).toBe('a.txt');
+    expect(d.files).toEqual([...d.files].sort());
+    expect(d.files).not.toContain('z ł.txt');
+    expect(d.filesTruncated).toBe(1);
+    expect(d.draft.files).toEqual(d.files);
+    expect(d.diff).toEqual({ files: 49, insertions: 49, deletions: 0 });
+  });
+
+  it('files: under the cap nothing is truncated', () => {
+    const d = buildHandoffDraft(input({ diff: diff({ files: [numstat('b.txt'), numstat('a.txt')], untracked: ['c.txt'] }) }));
+    expect(d.files).toEqual(['a.txt', 'b.txt', 'c.txt']);
+    expect(d.filesTruncated).toBe(0);
+  });
+
+  it('commits are capped at 50; changedHint joins at most 10 subjects with "; "', () => {
+    const commits = Array.from({ length: 60 }, (_, i) => ({ sha: `sha${i}`, subject: `s${i}` }));
+    const d = buildHandoffDraft(input({ commits }));
+    expect(d.commits).toHaveLength(50);
+    expect(d.draft.changedHint).toBe('s0; s1; s2; s3; s4; s5; s6; s7; s8; s9');
+  });
+
+  it('changedHint is clipped to 500 chars', () => {
+    const commits = [
+      { sha: 'x', subject: 'a'.repeat(400) },
+      { sha: 'y', subject: 'b'.repeat(400) },
+    ];
+    const hint = buildHandoffDraft(input({ commits })).draft.changedHint;
+    expect(hint.length).toBe(500);
+    expect(hint.endsWith('…')).toBe(true);
+    expect(hint.startsWith('a'.repeat(400) + '; ')).toBe(true);
+  });
+
+  it('openSubtasks: todo/in_progress/blocked in board order with the first note line (<=160 chars); done ones are left out', () => {
+    const long = 'n'.repeat(300);
+    const d = buildHandoffDraft(
+      input({
+        task: task({
+          subtasks: [
+            sub('s3', 'Third', 'blocked', '  \nwaiting on API\nsecond line', 2),
+            sub('s1', 'First', 'done', 'finished', 0),
+            sub('s2', 'Second', 'in_progress', null, 1),
+            sub('s4', 'Fourth', 'todo', long, 3),
+            sub('s5', 'Fifth', 'todo', '', 4),
+          ],
+        }),
+      }),
+    );
+    expect(d.openSubtasks.map((s) => s.id)).toEqual(['s2', 's3', 's4', 's5']);
+    expect(d.openSubtasks[0]).toEqual({ id: 's2', title: 'Second', status: 'in_progress', note: '' });
+    expect(d.openSubtasks[1].note).toBe('waiting on API');
+    expect(d.openSubtasks[2].note).toHaveLength(160);
+    expect(d.openSubtasks[3].note).toBe('');
+  });
+
+  it('remaining: "- title (status)" plus ": note" per open subtask, joined with newlines; none -> ""', () => {
+    const d = buildHandoffDraft(input({ task: task({ subtasks: [sub('s1', 'Wire UI', 'in_progress', 'half done'), sub('s2', 'Docs', 'todo')] }) }));
+    expect(d.draft.remaining).toBe('- Wire UI (in_progress): half done\n- Docs (todo)');
+    expect(buildHandoffDraft(input({ task: task({ subtasks: [sub('s1', 'Done one', 'done')] }) })).draft.remaining).toBe('');
+  });
+
+  it('dod comes from the task when present, else []', () => {
+    const dod = [{ id: 'd1', text: 'Tests pass' }];
+    expect(buildHandoffDraft(input({ task: task({ definitionOfDone: dod }) })).dod).toEqual(dod);
+    expect(buildHandoffDraft(input()).dod).toEqual([]);
+  });
+
+  it('passes uncommitted through', () => {
+    expect(buildHandoffDraft(input({ uncommitted: ['a.txt'] })).uncommitted).toEqual(['a.txt']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// awm-handoff.mjs as a child process
+// ---------------------------------------------------------------------------
+
+let server;
+let fakeUrl;
+let routes; // { 'GET /api/tasks/t1?activityLimit=0': () => [status, json] }
+let requests;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    const handler = routes[`${req.method} ${req.url}`];
+    const [status, json] = handler ? handler() : [404, { error: 'Task not found: nope' }];
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(json));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(
+  () =>
+    new Promise((r) => {
+      server.closeAllConnections();
+      server.close(r);
+    }),
+);
+
+let dir;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  dir = mkdtempSync(join(tmpdir(), 'awm handoff ł-'));
+  return () => rmSync(dir, { recursive: true, force: true });
+});
+
+function runHandoff(args, { url = fakeUrl, cwd = dir } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], {
+      cwd,
+      env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+function makeRepo() {
+  const repo = join(dir, 'repo ż');
+  mkdirSync(repo);
+  const run = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  run('init', '-q');
+  const commit = (date, message) => {
+    run('add', '-A');
+    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], {
+      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+      stdio: 'ignore',
+    });
+    return run('rev-parse', 'HEAD');
+  };
+  return { repo, run, commit };
+}
+
+describe('awm-handoff.mjs', () => {
+  it.skipIf(!HAS_GIT)('prints the handoff draft JSON for a task in a repo (exit 0, read-only)', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    const c1 = commit('2026-01-01T10:00:00Z', 'first');
+    writeFileSync(join(repo, 'a.txt'), 'one\ntwo\n');
+    commit('2026-01-03T10:00:00Z', 'feat: second ł');
+    writeFileSync(join(repo, 'a.txt'), 'one\ntwo\nthree\n'); // uncommitted
+    writeFileSync(join(repo, 'new ł.txt'), 'n\n'); // untracked
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({ subtasks: [sub('s1', 'Open step', 'todo', 'note line'), sub('s2', 'Done step', 'done')] }),
+    ];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [
+      200,
+      [
+        { id: 'x2', type: 'task.status_changed', agentId: 'a1', createdAt: '2026-01-04T00:00:00.000Z' },
+        { id: 'x1', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-02T00:00:00.000Z' },
+      ],
+    ];
+    const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+    expect(r.stderr).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.stdout.trim().split('\n')).toHaveLength(1);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({
+      taskId: 't1',
+      title: 'Fix login',
+      status: 'in_progress',
+      claimedAt: '2026-01-02T00:00:00.000Z',
+      base: { ref: expect.any(String), sha: c1, source: 'claim' },
+      filesTruncated: 0,
+      uncommitted: ['a.txt', 'new ł.txt'],
+      dod: [],
+    });
+    expect(out.commits).toEqual([{ sha: expect.stringMatching(/^[0-9a-f]{40}$/), subject: 'feat: second ł' }]);
+    expect(out.files).toEqual(['a.txt', 'new ł.txt']);
+    expect(out.diff).toEqual({ files: 1, insertions: 2, deletions: 0 });
+    expect(out.openSubtasks).toEqual([{ id: 's1', title: 'Open step', status: 'todo', note: 'note line' }]);
+    expect(out.draft).toMatchObject({ changed: '', changedHint: 'feat: second ł', files: ['a.txt', 'new ł.txt'], remaining: '- Open step (todo): note line' });
+    // read-only: GETs only
+    expect(requests.map((q) => q.method)).toEqual(['GET', 'GET']);
+  });
+
+  it.skipIf(!HAS_GIT)('--base overrides the claim time; a bad --base is exit 1', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    commit('2026-01-01T10:00:00Z', 'first');
+    writeFileSync(join(repo, 'b.txt'), 'b\n');
+    commit('2026-01-03T10:00:00Z', 'second');
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+    const ok = await runHandoff(['--task=t1', `--cwd=${repo}`, '--base', 'HEAD~1']);
+    expect(ok.code).toBe(0);
+    expect(JSON.parse(ok.stdout)).toMatchObject({ base: { ref: 'HEAD~1', source: 'arg' }, files: ['b.txt'] });
+    expect(JSON.parse(ok.stdout).commits.map((c) => c.subject)).toEqual(['second']);
+    const bad = await runHandoff(['--task', 't1', '--cwd', repo, '--base', 'no-such-ref']);
+    expect(bad.code).toBe(1);
+    expect(bad.stdout).toBe('');
+    expect(bad.stderr).toContain('awm-handoff:');
+    expect(bad.stderr).toContain('usage: node awm-handoff.mjs');
+  });
+
+  it('exit 1 without --task (nothing requested)', async () => {
+    const r = await runHandoff([]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('awm-handoff: --task is required');
+    expect(r.stderr).toContain('usage: node awm-handoff.mjs --task <taskId>');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('exit 1 for an unknown flag', async () => {
+    const r = await runHandoff(['--task', 't1', '--nope']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('unknown argument --nope');
+  });
+
+  it.skipIf(!HAS_GIT)('exit 1 outside a git repository (nothing requested)', async () => {
+    const plain = join(dir, 'plain');
+    mkdirSync(plain);
+    const r = await runHandoff(['--task', 't1', '--cwd', plain]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('not inside a git repository');
+    expect(requests).toHaveLength(0);
+  });
+
+  it.skipIf(!HAS_GIT)('exit 2 with the server address when the task is unknown (404)', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    commit('2026-01-01T10:00:00Z', 'first');
+    const r = await runHandoff(['--task', 'nope', '--cwd', repo]);
+    expect(r.code).toBe(2);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain('awm-handoff:');
+    expect(r.stderr).toContain('HTTP 404');
+    expect(r.stderr).toContain(`(AWM at ${fakeUrl})`);
+  });
+
+  it.skipIf(!HAS_GIT)('exit 2 when the server is unreachable', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    commit('2026-01-01T10:00:00Z', 'first');
+    const r = await runHandoff(['--task', 't1', '--cwd', repo], { url: 'http://127.0.0.1:1' });
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('awm-handoff:');
+    expect(r.stderr).toContain('(AWM at http://127.0.0.1:1)');
+  });
+});
+
+describe('awm-handoff skill', () => {
+  const text = readFileSync(join(PLUGIN, 'skills', 'awm-handoff', 'SKILL.md'), 'utf8');
+
+  it('has the frontmatter, LF endings and the trigger phrases', () => {
+    expect(text).toMatch(/^---\nname: awm-handoff\ndescription: .+\n---\n/);
+    expect(text).not.toContain('\r');
+    for (const phrase of ['awm handoff', 'write the handoff', 'wrap up this task', 'finish the AWM task', 'close the task with a summary']) {
+      expect(text).toContain(`"${phrase}"`);
+    }
+  });
+
+  it('documents the arguments, the script location rule and the finish paths; no protocol number', () => {
+    expect(text).toContain('[taskId] [--yes] [--base <ref>]');
+    expect(text).toContain('awm-doc.mjs');
+    expect(text).toContain('awm-handoff.mjs');
+    expect(text).toContain('dodConfirmed');
+    expect(text).toContain('release_task');
+    expect(text).toContain('--yes');
+    expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
+  });
+});
