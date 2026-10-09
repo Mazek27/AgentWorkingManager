@@ -3,7 +3,7 @@ import { StatTile } from '@/components/ui/StatTile';
 import { MILESTONES_AT_RISK_ANCHOR } from '@/components/overview/MilestonesAtRisk';
 
 /**
- * The four Overview stat tiles (`minmax(200px, 1fr)` grid, gap 12px): "need your input" (purple panel) → Inbox,
+ * The five Overview stat tiles (`minmax(200px, 1fr)` grid, gap 12px): "need your input" (purple panel) → Inbox,
  * "blocked" → `#blocked`, "in progress" → `#progress`, "agents live" → Agents.
  */
 export function StatTiles({ counts }: { counts: OverviewTileCounts }) {

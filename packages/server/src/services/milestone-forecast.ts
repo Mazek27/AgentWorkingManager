@@ -113,8 +113,14 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
 
   const nowCounts = countAt(now);
   const window = Math.max(1, Math.min(FORECAST_VELOCITY_DAYS, points.length - 1));
-  const before = countAt(now - window * DAY_MS);
-  const velocityPerDay = Math.max(0, nowCounts.done - before.done) / window;
+  const windowStart = now - window * DAY_MS;
+  // Only tasks that became done while in the milestone count: one that joined already done is not throughput.
+  let closed = 0;
+  for (const t of tracks) {
+    if (t.addedAt > now) continue;
+    if (isDoneAt(t, now) && !isDoneAt(t, Math.max(windowStart, t.addedAt))) closed++;
+  }
+  const velocityPerDay = closed / window;
 
   const open = nowCounts.open;
   const etaDate =

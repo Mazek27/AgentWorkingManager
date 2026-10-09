@@ -126,6 +126,8 @@ export function createMilestonesService(
             .where(
               and(
                 inArray(activity.type, ['task.created', 'task.status_changed', 'task.updated']),
+                // task.updated rows are the bulk of the log; the forecast only reads the milestone moves.
+                sql`(${activity.type} <> 'task.updated' or exists (select 1 from json_each(${activity.payload}, '$.changed') where value = 'milestoneId'))`,
                 sql`${activity.taskId} in (select ${tasks.id} from ${tasks} where ${tasks.milestoneId} = ${m.id} and ${tasks.deletedAt} is null)`,
               ),
             )
@@ -267,7 +269,17 @@ export function createMilestonesService(
      */
     atRisk(projectNames: Map<string, string>, nowMs: number = Date.now()): OverviewMilestone[] {
       const out: OverviewMilestone[] = [];
+      // Milestones without live open tasks are never at risk: skip their activity replay.
+      const withOpen = new Set(
+        db
+          .selectDistinct({ id: tasks.milestoneId })
+          .from(tasks)
+          .where(and(isNotNull(tasks.milestoneId), liveTask, sql`${tasks.status} <> 'done'`))
+          .all()
+          .map((r) => r.id),
+      );
       for (const m of db.select().from(milestones).where(isNotNull(milestones.dueDate)).all()) {
+        if (!withOpen.has(m.id)) continue;
         const f = forecastOf(m, nowMs);
         if (f.risk === 'ok') continue;
         out.push({
