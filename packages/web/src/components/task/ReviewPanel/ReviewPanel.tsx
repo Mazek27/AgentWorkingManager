@@ -29,7 +29,9 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
   const update = useUpdateTask();
   const sendBack = useReturnTask();
   const items = reviewDodItems(task, project);
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(items.filter((i) => i.confirmed).map((i) => i.id)));
+  // The human's changes over the agent's confirmations: derived, so a DoD that loads after the task still prefills.
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const isTicked = (item: ReviewDodItem) => overrides.get(item.id) ?? item.confirmed;
   const [returning, setReturning] = useState(false);
   const [comment, setComment] = useState('');
   if (task.status !== 'in_review') return null;
@@ -37,16 +39,11 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
   const pending = update.isPending || sendBack.isPending;
   const ids = { id: task.id, projectId: task.projectId };
   const toggle = (id: string, on: boolean) =>
-    setTicked((cur) => {
-      const next = new Set(cur);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+    setOverrides((cur) => new Map(cur).set(id, on));
   const approve = () =>
     update.mutate(
       // Without a loaded DoD the server keeps the agent's confirmations.
-      { ...ids, patch: { status: 'done', ...(items.length > 0 ? { dodConfirmed: items.filter((i) => ticked.has(i.id)).map((i) => i.id) } : {}) } },
+      { ...ids, patch: { status: 'done', ...(items.length > 0 ? { dodConfirmed: items.filter(isTicked).map((i) => i.id) } : {}) } },
       { onSuccess: () => onResolved?.() },
     );
   const submitReturn = (e: FormEvent) => {
@@ -76,10 +73,10 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
               <input
                 type="checkbox"
                 className="mt-0.5 size-4 accent-accent"
-                checked={ticked.has(item.id)}
+                checked={isTicked(item)}
                 onChange={(e) => toggle(item.id, e.target.checked)}
               />
-              <span className={cn('break-words', !ticked.has(item.id) && 'text-amber-text')}>{item.text}</span>
+              <span className={cn('break-words', !isTicked(item) && 'text-amber-text')}>{item.text}</span>
             </label>
           ))}
         </fieldset>

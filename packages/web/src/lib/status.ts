@@ -16,6 +16,14 @@ export function boardStatuses(showReview: boolean): Status[] {
   return STATUS_ORDER.filter((s) => s !== 'in_review' || showReview);
 }
 
+/**
+ * Whether a project's board shows (and fetches) the In review column: with the review gate, or while `inReview` tasks
+ * are still in review (CONTRACT "Review gate"). A project without either makes no In review query.
+ */
+export function showReviewColumn(reviewRequired: boolean | undefined, inReview: number): boolean {
+  return !!reviewRequired || inReview > 0;
+}
+
 export interface StatusStyle {
   /** `To do`, `In progress`, `Blocked`, `In review`, `Done`. */
   label: string;

@@ -4,7 +4,7 @@ import type { Status } from '@awm/shared';
 import { useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { taskHref } from '@/lib/hrefs';
 import { projectTabHref } from '@/lib/nav';
-import { STATUS_ORDER } from '@/lib/status';
+import { STATUS_ORDER, showReviewColumn } from '@/lib/status';
 import {
   NO_COUNTS,
   archivableCount,
@@ -49,9 +49,12 @@ export function useProjectTasks({
   projectId,
   view,
   openNewTask,
+  reviewRequired = false,
 }: {
   projectId: string;
   view: TaskView;
+  /** The project's review gate: fetch the In review column even while it is empty. */
+  reviewRequired?: boolean;
   /** The "New task" modal of the project layout (`n`). */
   openNewTask: () => void;
 }) {
@@ -67,10 +70,13 @@ export function useProjectTasks({
   const trashOpen = searchParams.get('trash') === '1';
   const list = useTaskPages(projectId, listPageParams(pageFilter), { enabled: !board && !trashOpen });
   const boardOn = { enabled: board && !trashOpen };
+  const counts = index.data?.counts ?? NO_COUNTS;
+  // The In review column is fetched only with the review gate or while tasks are in review (CONTRACT "Review gate").
+  const reviewColumn = showReviewColumn(reviewRequired, counts.in_review);
   const columns: Record<Status, PagedTasks> = {
     todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo'), boardOn),
     in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress'), boardOn),
-    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review'), boardOn),
+    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review'), { enabled: boardOn.enabled && reviewColumn }),
     blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked'), boardOn),
     done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
   };
@@ -87,7 +93,6 @@ export function useProjectTasks({
     [trashQuery, trashOpen, toggleTrash],
   );
 
-  const counts = index.data?.counts ?? NO_COUNTS;
   const archivable = archivableCount(counts);
 
   // Search typing replaces the history entry; the other controls push, so Back undoes them.
@@ -105,7 +110,8 @@ export function useProjectTasks({
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
-  const columnLists = STATUS_ORDER.map((st) => columns[st]);
+  // A disabled (not fetched) In review column never loads, so it does not count for the feed.
+  const columnLists = STATUS_ORDER.filter((st) => st !== 'in_review' || reviewColumn).map((st) => columns[st]);
   // The loaded rows: the List query's, or every column's in board order (each column is one status).
   const [todo, inProgress, blocked, inReview, done] = [
     columns.todo.items,
