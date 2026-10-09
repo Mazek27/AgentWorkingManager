@@ -16,7 +16,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
-import { normalizeRepoUrl } from './links.js';
+import { isAbsolutePath, normalizeRepoUrl } from './links.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
 export type ProjectWithTaskCounts = ProjectWithCounts;
@@ -265,12 +265,19 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     update,
     getNotes,
     setNotes,
-    /** Fills in rootPath on an existing project that has none. */
+    /**
+     * Fills in rootPath on an existing project that has none, and repairs a stored rootPath that is not
+     * absolute (e.g. `C:Users...` after lost backslashes) when the caller sends an absolute one. A valid
+     * stored rootPath is kept.
+     */
     getOrCreateByName(name: string, rootPath?: string): Project {
       return ctx.mutate(() => {
         const existing = getByName(name);
         if (!existing) return create({ name, ...(rootPath ? { rootPath } : {}) });
         if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
+        if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
+          return update(existing.id, { rootPath });
+        }
         return existing;
       });
     },
