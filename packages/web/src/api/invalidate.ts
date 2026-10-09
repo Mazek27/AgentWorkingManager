@@ -63,11 +63,18 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'template.changed':
       inv(keys.templates(ev.projectId));
+      // Schedules show their template by name (renamed / deleted = cleared).
+      inv(keys.schedules(ev.projectId));
       break;
     case 'milestone.changed':
       inv(keys.milestones(ev.projectId));
       // A due date change moves the "milestones at risk" tile.
       inv(keys.overview());
+      inv(keys.schedules(ev.projectId));
+      break;
+    case 'schedule.changed':
+      // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.
+      inv(keys.schedules(ev.projectId));
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).

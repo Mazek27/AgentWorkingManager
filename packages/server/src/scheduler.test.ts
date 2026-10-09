@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import type { RunDueResult } from './services/index.js';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('startScheduler', () => {
+  it('runs every job at start and every interval with the injected clock, in order; stops on stop()', () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    let n = 0;
+    const clock = () => new Date(Date.UTC(2026, 9, 9, 10, n++));
+    const job = (name: string): SchedulerJob => ({ name, run: (at) => calls.push(`${name}@${at.toISOString().slice(11, 16)}`) });
+    const scheduler = startScheduler([job('a'), job('b')], { intervalMs: 1000, now: clock });
+    expect(calls).toEqual(['a@10:00', 'b@10:00']); // at start, both jobs see the same tick time
+    vi.advanceTimersByTime(2000);
+    expect(calls).toEqual(['a@10:00', 'b@10:00', 'a@10:01', 'b@10:01', 'a@10:02', 'b@10:02']);
+    scheduler.stop();
+    vi.advanceTimersByTime(5000);
+    expect(calls).toHaveLength(6);
+  });
+
+  it('is fail-open: a throwing job is reported and the others (and later ticks) still run', () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    const ok = vi.fn();
+    const scheduler = startScheduler(
+      [
+        {
+          name: 'bad',
+          run: () => {
+            throw new Error('locked');
+          },
+        },
+        { name: 'ok', run: ok },
+      ],
+      { intervalMs: 1000, onError },
+    );
+    vi.advanceTimersByTime(1000);
+    expect(ok).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError.mock.calls[0]![0]).toBe('bad');
+    scheduler.stop();
+  });
+
+  it('is disabled with intervalMs 0 (no run at start), but tick() still runs a round', () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const scheduler = startScheduler([{ name: 'j', run }], { intervalMs: 0 });
+    vi.advanceTimersByTime(120_000);
+    expect(run).not.toHaveBeenCalled();
+    scheduler.tick();
+    expect(run).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
+  it('does not keep the process alive (unref)', () => {
+    const unref = vi.fn();
+    const spy = vi.spyOn(globalThis, 'setInterval').mockReturnValue({ unref } as unknown as ReturnType<typeof setInterval>);
+    startScheduler([], { intervalMs: 1000 });
+    expect(unref).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe('recurringTasksJob', () => {
+  it('runs the due schedules at the tick time, logs created counts and reports failures', () => {
+    const at = new Date('2026-10-12T07:00:00.000Z');
+    const result: RunDueResult = {
+      created: [{ schedule: {} as never, taskId: 't1' }],
+      failed: [{ scheduleId: 's2', name: 'Nightly', error: new Error('boom') }],
+    };
+    const runDue = vi.fn(() => result);
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = recurringTasksJob({ runDue }, { log, onError });
+    expect(job.name).toBe('recurring-tasks');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] created 1 recurring task(s)');
+    expect(onError).toHaveBeenCalledWith('[awm] schedule "Nightly" (s2) failed to run', result.failed[0]!.error);
+    runDue.mockReturnValue({ created: [], failed: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+});

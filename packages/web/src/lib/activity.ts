@@ -43,7 +43,8 @@ export function describeActivity(a: Activity): string {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
       const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
       if (str(p.externalRef)) return `imported task "${str(p.title)}" from ${externalRefLabel(str(p.externalRef))}`;
-      return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}`;
+      const schedule = str(p.schedule) ? ` (schedule "${str(p.schedule)}"${p.scheduleRun === 'manual' ? ', run now' : ''})` : '';
+      return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}${schedule}`;
     }
     case 'task.linked':
       return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
@@ -149,6 +150,12 @@ export function describeActivity(a: Activity): string {
       return `deleted webhook "${str(p.name)}"`;
     case 'webhook.disabled':
       return `disabled webhook "${str(p.name)}": ${str(p.reason) || 'too many failed deliveries'}`;
+    case 'schedule.created':
+      return `created schedule "${str(p.name)}" (${str(p.cron)}${str(p.timezone) && p.timezone !== 'UTC' ? ` ${str(p.timezone)}` : ''})`;
+    case 'schedule.updated':
+      return `updated schedule "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'schedule.deleted':
+      return `deleted schedule "${str(p.name)}"`;
   }
 }
 
@@ -186,12 +193,13 @@ export function protocolChip(a: Activity): string | null {
 }
 
 /**
- * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable and `awm purge`, else "You" (the
- * human in the UI).
+ * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable, scheduled recurring tasks and
+ * `awm purge`, else "You" (the human in the UI).
  */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
+  if (a.type === 'task.created' && a.payload.scheduleRun === 'auto') return 'AWM';
   return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';
 }
 
