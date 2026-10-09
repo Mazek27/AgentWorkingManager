@@ -44,6 +44,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [protocol-versioning](protocol-versioning.md) | Infrastructure | [MCP] | Five hand-synced protocol copies are unversioned; installed CLAUDE.md blocks go stale silently. |
 | [soft-delete](soft-delete.md) | Infrastructure | [MCP] | Deleting a task or pruning subtasks permanently loses notes and subtasks. |
 | [rate-and-payload-limits](rate-and-payload-limits.md) | Infrastructure | [MCP-cfg] | Nothing bounds request body size or rate on `/api` and `/mcp`. |
+| [plugin-skills](plugin-skills.md) | Plugin | - | Four skills (handoff, review, resume, ask), Notification toast, statusline, per-repo .claude/awm.json settings. |
 
 ## Cross-cutting notes
 

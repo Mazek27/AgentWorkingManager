@@ -97,16 +97,18 @@ describe('groupOverviewTasks', () => {
       { id: 'c', status: 'blocked', openQuestions: 0 },
       { id: 'd', status: 'todo', openQuestions: 0 },
       { id: 'e', status: 'done', openQuestions: 0 },
+      { id: 'f', status: 'in_review', openQuestions: 0 },
     ] as const;
     const groups = groupOverviewTasks(tasks);
-    expect([...groups.keys()]).toEqual(['needs_input', 'blocked', 'in_progress']);
+    expect([...groups.keys()]).toEqual(['needs_input', 'in_review', 'blocked', 'in_progress']);
+    expect(groups.get('in_review')!.map((t) => t.id)).toEqual(['f']);
     expect(groups.get('needs_input')!.map((t) => t.id)).toEqual(['a']);
     expect(groups.get('blocked')!.map((t) => t.id)).toEqual(['c']);
     expect(groups.get('in_progress')!.map((t) => t.id)).toEqual(['b']);
   });
 
   it('keeps every group, empty, for no tasks', () => {
-    expect([...groupOverviewTasks([]).values()]).toEqual([[], [], []]);
+    expect([...groupOverviewTasks([]).values()]).toEqual([[], [], [], []]);
   });
 });
 

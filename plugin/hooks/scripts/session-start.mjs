@@ -1,23 +1,26 @@
 // SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
 // /api/agents/register; older servers: leave it to the model), then inject the project's notes and accepted decisions (short form),
-// open AWM tasks, its task template names, its Definition of Done, the plugin/server versions + the agent
-// protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
+// open AWM tasks (and the ones in review), its task template names, its Definition of Done, the review gate line,
+// the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
 // version check (awm-update).
 import {
   ApiError,
   OPEN_STATUSES,
+  agentHeaders,
   agentLiveness,
   agentName,
   api,
   isStale,
   baseUrl,
   DOC_SCRIPT_PATH,
+  debug,
   dodLines,
   emit,
   ensureRegistered,
   findProject,
   inbox,
+  inReviewLine,
   loadState,
   messagePreview,
   main,
@@ -28,11 +31,13 @@ import {
   protocolMismatchLine,
   pruneLocks,
   pruneSubagentFiles,
+  reviewGateLine,
   saveState,
   shortenNotes,
   templatesLine,
   versionsLine,
 } from './lib.mjs';
+import { autoClaimLine, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
 
 const MAX_TASKS = 15;
 const HANDOFF_LIMIT = 3;
@@ -158,7 +163,13 @@ await main(async (input) => {
   const agentId = reg.agentId;
   const onBoard = Boolean(agentId) && (reg.status === 'registered' || (reg.status === 'kept' && liveRes.value === 'live'));
   const project = result
-    ? { ...(projects.find((p) => p.id === result.projectId) || {}), id: result.projectId, name: result.projectName, definitionOfDone: result.definitionOfDone }
+    ? {
+        ...(projects.find((p) => p.id === result.projectId) || {}),
+        id: result.projectId,
+        name: result.projectName,
+        definitionOfDone: result.definitionOfDone,
+        ...(typeof result.reviewRequired === 'boolean' ? { reviewRequired: result.reviewRequired } : {}),
+      }
     : findProject(projects, identity, cwd);
 
   const lines = [`AWM task board (${url})`];
@@ -166,6 +177,7 @@ await main(async (input) => {
   if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
   let dod = [];
+  let review = '';
   let ready = 0;
   if (project) {
     const pid = encodeURIComponent(project.id);
@@ -180,6 +192,7 @@ await main(async (input) => {
     templates = templatesLine(tpls);
     // definitionOfDone comes with the project (GET /api/projects or the register result); missing on older servers.
     dod = dodLines(project.definitionOfDone);
+    review = reviewGateLine(project);
     const open = (Array.isArray(tasks) ? tasks : [])
       .filter((t) => OPEN_STATUSES.includes(t.status))
       .map((t, i) => ({ t, i }))
@@ -204,8 +217,23 @@ await main(async (input) => {
       for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
+    const inReview = inReviewLine(tasks);
+    if (inReview) lines.push(inReview);
     const followUps = followUpLines(handoffs);
     if (followUps.length > 0) lines.push('Open follow-ups from recent handoffs:', ...followUps);
+    // autoClaim in .claude/awm.json: a fresh session without a current task claims one itself (failures stay silent).
+    if (input.source === 'startup' && onBoard && !state.taskId && loadSettings(cwd).autoClaim) {
+      const t = pickAutoClaimTask(open, agentId);
+      if (t) {
+        try {
+          await api(`/api/tasks/${encodeURIComponent(t.id)}/claim`, { method: 'POST', headers: agentHeaders(agentId) });
+          saveState(input.session_id, { taskId: t.id, taskTitle: t.title });
+          lines.push(autoClaimLine(t));
+        } catch (err) {
+          debug(`auto-claim of ${t.id} failed: ${err && err.message ? err.message : String(err)}`);
+        }
+      }
+    }
   } else {
     lines.push(`No tasks yet for project "${identity.name}" (register_agent creates it).`);
   }
@@ -234,6 +262,9 @@ await main(async (input) => {
   }
   if (templates) lines.push(templates);
   lines.push(...dod);
+  if (review) lines.push(review);
+  const settingsWarn = settingsWarnings(cwd);
+  if (settingsWarn.length > 0) lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.

@@ -11,6 +11,7 @@ import {
   ListNoteVersionsQuery,
   MoveTaskInput,
   ReleaseTaskBody,
+  ReturnTaskInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   UpdateTaskInput,
@@ -76,6 +77,15 @@ export function taskRoutes(s: Services) {
     const id = c.req.param('id');
     s.tasks.release(id, agentId, input.note);
     return c.json(s.tasks.mustGet(id));
+  });
+
+  /**
+   * Sends a task in review back to `in_progress` with a comment (CONTRACT "Review gate"); the human only: 409 with a
+   * valid `x-awm-agent-id`, for a task not in review.
+   */
+  app.post('/:id/return', async (c) => {
+    const input = await parseBody(c, ReturnTaskInput);
+    return c.json(s.tasks.returnFromReview(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Moves the task to the trash (CONTRACT "Soft delete"); 404 when unknown or already deleted. */

@@ -43,7 +43,7 @@ describe('navColumns', () => {
   });
 
   it('is one column per board status, in board order, for the board', () => {
-    expect(navColumns('board', visible, false)).toEqual([['t1', 't2'], ['p1'], [], ['d1']]);
+    expect(navColumns('board', visible, false)).toEqual([['t1', 't2'], ['p1'], [], [], ['d1']]);
   });
 
   it('selects nothing while the trash is open', () => {

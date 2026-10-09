@@ -1,0 +1,67 @@
+import type { Project, TaskDetail } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
+import { ReviewPanel, reviewDodItems } from './ReviewPanel';
+
+const project = {
+  id: 'p1',
+  definitionOfDone: [
+    { id: 'd1', text: 'Tests pass' },
+    { id: 'd2', text: 'Docs updated' },
+  ],
+  reviewRequired: true,
+} as unknown as Project;
+
+const task = (status: string) =>
+  ({
+    id: 't1',
+    projectId: 'p1',
+    status,
+    assignedAgent: { id: 'a1', name: 'claude-code-1' },
+    dodCheck: {
+      checkedAt: '2026-10-09T10:00:00.000Z',
+      items: [
+        { id: 'd1', text: 'Tests pass', confirmed: true },
+        { id: 'd2', text: 'Docs updated', confirmed: false },
+      ],
+    },
+  }) as unknown as TaskDetail;
+
+describe('reviewDodItems', () => {
+  it("is the project's DoD ticked where the agent confirmed it; empty without a loaded DoD", () => {
+    expect(reviewDodItems(task('in_review'), project)).toEqual([
+      { id: 'd1', text: 'Tests pass', confirmed: true },
+      { id: 'd2', text: 'Docs updated', confirmed: false },
+    ]);
+    expect(reviewDodItems(task('in_review'), undefined)).toEqual([]);
+    expect(reviewDodItems({ dodCheck: null }, project).map((i) => i.confirmed)).toEqual([false, false]);
+  });
+});
+
+describe('ReviewPanel', () => {
+  it('renders nothing for a task that is not in review', () => {
+    expect(renderStatic(<ReviewPanel task={task('in_progress')} project={project} />)).toBe('');
+    expect(renderStatic(<ReviewPanel task={task('done')} project={project} />)).toBe('');
+  });
+
+  it('offers approve (with the DoD items, prefilled) and send back for a task in review', () => {
+    const html = renderStatic(<ReviewPanel task={task('in_review')} project={project} />);
+    expect(html).toContain('Waiting for your review');
+    expect(html).toContain('claude-code-1 finished this task.');
+    expect(html).toContain('Definition of done (tick what you verified)');
+    const boxes = [...html.matchAll(/<input type="checkbox"[^>]*>/g)].map((m) => m[0]);
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]).toContain('checked=""');
+    expect(boxes[1]).not.toContain('checked=""');
+    expect(html).toContain('>Approve</button>');
+    expect(html).toContain('>Send back…</button>');
+    // The comment form opens on click only.
+    expect(html).not.toContain('review-comment-t1');
+  });
+
+  it('shows no checklist without a Definition of Done', () => {
+    const html = renderStatic(<ReviewPanel task={task('in_review')} project={{ ...project, definitionOfDone: [] }} />);
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain('>Approve</button>');
+  });
+});

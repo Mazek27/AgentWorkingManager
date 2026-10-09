@@ -326,6 +326,20 @@ describe('awm status', () => {
     expect(JSON.parse(j.out())).toEqual({ project: 'demo', todo: 1, in_progress: 1, blocked: 1, done: 1 });
   });
 
+  it('status shows tasks in review for a project with the review gate', async () => {
+    seed();
+    const demo = services.projects.getByName('demo')!;
+    services.projects.update(demo.id, { reviewRequired: true });
+    const t = services.tasks.list(demo.id).find((x) => x.status === 'in_progress')!;
+    services.tasks.update(t.id, { status: 'in_review' });
+    const c = cli({ cwd: '/work/demo' });
+    await runStatus(c.ctx, {});
+    expect(c.out()).toBe('awm demo: 1 in review, 1 todo, 1 blocked\n');
+    const j = cli({ cwd: '/work/demo' });
+    await runStatus(j.ctx, { json: true });
+    expect(JSON.parse(j.out())).toEqual({ project: 'demo', todo: 1, in_progress: 0, in_review: 1, blocked: 1, done: 1 });
+  });
+
   it('status prints nothing and exits 0 when server unreachable or project unknown', async () => {
     const off = cli({ offline: true, cwd: '/work/demo' });
     expect(await runStatus(off.ctx, {})).toBe(0);

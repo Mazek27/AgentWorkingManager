@@ -6,7 +6,7 @@
 // session's steps (trackSubtaskTransitions: an effort PATCH when a timed step is done); skipped inside a subagent,
 // whose step subagent-lifecycle measures.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
-import { loadState, main, saveState, sessionActor, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
+import { FINISHED_STATUSES, loadState, main, saveState, sessionActor, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
@@ -108,7 +108,8 @@ await main(async (input) => {
     patch.projectName = result.projectName;
   } else if (TASK_TOOLS.has(tool) && result && result.id && result.title) {
     if (result.projectId) patch.projectId = result.projectId;
-    const done = result.status === 'done';
+    // done, or in_review (finished, waiting for the human's review: CONTRACT "Review gate").
+    const done = FINISHED_STATUSES.includes(result.status);
     if (done && (tool === 'update_task' || result.id === state.taskId)) {
       // Finished (or found finished): no current task any more.
       patch.taskId = null;

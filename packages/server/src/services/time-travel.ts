@@ -6,10 +6,12 @@ import {
   TIME_TRAVEL_SUBTASK_FIELDS,
   TIME_TRAVEL_TASK_FIELDS,
   TIME_TRAVEL_UNRECOVERABLE_MAX,
+  isDodStatus,
   type ActivityType,
   type Links,
   type RestoreBoardResult,
   type Status,
+  type SubtaskStatus,
   type TimeTravelBoard,
   type TimeTravelSubtaskField,
   type TimeTravelTaskField,
@@ -369,10 +371,14 @@ function diffFields<F extends string>(
   return out;
 }
 
-/** What a restore can point a task at: the project's milestones and the known agents. */
+/**
+ * What a restore can point a task at: the project's milestones, the known agents and whether `in_review` exists
+ * (the project's review gate, CONTRACT "Review gate"; absent = off).
+ */
 export interface RestoreRefs {
   milestoneIds: ReadonlySet<string>;
   agentIds: ReadonlySet<string>;
+  reviewRequired?: boolean;
 }
 
 /** One entity a restore writes: the fields to set, with their target values. */
@@ -409,6 +415,9 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     const gone = (id: string | null, ids: ReadonlySet<string>) => id !== null && !ids.has(id);
     if (gone(tgt.milestoneId, refs.milestoneIds) && tgt.milestoneId !== cur.milestoneId) skip.add('milestoneId');
     if (gone(tgt.assignedAgentId, refs.agentIds) && tgt.assignedAgentId !== cur.assignedAgentId) skip.add('assignedAgentId');
+    // `in_review` without the review gate is a status that is gone: the restore never writes it (the task keeps its
+    // current status, listed as unrecoverable).
+    if (tgt.status === 'in_review' && !refs.reviewRequired && cur.status !== 'in_review') skip.add('status');
     if (skip.size > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: [...skip].sort() });
     const fields = diffFields<TimeTravelTaskField>(tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
     if (Object.keys(fields).length > 0) changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
@@ -528,6 +537,7 @@ export function createTimeTravelService(
           db.select({ id: milestones.id }).from(milestones).where(eq(milestones.projectId, projectId)).all().map((m) => m.id),
         ),
         agentIds: new Set(db.select({ id: agents.id }).from(agents).all().map((a) => a.id)),
+        reviewRequired: deps.projects.mustGet(projectId).reviewRequired,
       };
       return { target, current, refs };
     })();
@@ -572,10 +582,12 @@ export function createTimeTravelService(
       rec('task.restored', { title: cur.title });
     }
     if (f.status !== undefined) {
-      set.status = f.status as Status;
-      // Like a status change: leaving done clears the DoD check, becoming done snapshots it unconfirmed.
-      const dod = f.status === 'done' ? deps.projects.mustGet(projectId).definitionOfDone : [];
-      const dodCheck = dodOnStatusChange(cur, f.status, dod, [], ts);
+      const to = f.status as Status;
+      set.status = to;
+      // Like a status change: leaving a DoD status (done, in_review) clears the DoD check, becoming one snapshots it
+      // unconfirmed (planRestore never targets in_review without the review gate).
+      const dod = isDodStatus(to) ? deps.projects.mustGet(projectId).definitionOfDone : [];
+      const dodCheck = dodOnStatusChange(cur, to, dod, [], ts);
       if (dodCheck !== undefined) set.dodCheck = dodCheck;
       rec('task.status_changed', { from: cur.status, to: f.status, ...dodSummary(dodCheck) });
     }
@@ -624,10 +636,13 @@ export function createTimeTravelService(
     }
     db.update(tasks).set(set).where(eq(tasks.id, cur.id)).run();
     // Agent cleanup (CONTRACT "Agent cleanup"): a removed assignee that gets an open task back (assigned, reopened from
-    // done, or back from the trash) is restored, like the regular services do. A restore never removes an agent.
+    // done / in_review, or back from the trash) is restored, like the regular services do. A task in review is finished
+    // work waiting for the human, not work for the agent. A restore never removes an agent.
     const assignee = f.assignedAgentId !== undefined ? f.assignedAgentId : cur.assignedAgentId;
-    const gaveWork = f.assignedAgentId !== undefined || (f.status !== undefined && cur.status === 'done') || f.deleted === false;
-    const open = (f.status ?? cur.status) !== 'done' && (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
+    const gaveWork =
+      f.assignedAgentId !== undefined || (f.status !== undefined && isDodStatus(cur.status)) || f.deleted === false;
+    const open =
+      !isDodStatus((f.status ?? cur.status) as Status) && (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
     if (assignee && gaveWork && open) deps.agents.restoreIfWorking(assignee);
 
     ctx.emit({ type: 'task.changed', projectId, taskId: cur.id });
@@ -656,7 +671,7 @@ export function createTimeTravelService(
       rec('subtask.restored', { title: cur.title });
     }
     if (f.status !== undefined) {
-      set.status = f.status as Status;
+      set.status = f.status as SubtaskStatus;
       rec('subtask.status_changed', { from: cur.status, to: f.status });
     }
     const updated = UPDATED_SUBTASK_FIELDS.filter((k) => f[k] !== undefined);
