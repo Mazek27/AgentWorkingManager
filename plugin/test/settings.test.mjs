@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findProject, projectIdentity, readRepoSettings, validProjectName } from '../hooks/scripts/lib.mjs';
 import {
   DEFAULT_SETTINGS,
+  HOOK_DEFAULTS,
   HOOK_SWITCHES,
   autoClaimLine,
   clearSettingsCache,
@@ -15,6 +16,9 @@ import {
   settingsWarnings,
   validateSettings,
 } from '../hooks/scripts/settings.mjs';
+
+/** What validateSettings gives for an empty file: DEFAULT_SETTINGS, every hook switch (subagents too), project null. */
+const VALIDATED_DEFAULTS = { ...DEFAULT_SETTINGS, hooks: { ...HOOK_DEFAULTS }, project: null };
 
 let dir;
 beforeEach(() => {
@@ -73,13 +77,16 @@ describe('validateSettings', () => {
     expect(JSON.stringify(DEFAULT_SETTINGS)).toBe(
       '{"autoClaim":false,"staleReminderMin":10,"hooks":{"todoSync":true,"stopReminder":true,"commitReminder":true,"commitLinks":true,"notify":true},"defaults":{"template":null,"milestone":null}}',
     );
-    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify']);
+    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents']);
     expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
+    // subagents defaults to true but is not written by awm init (old default files stay "default" for --remove).
+    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true });
+    expect(Object.keys(HOOK_DEFAULTS)).toEqual(HOOK_SWITCHES);
   });
 
   it('gives the defaults (project null) and no warnings for {}', () => {
     const { settings, warnings } = validateSettings({});
-    expect(settings).toEqual({ ...DEFAULT_SETTINGS, project: null });
+    expect(settings).toEqual(VALIDATED_DEFAULTS);
     expect(warnings).toEqual([]);
     expect(validateSettings(undefined).settings).toEqual(settings);
   });
@@ -97,7 +104,7 @@ describe('validateSettings', () => {
       project: 'Other',
       autoClaim: true,
       staleReminderMin: 0,
-      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false },
+      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true },
       defaults: { template: 'feature', milestone: 'M1' },
     });
     expect(validateSettings({ staleReminderMin: 1440, project: null }).warnings).toEqual([]);
@@ -111,7 +118,7 @@ describe('validateSettings', () => {
       hooks: { todoSync: 'no', stopReminder: 0 },
       defaults: { template: '', milestone: 'm'.repeat(81) },
     });
-    expect(settings).toEqual({ ...DEFAULT_SETTINGS, project: null });
+    expect(settings).toEqual(VALIDATED_DEFAULTS);
     expect(warnings).toEqual([
       'project must be a string of 1..100 chars (got "   ")',
       'autoClaim must be a boolean (got "yes")',
@@ -128,7 +135,7 @@ describe('validateSettings', () => {
 
   it('non-object hooks / defaults fall back with a warning', () => {
     const { settings, warnings } = validateSettings({ hooks: [false], defaults: 'feature' });
-    expect(settings.hooks).toEqual(DEFAULT_SETTINGS.hooks);
+    expect(settings.hooks).toEqual(HOOK_DEFAULTS);
     expect(settings.defaults).toEqual(DEFAULT_SETTINGS.defaults);
     expect(warnings).toEqual(['hooks must be an object (got [false])', 'defaults must be an object (got "feature")']);
   });
@@ -162,7 +169,7 @@ describe('loadSettings', () => {
   });
 
   it('gives the defaults for a cwd without the file', () => {
-    expect(loadSettings(join(dir, 'nope'))).toEqual({ ...DEFAULT_SETTINGS, project: null });
+    expect(loadSettings(join(dir, 'nope'))).toEqual(VALIDATED_DEFAULTS);
     expect(settingsWarnings(undefined)).toEqual([]);
   });
 });
@@ -173,7 +180,11 @@ describe('hookEnabled', () => {
     expect(hookEnabled(dir, 'todoSync')).toBe(false);
     expect(hookEnabled(dir, 'commitLinks')).toBe(true); // invalid -> default
     expect(hookEnabled(dir, 'notify')).toBe(true);
+    expect(hookEnabled(dir, 'subagents')).toBe(true);
     expect(hookEnabled(join(dir, 'nope'), 'todoSync')).toBe(true);
+    clearSettingsCache();
+    writeSettings({ hooks: { subagents: false } });
+    expect(hookEnabled(dir, 'subagents')).toBe(false);
   });
 });
 

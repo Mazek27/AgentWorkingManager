@@ -4,7 +4,7 @@
 import { debug, readRepoSettings, validProjectName } from './lib.mjs';
 
 /** Hook switches under `hooks` (false turns that hook off for the repository). */
-export const HOOK_SWITCHES = ['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify'];
+export const HOOK_SWITCHES = ['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents'];
 
 /** Defaults; `awm init` writes this exact object (keep the key order). `project` is not part of it. */
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -13,6 +13,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hooks: Object.freeze({ todoSync: true, stopReminder: true, commitReminder: true, commitLinks: true, notify: true }),
   defaults: Object.freeze({ template: null, milestone: null }),
 });
+
+/**
+ * Defaults of every switch in HOOK_SWITCHES. `subagents` is not in DEFAULT_SETTINGS: `awm init` keeps writing the
+ * same file, so `awm init --remove` still recognises the default files written before the switch existed.
+ */
+export const HOOK_DEFAULTS = Object.freeze({ ...DEFAULT_SETTINGS.hooks, subagents: true });
 
 const GOT_MAX = 40;
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -68,7 +74,7 @@ export function validateSettings(raw) {
   }
   const switches = {};
   for (const name of HOOK_SWITCHES) {
-    switches[name] = DEFAULT_SETTINGS.hooks[name];
+    switches[name] = HOOK_DEFAULTS[name];
     if (!has(rawHooks, name)) continue;
     if (typeof rawHooks[name] === 'boolean') switches[name] = rawHooks[name];
     else warn(`hooks.${name}`, 'a boolean', rawHooks[name]);

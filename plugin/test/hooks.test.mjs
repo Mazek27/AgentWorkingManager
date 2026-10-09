@@ -1909,6 +1909,11 @@ describe('hooks.json', () => {
       (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('test-result.mjs'))).map((g) => g.matcher);
     expect(testResult('PostToolUse')).toEqual(['Bash|PowerShell']);
     expect(testResult('PostToolUseFailure')).toEqual(['Bash|PowerShell']);
+    // posttool-links also runs on a failed command (a commit or merge may have happened before the failure).
+    const links = (event) =>
+      (json.hooks[event] || []).flatMap((g) => g.hooks.filter((h) => h.command.includes('posttool-links.mjs')).map((h) => [g.matcher, h.timeout]));
+    expect(links('PostToolUse')).toEqual([['Bash|PowerShell', 15]]);
+    expect(links('PostToolUseFailure')).toEqual([['Bash|PowerShell', 15]]);
   });
 });
 
@@ -2475,6 +2480,40 @@ describe('posttool-links', () => {
     expect(requests[0].headers['x-awm-agent-id']).toBe('sub1');
   });
 
+  it('PostToolUseFailure: `git commit && git push` with a rejected push still links the commit (from the error text)', async () => {
+    makeRepo();
+    writeState('lf1', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    const error = `Exit code 1\n${commitOut}\nTo github.com:o/r.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs`;
+    const res = await runHook(
+      'posttool-links.mjs',
+      payload('lf1', { hook_event_name: 'PostToolUseFailure', tool_input: { command: 'git commit -am "feat: add files" && git push' }, tool_response: undefined, error, is_interrupt: false }),
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(res.json.hookSpecificOutput).toEqual({
+      hookEventName: 'PostToolUseFailure',
+      additionalContext: `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to task #t1 (no add_links needed for it).`,
+    });
+  });
+
+  it('PostToolUseFailure without a commit SHA (nothing committed, a failing hook) -> nothing; commitLinks false -> nothing', async () => {
+    makeRepo();
+    writeState('lf2', { agentId: 'a1', taskId: 't1' });
+    const failed = (error, command = 'git commit -m "x"') =>
+      payload('lf2', { hook_event_name: 'PostToolUseFailure', tool_input: { command }, tool_response: undefined, error });
+    const quiet = await runHook('posttool-links.mjs', failed('Exit code 1\nOn branch main\nnothing to commit, working tree clean'));
+    await runHook('posttool-links.mjs', failed('Exit code 1\nhusky - pre-commit hook exited with code 1 (error)'));
+    // gh pr create failing never links a PR (only commits and merges can have happened before a failure).
+    await runHook('posttool-links.mjs', failed('Exit code 1\nhttps://github.com/o/r/pull/12', 'gh pr create --fill'));
+    expect(requests).toHaveLength(0);
+    expect(quiet.stdout).toBe('');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { commitLinks: false } }));
+    await runHook('posttool-links.mjs', failed(`Exit code 1\n${commitOut}\n ! [rejected]`, 'git commit -m x && git push'));
+    expect(requests).toHaveLength(0);
+  });
+
   it('inside an unknown subagent, the commit goes to the session task as the session agent', async () => {
     makeRepo();
     writeState('l9', { agentId: 'a1', taskId: 't1' });
@@ -2669,6 +2708,31 @@ describe('posttool-links PR capture', () => {
     expect(bare.stdout).toBe('');
   });
 
+  it('gh pr merge exiting 1 (merged on GitHub, then no switch to main in a worktree): still linked via gh pr view', async () => {
+    writeState('pf1', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    const failed = {
+      hook_event_name: 'PostToolUseFailure',
+      tool_response: undefined,
+      error: "Exit code 1\nfailed to run git: fatal: 'main' is already used by worktree at 'C:/repo'",
+      is_interrupt: false,
+    };
+    const res = await runHook('posttool-links.mjs', payload('pf1', 'gh pr merge 12 --squash --delete-branch', '', failed), { env });
+    expect(requests.map((r) => [r.url, r.body])).toEqual([
+      ['/api/tasks/t1/links', { prs: [PR], commits: [MERGE_SHA] }],
+      ['/api/tasks/t1/notes', { text: `Merged PR #12 (${MERGE_SHA.slice(0, 7)})` }],
+    ]);
+    expect(res.json.hookSpecificOutput.hookEventName).toBe('PostToolUseFailure');
+    // Not merged (e.g. checks failing): nothing.
+    requests.length = 0;
+    const open = fakeGh({ number: 12, url: PR, state: 'OPEN', mergeCommit: null });
+    const quiet = await runHook('posttool-links.mjs', payload('pf1', 'gh pr merge 12 && git pull', '', failed), { env: open });
+    expect(requests).toHaveLength(0);
+    expect(quiet.stdout).toBe('');
+  });
+
   it('gh pr merge: a rejected links write (409 / 400) still posts the merge note', async () => {
     writeState('p10', { agentId: 'a1', taskId: 't1' });
     routes['POST /api/tasks/t1/links'] = () => [409, { error: 'Too many PRs linked (max 20)' }];
@@ -2799,7 +2863,7 @@ describe('subagent-lifecycle', () => {
         hookEventName: 'SubagentStart',
         additionalContext:
           'You are registered on the AWM board as agent "claude-code-sa0001/sub-01234567" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
-          "Your step is subtask #st1 'Fix the login bug' of task #t1: use subtaskId st1 for add_note / add_links; do not change other subtasks or the task status. When you finish, your final message is recorded as the step's report and the step is closed.",
+          "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId st1 for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.",
       },
     });
 
@@ -2808,6 +2872,32 @@ describe('subagent-lifecycle', () => {
     expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
     expect(existsSync(pendingPath('sa2', 'toolu_1'))).toBe(false); // claimed
     expect(readState('sa2')).toMatchObject({ agentId: 'a1', taskId: 't1', agentName: 'claude-code-sa0001' }); // session untouched
+  });
+
+  it('hooks.subagents false in .claude/awm.json: no pending file, no subtask, no register, nothing at stop', async () => {
+    writeState('sa2x', parentState);
+    startRoutes();
+    const repo = join(awmHome, 'nosub');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { subagents: false } }));
+    await preTool('sa2x', 'toolu_off', { prompt: 'Off', description: 'd', subagent_type: 'Explore' }, { cwd: repo });
+    expect(existsSync(pendingPath('sa2x', 'toolu_off'))).toBe(false);
+    const res = await runHook(
+      'subagent-lifecycle.mjs',
+      { session_id: 'sa2x', hook_event_name: 'SubagentStart', agent_id: SUB, agent_type: 'Explore', cwd: repo },
+    );
+    expect(res.stdout).toBe('');
+    writeSubagent('sa2x', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(1) });
+    await runHook('subagent-lifecycle.mjs', {
+      session_id: 'sa2x',
+      hook_event_name: 'SubagentStop',
+      agent_id: SUB,
+      agent_type: 'Explore',
+      last_assistant_message: 'done',
+      cwd: repo,
+    });
+    expect(requests).toHaveLength(0);
+    expect(existsSync(join(awmHome, 'sessions', 'sa2x.subagents'))).toBe(true);
   });
 
   it('the mapping is saved before the in_progress PATCH is sent', async () => {
@@ -4160,7 +4250,12 @@ describe('test evidence in stop-reminder and push-gate', () => {
     runHook('push-gate.mjs', { session_id: sid, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
   const ctx = (res) => res.json && res.json.hookSpecificOutput.additionalContext;
   const clean = (over = {}) =>
-    task({ subtasks: [{ id: 's1', title: 'Done step', status: 'done' }], summary: { changed: 'x', files: [], remaining: '' }, ...over });
+    task({
+      subtasks: [{ id: 's1', title: 'Done step', status: 'done' }],
+      summary: { changed: 'x', files: [], remaining: '' },
+      prs: ['https://github.com/o/r/pull/1'],
+      ...over,
+    });
   const serveGate = (t) => {
     routes['GET /api/tasks/t1'] = () => [200, t];
     routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: [] }];
@@ -4180,6 +4275,13 @@ describe('test evidence in stop-reminder and push-gate', () => {
     routes['GET /api/tasks/t1'] = () => [200, task({ status: 'done' })];
     await runHook('stop-reminder.mjs', { session_id: 'te12', hook_event_name: 'Stop', stop_hook_active: false, agent_id: 'agent-1' });
     expect(readState('te12').lastFinishedTask).toBeUndefined();
+    // Inside a subagent the session's current task is never cleared (finished or deleted).
+    expect(readState('te12').taskId).toBe('t1');
+    routes['GET /api/tasks/t1'] = () => [404, { error: 'Task not found: t1' }];
+    await runHook('stop-reminder.mjs', { session_id: 'te12', hook_event_name: 'Stop', stop_hook_active: false, agent_id: 'agent-1' });
+    expect(readState('te12').taskId).toBe('t1');
+    await runHook('stop-reminder.mjs', { session_id: 'te12', hook_event_name: 'Stop', stop_hook_active: false });
+    expect(readState('te12').taskId).toBeUndefined();
   });
 
   it('gate: a red last test run of the task is a finding for gh pr create / merge, not for git push', async () => {
@@ -4219,6 +4321,23 @@ describe('test evidence in stop-reminder and push-gate', () => {
     expect(msg).toContain('no handoff summary');
     expect(msg).toContain('last test run failed');
     expect(msg).not.toContain('in_review: waiting');
+  });
+
+  it('gate fallback: gh pr merge <number|URL> is checked only when that PR is linked to the finished task', async () => {
+    writeState('te13', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) } });
+    serveGate(clean({ status: 'in_review', prs: ['https://github.com/o/r/pull/12'] }));
+    const flagged = "AWM gate (gh pr merge) for task #t1 'Build plugin': task #t1 is in_review";
+    expect(ctx(await gate('te13', 'gh pr merge 12 --squash'))).toContain(flagged);
+    expect(ctx(await gate('te13', 'gh pr merge HTTPS://GitHub.com/o/r/pull/12/ -s'))).toContain(flagged);
+    // Another PR (number or URL): not the finished task's, so no fallback and no output.
+    expect((await gate('te13', 'gh pr merge 13')).stdout).toBe('');
+    expect((await gate('te13', 'gh pr merge https://github.com/o/other/pull/12')).stdout).toBe('');
+    // A branch or no argument cannot be told apart: the fallback applies as before.
+    expect(ctx(await gate('te13', 'gh pr merge feature-x'))).toContain(flagged);
+    expect(ctx(await gate('te13', 'gh pr merge --squash'))).toContain(flagged);
+    // A current task is always checked, linked PR or not.
+    writeState('te14', { agentId: 'a1', taskId: 't1' });
+    expect(ctx(await gate('te14', 'gh pr merge 13'))).toContain(flagged);
   });
 
   it('gate fallback: a last finished task older than 24 h (or with a bad time) is ignored', async () => {

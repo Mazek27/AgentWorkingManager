@@ -7,6 +7,8 @@
 // - SubagentStop: records the subagent's final message as the subtask's report note, its effort (seconds since
 //   SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is no final
 //   message). Every write may be queued in the outbox.
+// - `hooks.subagents: false` in .claude/awm.json turns all of it off (e.g. an orchestrator that gives its subagents
+//   their own AWM tasks).
 import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -28,6 +30,7 @@ import {
   sendOrQueue,
   transcriptUsage,
 } from './lib.mjs';
+import { hookEnabled } from './settings.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 const PROMPT_MAX = 2000;
@@ -207,7 +210,7 @@ async function subagentStart(input) {
     );
   }
   lines.push(
-    `Your step is subtask #${subtaskId} '${title}' of task #${taskId}: use subtaskId ${subtaskId} for add_note / add_links; do not change other subtasks or the task status. When you finish, your final message is recorded as the step's report and the step is closed.`,
+    `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
   );
   emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: lines.join(' ') } });
 }
@@ -262,6 +265,8 @@ async function subagentStop(input) {
 
 await main(async (input) => {
   if (!input.session_id) return;
+  // Repo setting hooks.subagents: false turns the whole hook off (no pending files, no subtask, no registration).
+  if (!hookEnabled(input.cwd || process.cwd(), 'subagents')) return;
   switch (input.hook_event_name) {
     case 'PreToolUse':
       rememberCall(input);
