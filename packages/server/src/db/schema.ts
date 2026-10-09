@@ -15,6 +15,7 @@ import {
   type AgentCleanup,
   type DodCheck,
   type DodItem,
+  type Effort,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -168,6 +169,8 @@ export const tasks = sqliteTable(
     /** Linked files / commits (JSON arrays, CONTRACT "Links"). Never selected for task lists. */
     files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Linked pull request URLs (JSON array, CONTRACT "Links"; task-level only). Lists select only `prCount`. */
+    prs: text('prs', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** DoD snapshot taken when the task became done (JSON DodCheck); null = none recorded. */
     dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
     /** When the task was archived (CONTRACT "Archiving"); null = not archived. Archived implies status done. */
@@ -209,6 +212,8 @@ export const subtasks = sqliteTable(
     commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** When the subtask was moved to the trash; null = live (visible only while its task is live too). */
     deletedAt: text('deleted_at'),
+    /** Measured effort (CONTRACT "Subtask effort"); null = not measured. */
+    effort: text('effort', { mode: 'json' }).$type<Effort>(),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );

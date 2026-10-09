@@ -13,7 +13,8 @@ const SECTION: Record<keyof Links, { title: string; noun: string }> = {
 
 /**
  * The files or the commits linked to the task itself (subtasks show theirs in their row details): its own section
- * with the count, a mono table and the add form for that kind.
+ * with the count, a mono table and the add form for that kind. The Commits section also shows the task's pull
+ * requests, as a "Pull requests" group of chips above the commits.
  */
 export function LinksSection({ task, project, kind }: { task: TaskDetail; project?: Project; kind: keyof Links }) {
   const addLinks = useAddLinks();
@@ -30,6 +31,7 @@ export function LinksSection({ task, project, kind }: { task: TaskDetail; projec
         kind={kind}
         files={task.files}
         commits={task.commits}
+        prs={kind === 'commits' ? task.prs : undefined}
         project={project}
         idPrefix={`task-${kind}`}
         removing={update.isPending}

@@ -10,6 +10,7 @@ import {
   decisionLine,
   shortenNotesAndDecisions,
   isTaskOrphaned,
+  type EffortTotals,
   type HandoffBrief,
   type Links,
   type Question,
@@ -213,9 +214,16 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
   return new Map(rows.map((r) => [r.taskId, r.n]));
 }
 
-// Task lists never carry the handoff summary or the linked files/commits (TaskDetail only).
+// Task lists never carry the handoff summary or the linked files/commits/PRs (TaskDetail only); they get `prCount`.
 // List items carry no notes text (CONTRACT "Task list items"): only whether there are any.
-const { summary: _summary, files: _files, commits: _commits, notes: _notes, ...taskColumns } = getTableColumns(tasks);
+const {
+  summary: _summary,
+  files: _files,
+  commits: _commits,
+  prs: _prs,
+  notes: _notes,
+  ...taskColumns
+} = getTableColumns(tasks);
 const listColumns = {
   ...taskColumns,
   hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
@@ -226,24 +234,25 @@ export function notesOf(db: Db, taskId: string): string | null {
   return db.select({ notes: tasks.notes }).from(tasks).where(eq(tasks.id, taskId)).get()?.notes ?? null;
 }
 
-/** The task's own linked files and commits (TaskDetail); empty lists for an unknown task. */
-export function taskLinksOf(db: Db, taskId: string): Links {
+/** The task's own linked files, commits and PR URLs (TaskDetail); empty lists for an unknown task. */
+export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
   return (
-    db.select({ files: tasks.files, commits: tasks.commits }).from(tasks).where(eq(tasks.id, taskId)).get() ?? {
-      files: [],
-      commits: [],
-    }
+    db
+      .select({ files: tasks.files, commits: tasks.commits, prs: tasks.prs })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .get() ?? { files: [], commits: [], prs: [] }
   );
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned and openQuestions) matching `where`,
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions and prCount) matching `where`,
  * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
  * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
  */
 export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
   const rows = db
-    .select({ task: listColumns, agent: agents })
+    .select({ task: listColumns, prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`, agent: agents })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
     .where(where)
@@ -259,7 +268,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const deps = dependencyState(db, scope);
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
-  return rows.map(({ task, agent }) => ({
+  return rows.map(({ task, prCount, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
     assignedAgent: agent,
@@ -267,6 +276,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     isReady: deps.get(task.id)?.isReady ?? true,
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
     openQuestions: open.get(task.id) ?? 0,
+    prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
   }));
 }
@@ -628,6 +638,23 @@ export function subtasksOf(db: Db, taskId: string): Subtask[] {
     .where(and(eq(subtasks.taskId, taskId), liveSubtask))
     .orderBy(asc(subtasks.position), asc(subtasks.createdAt), asc(subtasks.id))
     .all();
+}
+
+/** `TaskDetail.effort` (CONTRACT "Subtask effort"): sums over the given live subtasks; null when none has effort. */
+export function effortTotals(subs: readonly Pick<Subtask, 'effort'>[]): EffortTotals | null {
+  const totals: EffortTotals = { seconds: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, measured: 0, withTokens: 0 };
+  for (const { effort } of subs) {
+    if (!effort) continue;
+    totals.measured++;
+    totals.seconds += effort.seconds;
+    const hasTokens = effort.inputTokens !== undefined || effort.outputTokens !== undefined || effort.cacheReadTokens !== undefined;
+    if (!hasTokens) continue;
+    totals.withTokens++;
+    totals.inputTokens += effort.inputTokens ?? 0;
+    totals.outputTokens += effort.outputTokens ?? 0;
+    totals.cacheReadTokens += effort.cacheReadTokens ?? 0;
+  }
+  return totals.measured > 0 ? totals : null;
 }
 
 // ---------------------------------------------------------------------------

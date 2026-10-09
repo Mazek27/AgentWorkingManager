@@ -38,7 +38,7 @@ describe('loadHookTemplate', () => {
     const tpl = loadHookTemplate(REPO_PLUGIN);
     const scripts = tpl.map((t) => t.script);
     expect(scripts).toEqual(
-      expect.arrayContaining(['session-start.mjs', 'capture-state.mjs', 'stop-reminder.mjs', 'pretool-reminder.mjs', 'posttool-links.mjs']),
+      expect.arrayContaining(['session-start.mjs', 'capture-state.mjs', 'stop-reminder.mjs', 'pretool-reminder.mjs', 'posttool-links.mjs', 'subagent-lifecycle.mjs']),
     );
     expect(tpl.find((t) => t.script === 'capture-state.mjs')).toMatchObject({ event: 'PostToolUse', matcher: '^mcp__(plugin_awm_)?awm__' });
     expect(tpl.find((t) => t.script === 'pretool-reminder.mjs')).toMatchObject({ event: 'PreToolUse', matcher: 'Bash|PowerShell' });
@@ -80,9 +80,10 @@ describe('selectHooks / buildHookCommand', () => {
   it('stop = capture-state + stop-reminder; pretool adds the commit hooks; all = everything; union in template order', () => {
     expect(selectHooks(tpl, ['stop']).map((t) => t.script)).toEqual(['capture-state.mjs', 'stop-reminder.mjs']);
     expect(selectHooks(tpl, ['pretool']).map((t) => t.script).sort()).toEqual(
-      ['capture-state.mjs', 'posttool-links.mjs', 'pretool-reminder.mjs'].sort(),
+      ['capture-state.mjs', 'posttool-links.mjs', 'posttool-links.mjs', 'pretool-reminder.mjs', 'push-gate.mjs', 'test-result.mjs', 'test-result.mjs'].sort(),
     );
-    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(4);
+    // posttool-links.mjs and test-result.mjs run on PostToolUse and PostToolUseFailure: two template entries each.
+    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(8);
     expect(selectHooks(tpl, ['all', 'stop'])).toEqual(tpl);
   });
 
@@ -115,7 +116,7 @@ describe('upsertAwmHooks / removeAwmHooks / installedAwmScripts', () => {
     expect(hooks.Stop).toHaveLength(2);
     expect(hooks.Stop![0]).toEqual(foreign.hooks.Stop[0]);
     expect(hooks.Stop![1]).toEqual({ hooks: [{ type: 'command', command: entries[1]!.command, timeout: 10 }] });
-    expect(hooks.PostToolUse).toEqual([{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: entries[0]!.command, timeout: 5 }] }]);
+    expect(hooks.PostToolUse).toEqual([{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: entries[0]!.command, timeout: 10 }] }]);
     expect(JSON.stringify(upsertAwmHooks(once, entries))).toBe(JSON.stringify(once));
     expect(installedAwmScripts(once).sort()).toEqual(['capture-state.mjs', 'stop-reminder.mjs']);
     expect(foreign.hooks.Stop).toHaveLength(1); // input not mutated

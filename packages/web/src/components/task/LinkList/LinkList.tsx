@@ -5,8 +5,11 @@ import { linkRows } from '@/lib/links';
 import type { LinkProject } from '@/lib/links';
 import { AddLinksForm } from './AddLinksForm';
 import { LinkRowItem } from './LinkRowItem';
+import { PrChips } from './PrChips';
 
 export interface LinkListProps extends Links {
+  /** Pull request URLs (task only): a "Pull requests" group of chips above the rows; omitted = no group. */
+  prs?: string[];
   /** Link targets: files open in the editor chosen in Settings → Editor (needs `rootPath`), commits on the repo (`repoUrl` / `githubRepo`). */
   project: LinkProject | undefined;
   /** Adds an unlink button per row. */
@@ -29,9 +32,19 @@ const EMPTY_TEXT: Record<keyof Links | 'all', string> = {
 /**
  * Linked files and commits of a task or subtask (spec 3.6): a white card with one mono row per link (files first,
  * commits as short SHAs) and a `file` / `commit` kind column on the right, plus the "Add links" form. With `kind` it
- * shows only that kind, without the kind column.
+ * shows only that kind, without the kind column. A task's pull requests (`prs`) come first, as a group of chips.
  */
-export function LinkList({ files, commits, project, onRemove, onAdd, removing = false, idPrefix = 'links', kind }: LinkListProps) {
+export function LinkList({
+  files,
+  commits,
+  prs = [],
+  project,
+  onRemove,
+  onAdd,
+  removing = false,
+  idPrefix = 'links',
+  kind,
+}: LinkListProps) {
   const [editorPrefs] = useEditorPrefs();
   const rows = linkRows(
     { files: kind === 'commits' ? [] : files, commits: kind === 'files' ? [] : commits },
@@ -40,6 +53,7 @@ export function LinkList({ files, commits, project, onRemove, onAdd, removing = 
   );
   return (
     <div className="space-y-2.5 text-sm">
+      {prs.length > 0 && <PrChips prs={prs} idPrefix={idPrefix} />}
       {rows.length === 0 ? (
         <p className="text-sm text-muted">{EMPTY_TEXT[kind ?? 'all']}</p>
       ) : (

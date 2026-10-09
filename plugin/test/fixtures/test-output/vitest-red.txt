@@ -1,0 +1,28 @@
+
+ RUN  v4.1.11 C:/repo/plugin
+
+ ❯ test/zz.test.mjs (3 tests | 1 failed | 1 skipped) 5ms
+     × fails here 3ms
+ ✓ test/settings.test.mjs (20 tests) 33ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/zz.test.mjs > suite a > fails here
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ test/zz.test.mjs:4:36
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 20 passed | 1 skipped (22)
+   Start at  11:40:50
+   Duration  227ms (transform 53ms, setup 0ms, import 89ms, tests 33ms, environment 0ms)
+

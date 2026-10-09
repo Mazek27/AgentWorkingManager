@@ -1,0 +1,11 @@
+
+ RUN  v4.1.11 C:/repo/plugin
+
+ ✓ test/settings.test.mjs (20 tests) 33ms
+ ✓ test/hooks.test.mjs (420 tests | 2 skipped) 61234ms
+
+ Test Files  2 passed (2)
+      Tests  438 passed | 2 skipped (440)
+   Start at  11:40:50
+   Duration  61.50s (transform 53ms, setup 0ms, import 89ms, tests 61.2s, environment 0ms)
+

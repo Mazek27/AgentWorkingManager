@@ -1,29 +1,48 @@
-// PostToolUse on Bash / PowerShell: after a successful `git commit`, link the new commit (SHA + the files it
-// changed, from `git show --name-only`) to an AWM task via POST /api/tasks/:id/links, attributed to the
-// session's agent. Task = `[awm:<taskId>]` marker in the commit message (or command), else the session's
-// current task. Best effort: no commit SHA in the output, git or network failures -> silently nothing.
+// PostToolUse / PostToolUseFailure on Bash / PowerShell: links what a shell command produced to an AWM task,
+// attributed to the session's agent (inside a known subagent: the subagent's agent). Best effort: missing output or
+// git / gh failures -> silently nothing (or less); an unreachable server -> the writes are queued in the outbox
+// (sendOrQueue) and sent with their original time later.
+// - A failed command (PostToolUseFailure, output = `error`) may still have committed or merged: `git commit && git
+//   push` with a rejected push, `gh pr merge 12 -d` in a worktree (merged on GitHub, then exit 1 because it cannot
+//   switch to main). Only the commit and merge steps run then, with the same rules; `gh pr create` does not.
+// - `git commit`: the new commit (SHA + the files it changed, from `git show --name-only`) via POST
+//   /api/tasks/:id/links. Task = `[awm:<taskId>]` marker in the commit message (or command), else the session's
+//   current task. Inside a subagent with a subtask (subagent-lifecycle), linked to that subtask unless a marker names
+//   another task.
+// - `gh pr create`: the PR URL printed by gh, as `prs` on the task (task-level only, also inside a subagent).
+//   Task = marker in the command, else the current task.
+// - `gh pr merge` (not `--auto` / `--disable-auto`): `gh pr view` resolves the PR; only when it is MERGED its URL and
+//   merge commit are linked and a note `Merged PR #<n> (<sha7>)` is added. gh failing -> the note only, and only when
+//   the output names the merged PR (gh prints that line only to a terminal).
 import { execFileSync } from 'node:child_process';
-import { ApiError, agentHeaders, api, commitMarker, commitShaFrom, debug, emit, isGitCommit, loadState, main } from './lib.mjs';
+import {
+  ApiError,
+  commitMarker,
+  commitShaFrom,
+  debug,
+  emit,
+  ghPrMergeTarget,
+  isGhPrCreate,
+  isGhPrMerge,
+  isGitCommit,
+  loadState,
+  main,
+  outputText,
+  prNumberFrom,
+  prUrlFrom,
+  sendOrQueue,
+  sessionActor,
+} from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
 const MAX_PATH = 500;
 const GIT_TIMEOUT_MS = 3000;
-
-/** Text output of the tool call (Bash: {stdout, stderr}; a plain string; anything else as JSON). */
-function outputText(resp) {
-  if (typeof resp === 'string') return resp;
-  if (resp && typeof resp === 'object') {
-    const parts = [resp.stdout, resp.output, resp.result].filter((v) => typeof v === 'string');
-    if (parts.length > 0) return parts.join('\n');
-  }
-  try {
-    return JSON.stringify(resp ?? '');
-  } catch {
-    return '';
-  }
-}
+// gh 3 s + links 3 s + note 3 s stay inside the hook's 15 s timeout (hooks.json).
+const GH_TIMEOUT_MS = 3000;
+/** `owner/repo` or `host/owner/repo`, the only `--repo` values passed on to gh. */
+const REPO_RE = /^[\w.-]+(\/[\w.-]+){1,2}$/;
 
 /** Full SHA, message and changed files of a commit, or null when git fails (not a repo, other repo, timeout). */
 function gitCommit(sha, cwd) {
@@ -47,37 +66,168 @@ function gitCommit(sha, cwd) {
   }
 }
 
-await main(async (input) => {
-  if (!hookEnabled(input.cwd || process.cwd(), 'commitLinks')) return;
-  const sessionId = input.session_id;
-  const command = input.tool_input && input.tool_input.command;
-  if (!sessionId || !isGitCommit(command)) return;
-  const short = commitShaFrom(outputText(input.tool_response));
-  if (!short) return; // nothing committed (or -q / failed)
+/**
+ * `gh pr view [<arg>] [--repo <repo>] --json number,url,state,mergeCommit` in the hook cwd, or null when gh fails
+ * (missing, not authenticated, timeout, bad JSON). `AWM_GH_BIN` overrides the gh executable (a `.mjs` / `.js` path
+ * runs with node; used by the tests).
+ */
+function ghPrView(arg, repo, cwd) {
+  const bin = process.env.AWM_GH_BIN || 'gh';
+  const [file, pre] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
+  const repoArg = REPO_RE.test(repo) ? [`--repo=${repo}`] : [];
+  const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...repoArg, '--json', 'number,url,state,mergeCommit'];
+  try {
+    const out = execFileSync(file, args, { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const pr = JSON.parse(out);
+    return pr && typeof pr === 'object' ? pr : null;
+  } catch (err) {
+    debug(`gh pr view failed: ${err && err.message ? err.message : String(err)}`);
+    return null;
+  }
+}
 
-  const state = loadState(sessionId);
+const failedCommand = (input) => input.hook_event_name === 'PostToolUseFailure';
+
+/** The command's output: stdout (PostToolUse), or the `error` text (`Exit code N` + output) of a failed command. */
+function mainOutput(input) {
+  if (failedCommand(input)) return typeof input.error === 'string' ? input.error : '';
+  return outputText(input.tool_response);
+}
+
+/** stdout, then stderr (gh prints its status lines, e.g. "Merged pull request #12", to stderr); `error` on failure. */
+function allOutput(input) {
+  if (failedCommand(input)) return mainOutput(input);
+  const resp = input.tool_response;
+  const stderr = resp && typeof resp === 'object' && typeof resp.stderr === 'string' ? resp.stderr : '';
+  return [outputText(resp), stderr].filter(Boolean).join('\n');
+}
+
+/**
+ * Context line for a queued write. `behind` (sendOrQueue's reason 'behind'): the server answers, the write only waits
+ * behind earlier queued writes; otherwise the server is unreachable.
+ */
+const queuedText = (what, behind) =>
+  behind
+    ? `AWM: ${what} queued behind earlier writes.`
+    : `AWM: server unreachable; ${what} queued and will be sent when the board is back.`;
+
+/** Links the commit of a `git commit`; returns the context line or ''. */
+async function linkCommit(input, command, actor) {
+  const short = commitShaFrom(mainOutput(input));
+  if (!short) return ''; // nothing committed (or -q / failed)
+
   const commit = gitCommit(short, input.cwd || process.cwd());
-  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || state.taskId;
-  if (!taskId) return;
+  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId;
+  if (!taskId) return '';
+  // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
+  const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
 
   const sha = commit ? commit.sha : short;
   const files = commit ? commit.files : [];
   const path = `/api/tasks/${encodeURIComponent(taskId)}/links`;
-  const headers = agentHeaders(state.agentId);
+  const send = (links) =>
+    sendOrQueue(path, { method: 'POST', body: subtaskId ? { subtaskId, ...links } : links, agentId: actor.agentId, sessionId: input.session_id });
   let linkedFiles = files.length;
+  let sent;
   try {
-    await api(path, { method: 'POST', headers, body: files.length > 0 ? { commits: [sha], files } : { commits: [sha] } });
+    sent = await send(files.length > 0 ? { commits: [sha], files } : { commits: [sha] });
   } catch (err) {
     // A file path the server rejects must not lose the commit link: retry with the SHA only.
     if (!(err instanceof ApiError && err.status === 400 && files.length > 0)) throw err;
-    await api(path, { method: 'POST', headers, body: { commits: [sha] } });
+    sent = await send({ commits: [sha] });
     linkedFiles = 0;
   }
+  if (sent.status === 'queued') return queuedText(`commit ${sha.slice(0, 7)} link`, sent.reason === 'behind');
   const filesText = linkedFiles > 0 ? ` and ${linkedFiles} file(s)` : '';
-  emit({
-    hookSpecificOutput: {
-      hookEventName: 'PostToolUse',
-      additionalContext: `AWM: linked commit ${sha.slice(0, 7)}${filesText} to task #${taskId} (no add_links needed for it).`,
-    },
+  return `AWM: linked commit ${sha.slice(0, 7)}${filesText} to ${subtaskId ? `subtask #${subtaskId} of ` : ''}task #${taskId} (no add_links needed for it).`;
+}
+
+/** Links the PR printed by `gh pr create` to the task (task-level); returns the context line or ''. */
+async function linkCreatedPr(input, command, actor) {
+  const url = prUrlFrom(mainOutput(input)) || prUrlFrom(allOutput(input));
+  const taskId = commitMarker(command) || actor.taskId;
+  if (!url || !taskId) return '';
+  const n = prNumberFrom(url);
+  const sent = await sendOrQueue(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
+    method: 'POST',
+    body: { prs: [url] },
+    agentId: actor.agentId,
+    sessionId: input.session_id,
   });
+  if (sent.status === 'queued') return queuedText(`PR #${n} link`, sent.reason === 'behind');
+  return `AWM: linked PR #${n} to task #${taskId}.`;
+}
+
+/**
+ * After a `gh pr merge` (not `--auto` / `--disable-auto`, which only (un)schedule one): `gh pr view` decides. Only a
+ * `MERGED` PR is recorded: its URL and merge commit are linked and the merge is noted. gh prints its "Merged pull
+ * request OWNER/REPO#12" line only to a terminal, so the tool output is at most a hint for the number. When gh
+ * fails, a merge line in the output still gives the note (without SHA); otherwise nothing. Returns the context
+ * line or ''.
+ */
+async function recordMergedPr(input, command, actor) {
+  const target = ghPrMergeTarget(command);
+  if (!target || target.auto) return '';
+  const taskId = commitMarker(command) || actor.taskId;
+  if (!taskId) return '';
+  const output = allOutput(input);
+  const outputNumber = /merged pull request/i.test(output) ? prNumberFrom(output) : '';
+  // No argument: the number from the output, else the current branch's PR.
+  const view = ghPrView(target.arg || outputNumber, target.repo, input.cwd || process.cwd());
+  if (view ? view.state !== 'MERGED' : !outputNumber) return '';
+
+  const n = (view && Number.isInteger(view.number) && String(view.number)) || outputNumber;
+  const url = (view && typeof view.url === 'string' && prUrlFrom(view.url)) || prUrlFrom(target.arg);
+  const oid = view && view.mergeCommit && view.mergeCommit.oid;
+  const sha = typeof oid === 'string' && /^[0-9a-f]{40}$/i.test(oid) ? oid.toLowerCase() : '';
+  const label = n ? `PR #${n}` : 'PR';
+
+  const base = `/api/tasks/${encodeURIComponent(taskId)}`;
+  const opts = { method: 'POST', agentId: actor.agentId, sessionId: input.session_id };
+  const links = { ...(url ? { prs: [url] } : {}), ...(sha ? { commits: [sha] } : {}) };
+  // Reasons of the queued writes: all 'behind' -> "queued behind earlier writes", else "server unreachable".
+  const queued = [];
+  const track = (sent) => {
+    if (sent.status === 'queued') queued.push(sent.reason);
+  };
+  if (url || sha) {
+    try {
+      track(await sendOrQueue(`${base}/links`, { ...opts, body: links }));
+    } catch (err) {
+      // A rejected link (409 cap, 400 on an older server) must not lose the merge note.
+      if (!(err instanceof ApiError)) throw err;
+      debug(`posttool-links: merge links rejected (${err.status}): ${err.message}`);
+    }
+  }
+  const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
+  track(await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } }));
+  if (queued.length > 0) return queuedText(`the merge of ${label}`, queued.every((r) => r === 'behind'));
+  return sha
+    ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to task #${taskId}.`
+    : `AWM: noted the merge of ${label} on task #${taskId}.`;
+}
+
+await main(async (input) => {
+  // Repo setting hooks.commitLinks: false turns off the whole hook (commit and PR links).
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitLinks')) return;
+  const command = input.tool_input && input.tool_input.command;
+  if (!input.session_id || typeof command !== 'string') return;
+  // A failed command: only what may have happened before the failure (a commit, a merge on GitHub).
+  const create = !failedCommand(input) && isGhPrCreate(command);
+  const steps = [isGitCommit(command) && linkCommit, create && linkCreatedPr, isGhPrMerge(command) && recordMergedPr].filter(Boolean);
+  if (steps.length === 0) return;
+  const actor = sessionActor(input, loadState(input.session_id));
+  const lines = [];
+  for (const step of steps) {
+    try {
+      const line = await step(input, command, actor);
+      if (line) lines.push(line);
+    } catch (err) {
+      // One failed step (404 task, 400) must not hide the others.
+      debug(`posttool-links ${step.name} failed: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+  if (lines.length === 0) return;
+  const hookEventName = failedCommand(input) ? 'PostToolUseFailure' : 'PostToolUse';
+  emit({ hookSpecificOutput: { hookEventName, additionalContext: lines.join('\n') } });
 });

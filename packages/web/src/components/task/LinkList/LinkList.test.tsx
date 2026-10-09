@@ -91,4 +91,24 @@ describe('LinkList', () => {
   it('says so when nothing is linked', () => {
     expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain('No linked files or commits.');
   });
+
+  it('shows linked pull requests as chips above the rows, opening in a new tab with the URL as tooltip', () => {
+    const pr = 'https://github.com/o/r/pull/12';
+    const html = renderStatic(<LinkList {...links} prs={[pr]} project={project} />);
+    expect(html).toContain('<h3 id="links-prs-heading" class="text-xs font-medium text-muted">Pull requests</h3>');
+    expect(html).toContain('aria-labelledby="links-prs-heading"');
+    expect(renderStatic(<LinkList {...links} prs={[pr]} project={project} idPrefix="task-links" />)).toContain('id="task-links-prs-heading"');
+    expect(html).toMatch(/<a href="https:\/\/github.com\/o\/r\/pull\/12" target="_blank" rel="noreferrer"[^>]*>/);
+    expect(html).toContain(`data-tip="${pr}"`);
+    expect(html).toContain('PR #12</a>');
+    expect(html.indexOf('PR #12')).toBeLessThan(html.indexOf('src/a.ts'));
+    // With `kind="commits"` (the task's Commits section): the chips sit above the commit rows; no commit is no commit.
+    const commits = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} idPrefix="task-commits" />);
+    expect(commits).toContain('id="task-commits-prs-heading"');
+    expect(commits.indexOf('PR #12')).toBeLessThan(commits.indexOf('abcdef1<'));
+    const onlyPrs = renderStatic(<LinkList files={[]} commits={[]} kind="commits" prs={[pr]} project={project} />);
+    expect(onlyPrs).toContain('PR #12');
+    expect(onlyPrs).toContain('No linked commits.');
+    expect(renderStatic(<LinkList {...links} project={project} />)).not.toContain('Pull requests');
+  });
 });

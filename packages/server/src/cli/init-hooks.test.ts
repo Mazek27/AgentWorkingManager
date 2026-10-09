@@ -53,7 +53,7 @@ describe('awm init --hooks', () => {
     const s = await readSettings();
     expect(s).toEqual({
       hooks: {
-        PostToolUse: [{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 5 }] }],
+        PostToolUse: [{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 10 }] }],
         Stop: [{ hooks: [{ type: 'command', command: scriptCommand('stop-reminder.mjs'), timeout: 10 }] }],
       },
     });
@@ -93,19 +93,25 @@ describe('awm init --hooks', () => {
     let s = await readSettings();
     expect(s.hooks.PreToolUse).toEqual([
       { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }] },
+      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 5 }] },
     ]);
-    expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs'), scriptCommand('posttool-links.mjs')]);
+    expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs'), scriptCommand('posttool-links.mjs'), scriptCommand('test-result.mjs')]);
+    expect(s.hooks.PostToolUseFailure).toEqual([
+      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('posttool-links.mjs'), timeout: 15 }] },
+      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('test-result.mjs'), timeout: 10 }] },
+    ]);
     expect(s.hooks.Stop).toBeUndefined();
 
     await runInit({ targetDir: dir, hooks: ['stop', 'pretool', 'stop'], pluginDir: plugin });
     s = await readSettings();
-    expect(Object.values(commands(s)).flat()).toHaveLength(4);
+    expect(Object.values(commands(s)).flat()).toHaveLength(8);
 
     const result = await runInit({ targetDir: dir, hooks: ['all'], pluginDir: plugin });
     s = await readSettings();
     const template = loadHookTemplate(plugin);
     expect(Object.values(commands(s)).flat()).toHaveLength(template.length);
-    expect(result.hookScripts.sort()).toEqual(template.map((t) => t.script).sort());
+    // Unique script names: one script may handle several events (subagent-lifecycle.mjs).
+    expect(result.hookScripts.sort()).toEqual([...new Set(template.map((t) => t.script))].sort());
     for (const t of template) {
       const group = s.hooks[t.event].find((g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command === scriptCommand(t.script));
       expect(group, t.script).toBeDefined();
@@ -127,8 +133,13 @@ describe('awm init --hooks', () => {
     const refreshed = await runInit({ targetDir: dir, pluginDir: moved });
     expect(refreshed.hooksAction).toBe('updated');
     const s = await readSettings();
-    expect(commands(s).PreToolUse).toEqual([scriptCommand('pretool-reminder.mjs', moved)]);
-    expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs', moved), scriptCommand('posttool-links.mjs', moved)]);
+    expect(commands(s).PreToolUse).toEqual([scriptCommand('pretool-reminder.mjs', moved), scriptCommand('push-gate.mjs', moved)]);
+    expect(commands(s).PostToolUse).toEqual([
+      scriptCommand('capture-state.mjs', moved),
+      scriptCommand('posttool-links.mjs', moved),
+      scriptCommand('test-result.mjs', moved),
+    ]);
+    expect(commands(s).PostToolUseFailure).toEqual([scriptCommand('posttool-links.mjs', moved), scriptCommand('test-result.mjs', moved)]);
     expect(JSON.stringify(s)).not.toContain('awm checkout');
 
     // Plugin dir not found on a plain re-run: hooks left alone with a warning, the rest still written.

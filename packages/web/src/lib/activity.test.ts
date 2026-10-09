@@ -27,6 +27,27 @@ describe('describeActivity (GitHub)', () => {
   });
 });
 
+describe('describeActivity (links)', () => {
+  it('counts files, commits and PRs', () => {
+    expect(
+      describeActivity(row('links.changed', { subtaskId: null, added: { files: [], commits: ['abc1234'], prs: ['u'] }, removed: { files: [], commits: [] } })),
+    ).toBe('linked 1 commit, 1 PR');
+    expect(
+      describeActivity(row('links.changed', { subtaskId: null, added: { files: [], commits: [] }, removed: { files: [], commits: [], prs: ['a', 'b'] } })),
+    ).toBe('unlinked 2 PRs');
+  });
+});
+
+describe('describeActivity (subtask effort)', () => {
+  it('describes a recorded and a cleared effort; other subtask updates are unchanged', () => {
+    const effort = { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, measuredAt: '2026-10-09T10:00:00.000Z', agentId: 'a1' };
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'], effort }))).toBe('recorded effort 12m · 34k tok');
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'], effort: null }))).toBe('cleared the effort');
+    expect(describeActivity(row('subtask.updated', { changed: ['effort'] }))).toBe('updated subtask (effort)');
+    expect(describeActivity(row('subtask.updated', { changed: ['title'] }))).toBe('updated subtask (title)');
+  });
+});
+
 describe('describeActivity (priority and WIP limit)', () => {
   it('names the changed priority / wipLimit fields; task.created reads the same with a priority', () => {
     expect(describeActivity(row('task.updated', { changed: ['priority'] }))).toBe('updated task (priority)');

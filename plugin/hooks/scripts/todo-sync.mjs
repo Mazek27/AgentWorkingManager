@@ -1,6 +1,9 @@
 // PostToolUse on TodoWrite / TaskCreate / TaskUpdate: mirror Claude's own task list onto the
 // current AWM task's subtasks (PUT /api/tasks/:id/subtasks/sync, which only adds/updates matched titles).
-import { ApiError, agentHeaders, api, emit, loadState, main, saveState } from './lib.mjs';
+// An unreachable server -> the sync is queued in the outbox (sendOrQueue) and replayed later.
+// Skipped inside a subagent (`input.agent_id`): its todos are not the orchestrator's plan.
+// The statuses the sync returns for the synced titles time the steps (trackSubtaskTransitions, subtask effort).
+import { ApiError, emit, loadState, main, saveState, sendOrQueue, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
@@ -70,10 +73,11 @@ function itemsFor(input, sessionId, state) {
     .slice(0, MAX_ITEMS);
 }
 
+
 await main(async (input) => {
   if (!hookEnabled(input.cwd || process.cwd(), 'todoSync')) return;
   const sessionId = input.session_id;
-  if (!sessionId) return;
+  if (!sessionId || input.agent_id) return;
   const items = itemsFor(input, sessionId, loadState(sessionId));
   const state = loadState(sessionId); // re-read: itemsFor may have saved
 
@@ -91,11 +95,13 @@ await main(async (input) => {
   }
   if (!items || items.length === 0) return;
 
+  let sent;
   try {
-    await api(`/api/tasks/${encodeURIComponent(state.taskId)}/subtasks/sync`, {
+    sent = await sendOrQueue(`/api/tasks/${encodeURIComponent(state.taskId)}/subtasks/sync`, {
       method: 'PUT',
-      headers: agentHeaders(state.agentId),
       body: { items },
+      agentId: state.agentId,
+      sessionId,
     });
   } catch (err) {
     // Task deleted on the board: forget it so we stop syncing into the void.
@@ -115,4 +121,5 @@ await main(async (input) => {
     }
     throw err;
   }
+  if (sent.status === 'sent') await trackSubtaskTransitions(sessionId, syncedTransitions(items, sent.result), input.transcript_path);
 });

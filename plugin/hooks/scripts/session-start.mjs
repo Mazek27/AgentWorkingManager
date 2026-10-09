@@ -7,12 +7,14 @@
 import {
   ApiError,
   OPEN_STATUSES,
+  agentHeaders,
   agentLiveness,
   agentName,
   api,
   isStale,
   baseUrl,
   DOC_SCRIPT_PATH,
+  debug,
   dodLines,
   emit,
   ensureRegistered,
@@ -30,6 +32,7 @@ import {
   protocolLines,
   protocolMismatchLine,
   pruneLocks,
+  pruneSubagentFiles,
   reviewGateLine,
   saveState,
   shortenNotes,
@@ -37,7 +40,6 @@ import {
   versionsLine,
 } from './lib.mjs';
 import { autoClaimLine, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
-import { agentHeaders, debug } from './lib.mjs';
 
 const MAX_TASKS = 15;
 const HANDOFF_LIMIT = 3;
@@ -134,6 +136,7 @@ function taskLine(t, myAgentId) {
 
 await main(async (input) => {
   pruneLocks();
+  pruneSubagentFiles();
   const cwd = input.cwd || process.cwd();
   const url = baseUrl();
   const state = loadState(input.session_id);

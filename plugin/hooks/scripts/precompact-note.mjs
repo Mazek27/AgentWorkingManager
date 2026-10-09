@@ -1,7 +1,8 @@
 // PreCompact (manual/auto): append a note with the latest TodoWrite snapshot to the current AWM task,
-// so progress survives context compaction.
+// so progress survives context compaction. An unreachable server -> the note is queued in the outbox (sendOrQueue)
+// and posted later with its original time.
 import { readFileSync } from 'node:fs';
-import { agentHeaders, api, debug, loadState, main } from './lib.mjs';
+import { debug, loadState, main, sendOrQueue } from './lib.mjs';
 
 const MARK = { completed: '[x]', in_progress: '[~]', pending: '[ ]' };
 const MAX_TODOS = 60;
@@ -63,9 +64,10 @@ await main(async (input) => {
     if (todos.length > MAX_TODOS) text += `\n- … ${todos.length - MAX_TODOS} more`;
   }
 
-  await api(`/api/tasks/${encodeURIComponent(state.taskId)}/notes`, {
+  await sendOrQueue(`/api/tasks/${encodeURIComponent(state.taskId)}/notes`, {
     method: 'POST',
-    headers: agentHeaders(state.agentId),
     body: { text: text.slice(0, MAX_TEXT) },
+    agentId: state.agentId,
+    sessionId: input.session_id,
   });
 });

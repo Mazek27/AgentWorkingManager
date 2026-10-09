@@ -1,0 +1,5 @@
+ok  	example.com/calc	0.012s
+FAIL	example.com/calc2	0.015s
+ok  	example.com/parse	(cached)
+FAIL	example.com/broken [build failed]
+FAIL

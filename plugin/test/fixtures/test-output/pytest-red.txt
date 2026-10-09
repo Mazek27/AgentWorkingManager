@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+collected 125 items
+
+tests/test_api.py ......F...F.                                           [ 10%]
+tests/test_models.py .........................................E..ss..... [100%]
+
+=================================== FAILURES ===================================
+_______________________________ test_create_user _______________________________
+
+    def test_create_user():
+>       assert 1 == 2
+E       assert 1 == 2
+
+tests/test_api.py:12: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_api.py::test_create_user - assert 1 == 2
+FAILED tests/test_api.py::test_delete_user[admin] - KeyError: 'id'
+ERROR tests/test_models.py::test_migrate - RuntimeError: db locked
+============= 2 failed, 120 passed, 2 skipped, 1 error in 7.89s ==============

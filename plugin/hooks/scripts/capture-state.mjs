@@ -1,8 +1,13 @@
-// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session, flag a
+// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session (and, when the current
+// task is finished, `lastFinishedTask` {id, title, at} for push-gate's PR checks), flag a
 // version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
-// (followUpsDue) for the Stop hook.
+// (followUpsDue) for the Stop hook. Inside a subagent (`input.agent_id`) the session's current task and identity
+// stay as they are: a subagent's AWM calls (its own register_agent, get_task, ...) must not move the orchestrator.
+// Subtask statuses in update_subtask results and in sync_subtasks results (only the synced titles) time the
+// session's steps (trackSubtaskTransitions: an effort PATCH when a timed step is done); skipped inside a subagent,
+// whose step subagent-lifecycle measures.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
-import { FINISHED_STATUSES, loadState, main, saveState } from './lib.mjs';
+import { FINISHED_STATUSES, loadState, main, saveState, sessionActor, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
@@ -12,6 +17,20 @@ const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note'
 // are document metas: they must not change the current task).
 // Results carry { questionId, taskId, status }: asking about / waiting on a task makes it current.
 const QUESTION_TOOLS = new Set(['ask_human', 'wait_for_answer', 'cancel_question']);
+
+// Keys a hook firing inside a subagent never writes: the orchestrator's current task, identity and Stop-hook flags.
+const SESSION_ONLY_KEYS = [
+  'taskId',
+  'taskTitle',
+  'lastFinishedTask',
+  'lastRemindedAt',
+  'versionCheckDue',
+  'followUpsDue',
+  'agentId',
+  'agentName',
+  'projectId',
+  'projectName',
+];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -60,6 +79,19 @@ function handoffRemaining(result, args) {
   return text && !NONE_RE.test(text) ? text.slice(0, REMAINING_MAX) : '';
 }
 
+/**
+ * Subtask statuses (with the stored effort) a result reports: the update_subtask Subtask, or the subtasks of a
+ * sync_subtasks TaskDetail that the call's items named (never the task's other subtasks, e.g. a subagent's).
+ */
+function subtaskTransitions(tool, result, args) {
+  if (!result) return [];
+  if (tool === 'update_subtask') {
+    return typeof result.id === 'string' && result.status ? [{ subtaskId: result.id, status: result.status, effort: result.effort ?? null }] : [];
+  }
+  if (tool === 'sync_subtasks') return syncedTransitions(args.items, result);
+  return [];
+}
+
 await main(async (input) => {
   const m = TOOL_RE.exec(String(input.tool_name || ''));
   const sessionId = input.session_id;
@@ -85,6 +117,8 @@ await main(async (input) => {
       patch.taskId = null;
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
+      // push-gate falls back to it for a later `gh pr create` / `gh pr merge` (e.g. while it waits in review).
+      patch.lastFinishedTask = { id: result.id, title: result.title, at: new Date().toISOString() };
       // A task loop ended: the next Stop checks plugin/server versions (awm-update skill).
       if (tool === 'update_task') patch.versionCheckDue = true;
       // Open follow-ups in its handoff: the next Stop asks to file them as board tasks (once per task).
@@ -117,5 +151,8 @@ await main(async (input) => {
     }
   }
 
+  const inSubagent = sessionActor(input, state).inSubagent;
+  if (inSubagent) for (const k of SESSION_ONLY_KEYS) delete patch[k];
   if (Object.keys(patch).length > 0) saveState(sessionId, patch);
+  if (!inSubagent) await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result, args), input.transcript_path);
 });

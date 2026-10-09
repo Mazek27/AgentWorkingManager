@@ -1,14 +1,18 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import {
+  METRICS_EFFORT_STEPS_MAX,
   METRICS_TASKS_MAX,
   METRICS_UI_AGENT_NAME,
   SESSION_GAP_MS,
   StatusSchema,
   type ActivityType,
+  type AgentEffort,
   type AgentMetrics,
+  type Effort,
   type ProjectMetrics,
   type Status,
   type StatusMs,
+  type StepEffort,
   type SubtaskMetrics,
   type TaskMetrics,
 } from '@awm/shared';
@@ -33,7 +37,7 @@ export interface MetricsInput {
   rows: MetricsRow[];
   /** Current rows of the project's tasks / subtasks / agents. */
   tasks: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null }>;
-  subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string }>;
+  subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string; effort?: Effort | null }>;
   agents: Array<{ id: string; name: string; lastSeenAt: string }>;
   /** Window (ISO); `now` (ms) caps open intervals and is reported as `generatedAt`. */
   from: string;
@@ -450,6 +454,79 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     },
     tasks: listed,
     agents: agentList,
+    effort: computeEffort(input.subtasks, input.agents, fromMs, toMs),
+  };
+}
+
+type EffortGroup = Omit<StepEffort, 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> & {
+  latestAt: string;
+  inputTokens: number[];
+  outputTokens: number[];
+};
+
+const avg = (values: number[]): number | null => (values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null);
+
+/** Final averages of a group (seconds over every entry, tokens over the entries that have them). */
+function averages(g: EffortGroup): Pick<StepEffort, 'count' | 'totalSeconds' | 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> {
+  return {
+    count: g.count,
+    totalSeconds: g.totalSeconds,
+    avgSeconds: Math.round(g.totalSeconds / g.count),
+    avgInputTokens: avg(g.inputTokens),
+    avgOutputTokens: avg(g.outputTokens),
+  };
+}
+
+/**
+ * `ProjectMetrics.effort` (CONTRACT "Subtask effort"): the given (live) subtasks whose `effort.measuredAt` lies in
+ * `[fromMs, toMs]`, grouped per step (title trimmed + lower-cased; shown with the most recently measured original title;
+ * most total seconds first, at most METRICS_EFFORT_STEPS_MAX) and per measuring agent (null = METRICS_UI_AGENT_NAME).
+ */
+export function computeEffort(
+  subs: MetricsInput['subtasks'],
+  agentRows: MetricsInput['agents'],
+  fromMs: number,
+  toMs: number,
+): { steps: StepEffort[]; agents: AgentEffort[] } {
+  const steps = new Map<string, EffortGroup>();
+  const byAgent = new Map<string, EffortGroup & { agentId: string | null }>();
+  const add = (g: EffortGroup, e: Effort) => {
+    g.count++;
+    g.totalSeconds += e.seconds;
+    if (e.inputTokens !== undefined) g.inputTokens.push(e.inputTokens);
+    if (e.outputTokens !== undefined) g.outputTokens.push(e.outputTokens);
+  };
+  const empty = (title: string, latestAt: string): EffortGroup => ({ title, latestAt, count: 0, totalSeconds: 0, inputTokens: [], outputTokens: [] });
+  for (const sub of subs) {
+    const e = sub.effort;
+    if (!e) continue;
+    const at = Date.parse(e.measuredAt);
+    if (!(at >= fromMs && at <= toMs)) continue;
+    const key = sub.title.trim().toLowerCase();
+    let step = steps.get(key);
+    if (!step) steps.set(key, (step = empty(sub.title.trim(), e.measuredAt)));
+    if (e.measuredAt > step.latestAt) Object.assign(step, { title: sub.title.trim(), latestAt: e.measuredAt });
+    add(step, e);
+    const agentKey = actorKey(e.agentId);
+    let agent = byAgent.get(agentKey);
+    if (!agent) byAgent.set(agentKey, (agent = { ...empty('', e.measuredAt), agentId: e.agentId }));
+    add(agent, e);
+  }
+  const names = new Map(agentRows.map((a) => [a.id, a.name]));
+  return {
+    steps: [...steps.values()]
+      .map((g): StepEffort => ({ title: g.title, ...averages(g) }))
+      .sort((a, b) => b.totalSeconds - a.totalSeconds || a.title.localeCompare(b.title))
+      .slice(0, METRICS_EFFORT_STEPS_MAX),
+    agents: [...byAgent.values()]
+      .map(
+        (g): AgentEffort => ({
+          agentId: g.agentId,
+          name: g.agentId ? (names.get(g.agentId) ?? g.agentId) : METRICS_UI_AGENT_NAME,
+          ...averages(g),
+        }),
+      )
+      .sort((a, b) => b.totalSeconds - a.totalSeconds || a.name.localeCompare(b.name)),
   };
 }
 
@@ -501,6 +578,7 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
           status: subtasks.status,
           position: subtasks.position,
           createdAt: subtasks.createdAt,
+          effort: subtasks.effort,
         })
         .from(subtasks)
         .innerJoin(tasks, eq(subtasks.taskId, tasks.id))

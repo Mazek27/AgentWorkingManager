@@ -1,8 +1,8 @@
 // Stop: heartbeat the session's agent; nudge (once per newest unread message) when the agent has unread AWM
 // messages; if every subtask of the current in_progress task is done, ask once per task for the handoff
-// (update_task done + summary); otherwise, if the task has gone quiet, ask Claude (once per 30 min) to update
-// it. No task reminder while the task has open questions (waiting on a human). After a finished task
-// (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
+// (update_task done + summary; plus the DoD ids green tests evidenced, dodEvidence from test-result); otherwise,
+// if the task has gone quiet, ask Claude (once per 30 min) to update it. No task reminder while the task has open
+// questions (waiting on a human). After a finished task (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
 // ask for the awm-update skill. When a finished task's handoff left open follow-ups (followUpsDue, set by
 // capture-state), ask once per task to file them as unassigned board tasks with one create_tasks call.
 // Reasons share one block.
@@ -55,20 +55,25 @@ async function inboxReason(sessionId, state) {
 
 /**
  * The current task when it is in_progress and not waiting on a human, else null. Forgets a deleted task and
- * clears the current task once it is done or in review.
+ * clears the current task once it is done or in review (finished elsewhere, e.g. in the web UI), recording it as
+ * `lastFinishedTask` for push-gate like capture-state does. Inside a subagent the session state is left alone
+ * (the current task belongs to the orchestrating session).
  */
-async function currentTask(sessionId, state) {
+async function currentTask(sessionId, state, inSubagent) {
   if (!state.taskId) return null;
   let task;
   try {
     task = await api(`/api/tasks/${encodeURIComponent(state.taskId)}`);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) saveState(sessionId, { taskId: null, taskTitle: null });
+    if (err instanceof ApiError && err.status === 404 && !inSubagent) saveState(sessionId, { taskId: null, taskTitle: null });
     return null;
   }
   if (!task) return null;
   if (FINISHED_STATUSES.includes(task.status)) {
-    saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
+    if (!inSubagent) {
+      const finished = { id: task.id, title: task.title, at: new Date().toISOString() };
+      saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null, lastFinishedTask: finished });
+    }
     return null;
   }
   if (task.status !== 'in_progress') return null;
@@ -86,8 +91,16 @@ function handoffReason(sessionId, state, task) {
     `AWM: all ${c.total} subtasks of task #${task.id} '${task.title}' are done but the task is still in_progress. ` +
     'If it is finished, call update_task status "done" with summary {changed, files, remaining} (and dodConfirmed for the ' +
     'Definition-of-Done items you verified; status "in_review" instead of "done" when the project requires review); ' +
-    'otherwise add_subtasks for the remaining work. Then stop.'
+    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}`
   );
+}
+
+/** ` Test evidence: <summary> at <at>; confirm #a, #b in dodConfirmed.` from test-result's dodEvidence, or ''. */
+function testEvidence(state, taskId) {
+  const e = state.dodEvidence && typeof state.dodEvidence === 'object' ? state.dodEvidence[taskId] : null;
+  const ids = e && Array.isArray(e.itemIds) ? e.itemIds.filter((id) => typeof id === 'string' && id) : [];
+  if (ids.length === 0) return '';
+  return ` Test evidence: ${e.summary} at ${e.at}; confirm ${ids.map((id) => `#${id}`).join(', ')} in dodConfirmed.`;
 }
 
 /** Sentence about the quiet in_progress task, or '' (also for staleMs 0: no quiet-task reminder). */
@@ -133,8 +146,8 @@ async function versionReason(sessionId, state, cwd) {
 }
 
 /** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
-async function taskReason(sessionId, state, staleMs) {
-  const task = await currentTask(sessionId, state);
+async function taskReason(sessionId, state, staleMs, inSubagent) {
+  const task = await currentTask(sessionId, state, inSubagent);
   if (!task) return '';
   return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task, staleMs);
 }
@@ -190,7 +203,7 @@ await main(async (input) => {
   if (!settings.hooks.stopReminder) return; // switched off in .claude/awm.json (the heartbeat above still ran)
 
   const reasons = [
-    await taskReason(sessionId, state, settings.staleReminderMin * 60000),
+    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id)),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state),

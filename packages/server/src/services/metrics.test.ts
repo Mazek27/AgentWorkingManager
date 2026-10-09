@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
+import { METRICS_EFFORT_STEPS_MAX, METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { computeMetrics, median, type MetricsInput, type MetricsRow } from './metrics.js';
+import { computeEffort, computeMetrics, median, type MetricsInput, type MetricsRow } from './metrics.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 const MIN = 60_000;
@@ -361,6 +361,65 @@ describe('resolveMetricsWindow', () => {
   });
 });
 
+describe('computeEffort', () => {
+  const sub = (id: string, title: string, effort: MetricsInput['subtasks'][number]['effort']) => ({
+    id,
+    taskId: 't1',
+    title,
+    status: 'done' as Status,
+    position: 1,
+    createdAt: at(0),
+    effort,
+  });
+  const eff = (min: number, seconds: number, agentId: string | null, tokens: { inputTokens?: number; outputTokens?: number } = {}) => ({
+    seconds,
+    measuredAt: at(min),
+    agentId,
+    ...tokens,
+  });
+  const agents = [{ id: 'a1', name: 'alice', lastSeenAt: at(0) }];
+
+  it('groups steps by trimmed lower-cased title (latest original title), most total time first; agents by agentId', () => {
+    const m = computeEffort(
+      [
+        sub('s1', 'Write tests', eff(10, 60, 'a1', { inputTokens: 100, outputTokens: 10 })),
+        sub('s2', ' write TESTS ', eff(20, 120, 'a1')),
+        sub('s3', 'Review', eff(30, 600, null, { inputTokens: 50 })),
+        sub('s4', 'Ghost', eff(40, 5, 'gone')),
+        sub('s5', 'Unmeasured', null),
+      ],
+      agents,
+      T0,
+      T0 + 24 * HOUR,
+    );
+    expect(m.steps).toEqual([
+      { title: 'Review', count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null },
+      // Token averages cover only the entries with tokens.
+      { title: 'write TESTS', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10 },
+      { title: 'Ghost', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null },
+    ]);
+    expect(m.agents).toEqual([
+      { agentId: null, name: METRICS_UI_AGENT_NAME, count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null },
+      { agentId: 'a1', name: 'alice', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10 },
+      { agentId: 'gone', name: 'gone', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null },
+    ]);
+  });
+
+  it('counts only effort measured inside the window; caps the steps', () => {
+    const inside = computeEffort([sub('s1', 'a', eff(10, 1, 'a1')), sub('s2', 'b', eff(120, 1, 'a1'))], agents, T0, T0 + 60 * MIN);
+    expect(inside.steps.map((s) => s.title)).toEqual(['a']);
+    expect(inside.agents).toHaveLength(1);
+    const many = Array.from({ length: METRICS_EFFORT_STEPS_MAX + 5 }, (_, i) => sub(`s${i}`, `step ${i}`, eff(1, i + 1, 'a1')));
+    const capped = computeEffort(many, agents, T0, T0 + HOUR);
+    expect(capped.steps).toHaveLength(METRICS_EFFORT_STEPS_MAX);
+    expect(capped.steps[0]!.totalSeconds).toBe(METRICS_EFFORT_STEPS_MAX + 5);
+  });
+
+  it('computeMetrics without effort gives empty lists', () => {
+    expect(computeMetrics(input({})).effort).toEqual({ steps: [], agents: [] });
+  });
+});
+
 describe('metrics service', () => {
   let svc: Services;
   let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -403,6 +462,28 @@ describe('metrics service', () => {
     expect(m.totals.tasksCompleted).toBe(1);
     expect(m.agents.find((a) => a.agentId === agent.id)).toMatchObject({ name: 'alice', tasksCompleted: 1, sessions: 1 });
     expect(m.tasks.map((x) => x.id)).toEqual([t.id]);
+  });
+
+  it('effort: live subtasks of the project measured in the window', () => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['Plan', 'Build', 'Trashed'] });
+    const [plan, build, trashed] = t.subtasks;
+    svc.subtasks.update(plan!.id, { effort: { seconds: 40, inputTokens: 400, outputTokens: 40 } }, { agentId: agent.id });
+    svc.subtasks.update(build!.id, { effort: { seconds: 80 } }, { agentId: agent.id });
+    svc.subtasks.update(trashed!.id, { effort: { seconds: 999 } }, { agentId: agent.id });
+    svc.subtasks.delete(trashed!.id);
+    const m = svc.metrics.forProject(project.id, window(Date.now() + 1000));
+    ProjectMetricsSchema.parse(m);
+    expect(m.effort.steps.map((s) => [s.title, s.totalSeconds])).toEqual([
+      ['Build', 80],
+      ['Plan', 40],
+    ]);
+    expect(m.effort.agents).toEqual([
+      { agentId: agent.id, name: 'alice', count: 2, totalSeconds: 120, avgSeconds: 60, avgInputTokens: 400, avgOutputTokens: 40 },
+    ]);
+    // A window that ends before the measurements has none.
+    const past = svc.metrics.forProject(project.id, { from: project.createdAt, to: iso(Date.parse(project.createdAt) + 1) });
+    expect(past.effort).toEqual({ steps: [], agents: [] });
   });
 
   it('metrics: read does not write activity or emit events', () => {

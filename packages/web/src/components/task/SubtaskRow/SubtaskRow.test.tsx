@@ -1,5 +1,6 @@
 import type { Project, Subtask } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { absoluteTime } from '@/lib/format';
 import { renderStatic } from '@/test/renderStatic';
 import { SubtaskRow } from './SubtaskRow';
 
@@ -63,6 +64,19 @@ describe('SubtaskRow', () => {
     expect(renderStatic(<SubtaskRow subtask={subtask()} projectId="p1" onStatusChange={noop} onRename={noop} onDelete={noop} entryCount={1} />)).toMatch(
       /class="shrink-0 text-xs hover:text-fg text-accent-text"/,
     );
+  });
+
+  it('shows the measured effort as a mono chip with the token breakdown in its tooltip; none without effort', () => {
+    const measuredAt = '2026-10-09T11:55:00.000Z';
+    const html = row(subtask({ effort: { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000, measuredAt, agentId: 'a1' } }));
+    expect(html).toContain('aria-label="Effort: 12m · 34k tok"');
+    expect(html).toContain('>12m · 34k tok</span>');
+    expect(html).toContain('font-mono');
+    // The absolute local time (a tooltip string cannot tick like RelativeTime).
+    expect(html).toContain(`data-tip="Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime(measuredAt)}"`);
+    expect(row(subtask({ effort: { seconds: 45, measuredAt, agentId: null } }))).toContain('>45s</span>');
+    expect(row(subtask({ effort: null }))).not.toContain('Effort:');
+    expect(row(subtask())).not.toContain('Effort:');
   });
 
   it('disables the checkbox when read-only', () => {

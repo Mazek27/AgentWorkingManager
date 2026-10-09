@@ -37,12 +37,13 @@ import {
   type UpdateTaskInput,
 } from '@awm/shared';
 import { labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
-import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
+import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
+import { subtaskStamp } from './replay.js';
 import type { AgentsService } from './agents.js';
 import { isAgentActor, type Actor, type ServiceContext } from './context.js';
-import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, normalizeLinks, rootPathOf } from './links.js';
+import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { MessagesService } from './messages.js';
 import type { NoteEntriesService } from './note-entries.js';
@@ -61,6 +62,7 @@ import {
   dependencyRefs,
   decodeTaskCursor,
   dependentIds,
+  effortTotals,
   inProgressOf,
   liveTask,
   needsInputTask,
@@ -270,8 +272,9 @@ export function createTasksService(
       .orderBy(asc(labels.name))
       .all();
 
+  // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
-    if (actor?.agentId) deps.agents.touch(actor.agentId);
+    if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
   };
 
   /** NotFoundError for a task that is missing, with the restore hint when it is in the trash. */
@@ -296,17 +299,19 @@ export function createTasksService(
     const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask));
     if (!task) return null;
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
+    const subs = subtasksOf(db, id);
     return {
       ...task,
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
-      subtasks: subtasksOf(db, id),
+      subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
+      effort: effortTotals(subs),
     };
   }
 
@@ -528,8 +533,18 @@ export function createTasksService(
         nextLinks = { ...nextLinks, files: mergeFiles(nextLinks.files, handoff.files, root).next.slice(0, limit) };
       }
     }
-    const linkDiff = diffLinks(prevLinks, nextLinks);
-    const linksChanged = !isEmptyLinks(linkDiff.added) || !isEmptyLinks(linkDiff.removed);
+    // PRs: `prs` REPLACES the task's list (normalised, de-duplicated); the diff joins the same `links.changed`.
+    const nextPrs = input.prs !== undefined ? mergePrs([], input.prs).next : cur.prs;
+    const prsAdded = nextPrs.filter((u) => !cur.prs.includes(u));
+    const prsRemoved = cur.prs.filter((u) => !nextPrs.includes(u));
+    const prsChanged = prsAdded.length > 0 || prsRemoved.length > 0;
+    const fileDiff = diffLinks(prevLinks, nextLinks);
+    const linkDiff = {
+      added: { ...fileDiff.added, ...(prsAdded.length > 0 ? { prs: prsAdded } : {}) },
+      removed: { ...fileDiff.removed, ...(prsRemoved.length > 0 ? { prs: prsRemoved } : {}) },
+    };
+    const fileLinksChanged = !isEmptyLinks(fileDiff.added) || !isEmptyLinks(fileDiff.removed);
+    const linksChanged = fileLinksChanged || prsChanged;
 
     // Archiving: archived => done. Evaluated against the resulting status (status is applied first).
     const nextStatus = statusChanged ? input.status! : cur.status;
@@ -555,7 +570,8 @@ export function createTasksService(
         ...patch,
         ...(statusChanged ? { status: input.status } : {}),
         ...(summaryValue !== undefined ? { summary: summaryValue } : {}),
-        ...(linksChanged ? nextLinks : {}),
+        ...(fileLinksChanged ? nextLinks : {}),
+        ...(prsChanged ? { prs: nextPrs } : {}),
         ...(dodValue !== undefined ? { dodCheck: dodValue } : {}),
         ...(archive ? { archivedAt: archive.archivedAt } : {}),
         updatedAt: now(),
@@ -580,7 +596,12 @@ export function createTasksService(
       });
     }
     if (linksChanged) {
-      deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: null, ...linkDiff, before: prevLinks } });
+      deps.activity.record({
+        ...base,
+        type: 'links.changed',
+        // Undo data: the replaced lists (`prs` only when the PRs changed).
+        payload: { subtaskId: null, ...linkDiff, before: { ...prevLinks, ...(prsChanged ? { prs: cur.prs } : {}) } },
+      });
     }
     if (handoff) deps.activity.record({ ...base, type: 'task.handoff', payload: { ...handoff } });
     if (changed.length > 0) {
@@ -1183,13 +1204,17 @@ export function createTasksService(
 
     /**
      * Appends files/commits (normalised, de-duplicated, SHA prefix rule) to the task, or to its subtask
-     * `subtaskId` (CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
-     * duplicates records no activity and emits no events. Never changes a status.
+     * `subtaskId`, and PR URLs to the task (task-level only; CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
+     * duplicates records no activity and emits no events. Never changes a status. `opts.at` (ISO) dates the
+     * activity row (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); the task's `updatedAt` stays
+     * now, a subtask's becomes `at` (never earlier than before, see `subtaskStamp`).
      */
-    addLinks(id: string, input: AddLinksInput, actor?: Actor): LinksResult {
+    addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: { at?: string } = {}): LinksResult {
       const result = ctx.mutate((): LinksResult => {
         const task = mustGetTask(id);
-        let sub: { id: string; files: string[]; commits: string[] } | undefined;
+        // Same rule as the AddLinksInput schema, for callers that skip it.
+        if (input.subtaskId && input.prs?.length) throw new InvalidInputError('prs are task-level: omit subtaskId');
+        let sub: { id: string; files: string[]; commits: string[]; updatedAt: string } | undefined;
         if (input.subtaskId) {
           const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
           if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
@@ -1199,23 +1224,42 @@ export function createTasksService(
         const target = sub ?? task;
         const files = mergeFiles(target.files, input.files ?? [], rootPathOf(db, task.projectId));
         const commits = mergeCommits(target.commits, input.commits ?? []);
+        // PRs are task-level (the schema rejects them with subtaskId), so they always merge into the task.
+        const prs = mergePrs(task.prs, input.prs ?? []);
         if (files.next.length > LINK_LIMITS.filesPerEntity) {
           throw new ConflictError(`Too many files linked (max ${LINK_LIMITS.filesPerEntity})`);
         }
         if (commits.next.length > LINK_LIMITS.commitsPerEntity) {
           throw new ConflictError(`Too many commits linked (max ${LINK_LIMITS.commitsPerEntity})`);
         }
-        const added: Links = { files: files.added, commits: commits.added };
-        const out: LinksResult = { taskId: id, subtaskId: sub?.id ?? null, files: files.next, commits: commits.next, added };
-        if (isEmptyLinks(added)) return out;
+        if (prs.next.length > LINK_LIMITS.prsPerEntity) {
+          throw new ConflictError(`Too many PRs linked (max ${LINK_LIMITS.prsPerEntity})`);
+        }
+        const added: LinksResult['added'] = {
+          files: files.added,
+          commits: commits.added,
+          ...(prs.added.length > 0 ? { prs: prs.added } : {}),
+        };
+        const out: LinksResult = {
+          taskId: id,
+          subtaskId: sub?.id ?? null,
+          files: files.next,
+          commits: commits.next,
+          prs: prs.next,
+          added,
+        };
+        if (isEmptyLinks(added) && prs.added.length === 0) return out;
 
         const ts = now();
         if (sub) {
-          db.update(subtasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(subtasks.id, sub.id)).run();
+          db.update(subtasks)
+            .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
+            .where(eq(subtasks.id, sub.id))
+            .run();
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
         } else {
-          db.update(tasks).set({ files: files.next, commits: commits.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
+          db.update(tasks).set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
         }
         deps.activity.record({
           projectId: task.projectId,
@@ -1227,8 +1271,9 @@ export function createTasksService(
             subtaskId: sub?.id ?? null,
             added,
             removed: { files: [], commits: [] },
-            before: { files: target.files, commits: target.commits },
+            before: { files: target.files, commits: target.commits, ...(prs.added.length > 0 ? { prs: task.prs } : {}) },
           },
+          createdAt: opts.at,
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
         return out;
@@ -1240,15 +1285,20 @@ export function createTasksService(
     /**
      * Writes one note entry on the task, or on its subtask `subtaskId` (a live subtask of the task, else NotFoundError),
      * bumps `updatedAt` (and the subtask's), records `note.added {text, subtaskId, entryId}` and emits `task.changed`
-     * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries").
+     * (+ `subtask.changed`). The `notes` scratchpad is not touched (CONTRACT "Note entries"). `opts.at` (ISO) dates
+     * the entry and the activity row (a replayed hook write); the task's `updatedAt` stays now, the subtask's becomes
+     * `at` (never earlier than before, see `subtaskStamp`).
      */
-    addNote(id: string, input: AddNoteInput, actor?: Actor): TaskDetail {
+    addNote(id: string, input: AddNoteInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
       ctx.mutate(() => {
         const task = mustGetTask(id);
-        const entry = deps.noteEntries.add(id, input, actor);
-        db.update(tasks).set({ updatedAt: entry.createdAt }).where(eq(tasks.id, id)).run();
+        const ts = now();
+        const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
+        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
         if (entry.subtaskId) {
-          db.update(subtasks).set({ updatedAt: entry.createdAt }).where(eq(subtasks.id, entry.subtaskId)).run();
+          const cur = db.select({ updatedAt: subtasks.updatedAt }).from(subtasks).where(eq(subtasks.id, entry.subtaskId)).get();
+          const updatedAt = subtaskStamp(cur?.updatedAt ?? ts, opts.at, ts);
+          db.update(subtasks).set({ updatedAt }).where(eq(subtasks.id, entry.subtaskId)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
         }
         deps.activity.record({
@@ -1258,6 +1308,7 @@ export function createTasksService(
           agentId: actor?.agentId,
           type: 'note.added',
           payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
+          createdAt: opts.at,
         });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
       });
