@@ -24,7 +24,7 @@ await main(async (input) => {
     const title = state.taskTitle ? ` '${state.taskTitle}'` : '';
     context(
       `AWM: before this commit, update task #${state.taskId}${title}: update_subtask done for the finished steps ` +
-        '(or update_task status "done" + summary {changed, files, remaining} if the task is finished). ' +
+        '(or update_task status "done" + summary {changed, files, remaining} if the task is finished; status "in_review" instead of "done" when the project requires review). ' +
         'After the commit the AWM hook links its SHA and files to this task (put [awm:<taskId>] in the message to link another task), so no add_links is needed for it.',
     );
     return;

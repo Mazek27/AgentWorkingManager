@@ -102,7 +102,7 @@ function staleReason(sessionId, state, task) {
   const minutes = Number.isFinite(quietMs) ? Math.floor(quietMs / 60000) : '?';
   return (
     `AWM: task #${task.id} '${task.title}' is in_progress with no update for ${minutes} min. ` +
-    'Call update_subtask / add_note with current progress (and update_task status done + summary {changed, files, remaining} if finished), then stop.'
+    'Call update_subtask / add_note with current progress (and update_task status done + summary {changed, files, remaining} if finished; status in_review instead of done when the project requires review), then stop.'
   );
 }
 
