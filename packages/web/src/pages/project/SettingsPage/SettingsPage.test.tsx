@@ -14,6 +14,7 @@ const project: Project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: null,
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [
     { id: 'd1', text: 'pnpm test passes' },
     { id: 'd2', text: 'docs/CONTRACT.md updated together with any API change' },

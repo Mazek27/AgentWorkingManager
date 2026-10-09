@@ -278,6 +278,8 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.registered': 'agents',
   'agent.stale': 'stale agents',
   'agent.resumed': 'resumed agents',
+  'agent.removed': 'removed agents',
+  'agent.restored': 'restored agents',
   'project.notes_updated': 'project notes',
   'project.updated': 'project edits',
   'decision.proposed': 'proposed decisions',

@@ -10,6 +10,7 @@ const project: Project = {
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
+  agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
