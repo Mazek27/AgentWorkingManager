@@ -1,6 +1,6 @@
 // lib/resume.mjs (pure + the session-state scan) and plugin/scripts/awm-resume.mjs as a child process against a fake AWM server.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -282,6 +282,23 @@ describe('renderResume', () => {
     expect(md).not.toContain('line-40');
   });
 
+  it('keeps task and subtask titles on one line', () => {
+    const t = task({ title: 'Fix\nlogin\r\n  now', subtasks: [sub('s1', 'Two\nlines', 'todo')] });
+    const md = renderResume(digest({ task: t }));
+    expect(md.split('\n')[0]).toBe("# Resume #t1 'Fix login now' [in_progress]");
+    expect(md).toContain('- [ ] Two lines #s1');
+    expect(md).toContain("Next step: 'Two lines' #s1");
+  });
+
+  it('uses a fence longer than any backtick run in the git output', () => {
+    const md = renderResume(digest({ commits: [{ sha: 'abcdef1234567', text: 'abcdef1 x\n```\nescaped ````` run\n```' }, { sha: 'bbbbbb1234567', text: 'bbbbbb1 plain' }], commitsTotal: 2 }));
+    const lines = md.split('\n');
+    const open = lines.indexOf('``````'); // 5 backticks in the output -> 6
+    expect(open).toBeGreaterThan(-1);
+    expect(lines.indexOf('``````', open + 1)).toBeGreaterThan(open);
+    expect(md).toContain('```\nbbbbbb1 plain\n```'); // an ordinary block keeps three
+  });
+
   it('says how many commits are shown when there are more than listed', () => {
     const md = renderResume(digest({ commitsTotal: 25, commits: [{ sha: 'abcdef1234567', text: 'abcdef1 x' }] }));
     expect(md).toContain('## Commits (25)');
@@ -440,6 +457,64 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     expect(r.stdout).toContain("# Resume #t1 'Fix login'");
     expect(requests.map((q) => q.url)).toEqual(['/api/tasks/t1?activityLimit=0']);
   });
+
+  it('never offers a file reached through a symlink that leaves the repository', async (ctx) => {
+    const repo = makeRepo();
+    repo.write('src/a.ts', 'export const a = 1;\n');
+    repo.write('inside/real.ts', 'export const r = 1;\n');
+    repo.commit('2026-01-02T10:00:00Z', 'feat: base');
+    const outside = join(dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'secret');
+    // a symlinked folder: a junction on Windows (needs no privilege)
+    symlinkSync(outside, join(repo.repo, 'linkdir'), 'junction');
+    // a symlink inside the repository that stays inside is fine
+    let fileLink = false;
+    try {
+      symlinkSync(join(outside, 'secret.txt'), join(repo.repo, 'docs-link.txt'), 'file');
+      symlinkSync(join(repo.repo, 'inside', 'real.ts'), join(repo.repo, 'inside-link.ts'), 'file');
+      fileLink = true;
+    } catch {
+      // no privilege to create file symlinks: only the folder case runs
+    }
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ files: ['linkdir/secret.txt', 'docs-link.txt', 'inside-link.ts', 'src/a.ts'] })];
+    const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
+    expect(r.code).toBe(0);
+    const { files } = JSON.parse(r.stdout);
+    const offered = [...files.open, ...files.rest];
+    expect(offered).not.toContain('linkdir/secret.txt');
+    expect(offered).not.toContain('docs-link.txt');
+    expect(offered).toContain('src/a.ts');
+    if (fileLink) expect(offered).toContain('inside-link.ts');
+    if (!fileLink) ctx.skip();
+  });
+
+  it('shows the newest 10 linked commits by commit time, whether task-level or subtask-level, unknown ones last', async () => {
+    const repo = makeRepo();
+    repo.write('f.txt', '0');
+    const shas = [];
+    for (let i = 1; i <= 12; i++) {
+      repo.write('f.txt', String(i));
+      shas.push(repo.commit(`2026-01-${String(i).padStart(2, '0')}T10:00:00Z`, `commit ${i}`));
+    }
+    const ghost = 'deadbeef1234567890deadbeef1234567890dead';
+    // task-level: the newest (12) and the oldest (1); subtask-level: 3..11 in reverse; plus a commit this clone lacks
+    const t = task({
+      commits: [ghost, shas[11], shas[0]],
+      subtasks: [sub('s1', 'one', 'todo', { commits: [shas[10], shas[9], shas[8], shas[7], shas[6]] }), sub('s2', 'two', 'todo', { commits: [shas[5], shas[4], shas[3], shas[2], shas[1]] })],
+    });
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, t];
+    const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out.commitsTotal).toBe(13);
+    // 12 real commits newest first, cut to 10; the one this clone lacks would come after them
+    expect(out.commits.map((c) => c.sha)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map((n) => shas[n]));
+    // with fewer commits the unknown one is listed last
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [ghost, shas[0]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[11]] })] })];
+    const r2 = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
+    expect(JSON.parse(r2.stdout).commits.map((c) => [c.sha, c.text === null])).toEqual([[shas[11], false], [shas[0], false], [ghost, true]]);
+  }, 60000);
 
   it('outside a repository the files are checked against the cwd and every commit is not in this clone', async () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ files: ['here.ts', 'nope.ts'], commits: ['abcdef1234567'] })];
