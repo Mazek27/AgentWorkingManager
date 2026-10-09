@@ -7,6 +7,7 @@ import { KanbanItem } from '@/components/board/KanbanItem';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { groupByStatus } from '@/lib/board';
+import type { WipStatus } from '@/lib/priority';
 import { boardStatuses, statusLabel } from '@/lib/status';
 import type { NeedMore, SubmitMove } from './dnd';
 import { useBoardDrag } from './useBoardDrag';
@@ -36,6 +37,7 @@ export function KanbanBoard({
   columnEnd,
   partial,
   onLoadMore,
+  wip,
   statuses,
 }: {
   projectId: string;
@@ -55,6 +57,8 @@ export function KanbanBoard({
   partial?: Partial<Record<Status, boolean>>;
   /** Loads a column's next page (a move needs the unloaded rest). */
   onLoadMore?: (status: Status) => void;
+  /** Per-agent WIP for the In progress header chip (absent = the project's WIP limit is off). */
+  wip?: WipStatus;
   /**
    * The columns shown, in board order (default: every status, In review only while a loaded task is in review);
    * the Board passes `boardStatuses(project.reviewRequired || tasks in review)` (CONTRACT "Review gate").
@@ -115,6 +119,7 @@ export function KanbanBoard({
                 disabled={disabled}
                 archivable={status === 'done' ? archivable : 0}
                 onArchive={onArchive}
+                wip={status === 'in_progress' ? wip : undefined}
                 footer={columnEnd?.(status)}
               >
                 {ids.map((id) => (

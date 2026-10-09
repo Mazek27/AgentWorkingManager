@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react';
-import type { Milestone, Status, TaskDetail, TaskRef } from '@awm/shared';
+import type { Label, Milestone, Priority, Status, TaskDetail, TaskLabelRef, TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { LabelChip } from '@/components/labels/LabelChip';
 import { taskStatusOptions } from '@/components/task/statusOptions';
+import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
+import { labelOptions } from '@/lib/labels';
 import { STATUS_STYLE } from '@/lib/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
@@ -18,9 +22,14 @@ export interface PropertyCardProps {
   pending?: boolean;
   /** The project's milestones (the row is hidden when there are none and the task has none). */
   milestones: readonly Milestone[];
+  /** The project's labels (the row is hidden when there are none and the task has none). */
+  labels: readonly Label[];
+  /** The task's new label set (ids; replaces the current one). */
+  onLabelsChange: (ids: string[]) => void;
   /** Tasks that can be added as a prerequisite (not this task, not already a prerequisite). */
   dependencyCandidates: readonly TaskRef[];
   onStatusChange: (status: Status) => void;
+  onPriorityChange: (priority: Priority) => void;
   /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
   reviewRequired?: boolean;
   onUnassign: () => void;
@@ -39,9 +48,15 @@ function milestoneOptions(milestones: readonly Milestone[], current: string | nu
   return options;
 }
 
+/** Label options: the project's labels (by name) and the task's own labels when they are not among them. */
+function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelRef[]) {
+  const extra = current.filter((l) => !labels.some((p) => p.id === l.id));
+  return labelOptions([...labels, ...extra]);
+}
+
 /**
- * Task properties in the aside of the task page (spec 3.6): Status select, Assignee (+ Unassign), Blocked by
- * (+ Add dependency), Blocks, Milestone, GitHub issue and Updated, as rows divided by hairlines. Pure: every
+ * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Assignee (+ Unassign), Blocked by
+ * (+ Add dependency), Blocks, Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
@@ -49,17 +64,21 @@ export function PropertyCard({
   now,
   pending = false,
   milestones,
+  labels,
   dependencyCandidates,
   onStatusChange,
+  onPriorityChange,
   reviewRequired = false,
   onUnassign,
   onAddDependency,
   onRemoveDependency,
   onMilestoneChange,
+  onLabelsChange,
   github,
   error,
 }: PropertyCardProps) {
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
+  const showLabels = labels.length > 0 || task.labels.length > 0;
   const label = (text: string, htmlFor?: string) =>
     htmlFor ? (
       <label htmlFor={htmlFor} className="text-muted">
@@ -80,6 +99,10 @@ export function PropertyCard({
           disabled={pending}
           onValueChange={onStatusChange}
         />
+      </PropertyRow>
+
+      <PropertyRow label={label('Priority', 'task-priority')}>
+        <PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />
       </PropertyRow>
 
       <PropertyRow label={label('Assignee')}>
@@ -116,6 +139,32 @@ export function PropertyCard({
             disabled={pending}
             onValueChange={(v) => onMilestoneChange(v || null)}
           />
+        </PropertyRow>
+      )}
+
+      {showLabels && (
+        <PropertyRow label={label('Labels', 'task-labels')} align="start">
+          <div className="flex min-w-0 flex-col items-end gap-1.5">
+            {task.labels.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-1">
+                {task.labels.map((l) => (
+                  <LabelChip key={l.id} label={l} />
+                ))}
+              </div>
+            )}
+            <MultiSelect
+              id="task-labels"
+              aria-label="Labels"
+              size="sm"
+              className="w-auto max-w-[14rem]"
+              options={taskLabelOptions(labels, task.labels).map((o) => ({ ...o, disabled: pending }))}
+              value={task.labels.map((l) => l.id)}
+              onValueChange={onLabelsChange}
+              placeholder="Add labels"
+              summary={() => 'Edit labels'}
+              disabled={pending}
+            />
+          </div>
         </PropertyRow>
       )}
 

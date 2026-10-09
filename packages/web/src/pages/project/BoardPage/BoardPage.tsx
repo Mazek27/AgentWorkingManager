@@ -13,8 +13,10 @@ import { FilteredSummary } from '@/components/tasks/FilteredSummary';
 import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
+import { ViewBar } from '@/components/views/ViewBar';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { wipStatus } from '@/lib/priority';
 import { boardStatuses, showReviewColumn } from '@/lib/status';
 import { parseAt } from '@/lib/timeTravel';
 
@@ -68,15 +70,19 @@ function LiveBoard() {
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
+  // Per-agent WIP for the In progress header (CONTRACT "Priority and WIP limit"); undefined while the limit is off.
+  const wip = useMemo(() => wipStatus(pt.index.data?.tasks, agents, project.wipLimit), [pt.index.data, agents, project.wipLimit]);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <div className="flex flex-col gap-[18px]">
+        <ViewBar projectId={projectId} tab="board" />
         <BoardFilters
           filters={pt.filters}
           counts={counts}
           agents={agents}
           milestones={pt.milestones.data ?? []}
+          labels={pt.labels.data ?? []}
           onChange={pt.changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
         />
@@ -113,6 +119,7 @@ function LiveBoard() {
                   partial={partial}
                   statuses={statuses}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
+                  wip={wip}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}

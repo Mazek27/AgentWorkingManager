@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 21 as const;
+export const AWM_PROTOCOL_VERSION = 22 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -53,6 +53,22 @@ export type SubtaskStatus = z.infer<typeof SubtaskStatusSchema>;
 /** Statuses that record a Definition-of-Done check (`dodCheck`): finished, or finished and waiting for review. */
 export const DOD_STATUSES = ['done', 'in_review'] as const satisfies readonly Status[];
 export const isDodStatus = (s: Status): boolean => (DOD_STATUSES as readonly Status[]).includes(s);
+
+// ---------------------------------------------------------------------------
+// Priority and WIP limit (CONTRACT "Priority and WIP limit")
+// ---------------------------------------------------------------------------
+
+/** `p0` urgent, `p1` high, `p2` normal (default), `p3` low; the text order is the priority order. */
+export const PRIORITIES = ['p0', 'p1', 'p2', 'p3'] as const;
+export const PrioritySchema = z.enum(PRIORITIES);
+export type Priority = z.infer<typeof PrioritySchema>;
+export const DEFAULT_PRIORITY: Priority = 'p2';
+/** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
+export const WIP_LIMIT_MAX = 100;
+/** Paged task list order: board order (`position`) or `priority`, then board order. */
+export const TASK_SORTS = ['position', 'priority'] as const;
+export const TaskSortSchema = z.enum(TASK_SORTS);
+export type TaskSort = z.infer<typeof TaskSortSchema>;
 
 // ---------------------------------------------------------------------------
 // Entities (as returned by the API / MCP tools)
@@ -188,6 +204,8 @@ export const ProjectSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupSchema,
+  /** Max live in_progress tasks per agent before claim_task warns (`wipWarning`, never blocks); 0 = off. */
+  wipLimit: z.number().int(),
   /**
    * Review gate (CONTRACT "Review gate"): agents finish with `in_review` instead of `done` and a human approves.
    * Edited over REST / UI only; false = no `in_review` status.
@@ -282,8 +300,125 @@ export const TaskSchema = z.object({
   deletedAt: Timestamp.nullable(),
   /** The milestone this task belongs to (CONTRACT "Milestones"), else null. Cleared when the milestone is deleted. */
   milestoneId: Id.nullable(),
+  /** `p0` urgent, `p1` high, `p2` normal (default), `p3` low (CONTRACT "Priority and WIP limit"). */
+  priority: PrioritySchema,
 });
 export type Task = z.infer<typeof TaskSchema>;
+
+// ---------------------------------------------------------------------------
+// Labels (named, coloured per-project tags; many per task, CONTRACT "Labels")
+// ---------------------------------------------------------------------------
+
+/** Label palette: stored as the key (not a hex value) so each theme renders its own shade. */
+export const LABEL_COLORS = ['gray', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'violet', 'pink'] as const;
+export const LabelColorSchema = z.enum(LABEL_COLORS);
+export type LabelColor = z.infer<typeof LabelColorSchema>;
+/** Max labels per project; creating more is a conflict. */
+export const MAX_LABELS_PER_PROJECT = 50;
+/** Max labels on one task (and on one template). */
+export const MAX_LABELS_PER_TASK = 10;
+
+/** Label name: free text, trimmed; unique per project case-insensitively (stored as first written). */
+export const LabelName = z.string().trim().min(1).max(40);
+
+export const LabelSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  color: LabelColorSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Label = z.infer<typeof LabelSchema>;
+
+/** Label as listed (`GET /api/projects/:id/labels`): with the number of live tasks (archived included) carrying it. */
+export const LabelWithCountSchema = LabelSchema.extend({ taskCount: z.number().int() });
+export type LabelWithCount = z.infer<typeof LabelWithCountSchema>;
+
+/** A label on a task (`TaskWithCounts.labels`). */
+export const TaskLabelRefSchema = z.object({ id: Id, name: z.string(), color: LabelColorSchema });
+export type TaskLabelRef = z.infer<typeof TaskLabelRefSchema>;
+
+/** `POST /api/projects/:id/labels`; `color` omitted = the first palette colour no label of the project uses. */
+export const CreateLabelInput = z.object({ name: LabelName, color: LabelColorSchema.optional() });
+export type CreateLabelInput = z.infer<typeof CreateLabelInput>;
+
+/** `PATCH /api/labels/:id` (rename and / or recolour). */
+export const UpdateLabelInput = z.object({ name: LabelName.optional(), color: LabelColorSchema.optional() });
+export type UpdateLabelInput = z.infer<typeof UpdateLabelInput>;
+
+/** MCP `set_label` (upsert by name): `color` omitted = keep (existing) or the first unused colour (new). */
+export const SetLabelInput = z.object({ projectId: Id, name: LabelName, color: LabelColorSchema.optional() });
+export type SetLabelInput = z.infer<typeof SetLabelInput>;
+
+// ---------------------------------------------------------------------------
+// Saved views (a named set of List / Board filter params; CONTRACT "Saved views")
+// ---------------------------------------------------------------------------
+
+export const VIEW_TABS = ['board', 'list'] as const;
+export const ViewTabSchema = z.enum(VIEW_TABS);
+export type ViewTab = z.infer<typeof ViewTabSchema>;
+
+/** The URL params a view may store (the List / Board filter params + `sort`; `trash` is never stored). */
+export const VIEW_QUERY_KEYS = [
+  'status',
+  'q',
+  'agent',
+  'milestone',
+  'priority',
+  'label',
+  'from',
+  'to',
+  'orphaned',
+  'needsInput',
+  'archived',
+  'sort',
+] as const;
+export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
+/** Flat object of URL params (string values); unknown keys are rejected. */
+export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
+export type ViewQuery = z.infer<typeof ViewQuerySchema>;
+
+/** Max saved views per project; creating more is a conflict. */
+export const MAX_VIEWS_PER_PROJECT = 50;
+
+/** View name: trimmed; unique per project case-insensitively. */
+export const ViewName = z.string().trim().min(1).max(60);
+
+export const SavedViewSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  tab: ViewTabSchema,
+  query: ViewQuerySchema,
+  isDefault: z.boolean(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type SavedView = z.infer<typeof SavedViewSchema>;
+
+/** `POST /api/projects/:id/views`; `isDefault: true` replaces the project's previous default. */
+export const CreateViewInput = z.object({
+  name: ViewName,
+  tab: ViewTabSchema,
+  query: ViewQuerySchema,
+  isDefault: z.boolean().optional(),
+});
+export type CreateViewInput = z.infer<typeof CreateViewInput>;
+
+/** `PATCH /api/projects/:id/views/:viewId`; `query` replaces the stored params. */
+export const UpdateViewInput = z.object({
+  name: ViewName.optional(),
+  tab: ViewTabSchema.optional(),
+  query: ViewQuerySchema.optional(),
+  isDefault: z.boolean().optional(),
+});
+export type UpdateViewInput = z.infer<typeof UpdateViewInput>;
+
+/** Label names (case-insensitive) on task / template inputs. */
+const LabelNames = z.array(LabelName).max(MAX_LABELS_PER_TASK);
+/** Label ids on task inputs (UI / REST). */
+const LabelIds = z.array(Id).max(MAX_LABELS_PER_TASK);
 
 /** Max prerequisites (`blockedBy`) per task. */
 export const MAX_DEPENDENCIES = 20;
@@ -306,6 +441,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   orphaned: z.boolean(),
   /** Number of `open` questions to the human (CONTRACT "Questions"); > 0 means the task needs human input. */
   openQuestions: z.number().int(),
+  /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
+  labels: z.array(TaskLabelRefSchema),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -365,6 +502,12 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'project.restored',
+  'label.created',
+  'label.updated',
+  'label.deleted',
+  'view.created',
+  'view.updated',
+  'view.deleted',
   'task.returned',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
@@ -543,6 +686,8 @@ export const TaskTemplateSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   subtasks: z.array(z.string()),
+  /** Names of the labels added to tasks created from the template (labels deleted since are left out). */
+  labels: z.array(z.string()),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -553,23 +698,27 @@ export const CreateTemplateInput = z.object({
   name: TemplateName,
   description: z.string().max(2000).optional(),
   subtasks: TemplateSteps,
+  /** Label names (case-insensitive; must exist) added to tasks created from the template. */
+  labels: LabelNames.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
-/** `PATCH /api/templates/:id`; `description: null` clears it. */
+/** `PATCH /api/templates/:id`; `description: null` clears it; `labels` replaces (`[]` clears). */
 export const UpdateTemplateInput = z.object({
   name: TemplateName.optional(),
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps.optional(),
+  labels: LabelNames.optional(),
 });
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
 
-/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear. */
+/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear; `labels` omitted = keep. */
 export const SetTemplateInput = z.object({
   projectId: Id,
   name: TemplateName,
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps,
+  labels: LabelNames.optional(),
 });
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
@@ -1183,6 +1332,8 @@ export const UpdateProjectInput = z.object({
   definitionOfDone: DodTextsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
+  /** Max live in_progress tasks per agent before claim_task warns; 0 turns the warning off. */
+  wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
 });
@@ -1208,7 +1359,7 @@ export const RegisterAgentResultSchema = z.object({
   protocolNotice: z.string().optional(),
   /**
    * Open tasks you may claim: todo/in_progress, ready (all blockedBy done) and unassigned, yours, or held
-   * by a stale agent. Yours first.
+   * by a stale agent. Yours first, then by priority (p0 first), then position (board order).
    */
   claimableTasks: z.array(TaskWithCountsSchema),
   /** Open tasks not in claimableTasks (blocked, waiting on dependencies, or held by a live other agent). */
@@ -1234,12 +1385,21 @@ export const RegisterAgentResultSchema = z.object({
   templates: z.array(z.string()),
   /** Names of the project's milestones (sorted); pass one as create_task / update_task / list_tasks `milestone`. */
   milestones: z.array(z.string()),
+  /** Names of the project's labels (sorted case-insensitively); pass them as create_task / update_task `labels`. */
+  labels: z.array(z.string()),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
+
+/**
+ * `POST /api/tasks/:id/claim` response: the task detail plus `wipWarning` when the agent now holds more live
+ * in_progress tasks than the project's `wipLimit` (the claim is never blocked by it).
+ */
+export const ClaimTaskResultSchema = TaskDetailSchema.extend({ wipWarning: z.string().optional() });
+export type ClaimTaskResult = z.infer<typeof ClaimTaskResultSchema>;
 
 /** `claim_task`: agentId is required (unlike the optional agentId of other tools). */
 export const ClaimTaskInput = z.object({ agentId: Id });
@@ -1271,6 +1431,14 @@ export const ListTasksInput = z.object({
     .max(50)
     .optional()
     .describe('Only tasks of this milestone (by name, case-insensitive), or "none" for tasks without one.'),
+  priority: PrioritySchema.optional().describe('Only tasks with this priority.'),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .optional()
+    .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1344,20 +1512,41 @@ export const TASK_FILTER_MAX_TERMS = 5;
 /** Query-string values: `''` / whitespace-only are treated as absent, so a half-cleared URL never 400s. */
 const emptyAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
+/** A query-string comma list (`a, b`) split into its non-empty trimmed parts; no parts = absent. Non-strings pass. */
+const splitCommaList = (v: unknown) => {
+  if (typeof v !== 'string') return v;
+  const parts = v
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : undefined;
+};
+
+const dedupe = <T>(list: T[]): T[] => [...new Set(list)];
+
+/** One value or a comma list of `item`, or an array; deduplicated; an empty list is absent. */
+const commaList = <T extends z.ZodType>(item: T) =>
+  z.preprocess(splitCommaList, z.array(item).min(1).transform(dedupe).optional());
+
 /** One status or a comma list (`todo,blocked`), or an array; deduplicated; an empty list is absent. */
-const StatusList = z.preprocess(
-  (v) => {
-    if (typeof v !== 'string') return v;
-    const parts = v
-      .split(',')
-      .map((p) => p.trim())
-      .filter(Boolean);
-    return parts.length > 0 ? parts : undefined;
-  },
+const StatusList = commaList(StatusSchema);
+
+/** One priority or a comma list (`p0,p1`), or an array; deduplicated; an empty list is absent. */
+const PriorityList = commaList(PrioritySchema);
+
+/**
+ * `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them), or an array;
+ * deduplicated; an empty list is absent. `none` mixed with ids is invalid.
+ */
+const LabelFilter = z.preprocess(
+  splitCommaList,
   z
-    .array(StatusSchema)
+    .array(Id)
     .min(1)
-    .transform((list) => [...new Set(list)])
+    .max(MAX_LABELS_PER_TASK)
+    .transform(dedupe)
+    .refine((ids) => !ids.includes('none') || ids.length === 1, { message: "label 'none' cannot be combined with label ids" })
+    .transform((ids): 'none' | string[] => (ids[0] === 'none' ? 'none' : ids))
     .optional(),
 );
 
@@ -1376,6 +1565,10 @@ export const TaskFilterBaseSchema = z.object({
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** A milestone id, or `none` for tasks without a milestone. */
   milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** One priority or a comma list (`p0,p1`, OR within the list). */
+  priority: PriorityList,
+  /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
+  label: LabelFilter,
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
@@ -1418,6 +1611,8 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -1449,6 +1644,9 @@ export const TaskIndexEntrySchema = z.object({
   title: z.string(),
   status: StatusSchema,
   archivedAt: Timestamp.nullable(),
+  priority: PrioritySchema,
+  /** The assignee (per-agent WIP counts in the web), else null. */
+  assignedAgentId: Id.nullable(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -1523,6 +1721,12 @@ export const CreateTaskInput = z.object({
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
   milestone: MilestoneName.optional(),
+  /** `p0` urgent | `p1` high | `p2` normal (default) | `p3` low. */
+  priority: PrioritySchema.optional(),
+  /** Label names (case-insensitive; must exist in the project); win over `labelIds` when both are given. */
+  labels: LabelNames.optional(),
+  /** Label ids (UI / REST). */
+  labelIds: LabelIds.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -1604,6 +1808,12 @@ export const UpdateTaskInput = z.object({
   milestoneId: Id.nullable().optional(),
   /** Moves the task to a milestone by name (case-insensitive); `null` removes it. Wins over `milestoneId`. */
   milestone: MilestoneName.nullable().optional(),
+  /** `p0` urgent | `p1` high | `p2` normal | `p3` low. */
+  priority: PrioritySchema.optional(),
+  /** REPLACES the task's labels by name (case-insensitive; `[]` clears). Wins over `labelIds`. */
+  labels: LabelNames.optional(),
+  /** REPLACES the task's labels by id (`[]` clears). */
+  labelIds: LabelIds.optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -2086,6 +2296,9 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'files',
   'commits',
   'blockedBy',
+  'priority',
+  /** The task's label ids, sorted. */
+  'labels',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
 
@@ -2449,8 +2662,6 @@ const WebhookHeaders = z.record(z.string(), WebhookHeaderValue).superRefine((h, 
   }
 });
 
-const dedupe = <T,>(xs: T[]): T[] => [...new Set(xs)];
-
 const WebhookUrl = z.url({ protocol: /^https?$/ }).max(2000);
 const WebhookEvents = z.array(WebhookEventTypeSchema).min(1).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe);
 const WebhookToStatuses = z.array(StatusSchema).min(1).max(STATUSES.length).transform(dedupe);
@@ -2571,6 +2782,8 @@ export const ServerEventSchema = z.object({
     'message.changed',
     'template.changed',
     'milestone.changed',
+    'label.changed',
+    'view.changed',
     'webhook.changed',
     'schedule.changed',
     'decision.changed',

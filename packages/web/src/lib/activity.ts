@@ -53,9 +53,13 @@ function describe(a: Activity): string {
       return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
     case 'task.unlinked':
       return `unlinked ${externalRefLabel(str(p.externalRef)) ?? 'the external issue'}`;
-    case 'task.updated':
+    case 'task.updated': {
       if (isMove(p)) return `moved task from position ${p.from} to ${p.to}`;
-      return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+      const labels = describeLabelDiff(p.labels);
+      if (!labels) return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+      const others = Array.isArray(p.changed) ? p.changed.filter((c) => c !== 'labels') : [];
+      return others.length > 0 ? `updated task (${others.join(', ')}); ${labels}` : labels;
+    }
     case 'task.status_changed': {
       const dod = p.dod as { confirmed?: unknown; total?: unknown } | undefined;
       const dodText =
@@ -158,6 +162,20 @@ function describe(a: Activity): string {
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'label.created':
+      return `created label "${str(p.name)}"`;
+    case 'label.updated':
+      return `updated label "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'label.deleted': {
+      const n = Number(p.detachedTasks) || 0;
+      return `deleted label "${str(p.name)}"${n > 0 ? ` (removed from ${countLabel(n, 'task')})` : ''}`;
+    }
+    case 'view.created':
+      return `saved view "${str(p.name)}"${p.isDefault === true ? ' (default)' : ''}`;
+    case 'view.updated':
+      return `updated view "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'view.deleted':
+      return `deleted view "${str(p.name)}"`;
     case 'task.archived':
       return p.auto === true ? 'auto-archived task' : 'archived task';
     case 'task.unarchived':
@@ -188,6 +206,16 @@ function describe(a: Activity): string {
 export function describeActivity(a: Activity): string {
   const text = describe(a);
   return a.payload.via === 'restore' ? `${text} (board restore)` : text;
+}
+
+/** `added label "api", removed labels "ui", "docs"` for a `task.updated` labels diff; '' when there is none. */
+function describeLabelDiff(diff: unknown): string {
+  if (!diff || typeof diff !== 'object') return '';
+  const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const { added, removed } = diff as { added?: unknown; removed?: unknown };
+  const part = (verb: string, list: string[]) =>
+    list.length > 0 ? `${verb} label${list.length > 1 ? 's' : ''} ${list.map((n) => `"${n}"`).join(', ')}` : '';
+  return [part('added', names(added)), part('removed', names(removed))].filter(Boolean).join(', ');
 }
 
 /** "linked 2 files, 1 commit" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */

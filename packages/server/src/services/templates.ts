@@ -1,18 +1,23 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { CreateTemplateInput, SetTemplateInput, TaskTemplate, UpdateTemplateInput } from '@awm/shared';
-import { taskTemplates } from '../db/schema.js';
+import { labels, taskTemplates } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { LabelsService } from './labels.js';
 import type { ProjectsService } from './projects.js';
 
 export type TemplatesService = ReturnType<typeof createTemplatesService>;
 
-const UPDATABLE = ['name', 'description', 'subtasks'] as const;
+const UPDATABLE = ['name', 'description', 'subtasks', 'labels'] as const;
 
 const sameSteps = (a: string[], b: string[]) => a.length === b.length && a.every((s, i) => s === b[i]);
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** A task_templates row: label ids internally (rename-safe), names on the wire. */
+type TemplateRow = typeof taskTemplates.$inferSelect;
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {
@@ -30,10 +35,12 @@ function mapUnique<T>(name: string, fn: () => T): T {
  * Named per-project subtask templates (CONTRACT "Task templates"). Names are unique per project,
  * case-insensitively (stored as first written). Every mutation records `template.*` activity (taskId null)
  * and emits `template.changed` after commit; tasks created from a template are never touched (snapshot).
+ * Template labels are stored as label ids (a rename never breaks a template) and exposed as names; ids of labels
+ * deleted since are left out.
  */
 export function createTemplatesService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; labels: LabelsService },
 ) {
   const { db } = ctx;
 
@@ -41,17 +48,37 @@ export function createTemplatesService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
-  const get = (id: string): TaskTemplate | null =>
+  /** Label names of the project by id. */
+  const labelNamesById = (projectId: string): Map<string, string> =>
+    new Map(
+      db
+        .select({ id: labels.id, name: labels.name })
+        .from(labels)
+        .where(eq(labels.projectId, projectId))
+        .all()
+        .map((l) => [l.id, l.name]),
+    );
+
+  /** The row's label ids that still exist. */
+  const liveLabelIds = (row: TemplateRow, names = labelNamesById(row.projectId)): string[] =>
+    row.labelIds.filter((id) => names.has(id));
+
+  const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
+    const { labelIds: _ids, ...rest } = row;
+    return { ...rest, labels: liveLabelIds(row, names).map((id) => names.get(id)!) };
+  };
+
+  const getRow = (id: string): TemplateRow | null =>
     db.select().from(taskTemplates).where(eq(taskTemplates.id, id)).get() ?? null;
 
-  const mustGet = (id: string): TaskTemplate => {
-    const t = get(id);
+  const mustGetRow = (id: string): TemplateRow => {
+    const t = getRow(id);
     if (!t) throw new NotFoundError('Template', id);
     return t;
   };
 
   /** Case-insensitive lookup (the column is COLLATE NOCASE). */
-  const getByName = (projectId: string, name: string): TaskTemplate | null =>
+  const getRowByName = (projectId: string, name: string): TemplateRow | null =>
     db
       .select()
       .from(taskTemplates)
@@ -60,12 +87,19 @@ export function createTemplatesService(
 
   const list = (projectId: string): TaskTemplate[] => {
     deps.projects.mustGet(projectId);
-    return db.select().from(taskTemplates).where(eq(taskTemplates.projectId, projectId)).orderBy(asc(taskTemplates.name)).all();
+    const names = labelNamesById(projectId);
+    return db
+      .select()
+      .from(taskTemplates)
+      .where(eq(taskTemplates.projectId, projectId))
+      .orderBy(asc(taskTemplates.name))
+      .all()
+      .map((row) => toTemplate(row, names));
   };
 
-  /** NotFoundError whose message lists the available names, so an agent can self-correct. */
-  const mustGetByName = (projectId: string, name: string): TaskTemplate => {
-    const t = getByName(projectId, name);
+  /** The template row by name; NotFoundError whose message lists the available names, so an agent can self-correct. */
+  const mustGetRowByName = (projectId: string, name: string): TemplateRow => {
+    const t = getRowByName(projectId, name);
     if (t) return t;
     const names = list(projectId).map((x) => x.name);
     const err = new NotFoundError('Template', name);
@@ -73,12 +107,17 @@ export function createTemplatesService(
     throw err;
   };
 
+  /** Label ids for template label names (unknown name -> NotFoundError listing the available ones). */
+  const labelIdsFor = (projectId: string, names: string[]): string[] =>
+    deps.labels.resolveNames(projectId, names).map((l) => l.id);
+
   const emit = (projectId: string) => ctx.emit({ type: 'template.changed', projectId });
 
   function createIn(projectId: string, input: CreateTemplateInput, actor?: Actor): TaskTemplate {
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
-      if (getByName(projectId, input.name)) throw new ConflictError(`Template name already exists: ${input.name}`);
+      if (getRowByName(projectId, input.name)) throw new ConflictError(`Template name already exists: ${input.name}`);
+      const labelIds = labelIdsFor(projectId, input.labels ?? []);
       const ts = now();
       const row = mapUnique(input.name, () =>
         db
@@ -89,6 +128,7 @@ export function createTemplatesService(
             name: input.name,
             description: input.description ?? null,
             subtasks: input.subtasks,
+            labelIds,
             createdAt: ts,
             updatedAt: ts,
           })
@@ -102,23 +142,27 @@ export function createTemplatesService(
         payload: { name: row.name, stepCount: row.subtasks.length },
       });
       emit(projectId);
-      return row;
+      return toTemplate(row);
     });
   }
 
   function updateIn(id: string, input: UpdateTemplateInput, actor?: Actor): TaskTemplate {
     return ctx.mutate(() => {
-      const cur = mustGet(id);
-      const patch: Partial<Pick<TaskTemplate, (typeof UPDATABLE)[number]>> = {};
+      const cur = mustGetRow(id);
+      const patch: Partial<Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'labelIds'>> = {};
       if (input.name !== undefined && input.name !== cur.name) {
-        const other = getByName(cur.projectId, input.name);
+        const other = getRowByName(cur.projectId, input.name);
         if (other && other.id !== cur.id) throw new ConflictError(`Template name already exists: ${input.name}`);
         patch.name = input.name;
       }
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
       if (input.subtasks !== undefined && !sameSteps(input.subtasks, cur.subtasks)) patch.subtasks = input.subtasks;
-      const changed = UPDATABLE.filter((k) => k in patch);
-      if (changed.length === 0) return cur;
+      if (input.labels !== undefined) {
+        const next = labelIdsFor(cur.projectId, input.labels);
+        if (!sameSet(next, liveLabelIds(cur))) patch.labelIds = next;
+      }
+      const changed = UPDATABLE.filter((k) => (k === 'labels' ? 'labelIds' in patch : k in patch));
+      if (changed.length === 0) return toTemplate(cur);
       const row = mapUnique(patch.name ?? cur.name, () =>
         db
           .update(taskTemplates)
@@ -134,13 +178,14 @@ export function createTemplatesService(
         payload: { name: row.name, changed },
       });
       emit(cur.projectId);
-      return row;
+      return toTemplate(row);
     });
   }
 
   function deleteIn(id: string, actor?: Actor): TaskTemplate {
     return ctx.mutate(() => {
-      const cur = mustGet(id);
+      const cur = mustGetRow(id);
+      const out = toTemplate(cur);
       db.delete(taskTemplates).where(eq(taskTemplates.id, id)).run();
       deps.activity.record({
         projectId: cur.projectId,
@@ -149,7 +194,7 @@ export function createTemplatesService(
         payload: { name: cur.name },
       });
       emit(cur.projectId);
-      return cur;
+      return out;
     });
   }
 
@@ -163,38 +208,67 @@ export function createTemplatesService(
   return {
     /** Templates of the project ordered by name; NotFoundError for an unknown project. */
     list,
-    get,
-    mustGet,
-    getByName,
-    mustGetByName,
+    get: (id: string): TaskTemplate | null => {
+      const row = getRow(id);
+      return row ? toTemplate(row) : null;
+    },
+    mustGet: (id: string): TaskTemplate => toTemplate(mustGetRow(id)),
+    getByName: (projectId: string, name: string): TaskTemplate | null => {
+      const row = getRowByName(projectId, name);
+      return row ? toTemplate(row) : null;
+    },
+    mustGetByName: (projectId: string, name: string): TaskTemplate => toTemplate(mustGetRowByName(projectId, name)),
 
-    /** ConflictError when the name is taken (case-insensitively) in the project. */
+    /**
+     * For create-from-template: the template (NotFoundError listing the names) and its label ids that still exist
+     * (labels deleted since are skipped).
+     */
+    forTask(projectId: string, name: string): { template: TaskTemplate; labelIds: string[] } {
+      const row = mustGetRowByName(projectId, name);
+      const names = labelNamesById(projectId);
+      return { template: toTemplate(row, names), labelIds: liveLabelIds(row, names) };
+    },
+
+    /** ConflictError when the name is taken (case-insensitively) in the project; unknown label name -> NotFoundError. */
     create: (projectId: string, input: CreateTemplateInput, actor?: Actor) =>
       withTouch(actor, () => createIn(projectId, input, actor)),
 
-    /** Diffs the fields; a no-op writes no activity and emits nothing. Rename conflict: ConflictError. */
+    /**
+     * Diffs the fields (`labels` as a set; replaces, `[]` clears); a no-op writes no activity and emits nothing.
+     * Rename conflict: ConflictError; unknown label name: NotFoundError.
+     */
     update: (id: string, input: UpdateTemplateInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
-     * MCP `set_template`: replaces the steps (and the description unless omitted) of the template with this
-     * name, or creates it. The stored name keeps its original case. Last writer wins.
+     * MCP `set_template`: replaces the steps (and the description / labels unless omitted) of the template with
+     * this name, or creates it. The stored name keeps its original case. Last writer wins.
      */
     upsertByName(input: SetTemplateInput, actor?: Actor): { template: TaskTemplate; created: boolean } {
       return withTouch(actor, () =>
         ctx.mutate(() => {
           deps.projects.mustGet(input.projectId);
-          const cur = getByName(input.projectId, input.name);
+          const cur = getRowByName(input.projectId, input.name);
+          const labelsPart = input.labels !== undefined ? { labels: input.labels } : {};
           if (cur) {
             const template = updateIn(
               cur.id,
-              { subtasks: input.subtasks, ...(input.description !== undefined ? { description: input.description } : {}) },
+              {
+                subtasks: input.subtasks,
+                ...(input.description !== undefined ? { description: input.description } : {}),
+                ...labelsPart,
+              },
               actor,
             );
             return { template, created: false };
           }
           const template = createIn(
             input.projectId,
-            { name: input.name, subtasks: input.subtasks, ...(input.description != null ? { description: input.description } : {}) },
+            {
+              name: input.name,
+              subtasks: input.subtasks,
+              ...(input.description != null ? { description: input.description } : {}),
+              ...labelsPart,
+            },
             actor,
           );
           return { template, created: true };
@@ -210,7 +284,7 @@ export function createTemplatesService(
       return withTouch(actor, () =>
         ctx.mutate(() => {
           deps.projects.mustGet(projectId);
-          return deleteIn(mustGetByName(projectId, name).id, actor);
+          return deleteIn(mustGetRowByName(projectId, name).id, actor);
         }),
       );
     },

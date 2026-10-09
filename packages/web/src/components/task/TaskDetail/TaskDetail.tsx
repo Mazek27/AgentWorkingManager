@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useDeleteTask, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
+import { useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
@@ -33,6 +33,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const trash = useDeleteTask();
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
+  const labels = useLabels(task.projectId);
   const tasks = useTasks(task.projectId);
   const now = useTick();
   const [editing, setEditing] = useState(false);
@@ -105,10 +106,13 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               dependencyCandidates={candidates}
               reviewRequired={project.data?.reviewRequired ?? false}
               onStatusChange={(status) => patch({ status })}
+              onPriorityChange={(priority) => patch({ priority })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}
               onMilestoneChange={(milestoneId) => patch({ milestoneId })}
+              labels={labels.data ?? []}
+              onLabelsChange={(labelIds) => patch({ labelIds })}
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error}
             />

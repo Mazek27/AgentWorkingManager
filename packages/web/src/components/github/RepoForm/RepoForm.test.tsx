@@ -12,6 +12,7 @@ const project: Project = {
   description: null,
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   definitionOfDone: [],
+  wipLimit: 0,
   reviewRequired: false,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

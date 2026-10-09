@@ -25,6 +25,13 @@ describe('NewTaskForm', () => {
     expect(html).toContain('Create task');
   });
 
+  it('has a Priority select defaulting to P2 Normal', () => {
+    const html = render();
+    expect(html).toContain('for="t-priority"');
+    expect(html).toMatch(/role="combobox"[^>]*id="t-priority"|id="t-priority"[^>]*role="combobox"/);
+    expect(html).toContain('P2 Normal');
+  });
+
   it('shows Template and Milestone selects only when the project has some', () => {
     expect(render()).not.toContain('t-template');
     const html = render([
@@ -33,6 +40,13 @@ describe('NewTaskForm', () => {
     ]);
     expect(html).toMatch(/role="combobox"[^>]*id="t-template"|id="t-template"[^>]*role="combobox"/);
     expect(html).toContain('id="t-milestone"');
+  });
+
+  it('shows the Labels multi-select only when the project has labels', () => {
+    expect(render()).not.toContain('t-labels');
+    const html = render([[keys.labels('p1'), [{ id: 'l1', name: 'bug', color: 'red', taskCount: 0 }]]]);
+    expect(html).toContain('Labels (optional)');
+    expect(html).toMatch(/id="t-labels"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*id="t-labels"/);
   });
 
   it('hides Blocked by without open tasks', () => {

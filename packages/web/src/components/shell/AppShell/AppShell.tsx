@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { useAgents, useProjects } from '@/api/queries';
+import { useAgents, useProjects, useViews } from '@/api/queries';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { useTick } from '@/hooks/useTick';
-import { inboxCount, liveCount } from '@/lib/nav';
+import { activeProjectTab, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav';
+import { sidebarViews } from '@/lib/views';
 import { NotificationSettings } from '@/components/shell/NotificationSettings';
 import { ShortcutHelp } from '@/components/shell/ShortcutHelp';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
@@ -34,6 +35,16 @@ export function AppShell() {
   const inbox = inboxCount(projects.data ?? []);
   const live = liveCount(agents.data ?? [], now);
   const list = projects.data ?? [];
+  // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
+  const activeProjectId = projectIdFromPath(pathname);
+  const projectViews = useViews(activeProjectId ?? '', { enabled: activeProjectId !== null });
+  const views = useMemo(
+    () =>
+      activeProjectId && projectViews.data
+        ? sidebarViews(activeProjectId, projectViews.data, { tab: activeProjectTab(pathname), search })
+        : undefined,
+    [activeProjectId, projectViews.data, pathname, search],
+  );
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -44,6 +55,7 @@ export function AppShell() {
         projects={list}
         inboxCount={inbox}
         liveCount={live}
+        views={views}
         status={status}
         controls={
           <>
@@ -57,6 +69,7 @@ export function AppShell() {
           projects={list}
           inboxCount={inbox}
           liveCount={live}
+          views={views}
           status={status}
           controls={
             <>

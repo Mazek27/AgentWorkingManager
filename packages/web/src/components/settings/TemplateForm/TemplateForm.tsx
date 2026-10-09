@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { TEMPLATE_STEPS_MAX, type TaskTemplate } from '@awm/shared';
-import { useCreateTemplate, useDeleteTemplate, useUpdateTemplate } from '@/api/queries';
+import { useCreateTemplate, useDeleteTemplate, useLabels, useUpdateTemplate } from '@/api/queries';
 import { splitLines } from '@/lib/format';
 import { FormField } from '@/components/common/FormField';
 import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { Input } from '@/components/ui/Input';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Textarea } from '@/components/ui/Textarea';
 
 export interface TemplateFormProps {
@@ -15,25 +16,34 @@ export interface TemplateFormProps {
   onDone: () => void;
 }
 
-/** Create / edit / delete form of a task template (Settings tab, Templates section; 409 on a taken name shown inline). */
+/**
+ * Create / edit / delete form of a task template (Settings tab, Templates section; 409 on a taken name shown inline).
+ * "Labels" (names; shown when the project has labels) are added to tasks created from the template.
+ */
 export function TemplateForm({ projectId, template, onDone }: TemplateFormProps) {
   const create = useCreateTemplate(projectId);
   const update = useUpdateTemplate();
   const remove = useDeleteTemplate();
+  const projectLabels = useLabels(projectId).data ?? [];
   const [name, setName] = useState(template?.name ?? '');
   const [description, setDescription] = useState(template?.description ?? '');
   const [steps, setSteps] = useState((template?.subtasks ?? []).join('\n'));
+  const [labels, setLabels] = useState<string[]>(template?.labels ?? []);
   const lines = splitLines(steps);
   const error = create.error ?? update.error ?? remove.error;
   const tooMany = lines.length > TEMPLATE_STEPS_MAX;
+  const labelOptions = projectLabels.map((l) => ({ value: l.name, label: l.name }));
 
   const submit = () => {
     const n = name.trim();
     const d = description.trim();
     if (template) {
-      update.mutate({ id: template.id, projectId, patch: { name: n, description: d || null, subtasks: lines } }, { onSuccess: onDone });
+      update.mutate(
+        { id: template.id, projectId, patch: { name: n, description: d || null, subtasks: lines, labels } },
+        { onSuccess: onDone },
+      );
     } else {
-      create.mutate({ name: n, ...(d ? { description: d } : {}), subtasks: lines }, { onSuccess: onDone });
+      create.mutate({ name: n, ...(d ? { description: d } : {}), subtasks: lines, ...(labels.length ? { labels } : {}) }, { onSuccess: onDone });
     }
   };
 
@@ -84,6 +94,19 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
           aria-describedby={tooMany ? 'tpl-steps-error' : undefined}
         />
       </FormField>
+      {(labelOptions.length > 0 || labels.length > 0) && (
+        <FormField id="tpl-labels" label="Labels (optional)" hint="Added to every task created from this template.">
+          <MultiSelect
+            id="tpl-labels"
+            aria-label="Template labels"
+            options={labelOptions}
+            value={labels}
+            onValueChange={setLabels}
+            placeholder="No labels"
+            noun="label"
+          />
+        </FormField>
+      )}
     </NamedEntityForm>
   );
 }

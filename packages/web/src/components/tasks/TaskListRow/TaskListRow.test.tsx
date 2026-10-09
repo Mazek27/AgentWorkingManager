@@ -34,6 +34,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   externalRef: null,
   deletedAt: null,
   milestoneId: null,
+  priority: 'p2',
   subtaskCounts: { total: 5, todo: 2, in_progress: 0, blocked: 0, done: 3 },
   assignedAgent: null,
   blockedBy: [],
@@ -41,6 +42,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   hasNotes: false,
   orphaned: false,
   openQuestions: 0,
+  labels: [],
   ...extra,
 });
 
