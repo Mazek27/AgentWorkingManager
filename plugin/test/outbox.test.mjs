@@ -605,6 +605,17 @@ describe('outputText', () => {
   });
 });
 
+describe('acquireOnce notification_type', () => {
+  it('two Notification events of one session with different notification_type both run; a repeat is skipped', () => {
+    process.env.AWM_DEDUPE_MS = '5000';
+    const argv = ['node', 'notify.mjs'];
+    const base = { session_id: 'sn', hook_event_name: 'Notification' };
+    expect(acquireOnce({ ...base, notification_type: 'permission_prompt' }, argv)).toBe(true);
+    expect(acquireOnce({ ...base, notification_type: 'idle_prompt' }, argv)).toBe(true);
+    expect(acquireOnce({ ...base, notification_type: 'permission_prompt' }, argv)).toBe(false);
+  });
+});
+
 describe('acquireOnce agent_id', () => {
   it('the same event of two subagents (different agent_id) both run; a repeat of one is skipped', () => {
     process.env.AWM_DEDUPE_MS = '5000';
