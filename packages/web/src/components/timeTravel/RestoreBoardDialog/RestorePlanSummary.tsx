@@ -29,7 +29,10 @@ export function RestorePlanSummary({ plan }: { plan: TimeTravelBoard['restore'] 
       <p>The server saves a copy of the database first; the activity log records the restore, so it can be undone the same way.</p>
       {plan.unrecoverableTotal > 0 && (
         <div>
-          <p className="font-medium">Left as they are now (the log cannot tell their earlier value):</p>
+          <p className="font-medium">
+            Not restored as they were (the log cannot tell their earlier value, or it names something deleted since; a label set
+            gets its surviving labels back):
+          </p>
           <ul className="mt-1 list-disc pl-5 text-xs" aria-label="Unrecoverable fields">
             {plan.unrecoverable.map((u) => (
               <li key={`${u.taskId}:${u.subtaskId ?? ''}`}>

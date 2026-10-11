@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
   TIME_TRAVEL_SUBTASK_FIELDS,
   TIME_TRAVEL_TASK_FIELDS,
@@ -16,6 +16,8 @@ import {
   type RestoreLiveTask,
   type Status,
   type SubtaskStatus,
+  type TaskLabelRef,
+  type Priority,
   type TimeTravelBoard,
   type TimeTravelSubtaskField,
   type TimeTravelTaskField,
@@ -432,7 +434,8 @@ export interface RestorePlan {
  * What a restore from `current` back to `target` writes. Tasks / subtasks that did not exist at the moment go to the
  * trash (never hard-deleted); the others get every differing recoverable field back. A field is unrecoverable when
  * the log cannot tell its value at the moment (`unknown`) or that value names something gone (`refs`: a milestone or
- * a label deleted since); it is left as it is and listed in `unrecoverable`. Deterministic, so `token` (a hash of the moment,
+ * an agent deleted since); it is left as it is and listed in `unrecoverable`. A label set naming a label deleted since
+ * is written back without it (the surviving labels) and listed as `labels` in `unrecoverable` too. Deterministic, so `token` (a hash of the moment,
  * the writes and the current values they overwrite) changes exactly when the planned writes or the values they
  * replace do: an edit made after the preview to a field the restore reverts invalidates the token too.
  */
@@ -449,12 +452,16 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     const gone = (id: string | null, ids: ReadonlySet<string>) => id !== null && !ids.has(id);
     if (gone(tgt.milestoneId, refs.milestoneIds) && tgt.milestoneId !== cur.milestoneId) skip.add('milestoneId');
     if (gone(tgt.assignedAgentId, refs.agentIds) && tgt.assignedAgentId !== cur.assignedAgentId) skip.add('assignedAgentId');
-    if (tgt.labels.some((id) => gone(id, refs.labelIds)) && !same(tgt.labels, cur.labels)) skip.add('labels');
+    // A label deleted since cannot come back: the surviving labels of the set are written back, and `labels` is listed
+    // as unrecoverable (partly: the deleted ones stay off).
+    const survivors = tgt.labels.filter((id) => !gone(id, refs.labelIds));
+    const lostLabel = survivors.length < tgt.labels.length;
     // `in_review` without the review gate is a status that is gone: the restore never writes it (the task keeps its
     // current status, listed as unrecoverable).
     if (tgt.status === 'in_review' && !refs.reviewRequired && cur.status !== 'in_review') skip.add('status');
-    if (skip.size > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: [...skip].sort() });
-    const fields = diffFields<TimeTravelTaskField>(tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
+    const listed = lostLabel && !skip.has('labels') ? [...skip, 'labels'] : [...skip];
+    if (listed.length > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: listed.sort() });
+    const fields = diffFields<TimeTravelTaskField>(lostLabel ? { ...tgt, labels: survivors } : tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
     if (Object.keys(fields).length > 0) changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
     for (const curSub of [...cur.subtasks.values()].sort(byOrder)) {
       const tgtSub = tgt.subtasks.get(curSub.id);
@@ -508,15 +515,23 @@ export function restoreSummary(plan: RestorePlan, current: BoardState): Omit<Pro
   };
 }
 
-const pick = (t: TaskState) => ({
-  id: t.id,
-  title: t.title,
-  status: t.status,
-  position: t.position,
-  assignedAgentId: t.assignedAgentId,
-  milestoneId: t.milestoneId,
-  archived: t.archived,
-});
+/** The preview item's base fields; `labels` (in name order) = the task's labels that still exist, the rest counted. */
+const pick = (t: TaskState, projectLabels: readonly TaskLabelRef[]) => {
+  const ids = new Set(t.labels);
+  const live = projectLabels.filter((l) => ids.has(l.id));
+  return {
+    id: t.id,
+    title: t.title,
+    status: t.status,
+    position: t.position,
+    assignedAgentId: t.assignedAgentId,
+    milestoneId: t.milestoneId,
+    archived: t.archived,
+    priority: t.priority as Priority,
+    labels: live,
+    deletedLabels: ids.size - live.length,
+  };
+};
 
 /** True when a subtask differs between `target` and `current` (added, removed or a known field changed). */
 function subtasksDiffer(target: TaskState, current: TaskState): boolean {
@@ -531,8 +546,15 @@ function subtasksDiffer(target: TaskState, current: TaskState): boolean {
   return [...current.subtasks.values()].some((c) => !c.deleted && !target.subtasks.has(c.id));
 }
 
-/** The board of `target` (live tasks, project order) against `current`, and the tasks added since. */
-export function boardView(target: BoardState, current: BoardState): Pick<TimeTravelBoard, 'tasks' | 'added'> {
+/**
+ * The board of `target` (live tasks, project order) against `current`, and the tasks added since. `projectLabels` =
+ * the project's labels now, sorted by name (labels deleted since are counted in `deletedLabels`).
+ */
+export function boardView(
+  target: BoardState,
+  current: BoardState,
+  projectLabels: readonly TaskLabelRef[] = [],
+): Pick<TimeTravelBoard, 'tasks' | 'added'> {
   const tasksAt = [...target.values()]
     .filter((t) => !t.deleted)
     .sort(byOrder)
@@ -542,10 +564,11 @@ export function boardView(target: BoardState, current: BoardState): Pick<TimeTra
       const unknown: string[] = [...t.unknown].sort();
       if ([...t.subtasks.values()].some((s) => s.unknown.size > 0)) unknown.push('subtasks');
       const cur = current.get(t.id);
-      if (!cur || cur.deleted) return { ...pick(t), subtaskCounts, change: 'removed', changedFields: [], unknown };
+      const base = pick(t, projectLabels);
+      if (!cur || cur.deleted) return { ...base, subtaskCounts, change: 'removed', changedFields: [], unknown };
       const changedFields: string[] = TIME_TRAVEL_TASK_FIELDS.filter((f) => !t.unknown.has(f) && !same(t[f], cur[f]));
       if (subtasksDiffer(t, cur)) changedFields.push('subtasks');
-      return { ...pick(t), subtaskCounts, change: changedFields.length > 0 ? 'changed' : null, changedFields, unknown };
+      return { ...base, subtaskCounts, change: changedFields.length > 0 ? 'changed' : null, changedFields, unknown };
     });
   const added = [...current.values()]
     .filter((c) => !c.deleted && (target.get(c.id)?.deleted ?? true))
@@ -855,11 +878,17 @@ export function createTimeTravelService(
       deps.projects.mustGet(projectId);
       const { target, current, refs } = states(projectId, at);
       const plan = planRestore(at, target, current, refs);
+      const projectLabels = db
+        .select({ id: labels.id, name: labels.name, color: labels.color })
+        .from(labels)
+        .where(eq(labels.projectId, projectId))
+        .orderBy(asc(labels.name), asc(labels.id))
+        .all();
       return {
         projectId,
         at,
         now: now(),
-        ...boardView(target, current),
+        ...boardView(target, current, projectLabels),
         restore: {
           changes: plan.changes.length,
           tasks: plan.tasks,
