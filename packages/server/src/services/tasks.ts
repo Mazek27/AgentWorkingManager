@@ -804,13 +804,13 @@ export function createTasksService(
      * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
      * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' } } = {}): TaskDetail {
+    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
-        assertReviewGate(project, input.status, actor);
-        const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { ...opts, emit: true });
+        if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
+        const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);

@@ -2325,11 +2325,11 @@ export const TimelineSessionSchema = z.object({
 });
 export type TimelineSession = z.infer<typeof TimelineSessionSchema>;
 
-export const TIMELINE_MARKER_KINDS = ['done', 'blocked', 'question'] as const;
+export const TIMELINE_MARKER_KINDS = ['done', 'blocked', 'question', 'in_review'] as const;
 export const TimelineMarkerKindSchema = z.enum(TIMELINE_MARKER_KINDS);
 export type TimelineMarkerKind = z.infer<typeof TimelineMarkerKindSchema>;
 
-/** A point on a lane: task -> done / blocked, subtask -> blocked, or a question asked. */
+/** A point on a lane: task -> done / blocked / in_review, subtask -> blocked, or a question asked. */
 export const TimelineMarkerSchema = z.object({
   at: Timestamp,
   kind: TimelineMarkerKindSchema,

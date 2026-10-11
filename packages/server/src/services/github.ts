@@ -192,7 +192,7 @@ export function createGithubService(
               status: issue.state === 'closed' ? 'done' : 'todo',
             },
             actor,
-            { externalRef: ref },
+            { externalRef: ref, skipReviewGate: true }, // closed issues are `done` even under the review gate (reviewed upstream)
           );
           linked.set(ref, task.id);
           created.push({ number: issue.number, taskId: task.id });
