@@ -312,6 +312,30 @@ describe('computeMetrics: agents', () => {
     expect(by.alice).toMatchObject({ tasksCompleted: 0, subtasksCompleted: 0 });
   });
 
+  it('review gate: an approved task is credited to the agent who moved it to in_review (the latest submission)', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 'gated'),
+          moved(10, 'gated', 'todo', 'in_review', A),
+          moved(20, 'gated', 'in_review', 'in_progress', UI), // sent back
+          moved(30, 'gated', 'in_progress', 'in_review', B),
+          moved(40, 'gated', 'in_review', 'done', UI), // the human approves
+          created(0, 'direct'),
+          moved(10, 'direct', 'todo', 'in_review', A),
+          moved(20, 'direct', 'in_review', 'todo', UI),
+          moved(30, 'direct', 'todo', 'done', UI), // done without passing review: the human's
+        ],
+        tasks: [task('gated', 'done'), task('direct', 'done')],
+      }),
+    );
+    expect(m.totals.tasksCompleted).toBe(2);
+    const by = Object.fromEntries(m.agents.map((a) => [a.name, a]));
+    expect(by.bob).toMatchObject({ tasksCompleted: 1 });
+    expect(by.alice).toMatchObject({ tasksCompleted: 0 });
+    expect(by[METRICS_UI_AGENT_NAME]).toMatchObject({ tasksCompleted: 1 });
+  });
+
   it('counts completions of deleted tasks for the agent', () => {
     const m = computeMetrics(
       input({

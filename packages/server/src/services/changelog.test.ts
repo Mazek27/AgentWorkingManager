@@ -144,6 +144,22 @@ describe('changelog service', () => {
     expect(c.entries[0]).toMatchObject({ completedAt: '2026-03-06T00:00:00.000Z', completedBy: 'alice' });
   });
 
+  it('review gate: completedBy is the agent who submitted for review, completedAt the approval; without the gate unchanged', () => {
+    const { agent, project } = setup();
+    svc.projects.update(project.id, { reviewRequired: true });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.claim(t.id, agent.id);
+    at('2026-03-02T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'in_review', summary: { changed: 'Did T', files: [], remaining: '' } }, { agentId: agent.id });
+    at('2026-03-03T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ completedAt: '2026-03-03T00:00:00.000Z', completedBy: 'alice' });
+    const plain = svc.agents.register({ name: 'bob', project: 'plain' });
+    const u = svc.tasks.create({ projectId: plain.project.id, title: 'U' });
+    svc.tasks.update(u.id, { status: 'done' });
+    expect(svc.changelog.build(plain.project.id).entries[0]).toMatchObject({ completedBy: null });
+  });
+
   it('created-as-done counts with its creation row; without a status row it falls back to createdAt', () => {
     const { agent, project } = setup();
     at('2026-03-02T00:00:00Z');

@@ -231,6 +231,37 @@ describe('digest.build', () => {
     expect(discord.content).toContain(`## In review (${DIGEST_LIMITS.listMax + 2})`);
   });
 
+  it('review gate: closed credit goes to the submitting agent, waiting since = the move to in_review, no blocked steps of reviewed tasks', () => {
+    const { project, agent, actor } = setup();
+    svc.projects.update(project.id, { reviewRequired: true });
+    at('2026-09-30T09:00:00Z');
+    const t = svc.tasks.create({ projectId: project.id, title: 'Gated', subtasks: ['step'] });
+    svc.tasks.claim(t.id, agent.id);
+    at('2026-09-30T10:00:00Z');
+    svc.tasks.update(t.id, { status: 'in_review' }, actor); // before the window: alice has no activity in it
+    at('2026-10-02T10:00:00Z');
+    svc.tasks.update(t.id, { status: 'done' }); // the human approves inside the window
+    at('2026-10-01T09:00:00Z');
+    const waiting = svc.tasks.create({ projectId: project.id, title: 'Waiting', subtasks: ['flaky'] });
+    svc.tasks.claim(waiting.id, agent.id);
+    svc.subtasks.update(svc.tasks.get(waiting.id)!.subtasks[0]!.id, { status: 'blocked' }, actor);
+    at('2026-10-01T10:00:00Z');
+    svc.tasks.update(waiting.id, { status: 'in_review' }, actor);
+    at('2026-10-03T10:00:00Z');
+    svc.tasks.update(waiting.id, { description: 'edited later' }); // bumps updatedAt
+    at('2026-10-05T08:00:00Z');
+
+    const d = ProjectDigestSchema.parse(svc.digest.build(project.id, { since: '2026-10-02', until: '2026-10-04' }));
+    expect(d.closed.items).toEqual([expect.objectContaining({ title: 'Gated', completedAt: '2026-10-02T10:00:00.000Z', completedBy: 'alice' })]);
+    expect(d.agents.items).toContainEqual({ agentId: agent.id, name: 'alice', changes: 0, tasksClosed: 1, commits: 0 });
+    expect(d.inReview.items).toEqual([expect.objectContaining({ title: 'Waiting', waitingSince: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-03T10:00:00.000Z' })]);
+    expect(renderDigestMarkdown(d)).toContain('waiting since 2026-10-01 10:00');
+    expect(d.blocked).toEqual({ total: 0, items: [] });
+    // Sent back: the step's blocker shows again.
+    svc.tasks.returnFromReview(waiting.id, { comment: 'flaky step' });
+    expect(svc.digest.build(project.id).blocked.total).toBe(1);
+  });
+
   it('leaves the review gate out for a project without tasks in review', () => {
     const { project } = seedWeek();
     const d = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
