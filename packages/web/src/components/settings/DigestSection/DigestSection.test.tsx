@@ -101,4 +101,17 @@ describe('DigestSection', () => {
     expect(html).toContain('digests are skipped until it is enabled');
     expect(html).toContain('chat (slack, disabled)');
   });
+
+  it('names the reason of an auto-disabled webhook', () => {
+    const html = render(saved, [hook({ enabled: false, disabledReason: '10 consecutive failed deliveries' })]);
+    expect(html).toContain('This webhook was disabled automatically after 10 consecutive failed deliveries');
+    expect(html).toContain('text-amber-text');
+  });
+
+  it('a picked webhook that no longer exists: warning, no Save, no Send now', () => {
+    const html = render({ ...saved, cron: '@daily' }, [hook({ id: 'w2', name: 'other' })]);
+    expect(html).toContain('This webhook was deleted: pick another one.');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Send now<\/button>/);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Save<\/button>/);
+  });
 });

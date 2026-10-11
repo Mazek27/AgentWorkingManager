@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectDigestSettings } from '@awm/shared';
+import type { ProjectDigestSettings, Webhook } from '@awm/shared';
 import { previewRuns } from '@/lib/schedules';
 import {
   EMPTY_DIGEST_PARAMS,
   canSubmitDigest,
   digestFileName,
   digestFormKey,
+  digestOffNotice,
+  shouldClearLastDigest,
+  digestWebhookHint,
   digestFormFrom,
   digestSearch,
   digestWebhookLabel,
@@ -87,5 +90,54 @@ describe('digestFormKey', () => {
     expect(digestFormKey({ ...s, timezone: 'Europe/Warsaw' })).not.toBe(key);
     expect(digestFormKey({ ...s, webhookId: 'w2' })).not.toBe(key);
     expect(digestFormKey(null)).toBe('off');
+  });
+});
+
+describe('digestWebhookHint', () => {
+  const w = (over: Partial<Webhook> = {}) => ({ id: 'w1', name: 'chat', enabled: true, disabledReason: null, ...over }) as Webhook;
+  it('default, deleted, disabled by hand and auto-disabled', () => {
+    expect(digestWebhookHint('', [w()], true)).toEqual({ text: 'Its event list does not matter; the digest is always delivered.', warn: false });
+    expect(digestWebhookHint('w1', [w()], true).warn).toBe(false);
+    expect(digestWebhookHint('w1', [w({ id: 'w2' })], true)).toEqual({ text: 'This webhook was deleted: pick another one.', warn: true });
+    // Not loaded yet: no verdict on a missing webhook.
+    expect(digestWebhookHint('w1', [], false).warn).toBe(false);
+    expect(digestWebhookHint('w1', [w({ enabled: false })], true)).toEqual({
+      text: 'This webhook is disabled: digests are skipped until it is enabled.',
+      warn: true,
+    });
+    expect(digestWebhookHint('w1', [w({ enabled: false, disabledReason: '10 consecutive failed deliveries' })], true)).toEqual({
+      text: 'This webhook was disabled automatically after 10 consecutive failed deliveries: digests are skipped until it is enabled again in Webhooks.',
+      warn: true,
+    });
+  });
+});
+
+describe('digestOffNotice', () => {
+  const hooks = [{ id: 'w2' }] as Webhook[];
+  it('names the deleted webhook when the schedule vanished with it', () => {
+    expect(digestOffNotice(settings, null, hooks, true)).toBe('The digest was turned off because its webhook "chat" was deleted.');
+  });
+  it('is null while on, after a manual turn-off, before the webhooks load or without a previous schedule', () => {
+    expect(digestOffNotice(settings, settings, hooks, true)).toBeNull();
+    expect(digestOffNotice(settings, null, [{ id: 'w1' }] as Webhook[], true)).toBeNull();
+    expect(digestOffNotice(settings, null, [], false)).toBeNull();
+    expect(digestOffNotice(null, null, hooks, true)).toBeNull();
+  });
+});
+
+describe('shouldClearLastDigest', () => {
+  const last = { webhookId: 'w1' };
+  const hooks = [{ id: 'w1' }] as Webhook[];
+  it('clears after a manual turn-off once the webhook list is fresh and still has the webhook', () => {
+    expect(shouldClearLastDigest(last, null, hooks, true, false)).toBe(true);
+  });
+  it('keeps last while the webhook list is refetching (stale list after a webhook delete)', () => {
+    expect(shouldClearLastDigest(last, null, hooks, true, true)).toBe(false);
+  });
+  it('keeps last when the webhook is gone, not loaded, or the schedule still exists', () => {
+    expect(shouldClearLastDigest(last, null, [], true, false)).toBe(false);
+    expect(shouldClearLastDigest(last, null, hooks, false, false)).toBe(false);
+    expect(shouldClearLastDigest(last, settings, hooks, true, false)).toBe(false);
+    expect(shouldClearLastDigest(null, null, hooks, true, false)).toBe(false);
   });
 });
