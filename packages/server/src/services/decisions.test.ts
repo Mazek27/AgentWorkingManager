@@ -200,6 +200,20 @@ describe('decisions service', () => {
     expect(events).toEqual([]);
   });
 
+  it('an accepted decision is locked: content edits conflict, a no-op and the supersede flow still work', () => {
+    const { project, task } = setup();
+    const d = propose(project.id, 'a');
+    svc.decisions.update(d.id, { status: 'accepted', title: 'a2' });
+    for (const patch of [{ title: 'x' }, { context: 'c' }, { decision: 'y' }, { consequences: 'z' }, { taskId: task.id }]) {
+      expect(() => svc.decisions.update(d.id, patch)).toThrow(/ADR-1 is accepted; supersede it to change/);
+    }
+    expect(() => svc.decisions.update(d.id, { title: 'x' })).toThrow(ConflictError);
+    expect(svc.decisions.update(d.id, { title: 'a2' })).toMatchObject({ title: 'a2', status: 'accepted' });
+    const next = propose(project.id, 'b', { supersedes: 1 });
+    svc.decisions.update(next.id, { status: 'accepted' });
+    expect(svc.decisions.get(d.id)).toMatchObject({ status: 'superseded' });
+  });
+
   it('list orders by number and filters by status and task', () => {
     const { project, task } = setup();
     const a = propose(project.id, 'a', { taskId: task.id });
