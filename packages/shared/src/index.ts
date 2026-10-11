@@ -2444,6 +2444,10 @@ export const TimeTravelUnrecoverableSchema = z.object({
 });
 export type TimeTravelUnrecoverable = z.infer<typeof TimeTravelUnrecoverableSchema>;
 
+/** A task a restore writes (itself or a subtask) that a live agent holds now; that agent gets a direct message after it. */
+export const RestoreLiveTaskSchema = z.object({ taskId: Id, title: z.string(), agentId: Id, agentName: z.string() });
+export type RestoreLiveTask = z.infer<typeof RestoreLiveTaskSchema>;
+
 /** `GET /api/projects/:id/time-travel?at=`: the board at `at`, its difference to now and the restore preview. */
 export const TimeTravelBoardSchema = z.object({
   projectId: Id,
@@ -2463,6 +2467,8 @@ export const TimeTravelBoardSchema = z.object({
     /** At most TIME_TRAVEL_UNRECOVERABLE_MAX entries. */
     unrecoverable: z.array(TimeTravelUnrecoverableSchema),
     unrecoverableTotal: z.number().int().nonnegative(),
+    /** Tasks the restore writes that are held by a live (not stale, not removed) agent now, in plan order. */
+    liveAgentTasks: z.array(RestoreLiveTaskSchema),
   }),
 });
 export type TimeTravelBoard = z.infer<typeof TimeTravelBoardSchema>;
@@ -2479,6 +2485,8 @@ export const RestoreBoardResultSchema = z.object({
   changes: z.number().int().nonnegative(),
   tasks: z.number().int().nonnegative(),
   subtasks: z.number().int().nonnegative(),
+  /** Live agents that got a direct message because the restore wrote tasks they hold (`liveAgentTasks`). */
+  notifiedAgentIds: z.array(Id),
 });
 export type RestoreBoardResult = z.infer<typeof RestoreBoardResultSchema>;
 
