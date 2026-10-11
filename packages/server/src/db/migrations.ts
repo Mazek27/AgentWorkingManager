@@ -1,4 +1,5 @@
 import type BetterSqlite3 from 'better-sqlite3';
+import { canonicalTimeZone } from '@awm/shared';
 
 export interface Migration {
   id: string;
@@ -15,6 +16,18 @@ export interface Migration {
 
 const TASK_STATUS_CHECK_V0 = "CHECK (status IN ('todo', 'in_progress', 'done', 'blocked'))";
 const TASK_STATUS_CHECK_V1 = "CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked'))";
+
+/** 0030: rewrites `schedules.timezone` / `project_digests.timezone` to the canonical IANA spelling. */
+export function canonicaliseScheduleTimeZones(sqlite: BetterSqlite3.Database): void {
+  for (const table of ['schedules', 'project_digests']) {
+    const rows = sqlite.prepare(`SELECT rowid AS id, timezone FROM ${table}`).all() as { id: number; timezone: string }[];
+    const update = sqlite.prepare(`UPDATE ${table} SET timezone = ? WHERE rowid = ?`);
+    for (const row of rows) {
+      const canonical = canonicalTimeZone(row.timezone);
+      if (canonical !== row.timezone) update.run(canonical, row.id);
+    }
+  }
+}
 
 /**
  * Rebuilds `tasks` with the status CHECK widened by `in_review` (CONTRACT "Review gate"). The new table is created
@@ -580,5 +593,19 @@ ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
     sql: `
 ALTER TABLE subtasks ADD COLUMN effort TEXT;
 `,
+  },
+  {
+    // Recurring-task follow-ups (CONTRACT "Recurring tasks"): labels each run's task gets (label ids as JSON, like
+    // task_templates.label_ids, so a rename never breaks a schedule) and the failure bookkeeping of the scheduler's
+    // backoff / auto-disable. Additive only (old servers ignore the columns); stored time zone names are rewritten to
+    // their canonical spelling (`europe/warsaw` -> `Europe/Warsaw`), which every server reads the same way.
+    id: '0030_schedule_labels_failures',
+    sql: `
+ALTER TABLE schedules ADD COLUMN label_ids TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE schedules ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schedules ADD COLUMN last_error TEXT;
+ALTER TABLE schedules ADD COLUMN last_failed_at TEXT;
+`,
+    run: canonicaliseScheduleTimeZones,
   },
 ];
