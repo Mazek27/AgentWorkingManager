@@ -668,7 +668,8 @@ export function createTimeTravelService(
         labelsPayload = { labels: { added: written.added, removed: written.removed } };
         undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: written.before };
       }
-      rec('task.updated', { changed: updated, ...labelsPayload, ...undo });
+      const milestonePayload = f.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: f.milestoneId } } : {};
+      rec('task.updated', { changed: updated, ...labelsPayload, ...milestonePayload, ...undo });
     }
     const links = linksWrite(cur, f);
     if (links) {
