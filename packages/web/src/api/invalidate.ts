@@ -90,6 +90,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'label.changed':
       inv(keys.labels(ev.projectId));
+      // Schedules show their labels by name (a rename / delete changes them).
+      inv(keys.schedules(ev.projectId));
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).

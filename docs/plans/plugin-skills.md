@@ -98,7 +98,7 @@ by other branches that merged first).
 
 | AWM task | Feature | Main files |
 |---|---|---|
-| `SaUAWyxYbtVH` | agent roles on the server and web, `/awm:awm-delegate` | `packages/server/src/db/migrations.ts` (`0030_agent_role`), `packages/server/src/services/{agents,task-queries}.ts`, `packages/web/src/components/agents/AgentRoleBadge/`, `packages/web/src/lib/{agentRoles,taskFilters}.ts`, `plugin/skills/awm-delegate/SKILL.md`, `plugin/scripts/awm-delegate.mjs`, `plugin/scripts/lib/delegate.mjs`, `plugin/hooks/scripts/{delegate-marker,subagent-lifecycle}.mjs` |
+| `SaUAWyxYbtVH` | agent roles on the server and web, `/awm:awm-delegate` | `packages/server/src/db/migrations.ts` (`0031_agent_role`), `packages/server/src/services/{agents,task-queries}.ts`, `packages/web/src/components/agents/AgentRoleBadge/`, `packages/web/src/lib/{agentRoles,taskFilters}.ts`, `plugin/skills/awm-delegate/SKILL.md`, `plugin/scripts/awm-delegate.mjs`, `plugin/scripts/lib/delegate.mjs`, `plugin/hooks/scripts/{delegate-marker,subagent-lifecycle}.mjs` |
 
 - Server: `agents.role` (`planner` | `implementer` | `reviewer` | `other`, nullable, additive migration); `register_agent` /
   `POST /api/agents/register` take an optional `role` (re-registering replaces it, omitting keeps it); `?role=` on the task

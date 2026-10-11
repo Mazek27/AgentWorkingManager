@@ -16,6 +16,10 @@ const schedule = (over: Partial<Schedule>): Schedule => ({
   template: 'chore',
   milestoneId: null,
   milestone: null,
+  labels: [],
+  consecutiveFailures: 0,
+  lastError: null,
+  lastFailedAt: null,
   enabled: true,
   lastRunAt: null,
   nextRunAt: '2026-10-12T07:00:00.000Z',
@@ -61,5 +65,25 @@ describe('SchedulesSection', () => {
     // The paused one: badge, no next runs.
     expect(html).toContain('>Paused</span>');
     expect(html).not.toContain('aria-label="Next runs of Nightly"');
+  });
+
+  it('shows the labels, a failing schedule (backoff) and one disabled after repeated failures', () => {
+    const html = renderStatic(<SchedulesSection projectId="p1" />, {
+      data: [
+        [
+          keys.schedules('p1'),
+          [
+            schedule({ labels: ['chore', 'ops'], consecutiveFailures: 2, lastError: 'boom', lastFailedAt: '2026-10-09T09:00:00.000Z' }),
+            schedule({ id: 's2', name: 'Nightly', enabled: false, nextRunAt: null, consecutiveFailures: 10, lastError: 'bang' }),
+          ],
+        ],
+      ],
+    });
+    expect(html).toContain('labels chore, ops');
+    expect(html).toContain('>Failing</span>');
+    expect(html).toContain('Last 2 runs failed, retrying with a backoff: boom');
+    expect(html).toContain('>Disabled</span>');
+    expect(html).toContain('Disabled after 10 failed runs in a row: bang');
+    expect(html).not.toContain('>Paused</span>');
   });
 });
