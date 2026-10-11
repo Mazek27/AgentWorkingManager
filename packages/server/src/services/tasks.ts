@@ -611,7 +611,9 @@ export function createTasksService(
       // Time travel undoes the row with the replaced values (`undoData`; the label set as `before.labels`, ids).
       const undo = undoData(cur, Object.keys(patch), notesVersionId);
       if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
-      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...undo } });
+      // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
+      const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
+      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...milestonePayload, ...undo } });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
