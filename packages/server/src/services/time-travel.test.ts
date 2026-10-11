@@ -443,6 +443,39 @@ describe('planRestore', () => {
   });
 });
 
+describe('labels deleted since', () => {
+  it('previews the surviving labels and priority, and restores the surviving labels (the deleted one listed)', async () => {
+    const { project } = svc.agents.register({ name: 'l', project: 'labels' });
+    const projectId = project.id;
+    const [x, y, z] = ['x', 'y', 'z'].map((name) => svc.labels.create(projectId, { name, color: 'blue' }));
+    const t = svc.tasks.create({ projectId, title: 'T', labelIds: [y!.id, x!.id], priority: 'p0' });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { labelIds: [x!.id, z!.id], priority: 'p3' });
+    svc.labels.delete(x!.id);
+    svc.labels.update(y!.id, { name: 'why' });
+    tick();
+
+    const board = TimeTravelBoardSchema.parse(svc.timeTravel.board(projectId, at));
+    const item = board.tasks.find((i) => i.id === t.id)!;
+    // Current names / colours of the labels that still exist; x was deleted since.
+    expect(item).toMatchObject({ priority: 'p0', labels: [{ id: y!.id, name: 'why', color: 'blue' }], deletedLabels: 1 });
+    expect(item.changedFields).toEqual(expect.arrayContaining(['labels', 'priority']));
+    expect(board.restore.unrecoverable).toEqual([{ taskId: t.id, subtaskId: null, title: 'T', fields: ['labels'] }]);
+
+    await svc.timeTravel.restore(projectId, at, board.restore.token);
+    expect(svc.tasks.mustGet(t.id)).toMatchObject({ priority: 'p0', labels: [{ id: y!.id, name: 'why' }] });
+    const update = svc.activity.listForTask(t.id, 20).find((r) => r.type === 'task.updated' && r.payload.via === 'restore')!;
+    expect(update.payload).toMatchObject({ labels: { added: ['why'], removed: ['z'] }, before: { labels: [z!.id] } });
+    // Nothing left to write; the lost label is still reported.
+    tick();
+    const again = svc.timeTravel.board(projectId, at);
+    expect(again.restore.changes).toBe(0);
+    expect(again.restore.unrecoverable.map((u) => u.fields)).toEqual([['labels']]);
+  });
+});
+
 describe('board (preview)', () => {
   it('shows the board at a moment with its difference to now', () => {
     const { projectId, checkpoints, ids } = buildHistory();
