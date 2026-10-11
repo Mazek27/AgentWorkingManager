@@ -3136,9 +3136,19 @@ export const ProjectDigestSchema = z.object({
   questions: DigestSection(
     z.object({ questionId: Id, taskId: Id, taskTitle: z.string(), question: z.string(), askedBy: z.string().nullable(), askedAt: Timestamp }),
   ),
-  /** Tasks waiting for the human's review now (CONTRACT "Review gate"), with the agent's handoff `changed`. */
+  /**
+   * Tasks waiting for the human's review now (CONTRACT "Review gate"), with the agent's handoff `changed`;
+   * `waitingSince` = the latest move to `in_review` (activity; `updatedAt` for tasks without such a row).
+   */
   inReview: DigestSection(
-    z.object({ taskId: Id, title: z.string(), agentName: z.string().nullable(), summary: z.string().nullable(), updatedAt: Timestamp }),
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      agentName: z.string().nullable(),
+      summary: z.string().nullable(),
+      updatedAt: Timestamp,
+      waitingSince: Timestamp,
+    }),
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),

@@ -72,7 +72,7 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     'In review',
     d.inReview,
     (t) =>
-      `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${t.agentName ? ` (${oneLine(t.agentName)})` : ''}, waiting since ${stamp(t.updatedAt)}`,
+      `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${t.agentName ? ` (${oneLine(t.agentName)})` : ''}, waiting since ${stamp(t.waitingSince)}`,
     'tasks',
   );
   section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`, 'tasks');
