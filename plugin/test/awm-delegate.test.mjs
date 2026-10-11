@@ -1,0 +1,233 @@
+// The delegation marker, buildBrief (pure), plugin/scripts/awm-delegate.mjs as a child process against a fake AWM
+// server, and the awm-delegate skill text.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  AGENT_ROLES,
+  buildBrief,
+  delegateMarker,
+  normalizeRole,
+  parseDelegateMarker,
+  pickSubtask,
+} from '../scripts/lib/delegate.mjs';
+import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
+
+const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
+const ROOT = join(PLUGIN, '..');
+
+describe('delegation marker', () => {
+  it('lists the server roles (AGENT_ROLES in @awm/shared)', () => {
+    const shared = readFileSync(join(ROOT, 'packages', 'shared', 'src', 'index.ts'), 'utf8');
+    const m = /export const AGENT_ROLES = \[([^\]]+)\] as const/.exec(shared);
+    expect(m).not.toBeNull();
+    expect(AGENT_ROLES).toEqual([...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));
+  });
+
+  it('normalizes roles case-insensitively and rejects unknown ones', () => {
+    expect(normalizeRole(' Reviewer ')).toBe('reviewer');
+    expect(normalizeRole('boss')).toBeNull();
+    expect(normalizeRole(undefined)).toBeNull();
+  });
+
+  it('round-trips task, subtask and role', () => {
+    const line = delegateMarker({ taskId: 'SaUAWyxYbtVH', subtaskId: 'gaNtspVbZ77E', role: 'Implementer' });
+    expect(line).toBe('AWM-Delegate: task=SaUAWyxYbtVH subtask=gaNtspVbZ77E role=implementer');
+    expect(parseDelegateMarker(`${line}\n\nGoal: ...`)).toEqual({ taskId: 'SaUAWyxYbtVH', subtaskId: 'gaNtspVbZ77E', role: 'implementer' });
+    expect(delegateMarker({ taskId: 't-1_x' })).toBe('AWM-Delegate: task=t-1_x');
+    expect(parseDelegateMarker('AWM-Delegate: task=t-1_x')).toEqual({ taskId: 't-1_x', subtaskId: null, role: null });
+  });
+
+  it('finds the marker on any line (also bulleted or quoted), first one wins; ignores invalid values', () => {
+    expect(parseDelegateMarker('Intro\n- awm-delegate: role=reviewer task=abc.\n')).toEqual({ taskId: 'abc', subtaskId: null, role: 'reviewer' });
+    expect(parseDelegateMarker('AWM-Delegate: task=a1 role=boss subtask=x/y')).toEqual({ taskId: 'a1', subtaskId: null, role: null });
+    expect(parseDelegateMarker('AWM-Delegate: task=a1\nAWM-Delegate: task=a2')).toMatchObject({ taskId: 'a1' });
+    expect(parseDelegateMarker('AWM-Delegate: subtask=s1 role=planner')).toBeNull();
+    expect(parseDelegateMarker('see AWM-Delegate: task=a1 in the middle of a line')).toBeNull();
+    expect(parseDelegateMarker(null)).toBeNull();
+    expect(isDelegateMarkerLine('  AWM-Delegate: task=a1')).toBe(true);
+    expect(isDelegateMarkerLine('Fix the login bug')).toBe(false);
+  });
+
+  it('delegateMarker throws on invalid ids and roles', () => {
+    expect(() => delegateMarker({ taskId: 'a b' })).toThrow(/invalid task id/);
+    expect(() => delegateMarker({ taskId: 'a', subtaskId: 'x/y' })).toThrow(/invalid subtask id/);
+    expect(() => delegateMarker({ taskId: 'a', role: 'boss' })).toThrow(/invalid role/);
+  });
+});
+
+describe('buildBrief', () => {
+  const task = { id: 't1', title: 'Agent roles' };
+
+  it('own task: marker first, the role, claim / finish with update_task done + summary', () => {
+    const text = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('AWM-Delegate: task=t1 role=implementer');
+    expect(parseDelegateMarker(text)).toEqual({ taskId: 't1', subtaskId: null, role: 'implementer' });
+    expect(text).toContain('You are the implementer for AWM task #t1 "Agent roles".');
+    expect(text).toContain('project "AgentWorkingManager", role "implementer"');
+    expect(text).toContain('claim_task t1');
+    expect(text).toContain('update_task t1 status "done"');
+    expect(text).toContain('summary {changed, files, remaining}');
+    expect(text).toContain('release_task t1');
+    expect(text).not.toContain('\r');
+  });
+
+  it('subtask: scoped to the step, never changes the task status, finishes with update_subtask', () => {
+    const text = buildBrief({ task, subtask: { id: 's2', title: 'UI "filter"' }, role: 'reviewer' });
+    expect(text.split('\n')[0]).toBe('AWM-Delegate: task=t1 subtask=s2 role=reviewer');
+    expect(text).toContain(`step subtask #s2 "UI 'filter'" of AWM task #t1`);
+    expect(text).toContain('add_note (subtaskId s2)');
+    expect(text).toContain('Do not change the status of task t1');
+    expect(text).toContain('update_subtask s2 status "done"');
+    expect(text).not.toContain('claim_task');
+    expect(text).not.toContain('project "');
+  });
+
+  it('rejects an unknown role', () => {
+    expect(() => buildBrief({ task, role: 'boss' })).toThrow(/invalid role/);
+  });
+
+  it('pickSubtask finds a subtask of the task or throws', () => {
+    const detail = { id: 't1', subtasks: [{ id: 's1', title: 'One', status: 'todo' }] };
+    expect(pickSubtask(detail, undefined)).toBeNull();
+    expect(pickSubtask(detail, 's1')).toEqual({ id: 's1', title: 'One' });
+    expect(() => pickSubtask(detail, 's9')).toThrow(/not a subtask of task t1/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// awm-delegate.mjs as a child process
+// ---------------------------------------------------------------------------
+
+let server;
+let fakeUrl;
+let routes;
+let requests;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    const handler = routes[`${req.method} ${req.url}`];
+    const [status, json] = handler ? handler() : [404, { error: 'Task not found: nope' }];
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(json));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(
+  () =>
+    new Promise((r) => {
+      server.closeAllConnections();
+      server.close(r);
+    }),
+);
+
+let dir;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  dir = mkdtempSync(join(tmpdir(), 'awm delegate ł-'));
+  return () => rmSync(dir, { recursive: true, force: true });
+});
+
+function runDelegate(args, { url = fakeUrl } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], {
+      cwd: dir,
+      env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+describe('awm-delegate.mjs brief', () => {
+  const detail = { id: 't1', projectId: 'p1', title: 'Agent roles', subtasks: [{ id: 's1', title: 'Schema', status: 'todo' }] };
+
+  it('prints the header for an own task with the project name (read-only: GETs only)', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'AgentWorkingManager' }];
+    const r = await runDelegate(['brief', '--task', 't1', '--role', 'Planner']);
+    expect(r.code).toBe(0);
+    expect(r.stdout.split('\n')[0]).toBe('AWM-Delegate: task=t1 role=planner');
+    expect(r.stdout).toContain('project "AgentWorkingManager"');
+    expect(requests.every((q) => q.method === 'GET')).toBe(true);
+  });
+
+  it('prints the header for a subtask; a subtask of another task is a usage error', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
+    routes['GET /api/projects/p1'] = () => [500, { error: 'boom' }];
+    const ok = await runDelegate(['brief', '--task=t1', '--subtask=s1', '--role=reviewer']);
+    expect(ok.code).toBe(0);
+    expect(ok.stdout).toContain('AWM-Delegate: task=t1 subtask=s1 role=reviewer');
+    expect(ok.stdout).toContain('"Schema"');
+    const bad = await runDelegate(['brief', '--task', 't1', '--subtask', 's9', '--role', 'reviewer']);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain('subtask s9 is not a subtask of task t1');
+  });
+
+  it('usage errors (exit 1, nothing sent) and an unknown task / unreachable server (exit 2)', async () => {
+    for (const args of [[], ['nope', '--task', 't1', '--role', 'other'], ['brief', '--role', 'other'], ['brief', '--task', 't1'], ['brief', '--task', 't1', '--role', 'boss']]) {
+      const r = await runDelegate(args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('usage: node awm-delegate.mjs brief');
+    }
+    expect(requests).toHaveLength(0);
+    const missing = await runDelegate(['brief', '--task', 'nope', '--role', 'other']);
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toContain('awm-delegate:');
+    const down = await runDelegate(['brief', '--task', 't1', '--role', 'other'], { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(2);
+    expect(down.stderr).toContain('(AWM at http://127.0.0.1:1)');
+  });
+});
+
+describe('awm-delegate skill', () => {
+  const text = readFileSync(join(PLUGIN, 'skills', 'awm-delegate', 'SKILL.md'), 'utf8');
+
+  it('has the frontmatter, LF endings and the trigger phrases', () => {
+    expect(text).toMatch(/^---\nname: awm-delegate\ndescription: This skill should be used when .+\n---\n/);
+    expect(text).not.toContain('\r');
+    for (const phrase of ['awm delegate', 'delegate this to a subagent', 'hand this off to a subagent', 'spawn an implementer']) {
+      expect(text).toContain(`"${phrase}"`);
+    }
+  });
+
+  it('documents the roles, the script, the marker, the launch and the handoff read; no protocol number', () => {
+    for (const role of AGENT_ROLES) expect(text).toContain(`\`${role}\``);
+    expect(text).toContain('awm-doc.mjs');
+    expect(text).toContain('awm-delegate.mjs" brief --task <taskId> [--subtask <subtaskId>] --role <role>');
+    expect(text).toContain('AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>');
+    expect(text).toContain('create_task');
+    expect(text).toContain('add_subtasks');
+    expect(text).toContain('Agent (Task) tool');
+    expect(text).toContain('get_task <taskId>');
+    expect(text).toContain('summary');
+    expect(text).toContain('hooks.subagents: false');
+    expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
+  });
+});
+
+describe('plugin manifests list awm-delegate', () => {
+  it('plugin.json, marketplace.json and the plugin README name the skill', () => {
+    const pluginJson = readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8');
+    const marketplace = readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8');
+    const readme = readFileSync(join(PLUGIN, 'README.md'), 'utf8');
+    expect(pluginJson).toContain('awm-delegate');
+    expect(marketplace).toContain('awm-delegate');
+    expect(readme).toContain('/awm:awm-delegate');
+  });
+});

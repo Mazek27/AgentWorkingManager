@@ -25,6 +25,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     agentId: r.agent.id,
     projectId: r.project.id,
     projectName: r.project.name,
+    role: r.agent.role,
     protocolVersion: r.protocolVersion,
     ...(notice ? { protocolNotice: notice } : {}),
     claimableTasks: r.claimableTasks,

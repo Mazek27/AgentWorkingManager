@@ -221,7 +221,13 @@ export function createAgentsService(
         const agent = existing
           ? db
               .update(agents)
-              .set({ lastSeenAt: ts, staleAt: null, removedAt: null, sessionLabel: input.sessionLabel ?? existing.sessionLabel })
+              .set({
+                lastSeenAt: ts,
+                staleAt: null,
+                removedAt: null,
+                sessionLabel: input.sessionLabel ?? existing.sessionLabel,
+                role: input.role ?? existing.role,
+              })
               .where(eq(agents.id, existing.id))
               .returning()
               .get()
@@ -232,6 +238,7 @@ export function createAgentsService(
                 name: input.name,
                 projectId: project.id,
                 sessionLabel: input.sessionLabel ?? null,
+                role: input.role ?? null,
                 registeredAt: ts,
                 lastSeenAt: ts,
               })
@@ -242,7 +249,12 @@ export function createAgentsService(
             projectId: project.id,
             agentId: agent.id,
             type: 'agent.registered',
-            payload: { name: agent.name, clientProtocol: input.protocolVersion ?? null, protocolStatus: status },
+            payload: {
+              name: agent.name,
+              clientProtocol: input.protocolVersion ?? null,
+              protocolStatus: status,
+              ...(agent.role ? { role: agent.role } : {}),
+            },
           },
           { isNew: !existing },
         );

@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 23 as const;
+export const AWM_PROTOCOL_VERSION = 24 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -221,11 +221,22 @@ export const ProjectSchema = z.object({
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
+// ---------------------------------------------------------------------------
+// Agent roles (CONTRACT "Agent roles")
+// ---------------------------------------------------------------------------
+
+/** What an agent does in a delegated workflow; optional on register_agent (null = not given). */
+export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as const;
+export const AgentRoleSchema = z.enum(AGENT_ROLES);
+export type AgentRole = z.infer<typeof AgentRoleSchema>;
+
 export const AgentSchema = z.object({
   id: Id,
   name: z.string().min(1),
   projectId: Id,
   sessionLabel: z.string().nullable(),
+  /** The agent's role (CONTRACT "Agent roles"); null = none given. Re-registering with a role replaces it. */
+  role: AgentRoleSchema.nullable(),
   registeredAt: Timestamp,
   lastSeenAt: Timestamp,
   /**
@@ -409,6 +420,7 @@ export const VIEW_QUERY_KEYS = [
   'milestone',
   'priority',
   'label',
+  'role',
   'from',
   'to',
   'orphaned',
@@ -1413,6 +1425,8 @@ export const RegisterAgentInput = z.object({
   sessionLabel: z.string().max(200).optional(),
   /** Protocol version the client's AWM instructions declare (absent = unversioned, treated as 0). */
   protocolVersion: z.number().int().min(0).max(1000).optional(),
+  /** The agent's role (CONTRACT "Agent roles"); absent = keep the stored role (none for a new agent). */
+  role: AgentRoleSchema.optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
 
@@ -1421,6 +1435,8 @@ export const RegisterAgentResultSchema = z.object({
   agentId: Id,
   projectId: Id,
   projectName: z.string(),
+  /** The agent's stored role after this call (CONTRACT "Agent roles"); null = none. */
+  role: AgentRoleSchema.nullable(),
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
@@ -1506,6 +1522,7 @@ export const ListTasksInput = z.object({
     .max(40)
     .optional()
     .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
+  role: AgentRoleSchema.optional().describe("Only tasks whose assigned agent has this role (register_agent's role)."),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1636,6 +1653,8 @@ export const TaskFilterBaseSchema = z.object({
   priority: PriorityList,
   /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
   label: LabelFilter,
+  /** Only tasks whose assigned agent has this role (CONTRACT "Agent roles"). */
+  role: z.preprocess(emptyAsAbsent, AgentRoleSchema.optional()),
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */

@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Prints the AWM header of a delegated subagent's prompt for the /awm:awm-delegate skill: the `AWM-Delegate:` marker
+// line (the SubagentStart hook registers the subagent with its role and binds it to the task / subtask) and how the
+// subagent reports on the board. Read-only: it reads the task (and project) from AWM, writes nothing.
+// Exit 0 = done (the header on stdout), 1 = bad usage or input, 2 = server or network error.
+// Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
+import { UsageError, fetchProject, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
+import { AGENT_ROLES, buildBrief, normalizeRole, pickSubtask } from './lib/delegate.mjs';
+
+const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--awm-url <url>]`;
+
+/** The project's name; '' when the project cannot be read (the header then names no project). */
+async function projectName(task) {
+  if (!task.projectId) return '';
+  try {
+    const project = await fetchProject(task.projectId);
+    return typeof project?.name === 'string' ? project.name : '';
+  } catch {
+    return '';
+  }
+}
+
+async function run(argv) {
+  const args = parseArgs(argv, { values: ['task', 'subtask', 'role', 'awm-url'] });
+  const [command, ...rest] = args._;
+  if (command !== 'brief') throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
+  if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
+  if (!args.task) throw new UsageError('--task is required');
+  if (!args.role) throw new UsageError('--role is required');
+  const role = normalizeRole(args.role);
+  if (!role) throw new UsageError(`--role must be one of ${AGENT_ROLES.join(', ')}`);
+  if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
+
+  const task = await fetchTask(args.task);
+  let subtask;
+  try {
+    subtask = pickSubtask(task, args.subtask);
+  } catch (err) {
+    throw new UsageError(err.message);
+  }
+  try {
+    return buildBrief({ task: { id: task.id, title: task.title }, subtask, role, project: await projectName(task) });
+  } catch (err) {
+    throw new UsageError(err.message);
+  }
+}
+
+await runCli('awm-delegate', USAGE, run);

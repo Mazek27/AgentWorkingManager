@@ -18,6 +18,7 @@ function agent(over: Partial<OverviewAgent> = {}): OverviewAgent {
     name: 'worktree-ui',
     projectId: 'p1',
     sessionLabel: null,
+    role: null,
     registeredAt: at(60 * MIN),
     lastSeenAt: at(5_000),
     staleAt: null,

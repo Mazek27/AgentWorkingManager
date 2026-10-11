@@ -1,4 +1,5 @@
 import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import { roleFilterOptions } from '@/lib/agentRoles';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/labels';
 import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
 import { statusLabel } from '@/lib/status';
@@ -34,6 +35,7 @@ const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
 const DATE_INPUT = 'py-2';
 
 const PRIORITY_FILTER_OPTIONS = priorityOptions();
+const ROLE_FILTER_OPTIONS = roleFilterOptions();
 const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
   { value: 'position', label: 'Sort: board order' },
   { value: 'priority', label: 'Sort: priority' },
@@ -44,7 +46,7 @@ const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
  * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
  * has any), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
- * names one), the sort (board order / priority), last-updated date range and "Clear filters"
+ * names one), the assignee's role (when an agent has a role or the URL names one), the sort (board order / priority), last-updated date range and "Clear filters"
  * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
@@ -187,6 +189,16 @@ export function TaskFilterBar({
             options={labelFilterOptions(labels, filters.label)}
             placeholder="All labels"
             summary={(picked) => (filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`)}
+          />
+        )}
+        {(agents.some((a) => a.role) || filters.role) && (
+          <Select
+            aria-label="Role"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.role}
+            onValueChange={(role) => onChange({ role })}
+            options={ROLE_FILTER_OPTIONS}
           />
         )}
         {!hideSort && (
