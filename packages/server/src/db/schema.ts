@@ -535,7 +535,13 @@ export const schedules = sqliteTable(
     description: text('description'),
     templateId: text('template_id').references(() => taskTemplates.id, { onDelete: 'set null' }),
     milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
+    /** Labels each run's task gets, as label ids (rename-safe; ids of labels deleted since are skipped). */
+    labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-enabling. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
     lastRunAt: text('last_run_at'),
     nextRunAt: text('next_run_at'),
     /** The task the last run created (the previous instance of the `blockedBy` rule). */

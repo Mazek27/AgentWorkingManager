@@ -11,7 +11,7 @@ import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * One schedule of the "Recurring tasks" section: name + `cron · zone` (click = edit), the next 3 runs (or "Paused"),
- * the last run with a link to its task, and "Run now".
+ * the last run with a link to its task, failing runs (backoff / auto-disabled, with the last error), and "Run now".
  */
 export function ScheduleRow({ schedule: s, now, onEdit }: { schedule: Schedule; now: number; onEdit: () => void }) {
   const run = useRunSchedule();
@@ -28,7 +28,8 @@ export function ScheduleRow({ schedule: s, now, onEdit }: { schedule: Schedule; 
           </button>
         </Tip>
         <div className="flex shrink-0 items-center gap-2">
-          {!s.enabled && <Badge tone="amber">Paused</Badge>}
+          {s.consecutiveFailures > 0 && <Badge tone="red">{s.enabled ? 'Failing' : 'Disabled'}</Badge>}
+          {!s.enabled && s.consecutiveFailures === 0 && <Badge tone="amber">Paused</Badge>}
           <Button size="xs" onClick={() => run.mutate({ id: s.id, projectId: s.projectId })} disabled={run.isPending}>
             {run.isPending ? 'Running...' : 'Run now'}
           </Button>
@@ -39,7 +40,16 @@ export function ScheduleRow({ schedule: s, now, onEdit }: { schedule: Schedule; 
           Creates <span className="text-fg-body">"{s.title} YYYY-MM-DD"</span>
           {s.template && <> · template {s.template}</>}
           {s.milestone && <> · milestone {s.milestone}</>}
+          {s.labels.length > 0 && <> · labels {s.labels.join(', ')}</>}
         </p>
+        {s.consecutiveFailures > 0 && (
+          <p className="text-red-text" role="status">
+            {s.enabled
+              ? `Last ${s.consecutiveFailures === 1 ? 'run' : `${s.consecutiveFailures} runs`} failed, retrying with a backoff`
+              : `Disabled after ${s.consecutiveFailures} failed runs in a row`}
+            {s.lastError && <>: {s.lastError}</>}
+          </p>
+        )}
         {runs.length > 0 && (
           <p aria-label={`Next runs of ${s.name}`}>
             Next:{' '}

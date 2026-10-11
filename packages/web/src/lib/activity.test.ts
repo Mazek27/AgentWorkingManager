@@ -193,6 +193,9 @@ describe('describeActivity (recurring tasks)', () => {
       'updated schedule "Deps" (cron, enabled)',
     );
     expect(describeActivity(row('schedule.deleted', { name: 'Deps' }))).toBe('deleted schedule "Deps"');
+    const disabled = row('schedule.disabled', { name: 'Deps', failures: 10, error: 'boom' });
+    expect(describeActivity(disabled)).toBe('disabled schedule "Deps" after 10 failed runs: boom');
+    expect(actorLabel(disabled)).toBe('AWM');
   });
 
   it('names the schedule of a created task; a scheduled run is by AWM, "run now" by its actor', () => {

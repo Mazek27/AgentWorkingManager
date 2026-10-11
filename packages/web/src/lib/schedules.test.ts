@@ -25,6 +25,10 @@ const schedule: Schedule = {
   template: 'chore',
   milestoneId: null,
   milestone: null,
+  labels: [],
+  consecutiveFailures: 0,
+  lastError: null,
+  lastFailedAt: null,
   enabled: true,
   lastRunAt: null,
   nextRunAt: '2026-10-12T07:00:00.000Z',
@@ -87,10 +91,11 @@ describe('schedule form mapping', () => {
   it('create input trims and omits empty optionals', () => {
     const s = { ...emptyScheduleForm('UTC'), name: ' Deps ', title: ' Update ', description: '  ' };
     expect(toCreateScheduleInput(s)).toEqual({ name: 'Deps', cron: '0 9 * * 1', timezone: 'UTC', title: 'Update', enabled: true });
-    expect(toCreateScheduleInput({ ...s, template: 'chore', milestone: 'Q4', description: 'x' })).toMatchObject({
+    expect(toCreateScheduleInput({ ...s, template: 'chore', milestone: 'Q4', description: 'x', labels: ['ops'] })).toMatchObject({
       template: 'chore',
       milestone: 'Q4',
       description: 'x',
+      labels: ['ops'],
     });
   });
 
@@ -102,6 +107,11 @@ describe('schedule form mapping', () => {
       enabled: false,
       description: 'Bump',
     });
+    // Labels: the whole set when it differs (case-insensitively, order ignored).
+    const labelled = { ...schedule, labels: ['ops', 'chore'] };
+    expect(toScheduleUpdatePatch({ ...scheduleFormFrom(labelled), labels: ['CHORE', 'ops'] }, labelled)).toEqual({});
+    expect(toScheduleUpdatePatch({ ...scheduleFormFrom(labelled), labels: [] }, labelled)).toEqual({ labels: [] });
+    expect(toScheduleUpdatePatch({ ...form, labels: ['ops'] }, schedule)).toEqual({ labels: ['ops'] });
   });
 
   it('can submit with name, cron, title and zone and a clean preview', () => {

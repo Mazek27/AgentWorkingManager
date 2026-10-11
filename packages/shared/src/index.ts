@@ -552,6 +552,7 @@ export const ACTIVITY_TYPES = [
   'schedule.created',
   'schedule.updated',
   'schedule.deleted',
+  'schedule.disabled',
   'decision.proposed',
   'decision.accepted',
   'decision.rejected',
@@ -898,6 +899,12 @@ export const SCHEDULE_TITLE_MAX = 280;
 export const DEFAULT_SCHEDULE_TIMEZONE = 'UTC';
 /** Next runs shown by the Settings preview. */
 export const SCHEDULE_PREVIEW_RUNS = 3;
+/** Consecutive failed runs after which the scheduler disables a schedule (activity `schedule.disabled`). */
+export const SCHEDULE_AUTO_DISABLE_AFTER = 10;
+/** Retry delay after the first failed run; it doubles per further failure up to SCHEDULE_RETRY_MAX_MS. */
+export const SCHEDULE_RETRY_BASE_MS = 60_000;
+/** Cap of the retry delay of a failing schedule. */
+export const SCHEDULE_RETRY_MAX_MS = 60 * 60_000;
 
 /** 5-field cron expression or `@` macro (see `parseCron`) that fires at least once. */
 export const CronExpression = z
@@ -933,7 +940,15 @@ export const ScheduleSchema = z.object({
   /** Milestone each task is filed under; null = none (also after the milestone was deleted). */
   milestoneId: Id.nullable(),
   milestone: z.string().nullable(),
+  /** Names of the labels each task gets (labels deleted since are left out). */
+  labels: z.array(z.string()),
   enabled: z.boolean(),
+  /** Scheduled runs that failed in a row (reset by a successful run or re-enabling); 0 = healthy. */
+  consecutiveFailures: z.number().int(),
+  /** The error of the last failed run while `consecutiveFailures > 0`, else null. */
+  lastError: z.string().nullable(),
+  /** When the last failed run happened while `consecutiveFailures > 0`, else null. */
+  lastFailedAt: Timestamp.nullable(),
   /** When the last task was created (scheduled or "run now"), else null. */
   lastRunAt: Timestamp.nullable(),
   /** The next scheduled run; null while disabled (or when the expression never fires again). */
@@ -945,7 +960,7 @@ export const ScheduleSchema = z.object({
 });
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
-/** `POST /api/projects/:id/schedules`; template / milestone by name (case-insensitive). */
+/** `POST /api/projects/:id/schedules`; template / milestone / labels by name (case-insensitive). */
 export const CreateScheduleInput = z.object({
   name: ScheduleName,
   cron: CronExpression,
@@ -954,11 +969,13 @@ export const CreateScheduleInput = z.object({
   description: z.string().max(10000).optional(),
   template: TemplateName.optional(),
   milestone: MilestoneName.optional(),
+  /** Label names (case-insensitive; must exist) each task gets. */
+  labels: LabelNames.optional(),
   enabled: z.boolean().optional(),
 });
 export type CreateScheduleInput = z.infer<typeof CreateScheduleInput>;
 
-/** `PATCH /api/schedules/:id`; `null` clears description / template / milestone. */
+/** `PATCH /api/schedules/:id`; `null` clears description / template / milestone; `labels` replaces. */
 export const UpdateScheduleInput = z.object({
   name: ScheduleName.optional(),
   cron: CronExpression.optional(),
@@ -967,6 +984,8 @@ export const UpdateScheduleInput = z.object({
   description: z.string().max(10000).nullable().optional(),
   template: TemplateName.nullable().optional(),
   milestone: MilestoneName.nullable().optional(),
+  /** Replaces the label names (`[]` clears). */
+  labels: LabelNames.optional(),
   enabled: z.boolean().optional(),
 });
 export type UpdateScheduleInput = z.infer<typeof UpdateScheduleInput>;

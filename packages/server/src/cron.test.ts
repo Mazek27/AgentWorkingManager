@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CronParseError, cronProblem, isValidTimeZone, nextCronRun, nextCronRuns, parseCron, zonedDate } from '@awm/shared';
+import { canonicalTimeZone, CronParseError, cronProblem, isValidTimeZone, nextCronRun, nextCronRuns, parseCron, zonedDate } from '@awm/shared';
 
 const at = (iso: string) => new Date(iso);
 const isoRuns = (expr: string, from: string, n: number, tz?: string) =>
@@ -223,12 +223,33 @@ describe('nextCronRuns in a time zone', () => {
     ]);
     // Starting inside the second pass: the repeated 02:30 is not run again.
     expect(isoRuns('30 2 * * *', '2026-10-25T01:10:00Z', 1, 'Europe/Warsaw')).toEqual(['2026-10-26T01:30:00.000Z']);
-    // Hourly: the repeated hour runs once.
-    expect(isoRuns('0 * * * *', '2026-10-24T23:30:00Z', 3, 'Europe/Warsaw')).toEqual([
+  });
+
+  it('runs an every-hour expression in both passes of a repeated hour (elapsed time, like Vixie cron)', () => {
+    // Europe/Warsaw 2026-10-25: 02:00 CEST = 00:00Z, then 02:00 CET = 01:00Z.
+    expect(isoRuns('0 * * * *', '2026-10-24T23:30:00Z', 4, 'Europe/Warsaw')).toEqual([
       '2026-10-25T00:00:00.000Z',
+      '2026-10-25T01:00:00.000Z',
       '2026-10-25T02:00:00.000Z',
       '2026-10-25T03:00:00.000Z',
     ]);
+    // Every 15 minutes: the second pass of 02:00-02:59 runs too, no gap and nothing doubled.
+    expect(isoRuns('*/15 * * * *', '2026-10-25T00:30:00Z', 6, 'Europe/Warsaw')).toEqual([
+      '2026-10-25T00:45:00.000Z',
+      '2026-10-25T01:00:00.000Z',
+      '2026-10-25T01:15:00.000Z',
+      '2026-10-25T01:30:00.000Z',
+      '2026-10-25T01:45:00.000Z',
+      '2026-10-25T02:00:00.000Z',
+    ]);
+    // Starting inside the second pass continues there.
+    expect(isoRuns('*/30 * * * *', '2026-10-25T01:10:00Z', 2, 'Europe/Warsaw')).toEqual([
+      '2026-10-25T01:30:00.000Z',
+      '2026-10-25T02:00:00.000Z',
+    ]);
+    // Day / month / weekday restrictions still read the wall-clock date.
+    expect(isoRuns('*/30 * 26 * *', '2026-10-25T01:10:00Z', 1, 'Europe/Warsaw')).toEqual(['2026-10-25T23:00:00.000Z']);
+    expect(isoRuns('15 * * 11 1', '2026-10-25T01:10:00Z', 1, 'America/New_York')).toEqual(['2026-11-02T05:15:00.000Z']);
   });
 
   it('throws on an unknown time zone', () => {
@@ -242,6 +263,13 @@ describe('isValidTimeZone / zonedDate', () => {
     expect(isValidTimeZone('Europe/Warsaw')).toBe(true);
     expect(isValidTimeZone('Mars/Olympus')).toBe(false);
     expect(isValidTimeZone('')).toBe(false);
+  });
+
+  it('canonicalises time zone names', () => {
+    expect(canonicalTimeZone('europe/warsaw')).toBe('Europe/Warsaw');
+    expect(canonicalTimeZone(' america/new_york ')).toBe('America/New_York');
+    expect(canonicalTimeZone('utc')).toBe('UTC');
+    expect(canonicalTimeZone('Mars/Olympus')).toBe('Mars/Olympus');
   });
 
   it('formats the calendar date in the zone', () => {

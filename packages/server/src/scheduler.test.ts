@@ -70,7 +70,10 @@ describe('recurringTasksJob', () => {
     const at = new Date('2026-10-12T07:00:00.000Z');
     const result: RunDueResult = {
       created: [{ schedule: {} as never, taskId: 't1' }],
-      failed: [{ scheduleId: 's2', name: 'Nightly', error: new Error('boom') }],
+      failed: [
+        { scheduleId: 's2', name: 'Nightly', error: new Error('boom'), failures: 3, disabled: false },
+        { scheduleId: 's3', name: 'Weekly', error: new Error('bang'), failures: 10, disabled: true },
+      ],
     };
     const runDue = vi.fn(() => result);
     const log = vi.fn();
@@ -80,7 +83,14 @@ describe('recurringTasksJob', () => {
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
     expect(log).toHaveBeenCalledWith('[awm] created 1 recurring task(s)');
-    expect(onError).toHaveBeenCalledWith('[awm] schedule "Nightly" (s2) failed to run', result.failed[0]!.error);
+    expect(onError).toHaveBeenCalledWith(
+      '[awm] schedule "Nightly" (s2) failed to run (failure 3 in a row; retried after a backoff)',
+      result.failed[0]!.error,
+    );
+    expect(onError).toHaveBeenCalledWith(
+      '[awm] schedule "Weekly" (s3) failed to run; disabled after 10 failures in a row',
+      result.failed[1]!.error,
+    );
     runDue.mockReturnValue({ created: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);

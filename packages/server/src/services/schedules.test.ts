@@ -250,7 +250,158 @@ describe('schedules service: runs', () => {
     svc.tasks.create = create;
     expect(created.map((r) => r.schedule.name)).toEqual(['a']);
     expect(failed).toMatchObject([{ scheduleId: b.id, name: 'b' }]);
-    // Rolled back: still due on the next tick.
-    expect(svc.schedules.mustGet(b.id)).toMatchObject({ lastRunAt: null, nextRunAt: '2026-10-10T09:00:00.000Z' });
+    // Rolled back: still due, with the failure recorded.
+    expect(svc.schedules.mustGet(b.id)).toMatchObject({
+      lastRunAt: null,
+      nextRunAt: '2026-10-10T09:00:00.000Z',
+      consecutiveFailures: 1,
+      lastError: 'boom',
+      lastFailedAt: '2026-10-10T10:00:00.000Z',
+    });
+  });
+
+  it('retries a failing schedule after a doubling backoff, resets on success, and disables it after 10 failures in a row', () => {
+    const { project } = setup();
+    const s = svc.schedules.create(project.id, { name: 'b', cron: '*/5 * * * *', title: 'B' });
+    const create = svc.tasks.create;
+    let failing = true;
+    svc.tasks.create = (input, actor, opts) => {
+      if (failing) throw new Error('boom');
+      return create(input, actor, opts);
+    };
+    try {
+      let t = at('2026-10-10T10:00:00.000Z').getTime();
+      const tick = (ms = 0) => {
+        t += ms;
+        return svc.schedules.runDue(new Date(t));
+      };
+      expect(tick().failed).toMatchObject([{ failures: 1, disabled: false }]);
+      // Backoff 1 min: nothing before it, the retry after it.
+      expect(tick(59_000)).toEqual({ created: [], failed: [] });
+      expect(tick(1_000).failed).toMatchObject([{ failures: 2 }]);
+      // 2 min, then 4 min.
+      expect(tick(119_000)).toEqual({ created: [], failed: [] });
+      expect(tick(1_000).failed).toMatchObject([{ failures: 3 }]);
+      expect(tick(4 * 60_000).failed).toMatchObject([{ failures: 4 }]);
+      // A success resets the count.
+      failing = false;
+      expect(tick(8 * 60_000).created).toHaveLength(1);
+      expect(svc.schedules.mustGet(s.id)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+
+      failing = true;
+      events.length = 0;
+      let last;
+      for (let i = 1; i <= 10; i++) {
+        last = tick(60 * 60_000).failed[0];
+        expect(last).toMatchObject({ failures: i, disabled: i === 10 });
+      }
+      expect(svc.schedules.mustGet(s.id)).toMatchObject({ enabled: false, nextRunAt: null, consecutiveFailures: 10, lastError: 'boom' });
+      const act = svc.activity.listForProject(project.id, 5).find((a) => a.type === 'schedule.disabled');
+      expect(act).toMatchObject({ agentId: null, taskId: null, payload: { name: 'b', failures: 10, error: 'boom' } });
+      expect(events).toContainEqual({ type: 'schedule.changed', projectId: project.id });
+      expect(tick(60 * 60_000)).toEqual({ created: [], failed: [] });
+
+      // Re-enabling starts afresh.
+      failing = false;
+      expect(svc.schedules.update(s.id, { enabled: true })).toMatchObject({ enabled: true, consecutiveFailures: 0, lastError: null });
+    } finally {
+      svc.tasks.create = create;
+    }
+  });
+
+  it('copies the schedule labels (live ones, by id) onto each task, together with the template labels', () => {
+    const { project, actor } = setup();
+    svc.labels.create(project.id, { name: 'chore' });
+    const bug = svc.labels.create(project.id, { name: 'bug' });
+    svc.labels.create(project.id, { name: 'tpl' });
+    svc.templates.create(project.id, { name: 'steps', subtasks: ['x'], labels: ['tpl'] });
+    const s = svc.schedules.create(project.id, { name: 'd', cron: '0 9 * * *', title: 'Daily', template: 'steps', labels: ['CHORE', 'bug'] }, actor);
+    expect(s.labels).toEqual(['chore', 'bug']);
+    const t1 = svc.tasks.mustGet(svc.schedules.runDue(at('2026-10-10T09:00:00.000Z')).created[0]!.taskId);
+    expect(t1.labels.map((l) => l.name).sort()).toEqual(['bug', 'chore', 'tpl']);
+    // A rename shows through; a deleted label is skipped.
+    svc.labels.update(bug.id, { name: 'defect' });
+    expect(svc.schedules.mustGet(s.id).labels).toEqual(['chore', 'defect']);
+    svc.labels.delete(bug.id);
+    expect(svc.schedules.mustGet(s.id).labels).toEqual(['chore']);
+    const t2 = svc.tasks.mustGet(svc.schedules.runNow(s.id).taskId);
+    expect(t2.labels.map((l) => l.name).sort()).toEqual(['chore', 'tpl']);
+  });
+});
+
+describe('schedules service: labels and time zones', () => {
+  it('labels are set on create / update / upsert as a set; unknown names are NotFound; a no-op writes nothing', () => {
+    const { project, actor } = setup();
+    svc.labels.create(project.id, { name: 'chore' });
+    svc.labels.create(project.id, { name: 'ops' });
+    expect(() => svc.schedules.create(project.id, { name: 'x', cron: '@daily', title: 'A', labels: ['nope'] })).toThrow(
+      'Label not found: nope (available: chore, ops)',
+    );
+    const s = svc.schedules.create(project.id, { name: 'd', cron: '@daily', title: 'A' });
+    expect(s.labels).toEqual([]);
+    expect(svc.schedules.update(s.id, { labels: ['ops', 'chore'] }, actor).labels).toEqual(['ops', 'chore']);
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'schedule.updated', payload: { name: 'd', changed: ['labels'] } });
+    const before = svc.activity.listForProject(project.id, 50).length;
+    svc.schedules.update(s.id, { labels: ['CHORE', 'ops'] });
+    expect(svc.activity.listForProject(project.id, 50)).toHaveLength(before);
+    expect(svc.schedules.upsertByName({ projectId: project.id, name: 'D', labels: [] }).schedule.labels).toEqual([]);
+    expect(svc.schedules.upsertByName({ projectId: project.id, name: 'new', cron: '@daily', title: 'N', labels: ['ops'] }).schedule.labels).toEqual([
+      'ops',
+    ]);
+  });
+
+  it('stores the canonical time zone name', () => {
+    const { project } = setup();
+    const s = svc.schedules.create(project.id, { name: 'd', cron: '0 9 * * *', title: 'A', timezone: 'europe/warsaw' });
+    expect(s.timezone).toBe('Europe/Warsaw');
+    expect(svc.schedules.update(s.id, { timezone: 'america/new_york' }).timezone).toBe('America/New_York');
+    // The same zone in another spelling is no change.
+    const before = svc.activity.listForProject(project.id, 50).length;
+    svc.schedules.update(s.id, { timezone: 'AMERICA/NEW_YORK' });
+    expect(svc.activity.listForProject(project.id, 50)).toHaveLength(before);
+  });
+
+  it('rejects schedule + template labels over the per-task max on create and on update (template or labels)', () => {
+    const { project } = setup();
+    const names = Array.from({ length: 12 }, (_, i) => `l${i}`);
+    for (const name of names) svc.labels.create(project.id, { name });
+    svc.templates.create(project.id, { name: 'tpl', subtasks: ['x'], labels: names.slice(0, 5) });
+    svc.templates.create(project.id, { name: 'other', subtasks: ['x'], labels: names.slice(8, 12) });
+    const msg = "Too many labels (max 10) including the template's";
+    // 6 own + 5 template = 11 distinct.
+    const tooMany = { name: 'x', cron: '@daily', title: 'A', template: 'tpl', labels: names.slice(5, 11) };
+    expect(() => svc.schedules.create(project.id, tooMany)).toThrow(ConflictError);
+    expect(() => svc.schedules.create(project.id, tooMany)).toThrow(msg);
+    // Overlap is counted once: 10 own (incl. the template's 5) + the template's = 10 distinct.
+    const s = svc.schedules.create(project.id, { name: 'ok', cron: '@daily', title: 'A', template: 'tpl', labels: names.slice(0, 10) });
+    expect(s.labels).toHaveLength(10);
+    // Switching to a template whose labels push the union over the max.
+    expect(() => svc.schedules.update(s.id, { template: 'other' })).toThrow(msg);
+    expect(svc.schedules.mustGet(s.id).template).toBe('tpl');
+    // Growing the own set.
+    const t = svc.schedules.create(project.id, { name: 't', cron: '@daily', title: 'A', template: 'tpl' });
+    expect(() => svc.schedules.update(t.id, { labels: names.slice(5, 11) })).toThrow(msg);
+    expect(svc.schedules.update(t.id, { labels: names.slice(5, 10) }).labels).toHaveLength(5);
+    // Dropping the template makes room.
+    expect(svc.schedules.update(t.id, { template: null, labels: names.slice(0, 10) }).labels).toHaveLength(10);
+  });
+
+  it('an edit to template, labels, milestone, cron or time zone resets the failure bookkeeping; other edits keep it', () => {
+    const { project } = setup();
+    svc.labels.create(project.id, { name: 'ops' });
+    svc.templates.create(project.id, { name: 'tpl', subtasks: ['x'] });
+    svc.milestones.create(project.id, { name: 'Q4' });
+    const s = svc.schedules.create(project.id, { name: 'b', cron: '0 9 * * *', title: 'B' });
+    const fail = () =>
+      sqlite
+        .prepare("UPDATE schedules SET consecutive_failures = 3, last_error = 'boom', last_failed_at = ? WHERE id = ?")
+        .run('2026-10-09T09:00:00.000Z', s.id);
+    fail();
+    expect(svc.schedules.update(s.id, { title: 'B2', description: 'd' })).toMatchObject({ consecutiveFailures: 3, lastError: 'boom' });
+    const patches = [{ template: 'tpl' }, { labels: ['ops'] }, { milestone: 'Q4' }, { cron: '0 10 * * *' }, { timezone: 'Europe/Warsaw' }];
+    for (const patch of patches) {
+      fail();
+      expect(svc.schedules.update(s.id, patch)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+    }
   });
 });

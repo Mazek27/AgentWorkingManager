@@ -148,10 +148,13 @@ const scheduleResult = (s: Schedule) => ({
   description: s.description,
   template: s.template,
   milestone: s.milestone,
+  labels: s.labels,
   enabled: s.enabled,
   nextRunAt: s.nextRunAt,
   lastRunAt: s.lastRunAt,
   lastTaskId: s.lastTaskId,
+  consecutiveFailures: s.consecutiveFailures,
+  lastError: s.lastError,
 });
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
@@ -968,7 +971,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         "Shows the project's recurring-task schedules: each creates a task \"<title> <YYYY-MM-DD>\" on its cron schedule " +
         '(with the template steps and milestone; blockedBy the previous run while that task is open). ' +
-        'Returns { schedules: [{ name, cron, timezone, title, description, template, milestone, enabled, nextRunAt, lastRunAt, lastTaskId }] }.',
+        'A schedule whose runs keep failing is retried with a backoff and disabled after 10 failures in a row (consecutiveFailures, lastError). ' +
+        'Returns { schedules: [{ name, cron, timezone, title, description, template, milestone, labels, enabled, nextRunAt, lastRunAt, lastTaskId, consecutiveFailures, lastError }] }.',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
@@ -997,6 +1001,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         description: SetScheduleInput.shape.description.describe(`Task description. ${MARKDOWN_TEXT} null clears it.`),
         template: SetScheduleInput.shape.template.describe('Template name whose steps each task gets; null clears it.'),
         milestone: SetScheduleInput.shape.milestone.describe('Milestone name to file each task under; null clears it.'),
+        labels: SetScheduleInput.shape.labels.describe(
+          'Label names (case-insensitive; must exist) each task gets, besides the template labels; replaces the set, [] clears.',
+        ),
         enabled: SetScheduleInput.shape.enabled.describe('false pauses the schedule (default true for a new one).'),
         ...agentIdField,
       },
@@ -1006,6 +1013,29 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         const input = SetScheduleInput.parse(rest);
         const { schedule, created } = schedules.upsertByName(input, actorOf(agentId));
         return { ...scheduleResult(schedule), created };
+      }),
+  );
+
+  server.registerTool(
+    'run_schedule',
+    {
+      title: 'Run schedule now',
+      description:
+        "Runs a recurring-task schedule by name (case-insensitive) now: creates its task at once, titled with today's date " +
+        '(also while the schedule is paused; the next scheduled run is unchanged). Only when the user asks for it. ' +
+        'Returns { name, taskId, title, lastRunAt, nextRunAt }.',
+      inputSchema: { ...projectIdField, name: ScheduleName.describe('Schedule name.'), ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => {
+        const { schedule, taskId } = schedules.runNowByName(projectId, name, actorOf(agentId));
+        return {
+          name: schedule.name,
+          taskId,
+          title: tasks.mustGet(taskId).title,
+          lastRunAt: schedule.lastRunAt,
+          nextRunAt: schedule.nextRunAt,
+        };
       }),
   );
 

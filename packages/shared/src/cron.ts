@@ -145,6 +145,19 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+/**
+ * The standard spelling of a valid time zone name, as Intl resolves it (`europe/warsaw` -> `Europe/Warsaw`,
+ * `utc` / `Etc/UTC` -> `UTC`). An unknown name is returned trimmed (validate with `isValidTimeZone` first).
+ */
+export function canonicalTimeZone(timeZone: string): string {
+  const name = timeZone.trim();
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    return name;
+  }
+}
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(timeZone: string): Intl.DateTimeFormat {
@@ -196,8 +209,45 @@ const flags = (values: number[], size: number): boolean[] => {
   return out;
 };
 
+/**
+ * `nextAfter` for an expression whose hour field covers every hour (`*`, e.g. every 15 minutes or `@hourly`): it fires by
+ * elapsed time, so the walk goes over instants instead of wall-clock times. An hour repeated by fall-back runs in
+ * both passes (each real hour gets its runs); an hour skipped by spring-forward has no runs.
+ */
+function nextAfterEveryHour(spec: CronSpec, from: number, timeZone: string): number | null {
+  const minuteOk = flags(spec.minutes, 60);
+  const domOk = flags(spec.daysOfMonth, 32);
+  const monthOk = flags(spec.months, 13);
+  const dowOk = flags(spec.daysOfWeek, 7);
+  const either = spec.domRestricted && spec.dowRestricted;
+  const limit = from + CRON_HORIZON_YEARS * 366 * DAY_MS;
+  let t = Math.floor(from / 60_000) * 60_000 + 60_000;
+  while (t <= limit) {
+    const c = new Date(wallMs(t, timeZone));
+    const y = c.getUTCFullYear();
+    const m = c.getUTCMonth();
+    const d = c.getUTCDate();
+    let next: number;
+    if (!monthOk[m + 1]) {
+      next = instantOf(Date.UTC(y, m + 1, 1), timeZone);
+    } else if (!(either ? domOk[d] || dowOk[c.getUTCDay()] : domOk[d] && dowOk[c.getUTCDay()])) {
+      next = instantOf(Date.UTC(y, m, d + 1), timeZone);
+    } else {
+      const minute = c.getUTCMinutes();
+      if (minuteOk[minute]) return t;
+      let ahead = 1;
+      while (minute + ahead < 60 && !minuteOk[minute + ahead]) ahead++;
+      next = t + ahead * 60_000;
+    }
+    // Always move forward (a jump to the next wall day / month never lands before `t`; guard anyway).
+    t = next > t ? next : t + 60_000;
+  }
+  return null;
+}
+
 /** The first run strictly after `from` (whole minutes), or null when none within CRON_HORIZON_YEARS. */
 function nextAfter(spec: CronSpec, from: number, timeZone: string): number | null {
+  if (spec.hours.length === 24 && timeZone !== 'UTC') return nextAfterEveryHour(spec, from, timeZone);
   const minuteOk = flags(spec.minutes, 60);
   const hourOk = flags(spec.hours, 24);
   const domOk = flags(spec.daysOfMonth, 32);
