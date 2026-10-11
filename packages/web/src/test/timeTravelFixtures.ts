@@ -36,6 +36,7 @@ export const ttBoard = (over: Partial<TimeTravelBoard> = {}): TimeTravelBoard =>
     token: 'tok',
     unrecoverable: [{ taskId: 'c', subtaskId: null, title: 'Task c', fields: ['notes'] }],
     unrecoverableTotal: 3,
+    liveAgentTasks: [],
   },
   ...over,
 });

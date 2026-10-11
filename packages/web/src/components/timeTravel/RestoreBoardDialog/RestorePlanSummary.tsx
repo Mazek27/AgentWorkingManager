@@ -11,6 +11,21 @@ export function RestorePlanSummary({ plan }: { plan: TimeTravelBoard['restore'] 
         This writes back <strong>{restoreScope(plan)}</strong> ({countLabel(plan.changes, 'change')}) as they were at that moment.
         Tasks and subtasks created since go to the trash. Milestones, note entries, documents and questions are not touched.
       </p>
+      {plan.liveAgentTasks.length > 0 && (
+        <div role="alert" className="rounded-board border border-amber-bar/60 bg-amber-chip px-3 py-2 text-amber-text">
+          <p className="font-medium">
+            {plan.liveAgentTasks.length === 1 ? 'An agent is' : 'Agents are'} working on{' '}
+            {countLabel(plan.liveAgentTasks.length, 'task')} this changes. Each agent gets a direct message after the restore:
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-xs" aria-label="Tasks held by live agents">
+            {plan.liveAgentTasks.map((t) => (
+              <li key={t.taskId}>
+                "{t.title}": {t.agentName}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p>The server saves a copy of the database first; the activity log records the restore, so it can be undone the same way.</p>
       {plan.unrecoverableTotal > 0 && (
         <div>

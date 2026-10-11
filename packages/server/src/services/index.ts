@@ -103,7 +103,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
-  const timeTravel = createTimeTravelService(ctx, { activity, agents, projects, noteVersions, questions });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);

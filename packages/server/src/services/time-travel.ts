@@ -10,6 +10,7 @@ import {
   type ActivityType,
   type Links,
   type RestoreBoardResult,
+  type RestoreLiveTask,
   type Status,
   type SubtaskStatus,
   type TimeTravelBoard,
@@ -24,6 +25,7 @@ import { ConflictError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
@@ -534,6 +536,7 @@ export function createTimeTravelService(
   deps: {
     activity: ActivityService;
     agents: AgentsService;
+    messages: MessagesService;
     projects: ProjectsService;
     noteVersions: NoteVersionsService;
     questions: QuestionsService;
@@ -574,6 +577,52 @@ export function createTimeTravelService(
       };
       return { target, current, refs };
     })();
+  }
+
+  /**
+   * Tasks `plan` writes (a task change, or a subtask change of it) whose current assignee is a live agent: not
+   * removed, not stale (`agents.isStale`). In plan order, one entry per task.
+   */
+  function liveAgentTasks(plan: RestorePlan, current: BoardState): RestoreLiveTask[] {
+    const taskIds = [...new Set(plan.changes.map((c) => (c.kind === 'task' ? c.id : c.taskId)))];
+    const holderIds = [...new Set(taskIds.map((id) => current.get(id)?.assignedAgentId).filter((id): id is string => !!id))];
+    if (holderIds.length === 0) return [];
+    const live = new Map(
+      db
+        .select()
+        .from(agents)
+        .where(inArray(agents.id, holderIds))
+        .all()
+        .filter((a) => a.removedAt === null && !deps.agents.isStale(a))
+        .map((a) => [a.id, a]),
+    );
+    return taskIds.flatMap((id) => {
+      const t = current.get(id)!;
+      const agent = t.assignedAgentId ? live.get(t.assignedAgentId) : undefined;
+      return agent ? [{ taskId: id, title: t.title, agentId: agent.id, agentName: agent.name }] : [];
+    });
+  }
+
+  /** Tasks listed in one restore message; the rest are counted. */
+  const MESSAGE_TASKS_MAX = 10;
+
+  /**
+   * One direct message per live agent of `held` (from the human, inside the restore's transaction): which of its
+   * tasks the restore changed, and to re-read them. Returns the notified agent ids.
+   */
+  function notifyHolders(projectId: string, at: string, held: RestoreLiveTask[]): string[] {
+    const byAgent = new Map<string, RestoreLiveTask[]>();
+    for (const h of held) byAgent.set(h.agentId, [...(byAgent.get(h.agentId) ?? []), h]);
+    for (const [agentId, list] of byAgent) {
+      const shown = list.slice(0, MESSAGE_TASKS_MAX).map((h) => `"${h.title}" (${h.taskId})`);
+      const more = list.length - shown.length;
+      const text =
+        `The board was restored to ${at} (time travel). The restore changed ${list.length === 1 ? 'a task you hold' : 'tasks you hold'}: ` +
+        `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ` +
+        'Re-read them with get_task before you continue (status, assignment, subtasks or notes may differ).';
+      deps.messages.post({ projectId, toAgentId: agentId, text });
+    }
+    return [...byAgent.keys()];
   }
 
   /** The link lists a change writes and its `links.changed` payload (with `before`); null when it writes no links. */
@@ -788,6 +837,7 @@ export function createTimeTravelService(
           token: plan.token,
           unrecoverable: plan.unrecoverable.slice(0, TIME_TRAVEL_UNRECOVERABLE_MAX),
           unrecoverableTotal: plan.unrecoverable.length,
+          liveAgentTasks: liveAgentTasks(plan, current),
         },
       };
     },
@@ -837,14 +887,25 @@ export function createTimeTravelService(
         const { target, current, refs } = states(projectId, at);
         const plan = planRestore(at, target, current, refs);
         check(plan);
+        const held = liveAgentTasks(plan, current);
         const ts = now();
         for (const change of plan.changes) {
           if (change.kind === 'task') applyTask(projectId, change, ts);
           else applySubtask(projectId, change, ts);
         }
-        const result: RestoreBoardResult = { projectId, at, backupPath, changes: plan.changes.length, tasks: plan.tasks, subtasks: plan.subtasks };
-        const { projectId: _projectId, ...payload } = result;
+        const result: RestoreBoardResult = {
+          projectId,
+          at,
+          backupPath,
+          changes: plan.changes.length,
+          tasks: plan.tasks,
+          subtasks: plan.subtasks,
+          notifiedAgentIds: [],
+        };
+        const { projectId: _projectId, notifiedAgentIds: _notified, ...payload } = result;
         deps.activity.record({ projectId, type: 'project.restored', payload }, { emit: false });
+        // After the restore's own row, so the log reads restore -> messages.
+        result.notifiedAgentIds = notifyHolders(projectId, at, held);
         // The per-entity task.changed / subtask.changed were queued by applyTask / applySubtask (merged per task).
         ctx.emit({ type: 'activity.added', projectId });
         return result;
