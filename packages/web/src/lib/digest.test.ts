@@ -7,6 +7,7 @@ import {
   digestFileName,
   digestFormKey,
   digestOffNotice,
+  shouldClearLastDigest,
   digestWebhookHint,
   digestFormFrom,
   digestSearch,
@@ -121,5 +122,22 @@ describe('digestOffNotice', () => {
     expect(digestOffNotice(settings, null, [{ id: 'w1' }] as Webhook[], true)).toBeNull();
     expect(digestOffNotice(settings, null, [], false)).toBeNull();
     expect(digestOffNotice(null, null, hooks, true)).toBeNull();
+  });
+});
+
+describe('shouldClearLastDigest', () => {
+  const last = { webhookId: 'w1' };
+  const hooks = [{ id: 'w1' }] as Webhook[];
+  it('clears after a manual turn-off once the webhook list is fresh and still has the webhook', () => {
+    expect(shouldClearLastDigest(last, null, hooks, true, false)).toBe(true);
+  });
+  it('keeps last while the webhook list is refetching (stale list after a webhook delete)', () => {
+    expect(shouldClearLastDigest(last, null, hooks, true, true)).toBe(false);
+  });
+  it('keeps last when the webhook is gone, not loaded, or the schedule still exists', () => {
+    expect(shouldClearLastDigest(last, null, [], true, false)).toBe(false);
+    expect(shouldClearLastDigest(last, null, hooks, false, false)).toBe(false);
+    expect(shouldClearLastDigest(last, settings, hooks, true, false)).toBe(false);
+    expect(shouldClearLastDigest(null, null, hooks, true, false)).toBe(false);
   });
 });
