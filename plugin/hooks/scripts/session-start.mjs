@@ -240,6 +240,11 @@ await main(async (input) => {
         try {
           await api(`/api/tasks/${encodeURIComponent(t.id)}/claim`, { method: 'POST', headers: agentHeaders(agentId) });
           saveState(input.session_id, { taskId: t.id, taskTitle: t.title });
+          // The open-task list above was printed before the claim: re-render the claimed task as ours.
+          const idx = lines.indexOf(taskLine(t, agentId));
+          if (idx >= 0) {
+            lines[idx] = taskLine({ ...t, status: 'in_progress', assignedAgentId: agentId, assignedAgent: { id: agentId, name: '', lastSeenAt: new Date().toISOString() }, orphaned: false }, agentId);
+          }
           lines.push(autoClaimLine(t));
         } catch (err) {
           debug(`auto-claim of ${t.id} failed: ${err && err.message ? err.message : String(err)}`);

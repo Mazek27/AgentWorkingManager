@@ -10,6 +10,9 @@ const NOTE_MAX_CHARS = 160;
 const OPEN_STATUSES = new Set(['todo', 'in_progress', 'blocked']);
 
 /** `text` cut to `max` chars, ending in an ellipsis when it was cut. */
+/** The array when it has entries, else null (so `??` falls through an empty list). */
+const nonEmpty = (list) => (Array.isArray(list) && list.length > 0 ? list : null);
+
 const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
 /** First non-empty line of a subtask's notes, trimmed and clipped; '' when there are none. */
@@ -62,7 +65,7 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
     uncommitted: allUncommitted.slice(0, UNCOMMITTED_MAX),
     uncommittedTruncated: Math.max(0, allUncommitted.length - UNCOMMITTED_MAX),
     openSubtasks: open,
-    dod: task.definitionOfDone ?? projectDod ?? [],
+    dod: nonEmpty(task.definitionOfDone) ?? nonEmpty(projectDod) ?? [],
     draft: { changed: '', changedHint, files, remaining },
   };
 }
