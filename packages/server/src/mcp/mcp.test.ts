@@ -122,6 +122,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'register_agent',
         'release_task',
         'restore_task',
+        'run_schedule',
         'set_label',
         'set_milestone',
         'set_project_notes',
@@ -1090,6 +1091,33 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         ['schedule.created', 's1'],
       ]);
       expect(events).toContainEqual({ type: 'schedule.changed', projectId });
+    });
+
+    it('set_schedule sets labels and canonicalises the zone; run_schedule runs by name', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 's3', project: 'sch-c' });
+      await call('set_label', { projectId, agentId, name: 'chore' });
+      const made = await call<ScheduleResult & { labels: string[]; consecutiveFailures: number; lastError: string | null }>('set_schedule', {
+        projectId,
+        agentId,
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'europe/warsaw',
+        title: 'Dependency update',
+        labels: ['CHORE'],
+        enabled: false,
+      });
+      expect(made).toMatchObject({ timezone: 'Europe/Warsaw', labels: ['chore'], consecutiveFailures: 0, lastError: null });
+      const ran = await call<{ name: string; taskId: string; title: string; lastRunAt: string; nextRunAt: string | null }>('run_schedule', {
+        projectId,
+        agentId,
+        name: 'deps',
+      });
+      expect(ran).toMatchObject({ name: 'Deps', title: expect.stringMatching(/^Dependency update \d{4}-\d{2}-\d{2}$/), nextRunAt: null });
+      const task = services.tasks.mustGet(ran.taskId);
+      expect(task.labels.map((l) => l.name)).toEqual(['chore']);
+      expect(task.activity.find((a) => a.type === 'task.created')).toMatchObject({ agentName: 's3', payload: { scheduleRun: 'manual' } });
+      expect(await errorText('run_schedule', { projectId, agentId, name: 'nope' })).toBe('Schedule not found: nope (available: Deps)');
+      expect(await errorText('set_schedule', { projectId, agentId, name: 'Deps', labels: ['nope'] })).toBe('Label not found: nope (available: chore)');
     });
 
     it('rejects a new schedule without cron / title, a bad cron or time zone, and unknown names', async () => {
