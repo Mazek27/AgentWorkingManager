@@ -50,6 +50,17 @@ const topOf = (cwd, opts) => opts?.top ?? repoRoot(cwd) ?? cwd;
 /** NUL-separated git output as a list (empty entries dropped). */
 const splitZ = (out) => out.split('\0').filter((p) => p !== '');
 
+/** A caller-supplied `head` hint is trusted only when it is a real boolean; anything else is looked up again. */
+function knownHead(cwd, head) {
+  return typeof head === 'boolean' ? head : hasHead(cwd);
+}
+
+/** A caller-supplied base must be a commit sha (or the empty tree) before it reaches a git argument list. */
+function checkedBase(baseSha) {
+  if (typeof baseSha !== 'string' || !SHA_RE.test(baseSha)) throw new GitError('invalid base sha');
+  return baseSha;
+}
+
 /** True when HEAD resolves to a commit (false in a repository without commits). */
 export function hasHead(cwd) {
   try {
@@ -146,7 +157,7 @@ export function resolveBase({ cwd, argBase, since, linkedCommits = [], head }) {
   }
 
   const sinceMs = since ? Date.parse(since) : NaN;
-  if (Number.isFinite(sinceMs) && (head ?? hasHead(cwd))) {
+  if (Number.isFinite(sinceMs) && knownHead(cwd, head)) {
     const iso = new Date(sinceMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
     try {
       const sha = git(['rev-list', '-1', '--first-parent', `--before=${iso}`, 'HEAD'], { cwd }).trim();
@@ -202,7 +213,7 @@ function untrackedFiles(top) {
  */
 export function diffFiles(cwd, baseSha, opts) {
   const top = topOf(cwd, opts);
-  const files = parseNumstatZ(git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', baseSha, '--'], { cwd: top }));
+  const files = parseNumstatZ(git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', checkedBase(baseSha), '--'], { cwd: top }));
   const untracked = untrackedFiles(top);
   return {
     files,
@@ -219,7 +230,7 @@ export function diffFiles(cwd, baseSha, opts) {
  */
 export function uncommittedFiles(cwd, opts) {
   const top = topOf(cwd, opts);
-  const against = (opts?.head ?? hasHead(top)) ? 'HEAD' : EMPTY_TREE;
+  const against = knownHead(top, opts?.head) ? 'HEAD' : EMPTY_TREE;
   const changed = splitZ(git(['diff', '--no-color', '--no-ext-diff', '--name-only', '-z', against, '--'], { cwd: top }));
   return [...new Set([...changed, ...(opts?.untracked ?? untrackedFiles(top))])].sort();
 }
@@ -230,7 +241,8 @@ export function uncommittedFiles(cwd, opts) {
  */
 export function commitsSince(cwd, baseSha, max = 50, opts) {
   const top = topOf(cwd, opts);
-  if (!(opts?.head ?? hasHead(top))) return [];
+  checkedBase(baseSha);
+  if (!knownHead(top, opts?.head)) return [];
   const range = baseSha === EMPTY_TREE ? 'HEAD' : `${baseSha}..HEAD`;
   const out = git(['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], { cwd: top });
   return out
