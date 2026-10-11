@@ -94,6 +94,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
       inv(keys.webhooks(ev.projectId));
+      // Deleting a webhook cascades away its digest schedule (no event of its own).
+      inv(keys.digestSettings(ev.projectId));
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
       break;
     case 'agent.changed':

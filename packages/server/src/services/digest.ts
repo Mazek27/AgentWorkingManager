@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notInArray, notLike, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, notLike, sql } from 'drizzle-orm';
 import {
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
@@ -151,7 +151,8 @@ export function createDigestService(
 
   function blockedSection(projectId: string): ProjectDigest['blocked'] {
     const blockedTasks = and(live(projectId), eq(tasks.status, 'blocked'));
-    const blockedSteps = and(live(projectId), isNull(subtasks.deletedAt), eq(subtasks.status, 'blocked'), ne(tasks.status, 'done'));
+    // A step of a finished task (done, or in review: the agent submitted it) is not blocking anyone.
+    const blockedSteps = and(live(projectId), isNull(subtasks.deletedAt), eq(subtasks.status, 'blocked'), notInArray(tasks.status, ['done', 'in_review']));
     const total =
       (db.select({ n: count() }).from(tasks).where(blockedTasks).get()?.n ?? 0) +
       (db.select({ n: count() }).from(subtasks).innerJoin(tasks, eq(tasks.id, subtasks.taskId)).where(blockedSteps).get()?.n ?? 0);
@@ -217,17 +218,33 @@ export function createDigestService(
     };
   }
 
-  /** Tasks in review now (CONTRACT "Review gate"), longest waiting first. */
+  /**
+   * Tasks in review now (CONTRACT "Review gate"), longest waiting first. Waiting since = the task's latest move to
+   * `in_review` in the activity log (a status change, or a creation in review), else `updatedAt` (no such row).
+   */
   function inReviewSection(projectId: string): ProjectDigest['inReview'] {
     const waiting = and(live(projectId), eq(tasks.status, 'in_review'));
+    const since = sql<string>`coalesce((
+      SELECT max(a.created_at) FROM ${activity} a
+      WHERE a.task_id = ${tasks.id} AND a.subtask_id IS NULL AND (
+        (a.type = 'task.status_changed' AND json_extract(a.payload, '$.to') = 'in_review')
+        OR (a.type = 'task.created' AND json_extract(a.payload, '$.status') = 'in_review'))
+    ), ${tasks.updatedAt})`;
     return {
       total: db.select({ n: count() }).from(tasks).where(waiting).get()?.n ?? 0,
       items: db
-        .select({ taskId: tasks.id, title: tasks.title, agentName: agents.name, summary: tasks.summary, updatedAt: tasks.updatedAt })
+        .select({
+          taskId: tasks.id,
+          title: tasks.title,
+          agentName: agents.name,
+          summary: tasks.summary,
+          updatedAt: tasks.updatedAt,
+          waitingSince: since,
+        })
         .from(tasks)
         .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
         .where(waiting)
-        .orderBy(asc(tasks.updatedAt), asc(tasks.id))
+        .orderBy(asc(since), asc(tasks.id))
         .limit(listMax)
         .all()
         .map((t) => ({ ...t, summary: clip(parseSummary(t.summary)?.changed) })),
@@ -276,14 +293,26 @@ export function createDigestService(
     }
     const closedBy = new Map<string, number>();
     for (const c of closed) if (c.completedBy) closedBy.set(c.completedBy, (closedBy.get(c.completedBy) ?? 0) + 1);
-    const all = rows
-      .map((r) => ({
-        agentId: r.agentId!,
-        name: r.name ?? r.agentId!,
-        changes: r.changes,
-        tasksClosed: closedBy.get(r.name ?? '') ?? 0,
-        commits: commits.get(r.agentId!) ?? 0,
-      }))
+    const active = rows.map((r) => ({
+      agentId: r.agentId!,
+      name: r.name ?? r.agentId!,
+      changes: r.changes,
+      tasksClosed: closedBy.get(r.name ?? '') ?? 0,
+      commits: commits.get(r.agentId!) ?? 0,
+    }));
+    // Credited without activity in the window (review gate: submitted before it, approved by the human inside it).
+    const seen = new Set(active.map((a) => a.name));
+    const idle = [...closedBy.keys()].filter((name) => !seen.has(name));
+    const credited =
+      idle.length === 0
+        ? []
+        : db
+            .select({ agentId: agents.id, name: agents.name })
+            .from(agents)
+            .where(and(eq(agents.projectId, projectId), inArray(agents.name, idle)))
+            .all()
+            .map((a) => ({ agentId: a.agentId, name: a.name, changes: 0, tasksClosed: closedBy.get(a.name) ?? 0, commits: 0 }));
+    const all = [...active, ...credited]
       .sort((a, b) => b.changes - a.changes || a.name.localeCompare(b.name));
     return { total: all.length, items: all.slice(0, listMax) };
   }
