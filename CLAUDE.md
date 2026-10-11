@@ -35,8 +35,23 @@ pnpm monorepo (`packages/*`):
 
 - `pnpm install`, `pnpm build`, `pnpm serve` (http://localhost:4000)
 - `pnpm dev` - server (tsx watch, :4000) + Vite (:5173, proxies /api and /mcp)
-- `pnpm test` - run before every commit; `pnpm typecheck`
+- `pnpm typecheck`
 - `pnpm awm <cmd>` - run the built CLI (`serve`, `migrate`, `init`)
+
+## Tests
+
+Never run the full suite (`pnpm test`, `pnpm -r test`, a bare `vitest run` in a package). Before every commit run only the tests linked by the dependency graph to the files you changed, per package, with paths relative to the package:
+
+- `pnpm --filter @awm/server exec vitest related --run src/services/tasks.ts src/http/tasks.ts`
+- `pnpm --filter @awm/web exec vitest related --run src/components/...`
+- `pnpm --filter @awm/plugin exec vitest related --run hooks/scripts/lib.mjs`
+
+The graph has two gaps, fill them by hand:
+
+- `@awm/shared` resolves to its `dist`, so `related` on `packages/shared/src` finds nothing. Run `pnpm --filter @awm/shared build`, then `vitest related` in `server` / `web` on the files that use the changed schema or type (grep for the symbol).
+- Plugin tests run hook and CLI scripts as child processes, not imports. For a changed `plugin/hooks/scripts/*.mjs` or `plugin/scripts/*.mjs`, also pass the test files that spawn it (grep `plugin/test` for the script name), e.g. `vitest run test/hooks.test.mjs`.
+
+A changed test file runs on its own. Only docs or config changed: no tests.
 
 ## Conventions
 
