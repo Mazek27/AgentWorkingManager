@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START, CLAUDE_MD_START_RE } from './claude-md-block.js';
 import { InitRefusedError, inspectBlock, runCheck, runInit, runRemove } from './init.js';
+import { initLines, removeLines, checkLines } from './init-output.js';
 import { defaultRepoSettingsText } from './repo-settings.js';
 
 let dir: string;
@@ -367,6 +368,15 @@ describe('repo settings (.claude/awm.json)', () => {
     expect(await readFile(file(), 'utf8')).toBe('{"autoClaim":true}\n');
   });
 
+  it('--remove keeps a directory named awm.json instead of throwing; --check reports it', async () => {
+    await runInit({ targetDir: dir, repoSettings: false });
+    await mkdir(file(), { recursive: true });
+    const removed = await runRemove({ targetDir: dir });
+    expect(removed.repoSettings).toBe('kept');
+    expect(existsSync(file())).toBe(true);
+    expect((await runCheck({ targetDir: dir })).repoSettings.state).toBe('invalid');
+  });
+
   it('runCheck reports absent / valid / invalid without changing the exit code', async () => {
     await runInit({ targetDir: dir, repoSettings: false });
     const absent = await runCheck({ targetDir: dir });
@@ -569,5 +579,48 @@ describe('awm init --statusline', { timeout: 20_000 }, () => {
 
     await writeFile(settingsFile(), '{ broken');
     expect((await runCheck({ targetDir: dir, pluginDir: plugin })).statusline.state).toBe('unknown');
+  });
+});
+
+describe('console output lines (init-output)', () => {
+  it('init lines: first run, re-run, repo settings, warnings', async () => {
+    const url = 'http://localhost:4000/mcp';
+    const first = initLines(await runInit({ targetDir: dir, url }), url);
+    expect(first[0]).toBe(`Wrote ${path.join(dir, '.mcp.json')} (mcpServers.awm -> ${url}; ${(await runInit({ targetDir: dir, url })).tokenHeader.message.replace(/^mcpServers\.awm /, '')})`);
+    expect(first).toContain(`Wrote (created) ${path.join(dir, 'CLAUDE.md')}`);
+    expect(first).toContain(`Wrote (created) ${path.join(dir, '.claude', 'awm.json')} (AWM plugin repo settings; commit it to share them)`);
+    const again = initLines(await runInit({ targetDir: dir, url }), url);
+    expect(again).toContain(`Unchanged ${path.join(dir, 'CLAUDE.md')}`);
+    expect(again).toContain(`Kept ${path.join(dir, '.claude', 'awm.json')}`);
+  });
+
+  it('init lines: block upgrade from an older protocol', async () => {
+    await writeMd(blockWithVersion(V - 1));
+    const lines = initLines(await runInit({ targetDir: dir }), 'http://x/mcp');
+    expect(lines).toContain(`Upgraded AWM block: protocol v${V - 1} -> v${V}`);
+  });
+
+  it('remove lines: removed, then nothing to remove, kept when modified', async () => {
+    await runInit({ targetDir: dir });
+    const removed = removeLines(await runRemove({ targetDir: dir }));
+    expect(removed).toEqual([
+      `${path.join(dir, '.mcp.json')}: removed mcpServers.awm; file deleted (nothing else left)`,
+      `${path.join(dir, 'CLAUDE.md')}: removed AWM block; file deleted (nothing else left)`,
+      `${path.join(dir, '.claude', 'settings.local.json')}: no AWM hooks/statusline (nothing to remove)`,
+      `${path.join(dir, '.claude', 'awm.json')}: removed default repo settings`,
+    ]);
+    const none = removeLines(await runRemove({ targetDir: dir }));
+    expect(none[3]).toBe(`${path.join(dir, '.claude', 'awm.json')}: nothing to remove`);
+    await mkdir(path.join(dir, '.claude'), { recursive: true });
+    await writeFile(path.join(dir, '.claude', 'awm.json'), '{"autoClaim":true}\n');
+    expect(removeLines(await runRemove({ targetDir: dir }))[3]).toBe(`${path.join(dir, '.claude', 'awm.json')}: kept (modified)`);
+  });
+
+  it('check lines: one line per file, repo settings last', async () => {
+    await runInit({ targetDir: dir });
+    const lines = checkLines(await runCheck({ targetDir: dir }));
+    expect(lines).toHaveLength(5);
+    expect(lines[0].startsWith(`${path.join(dir, 'CLAUDE.md')}: `)).toBe(true);
+    expect(lines[4]).toBe(`${path.join(dir, '.claude', 'awm.json')}: repo settings present`);
   });
 });
