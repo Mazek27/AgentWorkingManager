@@ -498,6 +498,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
   });
 
+  it('instructions cover the optional role and delegation through /awm:awm-delegate (since protocol 24)', async () => {
+    const text = client.getInstructions() ?? '';
+    expect(text).toMatch(/^14\. Roles and delegation: register_agent takes an optional role \(planner \| implementer \| reviewer \| other/m);
+    expect(text).toContain('/awm:awm-delegate');
+    expect(text).toContain('"AWM-Delegate: task=<id> [subtask=<id>] role=<role>"');
+    const { tools } = await client.listTools();
+    const reg = tools.find((t) => t.name === 'register_agent');
+    expect(reg?.description).toContain('role (your stored role or null)');
+    expect(JSON.stringify(reg?.inputSchema)).toContain('implementer');
+    expect(tools.find((t) => t.name === 'list_tasks')?.description).toContain('role (the role of the assigned agent)');
+  });
+
   it('register_agent and list_tasks descriptions name priority, labels and hasNotes', async () => {
     const { tools } = await client.listTools();
     const reg = tools.find((t) => t.name === 'register_agent')?.description ?? '';
