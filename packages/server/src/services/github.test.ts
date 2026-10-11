@@ -177,6 +177,21 @@ describe('github.importIssues', () => {
     expect(changed).toEqual(expect.arrayContaining([t1!.id, t2!.id]));
   });
 
+  it('imports closed issues as done on a review-gate project, also with an agent actor (reviewed upstream)', async () => {
+    const p = project();
+    svc.projects.update(p.id, { reviewRequired: true });
+    const agent = svc.agents.register({ name: 'importer', project: 'importer-proj' });
+    gh.add(1);
+    gh.add(2, { state: 'closed' });
+    const res = await svc.github.importIssues(p.id, { state: 'all' }, { agentId: agent.agent.id });
+    expect(res.created).toHaveLength(2);
+    const [t1, t2] = res.created.map((c) => svc.tasks.get(c.taskId));
+    expect(t1!.status).toBe('todo');
+    expect(t2!.status).toBe('done');
+    // the gate still holds for a normal agent transition
+    await expect(Promise.resolve().then(() => svc.tasks.update(t1!.id, { status: 'done' }, { agentId: agent.agent.id }))).rejects.toBeInstanceOf(ConflictError);
+  });
+
   it('skips already linked issues (idempotent re-import) without refreshing them', async () => {
     const p = project();
     gh.add(1);
