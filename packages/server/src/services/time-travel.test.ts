@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TimeTravelBoardSchema, type ServerEvent } from '@awm/shared';
+import { CreateWebhookInput, TimeTravelBoardSchema, type ServerEvent } from '@awm/shared';
 import { openDb, type Db } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -459,6 +459,39 @@ describe('planRestore', () => {
   });
 });
 
+describe('labels deleted since', () => {
+  it('previews the surviving labels and priority, and restores the surviving labels (the deleted one listed)', async () => {
+    const { project } = svc.agents.register({ name: 'l', project: 'labels' });
+    const projectId = project.id;
+    const [x, y, z] = ['x', 'y', 'z'].map((name) => svc.labels.create(projectId, { name, color: 'blue' }));
+    const t = svc.tasks.create({ projectId, title: 'T', labelIds: [y!.id, x!.id], priority: 'p0' });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { labelIds: [x!.id, z!.id], priority: 'p3' });
+    svc.labels.delete(x!.id);
+    svc.labels.update(y!.id, { name: 'why' });
+    tick();
+
+    const board = TimeTravelBoardSchema.parse(svc.timeTravel.board(projectId, at));
+    const item = board.tasks.find((i) => i.id === t.id)!;
+    // Current names / colours of the labels that still exist; x was deleted since.
+    expect(item).toMatchObject({ priority: 'p0', labels: [{ id: y!.id, name: 'why', color: 'blue' }], deletedLabels: 1 });
+    expect(item.changedFields).toEqual(expect.arrayContaining(['labels', 'priority']));
+    expect(board.restore.unrecoverable).toEqual([{ taskId: t.id, subtaskId: null, title: 'T', fields: ['labels'] }]);
+
+    await svc.timeTravel.restore(projectId, at, board.restore.token);
+    expect(svc.tasks.mustGet(t.id)).toMatchObject({ priority: 'p0', labels: [{ id: y!.id, name: 'why' }] });
+    const update = svc.activity.listForTask(t.id, 20).find((r) => r.type === 'task.updated' && r.payload.via === 'restore')!;
+    expect(update.payload).toMatchObject({ labels: { added: ['why'], removed: ['z'] }, before: { labels: [z!.id] } });
+    // Nothing left to write; the lost label is still reported.
+    tick();
+    const again = svc.timeTravel.board(projectId, at);
+    expect(again.restore.changes).toBe(0);
+    expect(again.restore.unrecoverable.map((u) => u.fields)).toEqual([['labels']]);
+  });
+});
+
 describe('board (preview)', () => {
   it('shows the board at a moment with its difference to now', () => {
     const { projectId, checkpoints, ids } = buildHistory();
@@ -515,8 +548,10 @@ describe('restore', () => {
       for (const s of t.subtasks) if (!wantedSubs.has(s.id)) expect(s.deleted).toBe(true);
     }
 
-    const log = svc.activity.listForProject(projectId, 1);
+    // Live agents holding written tasks got their direct message after the restore's own row.
+    const log = svc.activity.listForProject(projectId, 10).filter((r) => r.type !== 'message.posted');
     expect(log[0]).toMatchObject({ type: 'project.restored', agentId: null, payload: { at: target.at, backupPath: result.backupPath } });
+    expect(result.notifiedAgentIds.length).toBeGreaterThan(0);
     // C's label (ui) and priority (p3) since the moment are taken back like a regular update, with undo data.
     expect(svc.tasks.mustGet(ids.c)).toMatchObject({ priority: 'p2', labels: [] });
     const cUpdate = svc.activity.listForTask(ids.c, 50).find((a) => a.type === 'task.updated' && a.payload.via === 'restore')!;
@@ -737,6 +772,91 @@ describe('restore', () => {
     tick();
     expect(prsAt(replaced).prs).toEqual([pr(3), pr(1)]);
     expect(svc.timeTravel.board(projectId, added).restore.changes).toBe(0);
+  });
+
+  it('lists the tasks it writes that live agents hold, and sends each of those agents one direct message', async () => {
+    const { agent: alice, project } = svc.agents.register({ name: 'alice', project: 'held' });
+    const projectId = project.id;
+    const bob = svc.agents.register({ name: 'bob', project: 'held' }).agent;
+    const a = svc.tasks.create({ projectId, title: 'A', agentId: alice.id });
+    const b = svc.tasks.create({ projectId, title: 'B', agentId: bob.id });
+    const c = svc.tasks.create({ projectId, title: 'C' });
+    const d = svc.tasks.create({ projectId, title: 'D', agentId: alice.id });
+    const e = svc.tasks.create({ projectId, title: 'E', agentId: alice.id });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(a.id, { title: 'A2' });
+    svc.tasks.update(b.id, { title: 'B2' });
+    svc.tasks.update(c.id, { title: 'C2' });
+    svc.subtasks.add(d.id, { titles: ['new step'] });
+    // bob goes silent past the stale threshold; alice keeps calling. E is not written by the restore.
+    clock += 20 * 60 * 1000;
+    vi.setSystemTime(clock);
+    svc.agents.register({ name: 'alice', project: 'held' });
+    expect(svc.agents.isStale(svc.agents.get(bob.id)!)).toBe(true);
+
+    const preview = svc.timeTravel.board(projectId, at);
+    expect(preview.restore.liveAgentTasks).toEqual([
+      { taskId: a.id, title: 'A2', agentId: alice.id, agentName: 'alice' },
+      { taskId: d.id, title: 'D', agentId: alice.id, agentName: 'alice' },
+    ]);
+    expect(preview.restore.liveAgentTasks.some((t) => t.taskId === e.id)).toBe(false);
+
+    const result = await svc.timeTravel.restore(projectId, at, preview.restore.token);
+    expect(result.notifiedAgentIds).toEqual([alice.id]);
+    const inbox = svc.messages.read({ agentId: alice.id }).messages;
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0]).toMatchObject({ fromAgentId: null, toAgentId: alice.id });
+    expect(inbox[0]!.text).toContain(`"A2" (${a.id})`);
+    expect(inbox[0]!.text).toContain(`"D" (${d.id})`);
+    expect(inbox[0]!.text).toContain(at);
+    expect(svc.messages.read({ agentId: bob.id }).messages).toEqual([]);
+    // The restore's row first, then the message.
+    expect(svc.activity.listForProject(projectId, 2).map((r) => r.type)).toEqual(['message.posted', 'project.restored']);
+  });
+
+  it('logs a summary (counts per kind, affected tasks) and sends webhooks that summary without the backup path', async () => {
+    const { project } = svc.agents.register({ name: 'w', project: 'hooked' });
+    const projectId = project.id;
+    svc.webhooks.create(
+      projectId,
+      CreateWebhookInput.parse({ name: 'h', url: 'https://hooks.example.com/x', events: ['project.restored'] }),
+    );
+    const a = svc.tasks.create({ projectId, title: 'A', subtasks: ['one'] });
+    const b = svc.tasks.create({ projectId, title: 'B' });
+    svc.tasks.delete(b.id);
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(a.id, { title: 'A2' });
+    svc.subtasks.add(a.id, { titles: ['two'] });
+    svc.tasks.restore(b.id);
+    const c = svc.tasks.create({ projectId, title: 'C' });
+    tick();
+    const preview = svc.timeTravel.board(projectId, at);
+    const result = await svc.timeTravel.restore(projectId, at, preview.restore.token);
+
+    const row = svc.activity.listForProject(projectId, 10).find((r) => r.type === 'project.restored')!;
+    const summary = {
+      at,
+      changes: 4,
+      tasks: 3,
+      subtasks: 1,
+      counts: { tasks: { trashed: 2, restored: 0, updated: 1 }, subtasks: { trashed: 1, restored: 0, updated: 0 } },
+      affectedTasks: [
+        { id: a.id, title: 'A' },
+        { id: b.id, title: 'B' },
+        { id: c.id, title: 'C' },
+      ],
+      affectedTasksTotal: 3,
+    };
+    expect(row.payload).toEqual({ ...summary, backupPath: result.backupPath });
+    const deliveries = sqlite.prepare("SELECT envelope FROM webhook_deliveries WHERE event = 'project.restored'").all() as { envelope: string }[];
+    expect(deliveries).toHaveLength(1);
+    const envelope = JSON.parse(deliveries[0]!.envelope) as { data: Record<string, unknown> };
+    expect(envelope.data).toEqual(summary);
+    expect(deliveries[0]!.envelope).not.toContain('awm-pre-restore');
   });
 
   it('nothing to restore is a 409', async () => {

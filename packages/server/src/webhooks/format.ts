@@ -130,10 +130,25 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'agent.restored':
       what = 'was restored to the agent list';
       break;
+    case 'project.restored': {
+      const n = typeof d.changes === 'number' ? d.changes : null;
+      what = `restored the board to ${str(d, 'at') ?? '?'}${n === null ? '' : ` (${n} change${n === 1 ? '' : 's'})`}`;
+      break;
+    }
     default:
       what = `${env.event}${on}`;
   }
   return `${env.project.name}: ${actor} ${what}`;
+}
+
+/** `Tasks: "A", "B" and 3 more` of a `project.restored` envelope; null without affected tasks. */
+function restoredDetail(d: Record<string, unknown>): string | null {
+  const list = Array.isArray(d.affectedTasks) ? d.affectedTasks : [];
+  const titles = list.flatMap((t) => (t && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string' ? [`"${(t as { title: string }).title}"`] : []));
+  if (titles.length === 0) return null;
+  const total = typeof d.affectedTasksTotal === 'number' ? d.affectedTasksTotal : titles.length;
+  const more = total - titles.length;
+  return `Tasks: ${titles.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
 /** Longer text worth showing under the summary (note, question, answer, message, handoff), else null. */
@@ -151,6 +166,8 @@ export function detailText(env: WebhookEnvelope): string | null {
       return str(d, 'changed');
     case 'task.returned':
       return str(d, 'comment');
+    case 'project.restored':
+      return restoredDetail(d);
     default:
       return null;
   }

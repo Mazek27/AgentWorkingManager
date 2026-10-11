@@ -30,7 +30,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   ...extra,
 });
 
-const stripeOf = (html: string) => /<span aria-hidden="true" class="absolute inset-y-0 left-0 w-\[3px\][^"]*"/.exec(html)?.[0];
+const stripeOf = (html: string) => /<span aria-hidden="true" data-priority-stripe="p[0-3]" class="absolute inset-y-0 left-0 w-\[3px\][^"]*"/.exec(html)?.[0];
 
 describe('TaskCard board variant', () => {
   it('has a decorative left stripe in the priority colour (none for p2) and the priority chip', () => {

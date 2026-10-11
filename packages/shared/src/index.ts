@@ -2420,6 +2420,15 @@ export const TimeTravelTaskSchema = z.object({
   /** May name a milestone deleted since. */
   milestoneId: Id.nullable(),
   archived: z.boolean(),
+  /** Priority at `at`. */
+  priority: PrioritySchema,
+  /**
+   * Labels at `at` that still exist, with their current name and colour (a rename is not a task change), sorted by
+   * name like `TaskWithCounts.labels`.
+   */
+  labels: z.array(TaskLabelRefSchema),
+  /** Labels the task had at `at` that were deleted since (not in `labels`; a restore cannot put them back). */
+  deletedLabels: z.number().int().nonnegative(),
   /** Live subtasks at `at` per status. */
   subtaskCounts: z.record(z.string(), z.number().int().nonnegative()),
   /** `removed` = live at `at`, deleted (or purged) now; `changed` = live both times with `changedFields`. */
@@ -2435,7 +2444,7 @@ export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
 export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
 export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
 
-/** A task / subtask whose `fields` a restore cannot set back (left as they are now). */
+/** A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels come back). */
 export const TimeTravelUnrecoverableSchema = z.object({
   taskId: Id,
   subtaskId: Id.nullable(),
@@ -2443,6 +2452,10 @@ export const TimeTravelUnrecoverableSchema = z.object({
   fields: z.array(z.string()),
 });
 export type TimeTravelUnrecoverable = z.infer<typeof TimeTravelUnrecoverableSchema>;
+
+/** A task a restore writes (itself or a subtask) that a live agent holds now; that agent gets a direct message after it. */
+export const RestoreLiveTaskSchema = z.object({ taskId: Id, title: z.string(), agentId: Id, agentName: z.string() });
+export type RestoreLiveTask = z.infer<typeof RestoreLiveTaskSchema>;
 
 /** `GET /api/projects/:id/time-travel?at=`: the board at `at`, its difference to now and the restore preview. */
 export const TimeTravelBoardSchema = z.object({
@@ -2463,9 +2476,38 @@ export const TimeTravelBoardSchema = z.object({
     /** At most TIME_TRAVEL_UNRECOVERABLE_MAX entries. */
     unrecoverable: z.array(TimeTravelUnrecoverableSchema),
     unrecoverableTotal: z.number().int().nonnegative(),
+    /** Tasks the restore writes that are held by a live (not stale, not removed) agent now, in plan order. */
+    liveAgentTasks: z.array(RestoreLiveTaskSchema),
   }),
 });
 export type TimeTravelBoard = z.infer<typeof TimeTravelBoardSchema>;
+
+/** At most this many `affectedTasks` in a `project.restored` activity row and its webhook `data` (`affectedTasksTotal` counts all). */
+export const RESTORE_AFFECTED_TASKS_MAX = 20;
+
+/** What a restore did, per entity kind: moved to the trash, brought back from it, or fields written back. */
+export const RestoreKindCountsSchema = z.object({
+  trashed: z.number().int().nonnegative(),
+  restored: z.number().int().nonnegative(),
+  updated: z.number().int().nonnegative(),
+});
+export type RestoreKindCounts = z.infer<typeof RestoreKindCountsSchema>;
+
+/**
+ * `data` of a `project.restored` webhook delivery (CONTRACT "Webhooks"): a summary only, never the backup's local path
+ * nor every restored row.
+ */
+export const ProjectRestoredWebhookDataSchema = z.object({
+  at: Timestamp,
+  changes: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  subtasks: z.number().int().nonnegative(),
+  counts: z.object({ tasks: RestoreKindCountsSchema, subtasks: RestoreKindCountsSchema }),
+  /** Tasks the restore wrote (itself or a subtask), plan order, at most RESTORE_AFFECTED_TASKS_MAX. */
+  affectedTasks: z.array(z.object({ id: Id, title: z.string() })),
+  affectedTasksTotal: z.number().int().nonnegative(),
+});
+export type ProjectRestoredWebhookData = z.infer<typeof ProjectRestoredWebhookDataSchema>;
 
 /** `POST /api/projects/:id/restore?at=` body: the preview's token (a stale one is a 409). */
 export const RestoreBoardInput = z.object({ token: z.string().min(1).max(200) });
@@ -2479,6 +2521,8 @@ export const RestoreBoardResultSchema = z.object({
   changes: z.number().int().nonnegative(),
   tasks: z.number().int().nonnegative(),
   subtasks: z.number().int().nonnegative(),
+  /** Live agents that got a direct message because the restore wrote tasks they hold (`liveAgentTasks`). */
+  notifiedAgentIds: z.array(Id),
 });
 export type RestoreBoardResult = z.infer<typeof RestoreBoardResultSchema>;
 
