@@ -24,7 +24,7 @@ export interface ForecastRow {
 export interface ForecastInput {
   milestone: { id: string; name: string; dueDate: string | null; createdAt: string };
   /** Live tasks that are or were in the milestone (the latter found through `task.updated` `milestoneId {from, to}` rows). */
-  tasks: Array<{ id: string; status: string; createdAt: string }>;
+  tasks: Array<{ id: string; status: string; createdAt: string; milestoneId?: string | null }>;
   rows: ForecastRow[];
   /** ms since epoch */
   now: number;
@@ -101,6 +101,8 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
         }
       }
     }
+    // A task currently in this milestone never counts as removed (an old server's legacy row can follow a leave row).
+    if (task.milestoneId === milestone.id) removedAt = undefined;
     // Rows can be missing (restored board): fall back to the first recorded `from`, else the current status.
     const initialStatus = initial ?? firstFrom ?? task.status;
     return { addedAt: Math.max(addedAt, startMs), removedAt, changes, initialDone: initialStatus === 'done' };

@@ -116,12 +116,18 @@ export function createMilestonesService(
     const leftIds = db
       .selectDistinct({ taskId: activity.taskId })
       .from(activity)
-      .where(and(eq(activity.type, 'task.updated'), sql`json_extract(${activity.payload}, '$.milestoneId.from') = ${m.id}`))
+      .where(
+        and(
+          eq(activity.projectId, m.projectId),
+          eq(activity.type, 'task.updated'),
+          sql`json_extract(${activity.payload}, '$.milestoneId.from') = ${m.id}`,
+        ),
+      )
       .all()
       .map((r) => r.taskId)
       .filter((id): id is string => id !== null);
     const rows = db
-      .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt })
+      .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt, milestoneId: tasks.milestoneId })
       .from(tasks)
       .where(and(leftIds.length > 0 ? or(eq(tasks.milestoneId, m.id), inArray(tasks.id, leftIds)) : eq(tasks.milestoneId, m.id), liveTask))
       .all();
