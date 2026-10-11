@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project, ProjectDigestSettings } from '@awm/shared';
 import { useDigestSettings, useWebhooks } from '@/api/queries';
-import { digestFormKey, digestOffNotice } from '@/lib/digest';
+import { digestFormKey, digestOffNotice, shouldClearLastDigest } from '@/lib/digest';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
@@ -24,7 +24,7 @@ export function DigestSection({ project }: { project: Project }) {
   // The last schedule this page saw: kept while it is gone with its webhook, dropped after a manual turn-off.
   const [last, setLast] = useState<ProjectDigestSettings | null>(null);
   if (settings.data && settings.data !== last) setLast(settings.data);
-  else if (settings.data === null && last && webhooks.isSuccess && hooks.some((w) => w.id === last.webhookId)) setLast(null);
+  else if (shouldClearLastDigest(last, settings.data, hooks, webhooks.isSuccess, webhooks.isFetching)) setLast(null);
   const notice = digestOffNotice(last, settings.data, hooks, webhooks.isSuccess);
   return (
     <SectionCard
