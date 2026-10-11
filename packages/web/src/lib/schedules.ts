@@ -80,6 +80,11 @@ export function browserTimeZone(): string {
   }
 }
 
+const sameNames = (a: string[], b: string[]) => {
+  const lower = new Set(b.map((x) => x.toLowerCase()));
+  return a.length === b.length && a.every((x) => lower.has(x.toLowerCase()));
+};
+
 /** Edit state of the schedule form; `template` / `milestone` are names, `''` = none. */
 export interface ScheduleFormState {
   name: string;
@@ -89,11 +94,13 @@ export interface ScheduleFormState {
   description: string;
   template: string;
   milestone: string;
+  /** Label names. */
+  labels: string[];
   enabled: boolean;
 }
 
 export function emptyScheduleForm(timezone: string): ScheduleFormState {
-  return { name: '', cron: '0 9 * * 1', timezone, title: '', description: '', template: '', milestone: '', enabled: true };
+  return { name: '', cron: '0 9 * * 1', timezone, title: '', description: '', template: '', milestone: '', labels: [], enabled: true };
 }
 
 export function scheduleFormFrom(s: Schedule): ScheduleFormState {
@@ -105,6 +112,7 @@ export function scheduleFormFrom(s: Schedule): ScheduleFormState {
     description: s.description ?? '',
     template: s.template ?? '',
     milestone: s.milestone ?? '',
+    labels: [...s.labels],
     enabled: s.enabled,
   };
 }
@@ -124,11 +132,15 @@ export function toCreateScheduleInput(s: ScheduleFormState): CreateScheduleInput
     ...(description ? { description } : {}),
     ...(s.template ? { template: s.template } : {}),
     ...(s.milestone ? { milestone: s.milestone } : {}),
+    ...(s.labels.length > 0 ? { labels: s.labels } : {}),
     enabled: s.enabled,
   };
 }
 
-/** Only the changed fields (an empty patch = nothing to save); cleared description / template / milestone = null. */
+/**
+ * Only the changed fields (an empty patch = nothing to save); cleared description / template / milestone = null;
+ * `labels` (the whole set) when it differs as a set (case-insensitively).
+ */
 export function toScheduleUpdatePatch(s: ScheduleFormState, cur: Schedule): UpdateScheduleInput {
   const patch: UpdateScheduleInput = {};
   const name = s.name.trim();
@@ -145,6 +157,7 @@ export function toScheduleUpdatePatch(s: ScheduleFormState, cur: Schedule): Upda
   if (description !== cur.description) patch.description = description;
   if (template !== cur.template) patch.template = template;
   if (milestone !== cur.milestone) patch.milestone = milestone;
+  if (!sameNames(s.labels, cur.labels)) patch.labels = s.labels;
   if (s.enabled !== cur.enabled) patch.enabled = s.enabled;
   return patch;
 }

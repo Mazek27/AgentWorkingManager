@@ -203,6 +203,8 @@ function describe(a: Activity): string {
       return `updated schedule "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'schedule.deleted':
       return `deleted schedule "${str(p.name)}"`;
+    case 'schedule.disabled':
+      return `disabled schedule "${str(p.name)}" after ${typeof p.failures === 'number' ? p.failures : 'too many'} failed runs${str(p.error) ? `: ${str(p.error)}` : ''}`;
     case 'project.restored': {
       const n = typeof p.changes === 'number' ? p.changes : 0;
       const at = str(p.at) ? absoluteTime(str(p.at)) : '?';
@@ -269,7 +271,7 @@ export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
   if (a.type === 'task.created' && a.payload.scheduleRun === 'auto') return 'AWM';
-  return a.type === 'webhook.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';
+  return a.type === 'webhook.disabled' || a.type === 'schedule.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';
 }
 
 /**

@@ -46,7 +46,7 @@ export function startScheduler(jobs: readonly SchedulerJob[], opts: SchedulerOpt
 export interface RecurringTasksJobOptions {
   /** Info sink for "created N recurring task(s)" (default console.log). */
   log?: (message: string) => void;
-  /** Sink of a schedule that failed to run (default console.error); it is retried on the next tick. */
+  /** Sink of a schedule that failed to run (default console.error); it is retried after a backoff or disabled. */
   onError?: (message: string, err: unknown) => void;
 }
 
@@ -62,7 +62,10 @@ export function recurringTasksJob(
     run(now) {
       const { created, failed } = schedules.runDue(now);
       if (created.length > 0) log(`[awm] created ${created.length} recurring task(s)`);
-      for (const f of failed) onError(`[awm] schedule "${f.name}" (${f.scheduleId}) failed to run`, f.error);
+      for (const f of failed) {
+        const state = f.disabled ? `; disabled after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        onError(`[awm] schedule "${f.name}" (${f.scheduleId}) failed to run${state}`, f.error);
+      }
     },
   };
 }

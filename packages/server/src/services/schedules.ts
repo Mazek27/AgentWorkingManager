@@ -1,6 +1,10 @@
 import { and, asc, eq, getTableColumns, lte, type SQL } from 'drizzle-orm';
 import {
+  canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
+  SCHEDULE_AUTO_DISABLE_AFTER,
+  SCHEDULE_RETRY_BASE_MS,
+  SCHEDULE_RETRY_MAX_MS,
   zonedDate,
   type CreateScheduleInput,
   type Schedule,
@@ -8,13 +12,14 @@ import {
   type SetScheduleInput,
   type UpdateScheduleInput,
 } from '@awm/shared';
-import { milestones, schedules, taskTemplates, tasks } from '../db/schema.js';
+import { labels, milestones, schedules, taskTemplates, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { ProjectsService } from './projects.js';
 import type { TasksService } from './tasks.js';
@@ -27,12 +32,28 @@ export interface SchedulesConfig {
   clock?: () => Date;
 }
 
-/** One schedule the scheduler could not run (it is retried on the next tick). */
+/** One schedule the scheduler could not run (retried after a backoff, or disabled after too many failures). */
 export interface ScheduleRunFailure {
   scheduleId: string;
   name: string;
   error: unknown;
+  /** Failed runs in a row, this one included. */
+  failures: number;
+  /** True when this failure disabled the schedule (SCHEDULE_AUTO_DISABLE_AFTER). */
+  disabled: boolean;
 }
+
+/** Max chars of the stored `lastError`. */
+const LAST_ERROR_MAX = 500;
+
+/** Wait after the n-th failure in a row (n >= 1) before the next attempt: 1, 2, 4, ... min, capped at 1 h. */
+export const scheduleRetryDelayMs = (failures: number): number =>
+  Math.min(SCHEDULE_RETRY_BASE_MS * 2 ** Math.max(0, failures - 1), SCHEDULE_RETRY_MAX_MS);
+
+const errorText = (error: unknown): string => {
+  const text = error instanceof Error ? error.message || error.name : String(error);
+  return text.length > LAST_ERROR_MAX ? `${text.slice(0, LAST_ERROR_MAX - 1)}…` : text;
+};
 
 export interface RunDueResult {
   created: ScheduleRunResult[];
@@ -41,8 +62,10 @@ export interface RunDueResult {
 
 type ScheduleRow = typeof schedules.$inferSelect;
 
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
 /** Field names in `schedule.updated {changed}` (the API names: `template` / `milestone`, not the ids). */
-const UPDATABLE = ['name', 'cron', 'timezone', 'title', 'description', 'template', 'milestone', 'enabled'] as const;
+const UPDATABLE = ['name', 'cron', 'timezone', 'title', 'description', 'template', 'milestone', 'labels', 'enabled'] as const;
 type Changed = (typeof UPDATABLE)[number];
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
@@ -77,6 +100,7 @@ export function createSchedulesService(
     tasks: TasksService;
     templates: TemplatesService;
     milestones: MilestonesService;
+    labels: LabelsService;
   },
   config: SchedulesConfig = {},
 ) {
@@ -87,9 +111,24 @@ export function createSchedulesService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
-  /** Schedules with their template / milestone names, by name. */
-  const views = (where: SQL | undefined): Schedule[] =>
-    db
+  /** Label names of the project by id. */
+  const labelNamesById = (projectId: string): Map<string, string> =>
+    new Map(
+      db
+        .select({ id: labels.id, name: labels.name })
+        .from(labels)
+        .where(eq(labels.projectId, projectId))
+        .all()
+        .map((l) => [l.id, l.name]),
+    );
+
+  /** The row's label ids that still exist. */
+  const liveLabelIds = (row: Pick<ScheduleRow, 'projectId' | 'labelIds'>, names = labelNamesById(row.projectId)): string[] =>
+    row.labelIds.filter((id) => names.has(id));
+
+  /** Schedules with their template / milestone / label names, by name. */
+  const views = (where: SQL | undefined): Schedule[] => {
+    const rows = db
       .select({ ...getTableColumns(schedules), template: taskTemplates.name, milestone: milestones.name })
       .from(schedules)
       .leftJoin(taskTemplates, eq(taskTemplates.id, schedules.templateId))
@@ -97,6 +136,17 @@ export function createSchedulesService(
       .where(where)
       .orderBy(asc(schedules.name), asc(schedules.id))
       .all();
+    const namesByProject = new Map<string, Map<string, string>>();
+    return rows.map(({ labelIds, ...rest }) => {
+      let names = namesByProject.get(rest.projectId);
+      if (!names) namesByProject.set(rest.projectId, (names = labelNamesById(rest.projectId)));
+      return { ...rest, labels: liveLabelIds({ projectId: rest.projectId, labelIds }, names).map((id) => names.get(id)!) };
+    });
+  };
+
+  /** Label ids for label names (unknown name -> NotFoundError listing the available ones). */
+  const labelIdsFor = (projectId: string, names: string[]): string[] =>
+    deps.labels.resolveNames(projectId, names).map((l) => l.id);
 
   const getRow = (id: string): ScheduleRow | null => db.select().from(schedules).where(eq(schedules.id, id)).get() ?? null;
 
@@ -156,8 +206,9 @@ export function createSchedulesService(
       deps.projects.mustGet(projectId);
       if (getByName(projectId, input.name)) throw new ConflictError(`Schedule name already exists: ${input.name}`);
       const refs = resolveRefs(projectId, input);
+      const labelIds = labelIdsFor(projectId, input.labels ?? []);
       const ts = now();
-      const timezone = input.timezone ?? DEFAULT_SCHEDULE_TIMEZONE;
+      const timezone = canonicalTimeZone(input.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const enabled = input.enabled ?? true;
       const row = mapUnique(input.name, () =>
         db
@@ -172,6 +223,7 @@ export function createSchedulesService(
             description: input.description ?? null,
             templateId: refs.templateId ?? null,
             milestoneId: refs.milestoneId ?? null,
+            labelIds,
             enabled,
             lastRunAt: null,
             nextRunAt: nextRunAfter({ cron: input.cron, timezone, enabled }, clock()),
@@ -210,13 +262,22 @@ export function createSchedulesService(
       const refs = resolveRefs(cur.projectId, input);
       set('name', 'name', input.name);
       set('cron', 'cron', input.cron);
-      set('timezone', 'timezone', input.timezone);
+      set('timezone', 'timezone', input.timezone === undefined ? undefined : canonicalTimeZone(input.timezone));
       set('title', 'title', input.title);
       set('description', 'description', input.description);
       set('template', 'templateId', refs.templateId);
       set('milestone', 'milestoneId', refs.milestoneId);
+      if (input.labels !== undefined) {
+        const next = labelIdsFor(cur.projectId, input.labels);
+        if (!sameSet(next, liveLabelIds(cur))) {
+          patch.labelIds = next;
+          changed.push('labels');
+        }
+      }
       set('enabled', 'enabled', input.enabled);
       if (changed.length === 0) return mustGet(id);
+      // Re-enabling starts the failure count afresh (also after an auto-disable).
+      if (patch.enabled === true) Object.assign(patch, { consecutiveFailures: 0, lastError: null, lastFailedAt: null });
       // A new cron / time zone, or (re-)enabling, schedules from now; disabling clears nextRunAt.
       if (changed.some((f) => f === 'cron' || f === 'timezone' || f === 'enabled')) {
         patch.nextRunAt = nextRunAfter({ ...cur, ...patch }, clock());
@@ -270,6 +331,7 @@ export function createSchedulesService(
   function runIn(cur: ScheduleRow, at: Date, date: Date, manual: boolean, actor?: Actor): ScheduleRunResult {
     const previous = openPrevious(cur.lastTaskId);
     const template = cur.templateId ? deps.templates.get(cur.templateId) : null;
+    const labelIds = liveLabelIds(cur);
     const task = deps.tasks.create(
       {
         projectId: cur.projectId,
@@ -277,6 +339,7 @@ export function createSchedulesService(
         ...(cur.description ? { description: cur.description } : {}),
         ...(template ? { template: template.name } : {}),
         ...(cur.milestoneId ? { milestoneId: cur.milestoneId } : {}),
+        ...(labelIds.length > 0 ? { labelIds } : {}),
         ...(previous ? { blockedBy: [previous] } : {}),
       },
       actor,
@@ -286,12 +349,53 @@ export function createSchedulesService(
       .set({
         lastRunAt: at.toISOString(),
         lastTaskId: task.id,
+        consecutiveFailures: 0,
+        lastError: null,
+        lastFailedAt: null,
         ...(manual ? {} : { nextRunAt: nextRunAfter(cur, at) }),
       })
       .where(eq(schedules.id, cur.id))
       .run();
     emit(cur.projectId);
     return { schedule: mustGet(cur.id), taskId: task.id };
+  }
+
+  /**
+   * Bookkeeping of a failed scheduled run (its own transaction, after the run's was rolled back): counts the failure
+   * and, at SCHEDULE_AUTO_DISABLE_AFTER in a row, disables the schedule (`nextRunAt` null) with activity
+   * `schedule.disabled {name, failures, error}` (no agent, shown as "AWM"). Never throws: the scheduler goes on.
+   */
+  function recordFailure(id: string, at: Date, error: unknown): { failures: number; disabled: boolean } {
+    try {
+      return ctx.mutate(() => {
+        const cur = getRow(id);
+        if (!cur) return { failures: 0, disabled: false };
+        const failures = cur.consecutiveFailures + 1;
+        const disabled = cur.enabled && failures >= SCHEDULE_AUTO_DISABLE_AFTER;
+        const lastError = errorText(error);
+        db.update(schedules)
+          .set({
+            consecutiveFailures: failures,
+            lastError,
+            lastFailedAt: at.toISOString(),
+            ...(disabled ? { enabled: false, nextRunAt: null, updatedAt: now() } : {}),
+          })
+          .where(eq(schedules.id, id))
+          .run();
+        if (disabled) {
+          deps.activity.record({
+            projectId: cur.projectId,
+            agentId: null,
+            type: 'schedule.disabled',
+            payload: { name: cur.name, failures, error: lastError },
+          });
+        }
+        emit(cur.projectId);
+        return { failures, disabled };
+      });
+    } catch {
+      return { failures: 0, disabled: false };
+    }
   }
 
   /** Runs a mutation, then marks the acting agent as seen (after commit). */
@@ -341,6 +445,7 @@ export function createSchedulesService(
               ...(fields.description != null ? { description: fields.description } : {}),
               ...(fields.template != null ? { template: fields.template } : {}),
               ...(fields.milestone != null ? { milestone: fields.milestone } : {}),
+              ...(fields.labels !== undefined ? { labels: fields.labels } : {}),
               ...(fields.enabled !== undefined ? { enabled: fields.enabled } : {}),
             },
             actor,
@@ -373,31 +478,56 @@ export function createSchedulesService(
       );
     },
 
+    /** MCP `run_schedule`: "run now" by name (NotFoundError listing the available names for an unknown one). */
+    runNowByName(projectId: string, name: string, actor?: Actor): ScheduleRunResult {
+      return withTouch(actor, () =>
+        ctx.mutate(() => {
+          deps.projects.mustGet(projectId);
+          const at = clock();
+          return runIn(mustGetByName(projectId, name), at, at, true, actor);
+        }),
+      );
+    },
+
     /**
      * The scheduler job: runs every enabled schedule whose `nextRunAt` is at or before `at` (oldest first), each in
-     * its own transaction, as the system (no agent). A failing schedule is reported in `failed` and retried on the
-     * next call; the others still run.
+     * its own transaction, as the system (no agent). A failing run is rolled back and reported in `failed`; the
+     * schedule records the failure (`consecutiveFailures`, `lastError`, `lastFailedAt`) and is retried after a
+     * backoff (`scheduleRetryDelayMs`: 1 min doubling up to 1 h), and the SCHEDULE_AUTO_DISABLE_AFTER-th failure in a
+     * row disables it (activity `schedule.disabled`). The others still run.
      */
     runDue(at: Date = clock()): RunDueResult {
       const iso = at.toISOString();
+      const atMs = at.getTime();
+      /** A failing schedule waits for its backoff. */
+      const backingOff = (r: Pick<ScheduleRow, 'consecutiveFailures' | 'lastFailedAt'>) =>
+        r.consecutiveFailures > 0 &&
+        r.lastFailedAt !== null &&
+        Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
       const due = db
-        .select({ id: schedules.id, name: schedules.name })
+        .select({
+          id: schedules.id,
+          name: schedules.name,
+          consecutiveFailures: schedules.consecutiveFailures,
+          lastFailedAt: schedules.lastFailedAt,
+        })
         .from(schedules)
         .where(and(eq(schedules.enabled, true), lte(schedules.nextRunAt, iso)))
         .orderBy(asc(schedules.nextRunAt), asc(schedules.id))
-        .all();
+        .all()
+        .filter((r) => !backingOff(r));
       const result: RunDueResult = { created: [], failed: [] };
       for (const { id, name } of due) {
         try {
           const run = ctx.mutate(() => {
             // Re-read in the write transaction: another process may have run, disabled or deleted it meanwhile.
             const cur = getRow(id);
-            if (!cur || !cur.enabled || cur.nextRunAt === null || cur.nextRunAt > iso) return null;
+            if (!cur || !cur.enabled || cur.nextRunAt === null || cur.nextRunAt > iso || backingOff(cur)) return null;
             return runIn(cur, at, latestRunUpTo(cur, at), false);
           });
           if (run) result.created.push(run);
         } catch (error) {
-          result.failed.push({ scheduleId: id, name, error });
+          result.failed.push({ scheduleId: id, name, error, ...recordFailure(id, at, error) });
         }
       }
       return result;

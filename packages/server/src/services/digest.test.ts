@@ -310,7 +310,7 @@ describe('digest settings', () => {
     expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: foreign.id })).toThrow(InvalidInputError);
     expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: 'nope' })).toThrow(NotFoundError);
     events.length = 0;
-    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: w.id }, actor);
+    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * 1', timezone: 'europe/warsaw' /* stored canonical */, webhookId: w.id }, actor);
     expect(s).toMatchObject({
       projectId: project.id,
       cron: '0 9 * * 1',
