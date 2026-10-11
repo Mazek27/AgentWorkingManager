@@ -224,6 +224,21 @@ describe('computeMilestoneForecast', () => {
       const at = (d: string) => f.points.find((p) => p.date === d)!.total;
       expect([at('2026-10-02'), at('2026-10-03'), at('2026-10-05'), at('2026-10-07')]).toEqual([0, 0, 0, 1]);
     });
+
+    it('keeps a task that is currently in the milestone when an old server wrote a legacy row after the leave row', () => {
+      const f = computeMilestoneForecast({
+        milestone: base(null).milestone,
+        tasks: [{ ...task('x', 'todo'), milestoneId: 'm1' }],
+        rows: [
+          created('x'),
+          move('x', '2026-10-05T08:00:00.000Z', 'm1', null),
+          { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-06T08:00:00.000Z' },
+        ],
+        now: NOW,
+      });
+      expect(f.open).toBe(1);
+      expect(f.points.find((p) => p.date === '2026-10-09')).toMatchObject({ total: 1, open: 1 });
+    });
   });
 
   it('switches days on UTC midnight', () => {
