@@ -158,12 +158,13 @@ const NOTE_OF: Record<TimelineMarkerKind, SessionTaskNote> = {
   done: { text: 'marked done', tone: 'green' },
   blocked: { text: 'marked blocked', tone: 'amber' },
   question: { text: 'asked a question', tone: 'purple' },
+  in_review: { text: 'ready for review', tone: 'purple' },
 };
-const NOTE_RANK: Record<TimelineMarkerKind, number> = { done: 3, blocked: 2, question: 1 };
+const NOTE_RANK: Record<TimelineMarkerKind, number> = { done: 4, in_review: 3, blocked: 2, question: 1 };
 
 /**
  * Right-hand notes of the "Tasks touched" list: what the lane's markers inside the session say about each task
- * (`marked done` > `marked blocked` / `subtask blocked` > `asked a question` when a task has several).
+ * (`marked done` > `ready for review` > `marked blocked` / `subtask blocked` > `asked a question` when a task has several).
  */
 export function sessionTaskNotes(
   lane: Pick<TimelineLane, 'markers'>,
@@ -190,6 +191,7 @@ export const MARKER_LABELS: Record<TimelineMarkerKind, string> = {
   done: 'Done',
   blocked: 'Blocked',
   question: 'Question asked',
+  in_review: 'Ready for review',
 };
 
 /** Marker colours (design tokens, theme-aware; same hues as the status chips and agent dots). */
@@ -197,4 +199,5 @@ export const MARKER_CLASSES: Record<TimelineMarkerKind, string> = {
   done: 'bg-green',
   blocked: 'bg-amber',
   question: 'bg-purple',
+  in_review: 'bg-purple-deep',
 };

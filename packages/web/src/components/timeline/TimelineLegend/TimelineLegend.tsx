@@ -5,9 +5,10 @@ const LEGEND_MARKERS = [
   { kind: 'done', label: 'Done' },
   { kind: 'blocked', label: 'Blocked' },
   { kind: 'question', label: 'Question' },
+  { kind: 'in_review', label: 'In review' },
 ] as const;
 
-/** Legend line of the timeline: blue bar "Agent session", grey bar "UI edits", diamonds Done / Blocked / Question. */
+/** Legend line of the timeline: blue bar "Agent session", grey bar "UI edits", diamonds Done / Blocked / Question / In review. */
 export function TimelineLegend() {
   return (
     <span className="flex flex-wrap gap-3.5">

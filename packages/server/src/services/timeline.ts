@@ -39,7 +39,7 @@ export interface TimelineOptions {
 /** Marker kind of a row, or null (CONTRACT "Session timeline"). */
 function markerKind(row: TimelineRow): TimelineMarkerKind | null {
   const to = row.payload.to;
-  if (row.type === 'task.status_changed' && !row.subtaskId) return to === 'done' || to === 'blocked' ? to : null;
+  if (row.type === 'task.status_changed' && !row.subtaskId) return to === 'done' || to === 'blocked' || to === 'in_review' ? to : null;
   if (row.type === 'subtask.status_changed') return to === 'blocked' ? 'blocked' : null;
   if (row.type === 'question.asked') return 'question';
   return null;
