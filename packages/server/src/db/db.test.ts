@@ -1026,7 +1026,7 @@ describe('migration 0028_task_prs', () => {
     runMigrations(sqlite, MIGRATIONS);
     const ids = MIGRATIONS.map((m) => m.id);
     expect(ids.indexOf('0028_task_prs')).toBeGreaterThan(ids.indexOf('0023_review_gate'));
-    expect(ids.indexOf('0029_subtask_effort')).toBe(ids.length - 1);
+    expect(ids.indexOf('0029_subtask_effort')).toBeGreaterThan(ids.indexOf('0028_task_prs'));
     const cols = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
     expect(cols('tasks')).toContain('prs');
     expect(cols('subtasks')).toContain('effort');
@@ -1059,11 +1059,41 @@ describe('migration 0029_subtask_effort', () => {
     expect(runMigrations(sqlite, upTo0029)).toEqual(['0029_subtask_effort']);
     expect(runMigrations(sqlite, upTo0029)).toEqual([]);
     expect(sqlite.prepare('SELECT effort FROM subtasks WHERE id = ?').pluck().get('s')).toBeNull();
+    runMigrations(sqlite, MIGRATIONS); // the current code reads later columns too
 
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     const detail = services.tasks.get('t')!;
     expect(detail.subtasks[0]).toMatchObject({ id: 's', effort: null });
     expect(detail.effort).toBeNull();
+    sqlite.close();
+  });
+});
+
+describe('migration 0030_agent_role', () => {
+  it('adds agents.role (existing agents read as null, CHECKed to the roles); additive and idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0030'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'old', 'p', ts, ts);
+
+    const upTo0030 = MIGRATIONS.filter((m) => m.id < '0031');
+    expect(runMigrations(sqlite, upTo0030)).toEqual(['0030_agent_role']);
+    expect(runMigrations(sqlite, upTo0030)).toEqual([]);
+    expect(sqlite.prepare('SELECT role FROM agents WHERE id = ?').pluck().get('a')).toBeNull();
+    // The old server's INSERT (no role column) still works during a blue/green overlap.
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('b', 'older-code', 'p', ts, ts);
+    expect(() => sqlite.prepare("UPDATE agents SET role = 'boss' WHERE id = 'a'").run()).toThrow(/CHECK/);
+
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.agents.get('a')).toMatchObject({ role: null });
+    const reg = services.agents.register({ name: 'old', project: 'demo', role: 'planner' });
+    expect(reg.agent).toMatchObject({ id: 'a', role: 'planner' });
     sqlite.close();
   });
 });

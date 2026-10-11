@@ -536,6 +536,29 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(reg.protocolNotice).toContain('rebuild and restart AWM');
   });
 
+  it('register_agent takes an optional role; list_tasks filters by it; a bad role is isError', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'r-impl', project: 'roles-mcp', role: 'implementer' });
+    expect(reg.role).toBe('implementer');
+    const kept = await call<RegisterAgentResult>('register_agent', { name: 'r-impl', project: 'roles-mcp' });
+    expect(kept.role).toBe('implementer');
+    const plain = await call<RegisterAgentResult>('register_agent', { name: 'r-plain', project: 'roles-mcp' });
+    expect(plain.role).toBeNull();
+    await call('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'impl work' });
+    await call('create_task', { projectId: reg.projectId, agentId: plain.agentId, title: 'plain work' });
+    const listed = await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId: reg.projectId, role: 'implementer' });
+    expect(listed.tasks.map((t) => t.title)).toEqual(['impl work']);
+    const bad = (await client.callTool({
+      name: 'register_agent',
+      arguments: { name: 'r-bad', project: 'roles-mcp', role: 'boss' },
+    })) as CallToolResult;
+    expect(bad.isError).toBe(true);
+    const badList = (await client.callTool({
+      name: 'list_tasks',
+      arguments: { projectId: reg.projectId, role: 'boss' },
+    })) as CallToolResult;
+    expect(badList.isError).toBe(true);
+  });
+
   it('register_agent rejects non-integer protocolVersion with isError', async () => {
     for (const protocolVersion of [1.5, -1, 'one']) {
       const res = (await client.callTool({

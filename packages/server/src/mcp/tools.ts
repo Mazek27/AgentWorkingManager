@@ -169,7 +169,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'Register agent',
       description:
         'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
-        'Returns agentId (pass it to every later call; it is your heartbeat), projectId, claimableTasks (the ready todo/in_progress tasks you ' +
+        'Returns agentId (pass it to every later call; it is your heartbeat), projectId, role (your stored role or null), claimableTasks (the ready todo/in_progress tasks you ' +
         'may claim: unassigned, yours, or held by a stale agent (orphaned: true); yours first, then by priority (p0 first), ' +
         'then board order; each item has priority, labels, blockedBy, isReady, orphaned and hasNotes but not the notes text, ' +
         'which get_task returns), otherOpenCount ' +
@@ -194,6 +194,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
         protocolVersion: RegisterAgentInput.shape.protocolVersion.describe(
           `Protocol version your AWM instructions declare (e.g. ${AWM_PROTOCOL_VERSION}).`,
+        ),
+        role: RegisterAgentInput.shape.role.describe(
+          "Optional role: 'planner' | 'implementer' | 'reviewer' | 'other' (e.g. the role an orchestrator gave you when " +
+            'delegating). Omitted = keep the stored role.',
         ),
       },
     },
@@ -223,7 +227,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'isReady (all of them done), orphaned (its agent stopped responding; claim_task may take it over) and hasNotes; ' +
         'the notes text is not included: read notes, noteEntries and documents with get_task. ' +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone) and label: "<name>" ("none" = tasks without labels). Archived (old done) tasks are hidden unless ' +
+        'milestone), label: "<name>" ("none" = tasks without labels) and role (the role of the assigned agent). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
@@ -253,6 +257,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               deleted: input.deleted,
               milestone,
               label,
+              role: input.role,
             })
             .map(lean),
         };

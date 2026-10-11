@@ -836,6 +836,39 @@ describe('agent staleness over REST', () => {
     expect((await post({ name: '', project: 'x' })).status).toBe(400);
   });
 
+  it('agent role: register validates and stores it, /agents shows it, ?role= filters task lists', async () => {
+    const post = (body: unknown) =>
+      app.request('/api/agents/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const res = await post({ name: 'roled', project: 'roles', role: 'reviewer' });
+    expect(res.status).toBe(200);
+    const reg = (await res.json()) as { agentId: string; projectId: string; role: string | null };
+    expect(reg.role).toBe('reviewer');
+    expect((await post({ name: 'roled', project: 'roles', role: 'boss' })).status).toBe(400);
+    expect(((await (await post({ name: 'roled', project: 'roles' })).json()) as { role: string }).role).toBe('reviewer');
+
+    const listed = (await (await app.request(`/api/projects/${reg.projectId}/agents`)).json()) as Array<{ role: string | null }>;
+    expect(listed[0]?.role).toBe('reviewer');
+    const all = (await (await app.request('/api/agents')).json()) as Array<{ id: string; role: string | null }>;
+    expect(all.find((a) => a.id === reg.agentId)?.role).toBe('reviewer');
+
+    services.tasks.create({ projectId: reg.projectId, title: 'reviewed', agentId: reg.agentId });
+    services.tasks.create({ projectId: reg.projectId, title: 'other' });
+    const titles = async (qs: string) =>
+      ((await (await app.request(`/api/projects/${reg.projectId}/tasks${qs}`)).json()) as Array<{ title: string }>).map((t) => t.title);
+    expect(await titles('?role=reviewer')).toEqual(['reviewed']);
+    expect(await titles('?role=planner')).toEqual([]);
+    expect((await titles('?role=')).sort()).toEqual(['other', 'reviewed']);
+    expect((await app.request(`/api/projects/${reg.projectId}/tasks?role=boss`)).status).toBe(400);
+    const page = (await (await app.request(`/api/projects/${reg.projectId}/tasks/page?role=reviewer`)).json()) as {
+      items: Array<{ title: string }>;
+    };
+    expect(page.items.map((t) => t.title)).toEqual(['reviewed']);
+  });
+
   it('task and agent JSON carry orphaned and staleAt', async () => {
     const { agent, project } = services.agents.register({ name: 'gone', project: 'demo' });
     const task = services.tasks.create({ projectId: project.id, title: 'T', agentId: agent.id });
