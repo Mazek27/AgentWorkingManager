@@ -2,6 +2,7 @@ import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
+  AGENT_ROLES,
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
@@ -136,6 +137,8 @@ export const agents = sqliteTable(
       .notNull()
       .references(() => projects.id),
     sessionLabel: text('session_label'),
+    /** The agent's role (CONTRACT "Agent roles"); null = none given. */
+    role: text('role', { enum: AGENT_ROLES }),
     registeredAt: text('registered_at').notNull(),
     lastSeenAt: text('last_seen_at').notNull(),
     /** ISO time the stale sweep marked the agent stale; null = not stale. */

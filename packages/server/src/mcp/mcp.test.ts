@@ -498,6 +498,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
   });
 
+  it('instructions cover the optional role and delegation through /awm:awm-delegate (since protocol 24)', async () => {
+    const text = client.getInstructions() ?? '';
+    expect(text).toMatch(/^14\. Roles and delegation: register_agent takes an optional role \(planner \| implementer \| reviewer \| other/m);
+    expect(text).toContain('/awm:awm-delegate');
+    expect(text).toContain('"AWM-Delegate: task=<id> [subtask=<id>] role=<role>"');
+    const { tools } = await client.listTools();
+    const reg = tools.find((t) => t.name === 'register_agent');
+    expect(reg?.description).toContain('role (your stored role or null)');
+    expect(JSON.stringify(reg?.inputSchema)).toContain('implementer');
+    expect(tools.find((t) => t.name === 'list_tasks')?.description).toContain('role (the role of the assigned agent)');
+  });
+
   it('register_agent and list_tasks descriptions name priority, labels and hasNotes', async () => {
     const { tools } = await client.listTools();
     const reg = tools.find((t) => t.name === 'register_agent')?.description ?? '';
@@ -535,6 +547,29 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
     expect(reg.protocolNotice).toContain(`protocol ${AWM_PROTOCOL_VERSION + 1}`);
     expect(reg.protocolNotice).toContain('rebuild and restart AWM');
+  });
+
+  it('register_agent takes an optional role; list_tasks filters by it; a bad role is isError', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'r-impl', project: 'roles-mcp', role: 'implementer' });
+    expect(reg.role).toBe('implementer');
+    const kept = await call<RegisterAgentResult>('register_agent', { name: 'r-impl', project: 'roles-mcp' });
+    expect(kept.role).toBe('implementer');
+    const plain = await call<RegisterAgentResult>('register_agent', { name: 'r-plain', project: 'roles-mcp' });
+    expect(plain.role).toBeNull();
+    await call('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'impl work' });
+    await call('create_task', { projectId: reg.projectId, agentId: plain.agentId, title: 'plain work' });
+    const listed = await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId: reg.projectId, role: 'implementer' });
+    expect(listed.tasks.map((t) => t.title)).toEqual(['impl work']);
+    const bad = (await client.callTool({
+      name: 'register_agent',
+      arguments: { name: 'r-bad', project: 'roles-mcp', role: 'boss' },
+    })) as CallToolResult;
+    expect(bad.isError).toBe(true);
+    const badList = (await client.callTool({
+      name: 'list_tasks',
+      arguments: { projectId: reg.projectId, role: 'boss' },
+    })) as CallToolResult;
+    expect(badList.isError).toBe(true);
   });
 
   it('register_agent rejects non-integer protocolVersion with isError', async () => {

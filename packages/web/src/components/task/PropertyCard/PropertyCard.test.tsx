@@ -11,6 +11,7 @@ const agent: Agent = {
   projectId: 'p1',
   name: 'worktree-ui',
   sessionLabel: null,
+  role: null,
   registeredAt: '2026-10-08T11:00:00.000Z',
   lastSeenAt: '2026-10-08T11:59:50.000Z',
   staleAt: null,

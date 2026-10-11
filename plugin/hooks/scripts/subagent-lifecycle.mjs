@@ -7,6 +7,9 @@
 // - SubagentStop: records the subagent's final message as the subtask's report note, its effort (seconds since
 //   SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is no final
 //   message). Every write may be queued in the outbox.
+// - Delegation (/awm:awm-delegate): a prompt line `AWM-Delegate: task=<id> [subtask=<id>] [role=<role>]` names the
+//   subagent's own AWM task (no subtask is created; the subagent claims and finishes the task itself) or an existing
+//   subtask (used instead of a new one), and the role it is registered with. It works without a current task.
 // - `hooks.subagents: false` in .claude/awm.json turns all of it off (e.g. an orchestrator that gives its subagents
 //   their own AWM tasks).
 import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -30,6 +33,7 @@ import {
   sendOrQueue,
   transcriptUsage,
 } from './lib.mjs';
+import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
@@ -65,9 +69,10 @@ function prunePending(dir, now = Date.now()) {
 function rememberCall(input) {
   const sessionId = input.session_id;
   if (!/^(?:Agent|Task)$/.test(String(input.tool_name || '')) || !input.tool_use_id) return;
-  if (!loadState(sessionId).taskId) return;
   const args = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
   const str = (v) => (typeof v === 'string' ? v : '');
+  // A delegated call (marker in the prompt) is remembered without a current task: it names its own task.
+  if (!loadState(sessionId).taskId && !parseDelegateMarker(str(args.prompt))) return;
   const dir = pendingDir(sessionId);
   prunePending(dir);
   mkdirSync(dir, { recursive: true });
@@ -127,12 +132,15 @@ function claimPending(sessionId, agentType) {
 /** First 8 chars of the agent_id after a leading `agent-` (real ids may all start with it). */
 const subagentSuffix = (id) => String(id).replace(/^agent-/i, '').slice(0, 8) || String(id).slice(0, 8);
 
-/** Subtask title: first non-empty prompt line, else the description, else `Subagent (<type>)`; one line, max 120. */
+/**
+ * Subtask title: first non-empty prompt line (a delegation marker line skipped), else the description, else
+ * `Subagent (<type>)`; one line, max 120.
+ */
 function subtaskTitle(pending, agentType) {
   const firstLine = String((pending && pending.prompt) || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .find(Boolean);
+    .find((l) => l && !isDelegateMarkerLine(l));
   const description = String((pending && pending.description) || '').trim();
   const raw = firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent');
   return clip(raw.replace(/\s+/g, ' ').trim(), TITLE_MAX);
@@ -143,24 +151,30 @@ async function subagentStart(input) {
   const subagentId = input.agent_id;
   if (!subagentId) return;
   const state = loadState(sessionId);
-  if (!state.taskId || !state.agentId) return;
-  const taskId = state.taskId;
   const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
-  const title = subtaskTitle(claimPending(sessionId, agentType), agentType);
+  const pending = claimPending(sessionId, agentType);
+  const delegated = parseDelegateMarker(pending && pending.prompt);
+  // Without a delegation marker the subagent becomes a step of the session's current task.
+  if (!delegated && (!state.taskId || !state.agentId)) return;
+  const taskId = delegated ? delegated.taskId : state.taskId;
+  const title = subtaskTitle(pending, agentType);
 
-  let subtaskId;
-  try {
-    const created = await api(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
-      method: 'POST',
-      body: { titles: [title] },
-      headers: agentHeaders(state.agentId),
-    });
-    subtaskId = Array.isArray(created) && created[0] && typeof created[0].id === 'string' ? created[0].id : '';
-  } catch (err) {
-    debug(`subagent subtask not created: ${errText(err)}`);
-    return;
+  // Delegated: its own task (no subtask) or the named subtask; otherwise a new subtask of the current task.
+  let subtaskId = delegated ? delegated.subtaskId : null;
+  if (!delegated) {
+    try {
+      const created = await api(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+        method: 'POST',
+        body: { titles: [title] },
+        headers: agentHeaders(state.agentId),
+      });
+      subtaskId = Array.isArray(created) && created[0] && typeof created[0].id === 'string' ? created[0].id : '';
+    } catch (err) {
+      debug(`subagent subtask not created: ${errText(err)}`);
+      return;
+    }
+    if (!subtaskId) return;
   }
-  if (!subtaskId) return;
 
   const name = `${state.agentName || agentName(sessionId)}/sub-${subagentSuffix(subagentId)}`;
   const identity = projectIdentity(input.cwd || process.cwd());
@@ -173,6 +187,7 @@ async function subagentStart(input) {
         project: state.projectName || identity.name,
         rootPath: identity.rootPath || undefined,
         protocolVersion: PROTOCOL_VERSION,
+        ...(delegated && delegated.role ? { role: delegated.role } : {}),
       },
     });
     if (r && typeof r.agentId === 'string') registered = r;
@@ -182,36 +197,50 @@ async function subagentStart(input) {
   const subAgentId = registered ? registered.agentId : null;
 
   // Saved before the PATCH: a hook killed during the PATCH (or an outbox replay) still leaves a mapping that
-  // SubagentStop can close.
+  // SubagentStop can close. A delegated subagent with its own task has subtaskId null (nothing to close).
   saveSubagent(sessionId, subagentId, {
-    subtaskId,
+    subtaskId: subtaskId || null,
     taskId,
     agentId: subAgentId,
     agentName: registered ? name : null,
     title,
     startedAt: new Date().toISOString(),
+    ...(delegated ? { delegated: true, role: delegated.role } : {}),
   });
 
-  try {
-    await sendOrQueue(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
-      method: 'PATCH',
-      body: { status: 'in_progress' },
-      agentId: subAgentId || state.agentId,
-      sessionId,
-    });
-  } catch (err) {
-    debug(`subagent subtask not set in_progress: ${errText(err)}`);
+  if (subtaskId) {
+    try {
+      await sendOrQueue(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
+        method: 'PATCH',
+        body: { status: 'in_progress' },
+        agentId: subAgentId || state.agentId,
+        sessionId,
+      });
+    } catch (err) {
+      debug(`subagent subtask not set in_progress: ${errText(err)}`);
+    }
   }
 
   const lines = [];
   if (registered) {
+    const role = delegated && delegated.role ? ` with role ${delegated.role}` : '';
     lines.push(
-      `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId}) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
+      `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId})${role} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
     );
   }
-  lines.push(
-    `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
-  );
+  if (delegated && !subtaskId) {
+    lines.push(
+      `Your AWM task is #${taskId} (delegated to you): claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to this task.`,
+    );
+  } else if (delegated) {
+    lines.push(
+      `Your step is subtask #${subtaskId} of task #${taskId} (delegated to you): use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
+    );
+  } else {
+    lines.push(
+      `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
+    );
+  }
   emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: lines.join(' ') } });
 }
 
@@ -219,7 +248,12 @@ async function subagentStop(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
   const sub = loadSubagent(sessionId, subagentId);
-  if (!sub || !sub.subtaskId || !sub.taskId) return;
+  if (!sub) return;
+  // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
+  if (!sub.subtaskId || !sub.taskId) {
+    if (sub.delegated) removeSubagent(sessionId, subagentId);
+    return;
+  }
   const agentId = sub.agentId || loadState(sessionId).agentId;
   const report = typeof input.last_assistant_message === 'string' ? input.last_assistant_message.trim() : '';
   const agentType = typeof input.agent_type === 'string' && input.agent_type ? input.agent_type : 'subagent';
