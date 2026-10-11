@@ -170,6 +170,15 @@ async function readIfExists(file: string): Promise<string | null> {
   return existsSync(file) ? readFile(file, 'utf8') : null;
 }
 
+/** Content of .claude/awm.json; a directory (or anything else unreadable) of that name reads as unusable text, never throws. */
+async function readRepoSettingsRaw(file: string): Promise<string | null> {
+  try {
+    return await readIfExists(file);
+  } catch {
+    return '<not a readable file>';
+  }
+}
+
 const toLf = (s: string) => s.replace(/\r\n/g, '\n');
 
 /** Locates and classifies the AWM block in a CLAUDE.md (null = no file). CRLF is compared as LF. */
@@ -517,7 +526,7 @@ export async function runCheck(opts: {
     tokenHeader = { state: 'other', message: (err as Error).message };
   }
   const repoSettingsPath = path.join(targetDir, REPO_SETTINGS_FILE);
-  const repoSettings = { path: repoSettingsPath, ...inspectRepoSettings(await readIfExists(repoSettingsPath)) };
+  const repoSettings = { path: repoSettingsPath, ...inspectRepoSettings(await readRepoSettingsRaw(repoSettingsPath)) };
   return {
     claudeMdPath,
     state: info.state,
@@ -630,7 +639,7 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
   const nextMd = removeBlock(md);
   const config = await readJsonObject(mcpJsonPath);
   const settings = await readJsonObject(settingsPath);
-  const repoSettingsRaw = await readIfExists(path.join(targetDir, REPO_SETTINGS_FILE));
+  const repoSettingsRaw = await readRepoSettingsRaw(path.join(targetDir, REPO_SETTINGS_FILE));
 
   // .mcp.json
   let mcpJson: RemoveAction = 'absent';

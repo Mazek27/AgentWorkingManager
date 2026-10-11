@@ -56,7 +56,7 @@ describe('isDefaultRepoSettings', () => {
   it('is true for the default text and false after any edit', () => {
     expect(isDefaultRepoSettings(defaultRepoSettingsText())).toBe(true);
     expect(isDefaultRepoSettings(JSON.stringify(DEFAULT_REPO_SETTINGS))).toBe(true);
-    expect(isDefaultRepoSettings(defaultRepoSettingsText().replace('false', 'true'))).toBe(false);
+    expect(isDefaultRepoSettings(JSON.stringify({ ...DEFAULT_REPO_SETTINGS, autoClaim: true }, null, 2))).toBe(false);
     expect(isDefaultRepoSettings(JSON.stringify({ ...DEFAULT_REPO_SETTINGS, project: 'x' }))).toBe(false);
     expect(isDefaultRepoSettings('{}')).toBe(false);
     expect(isDefaultRepoSettings('garbage')).toBe(false);
@@ -64,6 +64,6 @@ describe('isDefaultRepoSettings', () => {
 
   it('ignores a leading BOM (an editor that saved the defaults with one did not customise them)', () => {
     expect(isDefaultRepoSettings(`﻿${defaultRepoSettingsText()}`)).toBe(true);
-    expect(isDefaultRepoSettings(`﻿${defaultRepoSettingsText().replace('false', 'true')}`)).toBe(false);
+    expect(isDefaultRepoSettings(`﻿${JSON.stringify({ ...DEFAULT_REPO_SETTINGS, autoClaim: true }, null, 2)}`)).toBe(false);
   });
 });

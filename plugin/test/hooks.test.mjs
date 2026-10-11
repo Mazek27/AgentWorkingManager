@@ -3820,6 +3820,14 @@ describe('repo settings (.claude/awm.json)', () => {
       expect(ctx.indexOf(LINE)).toBeLessThan(ctx.indexOf(`Protocol v${PROTOCOL_VERSION}`));
     });
 
+    it('autoClaim re-renders the claimed task in the open list as in_progress and not held by anyone', async () => {
+      settings({ autoClaim: true });
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs6b', cwd: repo, source: 'startup' });
+      const ctx = json.hookSpecificOutput.additionalContext;
+      expect(ctx).toMatch(/- \[in_progress\] Write docs [^\n]*#t2$/m);
+      expect(ctx).not.toContain('- [todo] Write docs');
+    });
+
     it('no claim on resume, with a current task, without autoClaim, or when the claim fails', async () => {
       settings({ autoClaim: true });
       await runHook('session-start.mjs', { session_id: 'rs7', cwd: repo, source: 'resume' });
