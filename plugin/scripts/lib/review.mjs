@@ -122,7 +122,8 @@ function effective(f, title) {
  *   created; the others are skipped (`existingStatus` is `batch` for a duplicate within the batch). Existing titles are
  *   read against the finding's own file first, so paths with spaces still match;
  * - `attach` is `[{ subtaskId, text }]`: a skipped finding with a `scenario` whose existing subtask has no notes yet
- *   gets its scenario as a note (once per subtask), so a scenario lost to an earlier partial failure is not lost for good;
+ *   gets its scenario as a note (once per subtask; only the exact same file, line and summary, never a near-line or
+ *   hand-made subtask), so a scenario lost to an earlier partial failure is not lost for good;
  * - `others` are the uncertain and rejected findings (never filed).
  */
 export function planApply(findings, subtasks) {
@@ -149,7 +150,7 @@ export function planApply(findings, subtasks) {
     if (hit) {
       skipped.push({ title, existingTitle: hit.title, existingStatus: hit.status });
       const hasNotes = typeof hit.notes === 'string' && hit.notes.trim() !== '';
-      if (f.scenario && hit.id && !hasNotes && !attached.has(hit.id)) {
+      if (f.scenario && hit.id && !hasNotes && !attached.has(hit.id) && isSameFinding(eff, hit.parsed)) {
         attached.add(hit.id);
         attach.push({ subtaskId: hit.id, text: f.scenario });
       }
@@ -164,6 +165,13 @@ export function planApply(findings, subtasks) {
     batch.push({ title, parsed: eff });
   }
   return { create, skipped, attach, others };
+}
+
+/** The exact finding (same file, same line, same summary up to case/spacing), not merely a near-line or similar one. */
+function isSameFinding(eff, parsed) {
+  if (!parsed || normFile(eff.file) !== normFile(parsed.file)) return false;
+  if ((eff.line ?? null) !== (parsed.line ?? null)) return false;
+  return normalizeSummary(eff.summary) === normalizeSummary(parsed.summary);
 }
 
 /** isDuplicate that tolerates a title that does not parse (null). */

@@ -11,12 +11,20 @@ import {
   commitsSince,
   diffFiles,
   git,
+  linkedCommitsOf,
   parseNumstatZ,
   repoRoot,
   resolveBase,
   uncommittedFiles,
 } from '../scripts/lib/git.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+
+describe('linkedCommitsOf', () => {
+  it('task commits first, then subtask commits, de-duplicated', () => {
+    expect(linkedCommitsOf({ commits: ['a', 'b'], subtasks: [{ commits: ['b', 'c'] }, { commits: undefined }, {}] })).toEqual(['a', 'b', 'c']);
+    expect(linkedCommitsOf({})).toEqual([]);
+  });
+});
 
 describe('parseArgs', () => {
   const spec = { values: ['task', 'awm-url', 'base'], booleans: ['yes'] };
@@ -370,6 +378,13 @@ describe.skipIf(!HAS_GIT)('git helpers on a temporary repository', () => {
     expect(commitsSince(sub, c1, 50, { top, head: false })).toEqual([]);
     expect(resolveBase({ cwd: top, since: '2026-01-02T12:00:00.000Z', head: true }).sha).toBe(c2);
     expect(resolveBase({ cwd: top, since: '2026-01-02T12:00:00.000Z', head: false }).source).toBe('root');
+  });
+
+  it('ignores a non-boolean head hint and rejects a base that is not a sha', () => {
+    expect(commitsSince(r.repo, c1, 50, { head: 'garbage' })).toEqual(commitsSince(r.repo, c1));
+    expect(() => commitsSince(r.repo, '--output=x')).toThrow(GitError);
+    expect(() => diffFiles(r.repo, '--output=x')).toThrow(GitError);
+    expect(() => diffFiles(r.repo, 'HEAD; rm')).toThrow('invalid base sha');
   });
 
   it('a repository without commits: no commits, no crash', () => {
