@@ -166,7 +166,7 @@ describe('showToast', () => {
     expect(showToast('a', 'b', { platform: 'aix', spawnFn })).toBe(false);
     expect(spawnFn.calls).toHaveLength(0);
     process.env.AWM_TOAST_LOG = join(dir, 'missing-dir', 'sub', 'toasts.log');
-    expect(() => showToast('a', 'b')).not.toThrow();
+    expect(showToast('a', 'b')).toBe(false);
   });
 });
 
