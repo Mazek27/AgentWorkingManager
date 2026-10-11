@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
+import { RESTORE_AFFECTED_TASKS_MAX, StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
 import type { Activity, Project, WebhookEnvelope } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { subtasks, tasks } from '../db/schema.js';
@@ -25,6 +25,23 @@ export function uiUrl(publicUrl: string | null | undefined, projectId: string, t
 function capSize(env: WebhookEnvelope): WebhookEnvelope {
   if (Buffer.byteLength(JSON.stringify(env)) <= WEBHOOK_LIMITS.envelopeMaxBytes) return env;
   return { ...env, data: { truncated: true } };
+}
+
+/** Keys of a `project.restored` row a webhook gets (ProjectRestoredWebhookData): never `backupPath` (a local server path). */
+const RESTORED_WEBHOOK_KEYS = ['at', 'changes', 'tasks', 'subtasks', 'counts', 'affectedTasks', 'affectedTasksTotal'] as const;
+
+/**
+ * `data` of an activity row's envelope: the payload without undo data; a `project.restored` row is cut to its summary
+ * (whitelisted keys, `affectedTasks` capped at RESTORE_AFFECTED_TASKS_MAX), so the backup path and anything internal
+ * added later stay out.
+ */
+export function webhookData(row: Pick<Activity, 'type' | 'payload'>): Record<string, unknown> {
+  const data = withoutUndoData(row.payload);
+  if (row.type !== 'project.restored') return data;
+  const out: Record<string, unknown> = {};
+  for (const k of RESTORED_WEBHOOK_KEYS) if (Object.hasOwn(data, k)) out[k] = data[k];
+  if (Array.isArray(out.affectedTasks)) out.affectedTasks = out.affectedTasks.slice(0, RESTORE_AFFECTED_TASKS_MAX);
+  return out;
 }
 
 const titleFrom = (payload: Record<string, unknown>) => (typeof payload.title === 'string' ? payload.title : null);
@@ -71,7 +88,7 @@ export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id'
     task,
     subtask,
     agent: row.agentId ? { id: row.agentId, name: row.agentName ?? row.agentId } : null,
-    data: truncateStrings(withoutUndoData(row.payload)) as Record<string, unknown>,
+    data: truncateStrings(webhookData(row)) as Record<string, unknown>,
     url: uiUrl(publicUrl, project.id, row.taskId),
   });
 }
