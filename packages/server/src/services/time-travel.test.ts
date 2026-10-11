@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TimeTravelBoardSchema, type ServerEvent } from '@awm/shared';
+import { CreateWebhookInput, TimeTravelBoardSchema, type ServerEvent } from '@awm/shared';
 import { openDb, type Db } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -759,6 +759,49 @@ describe('restore', () => {
     expect(svc.messages.read({ agentId: bob.id }).messages).toEqual([]);
     // The restore's row first, then the message.
     expect(svc.activity.listForProject(projectId, 2).map((r) => r.type)).toEqual(['message.posted', 'project.restored']);
+  });
+
+  it('logs a summary (counts per kind, affected tasks) and sends webhooks that summary without the backup path', async () => {
+    const { project } = svc.agents.register({ name: 'w', project: 'hooked' });
+    const projectId = project.id;
+    svc.webhooks.create(
+      projectId,
+      CreateWebhookInput.parse({ name: 'h', url: 'https://hooks.example.com/x', events: ['project.restored'] }),
+    );
+    const a = svc.tasks.create({ projectId, title: 'A', subtasks: ['one'] });
+    const b = svc.tasks.create({ projectId, title: 'B' });
+    svc.tasks.delete(b.id);
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(a.id, { title: 'A2' });
+    svc.subtasks.add(a.id, { titles: ['two'] });
+    svc.tasks.restore(b.id);
+    const c = svc.tasks.create({ projectId, title: 'C' });
+    tick();
+    const preview = svc.timeTravel.board(projectId, at);
+    const result = await svc.timeTravel.restore(projectId, at, preview.restore.token);
+
+    const row = svc.activity.listForProject(projectId, 10).find((r) => r.type === 'project.restored')!;
+    const summary = {
+      at,
+      changes: 4,
+      tasks: 3,
+      subtasks: 1,
+      counts: { tasks: { trashed: 2, restored: 0, updated: 1 }, subtasks: { trashed: 1, restored: 0, updated: 0 } },
+      affectedTasks: [
+        { id: a.id, title: 'A' },
+        { id: b.id, title: 'B' },
+        { id: c.id, title: 'C' },
+      ],
+      affectedTasksTotal: 3,
+    };
+    expect(row.payload).toEqual({ ...summary, backupPath: result.backupPath });
+    const deliveries = sqlite.prepare("SELECT envelope FROM webhook_deliveries WHERE event = 'project.restored'").all() as { envelope: string }[];
+    expect(deliveries).toHaveLength(1);
+    const envelope = JSON.parse(deliveries[0]!.envelope) as { data: Record<string, unknown> };
+    expect(envelope.data).toEqual(summary);
+    expect(deliveries[0]!.envelope).not.toContain('awm-pre-restore');
   });
 
   it('nothing to restore is a 409', async () => {
