@@ -581,4 +581,12 @@ ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE subtasks ADD COLUMN effort TEXT;
 `,
   },
+  {
+    // Agent roles (CONTRACT "Agent roles"): nullable, additive (expand-safe); existing agents read as null. The CHECK
+    // keeps the values to the AGENT_ROLES of @awm/shared.
+    id: '0030_agent_role',
+    sql: `
+ALTER TABLE agents ADD COLUMN role TEXT CHECK (role IS NULL OR role IN ('planner', 'implementer', 'reviewer', 'other'));
+`,
+  },
 ];

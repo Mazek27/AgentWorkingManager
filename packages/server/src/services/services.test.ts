@@ -85,6 +85,43 @@ describe('agents', () => {
     expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
   });
 
+  it('register stores the optional role, keeps it when omitted and replaces it when given (CONTRACT "Agent roles")', () => {
+    const first = svc.agents.register({ name: 'alice', project: 'demo', role: 'implementer' });
+    expect(first.agent.role).toBe('implementer');
+    expect(svc.activity.listForProject(first.project.id, 1)[0]?.payload).toMatchObject({ role: 'implementer' });
+    expect(register().agent.role).toBe('implementer');
+    const changed = svc.agents.register({ name: 'alice', project: 'demo', role: 'reviewer' });
+    expect(changed.agent.id).toBe(first.agent.id);
+    expect(svc.agents.get(first.agent.id)?.role).toBe('reviewer');
+    expect(register('bob').agent.role).toBeNull();
+    expect(svc.agents.list(first.project.id).map((a) => [a.name, a.role])).toEqual(
+      expect.arrayContaining([
+        ['alice', 'reviewer'],
+        ['bob', null],
+      ]),
+    );
+  });
+
+  it('task lists filter by the role of the assigned agent', () => {
+    const impl = svc.agents.register({ name: 'impl', project: 'demo', role: 'implementer' });
+    const rev = svc.agents.register({ name: 'rev', project: 'demo', role: 'reviewer' });
+    const none = svc.agents.register({ name: 'plain', project: 'demo' });
+    const projectId = impl.project.id;
+    svc.tasks.create({ projectId, title: 'by impl', agentId: impl.agent.id });
+    svc.tasks.create({ projectId, title: 'by rev', agentId: rev.agent.id });
+    svc.tasks.create({ projectId, title: 'by plain', agentId: none.agent.id });
+    svc.tasks.create({ projectId, title: 'unassigned' });
+    const titles = (role?: 'implementer' | 'reviewer' | 'planner') =>
+      svc.tasks.list(projectId, { role }).map((t) => t.title).sort();
+    expect(titles('implementer')).toEqual(['by impl']);
+    expect(titles('reviewer')).toEqual(['by rev']);
+    expect(titles('planner')).toEqual([]);
+    expect(titles()).toHaveLength(4);
+    const page = svc.tasks.page(projectId, TaskPageQuerySchema.parse({ role: 'reviewer' }));
+    expect(page.items.map((t) => t.title)).toEqual(['by rev']);
+    expect(page.items[0]?.assignedAgent?.role).toBe('reviewer');
+  });
+
   it('register reuses an agent with the same name+project and bumps lastSeenAt', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));

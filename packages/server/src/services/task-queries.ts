@@ -448,7 +448,7 @@ function labelMatch(label: 'none' | string[]): SQL {
 
 /**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list, priority
- * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * Values are bound parameters.
@@ -460,6 +460,9 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.status?.length ? inArray(tasks.status, filter.status) : undefined,
     filter.priority?.length ? inArray(tasks.priority, filter.priority) : undefined,
     filter.label === undefined ? undefined : labelMatch(filter.label),
+    filter.role === undefined
+      ? undefined
+      : sql`EXISTS (SELECT 1 FROM ${agents} WHERE ${agents.id} = ${tasks.assignedAgentId} AND ${agents.role} = ${filter.role})`,
     filter.agent === undefined
       ? undefined
       : filter.agent === 'none'
