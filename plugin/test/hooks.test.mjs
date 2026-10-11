@@ -1964,6 +1964,16 @@ describe('dedupe (plugin + awm init hooks)', () => {
     await runHook('stop-reminder.mjs', stopPayload('d5'));
     expect(readdirSync(lockDir).sort()).toEqual(['new.lock']);
   });
+
+  it('Stop also prunes the statusline cache older than an hour', async () => {
+    const cacheDir = join(awmHome, 'statusline');
+    mkdirSync(cacheDir, { recursive: true });
+    for (const n of ['old.json', 'new.json', 'old.json.123.tmp', 'keep.txt']) writeFileSync(join(cacheDir, n), '{}');
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const n of ['old.json', 'old.json.123.tmp', 'keep.txt']) utimesSync(join(cacheDir, n), old, old);
+    await runHook('stop-reminder.mjs', stopPayload('d6'));
+    expect(readdirSync(cacheDir).sort()).toEqual(['keep.txt', 'new.json']);
+  });
 });
 
 describe('--awm-url', () => {
