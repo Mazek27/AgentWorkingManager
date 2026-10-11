@@ -24,8 +24,8 @@ Make the AWM plugin more useful in daily work without changing the agent protoco
 | `esdwioF0ltMN` | `/awm:awm-ask` and the Notification toast | `plugin/skills/awm-ask/SKILL.md`, `plugin/hooks/scripts/{notify,toast}.mjs`, `plugin/scripts/awm-notify.mjs`, `plugin/hooks/hooks.json` |
 | `6ngjaZMTx4KH` | statusline and `awm init --statusline` | `plugin/statusline/{awm-status,format}.mjs`, `packages/server/src/cli/{statusline,init,hooks}.ts`, `packages/server/src/cli.ts` |
 
-Out of scope: `SaUAWyxYbtVH` waits for the merge of the concurrent plugin-hooks branch (it builds on the `gate` /
-`dodAutoConfirm` keys of the same `.claude/awm.json`).
+Out of scope at first: `SaUAWyxYbtVH` waited for the merge of the concurrent plugin-hooks branch (it builds on the
+`SubagentStart` / `SubagentStop` hook). It shipped later, see "Agent roles and `/awm:awm-delegate`" below.
 
 ## What was built
 
@@ -93,6 +93,26 @@ Per "Protocol versioning" in `docs/CONTRACT.md` a bump is for changed agent beha
 
 Only the plugin got a feature minor bump, 0.29.0 (`plugin.json`, `package.json`, `marketplace.json`, kept equal; 0.27.0, 0.27.1 and 0.28.0 were taken
 by other branches that merged first).
+
+## Agent roles and `/awm:awm-delegate` (`SaUAWyxYbtVH`, protocol 24, plugin 0.32.0)
+
+| AWM task | Feature | Main files |
+|---|---|---|
+| `SaUAWyxYbtVH` | agent roles on the server and web, `/awm:awm-delegate` | `packages/server/src/db/migrations.ts` (`0030_agent_role`), `packages/server/src/services/{agents,task-queries}.ts`, `packages/web/src/components/agents/AgentRoleBadge/`, `packages/web/src/lib/{agentRoles,taskFilters}.ts`, `plugin/skills/awm-delegate/SKILL.md`, `plugin/scripts/awm-delegate.mjs`, `plugin/scripts/lib/delegate.mjs`, `plugin/hooks/scripts/{delegate-marker,subagent-lifecycle}.mjs` |
+
+- Server: `agents.role` (`planner` | `implementer` | `reviewer` | `other`, nullable, additive migration); `register_agent` /
+  `POST /api/agents/register` take an optional `role` (re-registering replaces it, omitting keeps it); `?role=` on the task
+  lists and `list_tasks` `role` filter by the assignee's role (CONTRACT "Agent roles").
+- Web: a role badge on the Agents page, a Role select in the List filters and the Board's "More filters" (URL `role`,
+  also stored by saved views).
+- Plugin: the skill creates the subagent's task (unassigned, so the subagent claims it) or a subtask of the current task,
+  gets the prompt header from `awm-delegate.mjs brief`, launches the subagent and reads its handoff with `get_task`. The
+  header's first line, `AWM-Delegate: task=<id> [subtask=<id>] role=<role>`, is the contract with the `SubagentStart`
+  hook: it registers the subagent with the role and binds it to that task or subtask instead of creating a new subtask.
+  The marker parser lives in `hooks/scripts/delegate-marker.mjs` (dependency-free) and is re-exported by
+  `scripts/lib/delegate.mjs`.
+- Protocol 24: the MCP instructions and the plugin protocol lines mention the optional `role` and that delegation goes
+  through `/awm:awm-delegate`.
 
 ## Known limitations
 
