@@ -1583,6 +1583,13 @@ describe('task templates over REST', () => {
     expect(await patched.json()).toMatchObject({ enabled: false, nextRunAt: null, template: null, templateId: null, labels: ['chore'], timezone: 'Europe/Warsaw' });
     expect((await app.request(`/api/schedules/${s.id}`, json('PATCH', { labels: ['nope'] }))).status).toBe(404);
     expect((await app.request('/api/schedules/nope', json('PATCH', { enabled: true }))).status).toBe(404);
+    // Schedule + template labels over the per-task max: 409 (every run would fail).
+    const many = Array.from({ length: 10 }, (_, i) => `m${i}`);
+    for (const name of many) await app.request(`/api/projects/${p.id}/labels`, json('POST', { name }));
+    await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'tagged', subtasks: ['x'], labels: ['chore'] }));
+    const over = await app.request(`/api/schedules/${s.id}`, json('PATCH', { template: 'tagged', labels: many }));
+    expect(over.status).toBe(409);
+    expect(JSON.stringify(await over.json())).toContain("including the template's");
 
     const run = await app.request(`/api/schedules/${s.id}/run`, { method: 'POST' });
     expect(run.status).toBe(201);
