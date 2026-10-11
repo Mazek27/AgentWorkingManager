@@ -3,7 +3,9 @@ import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, type ProjectDig
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
+import { digestEnvelope } from '../webhooks/envelope.js';
 import { renderBody } from '../webhooks/format.js';
+import { digestDeliveryData } from './digest.js';
 import { mdEscape, renderDigestMarkdown } from './digest-markdown.js';
 import { createServices, type Services } from './index.js';
 
@@ -229,6 +231,37 @@ describe('digest.build', () => {
     expect(discord.content).toContain(`## In review (${DIGEST_LIMITS.listMax + 2})`);
   });
 
+  it('review gate: closed credit goes to the submitting agent, waiting since = the move to in_review, no blocked steps of reviewed tasks', () => {
+    const { project, agent, actor } = setup();
+    svc.projects.update(project.id, { reviewRequired: true });
+    at('2026-09-30T09:00:00Z');
+    const t = svc.tasks.create({ projectId: project.id, title: 'Gated', subtasks: ['step'] });
+    svc.tasks.claim(t.id, agent.id);
+    at('2026-09-30T10:00:00Z');
+    svc.tasks.update(t.id, { status: 'in_review' }, actor); // before the window: alice has no activity in it
+    at('2026-10-02T10:00:00Z');
+    svc.tasks.update(t.id, { status: 'done' }); // the human approves inside the window
+    at('2026-10-01T09:00:00Z');
+    const waiting = svc.tasks.create({ projectId: project.id, title: 'Waiting', subtasks: ['flaky'] });
+    svc.tasks.claim(waiting.id, agent.id);
+    svc.subtasks.update(svc.tasks.get(waiting.id)!.subtasks[0]!.id, { status: 'blocked' }, actor);
+    at('2026-10-01T10:00:00Z');
+    svc.tasks.update(waiting.id, { status: 'in_review' }, actor);
+    at('2026-10-03T10:00:00Z');
+    svc.tasks.update(waiting.id, { description: 'edited later' }); // bumps updatedAt
+    at('2026-10-05T08:00:00Z');
+
+    const d = ProjectDigestSchema.parse(svc.digest.build(project.id, { since: '2026-10-02', until: '2026-10-04' }));
+    expect(d.closed.items).toEqual([expect.objectContaining({ title: 'Gated', completedAt: '2026-10-02T10:00:00.000Z', completedBy: 'alice' })]);
+    expect(d.agents.items).toContainEqual({ agentId: agent.id, name: 'alice', changes: 0, tasksClosed: 1, commits: 0 });
+    expect(d.inReview.items).toEqual([expect.objectContaining({ title: 'Waiting', waitingSince: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-03T10:00:00.000Z' })]);
+    expect(renderDigestMarkdown(d)).toContain('waiting since 2026-10-01 10:00');
+    expect(d.blocked).toEqual({ total: 0, items: [] });
+    // Sent back: the step's blocker shows again.
+    svc.tasks.returnFromReview(waiting.id, { comment: 'flaky step' });
+    expect(svc.digest.build(project.id).blocked.total).toBe(1);
+  });
+
   it('leaves the review gate out for a project without tasks in review', () => {
     const { project } = seedWeek();
     const d = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
@@ -363,6 +396,46 @@ describe('digest delivery', () => {
     });
     expect(String(detail.envelope.data.markdown)).toContain('## Closed (1)');
     expect(events.some((e) => e.type === 'webhook.changed' && e.webhookId === w.id)).toBe(true);
+  });
+
+  it('sendNow with an explicit since / until reports exactly that window (date-only until = the whole day)', () => {
+    const { project } = seedWeek();
+    const w = hook(project.id);
+    const data = (since: string, until: string) => svc.webhooks.getDelivery(svc.digest.sendNow(project.id, { webhookId: w.id, since, until }).id).envelope.data;
+    expect(data('2026-09-28', '2026-10-01')).toMatchObject({
+      since: '2026-09-28T00:00:00.000Z',
+      until: '2026-10-02T00:00:00.000Z',
+      counts: { closed: 1, opened: 2 },
+    });
+    // An instant `until` is exclusive: "Ship login" closed at 2026-10-02T09:00 falls into the next window.
+    expect(data('2026-10-01T00:00:00Z', '2026-10-02T09:00:00Z')).toMatchObject({ until: '2026-10-02T09:00:00.000Z', counts: { closed: 0, opened: 1 } });
+    expect(data('2026-10-02T09:00:00Z', '2026-10-02T09:00:01Z')).toMatchObject({ counts: { closed: 1, opened: 0 } });
+    expect(() => svc.digest.sendNow(project.id, { webhookId: w.id, since: '2026-10-03', until: '2026-10-01' })).toThrow(InvalidInputError);
+  });
+
+  it('an empty digest stays whole in the envelope (capSize keeps data)', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    const d = svc.digest.build(project.id);
+    const env = svc.webhooks.getDelivery(svc.digest.sendNow(project.id, { webhookId: w.id }).id).envelope;
+    expect(env.data).toEqual(digestDeliveryData({ ...d, generatedAt: env.occurredAt }));
+    expect(env.data).not.toHaveProperty('truncated');
+    expect(String(env.data.markdown)).toContain('_Nothing to report for this period._');
+    expect(digestEnvelope(project, null, d.generatedAt, digestDeliveryData(d)).data).toEqual(digestDeliveryData(d));
+  });
+
+  it('a scheduled run changes only the run bookkeeping, so the open settings form keeps its unsaved edits', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    const before = svc.digest.setSettings(project.id, { cron: '0 9 * * *', timezone: 'Europe/Warsaw', webhookId: w.id });
+    expect(svc.digest.runDue(new Date('2026-10-06T07:30:00Z')).sent).toHaveLength(1);
+    const after = svc.digest.getSettings(project.id)!;
+    expect(after.lastRunAt).not.toBe(before.lastRunAt);
+    expect(after.nextRunAt).not.toBe(before.nextRunAt);
+    // The web form's key (lib/digest digestFormKey) is built from exactly these: they must not move.
+    const { lastRunAt: _a, nextRunAt: _b, updatedAt: _c, ...config } = after;
+    const { lastRunAt: _d, nextRunAt: _e, updatedAt: _f, ...configBefore } = before;
+    expect(config).toEqual(configBefore);
   });
 
   it('sendNow: 409 without a webhook or with a disabled one, 400 for a foreign webhook', () => {

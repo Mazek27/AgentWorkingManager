@@ -75,6 +75,16 @@ describe('pickFilesToOpen', () => {
     expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['ok.ts']);
   });
 
+  it('de-duplicates case-insensitively, keeping the first spelling', () => {
+    const t = task({ summary: { changed: 'x', remaining: '', files: ['Src/A.ts'], agentName: null, createdAt: 'x' }, files: ['src/a.ts', 'SRC/A.TS', 'src/b.ts'] });
+    expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['Src/A.ts', 'src/b.ts']);
+  });
+
+  it('drops NTFS alternate data streams and any name with a colon', () => {
+    const t = task({ files: ['a.ts:stream', 'dir/b.ts::$DATA', 'dir/c:d.ts', 'ok.ts'] });
+    expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['ok.ts']);
+  });
+
   it('drops files that do not exist (exists returns false)', () => {
     const t = task({ files: ['gone.ts', 'here.ts'] });
     const exists = (p) => (p === 'here.ts' ? { size: 1 } : false);
@@ -456,6 +466,21 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     expect(r.stdout).toContain('Picked from session state (last updated 2026-03-01T12:00:00.000Z; agent ag-new): confirm with the user.');
     expect(r.stdout).toContain("# Resume #t1 'Fix login'");
     expect(requests.map((q) => q.url)).toEqual(['/api/tasks/t1?activityLimit=0']);
+  });
+
+  it('--latest on a task held by another agent still prints the digest (read-only, holder shown)', async () => {
+    const { repo } = setup();
+    routes['GET /api/tasks/t9?activityLimit=0'] = () => [200, task({ id: 't9', title: 'Foreign', assignedAgentId: 'other', assignedAgent: { id: 'other', name: 'claude-code-other', staleAt: null } })];
+    const sessions = join(dir, 'sessions');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, 'foreign.json'), JSON.stringify({ taskId: 't9', projectName: 'REPO Ż', updatedAt: '2026-05-01T00:00:00.000Z', agentName: 'claude-code-other' }));
+    const r = await runResume(['--latest'], { cwd: repo.repo });
+    expect(r.stderr).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("# Resume #t9 'Foreign'");
+    expect(r.stdout).toContain('Holder: claude-code-other (live)');
+    expect(r.stdout).toContain('Picked from session state');
+    expect(requests.every((q) => q.method === 'GET')).toBe(true);
   });
 
   it('never offers a file reached through a symlink that leaves the repository', async (ctx) => {

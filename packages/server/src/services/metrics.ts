@@ -70,6 +70,8 @@ interface Track {
   /** Latest transition to done (creation in `done` counts) and who made it. */
   doneAt: number | null;
   doneBy: Actor | null;
+  /** Who made the latest transition to `in_review` (review gate). */
+  reviewBy: Actor | null;
   firstInProgressAt: number | null;
 }
 
@@ -132,6 +134,7 @@ function replayStatus(input: ReplayInput) {
     touched: false,
     doneAt: status === 'done' ? since : null,
     doneBy: status === 'done' ? actor : null,
+    reviewBy: status === 'in_review' ? actor : null,
     firstInProgressAt: status === 'in_progress' ? since : null,
   });
 
@@ -152,12 +155,15 @@ function replayStatus(input: ReplayInput) {
   const transition = (tr: Track, to: Status, t: number, actor: Actor) => {
     if (tr.closed || to === tr.status) return;
     addInterval(tr, t);
+    const from = tr.status;
     tr.status = to;
     tr.since = Math.max(tr.since, t);
     if (inWindow(t)) tr.touched = true;
+    if (to === 'in_review') tr.reviewBy = actor;
     if (to === 'done') {
       tr.doneAt = t;
-      tr.doneBy = actor;
+      // Review gate: an approval (in_review -> done) credits the work to whoever submitted it for review.
+      tr.doneBy = from === 'in_review' && tr.reviewBy ? tr.reviewBy : actor;
     }
     if (to === 'in_progress' && tr.firstInProgressAt === null) tr.firstInProgressAt = t;
   };

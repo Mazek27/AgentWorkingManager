@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
   TIME_TRAVEL_SUBTASK_FIELDS,
   TIME_TRAVEL_TASK_FIELDS,
+  RESTORE_AFFECTED_TASKS_MAX,
   TIME_TRAVEL_UNRECOVERABLE_MAX,
   isDodStatus,
   type ActivityType,
   type Links,
+  type ProjectRestoredWebhookData,
+  type RestoreKindCounts,
   type RestoreBoardResult,
+  type RestoreLiveTask,
   type Status,
   type SubtaskStatus,
+  type TaskLabelRef,
+  type Priority,
   type TimeTravelBoard,
   type TimeTravelSubtaskField,
   type TimeTravelTaskField,
@@ -24,6 +30,7 @@ import { ConflictError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
@@ -427,7 +434,8 @@ export interface RestorePlan {
  * What a restore from `current` back to `target` writes. Tasks / subtasks that did not exist at the moment go to the
  * trash (never hard-deleted); the others get every differing recoverable field back. A field is unrecoverable when
  * the log cannot tell its value at the moment (`unknown`) or that value names something gone (`refs`: a milestone or
- * a label deleted since); it is left as it is and listed in `unrecoverable`. Deterministic, so `token` (a hash of the moment,
+ * an agent deleted since); it is left as it is and listed in `unrecoverable`. A label set naming a label deleted since
+ * is written back without it (the surviving labels) and listed as `labels` in `unrecoverable` too. Deterministic, so `token` (a hash of the moment,
  * the writes and the current values they overwrite) changes exactly when the planned writes or the values they
  * replace do: an edit made after the preview to a field the restore reverts invalidates the token too.
  */
@@ -444,12 +452,16 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     const gone = (id: string | null, ids: ReadonlySet<string>) => id !== null && !ids.has(id);
     if (gone(tgt.milestoneId, refs.milestoneIds) && tgt.milestoneId !== cur.milestoneId) skip.add('milestoneId');
     if (gone(tgt.assignedAgentId, refs.agentIds) && tgt.assignedAgentId !== cur.assignedAgentId) skip.add('assignedAgentId');
-    if (tgt.labels.some((id) => gone(id, refs.labelIds)) && !same(tgt.labels, cur.labels)) skip.add('labels');
+    // A label deleted since cannot come back: the surviving labels of the set are written back, and `labels` is listed
+    // as unrecoverable (partly: the deleted ones stay off).
+    const survivors = tgt.labels.filter((id) => !gone(id, refs.labelIds));
+    const lostLabel = survivors.length < tgt.labels.length;
     // `in_review` without the review gate is a status that is gone: the restore never writes it (the task keeps its
     // current status, listed as unrecoverable).
     if (tgt.status === 'in_review' && !refs.reviewRequired && cur.status !== 'in_review') skip.add('status');
-    if (skip.size > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: [...skip].sort() });
-    const fields = diffFields<TimeTravelTaskField>(tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
+    const listed = lostLabel && !skip.has('labels') ? [...skip, 'labels'] : [...skip];
+    if (listed.length > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: listed.sort() });
+    const fields = diffFields<TimeTravelTaskField>(lostLabel ? { ...tgt, labels: survivors } : tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
     if (Object.keys(fields).length > 0) changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
     for (const curSub of [...cur.subtasks.values()].sort(byOrder)) {
       const tgtSub = tgt.subtasks.get(curSub.id);
@@ -476,15 +488,50 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
   return { changes, tasks: tasksChanged, subtasks: changes.length - tasksChanged, token, unrecoverable };
 }
 
-const pick = (t: TaskState) => ({
-  id: t.id,
-  title: t.title,
-  status: t.status,
-  position: t.position,
-  assignedAgentId: t.assignedAgentId,
-  milestoneId: t.milestoneId,
-  archived: t.archived,
-});
+/**
+ * The summary of `plan` that a `project.restored` row carries next to `backupPath` (and its webhook `data` alone):
+ * counts per kind (trashed / restored from the trash / fields written back) and the written tasks (a task change or
+ * a subtask change of it), plan order, titles as the restore leaves them, at most RESTORE_AFFECTED_TASKS_MAX.
+ */
+export function restoreSummary(plan: RestorePlan, current: BoardState): Omit<ProjectRestoredWebhookData, 'at'> {
+  const zero = (): RestoreKindCounts => ({ trashed: 0, restored: 0, updated: 0 });
+  const counts = { tasks: zero(), subtasks: zero() };
+  const titles = new Map<string, string>();
+  for (const c of plan.changes) {
+    const kind = c.fields.deleted === true ? 'trashed' : c.fields.deleted === false ? 'restored' : 'updated';
+    counts[c.kind === 'task' ? 'tasks' : 'subtasks'][kind]++;
+    const taskId = c.kind === 'task' ? c.id : c.taskId;
+    const title = c.kind === 'task' && typeof c.fields.title === 'string' ? c.fields.title : titles.get(taskId) ?? current.get(taskId)!.title;
+    titles.set(taskId, title);
+  }
+  const affected = [...titles].map(([id, title]) => ({ id, title }));
+  return {
+    changes: plan.changes.length,
+    tasks: plan.tasks,
+    subtasks: plan.subtasks,
+    counts,
+    affectedTasks: affected.slice(0, RESTORE_AFFECTED_TASKS_MAX),
+    affectedTasksTotal: affected.length,
+  };
+}
+
+/** The preview item's base fields; `labels` (in name order) = the task's labels that still exist, the rest counted. */
+const pick = (t: TaskState, projectLabels: readonly TaskLabelRef[]) => {
+  const ids = new Set(t.labels);
+  const live = projectLabels.filter((l) => ids.has(l.id));
+  return {
+    id: t.id,
+    title: t.title,
+    status: t.status,
+    position: t.position,
+    assignedAgentId: t.assignedAgentId,
+    milestoneId: t.milestoneId,
+    archived: t.archived,
+    priority: t.priority as Priority,
+    labels: live,
+    deletedLabels: ids.size - live.length,
+  };
+};
 
 /** True when a subtask differs between `target` and `current` (added, removed or a known field changed). */
 function subtasksDiffer(target: TaskState, current: TaskState): boolean {
@@ -499,8 +546,15 @@ function subtasksDiffer(target: TaskState, current: TaskState): boolean {
   return [...current.subtasks.values()].some((c) => !c.deleted && !target.subtasks.has(c.id));
 }
 
-/** The board of `target` (live tasks, project order) against `current`, and the tasks added since. */
-export function boardView(target: BoardState, current: BoardState): Pick<TimeTravelBoard, 'tasks' | 'added'> {
+/**
+ * The board of `target` (live tasks, project order) against `current`, and the tasks added since. `projectLabels` =
+ * the project's labels now, sorted by name (labels deleted since are counted in `deletedLabels`).
+ */
+export function boardView(
+  target: BoardState,
+  current: BoardState,
+  projectLabels: readonly TaskLabelRef[] = [],
+): Pick<TimeTravelBoard, 'tasks' | 'added'> {
   const tasksAt = [...target.values()]
     .filter((t) => !t.deleted)
     .sort(byOrder)
@@ -510,10 +564,11 @@ export function boardView(target: BoardState, current: BoardState): Pick<TimeTra
       const unknown: string[] = [...t.unknown].sort();
       if ([...t.subtasks.values()].some((s) => s.unknown.size > 0)) unknown.push('subtasks');
       const cur = current.get(t.id);
-      if (!cur || cur.deleted) return { ...pick(t), subtaskCounts, change: 'removed', changedFields: [], unknown };
+      const base = pick(t, projectLabels);
+      if (!cur || cur.deleted) return { ...base, subtaskCounts, change: 'removed', changedFields: [], unknown };
       const changedFields: string[] = TIME_TRAVEL_TASK_FIELDS.filter((f) => !t.unknown.has(f) && !same(t[f], cur[f]));
       if (subtasksDiffer(t, cur)) changedFields.push('subtasks');
-      return { ...pick(t), subtaskCounts, change: changedFields.length > 0 ? 'changed' : null, changedFields, unknown };
+      return { ...base, subtaskCounts, change: changedFields.length > 0 ? 'changed' : null, changedFields, unknown };
     });
   const added = [...current.values()]
     .filter((c) => !c.deleted && (target.get(c.id)?.deleted ?? true))
@@ -534,6 +589,7 @@ export function createTimeTravelService(
   deps: {
     activity: ActivityService;
     agents: AgentsService;
+    messages: MessagesService;
     projects: ProjectsService;
     noteVersions: NoteVersionsService;
     questions: QuestionsService;
@@ -574,6 +630,52 @@ export function createTimeTravelService(
       };
       return { target, current, refs };
     })();
+  }
+
+  /**
+   * Tasks `plan` writes (a task change, or a subtask change of it) whose current assignee is a live agent: not
+   * removed, not stale (`agents.isStale`). In plan order, one entry per task.
+   */
+  function liveAgentTasks(plan: RestorePlan, current: BoardState): RestoreLiveTask[] {
+    const taskIds = [...new Set(plan.changes.map((c) => (c.kind === 'task' ? c.id : c.taskId)))];
+    const holderIds = [...new Set(taskIds.map((id) => current.get(id)?.assignedAgentId).filter((id): id is string => !!id))];
+    if (holderIds.length === 0) return [];
+    const live = new Map(
+      db
+        .select()
+        .from(agents)
+        .where(inArray(agents.id, holderIds))
+        .all()
+        .filter((a) => a.removedAt === null && !deps.agents.isStale(a))
+        .map((a) => [a.id, a]),
+    );
+    return taskIds.flatMap((id) => {
+      const t = current.get(id)!;
+      const agent = t.assignedAgentId ? live.get(t.assignedAgentId) : undefined;
+      return agent ? [{ taskId: id, title: t.title, agentId: agent.id, agentName: agent.name }] : [];
+    });
+  }
+
+  /** Tasks listed in one restore message; the rest are counted. */
+  const MESSAGE_TASKS_MAX = 10;
+
+  /**
+   * One direct message per live agent of `held` (from the human, inside the restore's transaction): which of its
+   * tasks the restore changed, and to re-read them. Returns the notified agent ids.
+   */
+  function notifyHolders(projectId: string, at: string, held: RestoreLiveTask[]): string[] {
+    const byAgent = new Map<string, RestoreLiveTask[]>();
+    for (const h of held) byAgent.set(h.agentId, [...(byAgent.get(h.agentId) ?? []), h]);
+    for (const [agentId, list] of byAgent) {
+      const shown = list.slice(0, MESSAGE_TASKS_MAX).map((h) => `"${h.title}" (${h.taskId})`);
+      const more = list.length - shown.length;
+      const text =
+        `The board was restored to ${at} (time travel). The restore changed ${list.length === 1 ? 'a task you hold' : 'tasks you hold'}: ` +
+        `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ` +
+        'Re-read them with get_task before you continue (status, assignment, subtasks or notes may differ).';
+      deps.messages.post({ projectId, toAgentId: agentId, text });
+    }
+    return [...byAgent.keys()];
   }
 
   /** The link lists a change writes and its `links.changed` payload (with `before`); null when it writes no links. */
@@ -668,7 +770,8 @@ export function createTimeTravelService(
         labelsPayload = { labels: { added: written.added, removed: written.removed } };
         undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: written.before };
       }
-      rec('task.updated', { changed: updated, ...labelsPayload, ...undo });
+      const milestonePayload = f.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: f.milestoneId } } : {};
+      rec('task.updated', { changed: updated, ...labelsPayload, ...milestonePayload, ...undo });
     }
     const links = linksWrite(cur, f);
     if (links) {
@@ -776,11 +879,17 @@ export function createTimeTravelService(
       deps.projects.mustGet(projectId);
       const { target, current, refs } = states(projectId, at);
       const plan = planRestore(at, target, current, refs);
+      const projectLabels = db
+        .select({ id: labels.id, name: labels.name, color: labels.color })
+        .from(labels)
+        .where(eq(labels.projectId, projectId))
+        .orderBy(asc(labels.name), asc(labels.id))
+        .all();
       return {
         projectId,
         at,
         now: now(),
-        ...boardView(target, current),
+        ...boardView(target, current, projectLabels),
         restore: {
           changes: plan.changes.length,
           tasks: plan.tasks,
@@ -788,6 +897,7 @@ export function createTimeTravelService(
           token: plan.token,
           unrecoverable: plan.unrecoverable.slice(0, TIME_TRAVEL_UNRECOVERABLE_MAX),
           unrecoverableTotal: plan.unrecoverable.length,
+          liveAgentTasks: liveAgentTasks(plan, current),
         },
       };
     },
@@ -804,7 +914,8 @@ export function createTimeTravelService(
      * (`awm-pre-restore-<ts>.db` in the backup directory; a failure is a ConflictError, nothing written) and re-plans
      * and writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
      * regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
-     * `project.restored {at, backupPath, changes, tasks, subtasks}`. Events after commit, like the regular services:
+     * `project.restored {at, backupPath, changes, tasks, subtasks, counts, affectedTasks, affectedTasksTotal}`, then the
+     * direct messages to live agents holding written tasks. Events after commit, like the regular services:
      * `task.changed {taskId}` per written task (and per task of a written subtask, with `subtask.changed`), the
      * waiters' `question.changed` and the dependents' `task.changed` (see `applyTask`), and one `activity.added`.
      */
@@ -837,14 +948,26 @@ export function createTimeTravelService(
         const { target, current, refs } = states(projectId, at);
         const plan = planRestore(at, target, current, refs);
         check(plan);
+        const held = liveAgentTasks(plan, current);
         const ts = now();
         for (const change of plan.changes) {
           if (change.kind === 'task') applyTask(projectId, change, ts);
           else applySubtask(projectId, change, ts);
         }
-        const result: RestoreBoardResult = { projectId, at, backupPath, changes: plan.changes.length, tasks: plan.tasks, subtasks: plan.subtasks };
-        const { projectId: _projectId, ...payload } = result;
+        const result: RestoreBoardResult = {
+          projectId,
+          at,
+          backupPath,
+          changes: plan.changes.length,
+          tasks: plan.tasks,
+          subtasks: plan.subtasks,
+          notifiedAgentIds: [],
+        };
+        // `backupPath` stays in the log (UI, REST); webhooks get the summary only (`restoredWebhookData`).
+        const payload = { at, backupPath, ...restoreSummary(plan, current) };
         deps.activity.record({ projectId, type: 'project.restored', payload }, { emit: false });
+        // After the restore's own row, so the log reads restore -> messages.
+        result.notifiedAgentIds = notifyHolders(projectId, at, held);
         // The per-entity task.changed / subtask.changed were queued by applyTask / applySubtask (merged per task).
         ctx.emit({ type: 'activity.added', projectId });
         return result;

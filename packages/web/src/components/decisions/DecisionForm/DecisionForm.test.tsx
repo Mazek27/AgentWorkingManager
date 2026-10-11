@@ -11,6 +11,8 @@ describe('DecisionForm', () => {
     expect(html).toContain('id="adr-decision"');
     expect(html).toContain('id="adr-consequences"');
     expect(html).toContain('id="adr-status"');
+    expect(html).toContain('id="adr-task"');
+    expect(html).toContain('No task');
     expect(html).toContain('Accepted (decided now)');
     expect(html).toContain('>Record decision</button>');
   });
@@ -21,6 +23,7 @@ describe('DecisionForm', () => {
     expect(sup).toContain('>Record replacement</button>');
     const edit = renderStatic(<DecisionForm projectId="p1" target={{ mode: 'edit', decision: dec(3, 'accepted') }} onDone={() => {}} />);
     expect(edit).not.toContain('id="adr-status"');
+    expect(edit).toContain('id="adr-task"');
     expect(edit).toContain('value="Title 3"');
     expect(edit).toContain('>Save</button>');
   });

@@ -226,7 +226,7 @@ function dedupeWindowMs() {
  * and project hooks written by `awm init --hooks`), Claude Code runs both copies with the same payload at the
  * same time; the copy that creates the lock file first runs, the other skips. Key = script name + session +
  * event + the payload fields that tell invocations apart (tool_use_id, source, trigger, stop_hook_active, prompt,
- * agent_id: parallel subagents of one session fire the same event and must not dedupe each other).
+ * notification_type (a Notification hook fires once per type), agent_id: parallel subagents of one session fire the same event and must not dedupe each other).
  * A lock older than the window (AWM_DEDUPE_MS, default 5 s; 0 disables) is taken over. Fails open: any fs
  * error, or no session_id, means "run".
  */
@@ -245,6 +245,7 @@ export function acquireOnce(input, argv = process.argv) {
         input.stop_hook_active ?? '',
         input.prompt ?? '',
         input.agent_id ?? '',
+        input.notification_type ?? '',
       ]),
     )
     .digest('hex');
@@ -268,15 +269,22 @@ export function acquireOnce(input, argv = process.argv) {
 
 /** Deletes dedupe locks older than an hour (called from SessionStart and Stop). Never throws. */
 export function pruneLocks(now = Date.now()) {
+  pruneOld(lockDir(), (name) => name.endsWith('.lock'), now);
+  // The statusline's per-session cache (`$AWM_HOME/statusline/<session>.json` and leftover `.tmp` files) follows the same age rule.
+  pruneOld(join(awmHome(), 'statusline'), (name) => name.endsWith('.json') || name.endsWith('.tmp'), now);
+}
+
+/** Deletes the files of `dir` that `wanted(name)` accepts and that are older than the lock age. Never throws. */
+function pruneOld(dir, wanted, now) {
   let names;
   try {
-    names = readdirSync(lockDir());
+    names = readdirSync(dir);
   } catch {
     return;
   }
   for (const name of names) {
-    if (!name.endsWith('.lock')) continue;
-    const file = join(lockDir(), name);
+    if (!wanted(name)) continue;
+    const file = join(dir, name);
     try {
       if (now - statSync(file).mtimeMs > LOCK_MAX_AGE_MS) unlinkSync(file);
     } catch {

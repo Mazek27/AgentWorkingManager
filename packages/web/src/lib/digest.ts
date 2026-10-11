@@ -76,3 +76,55 @@ export function toSetDigestInput(f: DigestFormState): SetProjectDigestInput {
 export function digestWebhookLabel(w: Pick<Webhook, 'name' | 'format' | 'enabled'>): string {
   return `${w.name} (${w.format}${w.enabled ? '' : ', disabled'})`;
 }
+
+/**
+ * Hint under the digest's webhook picker: a picked webhook that no longer exists (deleted elsewhere), one disabled
+ * automatically after failed deliveries (with its reason) or by hand, else the default note. `loaded` = the webhook
+ * list has arrived (before that nothing counts as deleted).
+ */
+export function digestWebhookHint(
+  webhookId: string,
+  hooks: Array<Pick<Webhook, 'id' | 'enabled' | 'disabledReason'>>,
+  loaded: boolean,
+): { text: string; warn: boolean } {
+  const picked = hooks.find((w) => w.id === webhookId);
+  if (webhookId !== '' && loaded && !picked) return { text: 'This webhook was deleted: pick another one.', warn: true };
+  if (picked && !picked.enabled) {
+    return picked.disabledReason
+      ? {
+          text: `This webhook was disabled automatically after ${picked.disabledReason}: digests are skipped until it is enabled again in Webhooks.`,
+          warn: true,
+        }
+      : { text: 'This webhook is disabled: digests are skipped until it is enabled.', warn: true };
+  }
+  return { text: 'Its event list does not matter; the digest is always delivered.', warn: false };
+}
+
+/**
+ * Deleting the digest's webhook removes the schedule with it (CONTRACT "Project digest"). Given the last schedule this
+ * page saw and the current one, the notice that says why the digest is off now; null when it is on, was turned off by
+ * hand (its webhook still exists) or the webhooks have not loaded.
+ */
+export function digestOffNotice(
+  last: Pick<ProjectDigestSettings, 'webhookId' | 'webhookName'> | null,
+  cur: ProjectDigestSettings | null | undefined,
+  hooks: Array<Pick<Webhook, 'id'>>,
+  loaded: boolean,
+): string | null {
+  if (!last || cur !== null || !loaded || hooks.some((w) => w.id === last.webhookId)) return null;
+  return `The digest was turned off because its webhook "${last.webhookName}" was deleted.`;
+}
+
+/**
+ * Whether the remembered schedule may be dropped: the schedule is gone (manual turn-off) while its webhook is still
+ * listed in a webhook list that is not being refetched (a stale list would hide the "webhook deleted" notice).
+ */
+export function shouldClearLastDigest(
+  last: Pick<ProjectDigestSettings, 'webhookId'> | null,
+  cur: ProjectDigestSettings | null | undefined,
+  hooks: Array<Pick<Webhook, 'id'>>,
+  loaded: boolean,
+  fetching: boolean,
+): boolean {
+  return !!last && cur === null && loaded && !fetching && hooks.some((w) => w.id === last.webhookId);
+}

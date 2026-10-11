@@ -198,6 +198,9 @@ export function createDecisionsService(
         if (input.taskId !== null) assertTaskIn(cur.projectId, input.taskId);
         patch.taskId = input.taskId;
       }
+      if (cur.status === 'accepted' && Object.keys(patch).length > 0) {
+        throw new ConflictError(`${decisionLabel(cur.number)} is accepted; supersede it to change`);
+      }
       const verdict = input.status !== undefined && input.status !== cur.status ? input.status : undefined;
       let target: Row | null = null;
       if (verdict) {
@@ -284,7 +287,7 @@ export function createDecisionsService(
     },
 
     /**
-     * Text edits (any status) and the human's verdict: `status` accepted / rejected only from `proposed` (else
+     * Text edits (not on an accepted decision: ConflictError, supersede it instead) and the human's verdict: `status` accepted / rejected only from `proposed` (else
      * ConflictError); accepting a decision with `supersedesId` supersedes that one (ConflictError when it is no
      * longer accepted). A no-op writes no activity and emits nothing.
      */

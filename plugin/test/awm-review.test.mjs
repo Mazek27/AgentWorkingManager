@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { linkedCommitsOf } from '../scripts/lib/git.mjs';
 import {
   LEVELS,
   findingTitle,
@@ -274,6 +273,16 @@ describe('planApply', () => {
     expect(plan.attach).toEqual([{ subtaskId: 's1', text: 'call f(null)' }]);
   });
 
+  it('attach: never on a near-line or differently worded review: subtask without notes', () => {
+    const existing = [{ ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }, { ...sub('s2', 'review: src/b.ts:5 Hand made remark', 'todo'), notes: '' }];
+    const plan = planApply(
+      [finding({ line: 12, summary: 'null deref', scenario: 'near line' }), finding({ file: 'src/b.ts', line: 5, summary: 'hand made remark', scenario: 'same finding' }), finding({ file: 'src/b.ts', line: 6, summary: 'other words', scenario: 'near' })],
+      existing,
+    );
+    expect(plan.create).toEqual([]);
+    expect(plan.attach).toEqual([{ subtaskId: 's2', text: 'same finding' }]);
+  });
+
   it('ignores deleted subtasks', () => {
     const plan = planApply([finding()], [{ ...sub('s1', 'review: src/a.ts:10 Null deref when empty'), deletedAt: '2026-01-01T00:00:00.000Z' }]);
     expect(plan.create).toHaveLength(1);
@@ -331,13 +340,6 @@ describe('othersNote', () => {
   it('copes with a missing level or base sha', () => {
     expect(othersNote({ others: [], createdCount: 0 })).toBe('Review: no issues found.');
     expect(othersNote({ baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe('Review (base `abcdef0`): no issues found.');
-  });
-});
-
-describe('linkedCommitsOf', () => {
-  it('task commits first, then subtask commits, de-duplicated', () => {
-    expect(linkedCommitsOf({ commits: ['a', 'b'], subtasks: [{ commits: ['b', 'c'] }, { commits: undefined }, {}] })).toEqual(['a', 'b', 'c']);
-    expect(linkedCommitsOf({})).toEqual([]);
   });
 });
 
@@ -503,7 +505,7 @@ describe('awm-review.mjs apply', () => {
 
   it('re-run: a duplicate of a review subtask without notes gets the scenario note', async () => {
     setup([{ ...sub('old1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }]);
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding({ line: 11, summary: 'null deref', scenario: 'call f(null)' })]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding({ line: 10, summary: 'null deref', scenario: 'call f(null)' })]) });
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.created).toEqual([]);

@@ -144,6 +144,22 @@ describe('changelog service', () => {
     expect(c.entries[0]).toMatchObject({ completedAt: '2026-03-06T00:00:00.000Z', completedBy: 'alice' });
   });
 
+  it('review gate: completedBy is the agent who submitted for review, completedAt the approval; without the gate unchanged', () => {
+    const { agent, project } = setup();
+    svc.projects.update(project.id, { reviewRequired: true });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.claim(t.id, agent.id);
+    at('2026-03-02T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'in_review', summary: { changed: 'Did T', files: [], remaining: '' } }, { agentId: agent.id });
+    at('2026-03-03T00:00:00Z');
+    svc.tasks.update(t.id, { status: 'done' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ completedAt: '2026-03-03T00:00:00.000Z', completedBy: 'alice' });
+    const plain = svc.agents.register({ name: 'bob', project: 'plain' });
+    const u = svc.tasks.create({ projectId: plain.project.id, title: 'U' });
+    svc.tasks.update(u.id, { status: 'done' });
+    expect(svc.changelog.build(plain.project.id).entries[0]).toMatchObject({ completedBy: null });
+  });
+
   it('created-as-done counts with its creation row; without a status row it falls back to createdAt', () => {
     const { agent, project } = setup();
     at('2026-03-02T00:00:00Z');
@@ -173,6 +189,39 @@ describe('changelog service', () => {
     expect(titles('2026-03-03')).toEqual(['d4', 'd3']);
     expect(titles(undefined, '2026-03-01')).toEqual(['d1']);
     expect(titles('2026-03-02T00:00:00.001Z', '2026-03-03T23:59:59Z')).toEqual(['d3']);
+  });
+
+  it('with a window reads only the history of tasks with activity (or created) in it', () => {
+    const { agent, project } = setup();
+    at('2026-02-01T00:00:00Z');
+    const old = svc.tasks.create({ projectId: project.id, title: 'old' }, { agentId: agent.id });
+    svc.tasks.addNote(old.id, { text: 'old summary' }, { agentId: agent.id });
+    svc.tasks.update(old.id, { status: 'done' }, { agentId: agent.id });
+    // Created long before the window, finished inside it after a reopen: its whole history still counts.
+    const reopened = svc.tasks.create({ projectId: project.id, title: 'reopened', subtasks: ['s'] }, { agentId: agent.id });
+    svc.tasks.update(reopened.id, { status: 'done' }, { agentId: agent.id });
+    at('2026-03-04T00:00:00Z');
+    svc.tasks.update(reopened.id, { status: 'todo' });
+    at('2026-03-05T00:00:00Z');
+    svc.subtasks.update(svc.tasks.get(reopened.id)!.subtasks[0]!.id, { status: 'done' }, { agentId: agent.id });
+    svc.tasks.update(reopened.id, { status: 'done' }, { agentId: agent.id });
+    // Finished inside the window, reopened and finished again after it: not in the window.
+    const later = svc.tasks.create({ projectId: project.id, title: 'later' });
+    svc.tasks.update(later.id, { status: 'done' });
+    at('2026-03-10T00:00:00Z');
+    svc.tasks.update(later.id, { status: 'todo' });
+    svc.tasks.update(later.id, { status: 'done' });
+    // Legacy task without activity, created in the window: completedAt falls back to createdAt.
+    at('2026-03-06T00:00:00Z');
+    const legacy = svc.tasks.create({ projectId: project.id, title: 'legacy', status: 'done' });
+    sqlite.prepare('delete from activity where task_id = ?').run(legacy.id);
+    // Rows of the task finished before the window are unreadable: building the window must not touch them.
+    sqlite.prepare(`update activity set payload = '{' where task_id = ?`).run(old.id);
+
+    const c = svc.changelog.build(project.id, { since: '2026-03-03', until: '2026-03-07', includeSubtasks: true });
+    expect(c.entries.map((e) => e.title)).toEqual(['legacy', 'reopened']);
+    expect(c.entries[1]).toMatchObject({ completedAt: '2026-03-05T00:00:00.000Z', completedBy: 'alice', subtasks: [{ title: 's', status: 'done' }] });
+    expect(() => svc.changelog.build(project.id)).toThrow();
   });
 
   it('counts open subtasks and lists only done subtasks with includeSubtasks', () => {
