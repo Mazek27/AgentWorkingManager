@@ -1052,7 +1052,7 @@ export const CreateDecisionInput = z.object({
 export type CreateDecisionInput = z.infer<typeof CreateDecisionInput>;
 
 /**
- * `PATCH /api/decisions/:id`: text edits (any status; `''` / `null` clears `context` / `consequences`, `taskId: null`
+ * `PATCH /api/decisions/:id`: text edits (not on an accepted decision, which is locked: 409; `''` / `null` clears `context` / `consequences`, `taskId: null`
  * unlinks the task) and the human's verdict on a proposed decision (`status: accepted | rejected`).
  */
 export const UpdateDecisionInput = z.object({
