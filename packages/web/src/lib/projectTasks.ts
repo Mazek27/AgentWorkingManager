@@ -65,17 +65,18 @@ export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filte
 }
 
 /**
- * How many of the filters behind the board's "More filters" disclosure are active (milestone, priority, labels, date
+ * How many of the filters behind the board's "More filters" disclosure are active (milestone, priority, labels, role, date
  * range, orphaned, needs input, show archived, trash): the disclosure opens by itself when any is set by the URL.
  */
 export function moreFiltersCount(
-  filters: Pick<UiFilters, 'milestone' | 'priority' | 'label' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'>,
+  filters: Pick<UiFilters, 'milestone' | 'priority' | 'label' | 'role' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'>,
   trashOpen = false,
 ): number {
   let n = 0;
   if (filters.milestone) n += 1;
   if (filters.priority.length > 0) n += 1;
   if (hasLabelFilter(filters.label)) n += 1;
+  if (filters.role) n += 1;
   if (filters.from || filters.to) n += 1;
   if (filters.orphaned) n += 1;
   if (filters.needsInput) n += 1;

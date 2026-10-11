@@ -1,5 +1,5 @@
-import { MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import { AGENT_ROLES, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { AgentRole, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the search box (focused by the `/` shortcut). */
@@ -8,7 +8,7 @@ export const TASK_SEARCH_ID = 'task-search';
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
- * (comma list of label ids, or `none`), `from` / `to`
+ * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
  * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
  * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
@@ -23,6 +23,8 @@ export interface UiFilters {
   priority: Priority[];
   /** Label ids (tasks carrying any of them), `none` (tasks without labels) or [] (all). */
   label: string[] | 'none';
+  /** Only tasks whose assigned agent has this role; '' = all. */
+  role: AgentRole | '';
   from: string;
   to: string;
   orphaned: boolean;
@@ -52,6 +54,7 @@ export const EMPTY_FILTERS: UiFilters = {
   milestone: '',
   priority: [],
   label: [],
+  role: '',
   from: '',
   to: '',
   orphaned: false,
@@ -68,6 +71,7 @@ export const FILTER_PARAMS = [
   'milestone',
   'priority',
   'label',
+  'role',
   'from',
   'to',
   'orphaned',
@@ -80,6 +84,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
 const dateOrEmpty = (v: string | null) => (v && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
 const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
+const roleOrEmpty = (v: string | null): AgentRole | '' =>
+  v !== null && (AGENT_ROLES as readonly string[]).includes(v.trim()) ? (v.trim() as AgentRole) : '';
 /** `p0,p1` -> the known priorities, deduplicated, in URL order (unknown values are ignored). */
 const priorityList = (v: string | null): Priority[] => [
   ...new Set(
@@ -120,6 +126,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     milestone: (params.get('milestone') ?? '').trim(),
     priority: priorityList(params.get('priority')),
     label: labelFilter(params.get('label')),
+    role: roleOrEmpty(params.get('role')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     orphaned: params.get('orphaned') === '1',
@@ -154,6 +161,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.milestone) out.set('milestone', filters.milestone);
   if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
   if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
+  if (filters.role) out.set('role', filters.role);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.orphaned) out.set('orphaned', '1');
@@ -172,6 +180,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.milestone ||
     f.priority.length > 0 ||
     hasLabelFilter(f.label) ||
+    f.role ||
     f.from ||
     f.to ||
     f.orphaned ||
@@ -196,6 +205,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.milestone ? { milestone: f.milestone } : {}),
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
+    ...(f.role ? { role: f.role } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -223,6 +233,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.milestone) p.set('milestone', filter.milestone);
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
+  if (filter.role) p.set('role', filter.role);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

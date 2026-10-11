@@ -60,6 +60,7 @@ describe('moreFiltersCount', () => {
     const searchOnly: UiFilters = { ...EMPTY_FILTERS, q: 'search', agent: 'a1' };
     expect(moreFiltersCount(searchOnly)).toBe(0);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, from: '2026-10-01', to: '2026-10-08' })).toBe(1);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, role: 'reviewer' })).toBe(1);
     expect(
       moreFiltersCount({ ...EMPTY_FILTERS, milestone: 'm1', orphaned: true, needsInput: true, archived: true }, true),
     ).toBe(5);

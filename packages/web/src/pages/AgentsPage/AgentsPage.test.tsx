@@ -14,6 +14,7 @@ const agent = (id: string, name: string, lastSeenMsAgo: number, staleAt: string 
   name,
   projectId: 'p1',
   sessionLabel: null,
+  role: null,
   registeredAt: iso(2 * 60 * 60_000),
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt,
@@ -105,6 +106,20 @@ describe('AgentsPage', () => {
     expect(html).toContain('>orphaned<');
     expect(html).toContain('ended');
     expect(html).toContain('2d ago');
+  });
+
+  it('shows the role badge of agents that registered with a role', () => {
+    const qc = seeded();
+    qc.setQueryData(keys.agents(), [{ ...live, role: 'reviewer' }, idle]);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/agents']}>
+          <AgentsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('aria-label="Role: reviewer"');
+    expect(html.match(/aria-label="Role: /g)).toHaveLength(1);
   });
 
   it('filters rows by ?state=', () => {
