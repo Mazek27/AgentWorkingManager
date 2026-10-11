@@ -2473,6 +2473,33 @@ export const TimeTravelBoardSchema = z.object({
 });
 export type TimeTravelBoard = z.infer<typeof TimeTravelBoardSchema>;
 
+/** At most this many `affectedTasks` in a `project.restored` activity row and its webhook `data` (`affectedTasksTotal` counts all). */
+export const RESTORE_AFFECTED_TASKS_MAX = 20;
+
+/** What a restore did, per entity kind: moved to the trash, brought back from it, or fields written back. */
+export const RestoreKindCountsSchema = z.object({
+  trashed: z.number().int().nonnegative(),
+  restored: z.number().int().nonnegative(),
+  updated: z.number().int().nonnegative(),
+});
+export type RestoreKindCounts = z.infer<typeof RestoreKindCountsSchema>;
+
+/**
+ * `data` of a `project.restored` webhook delivery (CONTRACT "Webhooks"): a summary only, never the backup's local path
+ * nor every restored row.
+ */
+export const ProjectRestoredWebhookDataSchema = z.object({
+  at: Timestamp,
+  changes: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  subtasks: z.number().int().nonnegative(),
+  counts: z.object({ tasks: RestoreKindCountsSchema, subtasks: RestoreKindCountsSchema }),
+  /** Tasks the restore wrote (itself or a subtask), plan order, at most RESTORE_AFFECTED_TASKS_MAX. */
+  affectedTasks: z.array(z.object({ id: Id, title: z.string() })),
+  affectedTasksTotal: z.number().int().nonnegative(),
+});
+export type ProjectRestoredWebhookData = z.infer<typeof ProjectRestoredWebhookDataSchema>;
+
 /** `POST /api/projects/:id/restore?at=` body: the preview's token (a stale one is a 409). */
 export const RestoreBoardInput = z.object({ token: z.string().min(1).max(200) });
 export type RestoreBoardInput = z.infer<typeof RestoreBoardInput>;

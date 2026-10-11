@@ -5,10 +5,13 @@ import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import {
   TIME_TRAVEL_SUBTASK_FIELDS,
   TIME_TRAVEL_TASK_FIELDS,
+  RESTORE_AFFECTED_TASKS_MAX,
   TIME_TRAVEL_UNRECOVERABLE_MAX,
   isDodStatus,
   type ActivityType,
   type Links,
+  type ProjectRestoredWebhookData,
+  type RestoreKindCounts,
   type RestoreBoardResult,
   type RestoreLiveTask,
   type Status,
@@ -478,6 +481,33 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
   return { changes, tasks: tasksChanged, subtasks: changes.length - tasksChanged, token, unrecoverable };
 }
 
+/**
+ * The summary of `plan` that a `project.restored` row carries next to `backupPath` (and its webhook `data` alone):
+ * counts per kind (trashed / restored from the trash / fields written back) and the written tasks (a task change or
+ * a subtask change of it), plan order, titles as the restore leaves them, at most RESTORE_AFFECTED_TASKS_MAX.
+ */
+export function restoreSummary(plan: RestorePlan, current: BoardState): Omit<ProjectRestoredWebhookData, 'at'> {
+  const zero = (): RestoreKindCounts => ({ trashed: 0, restored: 0, updated: 0 });
+  const counts = { tasks: zero(), subtasks: zero() };
+  const titles = new Map<string, string>();
+  for (const c of plan.changes) {
+    const kind = c.fields.deleted === true ? 'trashed' : c.fields.deleted === false ? 'restored' : 'updated';
+    counts[c.kind === 'task' ? 'tasks' : 'subtasks'][kind]++;
+    const taskId = c.kind === 'task' ? c.id : c.taskId;
+    const title = c.kind === 'task' && typeof c.fields.title === 'string' ? c.fields.title : titles.get(taskId) ?? current.get(taskId)!.title;
+    titles.set(taskId, title);
+  }
+  const affected = [...titles].map(([id, title]) => ({ id, title }));
+  return {
+    changes: plan.changes.length,
+    tasks: plan.tasks,
+    subtasks: plan.subtasks,
+    counts,
+    affectedTasks: affected.slice(0, RESTORE_AFFECTED_TASKS_MAX),
+    affectedTasksTotal: affected.length,
+  };
+}
+
 const pick = (t: TaskState) => ({
   id: t.id,
   title: t.title,
@@ -854,7 +884,8 @@ export function createTimeTravelService(
      * (`awm-pre-restore-<ts>.db` in the backup directory; a failure is a ConflictError, nothing written) and re-plans
      * and writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
      * regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
-     * `project.restored {at, backupPath, changes, tasks, subtasks}`. Events after commit, like the regular services:
+     * `project.restored {at, backupPath, changes, tasks, subtasks, counts, affectedTasks, affectedTasksTotal}`, then the
+     * direct messages to live agents holding written tasks. Events after commit, like the regular services:
      * `task.changed {taskId}` per written task (and per task of a written subtask, with `subtask.changed`), the
      * waiters' `question.changed` and the dependents' `task.changed` (see `applyTask`), and one `activity.added`.
      */
@@ -902,7 +933,8 @@ export function createTimeTravelService(
           subtasks: plan.subtasks,
           notifiedAgentIds: [],
         };
-        const { projectId: _projectId, notifiedAgentIds: _notified, ...payload } = result;
+        // `backupPath` stays in the log (UI, REST); webhooks get the summary only (`restoredWebhookData`).
+        const payload = { at, backupPath, ...restoreSummary(plan, current) };
         deps.activity.record({ projectId, type: 'project.restored', payload }, { emit: false });
         // After the restore's own row, so the log reads restore -> messages.
         result.notifiedAgentIds = notifyHolders(projectId, at, held);
