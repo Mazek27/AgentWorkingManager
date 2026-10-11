@@ -2971,6 +2971,70 @@ describe('subagent-lifecycle', () => {
     expect(readState('sa2')).toMatchObject({ agentId: 'a1', taskId: 't1', agentName: 'claude-code-sa0001' }); // session untouched
   });
 
+  it('delegated with its own task (AWM-Delegate marker, no current task): no subtask, registers with the role, stop only forgets it', async () => {
+    writeState('sd1', { agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', agentName: 'claude-code-sd0001' });
+    routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub9', projectId: 'p1' })];
+    await preTool('sd1', 'toolu_d', {
+      prompt: 'AWM-Delegate: task=t9 role=Implementer\nImplement the role filter\nmore',
+      description: 'Delegate',
+      subagent_type: 'general-purpose',
+    });
+    expect(existsSync(pendingPath('sd1', 'toolu_d'))).toBe(true);
+    const res = await start('sd1', SUB, 'general-purpose');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/register']);
+    expect(requests[0].body).toMatchObject({ name: 'claude-code-sd0001/sub-01234567', project: 'MyRepo', role: 'implementer' });
+    const ctx = res.json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('(agentId sub9, projectId p1) with role implementer by the AWM plugin');
+    expect(ctx).toContain('Your AWM task is #t9 (delegated to you): claim_task it');
+    expect(ctx).not.toContain('subtask #');
+    const file = join(awmHome, 'sessions', 'sd1.subagents', `${SUB}.json`);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      subtaskId: null,
+      taskId: 't9',
+      agentId: 'sub9',
+      title: 'Implement the role filter',
+      delegated: true,
+      role: 'implementer',
+    });
+
+    requests.length = 0;
+    await stop('sd1', SUB, 'All done');
+    expect(requests).toHaveLength(0);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('delegated to an existing subtask: uses it (no new subtask), registers with the role and sets it in_progress', async () => {
+    writeState('sd2', parentState);
+    routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub7', projectId: 'p1' })];
+    routes['PATCH /api/subtasks/st7'] = () => [200, { id: 'st7', taskId: 't1', status: 'in_progress' }];
+    await preTool('sd2', 'toolu_s', { prompt: '  AWM-Delegate: task=t1 subtask=st7 role=reviewer\n\nReview the diff', description: 'd', subagent_type: 'Explore' });
+    const res = await start('sd2', SUB, 'Explore');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/register', 'PATCH /api/subtasks/st7']);
+    expect(requests[0].body).toMatchObject({ role: 'reviewer' });
+    expect(requests[1].headers['x-awm-agent-id']).toBe('sub7');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Your step is subtask #st7 of task #t1 (delegated to you)');
+    expect(JSON.parse(readFileSync(join(awmHome, 'sessions', 'sd2.subagents', `${SUB}.json`), 'utf8'))).toMatchObject({
+      subtaskId: 'st7',
+      taskId: 't1',
+      title: 'Review the diff',
+      delegated: true,
+    });
+  });
+
+  it('a marker with an unknown role registers without a role; a marker without a valid task id is ignored', async () => {
+    writeState('sd3', { agentId: 'a1', projectId: 'p1', projectName: 'MyRepo' });
+    routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub3', projectId: 'p1' })];
+    await preTool('sd3', 'toolu_r', { prompt: 'AWM-Delegate: task=t3 role=boss\nGo', description: 'd', subagent_type: 'Explore' });
+    await start('sd3', SUB, 'Explore');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/register']);
+    expect(requests[0].body).not.toHaveProperty('role');
+
+    requests.length = 0;
+    writeState('sd4', { agentId: 'a1' });
+    await preTool('sd4', 'toolu_x', { prompt: 'AWM-Delegate: task=bad/id\nGo', description: 'd', subagent_type: 'Explore' });
+    expect(existsSync(pendingPath('sd4', 'toolu_x'))).toBe(false);
+  });
+
   it('hooks.subagents false in .claude/awm.json: no pending file, no subtask, no register, nothing at stop', async () => {
     writeState('sa2x', parentState);
     startRoutes();
