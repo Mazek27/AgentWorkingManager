@@ -319,6 +319,22 @@ describe('undoActivity on legacy rows (no undo data)', () => {
     expect([...state.get(t!.id)!.unknown]).toEqual(['notes']);
   });
 
+  it('undoes a milestone move from `before`; the `milestoneId {from, to}` of the row is informational', () => {
+    const state = base();
+    const [t] = state.values();
+    state.get(t!.id)!.milestoneId = 'm2';
+    const row: UndoRow = {
+      type: 'task.updated',
+      taskId: t!.id,
+      subtaskId: null,
+      agentId: null,
+      payload: { changed: ['milestoneId'], milestoneId: { from: 'm1', to: 'm2' }, before: { milestoneId: 'm1' } },
+    };
+    undoActivity(state, [row]);
+    expect(state.get(t!.id)!.milestoneId).toBe('m1');
+    expect([...state.get(t!.id)!.unknown]).toEqual([]);
+  });
+
   it('restores replaced notes from their note version; a pruned version makes the notes unknown', () => {
     const state = base();
     const [t] = state.values();
@@ -509,6 +525,12 @@ describe('restore', () => {
       labels: { added: [], removed: ['ui'] },
       before: { priority: 'p3', labels: [ids.ui] },
     });
+    // A restored milestone move records the old and new id like a regular update.
+    for (const a of svc.activity.listForProject(projectId, 500)) {
+      if (a.type === 'task.updated' && a.payload.via === 'restore' && Array.isArray(a.payload.changed) && a.payload.changed.includes('milestoneId')) {
+        expect(a.payload.milestoneId).toEqual({ from: (a.payload.before as { milestoneId: string | null }).milestoneId, to: expect.toSatisfy((v) => v === null || typeof v === 'string') });
+      }
+    }
     // Like the regular services: task.changed per written task, subtask.changed per written subtask, one activity.added.
     const after = plain(loadBoardState(db, projectId));
     const changedTasks = after.filter((t) => JSON.stringify(t) !== JSON.stringify(beforeRestore.find((b) => b.id === t.id))).map((t) => t.id);
