@@ -23,7 +23,7 @@ export interface ForecastRow {
 
 export interface ForecastInput {
   milestone: { id: string; name: string; dueDate: string | null; createdAt: string };
-  /** Live tasks currently in the milestone (the forecast covers these; tasks that left it are not known). */
+  /** Live tasks that are or were in the milestone (the latter found through `task.updated` `milestoneId {from, to}` rows). */
   tasks: Array<{ id: string; status: string; createdAt: string }>;
   rows: ForecastRow[];
   /** ms since epoch */
@@ -38,6 +38,8 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 interface Track {
   /** ms the task counts as part of the milestone */
   addedAt: number;
+  /** ms it left the milestone (it counts until then); undefined while it is in */
+  removedAt: number | undefined;
   /** done/not-done transitions, ascending */
   changes: Array<{ at: number; done: boolean }>;
   initialDone: boolean;
@@ -54,7 +56,7 @@ const isDoneAt = (t: Track, at: number): boolean => {
 
 /**
  * Pure milestone forecast (CONTRACT "Milestone forecast"): replays `task.created` / `task.status_changed` /
- * `task.updated {changed: ['milestoneId']}` of the milestone's current tasks into daily open / done counts (UTC
+ * `task.updated {changed: ['milestoneId']}` of the tasks that are or were in the milestone into daily open / done counts (UTC
  * days), the velocity of the last 7 days, a linear `etaDate` and a `risk` against the due date. Any status other
  * than `done` counts as open.
  */
@@ -73,6 +75,7 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
   const tracks: Track[] = tasks.map((task) => {
     const own = byTask.get(task.id) ?? [];
     let addedAt = Date.parse(task.createdAt);
+    let removedAt: number | undefined;
     const changes: Track['changes'] = [];
     let initial: string | undefined;
     let firstFrom: string | undefined;
@@ -83,19 +86,31 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
         if (firstFrom === undefined && typeof r.payload.from === 'string') firstFrom = r.payload.from;
         changes.push({ at, done: r.payload.to === 'done' });
       } else if (r.type === 'task.updated' && Array.isArray(r.payload.changed) && r.payload.changed.includes('milestoneId')) {
-        addedAt = Math.max(addedAt, at);
+        const move = r.payload.milestoneId;
+        if (move !== null && typeof move === 'object') {
+          // `{from, to}` (milestone ids or null): joining starts the count, leaving ends it. A first row that
+          // leaves this milestone means the task was in it since creation.
+          const { from, to } = move as { from?: unknown; to?: unknown };
+          if (to === milestone.id) {
+            addedAt = at;
+            removedAt = undefined;
+          } else if (from === milestone.id) removedAt = at;
+        } else {
+          // Legacy row (no old / new value): the last move counts as the join.
+          addedAt = Math.max(addedAt, at);
+        }
       }
     }
     // Rows can be missing (restored board): fall back to the first recorded `from`, else the current status.
     const initialStatus = initial ?? firstFrom ?? task.status;
-    return { addedAt: Math.max(addedAt, startMs), changes, initialDone: initialStatus === 'done' };
+    return { addedAt: Math.max(addedAt, startMs), removedAt, changes, initialDone: initialStatus === 'done' };
   });
 
   const countAt = (at: number) => {
     let total = 0;
     let done = 0;
     for (const t of tracks) {
-      if (t.addedAt > at) continue;
+      if (t.addedAt > at || (t.removedAt !== undefined && t.removedAt <= at)) continue;
       total++;
       if (isDoneAt(t, at)) done++;
     }
@@ -118,7 +133,9 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
   let closed = 0;
   for (const t of tracks) {
     if (t.addedAt > now) continue;
-    if (isDoneAt(t, now) && !isDoneAt(t, Math.max(windowStart, t.addedAt))) closed++;
+    const end = t.removedAt === undefined ? now : Math.min(t.removedAt, now);
+    if (end <= windowStart) continue;
+    if (isDoneAt(t, end) && !isDoneAt(t, Math.max(windowStart, t.addedAt))) closed++;
   }
   const velocityPerDay = closed / window;
 

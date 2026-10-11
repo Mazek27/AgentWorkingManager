@@ -4,7 +4,8 @@ import { MILESTONES_AT_RISK_ANCHOR } from '@/components/overview/MilestonesAtRis
 
 /**
  * The five Overview stat tiles (`minmax(200px, 1fr)` grid, gap 12px): "need your input" (purple panel) → Inbox,
- * "blocked" → `#blocked`, "in progress" → `#progress`, "agents live" → Agents.
+ * "blocked" → `#blocked`, "in progress" → `#progress`, "agents live" → Agents, "milestones at risk" → its section
+ * (neutral and not a link while 0).
  */
 export function StatTiles({ counts }: { counts: OverviewTileCounts }) {
   const labels = tileLabels(counts);

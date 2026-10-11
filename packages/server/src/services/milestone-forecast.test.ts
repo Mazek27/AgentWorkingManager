@@ -172,6 +172,60 @@ describe('computeMilestoneForecast', () => {
     expect(f.velocityPerDay).toBeCloseTo(1 / 7);
   });
 
+  describe('tasks that left the milestone ({from, to} rows)', () => {
+    const move = (taskId: string, createdAt: string, from: string | null, to: string | null): ForecastRow => ({
+      type: 'task.updated',
+      taskId,
+      payload: { changed: ['milestoneId'], milestoneId: { from, to } },
+      createdAt,
+    });
+
+    it('counts a task between joining and leaving, not after', () => {
+      const f = computeMilestoneForecast({
+        milestone: base(null).milestone,
+        tasks: [task('a', 'todo'), task('gone', 'todo')],
+        rows: [created('a'), created('gone'), move('gone', '2026-10-05T08:00:00.000Z', 'm1', null)],
+        now: NOW,
+      });
+      expect(f.points.find((p) => p.date === '2026-10-04')).toMatchObject({ total: 2, open: 2 });
+      expect(f.points.find((p) => p.date === '2026-10-05')).toMatchObject({ total: 1, open: 1 });
+      expect(f.open).toBe(1);
+    });
+
+    it('keeps a task that was done in the milestone as done until it leaves, and counts its throughput', () => {
+      const f = computeMilestoneForecast({
+        milestone: base(null).milestone,
+        tasks: [task('a', 'todo'), task('gone', 'done')],
+        rows: [
+          created('a'),
+          created('gone'),
+          moved('gone', '2026-10-07T08:00:00.000Z', 'todo', 'done'),
+          move('gone', '2026-10-08T08:00:00.000Z', 'm1', 'm2'),
+        ],
+        now: NOW,
+      });
+      expect(f.points.find((p) => p.date === '2026-10-07')).toMatchObject({ total: 2, done: 1, open: 1 });
+      expect(f.points.find((p) => p.date === '2026-10-08')).toMatchObject({ total: 1, done: 0, open: 1 });
+      expect(f.velocityPerDay).toBeCloseTo(1 / 7);
+    });
+
+    it('starts the count when a task moved in from another milestone; a re-join counts from the last join', () => {
+      const f = computeMilestoneForecast({
+        milestone: base(null).milestone,
+        tasks: [task('x', 'todo', '2026-09-20T09:00:00.000Z')],
+        rows: [
+          created('x', '2026-09-20T09:00:00.000Z'),
+          move('x', '2026-10-03T08:00:00.000Z', 'other', 'm1'),
+          move('x', '2026-10-05T08:00:00.000Z', 'm1', null),
+          move('x', '2026-10-07T08:00:00.000Z', null, 'm1'),
+        ],
+        now: NOW,
+      });
+      const at = (d: string) => f.points.find((p) => p.date === d)!.total;
+      expect([at('2026-10-02'), at('2026-10-03'), at('2026-10-05'), at('2026-10-07')]).toEqual([0, 0, 0, 1]);
+    });
+  });
+
   it('switches days on UTC midnight', () => {
     const rows = [created('a'), moved('a', '2026-10-05T23:59:59.999Z', 'todo', 'done'), created('b'), moved('b', '2026-10-06T00:00:00.000Z', 'todo', 'done')];
     const f = computeMilestoneForecast({ milestone: base(null).milestone, tasks: [task('a', 'done'), task('b', 'done')], rows, now: NOW });
