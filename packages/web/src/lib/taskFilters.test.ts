@@ -86,6 +86,19 @@ describe('taskFilters: labels', () => {
   });
 });
 
+describe('taskFilters: role', () => {
+  it('round-trips the assignee role through the URL and the API query; unknown values are ignored', () => {
+    const f = parseFilters(new URLSearchParams('role=reviewer&priority=p1'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, role: 'reviewer', priority: ['p1'] });
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, role: 'planner' })).toBe(true);
+    expect(toSearchParams(f).toString()).toBe('priority=p1&role=reviewer');
+    expect(toApiQuery(f)).toEqual({ priority: ['p1'], role: 'reviewer' });
+    expect(taskFilterQueryString({ role: 'implementer' })).toBe('?role=implementer');
+    expect(parseFilters(new URLSearchParams('role=boss')).role).toBe('');
+    expect(clearFiltersPatch().role).toBe('');
+  });
+});
+
 describe('taskFilters: Clear filters', () => {
   it('resets every narrowing filter but keeps the view options (archived, sort) and other params of the URL', () => {
     expect(applyFilterPatch(new URLSearchParams('label=l1&sort=priority'), clearFiltersPatch()).toString()).toBe('sort=priority');

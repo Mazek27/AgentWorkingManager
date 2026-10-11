@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Agent } from '@awm/shared';
 import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskFilterBar } from './TaskFilterBar';
@@ -52,6 +53,32 @@ describe('TaskFilterBar labels', () => {
     expect(trigger(picked, 'Labels')).toContain('Labels: api, bug');
     expect(picked).toContain('>Clear filters<');
     expect(trigger(withLabels({ ...EMPTY_FILTERS, label: 'none' }), 'Labels')).toContain('No labels');
+  });
+});
+
+describe('TaskFilterBar role', () => {
+  const agent = (role: Agent['role']): Agent => ({
+    id: `a-${role ?? 'none'}`,
+    name: 'impl',
+    projectId: 'p1',
+    sessionLabel: null,
+    role,
+    registeredAt: '',
+    lastSeenAt: '',
+    staleAt: null,
+    removedAt: null,
+  });
+  const withAgents = (filters: UiFilters, agents: Agent[]) =>
+    renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={agents} onChange={() => {}} />);
+
+  it('shows the Role select only when an agent has a role or the URL names one', () => {
+    expect(trigger(withAgents(EMPTY_FILTERS, [agent(null)]), 'Role')).toBeUndefined();
+    const html = withAgents(EMPTY_FILTERS, [agent('implementer')]);
+    expect(trigger(html, 'Role')).toContain('All roles');
+    expect(trigger(html, 'Role')).toContain('role="combobox"');
+    const picked = withAgents({ ...EMPTY_FILTERS, role: 'reviewer' }, []);
+    expect(trigger(picked, 'Role')).toContain('Role: reviewer');
+    expect(picked).toContain('>Clear filters<');
   });
 });
 

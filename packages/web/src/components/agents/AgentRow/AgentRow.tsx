@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
 import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents';
+import { AgentRoleBadge } from '@/components/agents/AgentRoleBadge';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -36,7 +37,7 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
 }
 
 /**
- * One agents-table row (a `Link`): name (+ session label), project, state (dot + coloured label), current task
+ * One agents-table row (a `Link`): name (+ role badge, session label), project, state (dot + coloured label), current task
  * (title, `orphaned` / `blocked` chip, `Asked: ...` line or the subtask progress), session length, last seen.
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
@@ -58,6 +59,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate font-semibold">{agent.name}</span>
+          <AgentRoleBadge role={agent.role} />
           {agent.removedAt && (
             <Badge tone="neutral" tip={`Removed from the list ${timeAgo(agent.removedAt, now)}`}>
               removed
