@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, decisionLabel, type Decision } from '@awm/shared';
-import { useCreateDecision, useUpdateDecision } from '@/api/queries';
+import { useCreateDecision, useTasks, useUpdateDecision } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +15,9 @@ export type DecisionFormTarget =
   | { mode: 'supersede'; decision: Decision };
 
 type NewStatus = 'proposed' | 'accepted';
+
+/** The task picker's value for "no task" (`''` is mapped by the Select wrapper). */
+const NO_TASK = '';
 
 const STATUS_OPTIONS = [
   { value: 'accepted' as const, label: 'Accepted (decided now)' },
@@ -31,8 +34,9 @@ export function decisionFormTitle(target: DecisionFormTarget): string {
 /**
  * Create / edit / supersede form of a decision (ADR): title, context, decision and consequences (Markdown). A new
  * decision is recorded `accepted` (the human decides) or `proposed`; superseding creates a decision whose
- * `supersedesId` is the accepted one, which becomes superseded once the new one is accepted. Editing changes only
- * the texts (any status). Server errors (400 / 404 / 409) show inline.
+ * `supersedesId` is the accepted one, which becomes superseded once the new one is accepted. Editing changes the
+ * texts and the task (never offered for an accepted decision: it is locked, supersede it instead). The optional task
+ * picker links the task the decision came from. Server errors (400 / 404 / 409) show inline.
  */
 export function DecisionForm({ projectId, target, onDone }: { projectId: string; target: DecisionFormTarget; onDone: () => void }) {
   const create = useCreateDecision(projectId);
@@ -43,6 +47,16 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
   const [decision, setDecision] = useState(editing?.decision ?? '');
   const [consequences, setConsequences] = useState(editing?.consequences ?? '');
   const [status, setStatus] = useState<NewStatus>('accepted');
+  const tasks = useTasks(projectId);
+  const [taskId, setTaskId] = useState(editing?.taskId ?? NO_TASK);
+  const taskOptions = [
+    { value: NO_TASK, label: 'No task' },
+    ...(tasks.data ?? []).map((t) => ({ value: t.id, label: t.title })),
+    // A linked task that is not in the list (yet): keep it selectable instead of silently clearing it.
+    ...(editing?.taskId && !(tasks.data ?? []).some((t) => t.id === editing.taskId)
+      ? [{ value: editing.taskId, label: editing.taskTitle ?? 'Linked task' }]
+      : []),
+  ];
   const pending = create.isPending || update.isPending;
   const canSubmit = title.trim() !== '' && decision.trim() !== '' && !pending;
 
@@ -52,7 +66,16 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
     const texts = { title: title.trim(), decision: decision.trim() };
     if (editing) {
       update.mutate(
-        { id: editing.id, projectId, patch: { ...texts, context: context.trim() || null, consequences: consequences.trim() || null } },
+        {
+          id: editing.id,
+          projectId,
+          patch: {
+            ...texts,
+            context: context.trim() || null,
+            consequences: consequences.trim() || null,
+            ...(taskId !== (editing.taskId ?? NO_TASK) ? { taskId: taskId || null } : {}),
+          },
+        },
         { onSuccess: onDone },
       );
       return;
@@ -62,6 +85,7 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
         ...texts,
         ...(context.trim() ? { context: context.trim() } : {}),
         ...(consequences.trim() ? { consequences: consequences.trim() } : {}),
+        ...(taskId ? { taskId } : {}),
         ...(target.mode === 'supersede' ? { supersedesId: target.decision.id } : {}),
         status,
       },
@@ -95,6 +119,9 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
       </FormField>
       <FormField id="adr-consequences" label="Consequences (optional)" hint="Trade-offs and follow-ups. Markdown.">
         <Textarea id="adr-consequences" rows={3} value={consequences} onChange={(e) => setConsequences(e.target.value)} maxLength={DECISION_TEXT_MAX} />
+      </FormField>
+      <FormField id="adr-task" label="Task (optional)" hint="The task this decision came from; it shows on the task's page.">
+        <Select id="adr-task" aria-label="Task" value={taskId} onValueChange={setTaskId} options={taskOptions} fit="content" />
       </FormField>
       {!editing && (
         <FormField id="adr-status" label="Status">
