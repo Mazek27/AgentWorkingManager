@@ -50,7 +50,7 @@ describe('STATUS_STYLE', () => {
         dot: 'purple',
         text: 'text-purple-text',
         bar: { projects: 'bg-purple', metrics: 'bg-purple' },
-        mark: { glyph: '?', className: 'border-purple bg-purple-chip text-purple-text' },
+        mark: { glyph: '◎', className: 'border-purple bg-purple-chip text-purple-text' },
         glyph: { glyph: '◐', className: 'text-purple' },
         graph: { fill: 'fill-purple-chip', stroke: 'stroke-purple', text: 'fill-purple-text' },
       },

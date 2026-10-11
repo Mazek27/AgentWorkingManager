@@ -144,7 +144,7 @@ describe('session panel text', () => {
   });
 
   it('derives per-task notes from the markers inside the session', () => {
-    const marker = (h: number, m: number, kind: 'done' | 'blocked' | 'question', taskId: string | null, subtaskId: string | null = null) => ({
+    const marker = (h: number, m: number, kind: 'done' | 'blocked' | 'question' | 'in_review', taskId: string | null, subtaskId: string | null = null) => ({
       at: iso(local(h, m)),
       kind,
       taskId,
@@ -159,6 +159,7 @@ describe('session panel text', () => {
         marker(14, 0, 'done', 't4'), // after the session
         marker(12, 0, 'done', 't5'), // before the session
         marker(13, 30, 'done', null),
+        marker(13, 25, 'in_review', 't6'),
       ],
     };
     const notes = sessionTaskNotes(lane, s, day.nowMs);
@@ -166,6 +167,7 @@ describe('session panel text', () => {
       ['t1', { text: 'marked done', tone: 'green' }],
       ['t2', { text: 'subtask blocked', tone: 'amber' }],
       ['t3', { text: 'asked a question', tone: 'purple' }],
+      ['t6', { text: 'ready for review', tone: 'purple' }],
     ]);
     // An open session extends to now, so a later marker counts.
     expect(sessionTaskNotes(lane, { ...s, open: true }, day.nowMs).get('t4')).toEqual({ text: 'marked done', tone: 'green' });
