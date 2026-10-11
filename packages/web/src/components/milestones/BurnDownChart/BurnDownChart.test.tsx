@@ -30,8 +30,13 @@ describe('BurnDownChart', () => {
 
   it('colours through theme tokens only (no hard-coded colours)', () => {
     const html = renderStatic(<BurnDownChart forecast={forecast()} />);
-    expect(html).not.toMatch(/#[0-9a-f]{3,6}"/i);
-    expect(html).toContain('text-accent');
+    // No literal colour in any attribute: the only paint values are currentColor (or none), set by token classes.
+    const paints = [...html.matchAll(/\b(?:stroke|fill)="([^"]*)"/g)].map((m) => m[1]);
+    expect(paints.length).toBeGreaterThan(0);
+    for (const paint of paints) expect(['currentColor', 'none']).toContain(paint);
+    expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+    expect(html).toMatch(/<polyline data-series="open"[^>]*class="text-accent"/);
+    expect(html).toMatch(/<line data-marker="due"[^>]*class="text-red"/);
   });
 
   it('omits the ideal line and markers without a due date, and flags an uncertain forecast', () => {

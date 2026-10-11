@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { milestoneProgressText } from '@/components/milestones/MilestoneForm';
-import { MilestoneBurnDown, MilestoneRiskChip } from '@/components/milestones/MilestoneForecast';
+import { MilestoneBurnDown } from '@/components/milestones/MilestoneBurnDown';
+import { MilestoneRiskChip } from '@/components/milestones/MilestoneRiskChip';
 import { MilestoneTasks } from '@/components/milestones/MilestoneTasks';
 
 /**

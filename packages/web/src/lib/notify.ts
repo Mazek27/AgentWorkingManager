@@ -8,13 +8,14 @@ import { projectHref, taskPath } from './hrefs';
 
 export const NOTIFY_PREFS_KEY = 'awm.notifications.v1';
 
-export const NOTIFY_KINDS = ['needsInput', 'blocked', 'done', 'agentRegistered', 'orphaned', 'agentStale'] as const;
+export const NOTIFY_KINDS = ['needsInput', 'blocked', 'done', 'inReview', 'agentRegistered', 'orphaned', 'agentStale'] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
   needsInput: 'Needs input (agent asked a question)',
   blocked: 'Task or subtask blocked',
   done: 'Task done',
+  inReview: 'Task ready for review',
   agentRegistered: 'New agent registered',
   orphaned: 'Task orphaned (its agent went stale)',
   agentStale: 'Agent went stale',
@@ -32,7 +33,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   enabled: false,
   onlyWhenHidden: true,
   sound: false,
-  kinds: { needsInput: true, blocked: true, done: true, agentRegistered: true, orphaned: false, agentStale: false },
+  kinds: { needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false },
 };
 
 export type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -130,6 +131,14 @@ export const NOTIFY_RULES: readonly Rule[] = [
     kind: 'done',
     title: 'Task done',
     plural: (n) => `${n} tasks done`,
+    item: taskLine,
+  },
+  {
+    type: 'task.status_changed',
+    status: 'in_review',
+    kind: 'inReview',
+    title: 'Ready for review',
+    plural: (n) => `${n} tasks ready for review`,
     item: taskLine,
   },
   {

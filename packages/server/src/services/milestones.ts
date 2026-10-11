@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   CreateMilestoneInput,
   Milestone,
@@ -112,10 +112,24 @@ export function createMilestonesService(
 
   /** Forecast of one milestone from its live tasks' activity (pure read; CONTRACT "Milestone forecast"). */
   const forecastOf = (m: Milestone, nowMs: number): MilestoneForecast => {
+    // Tasks that left the milestone are found through the `milestoneId {from, to}` of their `task.updated` rows.
+    const leftIds = db
+      .selectDistinct({ taskId: activity.taskId })
+      .from(activity)
+      .where(
+        and(
+          eq(activity.projectId, m.projectId),
+          eq(activity.type, 'task.updated'),
+          sql`json_extract(${activity.payload}, '$.milestoneId.from') = ${m.id}`,
+        ),
+      )
+      .all()
+      .map((r) => r.taskId)
+      .filter((id): id is string => id !== null);
     const rows = db
-      .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt })
+      .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt, milestoneId: tasks.milestoneId })
       .from(tasks)
-      .where(and(eq(tasks.milestoneId, m.id), liveTask))
+      .where(and(leftIds.length > 0 ? or(eq(tasks.milestoneId, m.id), inArray(tasks.id, leftIds)) : eq(tasks.milestoneId, m.id), liveTask))
       .all();
     const history =
       rows.length === 0
@@ -128,7 +142,10 @@ export function createMilestonesService(
                 inArray(activity.type, ['task.created', 'task.status_changed', 'task.updated']),
                 // task.updated rows are the bulk of the log; the forecast only reads the milestone moves.
                 sql`(${activity.type} <> 'task.updated' or exists (select 1 from json_each(${activity.payload}, '$.changed') where value = 'milestoneId'))`,
-                sql`${activity.taskId} in (select ${tasks.id} from ${tasks} where ${tasks.milestoneId} = ${m.id} and ${tasks.deletedAt} is null)`,
+                inArray(
+                  activity.taskId,
+                  rows.map((r) => r.id),
+                ),
               ),
             )
             .orderBy(asc(activity.createdAt), sql`${activity}.rowid`)

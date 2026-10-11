@@ -50,9 +50,13 @@ describe('invalidateForEvent: schedules', () => {
 });
 
 describe('invalidateForEvent: decisions', () => {
-  it('decision.changed refreshes every decision list of the project; task.changed refreshes their task titles', () => {
+  it('decision.changed refreshes every decision list of the project; task.changed only the decisions of that task', () => {
     expect(invalidatedBy({ type: 'decision.changed', projectId: 'p' })).toEqual([['decisions', 'p']]);
-    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['decisions', 'p']);
+    const byTask = invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' });
+    expect(byTask).toContainEqual(['decisions', 'p', 't']);
+    expect(byTask).not.toContainEqual(['decisions', 'p']);
+    expect(byTask).not.toContainEqual(['decisions', 'p', 'all']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' }).some((k) => k?.[0] === 'decisions')).toBe(false);
     const prefix = keys.decisions('p');
     expect(keys.decisionsFor('p').slice(0, prefix.length)).toEqual([...prefix]);
     expect(keys.decisionsFor('p', 't').slice(0, prefix.length)).toEqual([...prefix]);
