@@ -97,7 +97,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     messages,
   });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
-  const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones }, config.schedules);
+  const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });

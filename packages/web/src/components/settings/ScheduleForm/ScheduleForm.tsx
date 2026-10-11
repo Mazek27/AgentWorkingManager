@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SCHEDULE_TITLE_MAX, type Schedule } from '@awm/shared';
-import { useCreateSchedule, useDeleteSchedule, useMilestones, useTemplates, useUpdateSchedule } from '@/api/queries';
+import { useCreateSchedule, useDeleteSchedule, useLabels, useMilestones, useTemplates, useUpdateSchedule } from '@/api/queries';
 import {
   browserTimeZone,
   canSubmitSchedule,
@@ -15,6 +15,7 @@ import { FormField } from '@/components/common/FormField';
 import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { Input } from '@/components/ui/Input';
+import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { NextRunsPreview } from './NextRunsPreview';
@@ -38,6 +39,7 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
   const remove = useDeleteSchedule();
   const templates = useTemplates(projectId);
   const milestones = useMilestones(projectId);
+  const projectLabels = useLabels(projectId).data ?? [];
   const [s, setState] = useState<ScheduleFormState>(() => (schedule ? scheduleFormFrom(schedule) : emptyScheduleForm(browserTimeZone())));
   const set = (patch: Partial<ScheduleFormState>) => setState((prev) => ({ ...prev, ...patch }));
   const preview = previewRuns(s.cron, s.timezone, new Date());
@@ -49,6 +51,9 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
     if (current) all.add(current);
     return [{ value: '', label: 'None' }, ...[...all].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n }))];
   };
+
+  // Labels (names); a stored one stays listed even before the list loads.
+  const labelOptions = [...new Set([...projectLabels.map((l) => l.name), ...s.labels])].map((n) => ({ value: n, label: n }));
 
   const submit = () => {
     if (schedule) {
@@ -131,6 +136,19 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
           />
         </FormField>
       </div>
+      {labelOptions.length > 0 && (
+        <FormField id="sch-labels" label="Labels (optional)" hint="Added to every task this schedule creates (with the template's labels).">
+          <MultiSelect
+            id="sch-labels"
+            aria-label="Schedule labels"
+            options={labelOptions}
+            value={s.labels}
+            onValueChange={(labels) => set({ labels })}
+            placeholder="No labels"
+            noun="label"
+          />
+        </FormField>
+      )}
       <label className="inline-flex items-center gap-2 text-sm">
         <input type="checkbox" checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
         Enabled (unchecked = paused; "Run now" still works)

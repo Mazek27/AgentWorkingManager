@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notInArray, notLike, sql } from 'drizzle-orm';
 import {
+  canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
   NOT_ORPHANABLE_STATUSES,
@@ -324,7 +325,7 @@ export function createDigestService(
       deps.projects.mustGet(projectId);
       mustOwnWebhook(projectId, input.webhookId);
       const cur = getRow(projectId);
-      const timezone = input.timezone ?? cur?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE;
+      const timezone = canonicalTimeZone(input.timezone ?? cur?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const at = clock();
       if (cur && cur.cron === input.cron && cur.timezone === timezone && cur.webhookId === input.webhookId) return toSettings(cur);
       const ts = isoNow();

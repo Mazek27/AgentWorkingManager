@@ -17,7 +17,7 @@ export function SchedulesSection({ projectId }: { projectId: string }) {
     <EntityListSection<Schedule>
       id="schedules"
       title="Recurring tasks"
-      intro="Cron schedules that create a task on every run, titled with the run's date, with the template's steps and the milestone. While the previous run's task is still open, the new one is blocked by it. Agents use set_schedule / list_schedules."
+      intro="Cron schedules that create a task on every run, titled with the run's date, with the template's steps and the milestone. While the previous run's task is still open, the new one is blocked by it. Agents use set_schedule / list_schedules / run_schedule."
       newLabel="New schedule"
       query={schedules}
       emptyText="No recurring tasks yet."
