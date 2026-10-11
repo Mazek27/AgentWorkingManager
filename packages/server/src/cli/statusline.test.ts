@@ -63,6 +63,13 @@ describe('inspectStatusLine', () => {
     expect(inspectStatusLine({ statusLine: { type: 'command', command: String.raw`node "C:\x\plugin\statusline\awm-status.mjs" --awm-source=init` } })).toBe('awm');
     expect(inspectStatusLine({ statusLine: { type: 'command', command: '~/.claude/my-statusline.sh' } })).toBe('custom');
     expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/awm/plugin/statusline/awm-status.mjs"' } })).toBe('custom'); // no init marker
+    // the init marker on another script is not ours
+    expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/x/plugin/statusline/other.mjs" --awm-source=init' } })).toBe('custom');
+    expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/x/my-awm-status.mjs" --awm-source=init' } })).toBe('custom');
+    // near-miss markers
+    for (const near of ['--awm-source=initial', '--awm-source=init2', '--awm-source', '-awm-source=init', 'x--awm-source=init', '--awm-source=INIT']) {
+      expect(inspectStatusLine({ statusLine: { type: 'command', command: `node "/x/plugin/statusline/awm-status.mjs" ${near}` } }), near).toBe('custom');
+    }
     expect(inspectStatusLine({ statusLine: 'weird' })).toBe('custom');
     expect(inspectStatusLine({ statusLine: { type: 'command' } })).toBe('custom');
   });
