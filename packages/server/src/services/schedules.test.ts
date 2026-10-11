@@ -360,4 +360,48 @@ describe('schedules service: labels and time zones', () => {
     svc.schedules.update(s.id, { timezone: 'AMERICA/NEW_YORK' });
     expect(svc.activity.listForProject(project.id, 50)).toHaveLength(before);
   });
+
+  it('rejects schedule + template labels over the per-task max on create and on update (template or labels)', () => {
+    const { project } = setup();
+    const names = Array.from({ length: 12 }, (_, i) => `l${i}`);
+    for (const name of names) svc.labels.create(project.id, { name });
+    svc.templates.create(project.id, { name: 'tpl', subtasks: ['x'], labels: names.slice(0, 5) });
+    svc.templates.create(project.id, { name: 'other', subtasks: ['x'], labels: names.slice(8, 12) });
+    const msg = "Too many labels (max 10) including the template's";
+    // 6 own + 5 template = 11 distinct.
+    const tooMany = { name: 'x', cron: '@daily', title: 'A', template: 'tpl', labels: names.slice(5, 11) };
+    expect(() => svc.schedules.create(project.id, tooMany)).toThrow(ConflictError);
+    expect(() => svc.schedules.create(project.id, tooMany)).toThrow(msg);
+    // Overlap is counted once: 10 own (incl. the template's 5) + the template's = 10 distinct.
+    const s = svc.schedules.create(project.id, { name: 'ok', cron: '@daily', title: 'A', template: 'tpl', labels: names.slice(0, 10) });
+    expect(s.labels).toHaveLength(10);
+    // Switching to a template whose labels push the union over the max.
+    expect(() => svc.schedules.update(s.id, { template: 'other' })).toThrow(msg);
+    expect(svc.schedules.mustGet(s.id).template).toBe('tpl');
+    // Growing the own set.
+    const t = svc.schedules.create(project.id, { name: 't', cron: '@daily', title: 'A', template: 'tpl' });
+    expect(() => svc.schedules.update(t.id, { labels: names.slice(5, 11) })).toThrow(msg);
+    expect(svc.schedules.update(t.id, { labels: names.slice(5, 10) }).labels).toHaveLength(5);
+    // Dropping the template makes room.
+    expect(svc.schedules.update(t.id, { template: null, labels: names.slice(0, 10) }).labels).toHaveLength(10);
+  });
+
+  it('an edit to template, labels, milestone, cron or time zone resets the failure bookkeeping; other edits keep it', () => {
+    const { project } = setup();
+    svc.labels.create(project.id, { name: 'ops' });
+    svc.templates.create(project.id, { name: 'tpl', subtasks: ['x'] });
+    svc.milestones.create(project.id, { name: 'Q4' });
+    const s = svc.schedules.create(project.id, { name: 'b', cron: '0 9 * * *', title: 'B' });
+    const fail = () =>
+      sqlite
+        .prepare("UPDATE schedules SET consecutive_failures = 3, last_error = 'boom', last_failed_at = ? WHERE id = ?")
+        .run('2026-10-09T09:00:00.000Z', s.id);
+    fail();
+    expect(svc.schedules.update(s.id, { title: 'B2', description: 'd' })).toMatchObject({ consecutiveFailures: 3, lastError: 'boom' });
+    const patches = [{ template: 'tpl' }, { labels: ['ops'] }, { milestone: 'Q4' }, { cron: '0 10 * * *' }, { timezone: 'Europe/Warsaw' }];
+    for (const patch of patches) {
+      fail();
+      expect(svc.schedules.update(s.id, patch)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+    }
+  });
 });

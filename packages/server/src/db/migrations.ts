@@ -17,11 +17,6 @@ export interface Migration {
 const TASK_STATUS_CHECK_V0 = "CHECK (status IN ('todo', 'in_progress', 'done', 'blocked'))";
 const TASK_STATUS_CHECK_V1 = "CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked'))";
 
-/**
- * Rebuilds `tasks` with the status CHECK widened by `in_review` (CONTRACT "Review gate"). The new table is created
- * from the stored DDL (so columns added by any earlier migration are kept, in order), rows are copied with
- * `SELECT *`, and the table's indexes and triggers are recreated from their stored SQL. Needs foreign_keys OFF.
- */
 /** 0030: rewrites `schedules.timezone` / `project_digests.timezone` to the canonical IANA spelling. */
 export function canonicaliseScheduleTimeZones(sqlite: BetterSqlite3.Database): void {
   for (const table of ['schedules', 'project_digests']) {
@@ -34,6 +29,11 @@ export function canonicaliseScheduleTimeZones(sqlite: BetterSqlite3.Database): v
   }
 }
 
+/**
+ * Rebuilds `tasks` with the status CHECK widened by `in_review` (CONTRACT "Review gate"). The new table is created
+ * from the stored DDL (so columns added by any earlier migration are kept, in order), rows are copied with
+ * `SELECT *`, and the table's indexes and triggers are recreated from their stored SQL. Needs foreign_keys OFF.
+ */
 export function widenTaskStatusCheck(sqlite: BetterSqlite3.Database): void {
   const ddl = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").pluck().get() as
     | string

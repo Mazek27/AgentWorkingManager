@@ -2,6 +2,7 @@ import { and, asc, eq, getTableColumns, lte, type SQL } from 'drizzle-orm';
 import {
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
+  MAX_LABELS_PER_TASK,
   SCHEDULE_AUTO_DISABLE_AFTER,
   SCHEDULE_RETRY_BASE_MS,
   SCHEDULE_RETRY_MAX_MS,
@@ -67,6 +68,8 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 /** Field names in `schedule.updated {changed}` (the API names: `template` / `milestone`, not the ids). */
 const UPDATABLE = ['name', 'cron', 'timezone', 'title', 'description', 'template', 'milestone', 'labels', 'enabled'] as const;
 type Changed = (typeof UPDATABLE)[number];
+/** Edits that may fix a failing schedule: they reset its failure bookkeeping. */
+const RESETS_FAILURES: readonly Changed[] = ['template', 'labels', 'milestone', 'cron', 'timezone'];
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {
@@ -199,6 +202,18 @@ export function createSchedulesService(
           : deps.milestones.mustGetByName(projectId, input.milestone).id,
   });
 
+  /**
+   * Each run's task gets the schedule's labels plus the template's (deduplicated union, see `tasks.create`), so a
+   * union over MAX_LABELS_PER_TASK would fail every run: reject it when the schedule is written instead.
+   */
+  const assertCombinedLabelCount = (projectId: string, labelIds: string[], templateId: string | null) => {
+    const template = templateId ? deps.templates.get(templateId) : null;
+    const templateLabelIds = template ? deps.templates.forTask(projectId, template.name).labelIds : [];
+    if (new Set([...labelIds, ...templateLabelIds]).size > MAX_LABELS_PER_TASK) {
+      throw new ConflictError(`Too many labels (max ${MAX_LABELS_PER_TASK}) including the template's`);
+    }
+  };
+
   const emit = (projectId: string) => ctx.emit({ type: 'schedule.changed', projectId });
 
   function createIn(projectId: string, input: CreateScheduleInput, actor?: Actor): Schedule {
@@ -207,6 +222,7 @@ export function createSchedulesService(
       if (getByName(projectId, input.name)) throw new ConflictError(`Schedule name already exists: ${input.name}`);
       const refs = resolveRefs(projectId, input);
       const labelIds = labelIdsFor(projectId, input.labels ?? []);
+      assertCombinedLabelCount(projectId, labelIds, refs.templateId ?? null);
       const ts = now();
       const timezone = canonicalTimeZone(input.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const enabled = input.enabled ?? true;
@@ -276,8 +292,18 @@ export function createSchedulesService(
       }
       set('enabled', 'enabled', input.enabled);
       if (changed.length === 0) return mustGet(id);
-      // Re-enabling starts the failure count afresh (also after an auto-disable).
-      if (patch.enabled === true) Object.assign(patch, { consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+      if (changed.includes('labels') || changed.includes('template')) {
+        assertCombinedLabelCount(
+          cur.projectId,
+          patch.labelIds ?? liveLabelIds(cur),
+          patch.templateId !== undefined ? patch.templateId : cur.templateId,
+        );
+      }
+      // Re-enabling, or an edit that may fix what made runs fail, starts the failure count afresh (so the next run is
+      // not held back by the backoff; also after an auto-disable).
+      if (patch.enabled === true || changed.some((f) => RESETS_FAILURES.includes(f))) {
+        Object.assign(patch, { consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+      }
       // A new cron / time zone, or (re-)enabling, schedules from now; disabling clears nextRunAt.
       if (changed.some((f) => f === 'cron' || f === 'timezone' || f === 'enabled')) {
         patch.nextRunAt = nextRunAfter({ ...cur, ...patch }, clock());
