@@ -42,6 +42,15 @@ describe('classify', () => {
     expect(spec).toMatchObject({ kind: 'blocked', title: 'Subtask blocked', body: 'Fix login / Write test\nby claude', item: 'Write test' });
   });
 
+  it('task -> in_review is a "ready for review" notification, not for subtasks', () => {
+    expect(classify(ev({ type: 'task.status_changed', status: 'in_review', title: 'T' }))).toMatchObject({
+      kind: 'inReview',
+      title: 'Ready for review',
+      body: 'T\nby claude',
+    });
+    expect(classify(ev({ type: 'subtask.status_changed', status: 'in_review', title: 'T', subtaskTitle: 's' }))).toBeNull();
+  });
+
   it('task -> done, but never subtask -> done or other statuses', () => {
     expect(classify(ev({ type: 'task.status_changed', status: 'done', title: 'T' }))?.kind).toBe('done');
     expect(classify(ev({ type: 'subtask.status_changed', status: 'done', title: 'T', subtaskTitle: 's' }))).toBeNull();
@@ -94,7 +103,7 @@ describe('prefs', () => {
   it('defaults: off, background-only, no sound, orphaned / stale off', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(DEFAULT_PREFS).toMatchObject({ enabled: false, onlyWhenHidden: true, sound: false });
-    expect(DEFAULT_PREFS.kinds).toEqual({ needsInput: true, blocked: true, done: true, agentRegistered: true, orphaned: false, agentStale: false });
+    expect(DEFAULT_PREFS.kinds).toEqual({ needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false });
   });
 
   it('corrupted JSON or wrong shapes fall back to defaults; unknown keys dropped; missing keys defaulted', () => {

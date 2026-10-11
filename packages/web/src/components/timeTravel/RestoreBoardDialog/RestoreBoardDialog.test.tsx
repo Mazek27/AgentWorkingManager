@@ -15,6 +15,24 @@ describe('RestorePlanSummary', () => {
     expect(html).toContain('and 2 more items');
   });
 
+  it('warns about tasks held by live agents, who get a direct message', () => {
+    const plan = {
+      ...ttBoard().restore,
+      liveAgentTasks: [
+        { taskId: 'a', title: 'Task a', agentId: 'ag1', agentName: 'alice' },
+        { taskId: 'c', title: 'Task c', agentId: 'ag2', agentName: 'bob' },
+      ],
+    };
+    const html = renderStatic(<RestorePlanSummary plan={plan} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Agents are working on 2 tasks this changes');
+    expect(html).toContain('direct message after the restore');
+    expect(html).toContain('aria-label="Tasks held by live agents"');
+    expect(html).toContain('&quot;Task a&quot;: alice');
+    expect(html).toContain('&quot;Task c&quot;: bob');
+    expect(renderStatic(<RestorePlanSummary plan={ttBoard().restore} />)).not.toContain('Tasks held by live agents');
+  });
+
   it('has no unrecoverable list when everything can be restored', () => {
     const plan = { ...ttBoard().restore, unrecoverable: [], unrecoverableTotal: 0 };
     expect(renderStatic(<RestorePlanSummary plan={plan} />)).not.toContain('Unrecoverable fields');

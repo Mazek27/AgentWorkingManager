@@ -1,11 +1,15 @@
 import { Link } from 'react-router';
 import type { Status, TimeTravelBoard as Board, TimeTravelTask } from '@awm/shared';
+import { LabelChips } from '@/components/labels/LabelChips';
+import { PriorityBadge } from '@/components/tasks/PriorityBadge';
+import { PriorityStripe } from '@/components/tasks/PriorityStripe';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { countLabel } from '@/lib/format';
 import { taskPath } from '@/lib/hrefs';
 import { STATUS_STYLE } from '@/lib/status';
+import { cn } from '@/lib/utils';
 import { fieldsText, timeTravelColumns, timeTravelStatusLabel } from '@/lib/timeTravel';
 
 /** `2/3 subtasks done` from per-status counts; null without subtasks. */
@@ -15,7 +19,10 @@ function subtaskText(counts: Record<string, number>): string | null {
   return `${counts.done ?? 0}/${countLabel(total, 'subtask')} done`;
 }
 
-/** One read-only card: title (link to the task as it is now), what differs from now, what the log cannot tell. */
+/**
+ * One read-only card: priority stripe, title (link to the task as it is now), the priority and label chips of the
+ * moment (like a board card), what differs from now, what the log cannot tell.
+ */
 function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTravelTask }) {
   const subs = subtaskText(task.subtaskCounts);
   return (
@@ -23,13 +30,25 @@ function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTrav
       radius="board"
       data-task-id={task.id}
       data-change={task.change ?? 'same'}
-      className={task.change === 'removed' ? 'border-red-button/60 p-3' : task.change === 'changed' ? 'border-amber-bar/60 p-3' : 'p-3'}
+      className={cn(
+        'relative p-3',
+        task.change === 'removed' && 'border-red-button/60',
+        task.change === 'changed' && 'border-amber-bar/60',
+      )}
     >
+      <PriorityStripe priority={task.priority} />
       <div className="flex flex-col gap-1.5">
         <Link to={taskPath(projectId, task.id)} className="text-sm font-medium text-fg hover:underline">
           {task.title}
         </Link>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <PriorityBadge priority={task.priority} />
+          <LabelChips labels={task.labels} />
+          {task.deletedLabels > 0 && (
+            <Badge tip="Labels the task had then that were deleted since; a restore cannot put them back">
+              {countLabel(task.deletedLabels, 'deleted label')}
+            </Badge>
+          )}
           {task.change === 'removed' && (
             <Badge tone="red" semantic tip="In the trash now; a restore brings it back">
               removed since

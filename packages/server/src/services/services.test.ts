@@ -2406,6 +2406,23 @@ describe('milestones', () => {
     expect(svc.milestones.list(p.id)).toHaveLength(1);
   });
 
+  it('forecast keeps tasks that left the milestone while they were in it', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const m = svc.milestones.create(p.id, { name: 'v1.0', dueDate: '2099-01-01' });
+    const other = svc.milestones.create(p.id, { name: 'v2.0' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'A', milestoneId: m.id });
+    const gone = svc.tasks.create({ projectId: p.id, title: 'Gone', milestoneId: m.id });
+    svc.tasks.update(gone.id, { status: 'done' });
+    svc.tasks.update(gone.id, { milestoneId: other.id });
+    const move = svc.activity.listForTask(gone.id).find((r) => r.type === 'task.updated')!;
+    expect(move.payload).toMatchObject({ changed: ['milestoneId'], milestoneId: { from: m.id, to: other.id } });
+    const f = svc.milestones.forecast(m.id, Date.now() + 60_000);
+    // Only A is in the milestone now (open: 1), but Gone's closing while it was in still counts as throughput.
+    expect(f.open).toBe(1);
+    expect(f.velocityPerDay).toBe(1);
+    expect(svc.tasks.mustGet(a.id).milestoneId).toBe(m.id);
+  });
+
   it('forecast and atRisk replay only milestone-relevant activity, with the same result as the full log', () => {
     const p = svc.projects.create({ name: 'demo' });
     const m = svc.milestones.create(p.id, { name: 'v1.0', dueDate: '2026-01-01' });
@@ -2467,7 +2484,11 @@ describe('milestones', () => {
     expect(svc.tasks.update(a.id, { milestoneId: v2.id }).milestoneId).toBe(v2.id);
     expect(svc.tasks.update(b.id, { milestoneId: null }).milestoneId).toBeNull();
     expect(svc.tasks.update(b.id, { milestone: null }).milestoneId).toBeNull();
-    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({ changed: ['milestoneId'], before: { milestoneId: expect.toSatisfy((v) => v === null || typeof v === 'string') } });
+    expect(svc.activity.listForTask(c.id).find((x) => x.type === 'task.updated')!.payload).toEqual({
+      changed: ['milestoneId'],
+      milestoneId: { from: null, to: v2.id },
+      before: { milestoneId: null },
+    });
     expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id });
     expect(titles({ milestone: v2.id })).toEqual(['A', 'C']);
     expect(titles({ milestone: 'none' })).toEqual(['B']);

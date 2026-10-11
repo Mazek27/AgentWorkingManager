@@ -1964,6 +1964,16 @@ describe('dedupe (plugin + awm init hooks)', () => {
     await runHook('stop-reminder.mjs', stopPayload('d5'));
     expect(readdirSync(lockDir).sort()).toEqual(['new.lock']);
   });
+
+  it('Stop also prunes the statusline cache older than an hour', async () => {
+    const cacheDir = join(awmHome, 'statusline');
+    mkdirSync(cacheDir, { recursive: true });
+    for (const n of ['old.json', 'new.json', 'old.json.123.tmp', 'keep.txt']) writeFileSync(join(cacheDir, n), '{}');
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const n of ['old.json', 'old.json.123.tmp', 'keep.txt']) utimesSync(join(cacheDir, n), old, old);
+    await runHook('stop-reminder.mjs', stopPayload('d6'));
+    expect(readdirSync(cacheDir).sort()).toEqual(['keep.txt', 'new.json']);
+  });
 });
 
 describe('--awm-url', () => {
@@ -3882,6 +3892,14 @@ describe('repo settings (.claude/awm.json)', () => {
       const ctx = json.hookSpecificOutput.additionalContext;
       expect(ctx).toContain(LINE);
       expect(ctx.indexOf(LINE)).toBeLessThan(ctx.indexOf(`Protocol v${PROTOCOL_VERSION}`));
+    });
+
+    it('autoClaim re-renders the claimed task in the open list as in_progress and not held by anyone', async () => {
+      settings({ autoClaim: true });
+      const { json } = await runHook('session-start.mjs', { session_id: 'rs6b', cwd: repo, source: 'startup' });
+      const ctx = json.hookSpecificOutput.additionalContext;
+      expect(ctx).toMatch(/- \[in_progress\] Write docs [^\n]*#t2$/m);
+      expect(ctx).not.toContain('- [todo] Write docs');
     });
 
     it('no claim on resume, with a current task, without autoClaim, or when the claim fails', async () => {

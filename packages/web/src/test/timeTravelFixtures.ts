@@ -12,6 +12,9 @@ export const ttTask = (id: string, over: Partial<TimeTravelTask> = {}): TimeTrav
   assignedAgentId: null,
   milestoneId: null,
   archived: false,
+  priority: 'p2',
+  labels: [],
+  deletedLabels: 0,
   subtaskCounts: {},
   change: null,
   changedFields: [],
@@ -36,6 +39,7 @@ export const ttBoard = (over: Partial<TimeTravelBoard> = {}): TimeTravelBoard =>
     token: 'tok',
     unrecoverable: [{ taskId: 'c', subtaskId: null, title: 'Task c', fields: ['notes'] }],
     unrecoverableTotal: 3,
+    liveAgentTasks: [],
   },
   ...over,
 });

@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
 import { externalRefChip, externalRefLabel } from '@/lib/github';
-import { LabelChip } from '@/components/labels/LabelChip';
+import { LabelChips } from '@/components/labels/LabelChips';
 import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
@@ -14,8 +14,7 @@ import { countLabel, timeAgo } from '@/lib/format';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { waitingOn } from './waitingOn';
 
-/** Label chips shown on a card / row; the rest collapse into a "+N" chip listing their names. */
-export const LABEL_CHIPS_SHOWN = 3;
+export { LABEL_CHIPS_SHOWN } from '@/components/labels/LabelChips';
 
 /** What the chips need: a task list item; description / notes are never shown (overview items omit them). */
 export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes'>;
@@ -81,21 +80,7 @@ export function TaskChips({
           {milestoneName}
         </Badge>
       )}
-      {task.labels.slice(0, LABEL_CHIPS_SHOWN).map((l) => (
-        <LabelChip key={l.id} label={l} />
-      ))}
-      {task.labels.length > LABEL_CHIPS_SHOWN && (
-        <Badge
-          tone="neutral"
-          tip={task.labels
-            .slice(LABEL_CHIPS_SHOWN)
-            .map((l) => l.name)
-            .join(', ')}
-          aria-label={`${task.labels.length - LABEL_CHIPS_SHOWN} more labels`}
-        >
-          +{task.labels.length - LABEL_CHIPS_SHOWN}
-        </Badge>
-      )}
+      <LabelChips labels={task.labels} />
       {waiting && task.status === 'in_progress' && (
         <Badge tone="amber" tip="Started before all of its dependencies were done">
           started early

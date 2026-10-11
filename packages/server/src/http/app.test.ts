@@ -1656,6 +1656,7 @@ describe('task templates over REST', () => {
     expect(accepted.status).toBe(200);
     expect(await accepted.json()).toMatchObject({ status: 'accepted', consequences: 'No server' });
     expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'rejected' }))).status).toBe(409);
+    expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { title: 'locked' }))).status).toBe(409);
     expect((await app.request('/api/decisions/nope', json('PATCH', { title: 'y' }))).status).toBe(404);
     expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'superseded' }))).status).toBe(400);
     const next = (await (await app.request(base, json('POST', { title: 'Postgres', decision: 'p', supersedesId: a.id, status: 'accepted' }))).json()) as Decision;

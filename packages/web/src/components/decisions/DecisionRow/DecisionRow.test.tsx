@@ -37,6 +37,9 @@ describe('DecisionRow', () => {
     );
     expect(html).toContain('>Supersede</button>');
     expect(html).not.toContain('>Accept</button>');
+    // Accepted decisions are locked: no Edit, a hint instead.
+    expect(html).not.toContain('>Edit</button>');
+    expect(html).toContain('supersede to change');
     expect(html).toContain('decided');
     expect(html).not.toContain('Pick a DB');
     const ro = renderStatic(

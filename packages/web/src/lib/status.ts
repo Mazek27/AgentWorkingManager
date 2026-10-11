@@ -83,8 +83,8 @@ export const STATUS_STYLE: Record<Status, StatusStyle> = {
     dot: 'purple',
     text: 'text-purple-text',
     bar: { projects: 'bg-purple', metrics: 'bg-purple' },
-    // Subtasks never take in_review; the mark / glyph only complete the record.
-    mark: { glyph: '?', className: 'border-purple bg-purple-chip text-purple-text' },
+    // Subtasks never take in_review; the mark / glyph only complete the record (not `?`: that reads like "needs input").
+    mark: { glyph: '◎', className: 'border-purple bg-purple-chip text-purple-text' },
     glyph: { glyph: '◐', className: 'text-purple' },
     graph: { fill: 'fill-purple-chip', stroke: 'stroke-purple', text: 'fill-purple-text' },
   },

@@ -6,6 +6,7 @@ import { useTick } from '@/hooks/useTick';
 import {
   canSubmitDigest,
   digestFormFrom,
+  digestWebhookHint,
   digestWebhookLabel,
   emptyDigestForm,
   isDigestFormDirty,
@@ -41,14 +42,17 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
   };
   const preview = previewRuns(f.cron, f.timezone, new Date());
   const hooks = webhooks.data ?? [];
-  const selected = hooks.find((w) => w.id === f.webhookId);
+  const hint = digestWebhookHint(f.webhookId, hooks, webhooks.isSuccess);
+  // A picked webhook deleted meanwhile (another tab, the Webhooks section) can be neither saved nor sent to.
+  const gone = webhooks.isSuccess && f.webhookId !== '' && !hooks.some((w) => w.id === f.webhookId);
   const options = hooks.map((w) => ({ value: w.id, label: digestWebhookLabel(w) }));
   const dirty = isDigestFormDirty(f, settings);
   const pending = save.isPending || clear.isPending;
+  const canSubmit = canSubmitDigest(f, preview) && !gone;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (canSubmitDigest(f, preview) && dirty) save.mutate(toSetDigestInput(f));
+    if (canSubmit && dirty) save.mutate(toSetDigestInput(f));
   };
 
   return (
@@ -83,11 +87,7 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
           <FormField
             id="dg-webhook"
             label="Send to webhook"
-            hint={
-              selected && !selected.enabled
-                ? 'This webhook is disabled: digests are skipped until it is enabled.'
-                : 'Its event list does not matter; the digest is always delivered.'
-            }
+            hint={hint.warn ? <span className="text-amber-text">{hint.text}</span> : hint.text}
           >
             <Select id="dg-webhook" value={f.webhookId} onValueChange={(webhookId) => set({ webhookId })} options={options} placeholder="Pick a webhook" />
           </FormField>
@@ -114,10 +114,10 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
                 Turn off
               </Button>
             )}
-            <Button type="button" disabled={f.webhookId === '' || send.isPending} onClick={() => send.mutate({ webhookId: f.webhookId })}>
+            <Button type="button" disabled={f.webhookId === '' || gone || send.isPending} onClick={() => send.mutate({ webhookId: f.webhookId })}>
               {send.isPending ? 'Sending...' : 'Send now'}
             </Button>
-            <Button type="submit" variant="primary" disabled={!canSubmitDigest(f, preview) || !dirty || pending}>
+            <Button type="submit" variant="primary" disabled={!canSubmit || !dirty || pending}>
               {settings ? 'Save' : 'Turn on'}
             </Button>
           </div>

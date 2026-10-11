@@ -26,8 +26,11 @@ function normalizeFile(p) {
   return s;
 }
 
-/** Absolute (POSIX, drive letter, UNC) or leaving the repository (a `..` segment). */
-const outsideRepo = (p) => p.startsWith('/') || /^[A-Za-z]:/.test(p) || p.split('/').includes('..');
+/**
+ * Absolute (POSIX, drive letter, UNC), leaving the repository (a `..` segment), or carrying a `:` anywhere (an NTFS
+ * alternate data stream such as `file.txt:stream`, or a device-style name; no real repository path has one).
+ */
+const outsideRepo = (p) => p.startsWith('/') || /^[A-Za-z]:/.test(p) || p.includes(':') || p.split('/').includes('..');
 
 function skippedByName(p) {
   const base = p.slice(p.lastIndexOf('/') + 1).toLowerCase();
@@ -56,8 +59,10 @@ export function pickFilesToOpen(task, { exists, limit = LIMITS.files } = {}) {
   for (const raw of candidates) {
     if (typeof raw !== 'string') continue;
     const p = normalizeFile(raw);
-    if (p === '' || seen.has(p)) continue;
-    seen.add(p);
+    // Case-insensitive (Windows and macOS paths): `Src/A.ts` and `src/a.ts` are one file; the first spelling wins.
+    const key = p.toLowerCase();
+    if (p === '' || seen.has(key)) continue;
+    seen.add(key);
     if (outsideRepo(p) || skippedByName(p)) continue;
     const info = exists(p);
     if (!info) continue;
