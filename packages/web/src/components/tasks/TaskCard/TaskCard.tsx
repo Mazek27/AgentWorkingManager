@@ -11,7 +11,7 @@ import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
 import { DeleteTaskButton } from '@/components/tasks/DeleteTaskButton';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { taskHref } from '@/lib/hrefs';
-import { PRIORITY_STYLE } from '@/lib/priority';
+import { PriorityStripe } from '@/components/tasks/PriorityStripe';
 import { TaskCardFooter } from './TaskCardFooter';
 
 /** What a card needs: a task list item; description / notes are never shown (overview items omit them). */
@@ -50,8 +50,6 @@ export function TaskCard({
   const v = variant;
   const { subtaskCounts: c } = task;
   const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} />;
-  // Board cards: a decorative left stripe in the priority colour (none for p2); the chip row carries the label.
-  const stripe = PRIORITY_STYLE[task.priority].stripe;
 
   if (v === 'row') return <TaskListRow task={task} taskIndex={taskIndex} selected={selected} />;
 
@@ -66,10 +64,8 @@ export function TaskCard({
           className: cn('relative flex items-stretch transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60'),
         })}
       >
-        {stripe && (
-          // Inside the 1px border: the inner radius is the board radius (10px) minus the border.
-          <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[3px] rounded-l-[9px]', stripe)} />
-        )}
+        {/* Board cards: a decorative left stripe in the priority colour (none for p2); the chip row carries the label. */}
+        <PriorityStripe priority={task.priority} />
         <DragHandle
           className="my-2.5 ml-1 self-start py-0.5 text-dot-idle"
           tip="Drag to move (or focus, press Space, then the arrow keys)"

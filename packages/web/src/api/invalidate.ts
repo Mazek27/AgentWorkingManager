@@ -21,8 +21,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts.
       inv(keys.milestones(ev.projectId));
-      // Decisions show the title of the task they came from.
-      inv(keys.decisions(ev.projectId));
+      // The task page's own decisions show its title; the project-wide log refetches on decision.changed (a renamed
+      // task's title there lags until then / the next mount), so not every task change refetches the log.
+      if (ev.taskId) inv(keys.decisionsFor(ev.projectId, ev.taskId));
       // Label changes on tasks (and label renames / deletes) move the labels' task counts.
       inv(keys.labels(ev.projectId));
       // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
@@ -95,6 +96,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
       inv(keys.webhooks(ev.projectId));
+      // Deleting a webhook cascades away its digest schedule (no event of its own).
+      inv(keys.digestSettings(ev.projectId));
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
       break;
     case 'agent.changed':

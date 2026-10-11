@@ -24,8 +24,8 @@ const SECTIONS = [
 
 /**
  * One decision (ADR): `ADR-n` · title · status chip, the decision text (one line until expanded), author / age /
- * task / supersession, and the human's actions: Accept / Reject on a proposal, Supersede on an accepted decision,
- * Edit on any. Expanded, it renders context, decision and consequences as Markdown. `id="adr-<n>"` is the anchor of
+ * task / supersession, and the human's actions: Accept / Reject on a proposal, Supersede on an accepted decision
+ * (which is locked: no Edit, a "supersede to change" hint instead), Edit on the others. Expanded, it renders context, decision and consequences as Markdown. `id="adr-<n>"` is the anchor of
  * the Notes tab.
  */
 export function DecisionRow({
@@ -107,9 +107,13 @@ export function DecisionRow({
                 </Button>
               </Tip>
             )}
-            <Button variant="link" className="text-xs" onClick={actions.onEdit}>
-              Edit
-            </Button>
+            {d.status === 'accepted' ? (
+              <span className="text-xs text-muted">Locked: supersede to change</span>
+            ) : (
+              <Button variant="link" className="text-xs" onClick={actions.onEdit}>
+                Edit
+              </Button>
+            )}
           </div>
         )}
       </div>

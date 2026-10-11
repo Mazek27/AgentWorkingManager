@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { WebhookEnvelope } from '@awm/shared';
-import { DISCORD_CONTENT_MAX, NTFY_DIGEST_MAX, SLACK_DIGEST_MAX, asciiHeader, clipEscaped, renderBody, slackEscape, slackMarkdown, summaryLine } from './format.js';
+import {
+  DISCORD_CONTENT_MAX,
+  NTFY_DIGEST_MAX,
+  SLACK_DIGEST_MAX,
+  asciiHeader,
+  clipEscaped,
+  detailText,
+  renderBody,
+  slackEscape,
+  slackMarkdown,
+  summaryLine,
+} from './format.js';
 
 const env = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope => ({
   version: 1,
@@ -40,6 +51,31 @@ describe('summaryLine', () => {
     expect(renderBody('ntfy', returned).headers.Tags).toBe('leftwards_arrow_with_hook');
     expect(renderBody('ntfy', returned).body).toContain('Add tests');
     expect(renderBody('ntfy', env({ data: { from: 'in_progress', to: 'in_review' } })).headers.Tags).toBe('eyes');
+  });
+});
+
+describe('project.restored', () => {
+  const restored = (data: Record<string, unknown>) => env({ event: 'project.restored', task: null, agent: null, data });
+  it('summaryLine names the moment and the change count; detailText lists the affected tasks', () => {
+    const e = restored({
+      at: '2026-10-08T10:00:00.000Z',
+      changes: 5,
+      tasks: 3,
+      subtasks: 2,
+      affectedTasks: [
+        { id: 't1', title: 'A' },
+        { id: 't2', title: 'B' },
+      ],
+      affectedTasksTotal: 4,
+    });
+    expect(summaryLine(e)).toBe('awm: UI restored the board to 2026-10-08T10:00:00.000Z (5 changes)');
+    expect(detailText(e)).toBe('Tasks: "A", "B" and 2 more');
+    expect(summaryLine(restored({ at: '2026-10-08T10:00:00.000Z', changes: 1 }))).toBe(
+      'awm: UI restored the board to 2026-10-08T10:00:00.000Z (1 change)',
+    );
+    // Legacy rows (before the summary): no detail, no count.
+    expect(detailText(restored({ at: 'x' }))).toBeNull();
+    expect(summaryLine(restored({}))).toBe('awm: UI restored the board to ?');
   });
 });
 

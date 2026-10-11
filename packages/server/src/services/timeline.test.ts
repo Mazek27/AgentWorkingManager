@@ -108,7 +108,7 @@ describe('buildTimeline', () => {
     ]);
   });
 
-  it('markers for task done/blocked, subtask blocked and questions only', () => {
+  it('markers for task done/blocked/in_review, subtask blocked and questions only', () => {
     const t = build([
       row(1, 'task.status_changed', A, { taskId: 't1', payload: { from: 'todo', to: 'in_progress' } }),
       row(2, 'task.status_changed', A, { taskId: 't1', payload: { from: 'in_progress', to: 'blocked' } }),
@@ -116,12 +116,14 @@ describe('buildTimeline', () => {
       row(4, 'subtask.status_changed', A, { taskId: 't1', subtaskId: 's2', payload: { from: 'todo', to: 'done' } }),
       row(5, 'question.asked', A, { taskId: 't1', payload: {} }),
       row(6, 'task.status_changed', A, { taskId: 't1', payload: { from: 'blocked', to: 'done' } }),
+      row(7, 'task.status_changed', A, { taskId: 't2', payload: { from: 'in_progress', to: 'in_review' } }),
     ]);
     expect(t.lanes[0]!.markers).toEqual([
       { at: at(2), kind: 'blocked', taskId: 't1', subtaskId: null },
       { at: at(3), kind: 'blocked', taskId: 't1', subtaskId: 's1' },
       { at: at(5), kind: 'question', taskId: 't1', subtaskId: null },
       { at: at(6), kind: 'done', taskId: 't1', subtaskId: null },
+      { at: at(7), kind: 'in_review', taskId: 't2', subtaskId: null },
     ]);
   });
 

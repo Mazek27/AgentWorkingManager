@@ -49,6 +49,8 @@ export function TimeTravelView({ projectId, at, onExit }: { projectId: string; a
         <p role="status" className="rounded-board border border-green/40 bg-green-chip px-4 py-3 text-sm text-green-text">
           Restored {countLabel(restored.changes, 'change')} to {absoluteTime(restored.at)}. Backup of the previous board:{' '}
           <code className="font-mono text-xs">{restored.backupPath}</code>
+          {restored.notifiedAgentIds.length > 0 &&
+            `. Sent a direct message to ${countLabel(restored.notifiedAgentIds.length, 'agent')} holding a changed task.`}
         </p>
       )}
 

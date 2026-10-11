@@ -130,6 +130,7 @@ describe('buildHandoffDraft', () => {
     const projectDod = [{ id: 'p1', text: 'Typecheck' }];
     expect(buildHandoffDraft(input({ task: task({ definitionOfDone: dod }), projectDod })).dod).toEqual(dod);
     expect(buildHandoffDraft(input({ projectDod })).dod).toEqual(projectDod);
+    expect(buildHandoffDraft(input({ task: task({ definitionOfDone: [] }), projectDod })).dod).toEqual(projectDod);
     expect(buildHandoffDraft(input()).dod).toEqual([]);
   });
 
