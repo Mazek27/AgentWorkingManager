@@ -31,6 +31,8 @@ export const MetaSchema = z.object({
   name: z.literal('awm'),
   serverVersion: z.string(),
   protocolVersion: z.number().int(),
+  /** Optional server features (absent on servers older than the WebSocket endpoint). */
+  features: z.object({ ws: z.boolean() }).optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 

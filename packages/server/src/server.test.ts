@@ -7,7 +7,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RegisterAgentResult, TaskDetail } from '@awm/shared';
+import WebSocket from 'ws';
+import { AWM_WS_PROTOCOL, type Meta, type RegisterAgentResult, type TaskDetail, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { msFromEnv, startServer, type RunningServer, type StartServerOptions } from './server.js';
 
 const dirs: string[] = [];
@@ -105,6 +106,31 @@ describe('graceful shutdown', () => {
 
     await closing;
     await expect(fetch(`${server.url}/api/health`)).rejects.toThrow();
+  });
+
+  it('closes open WebSockets with 1012 on drain and counts them in the report', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const server = await start({ quiet: false });
+    const ws = new WebSocket(`ws://localhost:${server.port}/api/ws`, [AWM_WS_PROTOCOL]);
+    ws.on('error', () => {});
+    await new Promise<void>((resolve) => ws.once('message', () => resolve())); // hello
+    const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
+    await server.close();
+    expect(await closed).toBe(WS_CLOSE_SERVICE_RESTART);
+    expect(log.mock.calls.map((c) => String(c[0]))).toContain('[awm] drained (0 in-flight request(s) finished, 1 WebSocket(s) closed)');
+  });
+
+  it('reports features.ws in /api/meta and refuses the upgrade with ws: false (AWM_WS=off)', async () => {
+    const on = await start();
+    expect(((await (await fetch(`${on.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: true });
+
+    const off = await start({ ws: false });
+    expect(((await (await fetch(`${off.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: false });
+    const ws = new WebSocket(`ws://localhost:${off.port}/api/ws`, [AWM_WS_PROTOCOL]);
+    ws.on('error', () => {});
+    const status = await new Promise<number>((resolve) => ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
+    expect(status).toBe(404);
+    ws.terminate();
   });
 
   it('ends open SSE streams cleanly', async () => {

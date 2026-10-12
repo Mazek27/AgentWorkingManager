@@ -4,7 +4,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
-import { DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
+import { DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
 import { createApp } from './app.js';
 import { type AuthConfig, resolveAuth } from './auth/config.js';
@@ -104,6 +104,8 @@ export interface StartServerOptions {
    * `AWM_TLS_KEY`). Browsers allow service workers and Web Push only on HTTPS or localhost.
    */
   tls?: { certFile: string; keyFile: string };
+  /** Serve the WebSocket live-update endpoint `GET /api/ws` (default on; env `AWM_WS=off` turns it off; CONTRACT "WebSocket"). */
+  ws?: boolean;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -252,6 +254,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     mcp,
     port: requestedPort,
     hostname: host,
+    wsEnabled: opts.ws ?? process.env.AWM_WS?.trim().toLowerCase() !== 'off',
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
     auth,
     limits,
@@ -388,12 +391,16 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       if (drainDelayMs > 0) await new Promise((r) => setTimeout(r, drainDelayMs));
       const listenerClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
       lifecycle.stop(); // ends SSE streams and wait_for_answer long polls
+      // Upgraded sockets are not counted by inFlight nor closed by closeAllConnections: close them with 1012 so clients reconnect.
+      const sockets = app.ws.hub.size;
+      app.ws.hub.closeAll(WS_CLOSE_SERVICE_RESTART, 'server restarting');
       httpServer.closeIdleConnections();
       const pending = inFlight;
       const finished = await requestsFinished(drainTimeoutMs);
       const cut = inFlight;
       httpServer.closeAllConnections();
       await listenerClosed;
+      app.ws.hub.dispose();
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
       await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
       await pushSender?.stop().catch((err) => console.error('[awm] push sender stop failed', err));
@@ -402,8 +409,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       if (!opts.quiet) {
         console.log(
           finished
-            ? `[awm] drained (${pending} in-flight request(s) finished)`
-            : `[awm] drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut`,
+            ? `[awm] drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`
+            : `[awm] drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`,
         );
       }
     })();

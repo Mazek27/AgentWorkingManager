@@ -86,7 +86,7 @@ describe('authGuard', () => {
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION });
+    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true } });
     expect((await app.request('/api/health', { method: 'POST' })).status).not.toBe(200);
     expect((await app.request('/api/health', { headers: { host: 'evil.example' } })).status).toBe(403);
     // also without a token configured
