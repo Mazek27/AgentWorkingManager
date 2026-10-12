@@ -49,7 +49,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   ...extra,
 });
 
-const render = (t: ChipTask, props: { reorderable?: boolean } = {}) =>
+const render = (t: ChipTask, props: { reorderable?: boolean; reorderHint?: string } = {}) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <TaskListRow task={t} {...props} />
@@ -96,5 +96,6 @@ describe('TaskListRow', () => {
     // Outside a SortableList the real handle renders nothing; the placeholder only shows when reordering is off.
     expect(render(task(), { reorderable: false })).toContain('Clear the filters to reorder');
     expect(render(task())).not.toContain('Clear the filters to reorder');
+    expect(render(task(), { reorderable: false, reorderHint: 'Sort by board order to reorder' })).toContain('Sort by board order to reorder');
   });
 });

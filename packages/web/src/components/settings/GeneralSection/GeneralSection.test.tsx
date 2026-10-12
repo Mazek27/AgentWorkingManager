@@ -64,6 +64,15 @@ describe('GeneralSection', () => {
     expect(html).toContain('0 = off.');
   });
 
+  it('flags an out-of-range WIP limit under the field and keeps Save disabled', () => {
+    const html = render({ ...project, wipLimit: 150 });
+    const wip = /<input[^>]*id="g-wip"[^>]*>/.exec(html)?.[0];
+    expect(wip).toContain('value="150"');
+    expect(wip).toContain('aria-invalid="true"');
+    expect(html).toContain('Enter a whole number from 0 to 100 (0 = off).');
+    expect(/<button[^>]*type="submit"[^>]*>Save changes<\/button>/.exec(html)?.[0]).toContain('disabled=""');
+  });
+
   it('shows null fields as empty inputs', () => {
     const html = render({ ...project, rootPath: null, repoUrl: null, description: null });
     const root = /<input[^>]*id="g-root"[^>]*>/.exec(html)?.[0];
