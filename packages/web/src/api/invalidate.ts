@@ -21,8 +21,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts.
       inv(keys.milestones(ev.projectId));
-      // The task page's own decisions show its title; the project-wide log refetches on decision.changed (a renamed
-      // task's title there lags until then / the next mount), so not every task change refetches the log.
+      // The task page's own decisions show its title; the project-wide log refetches on decision.changed (the server
+      // emits it when a task with decisions is renamed), so not every task change refetches the log.
       if (ev.taskId) inv(keys.decisionsFor(ev.projectId, ev.taskId));
       // Label changes on tasks (and label renames / deletes) move the labels' task counts.
       inv(keys.labels(ev.projectId));
