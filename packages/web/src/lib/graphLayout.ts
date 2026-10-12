@@ -324,3 +324,32 @@ export function connectPatch(
   const dependent = tasks.find((t) => t.id === to)!;
   return { ok: true, id: to, blockedBy: [...dependent.blockedBy, from] };
 }
+
+/** Keyboard connect: the task picked as the prerequisite (Enter on its handle), or null. */
+export type KeyConnect = { from: string } | null;
+
+/**
+ * One keyboard pick on the Graph tab (Enter on a handle, or on a task while a prerequisite is picked): the first pick
+ * chooses the prerequisite, picking it again cancels, picking another task proposes the edge "`to` waits for `from`"
+ * (checked by the caller with `connectProblem`, like a drop).
+ */
+export function keyConnectStep(state: KeyConnect, id: string): { next: KeyConnect; edge?: { from: string; to: string } } {
+  if (!state) return { next: { from: id } };
+  if (state.from === id) return { next: null };
+  return { next: null, edge: { from: state.from, to: id } };
+}
+
+/** Tooltip of a task's connect handle (graph node and unlinked row). */
+export const handleTip = 'Drag to another task, or press Enter and pick it, to make it wait for this one';
+
+/** `aria-label` of a task's connect handle: what Enter does now. */
+export function handleKeyLabel(id: string, picked: boolean): string {
+  return picked
+    ? `#${id} is picked as the prerequisite: press Enter to cancel`
+    : 'Drag, or press Enter, to make another task wait for this one';
+}
+
+/** Added to a task's `aria-label` while a prerequisite is picked: Enter on the task makes it wait for that one. */
+export function pickLabel(from: string): string {
+  return `press Enter to make it wait for #${from}`;
+}

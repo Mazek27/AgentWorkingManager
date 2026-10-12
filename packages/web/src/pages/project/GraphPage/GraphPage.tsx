@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { useEdgeDrag } from '@/hooks/useEdgeDrag';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { connectPatch, connectProblem, layoutGraph } from '@/lib/graphLayout';
+import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConnect } from '@/lib/graphLayout';
 
 const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
@@ -27,7 +27,8 @@ interface PendingEdge {
 /**
  * `/projects/:id/graph` (tab after List): the `blockedBy` dependency graph of the project's live, non-archived tasks
  * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, tasks without any dependency listed below it. A
- * dependency is dragged from a task's handle (graph node or unlinked row) onto another task; after the client checks
+ * dependency is dragged from a task's handle (graph node or unlinked row) onto another task, or picked with the
+ * keyboard (Enter on the handle, then Enter on the dependent, see `keyConnectStep`); after the client checks
  * and a confirmation, the dependent's `blockedBy` is saved (`PATCH /api/tasks/:id`, built from the tasks as they are at
  * save time; the server rejects cycles with 409, shown in the dialog).
  */
@@ -47,17 +48,26 @@ export function GraphPage() {
   const layout = useMemo(() => layoutGraph(all ?? [], { showDone }), [all, showDone]);
   const shownCount = layout.nodes.length + layout.unlinked.length;
 
-  const { drag, start, cancel } = useEdgeDrag((from, to) => {
+  const propose = (from: string, to: string) => {
     const why = connectProblem(from, to, all ?? []);
     setProblem(why);
     if (why) return;
     const titles = Object.fromEntries((all ?? []).filter((t) => t.id === from || t.id === to).map((t) => [t.id, t.title]));
     setSaveProblem(null);
     setPending({ from, to, titles });
-  });
+  };
+  const { drag, start, cancel } = useEdgeDrag(propose);
+  const [picking, setPicking] = useState<KeyConnect>(null);
+  const pick = (id: string) => {
+    const step = keyConnectStep(picking, id);
+    setPicking(step.next);
+    if (step.next) setProblem(null);
+    if (step.edge) propose(step.edge.from, step.edge.to);
+  };
   useHotkeys({
     Escape: () => {
       if (drag) cancel();
+      else if (picking) setPicking(null);
       else if (problem) setProblem(null);
       else return false;
     },
@@ -88,6 +98,11 @@ export function GraphPage() {
         counts={{ tasks: shownCount, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
       />
 
+      {picking && (
+        <p role="status" className="rounded-ctl border border-accent bg-accent-row px-3 py-2 text-sm">
+          {`${ref(picking.from)} is the prerequisite: press Enter on the task that should wait for it (Esc cancels).`}
+        </p>
+      )}
       {problem && (
         <p role="status" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
           {problem}
@@ -99,15 +114,17 @@ export function GraphPage() {
       {all && shownCount > 0 && layout.nodes.length === 0 && (
         <EmptyState
           title="No dependencies yet"
-          description="Drag the handle of a task below onto another task to make that task wait for it, or add blockedBy on a task page."
+          description="Drag the handle of a task below onto another task (or press Enter on the handle, then on the other task) to make that task wait for it, or add blockedBy on a task page."
         />
       )}
       {all && layout.nodes.length > 0 && (
         <Card className="p-3">
-          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={start} />
+          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={start} pickFrom={picking?.from} onPick={pick} />
         </Card>
       )}
-      {layout.unlinked.length > 0 && <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={start} />}
+      {layout.unlinked.length > 0 && (
+        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={start} pickFrom={picking?.from} onPick={pick} />
+      )}
       <DragLine drag={drag} />
 
       <ConfirmDialog

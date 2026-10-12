@@ -1,7 +1,7 @@
-import type { PointerEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { useLinkClickHandler } from 'react-router';
 import { Tip } from '@/components/ui/Tooltip';
-import { NODE_H, NODE_W, fitLabel, type GraphNode as GraphNodeData } from '@/lib/graphLayout';
+import { NODE_H, NODE_W, fitLabel, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/graphLayout';
 import { taskHref } from '@/lib/hrefs';
 import { STATUS_STYLE, statusLabel } from '@/lib/status';
 import { cn } from '@/lib/utils';
@@ -20,19 +20,37 @@ export interface GraphNodeProps {
   dropTarget?: boolean;
   /** Pointer down on the drag handle (right edge): starts a new edge from this task. */
   onHandlePointerDown?: (id: string, e: PointerEvent<SVGCircleElement>) => void;
+  /** The prerequisite picked with the keyboard (Enter on a handle): the node then picks the dependent instead of navigating. */
+  pickFrom?: string | null;
+  /** Enter / Space on the handle, or activating the node while `pickFrom` is set (the page's keyboard connect). */
+  onPick?: (id: string) => void;
 }
 
 /**
  * One task of the dependency graph (SVG, placed at `node.x / node.y`): a focusable link to the task page (client-side
  * navigation; Enter works too) with the status colours of `STATUS_STYLE`, bold + 2px border on the critical path,
  * outline rings for orphaned (red dashed) and needs input (purple; both = purple inside, red dashed outside), the
- * "+N" marker for dependencies outside the view, and the drag handle that makes another task wait for this one.
+ * "+N" marker for dependencies outside the view, and the drag handle that makes another task wait for this one (a
+ * button too: Enter picks this task as the prerequisite, then Enter on another node picks the dependent).
  */
-export function GraphNode({ node, dropTarget = false, onHandlePointerDown }: GraphNodeProps) {
+export function GraphNode({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, onPick }: GraphNodeProps) {
   const { task, critical, hiddenEdges } = node;
   const href = taskHref(task);
   // React types every JSX `<a>` as an HTMLAnchorElement, the SVG one too; the handler only reads the mouse event.
-  const onClick = useLinkClickHandler(href);
+  const onLinkClick = useLinkClickHandler(href);
+  const picked = pickFrom === task.id;
+  const picking = pickFrom !== null && !picked;
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!picking) return onLinkClick(e);
+    e.preventDefault();
+    onPick?.(task.id);
+  };
+  const onHandleKeyDown = (e: KeyboardEvent<SVGCircleElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    onPick?.(task.id);
+  };
+  const label = `#${task.id} ${task.title} (${statusLabel(task.status)})`;
   const style = STATUS_STYLE[task.status].graph;
   const needsInput = task.openQuestions > 0;
   const rings: Array<{ kind: 'needs-input' | 'orphaned'; offset: number }> = [];
@@ -59,15 +77,15 @@ export function GraphNode({ node, dropTarget = false, onHandlePointerDown }: Gra
       <a
         href={href}
         onClick={onClick}
-        aria-label={`#${task.id} ${task.title} (${statusLabel(task.status)})`}
+        aria-label={picking ? `${label}, ${pickLabel(pickFrom)}` : label}
         className="group cursor-pointer outline-none"
       >
         <rect
           width={NODE_W}
           height={NODE_H}
           rx={8}
-          strokeWidth={critical || dropTarget ? 2 : 1}
-          className={cn(style.fill, dropTarget ? 'stroke-accent' : style.stroke, 'group-hover:stroke-accent group-focus-visible:stroke-accent')}
+          strokeWidth={critical || dropTarget || picked ? 2 : 1}
+          className={cn(style.fill, dropTarget || picked ? 'stroke-accent' : style.stroke, 'group-hover:stroke-accent group-focus-visible:stroke-accent')}
         />
         <text x={12} y={23} aria-hidden="true" className={cn('fill-fg text-[13px]', critical && 'font-semibold')}>
           {fitLabel(task.title, TITLE_CHARS)}
@@ -87,16 +105,23 @@ export function GraphNode({ node, dropTarget = false, onHandlePointerDown }: Gra
           </g>
         </Tip>
       )}
-      <Tip content="Drag to another task to make it wait for this one" side="right">
+      <Tip content={handleTip} side="right">
         <circle
           data-handle={task.id}
-          aria-label="Drag to make another task wait for this one"
+          role="button"
+          tabIndex={0}
+          aria-pressed={picked}
+          aria-label={handleKeyLabel(task.id, picked)}
           cx={NODE_W}
           cy={NODE_H / 2}
           r={6}
           strokeWidth={1.5}
-          className="cursor-crosshair touch-none fill-surface stroke-muted hover:fill-accent hover:stroke-accent"
+          className={cn(
+            'cursor-crosshair touch-none outline-none hover:fill-accent hover:stroke-accent focus-visible:fill-accent focus-visible:stroke-accent',
+            picked ? 'fill-accent stroke-accent' : 'fill-surface stroke-muted',
+          )}
           onPointerDown={(e) => onHandlePointerDown?.(task.id, e)}
+          onKeyDown={onHandleKeyDown}
         />
       </Tip>
     </g>

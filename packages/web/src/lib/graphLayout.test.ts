@@ -14,6 +14,7 @@ import {
   criticalPath,
   edgeKey,
   fitLabel,
+  keyConnectStep,
   layoutGraph,
   orderLayers,
 } from './graphLayout';
@@ -287,5 +288,17 @@ describe('connectPatch', () => {
       ok: false,
       problem: '#a already waits for #b, so this would close a cycle.',
     });
+  });
+});
+
+describe('keyConnectStep', () => {
+  it('picks the prerequisite first, then proposes the edge to the next task', () => {
+    const first = keyConnectStep(null, 'a');
+    expect(first).toEqual({ next: { from: 'a' } });
+    expect(keyConnectStep(first.next, 'b')).toEqual({ next: null, edge: { from: 'a', to: 'b' } });
+  });
+
+  it('cancels when the picked task is picked again', () => {
+    expect(keyConnectStep({ from: 'a' }, 'a')).toEqual({ next: null });
   });
 });

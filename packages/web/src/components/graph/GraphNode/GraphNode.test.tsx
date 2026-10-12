@@ -17,10 +17,10 @@ const node = (task: Partial<TaskWithCounts> = {}, extra: Partial<GraphNodeData> 
   ...extra,
 });
 
-const render = (n: GraphNodeData) =>
+const render = (n: GraphNodeData, pickFrom: string | null = null) =>
   renderStatic(
     <svg>
-      <GraphNode node={n} />
+      <GraphNode node={n} pickFrom={pickFrom} />
     </svg>,
   );
 
@@ -76,9 +76,25 @@ describe('GraphNode', () => {
     expect(render(node())).not.toContain('outside this view');
   });
 
-  it('has the drag handle on the right edge', () => {
+  it('has the drag handle on the right edge, a focusable button for the keyboard path', () => {
     const html = render(node());
-    expect(html).toContain('aria-label="Drag to make another task wait for this one"');
+    expect(html).toMatch(
+      /<circle data-handle="a1" role="button" tabindex="0" aria-pressed="false" aria-label="Drag, or press Enter, to make another task wait for this one"/,
+    );
     expect(html).toMatch(/<circle[^>]*data-handle="a1"[^>]*cx="208" cy="28"/);
+    expect(html).toContain('data-tip="Drag to another task, or press Enter and pick it, to make it wait for this one"');
+  });
+
+  it('marks the task picked as the prerequisite with the keyboard', () => {
+    const html = render(node(), 'a1');
+    expect(html).toMatch(/<circle[^>]*aria-pressed="true" aria-label="#a1 is picked as the prerequisite: press Enter to cancel"/);
+    expect(html).toContain('stroke-width="2"');
+    expect(html).toContain('aria-label="#a1 Task a1 (To do)"');
+  });
+
+  it('while another task is picked, the node offers to wait for it', () => {
+    const html = render(node(), 'zz');
+    expect(html).toContain('aria-label="#a1 Task a1 (To do), press Enter to make it wait for #zz"');
+    expect(html).toMatch(/aria-pressed="false"/);
   });
 });
