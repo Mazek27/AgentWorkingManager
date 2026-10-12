@@ -19,15 +19,20 @@ const quoted = (text) => `"${clean(text).replace(/"/g, "'")}"`;
  * The AWM header of a delegated subagent's prompt (Markdown-ish plain text, LF line ends): the marker line, who the
  * subagent is, and how it reports on the board. `task` = `{id, title}`; `subtask` = `{id, title}` or null (the
  * subagent then works on the whole task as its own); `role` must be one of AGENT_ROLES; `project` = the AWM project
- * name (for the register_agent fallback). Throws Error on an invalid id or role.
+ * name (for the register_agent fallback). The implementer role gets only the marker and the scope line (the
+ * awm:implementer agent carries the rules) unless `full` is set (a general-purpose subagent). Throws Error on an invalid id or role.
  */
-export function buildBrief({ task, subtask = null, role, project = '' }) {
+export function buildBrief({ task, subtask = null, role, project = '', full = false }) {
   const r = normalizeRole(role);
   if (!r) throw new Error(`invalid role: ${role} (one of ${AGENT_ROLES.join(', ')})`);
   const marker = delegateMarker({ taskId: task.id, subtaskId: subtask ? subtask.id : null, role: r });
   const scope = subtask
     ? `step subtask #${subtask.id} ${quoted(subtask.title)} of AWM task #${task.id} ${quoted(task.title)}`
     : `AWM task #${task.id} ${quoted(task.title)}`;
+  if (r === 'implementer' && !full) {
+    // The general rules live in the awm:implementer agent (plugin/agents/implementer.md): only the task part here.
+    return [marker, '', `You are the implementer for ${scope}.`].join('\n');
+  }
   const lines = [
     marker,
     '',
