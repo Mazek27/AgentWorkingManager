@@ -84,6 +84,12 @@ Binding for every task below.
    files (not the session JSON) avoid lost updates between parallel subagents. Result status: `done` when
    `last_assistant_message` is non-empty, else `blocked` (Claude Code reports no explicit error to SubagentStop).
    Hooks firing inside a subagent (`input.agent_id`) never change the session's current task and `todo-sync` skips them.
+   Later (task UW7rivcttmrr, plugin 0.37.0): a subagent in auto mode reports through `SubagentHandback`, so the report
+   is that call's `message` (captured at PreToolUse on `SubagentHandback`, else read from `agent_transcript_path`),
+   before `last_assistant_message` and the transcript's last text; subagent tokens count sidechain lines (a subagent's
+   own transcript marks them all). Light plugin agents (`LIGHT_AGENT_TYPES` in `agent-types.mjs`) get no subtask or
+   agent, `awm:inbox-digest` uses the parent's agentId; tool-less built-ins (`TOOLLESS_AGENT_TYPES`) get no AWM
+   context and no registration but keep their subtask.
 7. **Gate rules.** `git push`: open questions. `gh pr create`: open questions, subtasks `in_progress`.
    `gh pr merge`: open questions, subtasks `in_progress`, no handoff `summary`, unconfirmed DoD items, last test run
    red (Task 6). Default `warn` (additionalContext); `gate: "block"` → `permissionDecision: "deny"`. No current task,

@@ -2009,7 +2009,7 @@ describe('hooks.json', () => {
     );
     const lifecycle = (event) =>
       (json.hooks[event] || []).filter((g) => g.hooks.some((h) => h.command.includes('subagent-lifecycle.mjs')));
-    expect(lifecycle('PreToolUse').map((g) => g.matcher)).toEqual(['Agent|Task']);
+    expect(lifecycle('PreToolUse').map((g) => g.matcher)).toEqual(['Agent|Task|SubagentHandback']);
     expect(lifecycle('SubagentStart').map((g) => g.matcher)).toEqual([undefined]);
     expect(lifecycle('SubagentStop').map((g) => g.matcher)).toEqual([undefined]);
     const testResult = (event) =>
@@ -2970,7 +2970,7 @@ describe('subagent-lifecycle', () => {
         hookEventName: 'SubagentStart',
         additionalContext:
           'You are registered on the AWM board as agent "claude-code-sa0001/sub-01234567" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
-          "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId st1 for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.",
+          "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId st1 for add_note / add_links and leave the task status to the orchestrator. If you have no AWM tools, just return your report. When you finish, your final message is recorded as the step's report and the step is closed.",
       },
     });
 
@@ -3104,6 +3104,137 @@ describe('subagent-lifecycle', () => {
     const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
     expect(titles.sort()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Subagent (Explore)']);
     expect(readdirSync(join(awmHome, 'sessions', 'sa2d.pending'))).toEqual([]);
+  });
+
+  it('a tool-less agent type (claude-code-guide) gets its subtask but no registration and no AWM context', async () => {
+    writeState('tl1', parentState);
+    startRoutes();
+    await preTool('tl1', 'toolu_g', { prompt: 'How do plugin agents work?', description: 'd', subagent_type: 'claude-code-guide' });
+    const res = await start('tl1', SUB, 'claude-code-guide');
+    expect(res.stdout).toBe('');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/subtasks', 'PATCH /api/subtasks/st1']);
+    expect(requests[1].headers['x-awm-agent-id']).toBe('a1');
+    expect(JSON.parse(readFileSync(join(awmHome, 'sessions', 'tl1.subagents', `${SUB}.json`), 'utf8'))).toMatchObject({
+      subtaskId: 'st1',
+      taskId: 't1',
+      agentId: null,
+    });
+    // The report is still recorded, as the parent.
+    requests.length = 0;
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    await stop('tl1', SUB, 'Plugin agents live in agents/.');
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[1].body.effort).toBeDefined();
+    expect(requests[2].body).toEqual({ status: 'done' });
+  });
+
+  it('light agent awm:inbox-digest: no subtask, no registration, told to use the parent agentId (also without a current task)', async () => {
+    writeState('li1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0001' });
+    await preTool('li1', 'toolu_i', { prompt: 'AWM-Delegate: task=t1\nDigest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' });
+    const res = await start('li1', SUB, 'awm:inbox-digest');
+    expect(requests).toHaveLength(0);
+    expect(res.json.hookSpecificOutput.hookEventName).toBe('SubagentStart');
+    const ctx = res.json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('as your parent agent "claude-code-li0001": pass its agentId a1 (projectId p1) to every AWM call');
+    expect(ctx).not.toContain('subtask #');
+    expect(existsSync(join(awmHome, 'sessions', 'li1.subagents', `${SUB}.json`))).toBe(false);
+    expect(existsSync(pendingPath('li1', 'toolu_i'))).toBe(false); // claimed
+    await stop('li1', SUB, 'Inbox: 3 messages');
+    expect(requests).toHaveLength(0);
+
+    // The bare name (no plugin prefix) matches as well.
+    writeState('li2', parentState);
+    const bare = await start('li2', SUB, 'Inbox-Digest');
+    expect(requests).toHaveLength(0);
+    expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
+  });
+
+  it('light agent awm:test-runner: no board entry and no context; matched via the call subagent_type too', async () => {
+    writeState('lt1', parentState);
+    startRoutes();
+    const res = await start('lt1', SUB, 'awm:test-runner');
+    expect(res.stdout).toBe('');
+    await preTool('lt1', 'toolu_t', { prompt: 'Run the tests', description: 'd', subagent_type: 'plugin:awm:test-runner' });
+    const res2 = await start('lt1', 'agent-other', 'whatever');
+    expect(res2.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(existsSync(join(awmHome, 'sessions', 'lt1.subagents'))).toBe(false);
+  });
+
+  /** A real subagent transcript: every line isSidechain, the report handed back through SubagentHandback. */
+  function handbackTranscript(name, { handback = 'Report: all good', closing = '' } = {}) {
+    const line = (id, content, usage) =>
+      JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: minutesAgo(1), message: { id, role: 'assistant', content, usage } });
+    const file = join(awmHome, name);
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: 'user', isSidechain: true, message: { role: 'user', content: 'go' } }),
+        line('m1', [{ type: 'text', text: 'Working on it.' }], { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100 }),
+        ...(handback ? [line('m2', [{ type: 'tool_use', id: 'tu1', name: 'SubagentHandback', input: { message: handback } }], { input_tokens: 2, output_tokens: 8 })] : []),
+        JSON.stringify({ type: 'user', isSidechain: true, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
+        ...(closing ? [line('m3', [{ type: 'text', text: closing }], { input_tokens: 1, output_tokens: 1 })] : []),
+        '',
+      ].join('\n'),
+    );
+    return file;
+  }
+
+  const stopWith = (sid, transcript, message) =>
+    runHook('subagent-lifecycle.mjs', {
+      session_id: sid,
+      hook_event_name: 'SubagentStop',
+      agent_id: SUB,
+      agent_type: 'general-purpose',
+      agent_transcript_path: transcript,
+      ...(message === undefined ? {} : { last_assistant_message: message }),
+    });
+
+  it('SubagentStop of a background subagent (no last_assistant_message): the SubagentHandback report from its transcript, tokens, done', async () => {
+    writeState('hb1', parentState);
+    writeSubagent('hb1', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(2) });
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await stopWith('hb1', handbackTranscript('hb1.jsonl'));
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
+    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nReport: all good');
+    expect(requests[1].body.effort).toMatchObject({ inputTokens: 12, outputTokens: 13, cacheReadTokens: 100 });
+    expect(requests[2].body).toEqual({ status: 'done' });
+  });
+
+  it('SubagentStop: the hand-back beats closing text; without one the last assistant text of the transcript is the report', async () => {
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    writeState('hb2', parentState);
+    writeSubagent('hb2', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(2) });
+    await stopWith('hb2', handbackTranscript('hb2.jsonl', { closing: 'Done.' }), 'Done.');
+    expect(requests[0].body.text).toContain('Report: all good');
+
+    requests.length = 0;
+    writeSubagent('hb2', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(2) });
+    await stopWith('hb2', handbackTranscript('hb3.jsonl', { handback: '', closing: 'Plain final text' }), '');
+    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nPlain final text');
+    expect(requests.at(-1).body).toEqual({ status: 'done' });
+  });
+
+  it('PreToolUse on SubagentHandback inside a known subagent saves the report; SubagentStop uses it (no transcript needed)', async () => {
+    writeState('hb4', parentState);
+    writeSubagent('hb4', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(2) });
+    const res = await preTool('hb4', 'toolu_h', { message: '  Handed back report  ' }, { tool_name: 'SubagentHandback', agent_id: SUB });
+    expect(res.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(JSON.parse(readFileSync(join(awmHome, 'sessions', 'hb4.subagents', `${SUB}.json`), 'utf8')).handback).toBe('Handed back report');
+    // An unknown subagent (or the main agent) saves nothing.
+    await preTool('hb4', 'toolu_h2', { message: 'x' }, { tool_name: 'SubagentHandback', agent_id: 'agent-unknown' });
+    expect(existsSync(join(awmHome, 'sessions', 'hb4.subagents', 'agent-unknown.json'))).toBe(false);
+    expect(existsSync(join(awmHome, 'sessions', 'hb4.pending'))).toBe(false);
+
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await stopWith('hb4', join(awmHome, 'missing.jsonl'), 'closing words');
+    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nHanded back report');
+    expect(requests.at(-1).body).toEqual({ status: 'done' });
   });
 
   it('two pending calls are matched by agent_type (case-insensitive); no pending -> "Subagent (<type>)"', async () => {
@@ -3781,6 +3912,14 @@ describe('subtask effort', () => {
     expect(Object.keys(readState('ef5').subtaskTimers)).toEqual(['x2']);
   });
 
+  it('transcriptUsage with sidechain: true also counts sidechain lines (a subagent transcript marks every line)', async () => {
+    expect(await transcriptUsage(writeTranscript(), null, null, { sidechain: true })).toEqual({
+      inputTokens: 130 + 9999 + 77777,
+      outputTokens: 58 + 7777,
+      cacheReadTokens: 1500,
+    });
+  });
+
   it('subagent-lifecycle SubagentStop: effort from the start time and the whole subagent transcript, before the status', async () => {
     writeState('ef6', { agentId: 'a1', taskId: 't1' });
     writeSubagent('ef6', 'agent-x', { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'n', title: 'T', startedAt: minutesAgo(5) });
@@ -3797,7 +3936,8 @@ describe('subtask effort', () => {
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/tasks/t1/notes', 'PATCH /api/subtasks/st1', 'PATCH /api/subtasks/st1']);
     const { effort } = requests[1].body;
     expect(effort.seconds).toBeGreaterThanOrEqual(299);
-    expect(effort).toMatchObject({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
+    // The subagent's own transcript: its sidechain lines count too.
+    expect(effort).toMatchObject({ inputTokens: 130 + 9999 + 77777, outputTokens: 58 + 7777, cacheReadTokens: 1500 });
     expect(requests[1].headers['x-awm-agent-id']).toBe('sub1');
     expect(requests[2].body).toEqual({ status: 'done' });
   });
