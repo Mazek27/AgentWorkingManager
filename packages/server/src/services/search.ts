@@ -48,7 +48,7 @@ const toHit = ({ archivedAt, snippet, ...row }: HitRow): SearchHit => ({
 
 /**
  * Global full-text search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
- * tasks, handoffs, subtasks, note entries, messages and project notes. Pure read: no activity, no events. Hits of
+ * tasks, handoffs, subtasks, note entries, messages, project notes, decisions and task documents. Pure read: no activity, no events. Hits of
  * deleted tasks and subtasks are left out; archived tasks are kept (flagged).
  */
 export function createSearchService(ctx: ServiceContext) {
@@ -69,6 +69,9 @@ export function createSearchService(ctx: ServiceContext) {
     WHERE search_index MATCH :match
       AND (d.task_id IS NULL OR t.deleted_at IS NULL)
       AND (s.id IS NULL OR s.deleted_at IS NULL)
+      AND NOT (d.kind = 'document' AND EXISTS (
+        SELECT 1 FROM task_documents td JOIN subtasks ds ON ds.id = td.subtask_id
+        WHERE td.id = d.ref_id AND ds.deleted_at IS NOT NULL))
       AND (:projectId IS NULL OR d.project_id = :projectId)
     ORDER BY bm25(search_index, ${TITLE_WEIGHT}, ${BODY_WEIGHT})
     LIMIT :limit`;

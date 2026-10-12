@@ -4,11 +4,12 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { parseDelegateMarker } from './delegate-marker.mjs';
 import { outboxHasEntries, outboxReplayedThisRun, replayOutbox, sendOrQueue } from './outbox.mjs';
 
 export { enqueue, outboxFailedPath, outboxHasEntries, outboxPath, replayOutbox, sendOrQueue, withOutboxLock } from './outbox.mjs';
@@ -387,17 +388,121 @@ export function removeSubagent(sessionId, agentId) {
 }
 
 /**
+ * Claude Code's files of a subagent: `{meta, transcript}` = `<session dir>/subagents/agent-<id>.meta.json` / `.jsonl`
+ * next to the session transcript (`transcript_path`), or the subagent's own transcript (`agent_transcript_path`, or a
+ * `transcript_path` that already is `agent-<id>.jsonl`). null when the hook input gives no transcript path.
+ */
+export function subagentFiles(input) {
+  const id = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
+  if (!id || !/^[A-Za-z0-9_.-]+$/.test(id)) return null;
+  let transcript = [input.agent_transcript_path, input.transcript_path].find((p) => typeof p === 'string' && basename(p) === `agent-${id}.jsonl`);
+  if (!transcript && typeof input.transcript_path === 'string' && input.transcript_path && input.session_id) {
+    transcript = join(dirname(input.transcript_path), safeName(input.session_id), 'subagents', `agent-${id}.jsonl`);
+  }
+  if (!transcript) return null;
+  return { transcript, meta: transcript.replace(/\.jsonl$/, '.meta.json') };
+}
+
+/** The subagent's `.meta.json` (Claude Code writes `{agentType, description, toolUseId, ...}`), or null. */
+export function readSubagentMeta(input) {
+  const files = subagentFiles(input);
+  if (!files) return null;
+  try {
+    const meta = JSON.parse(readFileSync(files.meta, 'utf8'));
+    return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : null;
+  } catch {
+    return null;
+  }
+}
+
+const PROMPT_READ_MAX = 1024 * 1024;
+
+/**
+ * The subagent's prompt: the text of the first user entry of its own transcript (first 1 MB only), or null when the
+ * transcript is missing / unreadable / that entry is not complete yet. Never throws.
+ */
+export function subagentPrompt(input) {
+  const files = subagentFiles(input);
+  if (!files) return null;
+  let text;
+  try {
+    const fd = openSync(files.transcript, 'r');
+    try {
+      const buf = Buffer.alloc(PROMPT_READ_MAX);
+      const n = readSync(fd, buf, 0, PROMPT_READ_MAX, 0);
+      text = buf.subarray(0, n).toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+  // The last piece may be cut off (no newline yet, or the 1 MB limit): only complete lines count.
+  for (const line of text.split('\n').slice(0, -1)) {
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!entry || entry.type !== 'user' || !entry.message) continue;
+    const { content } = entry.message;
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content
+      .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('\n');
+  }
+  return null;
+}
+
+/**
+ * Checks a saved subagent mapping against the subagent's real prompt (its transcript), once: parallel subagents that
+ * start at the same moment can claim each other's pending call at SubagentStart. An `AWM-Delegate:` marker in the
+ * prompt rebinds the mapping to the marker's task / subtask; a delegated mapping whose prompt has no marker drops its
+ * task (the session's current task applies). The result is saved with `verified: true`; an unreadable transcript
+ * leaves the mapping as it is (checked again on the next call). Never throws.
+ */
+export function verifySubagent(input, sub) {
+  if (!sub || sub.verified) return sub;
+  const prompt = subagentPrompt(input);
+  if (prompt === null) return sub;
+  const marker = parseDelegateMarker(prompt);
+  let next = { ...sub, verified: true };
+  if (marker) {
+    const same = sub.delegated && sub.taskId === marker.taskId && (sub.subtaskId || null) === (marker.subtaskId || null);
+    if (!same) {
+      debug(`subagent ${input.agent_id}: rebound from task ${sub.taskId} to ${marker.taskId} (AWM-Delegate marker of its prompt)`);
+      next = { ...next, taskId: marker.taskId, subtaskId: marker.subtaskId || null, delegated: true, role: marker.role };
+    }
+  } else if (sub.delegated) {
+    debug(`subagent ${input.agent_id}: its prompt has no AWM-Delegate marker; task ${sub.taskId} dropped`);
+    next = { ...next, taskId: null, subtaskId: null, delegated: false, role: null };
+  }
+  try {
+    saveSubagent(input.session_id, input.agent_id, next);
+  } catch (err) {
+    debug(`subagent mapping not saved: ${err && err.message ? err.message : String(err)}`);
+  }
+  return next;
+}
+
+/**
  * Who a hook acts as: `{agentId, taskId, subtaskId, inSubagent}`. Inside a subagent (`input.agent_id`) with a saved
  * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside an unknown subagent: the
- * session's agentId / taskId, no subtaskId. Otherwise the session's values. `inSubagent` is true whenever
+ * session's agentId / taskId, no subtaskId. Otherwise the session's values. A mapping is first checked against the
+ * subagent's prompt (verifySubagent), so a delegated subagent's commits and PRs follow its own `AWM-Delegate` task
+ * even when parallel subagents swapped their pending calls at SubagentStart. `inSubagent` is true whenever
  * `input.agent_id` is set: such hooks must not move the session (current task, identity).
  */
 export function sessionActor(input, state = {}) {
   const session = { agentId: state.agentId ?? null, taskId: state.taskId ?? null, subtaskId: null };
   const subagentId = input && input.agent_id;
   if (!subagentId) return { ...session, inSubagent: false };
-  const sub = loadSubagent(input.session_id, subagentId);
-  if (!sub) return { ...session, inSubagent: true };
+  const loaded = loadSubagent(input.session_id, subagentId);
+  if (!loaded) return { ...session, inSubagent: true };
+  const sub = verifySubagent(input, loaded);
   return {
     agentId: sub.agentId || session.agentId,
     taskId: sub.taskId || session.taskId,
@@ -1094,6 +1199,50 @@ function transcriptModel(v) {
   if (typeof v !== 'string') return null;
   const name = v.trim().slice(0, 100);
   return name && name !== '<synthetic>' ? name : null;
+}
+
+/** Most bytes of a transcript `readTurn` reads per call (the newest ones when more were appended). */
+export const TURN_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The complete JSONL lines appended to `path` since byte `offset` (the Stop hook's turn digest): at most
+ * `maxBytes`, the newest ones when more were appended (the first, cut line is dropped then). A trailing line
+ * without its newline yet is left for the next call. The offset restarts at 0 when the file shrank (a new or
+ * rewritten file). Resolves to `{ lines, offset }` (the offset for the next call), or null when the file is
+ * missing or unreadable. Never throws.
+ */
+export function readTurn(path, offset = 0, { maxBytes = TURN_MAX_BYTES } = {}) {
+  if (!path) return null;
+  let fd;
+  try {
+    const size = statSync(path).size;
+    let from = Number.isInteger(offset) && offset >= 0 && offset <= size ? offset : 0;
+    const skipped = size - from > maxBytes;
+    if (skipped) from = size - maxBytes;
+    const buf = Buffer.alloc(size - from);
+    fd = openSync(path, 'r');
+    let read = 0;
+    while (read < buf.length) {
+      const n = readSync(fd, buf, read, buf.length - read, from + read);
+      if (n <= 0) break;
+      read += n;
+    }
+    const lastNl = buf.subarray(0, read).lastIndexOf(0x0a);
+    if (lastNl < 0) return { lines: [], offset: skipped ? from + read : from };
+    const lines = buf.subarray(0, lastNl).toString('utf8').split('\n');
+    if (skipped) lines.shift();
+    return { lines: lines.filter((l) => l.trim()), offset: from + lastNl + 1 };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
 
 /**

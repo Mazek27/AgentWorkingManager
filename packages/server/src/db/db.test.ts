@@ -28,6 +28,7 @@ describe('openDb / migrations', () => {
         'document_versions',
         'note_entries',
         'note_versions',
+        'project_digest_notices',
         'project_digests',
         'project_notes',
         'projects',

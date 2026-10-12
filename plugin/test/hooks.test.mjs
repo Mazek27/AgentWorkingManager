@@ -2208,6 +2208,94 @@ describe('stop-reminder handoff', () => {
 });
 
 // ---------------------------------------------------------------------------
+// stop-reminder: turn digest from the transcript
+// ---------------------------------------------------------------------------
+
+describe('stop-reminder turn digest', () => {
+  const tool = (name, input) => JSON.stringify({ type: 'assistant', isSidechain: false, timestamp: minutesAgo(1), message: { content: [{ type: 'tool_use', id: 'x', name, input }] } });
+  const transcript = (sid, lines) => {
+    const file = join(awmHome, `${sid}.jsonl`);
+    writeFileSync(file, lines.map((l) => `${l}\n`).join(''));
+    return file;
+  };
+  const append = (file, line) => writeFileSync(file, `${readFileSync(file, 'utf8')}${line}\n`);
+  const stepTask = (over = {}) =>
+    task({ subtasks: [{ id: 's1', title: 'Write the parser', status: 'in_progress' }, { id: 's2', title: 'Docs', status: 'todo' }], ...over });
+
+  it('quiet-task reminder only after edits without AWM calls; names the files and the current step', async () => {
+    writeState('g1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const chat = transcript('g1', [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } })]);
+    const quiet = await runHook('stop-reminder.mjs', { session_id: 'g1', stop_hook_active: false, transcript_path: chat, cwd: '/repo' });
+    expect(quiet.stdout).toBe('');
+    expect(readState('g1').lastRemindedAt).toBeUndefined();
+    expect(readState('g1').transcriptOffset).toBeGreaterThan(0);
+
+    const work = transcript('g1b', [tool('Edit', { file_path: '/repo/src/a.ts' }), tool('Write', { file_path: '/repo/src/b.ts' })]);
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g1', stop_hook_active: false, transcript_path: work, cwd: '/repo' });
+    expect(res.json.reason).toMatch(
+      /^AWM: task #t1 'Build plugin' is in_progress with no update for (39|40|41) min\. This turn edited src\/a\.ts, src\/b\.ts\. Current step: 'Write the parser'\. Call update_subtask/,
+    );
+  });
+
+  it('no quiet-task reminder when the turn made an AWM call; only new lines are read', async () => {
+    writeState('g2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const file = transcript('g2', [tool('Edit', { file_path: '/repo/a.ts' }), tool('mcp__plugin_awm_awm__get_task', { taskId: 't1' })]);
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    // Same file, nothing appended: no edits this turn, still quiet.
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    append(file, tool('Bash', { command: 'git commit -m x' }));
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file });
+    expect(res.json.reason).toContain('This turn made 1 commit(s).');
+  });
+
+  it('edits with no in_progress subtask: asks once per task to open the step', async () => {
+    writeState('g3', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtasks: [{ id: 's1', title: 'A', status: 'todo' }], activity: [{ createdAt: minutesAgo(1) }] })];
+    const file = transcript('g3', [tool('Edit', { file_path: '/repo/a.ts' })]);
+    const first = await runHook('stop-reminder.mjs', { session_id: 'g3', stop_hook_active: false, transcript_path: file, cwd: '/repo' });
+    expect(first.json.reason).toBe(
+      "AWM: you edited files this turn (a.ts) on task #t1 'Build plugin' but none of its subtasks is in_progress. Set the step you are working on to in_progress with update_subtask (or add_subtasks if it is missing), then stop.",
+    );
+    expect(readState('g3').noStepRemindedTaskId).toBe('t1');
+    append(file, tool('Edit', { file_path: '/repo/b.ts' }));
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g3', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    // A TodoWrite in the turn (todo-sync opens the step) also keeps it quiet.
+    writeState('g4', { agentId: 'a1', taskId: 't1' });
+    const todo = transcript('g4', [tool('Edit', { file_path: '/repo/a.ts' }), tool('TodoWrite', { todos: [] })]);
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g4', stop_hook_active: false, transcript_path: todo })).stdout).toBe('');
+  });
+
+  it('handoff reminder mentions edits made after the last commit', async () => {
+    writeState('g5', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: { total: 1, todo: 0, in_progress: 0, done: 1, blocked: 0 }, activity: [{ createdAt: minutesAgo(1) }] })];
+    const file = transcript('g5', [tool('Edit', { file_path: '/repo/a.ts' }), tool('Bash', { command: 'git commit -am x' }), tool('Edit', { file_path: '/repo/b.ts' })]);
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g5', stop_hook_active: false, transcript_path: file, cwd: '/repo' });
+    expect(res.json.reason).toMatch(/are done but the task is still in_progress\..* Uncommitted edits this turn \(b\.ts\): commit them or list them in remaining\.$/);
+
+    writeState('g6', { agentId: 'a1', taskId: 't1' });
+    const clean = transcript('g6', [tool('Edit', { file_path: '/repo/a.ts' }), tool('Bash', { command: 'git commit -am x' })]);
+    const ok = await runHook('stop-reminder.mjs', { session_id: 'g6', stop_hook_active: false, transcript_path: clean });
+    expect(ok.json.reason).toContain('are done but the task is still in_progress');
+    expect(ok.json.reason).not.toContain('Uncommitted');
+  });
+
+  it('a missing transcript or a subagent keeps the time-only rules', async () => {
+    writeState('g7', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g7', stop_hook_active: false, transcript_path: join(awmHome, 'nope.jsonl') });
+    expect(res.json.reason).toMatch(/no update for (39|40|41) min\. Call update_subtask/);
+    expect(readState('g7').transcriptOffset).toBeUndefined();
+
+    writeState('g8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    const chat = transcript('g8', [JSON.stringify({ type: 'user', message: { content: 'hi' } })]);
+    const sub = await runHook('stop-reminder.mjs', { session_id: 'g8', agent_id: 'sub1', stop_hook_active: false, transcript_path: chat });
+    expect(sub.json.reason).toMatch(/no update for/);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // pretool-reminder
 // ---------------------------------------------------------------------------
 
@@ -4511,16 +4599,26 @@ describe('test-result', () => {
     expect(s.dodEvidence).toBeUndefined();
   });
 
-  it('a failed test command without a summary clears the evidence of its task (no note); not inside a subagent', async () => {
+  it('a cargo compile failure (no summary) is a red run; a failed test command with no summary clears the evidence of its task (no note); not inside a subagent', async () => {
     const other = { itemIds: ['d1'], at: minutesAgo(30), summary: 'old' };
     const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'earlier' };
     writeState('tr22', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: { t1: other, t2: other } });
     serve({ subtasks: steps });
     const res = await failed('tr22', 'cargo test', 'Exit code 101\nerror[E0425]: cannot find value `x` in this scope');
     expect(res.stdout).toBe('');
-    expect(requests).toHaveLength(0);
-    expect(readState('tr22')).toMatchObject({ lastTestRun: green, dodEvidence: { t2: other } });
+    expect(notes()[0].body.text).toBe(
+      'Warning: tests failed after a green run.\ntests: 0 passed, 1 failed — cargo\nFailures:\n- build failed: error[E0425]: cannot find value `x` in this scope',
+    );
+    expect(readState('tr22')).toMatchObject({ lastTestRun: { taskId: 't1', ok: false }, dodEvidence: { t2: other } });
     expect(readState('tr22').dodEvidence.t1).toBeUndefined();
+    requests.length = 0;
+
+    writeState('tr22b', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: { t1: other, t2: other } });
+    const res2 = await failed('tr22b', 'pnpm test', 'Exit code 1\nSyntaxError: Unexpected token');
+    expect(res2.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(readState('tr22b')).toMatchObject({ lastTestRun: green, dodEvidence: { t2: other } });
+    expect(readState('tr22b').dodEvidence.t1).toBeUndefined();
 
     writeState('tr23', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other } });
     const before = readFileSync(statePath('tr23'), 'utf8');
@@ -4616,6 +4714,15 @@ describe('test-result', () => {
     expect(readState('tr18')).toMatchObject({ lastTestRun: green, dodEvidence: evidence });
   });
 
+  it('the task fetch fails: the note goes to the last in_progress step of the session state, not the task', async () => {
+    const t = (m) => new Date(Date.now() - m * 60000).toISOString();
+    writeState('tr40', { agentId: 'a1', projectId: 'p1', taskId: 't1', subtaskTimers: { s1: { startedAt: t(30) }, s2: { startedAt: t(5) } } });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    routes['GET /api/tasks/t1'] = () => [500, { error: 'boom' }];
+    await ran('tr40', 'pnpm test', testOutput('vitest-green.txt'));
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+  });
+
   it('a stderr-only response is read as text (jest), never as JSON', async () => {
     writeState('tr19', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     serve({ subtasks: steps, definitionOfDone: [] });
@@ -4629,7 +4736,7 @@ describe('test-result', () => {
     expect(notes()[0].body.text).toBe('tests: 40 passed, 1 failed, 2 skipped (3.2 s) — jest\nFailures:\n- math › adds two numbers');
   });
 
-  it('pnpm -r output: the prefixed summaries of two packages are summed', async () => {
+  it('pnpm -r output: the prefixed summaries of two packages are summed (duration: the longest)', async () => {
     writeState('tr20', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     serve({ subtasks: steps, definitionOfDone: [] });
     const out = [
@@ -4643,7 +4750,7 @@ describe('test-result', () => {
       'packages/web test:    Duration  2.00s (transform 10ms)',
     ].join('\n');
     await ran('tr20', 'pnpm -r test', out);
-    expect(notes()[0].body).toEqual({ text: 'tests: 7 passed, 0 failed, 1 skipped (3.5 s) — vitest', subtaskId: 's2' });
+    expect(notes()[0].body).toEqual({ text: 'tests: 7 passed, 0 failed, 1 skipped (2 s) — vitest', subtaskId: 's2' });
     expect(readState('tr20').lastTestRun).toMatchObject({ ok: true });
   });
 
