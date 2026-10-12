@@ -50,6 +50,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
+import { humanUserColumns } from './request-user.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
 
@@ -81,13 +82,16 @@ export function assertLiveSubtaskOf(db: Db, taskId: string, subtaskId: string): 
   if (sub.deletedAt) throw new NotFoundError('Subtask', subtaskId, DELETED_SUBTASK_HINT);
 }
 
-/** Author columns of a row written by `actor` (name denormalised like activity; null = the human / UI). */
-export function authorOf(db: Db, actor: Actor): { agentId: string | null; agentName: string | null } {
+/** Author columns of a row written by `actor` (names denormalised like activity); a human row carries the request's user. */
+export function authorOf(
+  db: Db,
+  actor: Actor,
+): { agentId: string | null; agentName: string | null; userId: string | null; userName: string | null } {
   const agentId = actor?.agentId ?? null;
   const agentName = agentId
     ? (db.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).get()?.name ?? null)
     : null;
-  return { agentId, agentName };
+  return { agentId, agentName, ...humanUserColumns(agentId) };
 }
 
 /** Names of the project's milestones, sorted case-insensitively (register_agent `milestones`). */

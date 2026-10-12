@@ -141,6 +141,38 @@ describe('attribution to the request user', () => {
     expect(asked?.payload).toMatchObject({ toUserId: user.id, toUserName: 'Ola' });
   });
 
+  it('documents, document versions, decisions, notes versions and handoffs of a human carry the user', () => {
+    const { agent, project } = svc.agents.register({ name: 'bot', project: 'demo' });
+    const actor = { agentId: agent.id };
+    const task = svc.tasks.create({ projectId: project.id, title: 'T' }, actor);
+    const { user } = svc.users.create({ name: 'Ola' });
+    const ola = { id: user.id, name: 'Ola', role: user.role };
+
+    const doc = runAsUser(ola, () => svc.documents.attach(task.id, { name: 'spec.md', content: 'v1' }));
+    expect(doc).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
+    // The agent's v2 moves Ola's v1 into the versions, with her name.
+    runAsUser(ola, () => svc.documents.attach(task.id, { name: 'spec.md', content: 'v2' }, actor));
+    expect(svc.documents.versions(doc.id).map((v) => [v.version, v.agentName, v.userName])).toEqual([
+      [2, 'bot', null],
+      [1, null, 'Ola'],
+    ]);
+    expect(svc.documents.get(doc.id, 1)).toMatchObject({ userId: user.id, userName: 'Ola' });
+
+    const decision = runAsUser(ola, () => svc.decisions.create(project.id, { title: 'D', decision: 'Do it' }));
+    expect(decision).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
+    expect(svc.decisions.propose({ projectId: project.id, title: 'P', decision: 'Maybe' }, actor)).toMatchObject({ userId: null });
+
+    svc.tasks.update(task.id, { notes: 'first' }, actor);
+    runAsUser(ola, () => {
+      svc.tasks.update(task.id, { notes: 'second' });
+      svc.tasks.update(task.id, { summary: { changed: 'Did it' } });
+    });
+    expect(svc.noteVersions.list(task.id)[0]).toMatchObject({ body: 'first', agentId: null, userId: user.id, userName: 'Ola' });
+    expect(svc.tasks.get(task.id).summary).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
+    svc.tasks.update(task.id, { summary: { changed: 'Agent did it' } }, actor);
+    expect(svc.tasks.get(task.id).summary).toMatchObject({ agentName: 'bot', userId: null, userName: null });
+  });
+
   it('register_agent lists the active user names', () => {
     svc.users.create({ name: 'Ola' });
     const off = svc.users.create({ name: 'Zed' }).user;

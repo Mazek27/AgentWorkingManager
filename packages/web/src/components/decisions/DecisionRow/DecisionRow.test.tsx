@@ -28,6 +28,16 @@ describe('DecisionRow', () => {
     expect(html).toContain('>Edit</button>');
   });
 
+  it('names the user of a decision written in the UI', () => {
+    const html = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(4, 'accepted', { userId: 'u1', userName: 'Karol' })} now={NOW} actions={noop} />
+      </ul>,
+    );
+    expect(html).toContain('Karol · ');
+    expect(html).not.toContain('You · ');
+  });
+
   it('offers Supersede on an accepted decision, hides the task on its own page and every action read-only', () => {
     const accepted = dec(3, 'accepted', { taskId: 't1', taskTitle: 'Pick a DB', decidedAt: '2026-10-09T11:30:00.000Z' });
     const html = renderStatic(

@@ -54,7 +54,7 @@ export function HandoffCard({ summary, project }: { summary: TaskSummary; projec
         )}
       </div>
       <p className="text-xs text-muted">
-        by {summary.agentName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
+        by {summary.agentName ?? summary.userName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
       </p>
     </Card>
   );

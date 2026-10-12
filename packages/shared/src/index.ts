@@ -1146,6 +1146,9 @@ export const DecisionSchema = z.object({
   /** Author; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user of a human-written row (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
   /** When it was accepted or rejected; null while proposed. */
@@ -1328,6 +1331,9 @@ export const DocumentMetaSchema = z.object({
   /** Who wrote this version; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user of a human-written row (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   /** When this version was written. */
   updatedAt: Timestamp,
@@ -1367,6 +1373,9 @@ export const DocumentVersionMetaSchema = z.object({
   size: z.number().int(),
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user of a human-written row (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   /** When this version was written. */
   createdAt: Timestamp,
 });
@@ -1432,6 +1441,9 @@ export const TaskSummarySchema = z.object({
   /** Author agent; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user of a human handoff (CONTRACT "Users"); null = an agent, an anonymous UI or a handoff written before. */
+  userId: Id.nullable().default(null),
+  userName: z.string().nullable().default(null),
   createdAt: Timestamp,
 });
 export type TaskSummary = z.infer<typeof TaskSummarySchema>;
@@ -2145,6 +2157,9 @@ export const NoteVersionSchema = z.object({
   /** Who replaced it; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user of a human-written row (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   /** When the text was replaced. */
   createdAt: Timestamp,
 });

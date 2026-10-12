@@ -1,9 +1,10 @@
 import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { NOTE_VERSIONS_PER_TARGET, type NoteVersion } from '@awm/shared';
-import { agents, noteVersions, subtasks, tasks } from '../db/schema.js';
+import { noteVersions, subtasks, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { Actor, ServiceContext } from './context.js';
+import { authorOf } from './task-queries.js';
 
 /** Whose notes a version belongs to: the task's own (`subtaskId` omitted) or one of its subtasks. */
 export interface NoteTarget {
@@ -49,18 +50,13 @@ export function createNoteVersionsService(ctx: ServiceContext) {
     snapshot(target: NoteTarget, previous: string | null, actor: Actor): string | null {
       if (previous === null || previous.trim() === '') return null;
       const id = newId();
-      const agentId = actor?.agentId ?? null;
-      const agentName = agentId
-        ? (db.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).get()?.name ?? null)
-        : null;
       db.insert(noteVersions)
         .values({
           id,
           taskId: target.taskId,
           subtaskId: target.subtaskId ?? null,
           body: previous,
-          agentId,
-          agentName,
+          ...authorOf(db, actor),
           createdAt: now(),
         })
         .run();
