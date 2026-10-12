@@ -16,6 +16,7 @@ const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ de
 const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const AgentsPage = lazy(() => import('@/pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
+const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const ProjectLayout = lazy(() => import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
 const BoardPage = lazy(() => import('@/pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
 const ListPage = lazy(() => import('@/pages/project/ListPage').then((m) => ({ default: m.ListPage })));
@@ -63,6 +64,7 @@ export default function App() {
                   <Route path="/overview" element={page(<OverviewPage />)} />
                   <Route path="/inbox" element={page(<InboxPage />)} />
                   <Route path="/agents" element={page(<AgentsPage />)} />
+                  <Route path="/users" element={page(<UsersPage />)} />
                   <Route path="/webhooks" element={<Navigate to="/" replace />} />
                   <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
                     <Route index element={page(<BoardPage />)} />

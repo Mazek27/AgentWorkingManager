@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { useAgents, useProjects, useViews } from '@/api/queries';
+import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
@@ -13,6 +13,7 @@ import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { MobileTopBar } from '@/components/shell/MobileTopBar';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
 import { Sidebar } from '@/components/shell/Sidebar';
+import { AccountFooter } from '@/components/shell/AccountFooter';
 
 /**
  * The app frame (replaces the old top header): sidebar on `md+`, a top bar with a navigation sheet below it,
@@ -27,6 +28,9 @@ export function AppShell() {
   const { status } = useLiveStatus();
   const { pathname, search } = useLocation();
   const nav = useDisclosure();
+  const me = useMe();
+  const signOut = useSignOut();
+  const account = <AccountFooter me={me.data} onSignOut={() => signOut.mutate()} signingOut={signOut.isPending} />;
 
   // The sheet closes on navigation; Radix closes it on Escape and on the overlay.
   const { setOpen: setNavOpen } = nav;
@@ -57,6 +61,7 @@ export function AppShell() {
         liveCount={live}
         views={views}
         status={status}
+        account={me.data?.user ? account : undefined}
         controls={
           <>
             <ThemeToggle />
@@ -71,6 +76,7 @@ export function AppShell() {
           liveCount={live}
           views={views}
           status={status}
+          account={me.data?.user ? account : undefined}
           controls={
             <>
               <ShortcutHelp />

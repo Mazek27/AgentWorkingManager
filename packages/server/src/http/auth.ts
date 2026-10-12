@@ -1,10 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
-import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput } from '@awm/shared';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe } from '@awm/shared';
 import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
+import { currentUser, runAsUser } from '../services/request-user.js';
+import type { UsersService } from '../services/users.js';
 import { isHealthRequest } from './routes/meta.js';
 import { parseBody } from './validate.js';
 
@@ -38,39 +40,74 @@ function unauthorized(c: Context, error = 'Unauthorized') {
   return c.json({ error }, 401);
 }
 
+/** What the guard needs of the users service (CONTRACT "Users"). */
+export type UserAuthenticator = Pick<UsersService, 'authenticate' | 'hasActiveUsers' | 'get'>;
+
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
+/** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`) and anything on `/mcp`. */
+function viewerForbidden(method: string, path: string): boolean {
+  if (path === '/mcp' || path.startsWith('/mcp/')) return true;
+  if (path === '/api/auth' || path.startsWith('/api/auth/')) return false;
+  return path.startsWith('/api/') && !READ_METHODS.has(method) && method !== 'OPTIONS';
+}
+
 /**
- * Token check for `/api/*` and `/mcp` (CONTRACT "Authentication"); a no-op without a token. Passes `OPTIONS`,
- * `POST /api/auth`, `GET /api/health` and (unless `requireLoopback`) loopback peers. Accepts `Authorization: Bearer <token>`, and on
- * `/api/*` also the `awm_token` cookie. Anything else -> 401 `{error: 'Unauthorized'}` + `WWW-Authenticate`.
+ * Token check and user identification for `/api/*` and `/mcp` (CONTRACT "Authentication", "Users"). A credential
+ * (`Authorization: Bearer <token>`, on `/api/*` also the `awm_token` cookie) that belongs to an active user identifies
+ * that user: the rest of the request runs as it (`runAsUser`), and a `viewer` gets 403 on writes and on `/mcp`.
+ * With a server token, a request passes only with the server token, a user token, as `OPTIONS`, `POST /api/auth`,
+ * `GET /api/health`, or (unless `requireLoopback`) from a loopback peer; anything else -> 401 + `WWW-Authenticate`.
+ * Without a server token every request passes and an unknown credential is ignored (anonymous).
  */
-export function createAuthGuard(cfg: AuthConfig, opts: { isLoopbackPeer?: LoopbackPeerCheck } = {}): MiddlewareHandler {
-  if (cfg.token === null) return async (_c, next) => next();
-  const expected = digest(cfg.token);
+export function createAuthGuard(
+  cfg: AuthConfig,
+  opts: { isLoopbackPeer?: LoopbackPeerCheck; users?: UserAuthenticator } = {},
+): MiddlewareHandler {
+  const expected = cfg.token === null ? null : digest(cfg.token);
   const loopbackPeer = opts.isLoopbackPeer ?? isLoopbackPeer;
   return async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
     const p = c.req.path;
-    if (p === '/api/auth' && c.req.method === 'POST') return next();
-    if (isHealthRequest(c.req.method, p)) return next();
-    if (!cfg.requireLoopback && loopbackPeer(c)) return next();
     const presented = bearerToken(c.req.header('authorization')) ?? (p.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
-    if (presented !== undefined && tokenMatches(presented, expected)) return next();
-    return unauthorized(c);
+    const user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
+    if (expected !== null && user === null) {
+      const open =
+        (p === '/api/auth' && c.req.method === 'POST') ||
+        isHealthRequest(c.req.method, p) ||
+        (!cfg.requireLoopback && loopbackPeer(c)) ||
+        (presented !== undefined && tokenMatches(presented, expected));
+      if (!open) return unauthorized(c);
+    }
+    if (user?.role === 'viewer' && viewerForbidden(c.req.method, p)) {
+      return c.json({ error: 'Forbidden: viewers have read-only access' }, 403);
+    }
+    return runAsUser(user, () => next());
   };
 }
 
+/** 403 unless the request may manage users: an admin, or an anonymous request that passed the guard (the local owner). */
+export function canManageUsers(): boolean {
+  const user = currentUser();
+  return user === null || user.role === 'admin';
+}
+
 /**
- * `POST /api/auth {token}`: a correct token -> 204 + the HttpOnly `awm_token` cookie (SameSite=Strict, Path=/api,
- * 30 days; `Secure` on https); a wrong one -> 401; auth off -> 404. Lets the browser's EventSource authenticate.
+ * `POST /api/auth {token}`: the server token or an active user's token -> 204 + the HttpOnly `awm_token` cookie
+ * (SameSite=Strict, Path=/api, 30 days; `Secure` on https); a wrong one -> 401; neither a server token nor any user
+ * -> 404. Lets the browser's EventSource authenticate. `DELETE /api/auth` clears the cookie (sign out).
+ * `GET /api/auth/me` -> the signed-in user (AuthMe).
  */
-export function authRoutes(cfg: AuthConfig) {
+export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {
   const app = new Hono();
   const expected = cfg.token === null ? null : digest(cfg.token);
   app.post('/', async (c) => {
-    if (expected === null || cfg.token === null) return c.json({ error: 'Authentication is not enabled on this server' }, 404);
+    if (expected === null && !users?.hasActiveUsers()) return c.json({ error: 'Authentication is not enabled on this server' }, 404);
     const { token } = await parseBody(c, AuthLoginInput);
-    if (!tokenMatches(token.trim(), expected)) return unauthorized(c, 'Invalid token');
-    setCookie(c, AUTH_COOKIE, cfg.token, {
+    const value = token.trim();
+    const ok = (expected !== null && tokenMatches(value, expected)) || (users?.authenticate(value) ?? null) !== null;
+    if (!ok) return unauthorized(c, 'Invalid token');
+    setCookie(c, AUTH_COOKIE, value, {
       httpOnly: true,
       sameSite: 'Strict',
       path: '/api',
@@ -78,6 +115,19 @@ export function authRoutes(cfg: AuthConfig) {
       secure: new URL(c.req.url).protocol === 'https:',
     });
     return c.body(null, 204);
+  });
+  app.delete('/', (c) => {
+    deleteCookie(c, AUTH_COOKIE, { path: '/api', secure: new URL(c.req.url).protocol === 'https:' });
+    return c.body(null, 204);
+  });
+  app.get('/me', (c) => {
+    const current = currentUser();
+    const me: AuthMe = {
+      user: current && users ? users.get(current.id) : null,
+      authRequired: expected !== null,
+      canManageUsers: canManageUsers(),
+    };
+    return c.json(me);
   });
   return app;
 }

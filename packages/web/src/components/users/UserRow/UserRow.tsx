@@ -1,0 +1,84 @@
+import type { User, UserRole, UserTokenResult } from '@awm/shared';
+import { useIssueUserToken, useUpdateUser } from '@/api/queries';
+import { MutationError } from '@/components/common/MutationError';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { ROLE_LABELS, userState } from '@/lib/users';
+import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
+
+/**
+ * One row of the Users page: name (+ "you" / "server token" chips), role, last seen and, for someone who may manage
+ * users, the role select, New login link and Deactivate / Reactivate. The bootstrap user (the server token) has no
+ * actions besides renaming elsewhere: it stays an active admin.
+ */
+export function UserRow({
+  user,
+  isMe,
+  canManage,
+  now,
+  onToken,
+  onDeactivate,
+}: {
+  user: User;
+  isMe: boolean;
+  canManage: boolean;
+  now: number;
+  onToken: (result: UserTokenResult) => void;
+  /** Asks for confirmation before deactivating (the page owns the dialog). */
+  onDeactivate: (user: User) => void;
+}) {
+  const update = useUpdateUser();
+  const issue = useIssueUserToken();
+  const state = userState(user);
+  const editable = canManage && !user.isBootstrap;
+  return (
+    <li className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className={state === 'deactivated' ? 'truncate text-muted line-through' : 'truncate font-semibold'}>{user.name}</span>
+          {isMe && <Badge tone="accent">you</Badge>}
+          {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
+          {state === 'deactivated' && <Badge tone="red">deactivated</Badge>}
+        </span>
+        <span className="text-xs text-muted">
+          {user.lastSeenAt ? (
+            <>
+              seen <RelativeTime iso={user.lastSeenAt} now={now} />
+            </>
+          ) : (
+            'never signed in'
+          )}
+        </span>
+        {editable && state !== 'deactivated' ? (
+          <Select
+            aria-label={`Role of ${user.name}`}
+            value={user.role}
+            onValueChange={(role: UserRole) => update.mutate({ id: user.id, patch: { role } })}
+            options={ROLE_OPTIONS}
+            disabled={update.isPending}
+          />
+        ) : (
+          <Badge>{ROLE_LABELS[user.role]}</Badge>
+        )}
+        {editable && state !== 'deactivated' && (
+          <Button size="xs" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
+            New login link
+          </Button>
+        )}
+        {editable &&
+          (state === 'deactivated' ? (
+            <Button size="xs" disabled={update.isPending} onClick={() => update.mutate({ id: user.id, patch: { active: true } })}>
+              Reactivate
+            </Button>
+          ) : (
+            <Button size="xs" variant="danger" onClick={() => onDeactivate(user)}>
+              Deactivate
+            </Button>
+          ))}
+      </div>
+      <MutationError error={update.error ?? issue.error} conflict="At least one active admin must remain." />
+    </li>
+  );
+}

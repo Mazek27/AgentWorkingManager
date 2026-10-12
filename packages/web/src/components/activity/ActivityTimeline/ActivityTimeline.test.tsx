@@ -11,6 +11,8 @@ const entry = (extra: Partial<Activity> = {}): Activity => ({
   subtaskId: null,
   agentId: 'g1',
   agentName: 'main',
+  userId: null,
+  userName: null,
   type: 'task.claimed',
   payload: {},
   createdAt: at,

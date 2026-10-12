@@ -265,10 +265,11 @@ export function protocolChip(a: Activity): string | null {
 
 /**
  * Who did it: the agent name, "AWM" for the server's own sweeps / auto-disable, scheduled recurring tasks and
- * `awm purge`, else "You" (the human in the UI).
+ * `awm purge`, the named user of a human row (CONTRACT "Users"), else "You" (an anonymous human in the UI).
  */
 export function actorLabel(a: Activity): string {
   if (a.agentName) return a.agentName;
+  if (a.userName) return a.userName;
   if (a.type === 'task.archived' && a.payload.auto === true) return 'AWM';
   if (a.type === 'task.created' && a.payload.scheduleRun === 'auto') return 'AWM';
   return a.type === 'webhook.disabled' || a.type === 'schedule.disabled' || a.type === 'trash.purged' ? 'AWM' : 'You';

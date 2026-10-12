@@ -9,6 +9,8 @@ const row = (type: Activity['type'], payload: Record<string, unknown>): Activity
   subtaskId: null,
   agentId: null,
   agentName: null,
+  userId: null,
+  userName: null,
   type,
   payload,
   createdAt: '2026-10-08T00:00:00.000Z',
@@ -136,6 +138,7 @@ describe('describeActivity (soft delete)', () => {
     );
     expect(actorLabel(row('trash.purged', { tasks: 0, subtasks: 0 }))).toBe('AWM');
     expect(actorLabel(row('task.restored', { title: 'Old' }))).toBe('You');
+    expect(actorLabel({ ...row('task.restored', { title: 'Old' }), userId: 'u1', userName: 'Ola' })).toBe('Ola');
   });
 });
 
