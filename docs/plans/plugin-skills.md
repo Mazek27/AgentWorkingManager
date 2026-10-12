@@ -134,3 +134,13 @@ by other branches that merged first).
   by commit time, but commits unknown to the clone are listed last as "(not in this clone)".
 - Merge note: `session-start.mjs` has a second `import ... from './lib.mjs'` line (kept to leave the shared import list
   untouched); fold it into the main import after the plugin-hooks merge.
+
+## Subtask models and the task orchestrator (`5_kXczymvgXm`)
+
+- Server: a nullable subtask `model` (`opus` | `sonnet` | `haiku`) on create_task / create_tasks / add_subtasks /
+  sync_subtasks (`{title, estimate, model}`) and update_subtask; a missing model is accepted with a `modelWarning`.
+- Plugin: `awm-plan` requires a model per step and hands larger plans to the new `awm:orchestrator` agent
+  (`agents/orchestrator.md`, opus) via `awm-delegate`; the orchestrator claims the task and runs one `awm:implementer`
+  per subtask with `model` = the subtask's model (falls back to doing the steps itself without an Agent tool). The board's
+  roles stay a closed list, so the orchestrator registers as `implementer`. The protocol lines mention
+  `{title, estimate, model}` and the orchestrator.

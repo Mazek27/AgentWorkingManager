@@ -877,4 +877,12 @@ CREATE TABLE IF NOT EXISTS project_digest_notices (
 );
 `,
   },
+  {
+    // Subtask model (CONTRACT "Subtask model"): which model should execute a step. Additive (expand-safe): a nullable
+    // column; old servers ignore it.
+    id: '0041_subtask_model',
+    sql: `
+ALTER TABLE subtasks ADD COLUMN model TEXT;
+`,
+  },
 ];

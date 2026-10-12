@@ -8,6 +8,7 @@ import {
   OverviewSchema,
   TaskPageQuerySchema,
   ServerEventSchema,
+  UpdateSubtaskInput,
   UpdateTaskInput,
   shortenProjectNotes,
   type ServerEvent,
@@ -405,6 +406,32 @@ describe('subtasks', () => {
     expect(d.subtasks.map((s) => s.title)).toEqual(['a', 'c']);
     expect(d.activity[0]).toMatchObject({ type: 'subtask.deleted', payload: { title: 'b' } });
     expect(() => svc.subtasks.delete(added[0]!.id)).toThrow(NotFoundError);
+  });
+});
+
+describe('subtask model', () => {
+  it('round-trips on create / add / sync, update sets and clears it, activity carries it', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', { title: 'b', model: 'haiku' }] }, { agentId: agent.id });
+    expect(t.subtasks.map((s) => s.model)).toEqual([null, 'haiku']);
+    expect(t.activity.filter((a) => a.type === 'subtask.created').map((a) => a.payload)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: 'b', model: 'haiku' })]),
+    );
+    const [c] = svc.subtasks.add(t.id, { titles: [{ title: 'c', model: 'opus' }] }, { agentId: agent.id });
+    expect(c!.model).toBe('opus');
+
+    const sub = svc.subtasks.update(t.subtasks[0]!.id, { model: 'sonnet' }, { agentId: agent.id });
+    expect(sub.model).toBe('sonnet');
+    expect(svc.tasks.get(t.id).activity[0]).toMatchObject({
+      type: 'subtask.updated',
+      payload: { changed: ['model'], before: { model: null } },
+    });
+    expect(svc.subtasks.update(sub.id, { model: null }).model).toBeNull();
+    expect(() => UpdateSubtaskInput.parse({ model: 'gpt' })).toThrow();
+
+    const synced = svc.subtasks.sync(t.id, { items: [{ title: 'a', status: 'todo', model: 'haiku' }, { title: 'd', status: 'todo', model: 'opus' }] });
+    expect(synced.subtasks.find((s) => s.title === 'a')!.model).toBe('haiku');
+    expect(synced.subtasks.find((s) => s.title === 'd')!.model).toBe('opus');
   });
 });
 
