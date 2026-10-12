@@ -39,7 +39,12 @@ interface HitRow {
   fromName: string | null;
 }
 
-const toHit = ({ archivedAt, ...row }: HitRow): SearchHit => ({ ...row, archived: archivedAt !== null });
+/** FTS5 `snippet` falls back to the start of the text when only the title matched: such a snippet is dropped. */
+const toHit = ({ archivedAt, snippet, ...row }: HitRow): SearchHit => ({
+  ...row,
+  snippet: snippet.includes(SEARCH_MARK_START) ? snippet : '',
+  archived: archivedAt !== null,
+});
 
 /**
  * Global full-text search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with

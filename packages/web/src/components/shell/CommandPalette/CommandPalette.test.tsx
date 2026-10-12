@@ -1,0 +1,87 @@
+import { createRef } from 'react';
+import { describe, expect, it } from 'vitest';
+import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type SearchHit } from '@awm/shared';
+import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
+import { paletteGroups } from '@/lib/search';
+import { CommandPalette, SearchButton } from './CommandPalette';
+import { PaletteResults, optionId } from './PaletteResults';
+import { TaskActionsView, type TaskActionsHandle } from './TaskActionsView';
+
+const hit = (over: Partial<SearchHit>): SearchHit => ({
+  kind: 'task',
+  id: 't1',
+  projectId: 'p1',
+  projectName: 'AWM',
+  taskId: 't1',
+  taskTitle: 'Deploy the board',
+  taskStatus: 'in_progress',
+  archived: false,
+  title: `${S}Deploy${E} the board`,
+  snippet: `run ${S}deploy${E}.mjs`,
+  fromName: null,
+  ...over,
+});
+
+describe('PaletteResults', () => {
+  it('renders grouped options with marks, context, status and the active row', () => {
+    const groups = paletteGroups([], [
+      hit({}),
+      hit({ kind: 'note', id: 'n1', title: '', snippet: `${S}deploy${E} failed`, archived: true }),
+      hit({ kind: 'message', id: 'm1', taskId: null, taskTitle: null, taskStatus: null, title: '', fromName: null }),
+    ]);
+    const html = renderStatic(<PaletteResults groups={groups} activeKey="note:n1" onPick={() => {}} onHover={() => {}} />);
+    expect(html).toContain('role="listbox"');
+    expect(html).toContain('aria-label="Tasks"');
+    expect(html).toContain('aria-label="Note entries"');
+    expect(html).toContain('<mark class="rounded-sm bg-amber-chip px-0.5 text-amber-text">Deploy</mark>');
+    expect(html).toContain('In progress');
+    expect(html).toContain(`id="${optionId('note:n1')}" role="option" aria-selected="true"`);
+    expect(html).toContain(`id="${optionId('task:t1')}" role="option" aria-selected="false"`);
+    // A note shows its task as heading and is flagged archived; a message names the human.
+    expect(html).toContain('AWM · archived');
+    expect(html).toContain('Message from the human');
+  });
+});
+
+describe('TaskActionsView', () => {
+  it('lists the task actions with the current state checked', () => {
+    const task = { id: 't1', projectId: 'p1', status: 'in_progress', milestoneId: null, labels: [{ id: 'l1', name: 'bug', color: 'red' }] };
+    const html = renderStatic(
+      <TaskActionsView
+        target={{ taskId: 't1', projectId: 'p1', title: 'Deploy the board' }}
+        q=""
+        cursor={1}
+        onHover={() => {}}
+        onDone={() => {}}
+        handleRef={createRef<TaskActionsHandle>()}
+      />,
+      {
+        data: [
+          [keys.task('t1'), task],
+          [keys.project('p1'), { id: 'p1', reviewRequired: false }],
+          [keys.milestones('p1'), [{ id: 'm1', name: 'Infra' }]],
+          [keys.labels('p1'), [{ id: 'l1', name: 'bug' }, { id: 'l2', name: 'docs' }]],
+        ],
+      },
+    );
+    expect(html).toContain('Actions: Deploy the board');
+    for (const label of ['Open task', 'Copy task id', 'Status: In progress', 'Milestone: Infra', 'Label: bug', 'Label: docs']) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain('Status: In review');
+    expect(html).not.toContain('Milestone: none');
+    expect(html).toContain(`id="${optionId('action:copy-id')}" role="option" aria-selected="true"`);
+    expect(html).toContain(`id="${optionId('action:label:l1')}" role="option" aria-selected="false" aria-checked="true"`);
+    expect(html).toContain(`id="${optionId('action:label:l2')}" role="option" aria-selected="false" aria-checked="false"`);
+  });
+});
+
+describe('CommandPalette / SearchButton', () => {
+  it('renders nothing while closed (the dialog is portalled when open) and an icon button with its shortcut', () => {
+    expect(renderStatic(<CommandPalette open={false} onOpenChange={() => {}} />)).toBe('');
+    const button = renderStatic(<SearchButton onClick={() => {}} />);
+    expect(button).toContain('aria-label="Search everything (Ctrl+K)"');
+    expect(button).toContain('data-tip="Search everything (Ctrl+K)"');
+  });
+});
