@@ -1,0 +1,325 @@
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { serve } from '@hono/node-server';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import {
+  AUTH_COOKIE,
+  AWM_WS_PROTOCOL,
+  type ServerEvent,
+  WS_CLOSE_PROTOCOL_ERROR,
+  WS_CLOSE_TOO_MANY,
+  WS_CLOSE_UNAUTHORIZED,
+  type WsServerMessage,
+  WsServerMessageSchema,
+} from '@awm/shared';
+import { type AwmApp, createApp } from '../app.js';
+import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
+import { openDb } from '../db/index.js';
+import { EventBus } from '../events.js';
+import { createMcpHandler } from '../mcp/index.js';
+import { createServices, type Services } from '../services/index.js';
+import type { WsHubOptions } from './ws.js';
+
+const TOKEN = 'test-token-abcdefghijklmnop';
+const tokenAuth: AuthConfig = { token: TOKEN, source: 'flag', requireLoopback: true };
+
+let cleanup: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+  for (const fn of cleanup.reverse()) await fn();
+  cleanup = [];
+});
+
+interface Stack {
+  port: number;
+  app: AwmApp;
+  bus: EventBus;
+  services: Services;
+}
+
+/** createApp + serve() on an ephemeral port with the WebSocket upgrade injected. Host allowlist: localhost:4000. */
+async function startStack(opts: { auth?: AuthConfig; ws?: WsHubOptions; ip?: string } = {}): Promise<Stack> {
+  const { sqlite, db } = openDb(':memory:');
+  const bus = new EventBus();
+  const services = createServices(db, bus);
+  const mcp = createMcpHandler(services);
+  const app = createApp({
+    services,
+    bus,
+    mcp,
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+    auth: opts.auth ?? AUTH_OFF,
+    ...(opts.ws ? { ws: opts.ws } : {}),
+    ...(opts.ip ? { clientIp: () => opts.ip! } : {}),
+  });
+  const { server, port } = await new Promise<{ server: Server; port: number }>((resolve) => {
+    const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve({ server: s as Server, port: info.port }));
+  });
+  app.ws.inject(server);
+  cleanup.push(async () => {
+    app.ws.hub.dispose();
+    server.closeAllConnections();
+    await new Promise<void>((r) => server.close(() => r()));
+    await mcp.close();
+    sqlite.close();
+  });
+  return { port, app, bus, services };
+}
+
+interface Conn {
+  ws: WebSocket;
+  /** Next server message (parsed and validated with WsServerMessageSchema). */
+  next(timeoutMs?: number): Promise<WsServerMessage>;
+  /** Resolves with the close code. */
+  closed: Promise<number>;
+  /** Resolves with the HTTP status when the handshake is refused. */
+  refused: Promise<number>;
+  send(msg: unknown): void;
+}
+
+function connect(port: number, opts: { protocols?: string[] | null; headers?: Record<string, string> } = {}): Conn {
+  const protocols = opts.protocols === null ? [] : (opts.protocols ?? [AWM_WS_PROTOCOL]);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, protocols, { headers: { host: 'localhost:4000', ...opts.headers } });
+  const queue: WsServerMessage[] = [];
+  const waiters: Array<(m: WsServerMessage) => void> = [];
+  ws.on('message', (data) => {
+    const msg = WsServerMessageSchema.parse(JSON.parse(String(data)));
+    const w = waiters.shift();
+    if (w) w(msg);
+    else queue.push(msg);
+  });
+  ws.on('error', () => {});
+  const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
+  const refused = new Promise<number>((resolve) => ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
+  cleanup.push(() => ws.terminate());
+  return {
+    ws,
+    closed,
+    refused,
+    send: (msg) => ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)),
+    next(timeoutMs = 2000) {
+      const queued = queue.shift();
+      if (queued) return Promise.resolve(queued);
+      return new Promise((resolve, reject) => {
+        const waiter = (m: WsServerMessage) => {
+          clearTimeout(timer);
+          resolve(m);
+        };
+        const timer = setTimeout(() => {
+          waiters.splice(waiters.indexOf(waiter), 1);
+          reject(new Error('timeout waiting for a ws message'));
+        }, timeoutMs);
+        waiters.push(waiter);
+      });
+    },
+  };
+}
+
+/** Asserts that no message arrives within `ms`. */
+async function expectSilence(conn: Conn, ms = 100) {
+  await expect(conn.next(ms)).rejects.toThrow('timeout');
+}
+
+const ev = (type: ServerEvent['type'], projectId: string, extra: Partial<ServerEvent> = {}): ServerEvent => ({ type, projectId, ...extra });
+
+describe('GET /api/ws', () => {
+  it('sends hello and answers app-level ping with pong', async () => {
+    const { port, app } = await startStack();
+    const c = connect(port);
+    const hello = await c.next();
+    expect(hello).toMatchObject({ type: 'hello', v: 1, instanceId: app.ws.hub.instanceId, seq: 0 });
+    expect(c.ws.protocol).toBe(AWM_WS_PROTOCOL);
+    c.send({ type: 'ping' });
+    expect(await c.next()).toEqual({ type: 'pong' });
+  });
+
+  it('answers an invalid message with error and keeps the socket open', async () => {
+    const { port } = await startStack();
+    const c = connect(port);
+    await c.next();
+    c.send('not json');
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'invalid_message' });
+    c.send({ type: 'subscribe', projects: 5 });
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'invalid_message' });
+    c.send({ type: 'ping' });
+    expect(await c.next()).toEqual({ type: 'pong' });
+  });
+
+  it('closes 1002 without the awm.v1 subprotocol', async () => {
+    const { port } = await startStack();
+    expect(await connect(port, { protocols: ['awm.v2'] }).closed).toBe(WS_CLOSE_PROTOCOL_ERROR);
+    expect(await connect(port, { protocols: null }).closed).toBe(WS_CLOSE_PROTOCOL_ERROR);
+    // awm.v1 is picked when offered among others
+    const c = connect(port, { protocols: ['awm.v2', AWM_WS_PROTOCOL] });
+    expect((await c.next()).type).toBe('hello');
+    expect(c.ws.protocol).toBe(AWM_WS_PROTOCOL);
+  });
+
+  it('refuses a cross-origin upgrade with a plain 403; an allowed or absent Origin passes', async () => {
+    const { port } = await startStack();
+    expect(await connect(port, { headers: { origin: 'https://evil.example' } }).refused).toBe(403);
+    expect((await connect(port, { headers: { origin: 'http://localhost:4000' } }).next()).type).toBe('hello');
+    expect((await connect(port, { headers: { origin: 'http://localhost:5173' } }).next()).type).toBe('hello');
+    expect((await connect(port).next()).type).toBe('hello');
+  });
+
+  it('auth: bearer and cookie pass, no / wrong credential closes 4401', async () => {
+    const { port } = await startStack({ auth: tokenAuth });
+    expect(await connect(port).closed).toBe(WS_CLOSE_UNAUTHORIZED);
+    expect(await connect(port, { headers: { authorization: 'Bearer wrong' } }).closed).toBe(WS_CLOSE_UNAUTHORIZED);
+    expect((await connect(port, { headers: { authorization: `Bearer ${TOKEN}` } }).next()).type).toBe('hello');
+    expect((await connect(port, { headers: { cookie: `${AUTH_COOKIE}=${TOKEN}` } }).next()).type).toBe('hello');
+  });
+
+  it('auth: a user token passes (and a cross-origin upgrade is refused before auth)', async () => {
+    const { port, services } = await startStack({ auth: tokenAuth });
+    const user = services.users.create({ name: 'Vic', role: 'viewer' });
+    expect((await connect(port, { headers: { authorization: `Bearer ${user.token}` } }).next()).type).toBe('hello');
+    expect(await connect(port, { headers: { origin: 'https://evil.example', authorization: `Bearer ${TOKEN}` } }).refused).toBe(403);
+  });
+
+  it('delivers nothing before subscribe; the filter passes subscribed projects, agent/project changes and hints', async () => {
+    const { port, bus } = await startStack();
+    const all = connect(port);
+    const one = connect(port);
+    const hinted = connect(port);
+    for (const c of [all, one, hinted]) await c.next();
+    bus.emit(ev('task.changed', 'p1'));
+    await expectSilence(all);
+
+    all.send({ type: 'subscribe', projects: '*', hints: false });
+    one.send({ type: 'subscribe', projects: ['p1'], hints: false });
+    hinted.send({ type: 'subscribe', projects: ['p1'], hints: true });
+    // The first subscribe replays what happened since hello (seq 1) through the filter.
+    expect(await all.next()).toEqual({ type: 'event', seq: 1, event: ev('task.changed', 'p1') });
+    expect(await one.next()).toEqual({ type: 'event', seq: 1, event: ev('task.changed', 'p1') });
+    expect(await hinted.next()).toEqual({ type: 'event', seq: 1, event: ev('task.changed', 'p1') });
+
+    const hint = { id: 'a1', type: 'question.asked' as const, agentName: 'bot', question: 'why?' };
+    bus.emit(ev('task.changed', 'p2')); // 2: only '*'
+    bus.emit(ev('agent.changed', 'p2')); // 3: everyone
+    bus.emit(ev('project.changed', 'p2')); // 4: everyone
+    bus.emit(ev('activity.added', 'p2', { activity: hint })); // 5: '*' and hints
+    bus.emit(ev('activity.added', 'p2')); // 6: only '*'
+
+    const seqs = async (c: Conn, n: number) => {
+      const out: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const m = await c.next();
+        if (m.type === 'event') out.push(m.seq);
+      }
+      return out;
+    };
+    expect(await seqs(all, 5)).toEqual([2, 3, 4, 5, 6]);
+    expect(await seqs(one, 2)).toEqual([3, 4]);
+    expect(await seqs(hinted, 3)).toEqual([3, 4, 5]);
+    await expectSilence(one);
+    await expectSilence(hinted);
+
+    // A later subscribe changes the filter without a replay.
+    one.send({ type: 'subscribe', projects: ['p2'], hints: false });
+    one.send({ type: 'ping' });
+    expect(await one.next()).toEqual({ type: 'pong' });
+    bus.emit(ev('task.changed', 'p2'));
+    expect(await one.next()).toMatchObject({ type: 'event', seq: 7 });
+  });
+
+  it('resume replays the gap from the buffer; another instance or a dropped seq gets resync', async () => {
+    const { port, bus, app } = await startStack({ ws: { bufferMax: 3 } });
+    const first = connect(port);
+    await first.next();
+    first.send({ type: 'subscribe', projects: '*', hints: false });
+    bus.emit(ev('task.changed', 'p1')); // 1
+    expect(await first.next()).toMatchObject({ seq: 1 });
+    first.ws.close();
+    await first.closed;
+    bus.emit(ev('task.changed', 'p1')); // 2
+    bus.emit(ev('subtask.changed', 'p1')); // 3
+
+    const resumed = connect(port);
+    expect(await resumed.next()).toMatchObject({ type: 'hello', seq: 3 });
+    resumed.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 1 });
+    resumed.send({ type: 'subscribe', projects: '*', hints: false });
+    expect(await resumed.next()).toEqual({ type: 'event', seq: 2, event: ev('task.changed', 'p1') });
+    expect(await resumed.next()).toEqual({ type: 'event', seq: 3, event: ev('subtask.changed', 'p1') });
+    bus.emit(ev('task.changed', 'p1')); // 4
+    expect(await resumed.next()).toMatchObject({ type: 'event', seq: 4 });
+
+    const other = connect(port);
+    await other.next();
+    other.send({ type: 'resume', instanceId: 'other-instance', seq: 1 });
+    expect(await other.next()).toEqual({ type: 'resync', reason: 'instance_changed' });
+
+    // buffer holds seq 2..4 (max 3): resuming after 0 misses seq 1
+    const stale = connect(port);
+    await stale.next();
+    stale.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 0 });
+    expect(await stale.next()).toEqual({ type: 'resync', reason: 'seq_out_of_buffer' });
+    stale.send({ type: 'subscribe', projects: '*', hints: false });
+    await expectSilence(stale);
+
+    // resume from the future is a resync too; resume after subscribe is an error
+    const future = connect(port);
+    await future.next();
+    future.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 99 });
+    expect(await future.next()).toMatchObject({ type: 'resync' });
+    future.send({ type: 'subscribe', projects: '*', hints: false });
+    future.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 4 });
+    expect(await future.next()).toMatchObject({ type: 'error', code: 'resume_after_subscribe' });
+  });
+
+  it('drops events older than the buffer age', async () => {
+    let now = 1_000_000;
+    const { port, bus, app } = await startStack({ ws: { bufferMs: 1000, now: () => now } });
+    const c = connect(port);
+    await c.next();
+    bus.emit(ev('task.changed', 'p1')); // 1
+    now += 5000;
+    bus.emit(ev('task.changed', 'p1')); // 2 (prunes 1)
+    const r = connect(port);
+    await r.next();
+    r.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 0 });
+    expect(await r.next()).toEqual({ type: 'resync', reason: 'seq_out_of_buffer' });
+  });
+
+  it('caps sockets per client with 4429', async () => {
+    const { port, app } = await startStack({ ws: { maxSocketsPerClient: 2 }, ip: '10.0.0.7' });
+    const a = connect(port);
+    const b = connect(port);
+    await a.next();
+    await b.next();
+    expect(await connect(port).closed).toBe(WS_CLOSE_TOO_MANY);
+    expect(app.ws.hub.size).toBe(2);
+    a.ws.close();
+    await a.closed;
+    for (let i = 0; i < 50 && app.ws.hub.size !== 1; i++) await new Promise((r) => setTimeout(r, 10));
+    expect((await connect(port).next()).type).toBe('hello');
+  });
+
+  it('pings every heartbeat and terminates a socket that misses two pongs', async () => {
+    const { port, app } = await startStack({ ws: { heartbeatMs: 30 } });
+    const alive = connect(port);
+    await alive.next();
+    let pings = 0;
+    alive.ws.on('ping', () => pings++);
+    const dead = connect(port);
+    await dead.next();
+    // ws answers pings automatically; make this client deaf to them
+    (dead.ws as unknown as { pong: () => void }).pong = () => {};
+    const code = await dead.closed;
+    expect(code).toBe(1006);
+    expect(pings).toBeGreaterThan(2);
+    expect(alive.ws.readyState).toBe(WebSocket.OPEN);
+    for (let i = 0; i < 50 && app.ws.hub.size !== 1; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(app.ws.hub.size).toBe(1);
+  });
+
+  it('closeAll closes every socket with the given code', async () => {
+    const { port, app } = await startStack();
+    const a = connect(port);
+    await a.next();
+    app.ws.hub.closeAll(1012, 'restart');
+    expect(await a.closed).toBe(1012);
+  });
+});

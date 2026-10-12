@@ -292,6 +292,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
 
   const httpServer = server as HttpServer;
+  // WebSocket upgrades (`GET /api/ws`) go through the same Hono app (guards and all).
+  app.ws.inject(httpServer);
   // In-flight requests (an SSE stream counts until it ends), for the drain. Prepended so it runs before the Hono
   // listener writes any header: while draining, responses carry `Connection: close`.
   let inFlight = 0;
