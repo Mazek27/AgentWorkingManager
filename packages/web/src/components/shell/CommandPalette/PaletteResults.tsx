@@ -1,0 +1,85 @@
+import type { SearchHit } from '@awm/shared';
+import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { selectedRowClass } from '@/components/ui/Card';
+import { cn } from '@/lib/utils';
+import { plainText, type PaletteGroup, type PaletteItem } from '@/lib/search';
+import { MarkedText } from './MarkedText';
+
+/** Id of the option element of `key` (the input's `aria-activedescendant`). */
+export const optionId = (key: string) => `palette-option-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
+/** What a hit row shows as its first line when the hit has no title of its own. */
+function hitHeading(hit: SearchHit): string {
+  if (hit.title) return hit.title;
+  if (hit.kind === 'message') return `Message from ${hit.fromName ?? 'the human'}`;
+  if (hit.kind === 'project_notes') return 'Project notes';
+  return hit.taskTitle ?? '';
+}
+
+/** The grey third line: project, and the parent task for hits inside a task. */
+function hitContext(hit: SearchHit): string {
+  const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff';
+  return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived ? 'archived' : null].filter(Boolean).join(' · ');
+}
+
+function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boolean; onPick(): void; onHover(): void }) {
+  const ref = useScrollIntoViewWhen<HTMLDivElement>(active);
+  const hit = item.type === 'hit' ? item.hit : null;
+  return (
+    <div
+      ref={ref}
+      id={optionId(item.key)}
+      role="option"
+      aria-selected={active}
+      aria-label={hit ? plainText(hitHeading(hit)) : item.type === 'project' ? item.project.name : undefined}
+      // Keep the focus in the input: a click only picks.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+      onMouseMove={onHover}
+      className={cn('flex cursor-pointer items-start gap-2 rounded-ctl px-2.5 py-1.5', active && cn('bg-bg', selectedRowClass))}
+    >
+      {item.type === 'project' ? (
+        <div className="min-w-0 flex-1 truncate text-sm font-medium">{item.project.name}</div>
+      ) : (
+        <>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm">
+              <MarkedText text={hitHeading(hit!)} />
+            </div>
+            {hit!.snippet && (
+              <div className="truncate text-xs text-fg-body">
+                <MarkedText text={hit!.snippet} />
+              </div>
+            )}
+            <div className="truncate text-[11px] text-muted">{hitContext(hit!)}</div>
+          </div>
+          {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} className="mt-0.5 shrink-0" />}
+        </>
+      )}
+    </div>
+  );
+}
+
+export interface PaletteResultsProps {
+  groups: PaletteGroup[];
+  activeKey: string | null;
+  onPick(item: PaletteItem): void;
+  onHover(key: string): void;
+}
+
+/** The grouped result list (`role="listbox"`); the input drives the active row (`aria-activedescendant`). */
+export function PaletteResults({ groups, activeKey, onPick, onHover }: PaletteResultsProps) {
+  return (
+    <div id="palette-results" role="listbox" aria-label="Search results" className="flex flex-col gap-2">
+      {groups.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label}>
+          <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.label}</div>
+          {g.items.map((item) => (
+            <Row key={item.key} item={item} active={item.key === activeKey} onPick={() => onPick(item)} onHover={() => onHover(item.key)} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

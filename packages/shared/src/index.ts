@@ -3516,3 +3516,52 @@ export const AuthMeSchema = z.object({
   canManageUsers: z.boolean(),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+// ---------------------------------------------------------------------------
+// Search (CONTRACT "Search")
+// ---------------------------------------------------------------------------
+
+/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message or project notes. */
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes'] as const;
+export const SearchKindSchema = z.enum(SEARCH_KINDS);
+export type SearchKind = z.infer<typeof SearchKindSchema>;
+
+/** Marks around a matched term in `SearchHit.title` / `snippet` (control characters, never HTML). */
+export const SEARCH_MARK_START = '\u0002';
+export const SEARCH_MARK_END = '\u0003';
+
+export const SEARCH_DEFAULT_LIMIT = 20;
+export const SEARCH_MAX_LIMIT = 50;
+export const SEARCH_QUERY_MAX = 200;
+
+/** `GET /api/search?q=&limit=&projectId=`: every project unless `projectId` is given. */
+export const SearchQuery = z.object({
+  q: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
+  limit: IntParam(1, SEARCH_MAX_LIMIT, SEARCH_DEFAULT_LIMIT),
+  projectId: z.preprocess(emptyAsAbsent, z.string().min(1).optional()),
+});
+export type SearchQuery = z.infer<typeof SearchQuery>;
+
+export const SearchHitSchema = z.object({
+  kind: SearchKindSchema,
+  /** Id of the hit: task / subtask / note entry / message id; the project id for `project_notes`. */
+  id: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+  /** The task the hit belongs to (itself for `task` / `handoff`); null for `message` / `project_notes`. */
+  taskId: z.string().nullable(),
+  taskTitle: z.string().nullable(),
+  taskStatus: StatusSchema.nullable(),
+  /** The task is archived (old done work). */
+  archived: z.boolean(),
+  /** Own title (task / subtask title; '' for notes, messages and project notes), matches marked. */
+  title: z.string(),
+  /** Matching excerpt of the text, matches marked; '' when only the title matched. */
+  snippet: z.string(),
+  /** Sender of a `message` (null = the human); null for the other kinds. */
+  fromName: z.string().nullable(),
+});
+export type SearchHit = z.infer<typeof SearchHitSchema>;
+
+export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
+export type SearchResult = z.infer<typeof SearchResultSchema>;
