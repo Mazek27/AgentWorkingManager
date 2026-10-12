@@ -21,7 +21,7 @@
 //   the tests FOR the orchestrator: it has no subagent file, so the run is attributed to the session's current
 //   task (sessionActor), and it records lastTestRun / dodEvidence and adds the context like the orchestrator would.
 import { lightAgentType } from './agent-types.mjs';
-import { api, debug, emit, loadState, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
+import { api, debug, emit, loadState, loadSubtaskTimers, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
 import { detectRunner, formatNote, formatSummary, isGreen, parseCompileFailure, parseTestOutput } from './test-parsers.mjs';
 
 const EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
@@ -60,17 +60,17 @@ async function fetchJson(path) {
 }
 
 /** The subtask the note goes to: the subagent's, else the task's first in_progress subtask, else null (the task). */
-function targetSubtask(actor, task, state) {
+function targetSubtask(actor, task, sessionId, state) {
   if (actor.subtaskId) return actor.subtaskId;
-  if (!task) return lastRunningSubtask(state);
+  if (!task) return lastRunningSubtask(sessionId, state);
   const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
   const running = subtasks.find((s) => s && s.status === 'in_progress' && s.id);
   return running ? running.id : null;
 }
 
-/** The task fetch failed: the step this session set in_progress most recently (state `subtaskTimers`), else null. */
-function lastRunningSubtask(state) {
-  const timers = isObj(state.subtaskTimers) ? Object.entries(state.subtaskTimers) : [];
+/** The task fetch failed: the step this session set in_progress most recently (its subtask timers), else null. */
+function lastRunningSubtask(sessionId, state) {
+  const timers = Object.entries(loadSubtaskTimers(sessionId, state));
   let best = null;
   let bestAt = -Infinity;
   for (const [id, t] of timers) {
@@ -144,7 +144,7 @@ await main(async (input) => {
   const redAfterGreen = record && !ok && prev !== null && prev.taskId === taskId && prev.ok === true;
 
   const task = actor.subtaskId ? null : await fetchJson(`/api/tasks/${enc(taskId)}`);
-  const subtaskId = targetSubtask(actor, task, state);
+  const subtaskId = targetSubtask(actor, task, sessionId, state);
   const note = formatNote(run).replace(/^[^\n]*/, () => summary);
   const text = `${redAfterGreen ? `${RED_AFTER_GREEN}\n` : ''}${note}`;
   try {

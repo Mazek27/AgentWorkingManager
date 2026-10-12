@@ -131,6 +131,22 @@ function writeState(sid, state) {
 }
 
 /** Writes a subagent file as subagent-lifecycle saves it at SubagentStart. */
+/** The session's subtask timer files (`<sid>.timers/*.json`) as {subtaskId: timer}. */
+function readTimers(sid) {
+  const dir = join(awmHome, 'sessions', `${sid}.timers`);
+  if (!existsSync(dir)) return {};
+  const out = {};
+  for (const name of readdirSync(dir)) {
+    const t = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+    out[t.subtaskId] = t;
+  }
+  return out;
+}
+function writeTimer(sid, subtaskId, timer) {
+  const dir = join(awmHome, 'sessions', `${sid}.timers`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${subtaskId}.json`), JSON.stringify({ subtaskId, ...timer }));
+}
 function writeSubagent(sid, agentId, obj) {
   const dir = join(awmHome, 'sessions', `${sid}.subagents`);
   mkdirSync(dir, { recursive: true });
@@ -3779,14 +3795,14 @@ describe('subtask effort', () => {
   it('capture-state: update_subtask in_progress starts a timer; done PATCHes the effort with tokens of the window', async () => {
     writeState('ef1', { agentId: 'a1', taskId: 't1' });
     await captureSubtask('ef1', { id: 's1', status: 'in_progress' });
-    const timer = readState('ef1').subtaskTimers.s1;
+    const timer = readTimers('ef1').s1;
     expect(Date.now() - Date.parse(timer.startedAt)).toBeLessThan(60_000);
     expect(requests).toHaveLength(0);
 
     // Started 4 minutes ago; the transcript has two messages since then and one older.
     const now = Date.now();
     const iso = (msAgo) => new Date(now - msAgo).toISOString();
-    writeState('ef1', { agentId: 'a1', taskId: 't1', subtaskTimers: { s1: { startedAt: iso(240_000) } } });
+    writeTimer('ef1', 's1', { startedAt: iso(240_000) });
     const transcript = writeTranscript('ef1.jsonl', [iso(120_000), iso(120_000), iso(60_000), iso(600_000)]);
     routes['PATCH /api/subtasks/s1'] = (body) => [200, { id: 's1', taskId: 't1', status: 'done', effort: body.effort }];
     await captureSubtask('ef1', { id: 's1', status: 'done' }, { transcript_path: transcript });
@@ -3796,7 +3812,7 @@ describe('subtask effort', () => {
     expect(effort.seconds).toBeGreaterThanOrEqual(239);
     expect(effort.seconds).toBeLessThan(300);
     expect(effort).toMatchObject({ inputTokens: 130, outputTokens: 57, cacheReadTokens: 1500 });
-    expect(readState('ef1').subtaskTimers).toBeUndefined();
+    expect(readTimers('ef1')).toEqual({});
 
     // Done again without a timer: nothing.
     await captureSubtask('ef1', { id: 's1', status: 'done' }, { transcript_path: transcript });
@@ -3811,7 +3827,7 @@ describe('subtask effort', () => {
     });
     await captureSubtask('ef2', { id: 's1', status: 'todo' });
     await captureSubtask('ef2', { id: 's2', status: 'blocked' });
-    expect(Object.keys(readState('ef2').subtaskTimers)).toEqual(['s2']);
+    expect(Object.keys(readTimers('ef2'))).toEqual(['s2']);
     expect(requests).toHaveLength(0);
   });
 
@@ -3838,10 +3854,10 @@ describe('subtask effort', () => {
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s2']);
     // No transcript_path: seconds only.
     expect(requests[0].body.effort).toEqual({ seconds: expect.any(Number) });
-    expect(Object.keys(readState('ef3').subtaskTimers)).toEqual(['s1']);
+    expect(Object.keys(readTimers('ef3'))).toEqual(['s1']);
 
     await captureSubtask('ef3', { id: 's9', status: 'in_progress' }, { agent_id: 'agent-sub', agent_type: 'general-purpose' });
-    expect(Object.keys(readState('ef3').subtaskTimers)).toEqual(['s1']);
+    expect(Object.keys(readTimers('ef3'))).toEqual(['s1']);
   });
 
   it("a subagent's subtask is measured once, by SubagentStop: the orchestrator's syncs never time or re-measure it", async () => {
@@ -3852,7 +3868,7 @@ describe('subtask effort', () => {
     routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
     // 2. The orchestrator syncs while it is in progress, naming its title too.
     await captureSync('ef7', [{ title: 'Explore', status: 'in_progress' }], [{ id: 'st1', title: 'Explore', status: 'in_progress' }]);
-    expect(readState('ef7').subtaskTimers).toBeUndefined();
+    expect(readTimers('ef7')).toEqual({});
     // 3. SubagentStop measures it.
     await runHook('subagent-lifecycle.mjs', {
       session_id: 'ef7',
@@ -3876,7 +3892,42 @@ describe('subtask effort', () => {
     await captureSubtask('ef8', { id: 's1', status: 'done', effort: { seconds: 60, measuredAt: minutesAgo(1), agentId: 'x' } });
     await captureSubtask('ef8', { id: 's2', status: 'done', effort: { seconds: 60, measuredAt: minutesAgo(60), agentId: 'x' } });
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s2']);
-    expect(readState('ef8').subtaskTimers).toBeUndefined();
+    expect(readTimers('ef8')).toEqual({});
+  });
+
+  it('the already-measured check compares server timestamps only, so clock skew never misfires', async () => {
+    writeState('ef10', { agentId: 'a1', taskId: 't1' });
+    routes['PATCH /api/subtasks/s1'] = () => [200, { id: 's1' }];
+    routes['PATCH /api/subtasks/s2'] = () => [200, { id: 's2' }];
+    // s1: an earlier run was measured; the server clock runs an hour ahead, so its measuredAt lies after the local start.
+    const earlier = { seconds: 60, measuredAt: new Date(Date.now() + 3_600_000).toISOString(), agentId: 'x' };
+    await captureSubtask('ef10', { id: 's1', status: 'in_progress', effort: earlier });
+    expect(readTimers('ef10').s1.seenMeasuredAt).toBe(earlier.measuredAt);
+    await captureSubtask('ef10', { id: 's1', status: 'done', effort: earlier });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PATCH /api/subtasks/s1']);
+    // s2: unmeasured at the start; someone measured it during the run with a server clock an hour behind.
+    await captureSubtask('ef10', { id: 's2', status: 'in_progress' });
+    expect(readTimers('ef10').s2.seenMeasuredAt).toBeNull();
+    const during = { seconds: 30, measuredAt: new Date(Date.now() - 3_600_000).toISOString(), agentId: 'y' };
+    await captureSubtask('ef10', { id: 's2', status: 'done', effort: during });
+    expect(requests).toHaveLength(1);
+    expect(readTimers('ef10')).toEqual({});
+  });
+
+  it('parallel hooks never lose or double-measure timers (one file per timer)', async () => {
+    writeState('ef11', { agentId: 'a1', taskId: 't1', subtaskTimers: { legacy: { startedAt: minutesAgo(3) } } });
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    await Promise.all(ids.map((id) => captureSubtask('ef11', { id, status: 'in_progress' })));
+    expect(Object.keys(readTimers('ef11')).sort()).toEqual([...ids, 'legacy'].sort());
+    expect(readState('ef11').subtaskTimers).toBeUndefined();
+    // Two different results reporting the same step done at once: exactly one effort PATCH.
+    routes['PATCH /api/subtasks/p1'] = () => [200, { id: 'p1' }];
+    await Promise.all([
+      captureSubtask('ef11', { id: 'p1', status: 'done', title: 'step a' }),
+      captureSubtask('ef11', { id: 'p1', status: 'done', title: 'step b' }),
+    ]);
+    expect(requests.filter((r) => r.url === '/api/subtasks/p1')).toHaveLength(1);
+    expect(Object.keys(readTimers('ef11')).sort()).toEqual(['legacy', 'p2', 'p3', 'p4', 'p5', 'p6']);
   });
 
   it('no agentId: no effort PATCH (session without one, subagent without one and no session agent)', async () => {
@@ -3889,7 +3940,7 @@ describe('subtask effort', () => {
       tool_response: mcpResult({ id: 's1', taskId: 't1', title: 'step', status: 'done' }),
     });
     expect(requests).toHaveLength(0);
-    expect(readState('ef9').subtaskTimers).toBeUndefined();
+    expect(readTimers('ef9')).toEqual({});
 
     writeSubagent('ef9', 'agent-z', { subtaskId: 'st1', taskId: 't1', agentId: null, agentName: null, title: 'T', startedAt: minutesAgo(5) });
     routes['POST /api/tasks/t1/notes'] = () => [200, task()];
@@ -3913,7 +3964,7 @@ describe('subtask effort', () => {
     );
     expect(down.code).toBe(0);
     expect(down.stdout).toBe('');
-    expect(readState('ef4').subtaskTimers).toBeUndefined();
+    expect(readTimers('ef4')).toEqual({});
     const lines = outboxLines();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ method: 'PATCH', path: '/api/subtasks/s1', agentId: 'a1', sessionId: 'ef4' });
@@ -3942,7 +3993,7 @@ describe('subtask effort', () => {
     await runHook('todo-sync.mjs', { session_id: 'ef5', tool_name: 'TodoWrite', tool_input: { todos } });
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['PUT /api/tasks/t1/subtasks/sync', 'PATCH /api/subtasks/x1']);
     expect(requests[1].body.effort.seconds).toBeGreaterThanOrEqual(599);
-    expect(Object.keys(readState('ef5').subtaskTimers)).toEqual(['x2']);
+    expect(Object.keys(readTimers('ef5'))).toEqual(['x2']);
   });
 
   it('transcriptUsage with sidechain: true also counts sidechain lines (a subagent transcript marks every line)', async () => {
