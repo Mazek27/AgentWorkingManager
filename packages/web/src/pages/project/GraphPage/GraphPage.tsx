@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useMilestones, useTasks, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -44,11 +44,14 @@ export function GraphPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
+  // `useTasks` keeps the previous milestone's rows while the new filter loads: they are stale, not to be dragged on.
+  const stale = tasks.isPlaceholderData;
   const all = tasks.data;
   const layout = useMemo(() => layoutGraph(all ?? [], { showDone }), [all, showDone]);
   const shownCount = layout.nodes.length + layout.unlinked.length;
 
   const propose = (from: string, to: string) => {
+    if (stale) return;
     const why = connectProblem(from, to, all ?? []);
     setProblem(why);
     if (why) return;
@@ -58,12 +61,24 @@ export function GraphPage() {
   };
   const { drag, start, cancel } = useEdgeDrag(propose);
   const [picking, setPicking] = useState<KeyConnect>(null);
-  const pick = (id: string) => {
+  // Stable handlers (the latest closure through a ref): a pointermove re-renders this page, but the memoised graph
+  // nodes and unlinked rows only re-render when their own props change.
+  const pickImpl = (id: string) => {
+    if (stale) return;
     const step = keyConnectStep(picking, id);
     setPicking(step.next);
     if (step.next) setProblem(null);
     if (step.edge) propose(step.edge.from, step.edge.to);
   };
+  const pickRef = useRef(pickImpl);
+  pickRef.current = pickImpl;
+  const pick = useCallback((id: string) => pickRef.current(id), []);
+  const startDrag = useCallback(
+    (id: string, e: PointerEvent<Element>) => {
+      if (!stale) start(id, e);
+    },
+    [stale, start],
+  );
   useEscapeKey(() => {
     if (drag) cancel();
     else if (picking) setPicking(null);
@@ -107,6 +122,11 @@ export function GraphPage() {
         </p>
       )}
       {tasks.isPending && <Loading />}
+      {stale && (
+        <p role="status" className="text-sm text-muted">
+          Loading tasks...
+        </p>
+      )}
       {tasks.error && !all && <EmptyState title="Could not load the tasks" description={tasks.error.message} />}
       {all && shownCount === 0 && <EmptyState title="No tasks in this view" description="Pick another milestone or turn on Show done." />}
       {all && shownCount > 0 && layout.nodes.length === 0 && (
@@ -117,11 +137,13 @@ export function GraphPage() {
       )}
       {all && layout.nodes.length > 0 && (
         <Card className="p-3">
-          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={start} pickFrom={picking?.from} onPick={pick} />
+          <div aria-busy={stale} className={stale ? 'opacity-50' : undefined}>
+          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} onPick={pick} />
+          </div>
         </Card>
       )}
       {layout.unlinked.length > 0 && (
-        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={start} pickFrom={picking?.from} onPick={pick} />
+        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} onPick={pick} />
       )}
       <DragLine drag={drag} />
 

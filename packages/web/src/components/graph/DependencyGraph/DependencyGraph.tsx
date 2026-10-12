@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import { memo, type PointerEvent } from 'react';
 import { GraphNode } from '@/components/graph/GraphNode';
 import type { GraphLayout } from '@/lib/tasks/graphLayout';
 
@@ -22,7 +22,7 @@ export interface DependencyGraphProps {
  * (prerequisite -> dependent, arrowheads; critical ones thicker, edges of an unplaced cycle dashed), then the nodes
  * with their drag handles (the page owns the drag, see `useEdgeDrag`).
  */
-export function DependencyGraph({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: DependencyGraphProps) {
+function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: DependencyGraphProps) {
   return (
     <div className="overflow-auto">
       <svg role="img" aria-label="Dependency graph" width={layout.width} height={layout.height} className="block select-none">
@@ -62,3 +62,5 @@ export function DependencyGraph({ layout, dropTarget = null, onHandlePointerDown
     </div>
   );
 }
+
+export const DependencyGraph = memo(DependencyGraphView);
