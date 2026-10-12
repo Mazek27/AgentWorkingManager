@@ -19,7 +19,7 @@ function hitHeading(hit: SearchHit): string {
 
 /** The grey third line: project, and the parent task for hits inside a task. */
 function hitContext(hit: SearchHit): string {
-  const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff';
+  const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff' || hit.kind === 'document';
   return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived ? 'archived' : null].filter(Boolean).join(' · ');
 }
 
