@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { removeLinkPatch } from '@/lib/links/links';
 import { SubtaskEntries } from './SubtaskEntries';
+import { SubtaskModelSelect } from './SubtaskModelSelect';
 
 /**
  * Expanded details of a subtask row: status and estimate selects and Move to trash, then the notes (rendered, Edit notes,
@@ -66,6 +67,16 @@ export function SubtaskDetails({
             value={subtask.estimate ?? null}
             disabled={readOnly || update.isPending}
             onValueChange={(estimate) => update.mutate({ ...ids, patch: { estimate } })}
+          />
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-muted">
+          Model
+          <SubtaskModelSelect
+            aria-label="Subtask model"
+            className="text-xs leading-normal"
+            value={subtask.model ?? null}
+            disabled={readOnly || update.isPending}
+            onValueChange={(model) => update.mutate({ ...ids, patch: { model } })}
           />
         </label>
         <Tip content="Move subtask to the trash">
