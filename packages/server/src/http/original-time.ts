@@ -1,9 +1,9 @@
 import type { Context } from 'hono';
+import { REPLAY_MAX_AGE_MS } from '../services/replay.js';
 
 /** Header the plugin's hook outbox sends on a replayed write (CONTRACT "Original timestamp (hook outbox)"). */
 export const ORIGINAL_TIMESTAMP_HEADER = 'x-awm-original-timestamp';
 
-const MAX_PAST_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_MS = 60 * 1000;
 // ISO-8601 date-time with an explicit zone (Z or ±hh:mm); a zone-less time would be read in the server's local time.
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -17,6 +17,6 @@ export function originalTimestamp(c: Context, nowMs = Date.now()): string | unde
   const raw = c.req.header(ORIGINAL_TIMESTAMP_HEADER)?.trim();
   if (!raw || !ISO_DATE_TIME.test(raw)) return undefined;
   const ms = Date.parse(raw);
-  if (Number.isNaN(ms) || ms < nowMs - MAX_PAST_MS || ms > nowMs + MAX_FUTURE_MS) return undefined;
+  if (Number.isNaN(ms) || ms < nowMs - REPLAY_MAX_AGE_MS || ms > nowMs + MAX_FUTURE_MS) return undefined;
   return new Date(Math.min(ms, nowMs)).toISOString();
 }
