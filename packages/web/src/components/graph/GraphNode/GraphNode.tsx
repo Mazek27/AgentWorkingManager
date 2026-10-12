@@ -46,6 +46,12 @@ function GraphNodeView({ node, dropTarget = false, onHandlePointerDown, pickFrom
     onPick?.(task.id);
   };
   const onHandleKeyDown = (e: KeyboardEvent<SVGCircleElement>) => {
+    // The focused handle's tooltip takes the page's Esc (Radix dismisses it and prevents the default), so the handle
+    // cancels a running pick itself: picking the prerequisite again cancels (`keyConnectStep`).
+    if (e.key === 'Escape' && pickFrom !== null) {
+      onPick?.(pickFrom);
+      return;
+    }
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     onPick?.(task.id);
