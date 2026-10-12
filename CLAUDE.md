@@ -15,6 +15,15 @@ Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `
 - Subagents you spawn work on their own AWM task or subtask (pass them the `taskId`), and they report through AWM too.
 - If the `awm` MCP server is still unavailable after that (plugin not installed, server not reachable), tell the user and ask before going on without the board. Don't silently skip it.
 
+## Finishing a task: end to end, no handing back
+
+Take every task from the start to the deployed board yourself. Don't stop at an open PR or leave the merge or the deploy to the user:
+
+1. Commit on a feature branch, push, and open the PR (`gh pr create`).
+2. Merge it yourself (`gh pr merge --merge`, the repo uses merge commits). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. Do this in the same session, without asking.
+3. Redeploy the board container from the updated `main`: `post_message`, then `node scripts/deploy.mjs` (see below), then check `/api/health` (and `protocolVersion` after a protocol bump).
+4. Only then finish the task (`update_task` done + summary) and `post_message` what was merged and deployed. The handoff `remaining` lists only real follow-up work, never "review / merge / deploy".
+
 ## Updating the board container (zero downtime)
 
 - Always `node scripts/deploy.mjs` from the repo root. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. It builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
