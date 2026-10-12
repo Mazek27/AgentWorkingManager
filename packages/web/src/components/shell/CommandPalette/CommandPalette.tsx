@@ -11,7 +11,7 @@ import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
 import { itemHref, itemTask, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
-import { TaskActionsView, type PaletteTask, type TaskActionsHandle } from './TaskActionsView';
+import { TaskActionsView, type PaletteTask, type TaskActionsHandle, type TaskActionsState } from './TaskActionsView';
 
 /** Delay between typing and the search request. */
 const SEARCH_DEBOUNCE_MS = 150;
@@ -27,6 +27,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const [target, setTarget] = useState<PaletteTask | null>(null);
   const [actionQ, setActionQ] = useState('');
   const actionsRef = useRef<TaskActionsHandle>(null);
+  const [actionsState, setActionsState] = useState<TaskActionsState>({ count: 0, activeKey: null });
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +57,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
     setCursor(Math.max(items.findIndex((i) => itemTask(i)?.taskId === target?.taskId), 0));
   };
 
-  const count = target ? (actionsRef.current?.count ?? 0) : items.length;
+  const count = target ? actionsState.count : items.length;
   const move = (delta: number) => setCursor((c) => moveCursor(Math.min(c, count - 1), count, delta));
   const enter = () => {
     if (target) actionsRef.current?.run();
@@ -102,7 +103,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
     }
   };
 
-  const activeKey = target ? (actionsRef.current?.activeKey ?? null) : (active?.key ?? null);
+  const activeKey = target ? actionsState.activeKey : (active?.key ?? null);
 
   return (
     <DialogContent
@@ -157,6 +158,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
             onHover={setCursor}
             onDone={onClose}
             handleRef={actionsRef}
+            onState={setActionsState}
           />
         ) : (
           <>

@@ -1,4 +1,4 @@
-import { useImperativeHandle, type Ref } from 'react';
+import { useImperativeHandle, useLayoutEffect, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { UpdateTaskInput } from '@awm/shared';
@@ -21,9 +21,13 @@ export interface PaletteTask {
   title: string;
 }
 
-/** What the palette input drives: Enter runs the active action; `count` clamps the cursor. */
+/** What the palette input drives: Enter runs the active action. */
 export interface TaskActionsHandle {
   run(): void;
+}
+
+/** What the palette renders from the actions step: `count` clamps the cursor, `activeKey` is the input's `aria-activedescendant`. */
+export interface TaskActionsState {
   count: number;
   activeKey: string | null;
 }
@@ -60,6 +64,11 @@ export interface TaskActionsViewProps {
   /** Closes the palette (after "Open task"). */
   onDone(): void;
   handleRef: Ref<TaskActionsHandle>;
+  /**
+   * Gets the action count and the active option after every change, before paint, so the palette re-renders with
+   * them (read from the handle during the palette's own render, they lagged one render behind the cursor).
+   */
+  onState(state: TaskActionsState): void;
 }
 
 /**
@@ -67,7 +76,7 @@ export interface TaskActionsViewProps {
  * Status / milestone / label changes go through `PATCH /api/tasks/:id` as the human and stay in this view, so
  * several labels can be toggled in a row; the check marks follow the refetched task.
  */
-export function TaskActionsView({ target, q, cursor, onHover, onDone, handleRef }: TaskActionsViewProps) {
+export function TaskActionsView({ target, q, cursor, onHover, onDone, handleRef, onState }: TaskActionsViewProps) {
   const task = useTask(target.taskId);
   const project = useProject(target.projectId);
   const milestones = useMilestones(target.projectId);
@@ -117,10 +126,11 @@ export function TaskActionsView({ target, q, cursor, onHover, onDone, handleRef 
     }
   };
 
-  useImperativeHandle(
-    handleRef,
-    () => ({ run: () => active && run(active), count: actions.length, activeKey: active ? `action:${active.key}` : null }),
-  );
+  useImperativeHandle(handleRef, () => ({ run: () => active && run(active) }));
+
+  const count = actions.length;
+  const activeKey = active ? `action:${active.key}` : null;
+  useLayoutEffect(() => onState({ count, activeKey }), [onState, count, activeKey]);
 
   return (
     <div className="flex flex-col gap-1">
