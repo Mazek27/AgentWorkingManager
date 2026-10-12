@@ -14,6 +14,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projects());
       inv(keys.project(ev.projectId));
       inv(keys.overview());
+      // The digest notice (webhook deleted) is emitted as project.changed.
+      inv(keys.digestNotice(ev.projectId));
       break;
     case 'task.changed':
       inv(keys.projects());
