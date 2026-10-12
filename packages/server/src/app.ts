@@ -32,7 +32,6 @@ import { searchRoutes } from './http/routes/search.js';
 import { decisionRoutes } from './http/routes/decisions.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
-import { sseRoutes } from './http/sse.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
 import type { McpHandler } from './mcp/index.js';
@@ -69,13 +68,11 @@ export interface CreateAppOptions {
   now?: () => number;
   /** Directory with the built web UI. Defaults to `<server pkg>/../web/dist`. */
   staticDir?: string;
-  /** SSE heartbeat interval (default 25 s); injectable for tests. */
-  heartbeatMs?: number;
   /** Webhook dispatcher (`POST /api/webhooks/:id/test` waits for the first attempt); absent = the test stays pending. */
   dispatcher?: DispatcherLike;
   /** Web Push (VAPID public key + sender); absent = `GET /api/push` answers `enabled: false`. */
   push?: PushRuntime;
-  /** Graceful shutdown state: health 503 while draining, SSE streams end on shutdown (absent = never draining). */
+  /** Graceful shutdown state: health 503 while draining (absent = never draining). */
   lifecycle?: ServerLifecycle;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
   ws?: WsHubOptions;
@@ -182,7 +179,6 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/overview', overviewRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
   api.route('/', githubRoutes(services));
-  api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs, ...(opts.lifecycle ? { shutdown: opts.lifecycle.shutdown } : {}) }));
   if (wsEnabled) {
     // `req` reads over the socket run through this very app (`app` is complete by the time a socket sends one).
     const fetch = (req: Request, env: unknown) => app.fetch(req, env);

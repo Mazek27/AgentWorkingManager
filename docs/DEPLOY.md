@@ -97,9 +97,8 @@ Remove: `kubectl delete -k k8s/` (add `kubectl -n awm delete pvc awm-data` to dr
 without extra configuration. A connection is pinned to the colour that accepted it. When
 `scripts/deploy.mjs` drains the old colour, the server closes its sockets with code `1012` (service
 restart); the client reconnects, the proxy routes it to the new colour and the first message (`hello`)
-carries a different `instanceId` (the client then resyncs). The web UI picks the WebSocket when
-`/api/meta` `features.ws` is true (`AWM_WS=off` turns it off) and falls back to SSE (`/api/events`, which needs
-no special proxy support); see CONTRACT "WebSocket". In `pnpm dev` the Vite `/api` proxy has `ws: true`.
+carries a different `instanceId` (the client then resyncs). The web UI always uses the WebSocket
+(`AWM_WS=off` turns the route off and with it the live updates); see CONTRACT "WebSocket". In `pnpm dev` the Vite `/api` proxy has `ws: true`.
 `scripts/ws-drain-check.mjs` checks this end to end against a test stack.
 
 ## Not covered

@@ -4,7 +4,7 @@
 {
 	admin off
 	auto_https off
-	# on a stop/reload let in-flight requests (and SSE streams) end instead of cutting them at once
+	# on a stop/reload let in-flight requests (and WebSocket sockets) end instead of cutting them at once
 	grace_period 10s
 }
 
@@ -28,7 +28,7 @@
 		# WebSocket (/api/ws) needs no directive: Caddy proxies the Upgrade natively. A socket stays on the colour that
 		# accepted it; the draining colour closes it with 1012 and the client reconnects through this proxy.
 
-		# SSE (/api/events) must stream unbuffered
+		# stream unbuffered (WebSocket frames, long polls)
 		flush_interval -1
 
 		# the original Host header is passed through unchanged (the server checks it against its port)
