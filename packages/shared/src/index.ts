@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 25 as const;
+export const AWM_PROTOCOL_VERSION = 26 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -1596,7 +1596,11 @@ export type ReleaseTaskBody = z.infer<typeof ReleaseTaskBody>;
 export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
-  includeArchived: z.boolean().optional().describe('Include archived (old done) tasks. Default false.'),
+  includeArchived: z.boolean().optional().describe('Include archived (old done) tasks (implies includeDone). Default false.'),
+  includeDone: z
+    .boolean()
+    .optional()
+    .describe('Include done tasks (hidden by default unless status is "done"). Default false.'),
   deleted: z
     .boolean()
     .optional()

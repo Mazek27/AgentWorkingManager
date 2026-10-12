@@ -39,6 +39,7 @@ import {
   SetLabelInput,
   SetMilestoneInput,
   SetScheduleInput,
+  STATUSES,
   SetTemplateInput,
   type Schedule,
   TEMPLATE_STEPS_MAX,
@@ -60,7 +61,16 @@ import {
 } from '@awm/shared';
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
-import { MCP_TASK_ACTIVITY_LIMIT, MCP_TASK_NOTE_ENTRIES_LIMIT, MCP_TASK_QUESTIONS_LIMIT, lean, taskResult, trim } from './results.js';
+import {
+  MCP_LIST_DESCRIPTION_CHARS,
+  MCP_TASK_ACTIVITY_LIMIT,
+  MCP_TASK_NOTE_ENTRIES_LIMIT,
+  MCP_TASK_QUESTIONS_LIMIT,
+  lean,
+  listItem,
+  taskResult,
+  trim,
+} from './results.js';
 import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
@@ -233,9 +243,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'List tasks',
       description:
-        "Lists a project's tasks. Each item has priority, labels, subtask counts, blockedBy (ids of tasks it waits on), " +
-        'isReady (all of them done), orphaned (its agent stopped responding; claim_task may take it over) and hasNotes; ' +
-        'the notes text is not included: read notes, noteEntries and documents with get_task. ' +
+        "Lists a project's open tasks: done tasks are hidden unless status: \"done\" or includeDone: true. Each item has priority, labels, subtask counts, blockedBy (ids of tasks it waits on), " +
+        'isReady (all of them done), orphaned (its agent stopped responding; claim_task may take it over), assignedAgent ({id, name}) and hasNotes; ' +
+        'the notes text is not included and description is cut to ' +
+        `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
         'milestone), label: "<name>" ("none" = tasks without labels) and role (the role of the assigned agent). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
@@ -258,10 +269,12 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
             : input.label.toLowerCase() === 'none'
               ? ('none' as const)
               : [labels.mustGetByName(input.projectId, input.label).id];
+        // Done tasks are most of a long-lived board and agents rarely need them (CONTRACT "Task list items").
+        const withDone = input.includeDone || input.includeArchived || input.deleted;
         return {
           tasks: tasks
             .list(input.projectId, {
-              status: input.status ? [input.status] : undefined,
+              status: input.status ? [input.status] : withDone ? undefined : STATUSES.filter((s) => s !== 'done'),
               priority: input.priority ? [input.priority] : undefined,
               includeArchived: input.includeArchived,
               deleted: input.deleted,
@@ -269,7 +282,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               label,
               role: input.role,
             })
-            .map(lean),
+            .map(listItem),
         };
       }),
   );
