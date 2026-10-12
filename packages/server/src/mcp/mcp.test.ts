@@ -310,7 +310,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const back = await call<TaskDetail>('get_task', { taskId: t.id, agentId: a.agentId });
     expect(back.activity.map((x) => x.type)).toContain('task.orphaned');
     const { tasks } = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId: a.projectId });
-    expect(tasks.find((x) => x.id === t.id)).toMatchObject({ orphaned: false, assignedAgent: { staleAt: null } });
+    // List items carry the agent as {id, name}; staleness is in `orphaned`.
+    expect(tasks.find((x) => x.id === t.id)).toMatchObject({ orphaned: false, assignedAgent: { id: a.agentId, name: expect.any(String) } });
+    expect(tasks.find((x) => x.id === t.id)?.assignedAgent).not.toHaveProperty('staleAt');
   });
 
   it('release_task returns {taskId, status} and the task becomes claimable again', async () => {
@@ -373,6 +375,30 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(reg.claimableTasks[0]).toMatchObject({ id: t.id, hasNotes: true });
     expect(reg.claimableTasks[0]).not.toHaveProperty('notes');
     expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
+  });
+
+  it('list_tasks hides done tasks by default and returns lean items (short description, {id, name} agent)', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'list-agent', project: 'lean-list' });
+    const long = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Long', description: 'd'.repeat(400) });
+    const done = await call<TaskDetail>('create_task', { projectId, title: 'Finished', description: 'short' });
+    await call<TaskDetail>('update_task', { taskId: done.id, agentId, status: 'done' });
+    const titles = async (args: Record<string, unknown>) =>
+      (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, agentId, ...args })).tasks.map((t) => t.title);
+    expect(await titles({})).toEqual(['Long']);
+    expect(await titles({ includeDone: true })).toEqual(['Long', 'Finished']);
+    expect(await titles({ status: 'done' })).toEqual(['Finished']);
+    const { tasks } = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, agentId });
+    expect(tasks[0]).toMatchObject({
+      id: long.id,
+      description: 'd'.repeat(300),
+      descriptionTruncated: true,
+      assignedAgent: { id: agentId, name: 'list-agent' },
+    });
+    for (const k of ['dodCheck', 'externalRef', 'archivedAt']) expect(tasks[0]).not.toHaveProperty(k);
+    const finished = (await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, status: 'done' })).tasks[0];
+    expect(finished).toMatchObject({ description: 'short' });
+    expect(finished).not.toHaveProperty('descriptionTruncated');
+    expect((await call<TaskDetail>('get_task', { taskId: long.id, agentId })).description).toBe('d'.repeat(400));
   });
 
   it('create_tasks creates a batch with key-based blockedBy in one transaction; errors roll back everything', async () => {
@@ -518,7 +544,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const list = tools.find((t) => t.name === 'list_tasks')?.description ?? '';
     expect(list).toContain('Each item has priority, labels, subtask counts');
     expect(list).toContain('Filters: status, priority, milestone');
-    expect(list).toContain('read notes, noteEntries and documents with get_task');
+    expect(list).toContain('notes, noteEntries and documents with get_task');
+    expect(list).toContain('done tasks are hidden unless status: "done" or includeDone: true');
   });
 
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
@@ -1029,7 +1056,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(listed.milestones[1]).toMatchObject({ etaDate: null, risk: 'at_risk', uncertain: true });
       const titles = async (args: Record<string, unknown>) =>
         (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
-      expect(await titles({ milestone: 'v1.0' })).toEqual(['A', 'B']);
+      expect(await titles({ milestone: 'v1.0' })).toEqual(['A']);
+      expect(await titles({ milestone: 'v1.0', includeDone: true })).toEqual(['A', 'B']);
       expect(await titles({ milestone: 'NONE' })).toEqual(['C']);
       expect(await titles({ milestone: 'v1.0', status: 'done' })).toEqual(['B']);
       const moved = await call<TaskDetail>('update_task', { taskId: c.id, agentId, milestone: 'beta' });
@@ -1905,9 +1933,10 @@ describe('MCP and GitHub issues', () => {
     expect(plain.externalRef).toBeNull();
     expect((await call<TaskDetail>('get_task', { taskId: linked.id })).externalRef).toBe('github:octo/demo#7');
     const { tasks } = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId });
+    // MCP list items omit externalRef while null.
     expect(tasks.map((t) => [t.title, t.externalRef])).toEqual([
       ['Imported', 'github:octo/demo#7'],
-      ['Plain', null],
+      ['Plain', undefined],
     ]);
     const updated = await call<TaskDetail>('update_task', { taskId: plain.id, agentId, externalRef: 'github:octo/demo#8', notes: 'x' });
     expect(updated.externalRef).toBeNull();
@@ -1994,7 +2023,7 @@ describe('MCP resources', () => {
 
   it('reads awm://project/{id}/tasks with the same JSON as list_tasks', async () => {
     const listed = (await readJson(`awm://project/${projectId}/tasks`)) as { tasks: TaskDetail[] };
-    expect(listed).toEqual(await call('list_tasks', { projectId }));
+    expect(listed).toEqual(await call('list_tasks', { projectId, includeDone: true }));
     expect(listed.tasks.map((t) => t.title).sort()).toEqual(['Finished', 'Readable']);
   });
 

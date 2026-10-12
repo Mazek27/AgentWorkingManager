@@ -1,6 +1,6 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { Activity, DodItem, Subtask, TaskDetail } from '@awm/shared';
+import type { Activity, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { withoutUndoData } from '../services/activity.js';
 
 /** get_task / awm://task/{taskId} return at most this many activity entries (newest first). */
@@ -24,6 +24,34 @@ export function lean<T extends { deletedAt: string | null }>(row: T): T {
   const rest: Record<string, unknown> = { ...row };
   for (const k of drop) delete rest[k];
   return rest as T;
+}
+
+/** MCP task list items (list_tasks, awm://project/{projectId}/tasks) cut `description` to this many characters. */
+export const MCP_LIST_DESCRIPTION_CHARS = 300;
+
+/** Fields additionally dropped from MCP task list items while null. */
+const LIST_NULLABLE_LEAN = ['dodCheck', 'externalRef', 'archivedAt'] as const;
+
+/** An MCP task list item: see `listItem`. */
+export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
+  assignedAgent: { id: string; name: string } | null;
+  descriptionTruncated?: true;
+};
+
+/**
+ * A task list item for agents (token economy, CONTRACT "Task list items"): `lean`, minus `dodCheck`, `externalRef`
+ * and `archivedAt` while null, `assignedAgent` as `{id, name}` (staleness is in `orphaned`) and `description` cut to
+ * MCP_LIST_DESCRIPTION_CHARS with `descriptionTruncated: true` (get_task has the full text).
+ */
+export function listItem(task: TaskWithCounts): McpTaskListItem {
+  const row: Record<string, unknown> = { ...lean(task) };
+  for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
+  row.assignedAgent = task.assignedAgent && { id: task.assignedAgent.id, name: task.assignedAgent.name };
+  if (task.description !== null && task.description.length > MCP_LIST_DESCRIPTION_CHARS) {
+    row.description = task.description.slice(0, MCP_LIST_DESCRIPTION_CHARS);
+    row.descriptionTruncated = true;
+  }
+  return row as McpTaskListItem;
 }
 
 const leanSubtasks = (subtasks: Subtask[]): Subtask[] => subtasks.map(lean);
