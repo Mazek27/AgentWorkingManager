@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  BulkTaskPatch,
+  BulkTasksResult,
+  CloneTaskInput,
   CreateTaskInput,
   MoveTaskInput,
   TaskDetail,
@@ -246,6 +249,55 @@ export function useArchiveDone(projectId: string) {
       invalidateForEvent(qc, { type: 'activity.added', projectId });
       // The server emits project-level events only; refresh any open task detail too.
       void qc.invalidateQueries({ queryKey: ['task'] });
+    },
+  });
+}
+
+/** Refreshes every task list / detail of the project after a bulk change (the server emits per-task events too). */
+function invalidateProjectTasks(qc: ReturnType<typeof useQueryClient>, projectId: string) {
+  invalidateForEvent(qc, { type: 'task.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+  void qc.invalidateQueries({ queryKey: ['task'] });
+}
+
+/** `PATCH /api/projects/:id/tasks/bulk` (CONTRACT "Bulk update"): one patch for the selected tasks, all or nothing. */
+export function useBulkUpdateTasks(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, patch }: { ids: string[]; patch: BulkTaskPatch }) =>
+      apiFetch<BulkTasksResult>(`/api/projects/${encodeURIComponent(projectId)}/tasks/bulk`, {
+        method: 'PATCH',
+        ...jsonBody({ ids, patch }),
+      }),
+    onSettled: () => invalidateProjectTasks(qc, projectId),
+  });
+}
+
+/** `POST /api/projects/:id/tasks/bulk-delete`: moves the selected tasks to the trash, all or nothing. */
+export function useBulkDeleteTasks(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      apiFetch<BulkTasksResult>(`/api/projects/${encodeURIComponent(projectId)}/tasks/bulk-delete`, {
+        method: 'POST',
+        ...jsonBody({ ids }),
+      }),
+    onSettled: () => invalidateProjectTasks(qc, projectId),
+  });
+}
+
+/** `POST /api/tasks/:id/clone` (CONTRACT "Cloning"): a `todo` copy of the task; resolves to the copy. */
+export function useCloneTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input = {} }: { id: string; projectId: string; input?: CloneTaskInput }) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}/clone`, { method: 'POST', ...jsonBody(input) }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId: vars.projectId });
     },
   });
 }

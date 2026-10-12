@@ -246,6 +246,13 @@ describe('TaskPage (static)', () => {
     expect(html.indexOf('data-tip="Edit title and description"')).toBeLessThan(html.indexOf('<h1'));
   });
 
+  it('offers Duplicate next to Edit, not in the trash', () => {
+    const html = render(task);
+    expect(html).toContain(' Duplicate</button>');
+    expect(html).toContain('data-tip="Create a todo copy of this task with its subtasks (no notes, links or assignee)"');
+    expect(render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail)).not.toContain('Duplicate');
+  });
+
   it('hides the Edit button when the page is read-only (task in the trash)', () => {
     const html = render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail);
     expect(html).not.toContain('data-tip="Edit title and description"');
