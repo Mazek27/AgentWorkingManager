@@ -13,7 +13,9 @@
 //   Task = marker in the command, else the current task.
 // - `gh pr merge` (not `--auto` / `--disable-auto`): `gh pr view` resolves the PR; only when it is MERGED its URL and
 //   merge commit are linked and a note `Merged PR #<n> (<sha7>)` is added. gh failing -> the note only, and only when
-//   the output names the merged PR (gh prints that line only to a terminal).
+//   the output names the merged PR (gh prints that line only to a terminal). A re-run on an already merged PR (gh
+//   exits 1, `gh pr view` still says MERGED) adds no second note: the links response (TaskDetail) already has a
+//   `Merged PR #<n>` note entry.
 import { execFileSync } from 'node:child_process';
 import {
   ApiError,
@@ -165,6 +167,12 @@ async function linkCreatedPr(input, command, actor) {
  * fails, a merge line in the output still gives the note (without SHA); otherwise nothing. Returns the context
  * line or ''.
  */
+/** True when the task (a TaskDetail) already has a note entry for this merge (`Merged PR #12`, `Merged PR #12 (abc1234)`). */
+function hasMergeNote(detail, label) {
+  const entries = detail && Array.isArray(detail.noteEntries) ? detail.noteEntries : [];
+  return entries.some((e) => e && typeof e.body === 'string' && (e.body === `Merged ${label}` || e.body.startsWith(`Merged ${label} (`)));
+}
+
 async function recordMergedPr(input, command, actor) {
   const target = ghPrMergeTarget(command);
   if (!target || target.auto) return '';
@@ -190,14 +198,21 @@ async function recordMergedPr(input, command, actor) {
   const track = (sent) => {
     if (sent.status === 'queued') queued.push(sent.reason);
   };
+  let linked = null;
   if (url || sha) {
     try {
-      track(await sendOrQueue(`${base}/links`, { ...opts, body: links }));
+      const sent = await sendOrQueue(`${base}/links`, { ...opts, body: links });
+      track(sent);
+      if (sent.status === 'sent') linked = sent.result;
     } catch (err) {
       // A rejected link (409 cap, 400 on an older server) must not lose the merge note.
       if (!(err instanceof ApiError)) throw err;
       debug(`posttool-links: merge links rejected (${err.status}): ${err.message}`);
     }
+  }
+  // Already noted (gh pr merge re-run on a merged PR): the links are idempotent, the note is not.
+  if (n && hasMergeNote(linked, label)) {
+    return `AWM: ${label} was already recorded as merged on task #${taskId}.`;
   }
   const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
   track(await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } }));
