@@ -4,30 +4,35 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
-import { parseLinkInput } from '@/lib/links';
+import { parseLinkInput, type LinkInput } from '@/lib/links';
 
 const BUTTON_LABEL: Record<keyof Links | 'all', string> = { all: 'Add links', files: 'Add files', commits: 'Add commits' };
 
 /**
  * "Add links" button that opens a files / commits form (one per line); the SHAs are checked before submit. With `kind`
- * the form has only that field ("Add files" / "Add commits").
+ * the form has only that field ("Add files" / "Add commits"). With `withPrs` (a task, not a subtask) it also takes pull
+ * request URLs, next to the commits, checked like the server's `PrUrlSchema`.
  */
 export function AddLinksForm({
   onAdd,
   idPrefix,
   kind,
+  withPrs = false,
 }: {
-  onAdd: (links: Links) => Promise<unknown>;
+  onAdd: (links: LinkInput) => Promise<unknown>;
   idPrefix: string;
   kind?: keyof Links;
+  withPrs?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState('');
   const [commits, setCommits] = useState('');
+  const [prs, setPrs] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
-  const parsed = parseLinkInput(files, commits);
-  const empty = !!parsed.links && parsed.links.files.length + parsed.links.commits.length === 0;
+  const showPrs = withPrs && kind !== 'files';
+  const parsed = parseLinkInput(files, commits, showPrs ? prs : '');
+  const empty = !!parsed.links && parsed.links.files.length + parsed.links.commits.length + parsed.links.prs.length === 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -42,6 +47,7 @@ export function AddLinksForm({
       await onAdd(parsed.links);
       setFiles('');
       setCommits('');
+      setPrs('');
       setOpen(false);
     } catch (err) {
       setError(err);
@@ -74,6 +80,12 @@ export function AddLinksForm({
             autoFocus={kind === 'commits'}
             onChange={(e) => setCommits(e.target.value)}
           />
+        </div>
+      )}
+      {showPrs && (
+        <div>
+          <Label htmlFor={`${idPrefix}-prs`}>Pull requests (one URL per line)</Label>
+          <Textarea id={`${idPrefix}-prs`} className="font-mono" rows={2} value={prs} onChange={(e) => setPrs(e.target.value)} />
         </div>
       )}
       <MutationError error={error} />

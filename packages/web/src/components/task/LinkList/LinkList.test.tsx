@@ -111,4 +111,11 @@ describe('LinkList', () => {
     expect(onlyPrs).toContain('No linked commits.');
     expect(renderStatic(<LinkList {...links} project={project} />)).not.toContain('Pull requests');
   });
+
+  it('adds an unlink button per PR chip (disabled while removing) only with onRemovePr', () => {
+    const pr = 'https://github.com/o/r/pull/12';
+    const html = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} removing onRemovePr={() => {}} />);
+    expect(html).toMatch(/<button[^>]*aria-label="Unlink https:\/\/github.com\/o\/r\/pull\/12"[^>]*disabled=""/);
+    expect(renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />)).not.toContain(`Unlink ${pr}`);
+  });
 });

@@ -1,10 +1,13 @@
 import type { Links, Project, TaskDetail } from '@awm/shared';
 import { useAddLinks, useUpdateTask } from '@/api/queries';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { LinkList } from '@/components/task/LinkList';
 import { TaskSection } from '@/components/task/TaskSection';
+import { useConfirm } from '@/hooks/useConfirm';
 import { countLabel } from '@/lib/format';
-import { removeLinkPatch } from '@/lib/links';
+import { removeLinkPatch, removePrPatch } from '@/lib/links';
+import { prLabel } from '@/lib/prs';
 
 const SECTION: Record<keyof Links, { title: string; noun: string }> = {
   files: { title: 'Files', noun: 'file' },
@@ -14,11 +17,14 @@ const SECTION: Record<keyof Links, { title: string; noun: string }> = {
 /**
  * The files or the commits linked to the task itself (subtasks show theirs in their row details): its own section
  * with the count, a mono table and the add form for that kind. The Commits section also shows the task's pull
- * requests, as a "Pull requests" group of chips above the commits.
+ * requests, as a "Pull requests" group of chips above the commits, with a PR field in its add form and an unlink
+ * button per chip that asks first (a PR link is not something the agent can re-create from git).
  */
 export function LinksSection({ task, project, kind }: { task: TaskDetail; project?: Project; kind: keyof Links }) {
   const addLinks = useAddLinks();
   const update = useUpdateTask();
+  const unlinkPr = useUpdateTask();
+  const confirmPr = useConfirm<string>();
   const { title, noun } = SECTION[kind];
   const count = task[kind].length;
   return (
@@ -34,13 +40,34 @@ export function LinksSection({ task, project, kind }: { task: TaskDetail; projec
         prs={kind === 'commits' ? task.prs : undefined}
         project={project}
         idPrefix={`task-${kind}`}
-        removing={update.isPending}
+        removing={update.isPending || unlinkPr.isPending}
         onRemove={(k, value) =>
           update.mutate({ id: task.id, projectId: task.projectId, patch: removeLinkPatch(task, k, value) })
         }
+        onRemovePr={kind === 'commits' ? confirmPr.ask : undefined}
         onAdd={(links) => addLinks.mutateAsync({ taskId: task.id, projectId: task.projectId, ...links })}
       />
       <MutationError error={update.error} />
+      {kind === 'commits' && (
+        <ConfirmDialog
+          {...confirmPr.dialogProps}
+          title="Unlink pull request"
+          confirmLabel="Unlink"
+          pendingLabel="Unlinking..."
+          mutation={unlinkPr}
+          onConfirm={() => {
+            const url = confirmPr.target;
+            if (url === null) return;
+            unlinkPr.mutate(
+              { id: task.id, projectId: task.projectId, patch: removePrPatch(task.prs, url) },
+              { onSuccess: confirmPr.close },
+            );
+          }}
+        >
+          Unlink {confirmPr.target ? prLabel(confirmPr.target) : 'this pull request'} from the task? The pull request itself
+          stays on the repository.
+        </ConfirmDialog>
+      )}
     </TaskSection>
   );
 }

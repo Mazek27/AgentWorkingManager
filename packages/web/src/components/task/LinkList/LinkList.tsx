@@ -2,20 +2,25 @@ import type { Links } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { linkRows } from '@/lib/links';
-import type { LinkProject } from '@/lib/links';
+import type { LinkInput, LinkProject } from '@/lib/links';
 import { AddLinksForm } from './AddLinksForm';
 import { LinkRowItem } from './LinkRowItem';
 import { PrChips } from './PrChips';
 
 export interface LinkListProps extends Links {
-  /** Pull request URLs (task only): a "Pull requests" group of chips above the rows; omitted = no group. */
+  /**
+   * Pull request URLs (task only): a "Pull requests" group of chips above the rows, and a PR field in the add form;
+   * omitted = neither.
+   */
   prs?: string[];
+  /** Adds an unlink button per PR chip. */
+  onRemovePr?: (url: string) => void;
   /** Link targets: files open in the editor chosen in Settings → Editor (needs `rootPath`), commits on the repo (`repoUrl` / `githubRepo`). */
   project: LinkProject | undefined;
   /** Adds an unlink button per row. */
   onRemove?: (kind: keyof Links, value: string) => void;
-  /** Adds the "Add links" form. */
-  onAdd?: (links: Links) => Promise<unknown>;
+  /** Adds the "Add links" form (`prs` is empty unless `prs` is set). */
+  onAdd?: (links: LinkInput) => Promise<unknown>;
   /** An unlink is in flight: the unlink buttons are disabled. */
   removing?: boolean;
   idPrefix?: string;
@@ -37,9 +42,10 @@ const EMPTY_TEXT: Record<keyof Links | 'all', string> = {
 export function LinkList({
   files,
   commits,
-  prs = [],
+  prs,
   project,
   onRemove,
+  onRemovePr,
   onAdd,
   removing = false,
   idPrefix = 'links',
@@ -53,7 +59,7 @@ export function LinkList({
   );
   return (
     <div className="space-y-2.5 text-sm">
-      {prs.length > 0 && <PrChips prs={prs} idPrefix={idPrefix} />}
+      {prs && prs.length > 0 && <PrChips prs={prs} idPrefix={idPrefix} onRemove={onRemovePr} removing={removing} />}
       {rows.length === 0 ? (
         <p className="text-sm text-muted">{EMPTY_TEXT[kind ?? 'all']}</p>
       ) : (
@@ -69,7 +75,7 @@ export function LinkList({
           ))}
         </Card>
       )}
-      {onAdd && <AddLinksForm onAdd={onAdd} idPrefix={idPrefix} kind={kind} />}
+      {onAdd && <AddLinksForm onAdd={onAdd} idPrefix={idPrefix} kind={kind} withPrs={prs !== undefined} />}
     </div>
   );
 }

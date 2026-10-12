@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitHref, fileHref, linkCountText, linkRows, parseLinkInput, removeLinkPatch } from './links';
+import { commitHref, fileHref, linkCountText, linkRows, parseLinkInput, removeLinkPatch, removePrPatch } from './links';
 
 const project = { rootPath: null, repoUrl: 'https://github.com/o/r' };
 
@@ -62,11 +62,30 @@ describe('removeLinkPatch', () => {
 
 describe('parseLinkInput', () => {
   it('splits the fields into files and commits', () => {
-    expect(parseLinkInput(' a.ts \n\nb.ts', 'abcdef1\n')).toEqual({ links: { files: ['a.ts', 'b.ts'], commits: ['abcdef1'] }, error: null });
-    expect(parseLinkInput('', '  ')).toEqual({ links: { files: [], commits: [] }, error: null });
+    expect(parseLinkInput(' a.ts \n\nb.ts', 'abcdef1\n')).toEqual({ links: { files: ['a.ts', 'b.ts'], commits: ['abcdef1'], prs: [] }, error: null });
+    expect(parseLinkInput('', '  ')).toEqual({ links: { files: [], commits: [], prs: [] }, error: null });
   });
 
   it('rejects anything that is not a commit SHA', () => {
     expect(parseLinkInput('a.ts', 'abcdef1\nnope\n123')).toEqual({ links: null, error: 'Not a commit SHA (7-40 hex chars): nope, 123' });
+  });
+
+  it('reads pull request URLs and rejects what PrUrlSchema rejects', () => {
+    expect(parseLinkInput('', '', ' https://github.com/o/r/pull/12 \n\nhttp://git.local/mr/3')).toEqual({
+      links: { files: [], commits: [], prs: ['https://github.com/o/r/pull/12', 'http://git.local/mr/3'] },
+      error: null,
+    });
+    expect(parseLinkInput('', '', 'https://github.com/o/r/pull/1\nftp://x/y\nnot a url')).toEqual({
+      links: null,
+      error: 'Not a pull request URL (http/https): ftp://x/y, not a url',
+    });
+    expect(parseLinkInput('', '', `https://x.io/${'a'.repeat(500)}`).error).toMatch(/^Not a pull request URL/);
+  });
+});
+
+describe('removePrPatch', () => {
+  it('drops one URL from the task PRs', () => {
+    expect(removePrPatch(['https://a/pull/1', 'https://a/pull/2'], 'https://a/pull/1')).toEqual({ prs: ['https://a/pull/2'] });
+    expect(removePrPatch(['https://a/pull/1'], 'https://zzz')).toEqual({ prs: ['https://a/pull/1'] });
   });
 });
