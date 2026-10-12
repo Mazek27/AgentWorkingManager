@@ -444,6 +444,56 @@ describe('computeEffort', () => {
   });
 });
 
+describe('computeMetrics: estimates', () => {
+  it('groups completed tasks with an estimate per template and per completing agent; ratio buckets and median', () => {
+    const tpl = (min: number, taskId: string, template: string) =>
+      row(min, 'task.created', A, { taskId, payload: { title: taskId, subtaskCount: 0, template } });
+    const m = computeMetrics(
+      input({
+        rows: [
+          tpl(0, 't1', 'bug'),
+          moved(10, 't1', 'todo', 'in_progress'),
+          moved(40, 't1', 'in_progress', 'done'), // 30 min vs S (30): 1.0
+          tpl(0, 't2', 'bug'),
+          moved(10, 't2', 'todo', 'in_progress', B),
+          moved(250, 't2', 'in_progress', 'done', B), // 240 min vs M (120): 2.0
+          created(0, 't3'),
+          moved(10, 't3', 'todo', 'in_progress'),
+          moved(20, 't3', 'in_progress', 'done'), // 10 min vs 60: 0.17
+          created(0, 't4'),
+          moved(10, 't4', 'todo', 'in_progress'),
+          moved(20, 't4', 'in_progress', 'done'), // no estimate: skipped
+        ],
+        tasks: [
+          { ...task('t1', 'done'), estimate: 'S' },
+          { ...task('t2', 'done'), estimate: 'M' },
+          { ...task('t3', 'done'), estimate: 60 },
+          task('t4', 'done'),
+        ],
+        agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(0) }],
+      }),
+    );
+    expect(m.estimates.total).toMatchObject({ count: 3, medianRatio: 1, estimateMinutes: 210, actualMinutes: 280, buckets: [1, 0, 1, 0, 1] });
+    expect(m.estimates.templates.map((g) => [g.key, g.name, g.count, g.medianRatio])).toEqual([
+      ['bug', 'bug', 2, 1.5],
+      [null, 'No template', 1, 0.17],
+    ]);
+    expect(m.estimates.agents.map((g) => [g.key, g.name, g.count])).toEqual([
+      ['a1', 'alice', 2],
+      ['b1', 'bob', 1],
+    ]);
+    expect(ProjectMetricsSchema.parse(m)).toBeTruthy();
+  });
+
+  it('empty without estimates', () => {
+    expect(computeMetrics(input({})).estimates).toEqual({
+      total: { key: null, name: 'All', count: 0, medianRatio: 0, estimateMinutes: 0, actualMinutes: 0, buckets: [0, 0, 0, 0, 0] },
+      templates: [],
+      agents: [],
+    });
+  });
+});
+
 describe('metrics service', () => {
   let svc: Services;
   let sqlite: ReturnType<typeof openDb>['sqlite'];

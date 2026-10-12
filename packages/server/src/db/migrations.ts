@@ -625,4 +625,13 @@ ALTER TABLE agents ADD COLUMN role TEXT CHECK (role IS NULL OR role IN ('planner
 ALTER TABLE projects ADD COLUMN root_paths TEXT NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    // Estimates (CONTRACT "Estimates and actual time"): nullable JSON on tasks and subtasks, a size string ("S" .. "XL")
+    // or a number of minutes. Additive (expand-safe): old servers ignore the columns; existing rows read as null.
+    id: '0033_estimates',
+    sql: `
+ALTER TABLE tasks ADD COLUMN estimate TEXT;
+ALTER TABLE subtasks ADD COLUMN estimate TEXT;
+`,
+  },
 ];

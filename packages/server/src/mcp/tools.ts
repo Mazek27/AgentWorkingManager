@@ -54,6 +54,9 @@ import {
   type DocumentChunk,
   type DodCheck,
   type Question,
+  ESTIMATE_SIZES,
+  ESTIMATE_SIZE_MINUTES,
+  formatMinutes,
 } from '@awm/shared';
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
@@ -92,6 +95,10 @@ const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' lo
 /** create_task / create_tasks `labels` (CONTRACT "Labels"). */
 const LABELS_TEXT = 'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
 const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
+/** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
+const ESTIMATE_TEXT = `Estimate: 'S' | 'M' | 'L' | 'XL' (${ESTIMATE_SIZES.map((s) => `${s} ~${formatMinutes(ESTIMATE_SIZE_MINUTES[s])}`).join(', ')}) or minutes as a number.`;
+/** create_task / create_tasks `subtasks`. */
+const SUBTASKS_TEXT = 'Planned steps, in order: titles, or {title, estimate} for a step with an estimate.';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -294,24 +301,25 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Create task',
       description:
-        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (list of titles) ' +
+        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (titles, or {title, estimate}) ' +
         'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). Returns the task with subtask ids.",
+        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. Returns the task with subtask ids.",
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
         milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
-        subtasks: CreateTaskInput.shape.subtasks.describe('Planned steps, in order (titles).'),
+        subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
         template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
         priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
+        estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
       },
     },
     (args) =>
@@ -328,7 +336,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, priority, labels, estimate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -343,13 +351,14 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               blockedBy: CreateTasksItem.shape.blockedBy.describe(
                 'Keys of other items in this batch (earlier or later) and/or existing task ids that must be done first.',
               ),
-              subtasks: CreateTasksItem.shape.subtasks.describe('Planned steps, in order (titles).'),
+              subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
               template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
               priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
+              estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
             }),
           )
           .min(1)
@@ -369,7 +378,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -405,6 +414,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
+        estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
       },
     },
     ({ taskId, agentId, ...rest }) =>
@@ -517,7 +527,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update subtask',
       description:
-        'Updates a subtask (title, status, notes, position, files, commits). Set status "in_progress" before working on it and "done" right after. ' +
+        'Updates a subtask (title, status, notes, position, files, commits, estimate). Set status "in_progress" before working on it and "done" right after. ' +
         '"notes" REPLACES the subtask notes scratchpad (versioned; the previous text stays in the UI history); add_note with subtaskId records separate note entries. ' +
         'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
         '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
@@ -529,6 +539,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         effort: UpdateSubtaskInput.shape.effort.describe(
           'Measured time ({seconds, inputTokens?, outputTokens?, cacheReadTokens?}); normally sent by the AWM plugin, so leave it out. REPLACES the stored effort; null clears.',
         ),
+        estimate: UpdateSubtaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>

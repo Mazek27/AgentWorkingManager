@@ -17,6 +17,7 @@ import {
   type DodCheck,
   type DodItem,
   type Effort,
+  type Estimate,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -188,6 +189,8 @@ export const tasks = sqliteTable(
     milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
     /** 'p0' urgent .. 'p3' low (CONTRACT "Priority and WIP limit"); the text order is the priority order. */
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
+    /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
+    estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
@@ -219,6 +222,8 @@ export const subtasks = sqliteTable(
     deletedAt: text('deleted_at'),
     /** Measured effort (CONTRACT "Subtask effort"); null = not measured. */
     effort: text('effort', { mode: 'json' }).$type<Effort>(),
+    /** Estimate (CONTRACT "Estimates and actual time"); null = none. */
+    estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );

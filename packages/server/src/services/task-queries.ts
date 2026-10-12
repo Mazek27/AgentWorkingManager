@@ -10,6 +10,8 @@ import {
   decisionLine,
   shortenNotesAndDecisions,
   isTaskOrphaned,
+  type ActivityType,
+  type ActualSource,
   type EffortTotals,
   type HandoffBrief,
   type Links,
@@ -29,6 +31,7 @@ import {
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import {
+  activity,
   agents,
   decisions,
   labels,
@@ -45,6 +48,7 @@ import {
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
+import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
 
@@ -268,6 +272,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const deps = dependencyState(db, scope);
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
+  const actual = actualByTask(db, scope, rows.map((r) => r.task));
   return rows.map(({ task, prCount, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
@@ -278,7 +283,93 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
+    actualMinutes: actual.get(task.id)?.minutes ?? null,
   }));
+}
+
+/** A task's actual time and where it comes from (`TaskDetail.actualMinutes` / `actualSource`); null when it has none. */
+export function actualOfTask(
+  db: Db,
+  task: Pick<Task, 'id' | 'title' | 'status' | 'createdAt' | 'archivedAt'>,
+): { minutes: number; source: ActualSource } | null {
+  return actualByTask(db, eq(tasks.id, task.id), [task]).get(task.id) ?? null;
+}
+
+/** Activity types the task-level status replay of the actual time reads (CONTRACT "Estimates and actual time"). */
+const TASK_TIME_TYPES: ActivityType[] = ['task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted', 'task.restored'];
+
+const timeRowColumns = {
+  type: activity.type,
+  taskId: activity.taskId,
+  subtaskId: activity.subtaskId,
+  agentId: activity.agentId,
+  agentName: activity.agentName,
+  payload: activity.payload,
+  createdAt: activity.createdAt,
+};
+
+/**
+ * Actual time per task matching `where` (a condition on `tasks`; CONTRACT "Estimates and actual time"): the time spent
+ * `in_progress` replayed from its task-level status rows, else the summed effort of its live subtasks. Tasks with
+ * neither are absent.
+ */
+function actualByTask(
+  db: Db,
+  where: SQL,
+  current: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null }>,
+): Map<string, { minutes: number; source: ActualSource }> {
+  const rows = db
+    .select(timeRowColumns)
+    .from(activity)
+    .innerJoin(tasks, eq(tasks.id, activity.taskId))
+    .where(and(where, isNull(activity.subtaskId), inArray(activity.type, TASK_TIME_TYPES)))
+    .orderBy(asc(activity.createdAt), asc(sql`${activity}.rowid`))
+    .all();
+  const effort = db
+    .select({ taskId: subtasks.taskId, seconds: sql<number>`sum(json_extract(${subtasks.effort}, '$.seconds'))` })
+    .from(subtasks)
+    .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+    .where(and(where, liveSubtask, isNotNull(subtasks.effort)))
+    .groupBy(subtasks.taskId)
+    .all();
+  const effortOf = new Map(effort.map((e) => [e.taskId, Number(e.seconds) || 0]));
+  const inProgress = inProgressTimes({ rows, tasks: current, subtasks: [], now: Date.now() }).tasks;
+  const out = new Map<string, { minutes: number; source: ActualSource }>();
+  for (const t of current) {
+    const actual = taskActual(inProgress.get(t.id), effortOf.get(t.id) ?? null);
+    if (actual) out.set(t.id, actual);
+  }
+  return out;
+}
+
+/**
+ * Actual minutes of a task's live subtasks (`TaskDetail.subtaskActualMinutes`): measured effort, else time spent
+ * `in_progress` replayed from the subtask's status rows. Subtasks with neither are absent.
+ */
+export function subtaskActuals(db: Db, taskId: string, subs: readonly Subtask[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  const unmeasured = subs.filter((s) => !s.effort);
+  const rows =
+    unmeasured.length === 0
+      ? []
+      : db
+          .select(timeRowColumns)
+          .from(activity)
+          .where(
+            and(
+              eq(activity.taskId, taskId),
+              inArray(activity.subtaskId, unmeasured.map((s) => s.id)),
+              inArray(activity.type, ['subtask.created', 'subtask.status_changed', 'subtask.deleted', 'subtask.restored']),
+            ),
+          )
+          .orderBy(asc(activity.createdAt), asc(sql`${activity}.rowid`))
+          .all();
+  const inProgress = inProgressTimes({ rows, tasks: [], subtasks: unmeasured, now: Date.now() }).subtasks;
+  for (const s of subs) {
+    const minutes = subtaskActualMinutes(s.effort, inProgress.get(s.id));
+    if (minutes !== null) out[s.id] = minutes;
+  }
+  return out;
 }
 
 /** Questions matching `where` (a condition on `questions`), newest first, with the asker's name. */
