@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import { memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import type { TaskWithCounts } from '@awm/shared';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -26,7 +26,7 @@ export interface UnlinkedTasksProps {
  * two such tasks, or to a graph node, can be drawn here too. The handle is a button for the keyboard path as well
  * (Enter picks the prerequisite, then Enter on a task picks the dependent; see `keyConnectStep`).
  */
-export function UnlinkedTasks({ tasks, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: UnlinkedTasksProps) {
+function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: UnlinkedTasksProps) {
   const onRowClick = (id: string, e: MouseEvent<HTMLAnchorElement>) => {
     if (pickFrom === null || pickFrom === id) return;
     e.preventDefault();
@@ -74,3 +74,5 @@ export function UnlinkedTasks({ tasks, dropTarget = null, onHandlePointerDown, p
     </Card>
   );
 }
+
+export const UnlinkedTasks = memo(UnlinkedTasksView);
