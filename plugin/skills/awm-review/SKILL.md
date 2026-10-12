@@ -37,29 +37,12 @@ The base covers all linked work of the task, also the commits of earlier session
 
    If `stat.files` is 0 and `untracked` is empty, there is nothing to review: tell the user and stop. If `base.source` is `root` or the file list looks far too large for the task (for example `main` was merged in after the claim), say so and offer to re-run with `--base <ref>` before spending a review on it.
 
-3. **Reviewer subagent.** Spawn ONE subagent with the Agent (Task) tool, `model` = the `model` from `scope`. It has none of your context, so the prompt is self-contained and contains:
-   - the task: `taskId`, its title and your `agentId`;
-   - the scope: `base.sha`, `diffCommand`, the `files` list and the `untracked` files (to read in full);
-   - `existingReview`: these were already reported; do not raise them again;
-   - the focus of the `level` (see Levels), and that it only reports findings in the changed code;
-   - how to work: read the diff with `diffCommand`, list candidate problems, then verify each one by reading the surrounding code (callers, types, tests) before marking it `confirmed`. A candidate it cannot confirm is `uncertain`; one it disproves is `rejected`. Do not edit any file;
-   - the findings format, a JSON document:
+3. **Reviewer subagent.** Spawn ONE subagent with the Agent (Task) tool: `subagent_type: "awm:reviewer"` and `model` = the `model` from `scope` (it overrides the agent's default `sonnet`). The agent's system prompt (`agents/reviewer.md` in the plugin) holds the fixed rules: the candidate -> verify -> `confirmed`/`uncertain`/`rejected` loop, the findings JSON format, safe JSON writing, running `apply`, and never editing files or changing statuses. It has none of your context, so the prompt carries only the data of this run:
+   - `taskId` (and its title), your `agentId`, the `level` and its focus (see Levels);
+   - the scripts directory `<dir>` (from the Script location rule);
+   - from `scope`: `base.sha`, `diffCommand`, the `files` list, the `untracked` files and `existingReview`.
 
-     ```json
-     { "findings": [
-       { "file": "src/a.ts", "line": 42, "summary": "Null deref when the list is empty",
-         "verdict": "confirmed", "scenario": "Call parse([]) -> items[0].id throws TypeError" }
-     ] }
-     ```
-
-     `file` is repo-relative (`/` or `\`), `line` is optional (an integer >= 1), `summary` is 1-200 characters (one sentence: what is wrong), `verdict` is `confirmed`, `uncertain` or `rejected`, `scenario` is optional text (up to 20000 characters). Every `confirmed` finding needs a reproducible failure `scenario`: the input or sequence of steps and the wrong result;
-   - how to finish: write the findings JSON to a temporary file with the Write tool (UTF-8, outside the repository, e.g. in the system temp folder), run the apply command with `--findings <file>` and return its output as the result:
-
-     ```
-     node "<dir>/awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --findings "<file>"
-     ```
-
-     with `<dir>` filled in (the real scripts directory, from the Script location rule) and `<level>` / `<sha>` from `scope`. Scenarios hold code, `$`, backticks and non-ASCII text, so never put the JSON in a shell command line or an unquoted heredoc. Only if a file cannot be written, pipe the JSON to `--findings -` safely: in Bash with a quoted heredoc (`<<'EOF'`), in PowerShell with a single-quoted here-string (`@'` ... `'@`, the closing `'@` at column 0) after `$OutputEncoding = New-Object System.Text.UTF8Encoding $false` (stock Windows PowerShell 5.1 pipes ASCII and turns `zły` into `z?y`). The subagent reports through AWM via this script only and must not change the status of the task or of any subtask. With no findings it still runs `apply` with `{ "findings": [] }`, which notes that no issues were found. If `apply` exits 2 after printing a JSON line with `partialFailure` on stderr, the subagent returns that line and the error.
+   If the `awm:reviewer` type is not available (an older plugin or no plugin agents), use `general-purpose` instead and put the rules of `agents/reviewer.md` into the prompt (read that file from the plugin directory next to `<dir>`).
 
    `apply` files every `confirmed` finding as a subtask `review: <file>:<line> <summary>` (the scenario goes into that subtask's notes), skips findings that match an earlier `review:` subtask (attaching the scenario to it when that subtask has no notes yet), and adds one task note listing the `uncertain` and `rejected` findings that were not filed.
 

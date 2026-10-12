@@ -4543,6 +4543,26 @@ describe('test-result', () => {
     expect(readState('tr11').dodEvidence).toBeUndefined();
   });
 
+  it('inside the light agent awm:test-runner: attributed to the session task, state and DoD evidence recorded like the orchestrator', async () => {
+    writeState('tr30', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    serve({ subtasks: steps });
+    const res = await ran('tr30', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'agent-tr', agent_type: 'awm:test-runner' });
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a1');
+    const s = readState('tr30');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: true });
+    expect(s.dodEvidence.t1.itemIds).toEqual(['d1', 'd5']);
+    expect(res.stdout).toContain('AWM: tests green');
+    // A red run of the test-runner clears the evidence; another light or general agent still leaves the state alone.
+    await ran('tr30', 'pnpm test', testOutput('vitest-red.txt'), { agent_id: 'agent-tr', agent_type: 'awm:test-runner' });
+    expect(readState('tr30').dodEvidence).toBeUndefined();
+    expect(readState('tr30').lastTestRun).toMatchObject({ ok: false });
+    writeState('tr31', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    const other = await ran('tr31', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'agent-x', agent_type: 'awm:inbox-digest' });
+    expect(other.stdout).toBe('');
+    expect(readState('tr31').lastTestRun).toBeUndefined();
+  });
+
   it('inside a known subagent: the note only, to its subtask as the subagent; no session state, no DoD context', async () => {
     const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'orchestrator run' };
     const evidence = { t1: { itemIds: ['d1'], at: minutesAgo(5), summary: 'orchestrator run' } };

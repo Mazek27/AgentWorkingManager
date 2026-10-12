@@ -7,7 +7,7 @@
 import { UsageError, fetchProject, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
 import { AGENT_ROLES, buildBrief, normalizeRole, pickSubtask } from './lib/delegate.mjs';
 
-const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--awm-url <url>]`;
+const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--full] [--awm-url <url>]`;
 
 /** The project's name; '' when the project cannot be read (the header then names no project). */
 async function projectName(task) {
@@ -21,7 +21,7 @@ async function projectName(task) {
 }
 
 async function run(argv) {
-  const args = parseArgs(argv, { values: ['task', 'subtask', 'role', 'awm-url'] });
+  const args = parseArgs(argv, { values: ['task', 'subtask', 'role', 'awm-url'], booleans: ['full'] });
   const [command, ...rest] = args._;
   if (command !== 'brief') throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
@@ -39,7 +39,7 @@ async function run(argv) {
     throw new UsageError(err.message);
   }
   try {
-    return buildBrief({ task: { id: task.id, title: task.title }, subtask, role, project: await projectName(task) });
+    return buildBrief({ task: { id: task.id, title: task.title }, subtask, role, project: await projectName(task), full: Boolean(args.full) });
   } catch (err) {
     throw new UsageError(err.message);
   }

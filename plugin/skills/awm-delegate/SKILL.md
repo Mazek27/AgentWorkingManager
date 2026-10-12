@@ -11,12 +11,14 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [description
 
 ## Roles
 
-| Role | For | Default model |
-| --- | --- | --- |
-| `planner` | breaking a feature down into tasks and steps, research before code | `opus` |
-| `implementer` | writing the code of a well-defined task (the default) | `sonnet`, `opus` for risky or cross-cutting changes |
-| `reviewer` | reviewing a diff or a design and reporting findings | `sonnet`; `/awm:awm-review` is the specialised review flow |
-| `other` | anything else (docs, data fixes, investigations) | `sonnet`, `haiku` for mechanical work |
+| Role | For | `subagent_type` | Model |
+| --- | --- | --- | --- |
+| `planner` | breaking a feature down into tasks and steps, research before code | `general-purpose` | `opus` |
+| `implementer` | writing the code of a well-defined task (the default) | `awm:implementer` (carries the AWM protocol) | `sonnet` (the agent's default); pass `model: "opus"` for risky or cross-cutting changes |
+| `reviewer` | reviewing a diff or a design and reporting findings | `general-purpose` | `sonnet`; `/awm:awm-review` is the specialised review flow |
+| `other` | anything else (docs, data fixes, investigations) | `general-purpose` | `sonnet`, `haiku` for mechanical work |
+
+Fallback: if the plugin is older or `awm:implementer` is not among the available agent types (or the launch fails with an unknown agent type), use `general-purpose` and the full header (`brief ... --full`, step 3).
 
 The role is stored on the subagent's AWM agent (`register_agent` `role`) and shows on the Agents page and as the List / Board role filter.
 
@@ -41,7 +43,7 @@ The role is stored on the subagent's AWM agent (`register_agent` `role`) and sho
 
    **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, write the header yourself: first line `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>` (leave out `subtask=` for an own task), then the reporting rules below. The script only reads AWM. Exit 1 means bad input (unknown role, a subtask of another task): fix the arguments; exit 2 means AWM could not be read: tell the user.
 
-   It prints the header: the `AWM-Delegate:` marker line (the plugin's SubagentStart hook reads it, registers the subagent with that role, binds it to that task or subtask and creates no extra subtask), who the subagent is and how it reports: claim, subtask statuses, notes, `ask_human`, and the finish (`update_task` done + `summary` for an own task, `update_subtask` done + a final report for a subtask).
+   It prints the header: the `AWM-Delegate:` marker line (the plugin's SubagentStart hook reads it, registers the subagent with that role, binds it to that task or subtask and creates no extra subtask) and who the subagent is. For `--role implementer` that is all (two lines): the reporting rules (claim, subtask statuses, notes, `ask_human`, the finish with `update_task` done + `summary` or `update_subtask` done) are in the `awm:implementer` agent. For the other roles, or with `--full` (the fallback for `general-purpose`), the header also carries those rules.
 
 4. **Brief.** The subagent has none of your context. Write the prompt as the header, unchanged and first (the marker must stay in the first lines), followed by a concise brief:
    - **Goal**: what to build or find out, and why, in 2-4 sentences.
@@ -52,7 +54,7 @@ The role is stored on the subagent's AWM agent (`register_agent` `role`) and sho
 
    Keep it under about 40 lines. Never paste secrets or long files.
 
-5. **Launch.** Start the subagent with the Agent (Task) tool: `description` = a 3-5 word summary, `prompt` = header + brief, `subagent_type` (usually `general-purpose`; a read-only type such as `Explore` only for a planner or reviewer that writes nothing but AWM), `model` per the Roles table. Independent subagents go out in one message so they run in parallel. Do not do the delegated work yourself meanwhile.
+5. **Launch.** Start the subagent with the Agent (Task) tool: `description` = a 3-5 word summary, `prompt` = header + brief, `subagent_type` per the Roles table (`awm:implementer` for an implementer; a read-only type such as `Explore` only for a planner or reviewer that writes nothing but AWM), `model` per the Roles table (omit it for `awm:implementer` unless you want opus). Independent subagents go out in one message so they run in parallel. Do not do the delegated work yourself meanwhile.
 
 6. **Handoff.** When the subagent finishes, read the result from the board, not only its final message:
    - Own task: `get_task <taskId>`: `status`, `summary` (`changed`, `files`, `remaining`), the subtasks, `commits` / `prs`, `openQuestions`.
