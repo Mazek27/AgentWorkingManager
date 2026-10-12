@@ -1,6 +1,6 @@
 /** Pure helpers of the milestone forecast UI: risk chip text / tone and the burn-down chart geometry. */
 import type { MilestoneForecast, MilestoneRisk } from '@awm/shared';
-import type { BadgeTone } from '@/lib/tones';
+import type { BadgeTone } from '@/lib/common/tones';
 
 const DAY_MS = 86_400_000;
 const dayIndex = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);

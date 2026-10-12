@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 import type { Schedule } from '@awm/shared';
 import { useRunSchedule } from '@/api/queries';
-import { taskPath } from '@/lib/hrefs';
-import { formatRunTime, upcomingRuns } from '@/lib/schedules';
+import { taskPath } from '@/lib/nav/hrefs';
+import { formatRunTime, upcomingRuns } from '@/lib/projects/schedules';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';

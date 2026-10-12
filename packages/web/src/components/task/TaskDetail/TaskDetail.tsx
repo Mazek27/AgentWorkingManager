@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { shortId } from '@/lib/format';
-import { projectHref } from '@/lib/hrefs';
+import { projectHref } from '@/lib/nav/hrefs';
 
 export function TaskDetail({ task }: { task: TaskDetailData }) {
   const navigate = useNavigate();

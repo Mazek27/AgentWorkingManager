@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 import type { Question, TaskRef } from '@awm/shared';
 import { countLabel } from '@/lib/format';
-import { sortQuestions } from '@/lib/inbox';
+import { sortQuestions } from '@/lib/inbox/inbox';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
+import { inboxQuestionHref, taskHref } from '@/lib/nav/hrefs';
 
 /**
  * Single-line questions banner of the board (spec 3.1): "N questions" purple pill, the newest open question as

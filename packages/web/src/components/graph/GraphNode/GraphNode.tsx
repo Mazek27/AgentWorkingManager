@@ -1,9 +1,9 @@
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { useLinkClickHandler } from 'react-router';
 import { Tip } from '@/components/ui/Tooltip';
-import { NODE_H, NODE_W, fitLabel, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/graphLayout';
-import { taskHref } from '@/lib/hrefs';
-import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import { NODE_H, NODE_W, fitLabel, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/tasks/graphLayout';
+import { taskHref } from '@/lib/nav/hrefs';
+import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
 /** Characters of the title that fit the node at 13px (the full title is in the `aria-label`). */

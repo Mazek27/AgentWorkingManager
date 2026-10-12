@@ -1,5 +1,5 @@
 import type { Priority } from '@awm/shared';
-import { PRIORITY_STYLE } from '@/lib/priority';
+import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 import { cn } from '@/lib/utils';
 
 /**

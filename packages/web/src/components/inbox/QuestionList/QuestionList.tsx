@@ -5,7 +5,7 @@ import { Loading } from '@/components/common/Loading';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { QuestionListRow } from '@/components/inbox/QuestionListRow';
 import { MutationError } from '@/components/common/MutationError';
-import type { AgentState } from '@/lib/agents';
+import type { AgentState } from '@/lib/agents/agents';
 
 export type InboxTab = 'open' | 'answered' | 'review';
 

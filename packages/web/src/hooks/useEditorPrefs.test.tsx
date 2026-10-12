@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_EDITOR_PREFS } from '@/lib/editor';
+import { DEFAULT_EDITOR_PREFS } from '@/lib/links/editor';
 import { setEditorPrefs, subscribePrefs, useEditorPrefs } from './useEditorPrefs';
 
 function Probe() {

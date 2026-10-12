@@ -5,8 +5,8 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { absoluteTime, countLabel } from '@/lib/format';
-import { projectHref } from '@/lib/hrefs';
-import { TIME_TRAVEL_STEP_MS, clampMoment, diffSummary } from '@/lib/timeTravel';
+import { projectHref } from '@/lib/nav/hrefs';
+import { TIME_TRAVEL_STEP_MS, clampMoment, diffSummary } from '@/lib/tasks/timeTravel';
 
 /** Board href at a moment: the Board tab in read-only "as of" mode. */
 export const boardAtHref = (projectId: string, at: string) => `${projectHref(projectId)}?at=${encodeURIComponent(at)}`;

@@ -2,7 +2,7 @@ import type { TimelineLane } from '@awm/shared';
 import { AgentDot } from '@/components/common/AgentDot';
 import { Tip } from '@/components/ui/Tooltip';
 import { countLabel } from '@/lib/format';
-import { laneSummary } from '@/lib/timeline';
+import { laneSummary } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
 /**

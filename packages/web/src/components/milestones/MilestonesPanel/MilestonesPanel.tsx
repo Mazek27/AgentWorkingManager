@@ -3,7 +3,7 @@ import type { MilestoneWithCounts } from '@awm/shared';
 import { MILESTONES_PAGE, useMilestonesPage } from '@/api/queries';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { MilestoneForm } from '@/components/milestones/MilestoneForm';
-import { clampPage, pageCount } from '@/lib/pager';
+import { clampPage, pageCount } from '@/lib/common/pager';
 import { MilestoneRow } from './MilestoneRow';
 import { MilestonesPager } from './MilestonesPager';
 

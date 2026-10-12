@@ -2,7 +2,7 @@ import type { SubtaskMetrics } from '@awm/shared';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { formatDuration } from '@/lib/format';
-import { barTitle, proportionPct, totalMs } from '@/lib/metrics';
+import { barTitle, proportionPct, totalMs } from '@/lib/projects/metrics';
 import { cn } from '@/lib/utils';
 import { ROW } from './rowGrid';
 

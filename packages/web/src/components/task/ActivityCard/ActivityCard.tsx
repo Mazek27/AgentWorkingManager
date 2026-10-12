@@ -5,7 +5,7 @@ import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskSection } from '@/components/task/TaskSection';
 import { Card } from '@/components/ui/Card';
-import { flattenActivity } from '@/lib/activityFeed';
+import { flattenActivity } from '@/lib/activity/activityFeed';
 
 /**
  * Activity of a task (aside of the task page): the activity timeline in a card, 5 entries at a time

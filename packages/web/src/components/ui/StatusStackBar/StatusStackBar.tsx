@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Status } from '@awm/shared';
-import { STATUS_ORDER, STATUS_STYLE } from '@/lib/status';
+import { STATUS_ORDER, STATUS_STYLE } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 import { Tip } from '@/components/ui/Tooltip';
 

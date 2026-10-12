@@ -1,6 +1,6 @@
 import type { DeliveryStatus, Webhook } from '@awm/shared';
 import { useWebhookDeliveries } from '@/api/queries';
-import { deliveryOutcome } from '@/lib/webhooks';
+import { deliveryOutcome } from '@/lib/projects/webhooks';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Eyebrow } from '@/components/ui/Eyebrow';

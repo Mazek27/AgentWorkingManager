@@ -5,7 +5,7 @@ import { XS_LEADING } from '@/components/task/linkLeading';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
-import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '@/lib/github';
+import { externalRefLabel, externalRefUrl, githubUnavailableReason } from '@/lib/links/github';
 import { cn } from '@/lib/utils';
 
 /**

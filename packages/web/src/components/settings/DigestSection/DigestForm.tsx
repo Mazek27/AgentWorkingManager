@@ -12,8 +12,8 @@ import {
   isDigestFormDirty,
   toSetDigestInput,
   type DigestFormState,
-} from '@/lib/digest';
-import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/schedules';
+} from '@/lib/activity/digest';
+import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/projects/schedules';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';

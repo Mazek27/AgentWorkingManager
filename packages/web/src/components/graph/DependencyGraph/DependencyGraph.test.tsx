@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
-import { layoutGraph } from '@/lib/graphLayout';
+import { layoutGraph } from '@/lib/tasks/graphLayout';
 import { DependencyGraph } from './DependencyGraph';
 
 const tasks = [

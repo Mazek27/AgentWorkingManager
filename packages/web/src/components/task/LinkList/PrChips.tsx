@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
-import { prLabel } from '@/lib/prs';
+import { prLabel } from '@/lib/links/prs';
 
 /** "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip), opening in a new tab. */
 export function PrChips({ prs, idPrefix }: { prs: string[]; idPrefix: string }) {
