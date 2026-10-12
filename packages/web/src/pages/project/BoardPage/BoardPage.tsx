@@ -14,6 +14,7 @@ import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
+import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { wipStatus } from '@/lib/tasks/priority';
@@ -69,6 +70,7 @@ function LiveBoard() {
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
+  const columnsPref = useHiddenColumns(projectId);
   // Per-agent WIP for the In progress header (CONTRACT "Priority and WIP limit"); undefined while the limit is off.
   const wip = useMemo(() => wipStatus(pt.index.data?.tasks, agents, project.wipLimit), [pt.index.data, agents, project.wipLimit]);
 
@@ -116,6 +118,9 @@ function LiveBoard() {
                   totals={totals}
                   partial={partial}
                   statuses={statuses}
+                  hidden={columnsPref.hidden}
+                  onHide={columnsPref.hide}
+                  onShow={columnsPref.show}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
                   wip={wip}
                   columnEnd={(status) => (

@@ -4,6 +4,8 @@ import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { groupByStatus } from '@/lib/tasks/board';
@@ -38,6 +40,9 @@ export function KanbanBoard({
   onLoadMore,
   wip,
   statuses,
+  hidden = [],
+  onHide,
+  onShow,
 }: {
   projectId: string;
   tasks: TaskWithCounts[];
@@ -61,13 +66,20 @@ export function KanbanBoard({
    * the Board passes `boardStatuses(project.reviewRequired || tasks in review)` (CONTRACT "Review gate").
    */
   statuses?: readonly Status[];
+  /** Columns the user hid: not rendered, listed above the grid with a button to show them again (`onShow`). Cards stay draggable between the visible ones. */
+  hidden?: readonly Status[];
+  /** Hides a column (the eye-off button of its header). */
+  onHide?: (status: Status) => void;
+  onShow?: (status: Status) => void;
 }) {
   const move = useMoveTask(projectId);
   const [announcement, setAnnouncement] = useState('');
   const [notice, setNotice] = useState('');
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const grouped = useMemo(() => groupByStatus(tasks), [tasks]);
-  const columns = statuses ?? boardStatuses(grouped.in_review.length > 0);
+  const allColumns = statuses ?? boardStatuses(grouped.in_review.length > 0);
+  const columns = allColumns.filter((s) => !hidden.includes(s));
+  const hiddenColumns = allColumns.filter((s) => hidden.includes(s));
   const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? 'task';
   const isPartial = (s: Status) => !!partial?.[s];
   const submit: SubmitMove = (m, onSettled) => {
@@ -102,6 +114,17 @@ export function KanbanBoard({
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
+      {hiddenColumns.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-muted" data-hidden-columns>
+          <span>Hidden:</span>
+          {hiddenColumns.map((s) => (
+            <Button key={s} size="sm" onClick={() => onShow?.(s)} aria-label={`Show ${statusLabel(s)} column`}>
+              <Icon name="eye" />
+              {statusLabel(s)} ({totals?.[s] ?? grouped[s].length})
+            </Button>
+          ))}
+        </div>
+      )}
       <DndContext {...drag.dndProps}>
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
           {columns.map((status) => {
@@ -117,6 +140,7 @@ export function KanbanBoard({
                 archivable={status === 'done' ? archivable : 0}
                 onArchive={onArchive}
                 wip={status === 'in_progress' ? wip : undefined}
+                onHide={onHide ? () => onHide(status) : undefined}
                 footer={columnEnd?.(status)}
               >
                 {ids.map((id) => (
