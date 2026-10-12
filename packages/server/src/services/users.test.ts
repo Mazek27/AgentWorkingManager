@@ -169,7 +169,9 @@ describe('attribution to the request user', () => {
     });
     expect(svc.noteVersions.list(task.id)[0]).toMatchObject({ body: 'first', agentId: null, userId: user.id, userName: 'Ola' });
     expect(svc.tasks.get(task.id).summary).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
+    expect(svc.tasks.recentHandoffs(project.id, 5)[0]).toMatchObject({ taskId: task.id, agentName: null, userName: 'Ola' });
     svc.tasks.update(task.id, { summary: { changed: 'Agent did it' } }, actor);
+    expect(svc.tasks.recentHandoffs(project.id, 5)[0]).toMatchObject({ agentName: 'bot', userName: null });
     expect(svc.tasks.get(task.id).summary).toMatchObject({ agentName: 'bot', userId: null, userName: null });
   });
 
