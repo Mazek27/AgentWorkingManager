@@ -1463,6 +1463,8 @@ export const HandoffBriefSchema = z.object({
   title: z.string(),
   status: StatusSchema,
   agentName: z.string().nullable(),
+  /** Named user of a human handoff (null = agent or anonymous). */
+  userName: z.string().nullable().default(null),
   createdAt: Timestamp,
   /** Truncated to HANDOFF_BRIEF_TEXT_MAX chars. */
   changed: z.string(),

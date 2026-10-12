@@ -810,6 +810,7 @@ const toBrief = (t: { id: string; title: string; status: Status }, s: TaskSummar
   title: t.title,
   status: t.status,
   agentName: s.agentName,
+  userName: s.userName,
   createdAt: s.createdAt,
   changed: truncate(s.changed),
   remaining: truncate(s.remaining),
