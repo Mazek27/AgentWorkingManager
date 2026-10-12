@@ -307,12 +307,16 @@ export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as co
 export const AgentRoleSchema = z.enum(AGENT_ROLES);
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 
+/** `PATCH /api/agents/:id` (CONTRACT "Agent roles"): sets (a role) or clears (null) the agent's role. */
+export const UpdateAgentInput = z.object({ role: AgentRoleSchema.nullable() });
+export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
+
 export const AgentSchema = z.object({
   id: Id,
   name: z.string().min(1),
   projectId: Id,
   sessionLabel: z.string().nullable(),
-  /** The agent's role (CONTRACT "Agent roles"); null = none given. Re-registering with a role replaces it. */
+  /** The agent's role (CONTRACT "Agent roles"); null = none given. Re-registering with a role replaces it, `role: null` or PATCH clears it. */
   role: AgentRoleSchema.nullable(),
   registeredAt: Timestamp,
   lastSeenAt: Timestamp,
@@ -620,6 +624,7 @@ export const ACTIVITY_TYPES = [
   'agent.resumed',
   'agent.removed',
   'agent.restored',
+  'agent.role_changed',
   'task.orphaned',
   'question.asked',
   'question.answered',
@@ -1564,8 +1569,8 @@ export const RegisterAgentInput = z.object({
   sessionLabel: z.string().max(200).optional(),
   /** Protocol version the client's AWM instructions declare (absent = unversioned, treated as 0). */
   protocolVersion: z.number().int().min(0).max(1000).optional(),
-  /** The agent's role (CONTRACT "Agent roles"); absent = keep the stored role (none for a new agent). */
-  role: AgentRoleSchema.optional(),
+  /** The agent's role (CONTRACT "Agent roles"); absent = keep the stored role (none for a new agent), null = clear it. */
+  role: AgentRoleSchema.nullable().optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
 
