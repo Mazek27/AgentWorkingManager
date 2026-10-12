@@ -163,6 +163,18 @@ function publicUrlFrom(value: string | undefined): string | undefined {
   return undefined;
 }
 
+/** `AWM_ALLOWED_HOSTS`: comma-separated host names (lower-cased, no port, no scheme); invalid entries are dropped with a warning. */
+export function allowedHostsFromEnv(value: string | undefined): string[] {
+  const hosts: string[] = [];
+  for (const raw of (value ?? '').split(',')) {
+    const h = raw.trim().toLowerCase();
+    if (!h) continue;
+    if (/^[a-z0-9.-]+$/.test(h) && !h.startsWith('.') && !h.endsWith('.')) hosts.push(h);
+    else console.warn(`[awm] ignoring AWM_ALLOWED_HOSTS entry ${JSON.stringify(raw.trim())} (a host name without scheme or port)`);
+  }
+  return hosts;
+}
+
 /** `AWM_TLS_CERT` + `AWM_TLS_KEY` (both or neither; one alone is an error). */
 export function tlsFromEnv(env: Record<string, string | undefined>): { certFile: string; keyFile: string } | undefined {
   const certFile = env.AWM_TLS_CERT?.trim();
@@ -240,6 +252,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     mcp,
     port: requestedPort,
     hostname: host,
+    allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
     auth,
     limits,
     lifecycle,
