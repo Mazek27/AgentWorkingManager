@@ -462,6 +462,10 @@ export const MAX_LABELS_PER_TASK = 10;
 
 /** Label name: free text, trimmed; unique per project case-insensitively (stored as first written). */
 export const LabelName = z.string().trim().min(1).max(40);
+/** Name of a label being created / renamed: `none` is reserved (the "no labels" filter value). */
+const NewLabelName = LabelName.refine((n) => n.toLowerCase() !== 'none', {
+  message: 'The label name "none" is reserved (it means "no labels" in filters)',
+});
 
 export const LabelSchema = z.object({
   id: Id,
@@ -482,15 +486,15 @@ export const TaskLabelRefSchema = z.object({ id: Id, name: z.string(), color: La
 export type TaskLabelRef = z.infer<typeof TaskLabelRefSchema>;
 
 /** `POST /api/projects/:id/labels`; `color` omitted = the first palette colour no label of the project uses. */
-export const CreateLabelInput = z.object({ name: LabelName, color: LabelColorSchema.optional() });
+export const CreateLabelInput = z.object({ name: NewLabelName, color: LabelColorSchema.optional() });
 export type CreateLabelInput = z.infer<typeof CreateLabelInput>;
 
 /** `PATCH /api/labels/:id` (rename and / or recolour). */
-export const UpdateLabelInput = z.object({ name: LabelName.optional(), color: LabelColorSchema.optional() });
+export const UpdateLabelInput = z.object({ name: NewLabelName.optional(), color: LabelColorSchema.optional() });
 export type UpdateLabelInput = z.infer<typeof UpdateLabelInput>;
 
 /** MCP `set_label` (upsert by name): `color` omitted = keep (existing) or the first unused colour (new). */
-export const SetLabelInput = z.object({ projectId: Id, name: LabelName, color: LabelColorSchema.optional() });
+export const SetLabelInput = z.object({ projectId: Id, name: NewLabelName, color: LabelColorSchema.optional() });
 export type SetLabelInput = z.infer<typeof SetLabelInput>;
 
 // ---------------------------------------------------------------------------
