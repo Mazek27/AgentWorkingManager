@@ -3553,6 +3553,26 @@ describe('subtask effort', () => {
       expect(await transcriptUsage(writeTranscript(), null, null)).toEqual({ inputTokens: 130 + 9999, outputTokens: 58, cacheReadTokens: 1500 });
     });
 
+    it('model: the message.model with the most output tokens (<synthetic> ignored); absent when none is named', async () => {
+      const file = join(awmHome, 'models.jsonl');
+      const line = (id, model, output) =>
+        JSON.stringify({ type: 'assistant', timestamp: at(1), message: { id, model, usage: { input_tokens: 1, output_tokens: output }, content: [] } });
+      writeFileSync(
+        file,
+        [
+          line('m1', 'claude-opus-4-1', 30),
+          line('m2', 'claude-haiku-4-5', 20),
+          line('m3', 'claude-haiku-4-5', 20),
+          line('m3', 'claude-haiku-4-5', 25), // same message id: max, not sum
+          line('m4', '<synthetic>', 500),
+        ].join('\n'),
+      );
+      expect(await transcriptUsage(file, null, null)).toEqual({ inputTokens: 4, outputTokens: 575, cacheReadTokens: 0, model: 'claude-haiku-4-5' });
+      expect(effortOf(at(0), await transcriptUsage(file, null, null), T)).toMatchObject({ seconds: 0, model: 'claude-haiku-4-5' });
+      // The fixture without models has no model key.
+      expect(Object.keys(await transcriptUsage(writeTranscript(), null, null))).not.toContain('model');
+    });
+
     it('streams long CRLF files line by line', async () => {
       const file = join(awmHome, 'long.jsonl');
       const filler = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(200) } });
