@@ -58,6 +58,7 @@ export function UserRow({
             onValueChange={(role: UserRole) => update.mutate({ id: user.id, patch: { role } })}
             options={ROLE_OPTIONS}
             disabled={update.isPending}
+            className="w-auto"
           />
         ) : (
           <Badge>{ROLE_LABELS[user.role]}</Badge>
