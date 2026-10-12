@@ -36,16 +36,8 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 pnpm monorepo (`packages/*`):
 
 - `shared` - zod schemas and TS types; the single source of truth for the server/web contract. Must be built before the others (`pnpm build` handles the order).
-- `server` - Hono app, MCP tools (`src/mcp`), REST routes + SSE (`src/http`), services (`src/services`), Drizzle + better-sqlite3 (`src/db`), CLI (`src/cli.ts`, `src/cli/init.ts`).
-- `web` - React + Vite + Tailwind + TanStack Query UI on shadcn/ui primitives (Radix + cva, restyled with the AWM tokens); one folder per component, `@/` imports; SSE events invalidate queries.
 - `docs/CONTRACT.md` - REST/SSE/activity/status-rule contract. Update it together with any API change.
-
-## Commands
-
-- `pnpm install`, `pnpm build`, `pnpm serve` (http://localhost:4000)
-- `pnpm dev` - server (tsx watch, :4000) + Vite (:5173, proxies /api and /mcp)
-- `pnpm typecheck`
-- `pnpm awm <cmd>` - run the built CLI (`serve`, `migrate`, `init`)
+- Web UI rules: `packages/web/CLAUDE.md`; plugin script rules: `plugin/CLAUDE.md`.
 
 ## Tests
 
@@ -70,11 +62,4 @@ A changed test file runs on its own. Only docs or config changed: no tests.
 - Domain errors: `NotFoundError`/`ConflictError` -> 404/409, `UpstreamError` (external service such as GitHub failed / is unavailable) -> 502/503 over REST, `isError` results over MCP.
 - Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.
 - `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
-- Plugin CLI scripts (`plugin/scripts/*.mjs`, `plugin/statusline/*.mjs`) are dependency-free, with the pure logic in `plugin/scripts/lib/` (`format.mjs` for the statusline) so tests import it. Repo settings (`.claude/awm.json`) go through `plugin/hooks/scripts/settings.mjs` (`loadSettings`, `hookEnabled`) on top of the single `readRepoSettings` in `lib.mjs`; docs in `plugin/README.md`, record in `docs/plans/plugin-skills.md`.
-- Web UI (`packages/web`, spec `docs/plans/web-components-refactor.md`):
-  - Primitives are shadcn/ui sources in `src/components/ui/<Name>/` (Button, Input, Select, Dialog, AlertDialog, Sheet, Tip, Badge, Card, Tabs, Toggle, ...), restyled with the AWM utilities; no shadcn CSS-variable layer and no shadcn token classes (`bg-muted`, `text-foreground`, ...; guard test `ui/noShadcnTokens.test.ts`). Shared app components live in `src/components/common/` (ConfirmDialog, MutationError, RelativeTime, SectionCard, EntityListSection, ...), shared hooks in `src/hooks/`, pure helpers in `src/lib/`.
-  - One folder per component: `<domain>/<Name>/<Name>.tsx` + `index.ts` (+ `<Name>.test.tsx`, private files used only there); pages too (`src/pages/<Name>/`).
-  - Imports use the `@/` alias (`./x` inside a folder, never `../`, no `.js` suffix in web). No class-string module (the old `lib/ui.ts` is gone): use the primitives or their `*Variants()` and `cn()`.
-  - No native `<select>` (ui/Select), `window.confirm` (common/ConfirmDialog / `useConfirm`), `<dialog>` (ui/Dialog) or DOM `title=` tooltips (`Tip`, plus `aria-label` for icon-only / non-interactive triggers); relative times through `RelativeTime`, mutation errors through `MutationError`.
-  - Tests stay node-only `renderToStaticMarkup` (no jsdom / testing-library): render through `src/test/renderStatic` (QueryClient, router, TooltipProvider) and assert on triggers, `data-tip`, `aria-*` (Radix portals are never in static markup). `src/noLegacy.test.ts` guards the rules above.
 - Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the fingerprints in `packages/server/src/protocol.test.ts`. See docs/CONTRACT.md "Protocol versioning".
