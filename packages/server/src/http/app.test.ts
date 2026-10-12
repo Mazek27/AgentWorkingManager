@@ -25,6 +25,7 @@ import {
   type MilestoneForecast,
   type MilestoneWithCounts,
 } from '@awm/shared';
+import { allowedHostsFromEnv } from '../server.js';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -2332,6 +2333,28 @@ describe('Host allowlist for a wildcard bind', () => {
       networkInterfaces: () => ifaces,
     });
     expect((await local.request('/api/meta', { headers: { host: '192.168.1.20:4000' } })).status).toBe(403);
+  });
+
+  it('allowedHosts (AWM_ALLOWED_HOSTS, a TLS reverse proxy) adds names to the Host and Origin allowlist', async () => {
+    const proxied = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      hostname: '127.0.0.1',
+      allowedHosts: allowedHostsFromEnv(' Board.Example.com, bad/name ,'),
+      staticDir: '/nonexistent-awm-static-dir',
+    });
+    expect((await proxied.request('/api/meta', { headers: { host: 'board.example.com' } })).status).toBe(200);
+    expect((await proxied.request('/api/meta', { headers: { host: 'other.example.com' } })).status).toBe(403);
+    const write = (origin: string) =>
+      proxied.request('/api/projects', {
+        method: 'POST',
+        headers: { host: 'board.example.com', origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: `p-${origin.length}` }),
+      });
+    expect((await write('https://board.example.com')).status).toBe(201);
+    expect((await write('https://evil.example')).status).toBe(403);
   });
 });
 

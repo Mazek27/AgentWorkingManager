@@ -48,6 +48,11 @@ export interface CreateAppOptions {
    * adds the machine's interface IP literals.
    */
   hostname?: string;
+  /**
+   * Extra host names the server is reached by (env `AWM_ALLOWED_HOSTS`, comma-separated), e.g. the name of a TLS
+   * reverse proxy in front of it: added to the Host / Origin allowlist (CONTRACT "Web Push", HTTPS).
+   */
+  allowedHosts?: string[];
   /** Interface addresses for a wildcard bind (default `os.networkInterfaces`); injectable for tests. */
   networkInterfaces?: () => InterfaceMap;
   /** Token authentication for `/api` and `/mcp` (default: none). */
@@ -98,6 +103,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   let extraHosts: string[] = [];
   if (bindHost && isWildcardHost(bindHost)) extraHosts = interfaceHosts((opts.networkInterfaces ?? networkInterfaces)());
   else if (bindHost && !isLoopbackHost(bindHost)) extraHosts = [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost];
+  extraHosts = [...extraHosts, ...(opts.allowedHosts ?? [])];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
   const auth = opts.auth ?? AUTH_OFF;
   const authGuard = createAuthGuard(auth, { users: services.users, ...(opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {}) });
