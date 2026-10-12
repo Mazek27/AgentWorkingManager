@@ -24,7 +24,8 @@ import {
   saveState,
   versionChanges,
 } from './lib.mjs';
-import { loadSettings } from './settings.mjs';
+import { inboxAdvice } from './agent-types.mjs';
+import { inboxDigestMin, loadSettings } from './settings.mjs';
 
 const STALE_MS = 10 * 60 * 1000; // default; .claude/awm.json staleReminderMin overrides it
 const REMIND_EVERY_MS = 30 * 60 * 1000;
@@ -39,7 +40,7 @@ const age = (iso, now) => {
 };
 
 /** Sentence about unread messages, or '' (no agent, nothing unread, already nudged for this latest message). */
-async function inboxReason(sessionId, state) {
+async function inboxReason(sessionId, state, cwd) {
   if (!state.agentId) return '';
   let box;
   try {
@@ -50,7 +51,7 @@ async function inboxReason(sessionId, state) {
   }
   if (!box || !(box.unread > 0) || !box.latest || box.latest.id === state.inboxNotifiedId) return '';
   saveState(sessionId, { inboxNotifiedId: box.latest.id });
-  return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). Call read_messages and act on them, then stop.`;
+  return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). ${inboxAdvice(box.unread, inboxDigestMin(cwd), state.agentId, state.taskId)}, then stop.`;
 }
 
 /**
@@ -206,7 +207,7 @@ await main(async (input) => {
     await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id)),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
-    await inboxReason(sessionId, state),
+    await inboxReason(sessionId, state, input.cwd || process.cwd()),
   ].filter(Boolean);
   if (reasons.length > 0) emit({ decision: 'block', reason: reasons.join(' ') });
 });

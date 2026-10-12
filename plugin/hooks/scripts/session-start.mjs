@@ -39,7 +39,8 @@ import {
   templatesLine,
   versionsLine,
 } from './lib.mjs';
-import { autoClaimLine, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
+import { inboxAdvice } from './agent-types.mjs';
+import { autoClaimLine, inboxDigestMin, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
 
 const MAX_TASKS = 15;
 const HANDOFF_LIMIT = 3;
@@ -255,15 +256,20 @@ await main(async (input) => {
     lines.push(`No tasks yet for project "${identity.name}" (register_agent creates it).`);
   }
 
+  // "call read_messages", or the awm:inbox-digest subagent above the inboxDigestMin threshold.
+  const inboxHint = (unread) => {
+    const advice = inboxAdvice(unread, inboxDigestMin(cwd), agentId, state.taskId);
+    return advice.startsWith('Call') ? 'call read_messages' : advice.charAt(0).toLowerCase() + advice.slice(1);
+  };
   const resume = resumeLine(state, agentId, onBoard);
   if (resume) lines.push(resume);
   if (result) {
-    if (result.unreadMessages > 0) lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — call read_messages.`);
+    if (result.unreadMessages > 0) lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — ${inboxHint(result.unreadMessages)}.`);
   } else if (agentId) {
     const box = await inbox(agentId).catch(() => null);
     if (box && box.unread > 0) {
       const latest = box.latest ? `, latest from ${messagePreview(box.latest)}` : '';
-      lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — call read_messages.`);
+      lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — ${inboxHint(box.unread)}.`);
     }
   }
   const meta = metaFromSettled(metaRes);

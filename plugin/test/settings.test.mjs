@@ -11,6 +11,7 @@ import {
   autoClaimLine,
   clearSettingsCache,
   hookEnabled,
+  inboxDigestMin,
   loadSettings,
   pickAutoClaimTask,
   settingsWarnings,
@@ -152,6 +153,17 @@ describe('validateSettings', () => {
     expect(settings.dodAutoConfirm).toEqual(['d1']);
     expect(settings.hooks).toMatchObject({ custom: 1, todoSync: false, stopReminder: true });
     expect(settings.defaults).toEqual({ priority: 'high', template: null, milestone: null });
+  });
+});
+
+describe('inboxDigestMin', () => {
+  it('defaults to 10, reads 0..10000 from the file and ignores invalid values', () => {
+    expect(inboxDigestMin(join(dir, 'nope'))).toBe(10);
+    for (const [raw, want] of [[3, 3], [0, 0], [10000, 10000], [-1, 10], [1.5, 10], ['5', 10], [10001, 10]]) {
+      clearSettingsCache();
+      writeSettings({ inboxDigestMin: raw });
+      expect(inboxDigestMin(dir)).toBe(want);
+    }
   });
 });
 
