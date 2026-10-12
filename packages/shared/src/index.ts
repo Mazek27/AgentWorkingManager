@@ -193,10 +193,32 @@ export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: fals
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
 export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
 
+/** Max entries in `Project.rootPaths`. */
+export const ROOT_PATHS_MAX = 20;
+
+/**
+ * Every known checkout root of a project: `rootPath` first, then `rootPaths`, blank and duplicate entries dropped
+ * (CONTRACT "Root paths"). `rootPaths` is optional so a response from an older server works too.
+ */
+export function projectRoots(p: { rootPath: string | null; rootPaths?: readonly string[] | null }): string[] {
+  const out: string[] = [];
+  for (const r of [p.rootPath, ...(p.rootPaths ?? [])]) {
+    const t = r?.trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
+  /** Primary checkout path (absolute); null = unknown. */
   rootPath: z.string().nullable(),
+  /**
+   * Other checkouts of the project besides `rootPath` (another OS or machine sharing the board DB, CONTRACT
+   * "Root paths"); `[]` = none. Every root is tried when relativising links and resolving a project from a cwd.
+   */
+  rootPaths: z.array(z.string()),
   /** Web URL of the repository (GitHub/GitLab style), used by the UI to link files and commits. */
   repoUrl: z.string().nullable(),
   /**
@@ -1402,6 +1424,8 @@ export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(200).optional(),
   rootPath: z.string().max(1000).nullable().optional(),
+  /** REPLACES the other checkout paths (CONTRACT "Root paths"); `[]` clears. Blank entries and `rootPath` are dropped. */
+  rootPaths: z.array(z.string().max(1000)).max(ROOT_PATHS_MAX).optional(),
   /** null clears it. */
   repoUrl: RepoUrl.nullable().optional(),
   /** `owner/repo`; null clears it. */

@@ -1127,10 +1127,39 @@ describe('migration 0031_agent_role', () => {
       .run('b', 'older-code', 'p', ts, ts);
     expect(() => sqlite.prepare("UPDATE agents SET role = 'boss' WHERE id = 'a'").run()).toThrow(/CHECK/);
 
+    runMigrations(sqlite); // the current services need the later migrations too
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.agents.get('a')).toMatchObject({ role: null });
     const reg = services.agents.register({ name: 'old', project: 'demo', role: 'planner' });
     expect(reg.agent).toMatchObject({ id: 'a', role: 'planner' });
+    sqlite.close();
+  });
+});
+
+describe('migration 0032_project_root_paths', () => {
+  it('adds projects.root_paths (existing projects read as []); additive and idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0032'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('p', 'demo', 'C:\\repo', ts, ts);
+
+    const upTo0032 = MIGRATIONS.filter((m) => m.id < '0033');
+    expect(runMigrations(sqlite, upTo0032)).toEqual(['0032_project_root_paths']);
+    expect(runMigrations(sqlite, upTo0032)).toEqual([]);
+    expect(sqlite.prepare('SELECT root_paths FROM projects WHERE id = ?').pluck().get('p')).toBe('[]');
+    // The old server's INSERT (no root_paths column) still works during a blue/green overlap.
+    sqlite
+      .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('q', 'older-code', null, ts, ts);
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.get('q')).toMatchObject({ rootPaths: [] });
+    const reg = services.agents.register({ name: 'linux', project: 'demo', rootPath: '/home/me/repo' });
+    expect(reg.project).toMatchObject({ rootPath: 'C:\\repo', rootPaths: ['/home/me/repo'] });
     sqlite.close();
   });
 });

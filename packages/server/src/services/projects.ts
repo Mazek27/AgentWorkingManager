@@ -1,6 +1,8 @@
 import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
+  ROOT_PATHS_MAX,
+  projectRoots,
   type AgentCleanup,
   type CreateProjectInput,
   type DodItem,
@@ -16,7 +18,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
-import { isAbsolutePath, normalizeRepoUrl } from './links.js';
+import { isAbsolutePath, isUnderRoot, normalizeRepoUrl, samePath } from './links.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
 export type ProjectWithTaskCounts = ProjectWithCounts;
@@ -39,6 +41,22 @@ export function buildDefinitionOfDone(current: DodItem[], texts: string[]): DodI
     return { id: id ?? newId(), text };
   });
 }
+
+/**
+ * The stored `rootPaths` for `input` (CONTRACT "Root paths"): trimmed, blank entries, duplicates and the primary
+ * `rootPath` dropped (same comparison as `samePath`), at most ROOT_PATHS_MAX.
+ */
+export function cleanRootPaths(input: readonly string[], rootPath: string | null): string[] {
+  const out: string[] = [];
+  for (const raw of input) {
+    const p = raw.trim();
+    if (!p || (rootPath && samePath(p, rootPath)) || out.some((o) => samePath(o, p))) continue;
+    out.push(p);
+  }
+  return out.slice(0, ROOT_PATHS_MAX);
+}
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const sameDod = (a: DodItem[], b: DodItem[]) =>
   a.length === b.length && a.every((item, i) => item.id === b[i].id && item.text === b[i].text);
@@ -94,7 +112,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const patch: Partial<
         Pick<
           Project,
-          'name' | 'rootPath' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
+          'name' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -103,6 +121,12 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         patch.name = input.name;
       }
       if (input.rootPath !== undefined && input.rootPath !== cur.rootPath) patch.rootPath = input.rootPath;
+      // A new primary that was one of the other roots leaves that list (the old primary is not kept).
+      const nextRoot = patch.rootPath !== undefined ? patch.rootPath : cur.rootPath;
+      if (input.rootPaths !== undefined || patch.rootPath !== undefined) {
+        const next = cleanRootPaths(input.rootPaths ?? cur.rootPaths, nextRoot);
+        if (!sameList(next, cur.rootPaths)) patch.rootPaths = next;
+      }
       if (input.repoUrl !== undefined) {
         const repoUrl = input.repoUrl === null ? null : normalizeRepoUrl(input.repoUrl);
         if (repoUrl !== cur.repoUrl) patch.repoUrl = repoUrl;
@@ -272,7 +296,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     /**
      * Fills in rootPath on an existing project that has none, and repairs a stored rootPath that is not
      * absolute (e.g. `C:Users...` after lost backslashes) when the caller sends an absolute one. A valid
-     * stored rootPath is kept.
+     * stored rootPath is kept; an absolute rootPath outside every known root (another OS or machine sharing
+     * the board DB) is added to `rootPaths` (CONTRACT "Root paths") while there is room.
      */
     getOrCreateByName(name: string, rootPath?: string): Project {
       return ctx.mutate(() => {
@@ -281,6 +306,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
         if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
           return update(existing.id, { rootPath });
+        }
+        if (
+          rootPath &&
+          isAbsolutePath(rootPath) &&
+          existing.rootPaths.length < ROOT_PATHS_MAX &&
+          !projectRoots(existing).some((root) => isUnderRoot(rootPath, root))
+        ) {
+          return update(existing.id, { rootPaths: [...existing.rootPaths, rootPath.trim()] });
         }
         return existing;
       });
