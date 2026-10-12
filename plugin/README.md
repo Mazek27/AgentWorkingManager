@@ -215,7 +215,7 @@ Plugin subagents (`plugin/agents/<name>.md`) are named `awm:<name>` (a subfolder
 tools: Read, Grep, Glob, Bash, mcp__plugin_awm_awm__read_messages, mcp__awm__read_messages
 ```
 
-Plugin agents ignore the frontmatter fields `hooks`, `mcpServers` and `permissionMode`; the plugin's hooks still fire inside them (with `agent_id` / `agent_type`). The light agents (`LIGHT_AGENT_TYPES`) get no board entry of their own, see `SubagentStart` under [Hooks](#hooks).
+Plugin agents ignore the frontmatter fields `hooks`, `mcpServers` and `permissionMode`; the plugin's hooks still fire inside them (with `agent_id` / `agent_type`). Shipped agents: `awm:reviewer` (`agents/reviewer.md`, default `sonnet`, tools Read/Grep/Glob/Bash/Write, no Edit): the reviewer of the `awm-review` skill; the skill passes only the scope data and the `model` of the review level (verified live: `subagent_type: "awm:reviewer"` resolves). The light agents (`LIGHT_AGENT_TYPES`) get no board entry of their own, see `SubagentStart` under [Hooks](#hooks).
 
 ## Versions
 
