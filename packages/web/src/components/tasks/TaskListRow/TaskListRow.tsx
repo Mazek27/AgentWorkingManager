@@ -59,7 +59,7 @@ export function TaskListRow({
       >
         <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
           <span className={cn('break-words font-semibold', done && 'text-fg-body')}>{task.title}</span>
-          {c.total > 0 && <ProgressBar done={c.done} total={c.total} className="max-w-[220px]" />}
+          {c.total > 0 && <ProgressBar counts={c} className="max-w-[220px]" />}
         </span>
         <TaskChips task={task} taskIndex={taskIndex} idleHint />
         <StatusBadge status={task.status} />
