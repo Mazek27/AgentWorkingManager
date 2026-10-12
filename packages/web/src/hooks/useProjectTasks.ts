@@ -1,21 +1,16 @@
 import { useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
 import { useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
-import { taskHref } from '@/lib/hrefs';
-import { projectTabHref } from '@/lib/nav';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/status';
 import {
   NO_COUNTS,
   archivableCount,
   moreFiltersCount,
-  navColumns,
   taskIndexOf,
   type TaskView,
 } from '@/lib/projectTasks';
-import { isInteractiveTarget } from '@/lib/shortcuts';
 import {
-  TASK_SEARCH_ID,
   applyFilterPatch,
   clearFiltersPatch,
   hasActiveFilters,
@@ -25,8 +20,6 @@ import {
 } from '@/lib/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/taskPages';
 import { toggleTrashParam, trashCount } from '@/lib/trash';
-import { useHotkeys } from './useHotkeys';
-import { useListSelection } from './useListSelection';
 
 /** The state of the tab's task list as a whole (the List query, or every Board column together). */
 export interface TaskFeed {
@@ -42,21 +35,17 @@ export interface TaskFeed {
 /**
  * Everything the Board and List tabs share (spec 3.1 / 3.10): the filters (URL state), the paged task queries
  * (List: one; Board: one per status column, CONTRACT "Pagination"), the loaded `visible` rows, counts and the task
- * index (dependency and question titles) from `GET /tasks/index`, milestone names, the trash view toggle, the
- * keyboard selection and the page hotkeys (j / k [h / l on the board], o / Enter, n, t, g, `/`, Esc).
+ * index (dependency and question titles) from `GET /tasks/index`, milestone names and the trash view toggle.
  */
 export function useProjectTasks({
   projectId,
   view,
-  openNewTask,
   reviewRequired = false,
 }: {
   projectId: string;
   view: TaskView;
   /** The project's review gate: fetch the In review column even while it is empty. */
   reviewRequired?: boolean;
-  /** The "New task" modal of the project layout (`n`). */
-  openNewTask: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const board = view === 'board';
@@ -138,38 +127,6 @@ export function useProjectTasks({
       }
     : { loaded: list.loaded, isPending: list.isPending, error: list.error, isPlaceholderData: list.isPlaceholderData, total: list.total };
 
-  // Keyboard navigation (see lib/shortcuts): the list is one column, the board one column per status.
-  const navigate = useNavigate();
-  const navCols = useMemo(() => navColumns(view, visible, trashOpen), [view, visible, trashOpen]);
-  const selection = useListSelection(navCols, `${projectId}|${view}|${searchParams.toString()}`);
-  const selectedTask = useMemo(
-    () => (selection.selectedId ? (visible.find((t) => t.id === selection.selectedId) ?? null) : null),
-    [visible, selection.selectedId],
-  );
-  const openSelected = (e: KeyboardEvent) => {
-    // Enter on a focused link / button keeps its own meaning.
-    if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
-    if (!selectedTask) return false;
-    navigate(taskHref(selectedTask));
-  };
-  useHotkeys({
-    j: () => void selection.move('down'),
-    k: () => void selection.move('up'),
-    ...(board ? { h: () => void selection.move('left'), l: () => void selection.move('right') } : {}),
-    o: openSelected,
-    Enter: openSelected,
-    n: openNewTask,
-    t: () => void navigate(projectTabHref(projectId, 'timeline')),
-    g: () => void navigate(projectTabHref(projectId, 'graph')),
-    '/': () => {
-      const search = document.getElementById(TASK_SEARCH_ID);
-      if (!(search instanceof HTMLInputElement)) return false;
-      search.focus();
-      search.select();
-    },
-    Escape: () => (selection.clear() ? undefined : false),
-  });
-
   return {
     /** The effective filters (the URL's; `status` and `sort` dropped on the board). */
     filters,
@@ -198,8 +155,6 @@ export function useProjectTasks({
     /** The project's labels (the "Labels" filter). */
     labels,
     trash,
-    selection,
-    selectedTask,
   };
 }
 

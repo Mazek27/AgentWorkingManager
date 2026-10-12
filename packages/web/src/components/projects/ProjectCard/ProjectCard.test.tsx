@@ -108,13 +108,6 @@ describe('ProjectCard', () => {
     expect(html).toContain('active 3d ago');
   });
 
-  it('marks the selected card with aria-current and the accent ring', () => {
-    const html = render(<ProjectCard project={project()} now={NOW} selected />);
-    expect(html).toContain('aria-current="true"');
-    expect(html).toContain('ring-accent');
-    expect(render(<ProjectCard project={project()} now={NOW} />)).not.toContain('aria-current');
-  });
-
   it('is a min-w-0 flex column (no horizontal overflow at narrow widths)', () => {
     const html = render(<ProjectCard project={project()} now={NOW} />);
     const link = html.match(/<a [^>]*>/)?.[0] ?? '';

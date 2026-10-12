@@ -6,7 +6,7 @@ import { inputVariants } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 
 /**
- * Click-to-edit text. Single line: Enter saves. Multiline: Ctrl/Cmd+Enter saves. Esc cancels, blur saves.
+ * Click-to-edit text. Single line: Enter saves. Multiline: blur saves (Enter is a new line). Esc cancels.
  * `required` (titles): a blank value reverts; otherwise a blank value saves `null` (clears the field).
  * `activation` picks how the display starts editing (`dblclick` for list rows); `editButton` adds a pencil button.
  */
@@ -91,22 +91,19 @@ export function InlineText({
       onBlur: save,
     };
     return multiline ? (
-      <div>
-        <textarea
-          {...common}
-          ref={areaRef}
-          rows={Math.min(12, Math.max(3, draft.split('\n').length + 1))}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={editorKeyDown({ onSave: save, onCancel: cancel, preventDefault: false })}
-        />
-        <p className="mt-1 text-xs text-muted">Ctrl+Enter to save, Esc to cancel</p>
-      </div>
+      <textarea
+        {...common}
+        ref={areaRef}
+        rows={Math.min(12, Math.max(3, draft.split('\n').length + 1))}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={editorKeyDown({ onCancel: cancel, preventDefault: false })}
+      />
     ) : (
       <input
         {...common}
         ref={inputRef}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={editorKeyDown({ onSave: save, onCancel: cancel, save: 'enter', preventDefault: false })}
+        onKeyDown={editorKeyDown({ onSave: save, onCancel: cancel, preventDefault: false })}
       />
     );
   }

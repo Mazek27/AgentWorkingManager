@@ -24,7 +24,7 @@ const project: Project = {
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
 
-const ctx: ProjectOutletContext = { project, agents: [], tab: 'graph', openNewTask: () => {} };
+const ctx: ProjectOutletContext = { project, agents: [], tab: 'graph' };
 
 const page = (url: string, data: ReadonlyArray<readonly [QueryKey, unknown]>) =>
   renderStatic(
