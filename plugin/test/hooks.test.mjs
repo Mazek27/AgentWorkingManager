@@ -2977,6 +2977,30 @@ describe('posttool-links PR capture', () => {
     expect(quiet.stdout).toBe('');
   });
 
+  it('gh pr merge re-run on an already merged PR (exit 1, still MERGED): no second note when the task has it', async () => {
+    writeState('p11', { agentId: 'a1', taskId: 't1' });
+    const noted = (body) => task({ prs: [PR], commits: [MERGE_SHA], noteEntries: [{ id: 'n1', body, createdAt: minutesAgo(5) }] });
+    routes['POST /api/tasks/t1/links'] = () => [200, noted(`Merged PR #12 (${MERGE_SHA.slice(0, 7)})`)];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    const failed = { hook_event_name: 'PostToolUseFailure', tool_response: undefined, error: 'Exit code 1\nPull request o/r#12 was already merged', is_interrupt: false };
+    const res = await runHook('posttool-links.mjs', payload('p11', 'gh pr merge 12 --merge', '', failed), { env });
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: PR #12 was already recorded as merged on task #t1.');
+    // A note without the SHA (gh failed the first time) counts too.
+    requests.length = 0;
+    routes['POST /api/tasks/t1/links'] = () => [200, noted('Merged PR #12')];
+    await runHook('posttool-links.mjs', payload('p11', 'gh pr merge 12', ''), { env });
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+    // The PR linked by gh pr create but not yet noted as merged (the first merge), or another PR's note: noted.
+    for (const body of [null, 'Merged PR #123 (abcdef0)']) {
+      requests.length = 0;
+      routes['POST /api/tasks/t1/links'] = () => [200, body ? noted(body) : task({ prs: [PR] })];
+      await runHook('posttool-links.mjs', payload('p11', 'gh pr merge 12', ''), { env });
+      expect(requests.map((r) => r.url), String(body)).toEqual(['/api/tasks/t1/links', '/api/tasks/t1/notes']);
+    }
+  });
+
   it('gh pr merge: a rejected links write (409 / 400) still posts the merge note', async () => {
     writeState('p10', { agentId: 'a1', taskId: 't1' });
     routes['POST /api/tasks/t1/links'] = () => [409, { error: 'Too many PRs linked (max 20)' }];

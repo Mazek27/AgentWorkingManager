@@ -1381,6 +1381,36 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     expect(((await garbage.json()) as { status: string }).status).toBe('done');
   });
 
+  it('a live write to another field after the queued status does not drop it; the status row is dated', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const subId = t.subtasks[0]!.id;
+    const queuedAt = await later(); // queued behind other writes (lock busy), then live writes land first
+    await later();
+    await app.request(`/api/tasks/${t.id}/notes`, json('POST', { text: 'live note', subtaskId: subId }));
+    await app.request(`/api/subtasks/${subId}`, json('PATCH', { notes: 'live scratchpad' }));
+    await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: subId, files: ['a.ts'] }));
+
+    const res = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'in_progress' }), queuedAt));
+    expect(((await res.json()) as { status: string }).status).toBe('in_progress');
+    const d = (await (await app.request(`/api/tasks/${t.id}`)).json()) as {
+      activity: Array<{ type: string; createdAt: string; payload: { recordedAt?: string } }>;
+    };
+    const row = d.activity.find((a) => a.type === 'subtask.status_changed')!;
+    expect(row.createdAt).toBe(queuedAt);
+    expect(recent(row.payload.recordedAt!)).toBe(true);
+
+    // The same through sync: a queued `done` from before another live note still applies.
+    const syncAt = await later();
+    await app.request(`/api/tasks/${t.id}/notes`, json('POST', { text: 'another', subtaskId: subId }));
+    const sync = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 's1', status: 'done' }] }), syncAt));
+    expect(((await sync.json()) as Detail).subtasks[0]!.status).toBe('done');
+
+    // A replayed status older than that applied one is still skipped.
+    const older = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'blocked' }), queuedAt));
+    expect(((await older.json()) as { status: string }).status).toBe('done');
+  });
+
   it('sync: the guard applies per subtask; writes of one outage replayed in order all apply', async () => {
     const p = await createProject();
     const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }));
