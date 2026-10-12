@@ -2,12 +2,23 @@
 // task is finished, `lastFinishedTask` {id, title, at} for push-gate's PR checks), flag a
 // version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
 // (followUpsDue) for the Stop hook. Inside a subagent (`input.agent_id`) the session's current task and identity
-// stay as they are: a subagent's AWM calls (its own register_agent, get_task, ...) must not move the orchestrator.
+// stay as they are: a subagent's AWM calls (its own register_agent, get_task, claim_task, ...) must not move the
+// orchestrator; a delegated subagent's claim_task moves its own mapping instead (rebindDelegated).
 // Subtask statuses in update_subtask results and in sync_subtasks results (only the synced titles) time the
 // session's steps (trackSubtaskTransitions: an effort PATCH when a timed step is done); skipped inside a subagent,
 // whose step subagent-lifecycle measures.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
-import { FINISHED_STATUSES, loadState, main, saveState, sessionActor, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
+import {
+  FINISHED_STATUSES,
+  loadState,
+  loadSubagent,
+  main,
+  saveState,
+  saveSubagent,
+  sessionActor,
+  syncedTransitions,
+  trackSubtaskTransitions,
+} from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
@@ -92,6 +103,18 @@ function subtaskTransitions(tool, result, args) {
   return [];
 }
 
+/**
+ * Inside a delegated subagent with its own task (no subtask): a successful claim_task of another task moves the
+ * subagent's mapping to it, so its commits and PRs (posttool-links) follow the task it really works on. The session's
+ * current task never changes here.
+ */
+function rebindDelegated(input, tool, result) {
+  if (tool !== 'claim_task' || !result || typeof result.id !== 'string' || !result.id) return;
+  const sub = loadSubagent(input.session_id, input.agent_id);
+  if (!sub || !sub.delegated || sub.subtaskId || sub.taskId === result.id) return;
+  saveSubagent(input.session_id, input.agent_id, { ...sub, taskId: result.id });
+}
+
 await main(async (input) => {
   const m = TOOL_RE.exec(String(input.tool_name || ''));
   const sessionId = input.session_id;
@@ -152,7 +175,10 @@ await main(async (input) => {
   }
 
   const inSubagent = sessionActor(input, state).inSubagent;
-  if (inSubagent) for (const k of SESSION_ONLY_KEYS) delete patch[k];
+  if (inSubagent) {
+    for (const k of SESSION_ONLY_KEYS) delete patch[k];
+    rebindDelegated(input, tool, result);
+  }
   if (Object.keys(patch).length > 0) saveState(sessionId, patch);
   if (!inSubagent) await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result, args), input.transcript_path);
 });
