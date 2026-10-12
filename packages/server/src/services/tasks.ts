@@ -37,7 +37,7 @@ import {
   type Trash,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -626,6 +626,10 @@ export function createTasksService(
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+    // The project-wide decision log shows linked task titles (`taskTitle`); it refetches on decision.changed only.
+    if (patch.title !== undefined && db.select({ id: decisions.id }).from(decisions).where(eq(decisions.taskId, id)).limit(1).get()) {
+      ctx.emit({ type: 'decision.changed', projectId: cur.projectId });
+    }
     // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
     // got an open task (assigned, or reopened from done / sent back from review) -> restore it.
     const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
