@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { LabelColor, LabelWithCount } from '@awm/shared';
 import { useCreateLabel, useDeleteLabel, useLabels, useUpdateLabel } from '@/api/queries';
 import { countLabel } from '@/lib/format';
-import { firstUnusedColor } from '@/lib/labels';
+import { firstUnusedColor } from '@/lib/tasks/labels';
 import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { LabelChip } from '@/components/labels/LabelChip';

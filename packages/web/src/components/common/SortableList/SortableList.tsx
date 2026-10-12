@@ -11,7 +11,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleProvider } from '@/components/common/DragHandle';
-import { dropMove } from '@/lib/reorder';
+import { dropMove } from '@/lib/tasks/reorder';
 
 /**
  * Vertical drag & drop list (dnd-kit; mouse, touch and keyboard: focus a handle, Space to lift, arrows, Space to

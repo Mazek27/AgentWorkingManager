@@ -3,7 +3,7 @@ import type { NoteVersion } from '@awm/shared';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Tip } from '@/components/ui/Tooltip';
-import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/noteHistory';
+import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/notes/noteHistory';
 import { Button } from '@/components/ui/Button';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 

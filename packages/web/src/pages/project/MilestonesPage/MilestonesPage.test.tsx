@@ -6,7 +6,7 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
-import { milestoneTasksHref } from '@/lib/hrefs';
+import { milestoneTasksHref } from '@/lib/nav/hrefs';
 import { MilestonesPage } from './MilestonesPage';
 
 const project: Project = {

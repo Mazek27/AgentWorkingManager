@@ -3,7 +3,7 @@
  * In progress column. `p2` (normal, the default) is deliberately invisible: no stripe, no badge.
  */
 import { PRIORITIES, type Agent, type Priority, type TaskIndexEntry } from '@awm/shared';
-import type { BadgeTone } from './tones';
+import type { BadgeTone } from '@/lib/common/tones';
 
 export interface PriorityStyle {
   /** `Urgent`, `High`, `Normal`, `Low`. */

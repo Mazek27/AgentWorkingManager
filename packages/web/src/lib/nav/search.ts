@@ -7,8 +7,8 @@ import {
   type SearchKind,
   type Status,
 } from '@awm/shared';
-import { projectHref, taskPath } from '@/lib/hrefs';
-import { statusLabel } from '@/lib/status';
+import { projectHref, taskPath } from './hrefs';
+import { statusLabel } from '@/lib/tasks/status';
 
 /**
  * Command palette helpers: highlight marks, result groups, hrefs and the keyboard cursor. The search

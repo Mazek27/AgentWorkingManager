@@ -12,7 +12,7 @@ import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
-import { removeLinkPatch } from '@/lib/links';
+import { removeLinkPatch } from '@/lib/links/links';
 import { SubtaskEntries } from './SubtaskEntries';
 
 /**

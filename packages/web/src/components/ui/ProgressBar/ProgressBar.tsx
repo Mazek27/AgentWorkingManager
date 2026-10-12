@@ -1,6 +1,6 @@
 import type { Status } from '@awm/shared';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
-import { taskCountsRow } from '@/lib/projects';
+import { taskCountsRow } from '@/lib/projects/projects';
 import { cn } from '@/lib/utils';
 
 /** A status histogram with its total: `subtaskCounts` of a task, `taskCounts` of a milestone. */

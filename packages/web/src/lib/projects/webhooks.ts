@@ -17,7 +17,7 @@ import type {
   WebhookFormat,
 } from '@awm/shared';
 import { countLabel, timeAgo } from '@/lib/format';
-import type { BadgeTone } from './tones';
+import type { BadgeTone } from '@/lib/common/tones';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',

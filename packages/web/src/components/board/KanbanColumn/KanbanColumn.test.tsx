@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WipStatus } from '@/lib/priority';
+import type { WipStatus } from '@/lib/tasks/priority';
 import { renderStatic } from '@/test/renderStatic';
 import { KanbanColumn } from './KanbanColumn';
 

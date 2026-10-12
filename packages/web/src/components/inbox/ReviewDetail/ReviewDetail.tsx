@@ -4,7 +4,7 @@ import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { HandoffCard } from '@/components/task/HandoffCard';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 
 /**
  * Right pane of the Inbox "To review" tab (CONTRACT "Review gate"): the task's title (linking to its page), the

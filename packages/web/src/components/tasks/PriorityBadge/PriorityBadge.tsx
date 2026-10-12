@@ -1,6 +1,6 @@
 import type { Priority } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { PRIORITY_STYLE } from '@/lib/priority';
+import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 
 export interface PriorityBadgeProps {
   priority: Priority;

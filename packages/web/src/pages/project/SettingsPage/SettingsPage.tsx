@@ -15,8 +15,8 @@ import { SettingsNav, activeSettingsSection } from '@/components/settings/Settin
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
-import { legacySettingsRedirect } from '@/lib/nav';
-import { disabledCount } from '@/lib/webhooks';
+import { legacySettingsRedirect } from '@/lib/nav/nav';
+import { disabledCount } from '@/lib/projects/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Editor, Definition of

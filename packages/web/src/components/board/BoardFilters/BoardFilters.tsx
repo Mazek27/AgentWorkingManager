@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Agent, Label, Milestone } from '@awm/shared';
-import { moreFiltersCount } from '@/lib/projectTasks';
-import type { FilterChange, FilterCounts, UiFilters } from '@/lib/taskFilters';
+import { moreFiltersCount } from '@/lib/tasks/projectTasks';
+import type { FilterChange, FilterCounts, UiFilters } from '@/lib/tasks/taskFilters';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';

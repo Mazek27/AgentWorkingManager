@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setEditorPrefs } from '@/hooks/useEditorPrefs';
-import { DEFAULT_EDITOR_PREFS } from '@/lib/editor';
+import { DEFAULT_EDITOR_PREFS } from '@/lib/links/editor';
 import { renderStatic } from '@/test/renderStatic';
 import { LinkList } from './LinkList';
 

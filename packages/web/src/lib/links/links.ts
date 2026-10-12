@@ -1,9 +1,9 @@
 import { PrUrlSchema, type Links } from '@awm/shared';
-import { DEFAULT_EDITOR_PREFS, fileLink } from '@/lib/editor';
-import type { EditorPrefs } from '@/lib/editor';
+import { DEFAULT_EDITOR_PREFS, fileLink } from './editor';
+import type { EditorPrefs } from './editor';
 import { countLabel, splitLines } from '@/lib/format';
-import { commitHref } from '@/lib/repo';
-import type { LinkProject } from '@/lib/repo';
+import { commitHref } from './repo';
+import type { LinkProject } from './repo';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
@@ -11,8 +11,8 @@ export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
 export const shortSha = (sha: string) => sha.slice(0, 7);
 
 /** Repository helpers (host-aware commit / blob URLs, see `repo.ts`). */
-export { blobHref, commitHref, repoBase, repoHost } from '@/lib/repo';
-export type { LinkProject } from '@/lib/repo';
+export { blobHref, commitHref, repoBase, repoHost } from './repo';
+export type { LinkProject } from './repo';
 
 /**
  * Link target of a linked file for the chosen editor (see `editor.ts`): an editor URL, the repository's blob view,

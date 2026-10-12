@@ -11,8 +11,8 @@ import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
-import { agentState } from '@/lib/agents';
-import { QUESTION_CONFLICT_TEXT } from '@/lib/errors';
+import { agentState } from '@/lib/agents/agents';
+import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
 
 /** Option button of the task-page question card: white, `purple-option` border, 40px. */
 const optionBtn =

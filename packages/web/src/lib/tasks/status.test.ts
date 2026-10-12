@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STATUSES } from '@awm/shared';
-import { BADGE_TONE_CLASSES } from './tones';
+import { BADGE_TONE_CLASSES } from '@/lib/common/tones';
 import { STATUS_ORDER, STATUS_STYLE, boardStatuses, showReviewColumn, statusLabel } from './status';
 
 describe('STATUS_ORDER', () => {

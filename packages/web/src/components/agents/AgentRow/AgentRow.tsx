@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
-import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents';
+import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
 import { AgentRoleBadge } from '@/components/agents/AgentRoleBadge';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { timeAgo } from '@/lib/format';
-import { inboxQuestionHref, taskPath } from '@/lib/hrefs';
+import { inboxQuestionHref, taskPath } from '@/lib/nav/hrefs';
 
 export interface AgentRowData {
   agent: Agent;

@@ -1,8 +1,8 @@
 import type { Agent } from '@awm/shared';
 import { Dot } from '@/components/ui/Dot';
 import { useTick } from '@/hooks/useTick';
-import { agentState, agentStateTitle, staleLast } from '@/lib/agents';
-import type { DotTone } from '@/lib/tones';
+import { agentState, agentStateTitle, staleLast } from '@/lib/agents/agents';
+import type { DotTone } from '@/lib/common/tones';
 
 const PRESENCE_TONE: Record<ReturnType<typeof agentState>, DotTone> = { live: 'live', idle: 'idle', stale: 'stale' };
 

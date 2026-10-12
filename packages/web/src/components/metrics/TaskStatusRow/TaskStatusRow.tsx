@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 import type { TaskMetrics } from '@awm/shared';
-import { barTitle, proportionPct, totalMs } from '@/lib/metrics';
+import { barTitle, proportionPct, totalMs } from '@/lib/projects/metrics';
 import { Badge } from '@/components/ui/Badge';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { formatDuration } from '@/lib/format';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 import { ROW } from './rowGrid';
 import { SubtaskStatusRow } from './SubtaskStatusRow';
 

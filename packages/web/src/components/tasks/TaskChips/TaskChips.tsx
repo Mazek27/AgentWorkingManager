@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
-import { externalRefChip, externalRefLabel } from '@/lib/github';
+import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { DodChip } from '@/components/tasks/DodChip';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
@@ -10,7 +10,7 @@ import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
-import { agentState } from '@/lib/agents';
+import { agentState } from '@/lib/agents/agents';
 import { countLabel, timeAgo } from '@/lib/format';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { waitingOn } from './waitingOn';

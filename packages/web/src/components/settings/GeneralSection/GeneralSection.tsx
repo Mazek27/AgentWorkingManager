@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent } from 'react';
 import type { Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
 import { WIP_LIMIT_MAX } from '@awm/shared';
-import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem, type GeneralDraft } from '@/lib/settings';
+import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem, type GeneralDraft } from '@/lib/projects/settings';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';

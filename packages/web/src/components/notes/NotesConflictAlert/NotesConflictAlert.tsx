@@ -1,5 +1,5 @@
 import type { ProjectNotes } from '@awm/shared';
-import { editorName } from '@/lib/notes';
+import { editorName } from '@/lib/notes/notes';
 import { Button } from '@/components/ui/Button';
 
 /**

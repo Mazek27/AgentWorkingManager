@@ -1,4 +1,4 @@
-import { STATUS_ORDER, STATUS_STYLE, statusLabel } from '@/lib/status';
+import { STATUS_ORDER, STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
 /** Legend of the metrics palette (`STATUS_STYLE[s].bar.metrics`): 10px squares (radius 3px) with the status labels. */

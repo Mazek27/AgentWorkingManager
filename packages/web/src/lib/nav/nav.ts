@@ -3,7 +3,7 @@
  * legacy `/webhooks` redirect, and the sidebar counts (Inbox badge, "N live").
  */
 import type { Agent, Project } from '@awm/shared';
-import { agentState } from './agents';
+import { agentState } from '@/lib/agents/agents';
 
 export type ProjectTab = 'board' | 'list' | 'graph' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
 

@@ -1,6 +1,6 @@
 import { STATUSES, SUBTASK_STATUSES, type Status, type SubtaskStatus } from '@awm/shared';
 import type { SelectOption } from '@/components/ui/Select';
-import { statusLabel } from '@/lib/status';
+import { statusLabel } from '@/lib/tasks/status';
 
 /** The subtask statuses as Select options (subtask status in its details; subtasks never take `in_review`). */
 export const STATUS_OPTIONS: ReadonlyArray<SelectOption<SubtaskStatus>> = SUBTASK_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }));

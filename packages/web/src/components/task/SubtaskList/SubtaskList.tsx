@@ -8,7 +8,7 @@ import { TaskSection } from '@/components/task/TaskSection';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useConfirm } from '@/hooks/useConfirm';
-import { deleteSubtaskText } from '@/lib/trash';
+import { deleteSubtaskText } from '@/lib/tasks/trash';
 import { AddSubtaskRow } from './AddSubtaskRow';
 
 /**
