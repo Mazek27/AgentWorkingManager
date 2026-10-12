@@ -5,11 +5,13 @@
 export const REPLAY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * True when a replayed write (original time `at`) is older than the subtask's last change (`updatedAt`): a status it
- * carries must not roll back that newer state. Always false for a live write (`at` undefined).
+ * True when a replayed write (original time `at`) is older than `changedAt`: for a status, the subtask's last status
+ * change (`lastStatusChangeAt` in services/subtasks.ts), so a status it carries never rolls back a newer status, while
+ * a newer live write to another field (a note, links, effort) does not drop it; for other fields (a sync's `model`),
+ * the subtask's `updatedAt`. Always false for a live write (`at` undefined).
  */
-export function isStaleReplay(updatedAt: string, at: string | undefined): boolean {
-  return at !== undefined && Date.parse(updatedAt) > Date.parse(at);
+export function isStaleReplay(changedAt: string, at: string | undefined): boolean {
+  return at !== undefined && Date.parse(changedAt) > Date.parse(at);
 }
 
 /**
