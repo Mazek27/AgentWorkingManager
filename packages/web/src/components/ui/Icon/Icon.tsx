@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy';
+export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes';
 
-/** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request and copy after Lucide). */
+/** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request, copy and notes after Lucide). */
 const PATHS: Record<IconName, ReactNode> = {
   'chevron-down': <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12l5 5L20 7" />,
@@ -33,6 +33,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="9" y="9" width="13" height="13" rx="2" />
       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  notes: (
+    <>
+      <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
+      <path d="M15 3v4a2 2 0 0 0 2 2h4" />
     </>
   ),
 };
