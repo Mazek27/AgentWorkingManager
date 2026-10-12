@@ -64,7 +64,8 @@ export interface StartServerOptions {
   awmHome?: string;
   /**
    * Interval of the database maintenance pass (WAL checkpoint, conditional VACUUM, `PRAGMA optimize`) in ms;
-   * default env `AWM_MAINTENANCE_HOURS` (24 h); `0` turns it off. The first pass runs after one interval.
+   * default env `AWM_MAINTENANCE_HOURS` (24 h); `0` turns it off. The due time is stored in the DB, so restarts keep
+   * the schedule (first pass one interval after the first start).
    */
   maintenanceEveryMs?: number;
   /**
