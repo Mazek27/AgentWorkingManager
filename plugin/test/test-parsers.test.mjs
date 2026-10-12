@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { detectRunner, formatNote, formatSummary, isGreen, parseTestOutput, stripAnsi } from '../hooks/scripts/test-parsers.mjs';
+import { detectRunner, formatNote, formatSummary, isGreen, parseCompileFailure, parseTestOutput, stripAnsi } from '../hooks/scripts/test-parsers.mjs';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'test-output');
 const fixture = (name) => readFileSync(join(FIXTURES, name), 'utf8');
@@ -69,7 +69,7 @@ describe('parseTestOutput', () => {
   it('vitest under pnpm -r: prefixed summaries are summed', () => {
     const r = parseTestOutput(fixture('vitest-pnpm-r-green.txt'));
     expect(r).toMatchObject({ runner: 'vitest', passed: 788 + 1420 + 505, failed: 0, skipped: 3 });
-    expect(r.durationSec).toBeCloseTo(20.08 + 48.5 + 75.98);
+    expect(r.durationSec).toBeCloseTo(75.98); // parallel packages: the longest, not the sum
     const red = parseTestOutput(fixture('vitest-pnpm-r-red.txt'));
     expect(red).toMatchObject({ passed: 788 + 503, failed: 2, skipped: 0 });
     expect(red.failures).toEqual([
@@ -126,13 +126,36 @@ describe('parseTestOutput', () => {
     expect(parseTestOutput('3 passed in 0.12s')).toMatchObject({ runner: 'pytest', passed: 3, failed: 0 });
   });
 
-  it('go -v: test lines counted (subtests too), durations from the package lines', () => {
+  it('go -v: top-level test lines counted (subtests are not), durations from the package lines', () => {
     const green = parseTestOutput(fixture('go-v-green.txt'));
-    expect(green).toMatchObject({ runner: 'go', passed: 3, failed: 0, skipped: 1, failures: [], unit: 'tests' });
+    expect(green).toMatchObject({ runner: 'go', passed: 3, failed: 0, skipped: 0, failures: [], unit: 'tests' });
     expect(green.durationSec).toBeCloseTo(0.042);
     const red = parseTestOutput(fixture('go-v-red.txt'));
     expect(red).toMatchObject({ runner: 'go', passed: 2, failed: 1, skipped: 0, failures: ['TestDiv'], unit: 'tests' });
     expect(red.durationSec).toBeCloseTo(0.045);
+  });
+
+  it('go -v: a failing subtest is reported through its parent only', () => {
+    const r = parseTestOutput('--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/case_1 (0.00s)\n    --- PASS: TestA/case_2 (0.00s)\n--- PASS: TestB (0.00s)\nFAIL\nFAIL\texample.com/x\t0.01s\n');
+    expect(r).toMatchObject({ passed: 1, failed: 1, failures: ['TestA'] });
+  });
+
+  it('compile failures of go and cargo are a red run; other output is not', () => {
+    expect(parseCompileFailure('error[E0425]: cannot find value `x` in this scope\n --> src/lib.rs:3:5', 'cargo')).toMatchObject({
+      runner: 'cargo',
+      passed: 0,
+      failed: 1,
+      failures: ['build failed: error[E0425]: cannot find value `x` in this scope'],
+    });
+    expect(parseCompileFailure('error: could not compile `calc` (lib test) due to 1 previous error', 'cargo').failed).toBe(1);
+    expect(parseCompileFailure('# example.com/calc\n./calc.go:7:2: undefined: foo\nFAIL\texample.com/calc [build failed]', 'go')).toMatchObject({
+      runner: 'go',
+      failed: 1,
+      failures: ['build failed: ./calc.go:7:2: undefined: foo'],
+    });
+    expect(parseCompileFailure('error: something odd', 'cargo')).toBeNull();
+    expect(parseCompileFailure('Exit code 1\npanic: boom', 'go')).toBeNull();
+    expect(parseCompileFailure('error[E0425]: x', 'vitest')).toBeNull();
   });
 
   it('go package mode: ok / FAIL package lines (unit packages)', () => {

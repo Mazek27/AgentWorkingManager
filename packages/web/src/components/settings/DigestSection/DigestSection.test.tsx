@@ -48,6 +48,9 @@ const saved: ProjectDigestSettings = {
   webhookName: 'chat',
   lastRunAt: '2026-10-05T07:00:00.000Z',
   nextRunAt: '2026-10-12T07:00:00.000Z',
+  consecutiveFailures: 0,
+  lastError: null,
+  lastFailedAt: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
 };

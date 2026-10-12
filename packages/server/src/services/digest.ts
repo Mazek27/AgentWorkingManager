@@ -3,6 +3,7 @@ import {
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
+  SCHEDULE_AUTO_DISABLE_AFTER,
   NOT_ORPHANABLE_STATUSES,
   STATUSES,
   resolveChangelogRange,
@@ -21,6 +22,7 @@ import type { ChangelogService } from './changelog.js';
 import { noteSummary, truncateSummary } from './changelog.js';
 import type { Actor, ServiceContext } from './context.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
+import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
 import { parseSummary } from './task-queries.js';
@@ -37,12 +39,17 @@ export interface DigestConfig {
 export interface DigestRunResult {
   sent: Array<{ projectId: string; webhookId: string; deliveryId: string }>;
   skipped: Array<{ projectId: string; reason: string }>;
-  failed: Array<{ projectId: string; error: unknown }>;
+  failed: Array<{ projectId: string; error: unknown; failures: number; disabled: boolean }>;
 }
 
 type DigestRow = typeof projectDigests.$inferSelect;
 
 const DAY_MS = 86_400_000;
+const LAST_ERROR_MAX = 500;
+const errorText = (error: unknown): string => {
+  const text = error instanceof Error ? error.message || error.name : String(error);
+  return text.length > LAST_ERROR_MAX ? `${text.slice(0, LAST_ERROR_MAX - 1)}…` : text;
+};
 const { listMax, textMax } = DIGEST_LIMITS;
 /** Exclusive upper bound of the window: a date-only `until` is the start of the next UTC day, else the instant. */
 const exclusiveUntil = (until: string): string =>
@@ -356,7 +363,8 @@ export function createDigestService(
       const cur = getRow(projectId);
       const timezone = canonicalTimeZone(input.timezone ?? cur?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const at = clock();
-      if (cur && cur.cron === input.cron && cur.timezone === timezone && cur.webhookId === input.webhookId) return toSettings(cur);
+      const stuck = cur !== null && (cur.consecutiveFailures > 0 || cur.nextRunAt === null);
+      if (cur && !stuck && cur.cron === input.cron && cur.timezone === timezone && cur.webhookId === input.webhookId) return toSettings(cur);
       const ts = isoNow();
       const nextRunAt = nextCronRunIso(input.cron, at, timezone);
       const row = db
@@ -373,7 +381,8 @@ export function createDigestService(
         })
         .onConflictDoUpdate({
           target: projectDigests.projectId,
-          set: { cron: input.cron, timezone, webhookId: input.webhookId, nextRunAt, updatedAt: ts },
+          // Saving also restarts the failure streak (re-enables an auto-disabled digest).
+          set: { cron: input.cron, timezone, webhookId: input.webhookId, nextRunAt, consecutiveFailures: 0, lastError: null, lastFailedAt: null, updatedAt: ts },
         })
         .returning()
         .get();
@@ -410,26 +419,66 @@ export function createDigestService(
   }
 
   /**
+   * Bookkeeping of a failed scheduled digest (its own transaction, after the run's was rolled back): counts the
+   * failure and, at SCHEDULE_AUTO_DISABLE_AFTER in a row, switches the schedule off (`nextRunAt` null; the settings
+   * stay, saving them again re-enables) with activity `digest.disabled {failures, error}`. Never throws.
+   */
+  function recordFailure(projectId: string, at: Date, error: unknown): { failures: number; disabled: boolean } {
+    try {
+      return ctx.mutate(() => {
+        const cur = getRow(projectId);
+        if (!cur) return { failures: 0, disabled: false };
+        const failures = cur.consecutiveFailures + 1;
+        const disabled = cur.nextRunAt !== null && failures >= SCHEDULE_AUTO_DISABLE_AFTER;
+        const lastError = errorText(error);
+        db.update(projectDigests)
+          .set({
+            consecutiveFailures: failures,
+            lastError,
+            lastFailedAt: at.toISOString(),
+            ...(disabled ? { nextRunAt: null, updatedAt: isoNow() } : {}),
+          })
+          .where(eq(projectDigests.projectId, projectId))
+          .run();
+        if (disabled) deps.activity.record({ projectId, agentId: null, type: 'digest.disabled', payload: { failures, error: lastError } });
+        emitProject(projectId);
+        return { failures, disabled };
+      });
+    } catch {
+      return { failures: 0, disabled: false };
+    }
+  }
+
+  /**
    * Scheduler job: for every project whose `nextRunAt` has passed, queues one digest (after downtime one catch-up,
    * not one per missed run) covering `lastRunAt` to the due run, then moves `nextRunAt` past `at` in the same
-   * transaction. A disabled webhook is skipped (the schedule still advances). A failure is reported and retried on the
-   * next call; the other projects still run.
+   * transaction. A disabled webhook is skipped (the schedule still advances). A failure is reported, rolled back and retried
+   * after a backoff (1 min doubling to 1 h; the 10th in a row switches the digest off); the other projects still run.
    */
   function runDue(at: Date = clock()): DigestRunResult {
     const iso = at.toISOString();
+    const atMs = at.getTime();
+    /** A failing digest waits for its backoff (same delays as recurring schedules). */
+    const backingOff = (r: Pick<DigestRow, 'consecutiveFailures' | 'lastFailedAt'>) =>
+      r.consecutiveFailures > 0 && r.lastFailedAt !== null && Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
     const due = db
-      .select({ projectId: projectDigests.projectId })
+      .select({
+        projectId: projectDigests.projectId,
+        consecutiveFailures: projectDigests.consecutiveFailures,
+        lastFailedAt: projectDigests.lastFailedAt,
+      })
       .from(projectDigests)
       .where(and(isNotNull(projectDigests.nextRunAt), lte(projectDigests.nextRunAt, iso)))
       .orderBy(asc(projectDigests.nextRunAt), asc(projectDigests.projectId))
-      .all();
+      .all()
+      .filter((r) => !backingOff(r));
     const result: DigestRunResult = { sent: [], skipped: [], failed: [] };
     for (const { projectId } of due) {
       try {
         ctx.mutate(() => {
           // Re-read in the write transaction: another process may have run or removed it meanwhile.
           const cur = getRow(projectId);
-          if (!cur || cur.nextRunAt === null || cur.nextRunAt > iso) return;
+          if (!cur || cur.nextRunAt === null || cur.nextRunAt > iso || backingOff(cur)) return;
           const date = latestRunUpTo(cur, at);
           const hook = db.select({ enabled: webhooks.enabled }).from(webhooks).where(eq(webhooks.id, cur.webhookId)).get();
           if (!hook) throw new NotFoundError('Webhook', cur.webhookId);
@@ -444,7 +493,7 @@ export function createDigestService(
             result.skipped.push({ projectId, reason: 'webhook disabled' });
           }
           db.update(projectDigests)
-            .set({ lastRunAt: date.toISOString(), nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone), updatedAt: isoNow() })
+            .set({ lastRunAt: date.toISOString(), nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone), consecutiveFailures: 0, lastError: null, lastFailedAt: null, updatedAt: isoNow() })
             .where(eq(projectDigests.projectId, projectId))
             .run();
           emitProject(projectId);
@@ -453,7 +502,7 @@ export function createDigestService(
         // The transaction rolled back: drop what this attempt had reported.
         result.sent = result.sent.filter((s) => s.projectId !== projectId);
         result.skipped = result.skipped.filter((s) => s.projectId !== projectId);
-        result.failed.push({ projectId, error });
+        result.failed.push({ projectId, error, ...recordFailure(projectId, at, error) });
       }
     }
     return result;

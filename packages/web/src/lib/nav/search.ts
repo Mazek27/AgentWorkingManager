@@ -50,10 +50,12 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   note: 'Note entries',
   message: 'Messages',
   project_notes: 'Project notes',
+  decision: 'Decisions',
+  document: 'Documents',
 };
 const KIND_ORDER = Object.keys(KIND_LABELS) as SearchKind[];
 
-/** Where a hit opens: the task page for task-bound hits, the project's Notes tab for messages and project notes. */
+/** Where a hit opens: the task page for task-bound hits, the project's Notes tab (which holds the decision log) for messages, project notes and decisions. */
 export function hitHref(hit: SearchHit): string {
   if (hit.taskId) return taskPath(hit.projectId, hit.taskId);
   return `${projectHref(hit.projectId)}/notes`;
