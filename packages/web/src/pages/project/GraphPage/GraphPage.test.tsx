@@ -69,6 +69,8 @@ describe('GraphPage', () => {
     expect(html).toContain('3 tasks · 1 dependency · 1 unlinked');
     expect(html).not.toContain('data-drag-line');
     expect(html).toMatch(/aria-pressed="false"[^>]*>Show done</);
+    // The keyboard-connect live region is mounted (empty) up front, so its later text is announced.
+    expect(html).toContain('<p role="status" class="sr-only"></p>');
   });
 
   it('shows done tasks with ?done=1', () => {
