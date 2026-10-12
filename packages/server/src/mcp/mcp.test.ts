@@ -1716,13 +1716,14 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const sub = await call<Subtask>('update_subtask', {
         subtaskId: t.subtasks[0]!.id,
         agentId,
-        effort: { seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000 },
+        effort: { seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, model: 'claude-haiku-4-5' },
       });
       expect(sub.effort).toEqual({
         seconds: 120,
         inputTokens: 2000,
         outputTokens: 100,
         cacheReadTokens: 50000,
+        model: 'claude-haiku-4-5',
         measuredAt: expect.any(String),
         agentId,
       });
