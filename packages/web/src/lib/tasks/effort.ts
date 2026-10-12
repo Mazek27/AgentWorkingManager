@@ -38,15 +38,23 @@ export function effortChipText(e: Effort): string {
 const count = (n: number | undefined) => (n === undefined ? '?' : n.toLocaleString('en-US'));
 
 /**
- * Chip tooltip: time, the token breakdown (or why there is none) and when it was measured, as the absolute local time
+ * Chip tooltip: time, the token breakdown (or why there is none), the model when known and when it was measured, as the absolute local time
  * (`absoluteTime`, like RelativeTime's tooltip; a relative time would freeze in a tooltip string).
  */
 export function effortTip(e: Effort): string {
   const tokens = hasTokens(e)
     ? `Tokens: ${count(e.inputTokens)} in · ${count(e.outputTokens)} out · ${count(e.cacheReadTokens)} cache read`
     : 'Tokens: unknown (no transcript)';
-  return [`Time: ${formatDuration(e.seconds)} (${e.seconds.toLocaleString('en-US')} s)`, tokens, `Measured ${absoluteTime(e.measuredAt)}`].join('\n');
+  return [
+    `Time: ${formatDuration(e.seconds)} (${e.seconds.toLocaleString('en-US')} s)`,
+    tokens,
+    ...(e.model ? [`Model: ${e.model}`] : []),
+    `Measured ${absoluteTime(e.measuredAt)}`,
+  ].join('\n');
 }
 
 /** An average token count for a table cell; `-` when no entry had tokens. */
 export const avgTokensText = (n: number | null): string => (n === null ? '-' : formatTokens(n));
+
+/** A model name for a table cell; `Unknown` for null (older plugins, no transcript). */
+export const modelLabel = (model: string | null): string => model ?? 'Unknown';

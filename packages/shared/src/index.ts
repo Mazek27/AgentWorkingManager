@@ -333,6 +333,9 @@ export type Agent = z.infer<typeof AgentSchema>;
 // Subtask effort (CONTRACT "Subtask effort")
 // ---------------------------------------------------------------------------
 
+/** Max length of `Effort.model`. */
+export const EFFORT_MODEL_MAX = 100;
+
 /**
  * Measured effort of a subtask, as sent (normally by the AWM plugin): wall-clock seconds and, when the transcript was
  * readable, token counts. `inputTokens` = input + cache-creation tokens; cache reads are separate.
@@ -342,6 +345,11 @@ export const EffortInput = z.object({
   inputTokens: z.number().int().min(0).optional(),
   outputTokens: z.number().int().min(0).optional(),
   cacheReadTokens: z.number().int().min(0).optional(),
+  /**
+   * Model that produced the tokens (e.g. `claude-sonnet-4-5`), from the transcript's `message.model`; with several, the
+   * one with the most output tokens. Absent = unknown (older plugins, no transcript).
+   */
+  model: z.string().trim().min(1).max(EFFORT_MODEL_MAX).optional(),
 });
 export type EffortInput = z.infer<typeof EffortInput>;
 
@@ -2429,6 +2437,22 @@ export const AgentEffortSchema = z.object({
 export type AgentEffort = z.infer<typeof AgentEffortSchema>;
 
 /**
+ * Effort per model (`Effort.model`; null = unknown): count and time like AgentEffort, plus token SUMS so the cost of
+ * models can be compared. Token sums cover only the entries with token counts (`withTokens`).
+ */
+export const ModelEffortSchema = z.object({
+  model: z.string().nullable(),
+  count: Count,
+  totalSeconds: Count,
+  avgSeconds: z.number().nonnegative(),
+  withTokens: Count,
+  inputTokens: Count,
+  outputTokens: Count,
+  cacheReadTokens: Count,
+});
+export type ModelEffort = z.infer<typeof ModelEffortSchema>;
+
+/**
  * Estimate error of one group (CONTRACT "Estimates and actual time"): tasks completed in the window with an estimate and
  * an actual time; ratio = actual / estimate minutes. `buckets` counts them per ESTIMATE_RATIO_BUCKETS entry (same order).
  */
@@ -2474,6 +2498,8 @@ export const ProjectMetricsSchema = z.object({
   effort: z.object({
     steps: z.array(StepEffortSchema),
     agents: z.array(AgentEffortSchema),
+    /** Most output tokens first; the unknown model (null) last. */
+    models: z.array(ModelEffortSchema),
   }),
   /**
    * Estimate error of the tasks completed in the window (CONTRACT "Estimates and actual time"): all of them, per template
