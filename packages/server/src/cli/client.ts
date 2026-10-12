@@ -42,9 +42,9 @@ export class CliError extends Error {
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const STATUS_TIMEOUT_MS = 800;
 
-/** `--url` > `AWM_URL` > `http://localhost:${AWM_PORT ?? 4000}`; strips trailing `/` and `/mcp` (as the plugin's `baseUrl`). */
+/** `--url` > `AWM_URL` > `http://127.0.0.1:${AWM_PORT ?? 4000}`; strips trailing `/` and `/mcp` (as the plugin's `baseUrl`). */
 export function resolveBaseUrl(opts: Pick<CommonOptions, 'url'>, env: CliContext['env']): string {
-  const raw = (opts.url || env.AWM_URL || `http://localhost:${env.AWM_PORT || 4000}`).trim();
+  const raw = (opts.url || env.AWM_URL || `http://127.0.0.1:${env.AWM_PORT || 4000}`).trim();
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
