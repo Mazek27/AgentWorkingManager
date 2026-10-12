@@ -1,0 +1,208 @@
+// Parallel delegated subagents (AWM-Delegate): each one's mapping, commits and PRs follow its own task, never another
+// subagent's or the session's current task. Runs the hook scripts as child processes against a tiny fake AWM server.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../hooks/scripts/lib.mjs';
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
+
+let server;
+let fakeUrl;
+let routes;
+let requests;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : undefined;
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+      const handler = routes[`${req.method} ${req.url}`];
+      const [status, json] = handler ? handler(body) : [404, { error: 'not found' }];
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(json === undefined ? '' : JSON.stringify(json));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(() => new Promise((r) => server.close(r)));
+
+let awmHome;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  awmHome = mkdtempSync(join(tmpdir(), 'awm-delegate-links-'));
+  return () => rmSync(awmHome, { recursive: true, force: true });
+});
+
+function runHook(name, payload) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
+      env: {
+        ...process.env,
+        AWM_URL: fakeUrl,
+        AWM_HOME: awmHome,
+        AWM_TOKEN: '',
+        AWM_DEBUG: '',
+        AWM_DEDUPE_MS: '0',
+        CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
+        CLAUDE_PLUGIN_ROOT: '',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, json: stdout.trim() ? JSON.parse(stdout) : null }));
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+const SID = 'pd-session';
+const PR = 'https://github.com/o/r/pull/66';
+const parent = { agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', agentName: 'claude-code-pd0001', taskId: 'tParent' };
+const task = (over = {}) => ({ id: 't1', projectId: 'p1', title: 'T', status: 'in_progress', subtasks: [], ...over });
+const mcpResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data });
+const register = (agentId) => () => [200, { agentId, projectId: 'p1', projectName: 'MyRepo', protocolVersion: PROTOCOL_VERSION }];
+
+const sessionsDir = () => join(awmHome, 'sessions');
+const readState = () => JSON.parse(readFileSync(join(sessionsDir(), `${SID}.json`), 'utf8'));
+function writeState(state) {
+  mkdirSync(sessionsDir(), { recursive: true });
+  writeFileSync(join(sessionsDir(), `${SID}.json`), JSON.stringify(state));
+}
+const mappingFile = (id) => join(sessionsDir(), `${SID}.subagents`, `agent-${id}.json`);
+const mapping = (id) => JSON.parse(readFileSync(mappingFile(id), 'utf8'));
+function writeMapping(id, obj) {
+  mkdirSync(dirname(mappingFile(id)), { recursive: true });
+  writeFileSync(mappingFile(id), JSON.stringify({ agentName: 'n', title: 'x', startedAt: new Date().toISOString(), ...obj }));
+}
+
+// Claude Code's layout: <project dir>/<sid>.jsonl, the subagents' files in <project dir>/<sid>/subagents/agent-<id>.*.
+const sessionTranscript = () => join(awmHome, 'cc-project', `${SID}.jsonl`);
+const subDir = () => join(awmHome, 'cc-project', SID, 'subagents');
+function writeSubagentFiles(id, { prompt, toolUseId } = {}) {
+  mkdirSync(subDir(), { recursive: true });
+  if (toolUseId) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'd', toolUseId }));
+  if (prompt !== undefined) {
+    const first = { parentUuid: null, isSidechain: true, agentId: id, type: 'user', message: { role: 'user', content: prompt } };
+    const second = { isSidechain: true, type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } };
+    writeFileSync(join(subDir(), `agent-${id}.jsonl`), `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`);
+  }
+}
+
+const preTool = (toolUseId, prompt) =>
+  runHook('subagent-lifecycle.mjs', {
+    session_id: SID,
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Agent',
+    tool_use_id: toolUseId,
+    tool_input: { prompt, description: 'd', subagent_type: 'general-purpose' },
+  });
+const start = (id) =>
+  runHook('subagent-lifecycle.mjs', {
+    session_id: SID,
+    transcript_path: sessionTranscript(),
+    hook_event_name: 'SubagentStart',
+    agent_id: id,
+    agent_type: 'general-purpose',
+  });
+const prCreate = (id) => ({
+  session_id: SID,
+  transcript_path: sessionTranscript(),
+  hook_event_name: 'PostToolUse',
+  tool_name: 'Bash',
+  tool_use_id: `tu-${id}`,
+  cwd: awmHome,
+  agent_id: id,
+  tool_input: { command: 'gh pr create --fill' },
+  tool_response: { stdout: `${PR}\n`, stderr: '', interrupted: false, isImage: false },
+});
+
+describe('parallel delegated subagents', () => {
+  it('SubagentStart claims exactly the Agent call its meta.json names, not the oldest one', async () => {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subB');
+    await preTool('toolu_A', 'AWM-Delegate: task=taskA role=implementer\nDo A');
+    await preTool('toolu_B', 'AWM-Delegate: task=taskB role=implementer\nDo B');
+    writeSubagentFiles('bbbbbbbb11', { toolUseId: 'toolu_B' });
+    const res = await start('agent-bbbbbbbb11');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Your AWM task is #taskB (delegated to you)');
+    expect(mapping('bbbbbbbb11')).toMatchObject({ taskId: 'taskB', subtaskId: null, delegated: true, verified: true, title: 'Do B' });
+    // A's call stays for its own subagent.
+    expect(existsSync(join(sessionsDir(), `${SID}.pending`, 'toolu_A.json'))).toBe(true);
+  });
+
+  it('SubagentStart without meta takes the delegate marker from the subagent transcript over a guessed call', async () => {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subB');
+    await preTool('toolu_A', 'AWM-Delegate: task=taskA\nDo A');
+    await preTool('toolu_B', 'AWM-Delegate: task=taskB\nDo B');
+    writeSubagentFiles('bbbbbbbb22', { prompt: 'AWM-Delegate: task=taskB role=reviewer\nDo B' });
+    const res = await start('agent-bbbbbbbb22');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Your AWM task is #taskB (delegated to you)');
+    expect(mapping('bbbbbbbb22')).toMatchObject({ taskId: 'taskB', delegated: true, role: 'reviewer', verified: true, title: 'Do B' });
+  });
+
+  it('a swapped mapping is corrected from the subagent prompt: gh pr create links to its own task, the session task stays', async () => {
+    writeState(parent);
+    // SubagentStart bound B to A's call (no meta and no transcript yet at that moment).
+    writeMapping('bbbbbbbb33', { subtaskId: null, taskId: 'taskA', agentId: 'subB', delegated: true, role: 'implementer' });
+    writeSubagentFiles('bbbbbbbb33', { prompt: 'AWM-Delegate: task=taskB role=implementer\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    const res = await runHook('posttool-links.mjs', prCreate('agent-bbbbbbbb33'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/taskB/links']);
+    expect(requests[0].headers['x-awm-agent-id']).toBe('subB');
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: linked PR #66 to task #taskB.');
+    expect(mapping('bbbbbbbb33')).toMatchObject({ taskId: 'taskB', delegated: true, verified: true });
+    expect(readState().taskId).toBe('tParent');
+  });
+
+  it('a verified mapping is not read again; an unreadable transcript leaves the mapping unverified', async () => {
+    writeState(parent);
+    writeMapping('eeeeeeee66', { subtaskId: null, taskId: 'taskA', agentId: 'subE', delegated: true, verified: true });
+    writeSubagentFiles('eeeeeeee66', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskA/links'] = () => [200, task({ id: 'taskA' })];
+    await runHook('posttool-links.mjs', prCreate('agent-eeeeeeee66'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/taskA/links']);
+
+    requests.length = 0;
+    writeMapping('ffffffff77', { subtaskId: null, taskId: 'taskA', agentId: 'subF', delegated: true });
+    await runHook('posttool-links.mjs', prCreate('agent-ffffffff77'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/taskA/links']);
+    expect(mapping('ffffffff77').verified).toBeUndefined();
+  });
+
+  it('a delegated mapping whose prompt has no marker falls back to the session task', async () => {
+    writeState(parent);
+    writeMapping('cccccccc44', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true });
+    writeSubagentFiles('cccccccc44', { prompt: 'Search the code for X' });
+    routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
+    await runHook('posttool-links.mjs', prCreate('agent-cccccccc44'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/tParent/links']);
+    expect(mapping('cccccccc44')).toMatchObject({ taskId: null, delegated: false, verified: true });
+  });
+
+  it("a delegated subagent's claim_task moves its own mapping, never the session's current task", async () => {
+    writeState(parent);
+    writeMapping('dddddddd55', { subtaskId: null, taskId: 'taskA', agentId: 'subD', delegated: true, verified: true });
+    await runHook('capture-state.mjs', {
+      session_id: SID,
+      agent_id: 'agent-dddddddd55',
+      tool_name: 'mcp__plugin_awm_awm__claim_task',
+      tool_input: { taskId: 'taskB', agentId: 'subD' },
+      tool_response: mcpResult(task({ id: 'taskB', title: 'B' })),
+    });
+    expect(mapping('dddddddd55').taskId).toBe('taskB');
+    expect(readState()).toMatchObject({ taskId: 'tParent', agentId: 'a1' });
+  });
+});
