@@ -56,9 +56,12 @@ const jetbrains = (id: string, label: string, tool: string): EditorPreset => ({
  * does not document the Toolbox URL scheme (TBX-3965). All tags except rustrover match the IDE's own "Copy Toolbox
  * link" action (`IDE_TAGS` in `com.intellij.ide.actions.CopyTBXReferenceAction`, checked in PyCharm 2025.3), which
  * builds the same `jetbrains://<tool>/navigate/reference?project=<IDE project name>&path=<rel path>` form; rustrover
- * is missing there and comes from the community list github.com/alanhe421/jetbrains-url-schemes. Toolbox passes the
- * URL to the IDE launcher: `webstorm64.exe "jetbrains://web-storm/navigate/reference?project=X&path=a.yml"` opened
- * the file in a running WebStorm 2025.3.
+ * is missing there (still in WebStorm 2026.2) and comes from the community list
+ * github.com/alanhe421/jetbrains-url-schemes. Verified end to end through a real JetBrains Toolbox install: the PyCharm
+ * preset link opened the file and the rustrover tag works too. Toolbox passes the URL to the IDE launcher:
+ * `webstorm64.exe "jetbrains://web-storm/navigate/reference?project=X&path=a.yml"` opened the file in a running
+ * WebStorm 2025.3. Without Toolbox, the JetBrains Daemon (`jetbrainsd` 0.8, Linux, snap WebStorm 2026.2) takes the
+ * `jetbrains:` scheme but logs "Nowhere to forward the URI" and nothing opens: these presets need Toolbox.
  */
 export const EDITOR_PRESETS = [
   fileUri('vscode', 'VS Code', 'vscode'),
