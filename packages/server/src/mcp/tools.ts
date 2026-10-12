@@ -217,7 +217,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         ),
         role: RegisterAgentInput.shape.role.describe(
           "Optional role: 'planner' | 'implementer' | 'reviewer' | 'other' (e.g. the role an orchestrator gave you when " +
-            'delegating). Omitted = keep the stored role.',
+            'delegating). Omitted = keep the stored role; null = clear it.',
         ),
       },
     },

@@ -122,6 +122,10 @@ function describe(a: Activity): string {
       return `removed from the agent list (idle${typeof p.idleMinutes === 'number' ? ` ${p.idleMinutes} min` : ''})`;
     case 'agent.restored':
       return 'is back on the agent list';
+    case 'agent.role_changed': {
+      const name = str(p.name) || 'an agent';
+      return str(p.to) ? `set the role of ${name} to ${str(p.to)}` : `cleared the role of ${name}`;
+    }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':

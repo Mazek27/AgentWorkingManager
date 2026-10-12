@@ -871,6 +871,34 @@ describe('agent staleness over REST', () => {
     expect(page.items.map((t) => t.title)).toEqual(['reviewed']);
   });
 
+  it('agent role: register with role null clears it; PATCH /api/agents/:id sets and clears it', async () => {
+    const json = { 'content-type': 'application/json' };
+    const reg = services.agents.register({ name: 'patched', project: 'roles', role: 'implementer' });
+    const cleared = await app.request('/api/agents/register', {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ name: 'patched', project: 'roles', role: null }),
+    });
+    expect(((await cleared.json()) as { role: string | null }).role).toBeNull();
+
+    const patch = (id: string, body: unknown, headers: Record<string, string> = {}) =>
+      app.request(`/api/agents/${id}`, { method: 'PATCH', headers: { ...json, ...headers }, body: JSON.stringify(body) });
+    const set = await patch(reg.agent.id, { role: 'reviewer' });
+    expect(set.status).toBe(200);
+    expect(((await set.json()) as { role: string | null }).role).toBe('reviewer');
+    const row = services.activity.listForProject(reg.project.id, 1)[0];
+    expect(row).toMatchObject({ type: 'agent.role_changed', agentId: null, payload: { from: null, to: 'reviewer' } });
+
+    const by = services.agents.register({ name: 'boss', project: 'roles' }).agent;
+    const unset = await patch(reg.agent.id, { role: null }, { 'x-awm-agent-id': by.id });
+    expect(((await unset.json()) as { role: string | null }).role).toBeNull();
+    expect(services.activity.listForProject(reg.project.id, 1)[0]).toMatchObject({ agentId: by.id, payload: { to: null } });
+
+    expect((await patch(reg.agent.id, { role: 'boss' })).status).toBe(400);
+    expect((await patch(reg.agent.id, {})).status).toBe(400);
+    expect((await patch('nope', { role: 'other' })).status).toBe(404);
+  });
+
   it('task and agent JSON carry orphaned and staleAt', async () => {
     const { agent, project } = services.agents.register({ name: 'gone', project: 'demo' });
     const task = services.tasks.create({ projectId: project.id, title: 'T', agentId: agent.id });
