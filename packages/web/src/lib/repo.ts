@@ -1,7 +1,7 @@
 import type { Project } from '@awm/shared';
 
 /** What link building needs of a project (all optional so tests and partial projects fit). */
-export type LinkProject = Partial<Pick<Project, 'rootPath' | 'repoUrl' | 'githubRepo'>>;
+export type LinkProject = Partial<Pick<Project, 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo'>>;
 
 export type RepoHost = 'github' | 'gitlab' | 'bitbucket' | 'gitea';
 
