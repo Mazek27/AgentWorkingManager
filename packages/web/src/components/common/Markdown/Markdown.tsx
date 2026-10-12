@@ -3,26 +3,14 @@ import type { Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { safeUrl } from '@/lib/markdown';
+import { CopyableLink } from './CopyableLink';
 
 const remarkPlugins = [remarkGfm, remarkBreaks];
 
 const components: Components = {
-  // Links open in a new tab. `href` is already filtered by `safeUrl` (a rejected one arrives as undefined/empty).
-  a: ({ href, children }) =>
-    href ? (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        // The block may sit inside a click-to-edit element: following a link must not start editing.
-        onClick={(e) => e.stopPropagation()}
-        className="text-accent-text underline hover:text-accent"
-      >
-        {children}
-      </a>
-    ) : (
-      <span>{children}</span>
-    ),
+  // Links open in a new tab and carry a copy button. `href` is already filtered by `safeUrl` (a rejected one arrives
+  // as undefined/empty).
+  a: ({ href, children }) => (href ? <CopyableLink href={href}>{children}</CopyableLink> : <span>{children}</span>),
   // Images are never loaded (no tracking pixels / mixed content on a LAN tool): the alt text is shown instead.
   img: ({ alt }) => <span className="italic text-muted">{alt ? `[image: ${alt}]` : '[image]'}</span>,
   p: ({ children }) => <p className="my-1.5 break-words first:mt-0 last:mb-0">{children}</p>,

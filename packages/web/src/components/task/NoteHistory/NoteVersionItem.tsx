@@ -5,7 +5,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { Tip } from '@/components/ui/Tooltip';
 import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/noteHistory';
 import { Button } from '@/components/ui/Button';
-import { useCopyFeedback } from './useCopyFeedback';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 
 /** One earlier version: who replaced it and when, Show all / Copy / Restore, and its (preview of the) text. */
 export function NoteVersionItem({
