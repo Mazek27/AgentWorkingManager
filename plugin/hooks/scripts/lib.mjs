@@ -1023,8 +1023,9 @@ const tokenCount = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 
  * transcripts), except sidechain lines (`isSidechain: true`) unless `sidechain` is true (a subagent's own transcript
  * marks every line as sidechain), de-duplicated by `message.id` (Claude Code writes one
  * line per content block; the largest count per field wins). Resolves to `{inputTokens (input + cache creation),
- * outputTokens, cacheReadTokens}`, or null when the file is missing, larger than `maxBytes` (500 MB), unreadable or
- * has no such line (tokens unknown). Never rejects.
+ * outputTokens, cacheReadTokens, model?}`, or null when the file is missing, larger than `maxBytes` (500 MB), unreadable
+ * or has no such line (tokens unknown). `model` = the `message.model` with the most output tokens (`<synthetic>`
+ * ignored; absent when no line names one). Never rejects.
  */
 export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCRIPT_MAX_BYTES, sidechain = false } = {}) {
   if (!path) return null;
@@ -1056,6 +1057,7 @@ export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCR
         outputTokens: tokenCount(usage.output_tokens),
         cacheReadTokens: tokenCount(usage.cache_read_input_tokens),
       };
+      const model = transcriptModel(entry.message.model);
       const id = typeof entry.message.id === 'string' && entry.message.id ? entry.message.id : `#${anonymous++}`;
       const prev = byId.get(id);
       byId.set(
@@ -1065,8 +1067,9 @@ export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCR
               inputTokens: Math.max(prev.inputTokens, counts.inputTokens),
               outputTokens: Math.max(prev.outputTokens, counts.outputTokens),
               cacheReadTokens: Math.max(prev.cacheReadTokens, counts.cacheReadTokens),
+              model: prev.model ?? model,
             }
-          : counts,
+          : { ...counts, model },
       );
     }
   } catch {
@@ -1074,12 +1077,23 @@ export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCR
   }
   if (byId.size === 0) return null;
   const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+  const outputByModel = new Map();
   for (const c of byId.values()) {
     total.inputTokens += c.inputTokens;
     total.outputTokens += c.outputTokens;
     total.cacheReadTokens += c.cacheReadTokens;
+    if (c.model) outputByModel.set(c.model, (outputByModel.get(c.model) ?? 0) + c.outputTokens);
   }
-  return total;
+  let model = null;
+  for (const [name, output] of outputByModel) if (model === null || output > outputByModel.get(model)) model = name;
+  return model ? { ...total, model } : total;
+}
+
+/** A transcript's `message.model` as sent in effort (trimmed, max 100 chars); null for none or `<synthetic>`. */
+function transcriptModel(v) {
+  if (typeof v !== 'string') return null;
+  const name = v.trim().slice(0, 100);
+  return name && name !== '<synthetic>' ? name : null;
 }
 
 /**

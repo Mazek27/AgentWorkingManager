@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
-import { avgTokensText, effortChipText, effortTip, formatDuration, formatTokens, hasTokens } from './effort';
+import { avgTokensText, effortChipText, effortTip, formatDuration, formatTokens, hasTokens, modelLabel } from './effort';
 
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
@@ -49,7 +49,14 @@ describe('effort labels', () => {
       `Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime('2026-10-09T11:55:00.000Z')}`,
     );
     expect(effortTip(effort({ outputTokens: 7 }))).toContain('Tokens: ? in · 7 out · ? cache read');
+    expect(effortTip(effort({ outputTokens: 7, model: 'claude-haiku-4-5' }))).toContain('cache read\nModel: claude-haiku-4-5\nMeasured');
+    expect(effortTip(effort())).not.toContain('Model:');
     expect(effortTip(effort())).toContain('Tokens: unknown (no transcript)');
+  });
+
+  it('model labels: the name, Unknown for null', () => {
+    expect(modelLabel('claude-sonnet-4-5')).toBe('claude-sonnet-4-5');
+    expect(modelLabel(null)).toBe('Unknown');
   });
 
   it('average token cells show - when unknown', () => {
