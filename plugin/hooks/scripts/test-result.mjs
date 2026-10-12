@@ -17,7 +17,10 @@
 //   (read by stop-reminder and the awm-handoff skill), with a context line naming the items Claude may pass in
 //   dodConfirmed. A red run clears that task's evidence.
 // - Inside a subagent (`input.agent_id`): the note only; no session state, no warning, no context (the
-//   orchestrator's lastTestRun / dodEvidence stay as they are).
+//   orchestrator's lastTestRun / dodEvidence stay as they are). Exception: the light agent `awm:test-runner` runs
+//   the tests FOR the orchestrator: it has no subagent file, so the run is attributed to the session's current
+//   task (sessionActor), and it records lastTestRun / dodEvidence and adds the context like the orchestrator would.
+import { lightAgentType } from './agent-types.mjs';
 import { api, debug, emit, loadState, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
 import { detectRunner, formatNote, formatSummary, isGreen, parseTestOutput } from './test-parsers.mjs';
 
@@ -75,11 +78,16 @@ function matchDodItems(items, keywords) {
   return items.filter((i) => i && i.id && typeof i.text === 'string' && res.some((re) => re.test(i.text))).map((i) => i.id);
 }
 
+/** True when the hook may write the session's test state: the orchestrator itself, or the awm:test-runner agent working for it. */
+function ownsSessionState(input, actor) {
+  return !actor.inSubagent || (!actor.subtaskId && lightAgentType(input.agent_type) === 'awm:test-runner');
+}
+
 /** Drops the current task's `dodEvidence` entry (outside a subagent only). */
 function clearEvidence(sessionId, input) {
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
-  if (actor.inSubagent || !actor.taskId || !isObj(state.dodEvidence) || !(actor.taskId in state.dodEvidence)) return;
+  if (!ownsSessionState(input, actor) || !actor.taskId || !isObj(state.dodEvidence) || !(actor.taskId in state.dodEvidence)) return;
   const { [actor.taskId]: _dropped, ...rest } = state.dodEvidence;
   saveState(sessionId, { dodEvidence: Object.keys(rest).length > 0 ? rest : null });
 }
@@ -112,7 +120,7 @@ await main(async (input) => {
   const summary = `${formatSummary(run)}${exitText}`;
   const at = new Date().toISOString();
   // Session state belongs to the orchestrator: a subagent's run only leaves its note.
-  const record = verdict && !actor.inSubagent;
+  const record = verdict && ownsSessionState(input, actor);
   const prev = isObj(state.lastTestRun) ? state.lastTestRun : null;
   const redAfterGreen = record && !ok && prev !== null && prev.taskId === taskId && prev.ok === true;
 
