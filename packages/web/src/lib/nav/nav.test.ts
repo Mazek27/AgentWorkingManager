@@ -8,6 +8,7 @@ import {
   liveCount,
   projectIdFromPath,
   projectSubline,
+  projectSublineTip,
   projectTabHref,
   repoDisplay,
   webhooksRedirect,
@@ -136,5 +137,13 @@ describe('project subline', () => {
     expect(projectSubline({ rootPath: null, repoUrl: null, githubRepo: 'o/r' })).toBe('github.com/o/r');
     expect(projectSubline({ rootPath: '/srv/app', repoUrl: null, githubRepo: null })).toBe('/srv/app');
     expect(projectSubline({ rootPath: null, repoUrl: null, githubRepo: null })).toBe('');
+  });
+
+  it('shows the root of the browser OS with +N and lists every root in the tooltip', () => {
+    const p = { rootPath: '/home/me/repo', rootPaths: ['C:\\Users\\me\\repo', '/srv/other'], repoUrl: 'https://github.com/o/r', githubRepo: null };
+    expect(projectSubline(p, false)).toBe('/home/me/repo +2 · github.com/o/r');
+    expect(projectSubline(p, true)).toBe('C:\\Users\\me\\repo +2 · github.com/o/r');
+    expect(projectSublineTip(p)).toBe('/home/me/repo\nC:\\Users\\me\\repo\n/srv/other\ngithub.com/o/r');
+    expect(projectSublineTip({ rootPath: null, repoUrl: null, githubRepo: null })).toBe('');
   });
 });
