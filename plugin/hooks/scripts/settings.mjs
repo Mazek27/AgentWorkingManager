@@ -1,6 +1,7 @@
 // Per-repo AWM settings: `.claude/awm.json` in the working directory, validated against DEFAULT_SETTINGS.
 // Opt-in and fail-open: a missing file means the defaults; an invalid value falls back to its default with a
 // warning (debug log + one session-start line). Unknown keys are kept (other features read them raw).
+import { INBOX_DIGEST_DEFAULT_MIN } from './agent-types.mjs';
 import { debug, readRepoSettings, validProjectName } from './lib.mjs';
 
 /** Hook switches under `hooks` (false turns that hook off for the repository). */
@@ -105,6 +106,16 @@ export function validateSettings(raw) {
     },
     warnings,
   };
+}
+
+/**
+ * Unread-message count above which the hooks suggest the awm:inbox-digest subagent instead of read_messages:
+ * `inboxDigestMin` in .claude/awm.json (integer 0..10000, 0 = never), else the default 10. Not part of
+ * DEFAULT_SETTINGS (awm init keeps writing the same file); an invalid value falls back to the default.
+ */
+export function inboxDigestMin(cwd) {
+  const v = loadSettings(cwd).inboxDigestMin;
+  return Number.isInteger(v) && v >= 0 && v <= 10000 ? v : INBOX_DIGEST_DEFAULT_MIN;
 }
 
 const cache = new Map();

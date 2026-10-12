@@ -3,6 +3,7 @@ import {
   INBOX_DIGEST_AGENT_TYPE,
   LIGHT_AGENT_TYPES,
   TOOLLESS_AGENT_TYPES,
+  inboxAdvice,
   isToollessAgentType,
   lightAgentType,
   sameAgentType,
@@ -32,5 +33,16 @@ describe('agent-types', () => {
     expect(isToollessAgentType('general-purpose')).toBe(false);
     expect(isToollessAgentType('awm:claude-code-guide')).toBe(false);
     expect(isToollessAgentType(undefined)).toBe(false);
+  });
+});
+
+describe('inboxAdvice', () => {
+  it('keeps read_messages up to the threshold, suggests the digest agent above it, never with threshold 0', () => {
+    expect(inboxAdvice(10, 10, 'a1', 't1')).toBe('Call read_messages and act on them');
+    expect(inboxAdvice(500, 0, 'a1', 't1')).toBe('Call read_messages and act on them');
+    const big = inboxAdvice(11, 10, 'a1', 't1');
+    expect(big).toContain(`subagent_type "${INBOX_DIGEST_AGENT_TYPE}"`);
+    expect(big).toContain('your agentId a1 and current task #t1');
+    expect(inboxAdvice(11, 10, 'a1', null)).not.toContain('current task');
   });
 });

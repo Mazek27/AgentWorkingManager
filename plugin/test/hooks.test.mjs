@@ -1778,6 +1778,39 @@ describe('stop-reminder', () => {
     expect((await runHook('stop-reminder.mjs', { session_id: 'm1', stop_hook_active: false })).stdout).toBe('');
   });
 
+  it('suggests the awm:inbox-digest subagent above the unread threshold, read_messages at or below it', async () => {
+    writeState('m3', { agentId: 'a1', taskId: 't9' });
+    routes['GET /api/tasks/t9'] = () => [200, task({ id: 't9', activity: [{ createdAt: minutesAgo(1) }] })];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 11, latest: inboxMsg('d1') }];
+    const big = await runHook('stop-reminder.mjs', { session_id: 'm3', stop_hook_active: false });
+    expect(big.json.reason).toContain('AWM: 11 unread message(s) (latest from claude-code-b: "I am refactoring db/"). Do not read them yourself: spawn the awm:inbox-digest subagent');
+    expect(big.json.reason).toContain('your agentId a1 and current task #t9');
+    expect(big.json.reason).not.toContain('Call read_messages');
+    writeState('m4', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 10, latest: inboxMsg('d2') }];
+    const small = await runHook('stop-reminder.mjs', { session_id: 'm4', stop_hook_active: false });
+    expect(small.json.reason).toContain('Call read_messages and act on them, then stop.');
+  });
+
+  it('honours inboxDigestMin from .claude/awm.json (0 = never suggest the digest)', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'awm-digest-'));
+    try {
+      mkdirSync(join(repo, '.claude'));
+      writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ inboxDigestMin: 3 }));
+      writeState('m5', { agentId: 'a1' });
+      routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 4, latest: inboxMsg('d3') }];
+      const on = await runHook('stop-reminder.mjs', { session_id: 'm5', stop_hook_active: false, cwd: repo });
+      expect(on.json.reason).toContain('spawn the awm:inbox-digest subagent');
+      writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ inboxDigestMin: 0 }));
+      writeState('m6', { agentId: 'a1' });
+      routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 400, latest: inboxMsg('d4') }];
+      const off = await runHook('stop-reminder.mjs', { session_id: 'm6', stop_hook_active: false, cwd: repo });
+      expect(off.json.reason).toContain('Call read_messages and act on them');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   it('combines the inbox nudge with the stale-task reason in one block; stop_hook_active skips the inbox', async () => {
     writeState('m2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
     routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(25) }] })];
