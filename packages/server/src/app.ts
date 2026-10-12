@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { createNodeWebSocket } from '@hono/node-ws';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
@@ -32,6 +33,7 @@ import { decisionRoutes } from './http/routes/decisions.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { sseRoutes } from './http/sse.js';
+import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
 import type { McpHandler } from './mcp/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
@@ -75,7 +77,17 @@ export interface CreateAppOptions {
   push?: PushRuntime;
   /** Graceful shutdown state: health 503 while draining, SSE streams end on shutdown (absent = never draining). */
   lifecycle?: ServerLifecycle;
+  /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
+  ws?: WsHubOptions;
 }
+
+/** The WebSocket side of the app: call `inject(httpServer)` once the server listens; `hub` holds the open sockets. */
+export interface AppWebSocket {
+  hub: WsHub;
+  inject: (server: Parameters<ReturnType<typeof createNodeWebSocket>['injectWebSocket']>[0]) => void;
+}
+
+export type AwmApp = Hono & { ws: AppWebSocket };
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
 export function defaultStaticDir(): string {
@@ -91,9 +103,12 @@ const UI_MISSING_HTML = `<!doctype html>
 <p>The REST API is available under <code>/api</code> and the MCP endpoint at <code>/mcp</code>.</p>
 </body></html>`;
 
-export function createApp(opts: CreateAppOptions): Hono {
+export function createApp(opts: CreateAppOptions): AwmApp {
   const { services, bus, mcp } = opts;
   const app = new Hono();
+  const nodeWs = createNodeWebSocket({ app });
+  nodeWs.wss.options.handleProtocols = selectProtocol;
+  const wsHub = new WsHub(bus, opts.ws);
 
   if (process.env.AWM_LOG === '1') app.use('*', logger());
 
@@ -164,6 +179,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/push', pushRoutes(services, opts.push));
   api.route('/', githubRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs, ...(opts.lifecycle ? { shutdown: opts.lifecycle.shutdown } : {}) }));
+  api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, opts.clientIp ? { clientIp: opts.clientIp } : {}));
   app.route('/api', api);
 
   app.all('/mcp', (c) => mcp.handle(c.req.raw));
@@ -189,5 +205,5 @@ export function createApp(opts: CreateAppOptions): Hono {
 
   app.notFound(apiNotFound);
 
-  return app;
+  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket } });
 }
