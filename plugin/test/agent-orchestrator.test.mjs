@@ -1,0 +1,32 @@
+// plugin/agents/orchestrator.md: the awm:orchestrator subagent (frontmatter and the task-orchestration protocol it carries).
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
+const text = readFileSync(join(PLUGIN, 'agents', 'orchestrator.md'), 'utf8');
+const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+const front = Object.fromEntries((m?.[1] ?? '').split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+
+describe('agents/orchestrator.md', () => {
+  it('has the frontmatter: name, description, model opus; inherits all tools', () => {
+    expect(m).not.toBeNull();
+    expect(text).not.toContain('\r');
+    expect(front.name).toBe('orchestrator');
+    expect(front.description.length).toBeGreaterThan(20);
+    expect(front.model).toBe('opus');
+    for (const key of ['tools', 'isolation', 'hooks', 'mcpServers', 'permissionMode']) expect(front).not.toHaveProperty(key);
+  });
+
+  it('carries the orchestration protocol', () => {
+    const body = m[2];
+    for (const s of ['AWM-Delegate: task=<taskId> role=implementer', 'claim_task', 'get_task', 'in_progress', 'update_subtask',
+      'awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer', 'awm:implementer', "subtask's `model`",
+      'different files', 'no Agent tool', 'add_links', 'ask_human', 'wait_for_answer', 'update_task', 'summary', 'dodConfirmed',
+      'release_task', 'related to the files changed', 'one-paragraph report']) {
+      expect(body, s).toContain(s);
+    }
+    expect(body).not.toMatch(/protocolVersion \d|protocol (v|version )\d/i);
+  });
+});
