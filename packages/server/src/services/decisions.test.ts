@@ -116,6 +116,18 @@ describe('decisions service', () => {
     expect(events).toContainEqual({ type: 'decision.changed', projectId: project.id });
   });
 
+  it('renaming a task that has decisions emits decision.changed; other updates and tasks without decisions do not', () => {
+    const { project, task } = setup();
+    const free = svc.tasks.create({ projectId: project.id, title: 'No ADR' });
+    propose(project.id, 'SQLite', { taskId: task.id });
+    events.length = 0;
+    svc.tasks.update(free.id, { title: 'Renamed free' });
+    svc.tasks.update(task.id, { description: 'd' });
+    expect(events.some((e) => e.type === 'decision.changed')).toBe(false);
+    svc.tasks.update(task.id, { title: 'Renamed' });
+    expect(events).toContainEqual({ type: 'decision.changed', projectId: project.id });
+  });
+
   it('rejects an unknown, deleted or foreign task and an unknown project', () => {
     const { project, task } = setup();
     const other = svc.projects.create({ name: 'other' });

@@ -656,6 +656,7 @@ export const ACTIVITY_TYPES = [
   'schedule.updated',
   'schedule.deleted',
   'schedule.disabled',
+  'digest.disabled',
   'decision.proposed',
   'decision.accepted',
   'decision.rejected',
@@ -3481,10 +3482,23 @@ export const ProjectDigestSettingsSchema = z.object({
   lastRunAt: Timestamp,
   /** The next scheduled digest; null when the expression never fires again. */
   nextRunAt: Timestamp.nullable(),
+  /** Failed scheduled digests in a row (backoff, auto-disable at SCHEDULE_AUTO_DISABLE_AFTER); 0 when healthy. */
+  consecutiveFailures: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  lastFailedAt: Timestamp.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
 export type ProjectDigestSettings = z.infer<typeof ProjectDigestSettingsSchema>;
+
+/** Why the digest is off although nobody switched it off (`GET /api/projects/:id/digest-notice`, null = nothing to show). */
+export const DigestNoticeSchema = z.object({
+  reason: z.enum(['webhook_deleted']),
+  /** Name of the webhook that was deleted. */
+  webhookName: z.string(),
+  createdAt: Timestamp,
+});
+export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
 
 /** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
 export const SendDigestInput = z.object({
@@ -3574,8 +3588,8 @@ export type AuthMe = z.infer<typeof AuthMeSchema>;
 // Search (CONTRACT "Search")
 // ---------------------------------------------------------------------------
 
-/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message or project notes. */
-export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes'] as const;
+/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project notes, a decision (ADR) or a task document. */
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document'] as const;
 export const SearchKindSchema = z.enum(SEARCH_KINDS);
 export type SearchKind = z.infer<typeof SearchKindSchema>;
 

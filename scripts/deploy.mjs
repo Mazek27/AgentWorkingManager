@@ -11,6 +11,7 @@
 // Dependency-free; works on Windows, Linux and macOS.
 
 import { spawnSync } from 'node:child_process';
+import { fstatSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,6 +51,20 @@ function usage(msg) {
   process.exit(2);
 }
 
+/**
+ * The docker snap (Ubuntu, AppArmor) makes the docker CLI exit 1 without output when its stdout/stderr is a regular
+ * file (`node scripts/deploy.mjs > deploy.log`). So when one of ours is a file, docker children get pipes and we
+ * forward the output ourselves; on a tty or a pipe they keep inheriting it (live build output).
+ */
+function isFileFd(fd) {
+  try {
+    return fstatSync(fd).isFile();
+  } catch {
+    return false;
+  }
+}
+const pipeChildOutput = isFileFd(1) || isFileFd(2);
+
 /** Runs `docker <args>`. Mutating commands are only printed under --dry-run. Returns {status, stdout}. */
 function docker(args, { mutating = true, inherit = false, allowFail = false } = {}) {
   const line = `docker ${args.join(' ')}`;
@@ -61,11 +76,17 @@ function docker(args, { mutating = true, inherit = false, allowFail = false } = 
   const r = spawnSync('docker', args, {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+    stdio: inherit && !pipeChildOutput ? 'inherit' : ['ignore', 'pipe', 'pipe'],
   });
+  const forwarded = inherit && pipeChildOutput;
+  if (forwarded) {
+    process.stdout.write(r.stdout ?? '');
+    process.stderr.write(r.stderr ?? '');
+  }
   if (r.error) fail(`cannot run docker: ${r.error.message}`);
   if (r.status !== 0 && !allowFail) {
     if (!inherit) process.stderr.write(r.stderr ?? '');
+    if (r.status === 1 && !r.stdout && !r.stderr) console.error('[deploy] docker failed silently; if the docker group is missing in this session try `sg docker -c "node scripts/deploy.mjs"`');
     fail(`command failed (${r.status}): ${line}`);
   }
   return { status: r.status, stdout: r.stdout ?? '' };
