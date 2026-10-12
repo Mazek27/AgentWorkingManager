@@ -287,6 +287,41 @@ describe('reconstruct', () => {
     }
   });
 
+  it('equals the database around a link write replayed from the hook outbox (backdated row, undone in insertion order)', () => {
+    const { project } = svc.agents.register({ name: 'otto', project: 'outbox' });
+    const projectId = project.id;
+    const t = svc.tasks.create({ projectId, title: 'T', subtasks: ['s'] });
+    const subtaskId = t.subtasks[0]!.id;
+    const checkpoints: { at: string; state: ReturnType<typeof plain>; label: string }[] = [];
+    const checkpoint = (label: string) => {
+      checkpoints.push({ at: iso(clock), state: plain(loadBoardState(db, projectId)), label });
+      tick();
+    };
+    checkpoint('created');
+    // The hook queued these writes while the server was down: their original time is now.
+    const original = iso(clock);
+    checkpoint('queued (server down)');
+    svc.tasks.addLinks(t.id, { files: ['live.ts'], commits: ['aaaaaaa'] });
+    svc.tasks.addLinks(t.id, { subtaskId, files: ['live-sub.ts'] });
+    checkpoint('live writes');
+    svc.tasks.addLinks(t.id, { files: ['queued.ts'], commits: ['bbbbbbb'] }, undefined, { at: original });
+    svc.tasks.addLinks(t.id, { subtaskId, files: ['queued-sub.ts'] }, undefined, { at: original });
+    checkpoint('replayed');
+    svc.tasks.addLinks(t.id, { files: ['later.ts'] });
+    checkpoint('later live write');
+
+    // The replayed rows are dated at the original time (feed order) and record when they were written.
+    const rows = svc.activity.listForTask(t.id, 50).filter((a) => a.type === 'links.changed');
+    const replayed = rows.filter((a) => a.createdAt === original);
+    expect(replayed).toHaveLength(2);
+    for (const r of replayed) expect(Date.parse(r.payload.recordedAt as string)).toBeGreaterThan(Date.parse(original));
+    expect(rows.filter((a) => a.createdAt !== original).every((a) => !('recordedAt' in a.payload))).toBe(true);
+
+    for (const cp of checkpoints) {
+      expect({ label: cp.label, state: plain(svc.timeTravel.reconstruct(projectId, cp.at)) }).toEqual({ label: cp.label, state: cp.state });
+    }
+  });
+
   it('treats statuses as opaque strings', () => {
     const state: BoardState = new Map();
     const { projectId } = buildHistory();
