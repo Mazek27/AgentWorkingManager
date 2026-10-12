@@ -299,19 +299,20 @@ const SUBAGENT_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Deletes subagent / pending files (`<sid>.subagents/`, `<sid>.pending/` of any session) older than 24 h: left
- * behind by a subagent whose SubagentStop never ran, or a call whose subagent never started. A directory is
- * removed once it is empty and itself older than 24 h (so a session that is using it is never raced). Called
- * from SessionStart. Never throws.
+ * behind by a subagent whose SubagentStop never ran, or a call whose subagent never started; subtask timer files
+ * (`<sid>.timers/`) after 7 days. A directory is removed once it is empty and itself that old (so a session that
+ * is using it is never raced). Called from SessionStart. Never throws.
  */
 export function pruneSubagentFiles(now = Date.now()) {
   let dirs;
   try {
-    dirs = readdirSync(stateDir()).filter((n) => n.endsWith('.subagents') || n.endsWith('.pending'));
+    dirs = readdirSync(stateDir()).filter((n) => n.endsWith('.subagents') || n.endsWith('.pending') || n.endsWith('.timers'));
   } catch {
     return;
   }
-  const old = (path) => now - statSync(path).mtimeMs > SUBAGENT_FILES_MAX_AGE_MS;
   for (const name of dirs) {
+    const maxAge = name.endsWith('.timers') ? SUBTASK_TIMER_MAX_AGE_MS : SUBAGENT_FILES_MAX_AGE_MS;
+    const old = (path) => now - statSync(path).mtimeMs > maxAge;
     const dir = join(stateDir(), name);
     try {
       for (const file of readdirSync(dir)) {
@@ -415,9 +416,8 @@ export function sessionActor(input, state = {}) {
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
  * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
- * the Stop hook already asked about), subtaskTimers ({subtaskId: {startedAt}}: subtasks this session set
- * in_progress, timed for their effort, see trackSubtaskTransitions), updatedAt. Missing/corrupt
- * file -> {}.
+ * the Stop hook already asked about), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
+ * files (`<sid>.timers/`, see trackSubtaskTransitions); the legacy key subtaskTimers is migrated there.
  */
 export function loadState(sessionId) {
   if (!sessionId) return {};
@@ -1149,48 +1149,131 @@ export function syncedTransitions(items, detail) {
   return out;
 }
 
+/** Directory of the session's subtask timers (one `<subtaskId>.json` per timed step, see trackSubtaskTransitions). */
+export function timerDir(sessionId) {
+  return join(stateDir(), `${safeName(sessionId)}.timers`);
+}
+
+const timerPath = (sessionId, subtaskId) => join(timerDir(sessionId), `${safeName(subtaskId)}.json`);
+
+/** Starts a timer unless one runs: exclusive create, so two hooks at once never reset or duplicate it. */
+function startTimer(sessionId, subtaskId, timer) {
+  try {
+    mkdirSync(timerDir(sessionId), { recursive: true });
+    writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+  } catch {
+    // already running (EEXIST) or unwritable
+  }
+}
+
+/** Removes a timer; true only for the caller whose unlink took it (a parallel hook gets false). */
+function takeTimer(sessionId, subtaskId) {
+  try {
+    unlinkSync(timerPath(sessionId, subtaskId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Moves the legacy state key `subtaskTimers` ({subtaskId: {startedAt}}, plugin <= 0.42) into timer files and clears
+ * it: a one-time upgrade of a session that ran an older plugin.
+ */
+function migrateLegacyTimers(sessionId, state, now) {
+  if (!state.subtaskTimers || typeof state.subtaskTimers !== 'object') return;
+  for (const [id, t] of Object.entries(loadSubtaskTimers(sessionId, { subtaskTimers: state.subtaskTimers }, now))) {
+    startTimer(sessionId, id, t);
+  }
+  saveState(sessionId, { subtaskTimers: null });
+}
+
+/**
+ * The session's running subtask timers, `{<subtaskId>: {startedAt, seenMeasuredAt?}}`: the timer files plus the
+ * legacy state key `subtaskTimers` of `state` (when given). Timer files older than 7 days are deleted and skipped.
+ */
+export function loadSubtaskTimers(sessionId, state = null, now = Date.now()) {
+  const timers = {};
+  if (!sessionId) return timers;
+  const fresh = (t) => {
+    const at = Date.parse(t && t.startedAt);
+    return Number.isFinite(at) && now - at <= SUBTASK_TIMER_MAX_AGE_MS;
+  };
+  const legacy = state && state.subtaskTimers && typeof state.subtaskTimers === 'object' ? state.subtaskTimers : {};
+  for (const [id, t] of Object.entries(legacy)) if (fresh(t)) timers[id] = { startedAt: t.startedAt };
+  let names = [];
+  try {
+    names = readdirSync(timerDir(sessionId));
+  } catch {
+    // none yet
+  }
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const file = join(timerDir(sessionId), name);
+    try {
+      const t = JSON.parse(readFileSync(file, 'utf8'));
+      if (!t || typeof t.subtaskId !== 'string') continue;
+      if (!fresh(t)) {
+        unlinkSync(file);
+        continue;
+      }
+      timers[t.subtaskId] = { startedAt: t.startedAt, ...('seenMeasuredAt' in t ? { seenMeasuredAt: t.seenMeasuredAt } : {}) };
+    } catch {
+      // vanished or corrupt
+    }
+  }
+  return timers;
+}
+
+/**
+ * True when a done transition carries a measurement someone else made during this timer's run (e.g. SubagentStop).
+ * Compares server timestamps only: the timer keeps the `effort.measuredAt` the server reported when the step went
+ * in_progress (`seenMeasuredAt`, null = unmeasured), and any other value now is a newer measurement, whatever the
+ * clock skew between the hook and the server. Timers without it (legacy, or a start without an effort field) fall
+ * back to comparing with the local start time.
+ */
+export function measuredDuringRun(timer, effort) {
+  const measuredAt = effort && typeof effort === 'object' && typeof effort.measuredAt === 'string' ? effort.measuredAt : null;
+  if (!measuredAt) return false;
+  if (timer && 'seenMeasuredAt' in timer) return measuredAt !== timer.seenMeasuredAt;
+  return Date.parse(measuredAt) >= Date.parse(timer && timer.startedAt);
+}
+
 /**
  * Times the session's subtasks from their status transitions (`[{subtaskId, status, effort?}]`, from AWM results the
- * session saw). State key `subtaskTimers: {<subtaskId>: {startedAt}}`: `in_progress` without a timer starts one,
- * `todo` drops it, `blocked` keeps it, `done` with a timer sends `PATCH /api/subtasks/:id {effort}` (seconds since
- * the start, tokens of `transcriptPath` in that window; queued in the outbox when the server is down) and drops it.
- * Never timed: subtasks of the session's running subagents (subagent-lifecycle measures them). The timer is dropped
- * without a PATCH when the transition's `effort` was measured at or after the timer's start (someone else measured
- * this run, e.g. SubagentStop) and when the session has no agentId. Timers older than 7 days are pruned. Returns the
- * number of effort writes attempted; a failed write is only logged (`debug`).
+ * session saw). One timer file per step (`<session>.timers/<subtaskId>.json`: {subtaskId, startedAt, seenMeasuredAt}),
+ * so parallel hooks never lose or bring back each other's timers: `in_progress` without a timer starts one (exclusive
+ * create), `todo` drops it, `blocked` keeps it, `done` with a timer takes it (unlink: only one hook wins) and sends
+ * `PATCH /api/subtasks/:id {effort}` (seconds since the start, tokens of `transcriptPath` in that window; queued in
+ * the outbox when the server is down). Never timed: subtasks of the session's running subagents (subagent-lifecycle
+ * measures them). The timer is dropped without a PATCH when someone else measured the step during the run
+ * (measuredDuringRun) and when the session has no agentId. Timers older than 7 days are pruned. Returns the number
+ * of effort writes attempted; a failed write is only logged (`debug`).
  */
 export async function trackSubtaskTransitions(sessionId, transitions, transcriptPath, { now = Date.now() } = {}) {
   if (!sessionId || !Array.isArray(transitions) || transitions.length === 0) return 0;
   const state = loadState(sessionId);
-  const saved = state.subtaskTimers && typeof state.subtaskTimers === 'object' && !Array.isArray(state.subtaskTimers) ? state.subtaskTimers : {};
-  const timers = {};
-  for (const [id, t] of Object.entries(saved)) {
-    const at = Date.parse(t && t.startedAt);
-    if (Number.isFinite(at) && now - at <= SUBTASK_TIMER_MAX_AGE_MS) timers[id] = t;
-  }
+  migrateLegacyTimers(sessionId, state, now);
   const subagentOwned = subagentSubtaskIds(sessionId);
   const finished = [];
   for (const tr of transitions) {
     const id = tr && typeof tr.subtaskId === 'string' ? tr.subtaskId : '';
     if (!id || subagentOwned.has(id)) continue;
     if (tr.status === 'in_progress') {
-      if (!timers[id]) timers[id] = { startedAt: new Date(now).toISOString() };
+      const seen = 'effort' in tr ? { seenMeasuredAt: (tr.effort && typeof tr.effort.measuredAt === 'string' && tr.effort.measuredAt) || null } : {};
+      startTimer(sessionId, id, { startedAt: new Date(now).toISOString(), ...seen });
     } else if (tr.status === 'todo') {
-      delete timers[id];
-    } else if (tr.status === 'done' && timers[id]) {
-      const { startedAt } = timers[id];
-      delete timers[id];
-      const measuredAt = tr.effort && typeof tr.effort === 'object' ? Date.parse(tr.effort.measuredAt) : NaN;
-      if (measuredAt >= Date.parse(startedAt)) {
+      takeTimer(sessionId, id);
+    } else if (tr.status === 'done') {
+      const timer = loadSubtaskTimers(sessionId, null, now)[id];
+      // Taken before sending: a hook killed mid-request never measures the same step twice.
+      if (!timer || !takeTimer(sessionId, id)) continue;
+      if (measuredDuringRun(timer, tr.effort)) {
         debug(`subtask ${id} was measured since its timer started; no effort sent`);
         continue;
       }
-      finished.push({ subtaskId: id, startedAt });
+      finished.push({ subtaskId: id, startedAt: timer.startedAt });
     }
-  }
-  // Saved before sending: a hook killed mid-request never measures the same step twice.
-  if (JSON.stringify(timers) !== JSON.stringify(saved)) {
-    saveState(sessionId, { subtaskTimers: Object.keys(timers).length > 0 ? timers : null });
   }
   if (finished.length > 0 && !state.agentId) {
     debug('no session agentId: subtask effort not sent');

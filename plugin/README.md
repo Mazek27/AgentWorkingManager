@@ -271,7 +271,6 @@ Per-session state is stored in `~/.awm/sessions/<session_id>.json`:
   "followUpsDue": { "<taskId>": { "title": "...", "remaining": "..." } }, "followUpsNudged": ["<taskId>"],
   "toastedQuestionIds": ["<questionId>"],
   "claudeTasks": { "3": "Write tests" }, "claudeTaskStatus": { "3": "in_progress" },
-  "subtaskTimers": { "<subtaskId>": { "startedAt": "..." } },
   "lastFinishedTask": { "id": "...", "title": "...", "at": "..." },
   "lastTestRun": { "taskId": "...", "ok": true, "at": "...", "summary": "tests: 751 passed, 0 failed (12.3 s) — vitest" },
   "dodEvidence": { "<taskId>": { "itemIds": ["<dodItemId>"], "at": "...", "summary": "..." } } }
@@ -279,7 +278,7 @@ Per-session state is stored in `~/.awm/sessions/<session_id>.json`:
 
 `lastTestRun` and `dodEvidence` come from `test-result` (see [Test evidence](#test-evidence)); `lastFinishedTask` from `capture-state` and `stop-reminder`, for the [gate](#gate).
 
-`subtaskTimers` are the session's subtasks in progress, timed for their effort (see `capture-state` / `todo-sync` in Hooks and [docs/CONTRACT.md](../docs/CONTRACT.md#subtask-effort)). Token counts come from the session transcript (`transcript_path`, streamed line by line; not read over 500 MB): the non-sidechain `assistant` lines with `message.usage` in the step's window, one per `message.id`; `inputTokens` = input + cache-creation tokens, `cacheReadTokens` separate; `model` = the `message.model` with the most output tokens (`<synthetic>` ignored). Overlapping in-progress steps each count the shared window.
+Subtask timers (`<session_id>.timers/<subtaskId>.json`: `{subtaskId, startedAt, seenMeasuredAt}`, one file per step so parallel hooks never lose or bring back a timer; a legacy `subtaskTimers` state key is moved there) are the session's subtasks in progress, timed for their effort (see `capture-state` / `todo-sync` in Hooks and [docs/CONTRACT.md](../docs/CONTRACT.md#subtask-effort)). Token counts come from the session transcript (`transcript_path`, streamed line by line; not read over 500 MB): the non-sidechain `assistant` lines with `message.usage` in the step's window, one per `message.id`; `inputTokens` = input + cache-creation tokens, `cacheReadTokens` separate; `model` = the `message.model` with the most output tokens (`<synthetic>` ignored). Overlapping in-progress steps each count the shared window.
 
 Next to each state file, `<session_id>.subagents/` holds one `<agent_id>.json` per running subagent (`{subtaskId, taskId, agentId (null when its registration failed or it is a tool-less agent), agentName, title, startedAt, handback?}`, deleted at `SubagentStop`) and `<session_id>.pending/` one `<tool_use_id>.json` per `Agent` / `Task` call not yet claimed by a `SubagentStart` (`{toolUseId, subagentType, description, prompt, at}`, pruned after 10 min). Per-entry files, not the session JSON, so parallel subagents never overwrite each other. `SessionStart` deletes files in these directories (of any session) older than 24 h, and a directory once it is empty and itself older than 24 h.
 
