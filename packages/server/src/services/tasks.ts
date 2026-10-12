@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   DEFAULT_PRIORITY,
+  subtaskSpecOf,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
@@ -62,7 +63,9 @@ import {
   dependencyRefs,
   decodeTaskCursor,
   dependentIds,
+  actualOfTask,
   effortTotals,
+  subtaskActuals,
   inProgressOf,
   liveTask,
   needsInputTask,
@@ -202,9 +205,9 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -300,6 +303,7 @@ export function createTasksService(
     if (!task) return null;
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     const subs = subtasksOf(db, id);
+    const actual = actualOfTask(db, task);
     return {
       ...task,
       notes: notesOf(db, id),
@@ -312,6 +316,9 @@ export function createTasksService(
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
       effort: effortTotals(subs),
+      actualMinutes: actual?.minutes ?? null,
+      actualSource: actual?.source ?? null,
+      subtaskActualMinutes: subtaskActuals(db, id, subs),
     };
   }
 
@@ -682,12 +689,13 @@ export function createTasksService(
         externalRef: opts.externalRef ?? null,
         milestoneId,
         priority: input.priority ?? DEFAULT_PRIORITY,
+        estimate: input.estimate ?? null,
       })
       .returning()
       .get();
     for (const l of taskLabelList) db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
-    const titles = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])];
+    const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -695,9 +703,10 @@ export function createTasksService(
         type: 'task.created',
         payload: {
           title: task.title,
-          subtaskCount: titles.length,
+          subtaskCount: steps.length,
           status: task.status,
           priority: task.priority,
+          ...(task.estimate !== null ? { estimate: task.estimate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
@@ -707,14 +716,14 @@ export function createTasksService(
       },
       { emit: opts.emit },
     );
-    const subtaskIds = titles.map((title, i) => {
+    const subtaskIds = steps.map(({ title, estimate }, i) => {
       const sub = db
         .insert(subtasks)
-        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts })
+        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts, estimate })
         .returning()
         .get();
       deps.activity.record(
-        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } },
+        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}) } },
         { emit: false },
       );
       return sub.id;

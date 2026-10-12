@@ -382,6 +382,67 @@ describe('subtasks', () => {
   });
 });
 
+describe('estimates and actual time', () => {
+  const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
+
+  it('stores estimates on create (task and {title, estimate} steps) and update; null clears; logged in activity', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', estimate: 'M', subtasks: ['a', { title: 'b', estimate: 45 }] }, { agentId: agent.id });
+    expect(t.estimate).toBe('M');
+    expect(t.subtasks.map((s) => s.estimate)).toEqual([null, 45]);
+    expect(t.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ estimate: 'M' });
+
+    const updated = svc.tasks.update(t.id, { estimate: 90 }, { agentId: agent.id });
+    expect(updated.estimate).toBe(90);
+    expect(updated.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['estimate'], before: { estimate: 'M' } } });
+    expect(svc.tasks.update(t.id, { estimate: null }).estimate).toBeNull();
+
+    const sub = svc.subtasks.update(t.subtasks[0]!.id, { estimate: 'XL' });
+    expect(sub.estimate).toBe('XL');
+    expect(svc.tasks.list(project.id)[0]!.estimate).toBeNull();
+    expect(() => UpdateTaskInput.parse({ estimate: 'XXL' })).toThrow();
+    expect(() => UpdateTaskInput.parse({ estimate: 0 })).toThrow();
+  });
+
+  it('actualMinutes = time in_progress (blocked time excluded), else the summed subtask effort', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-05-01T10:00:00.000Z');
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', estimate: 'S', subtasks: ['a', 'b'] });
+    const other = svc.tasks.create({ projectId: project.id, title: 'U', subtasks: ['x'] });
+    expect(svc.tasks.get(t.id)).toMatchObject({ actualMinutes: null, actualSource: null, subtaskActualMinutes: {} });
+
+    svc.tasks.claim(t.id, agent.id);
+    at('2026-05-01T10:30:00.000Z');
+    svc.tasks.update(t.id, { status: 'blocked' }, { agentId: agent.id });
+    at('2026-05-01T12:00:00.000Z');
+    svc.tasks.update(t.id, { status: 'in_progress' }, { agentId: agent.id });
+    at('2026-05-01T12:15:00.000Z');
+    svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
+    at('2026-05-01T15:00:00.000Z');
+    expect(svc.tasks.get(t.id)).toMatchObject({ actualMinutes: 45, actualSource: 'activity' });
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)?.actualMinutes).toBe(45);
+
+    // Never in progress: the measured effort of its subtasks.
+    svc.subtasks.update(other.subtasks[0]!.id, { effort: { seconds: 600 } });
+    expect(svc.tasks.get(other.id)).toMatchObject({ actualMinutes: 10, actualSource: 'effort' });
+  });
+
+  it('subtaskActualMinutes: measured effort first, else time in_progress', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-05-01T10:00:00.000Z');
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
+    const [a, b] = t.subtasks;
+    svc.subtasks.update(a!.id, { status: 'in_progress' }, { agentId: agent.id });
+    at('2026-05-01T10:20:00.000Z');
+    svc.subtasks.update(a!.id, { status: 'done' }, { agentId: agent.id });
+    svc.subtasks.update(b!.id, { status: 'in_progress', effort: { seconds: 300 } }, { agentId: agent.id });
+    at('2026-05-01T11:00:00.000Z');
+    expect(svc.tasks.get(t.id)!.subtaskActualMinutes).toEqual({ [a!.id]: 20, [b!.id]: 5 });
+  });
+});
+
 describe('subtask effort', () => {
   it('stores the effort stamped with measuredAt + agent, records subtask.updated, never changes a status', () => {
     vi.useFakeTimers({ toFake: ['Date'] });

@@ -13,8 +13,8 @@ import { isStaleReplay, subtaskStamp } from './replay.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
-type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position'>>;
-const PATCHABLE = ['title', 'notes', 'position'] as const;
+type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position' | 'estimate'>>;
+const PATCHABLE = ['title', 'notes', 'position', 'estimate'] as const;
 
 export type SubtasksService = ReturnType<typeof createSubtasksService>;
 

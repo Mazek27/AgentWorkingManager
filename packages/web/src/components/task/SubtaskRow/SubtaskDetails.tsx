@@ -8,6 +8,7 @@ import { LinkList } from '@/components/task/LinkList';
 import { NoteHistory } from '@/components/task/NoteHistory';
 import { NotesEditor } from '@/components/task/NotesEditor';
 import { STATUS_OPTIONS } from '@/components/task/statusOptions';
+import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
@@ -15,7 +16,7 @@ import { removeLinkPatch } from '@/lib/links';
 import { SubtaskEntries } from './SubtaskEntries';
 
 /**
- * Expanded details of a subtask row: status select and Move to trash, then the notes (rendered, Edit notes,
+ * Expanded details of a subtask row: status and estimate selects and Move to trash, then the notes (rendered, Edit notes,
  * history), the subtask's note entries and the linked files / commits (add via add-links, unlink via PATCH with the
  * filtered list).
  */
@@ -55,6 +56,16 @@ export function SubtaskDetails({
             options={STATUS_OPTIONS}
             disabled={readOnly}
             onValueChange={onStatusChange}
+          />
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-muted">
+          Estimate
+          <EstimateSelect
+            aria-label="Subtask estimate"
+            className="text-xs leading-normal"
+            value={subtask.estimate ?? null}
+            disabled={readOnly || update.isPending}
+            onValueChange={(estimate) => update.mutate({ ...ids, patch: { estimate } })}
           />
         </label>
         <Tip content="Move subtask to the trash">
