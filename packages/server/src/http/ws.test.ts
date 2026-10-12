@@ -19,7 +19,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
-import type { WsHubOptions } from './ws.js';
+import { rpcPath, WsHub, type WsHubOptions } from './ws.js';
 
 const TOKEN = 'test-token-abcdefghijklmnop';
 const tokenAuth: AuthConfig = { token: TOKEN, source: 'flag', requireLoopback: true };
@@ -321,5 +321,94 @@ describe('GET /api/ws', () => {
     await a.next();
     app.ws.hub.closeAll(1012, 'restart');
     expect(await a.closed).toBe(1012);
+  });
+});
+
+describe('reads over the socket (req / res)', () => {
+  /** Sends `req` and returns the matching `res` (other messages are skipped). */
+  async function read(c: Conn, id: string, path: string, extra: Record<string, unknown> = {}) {
+    c.send({ type: 'req', id, method: 'GET', path, ...extra });
+    for (;;) {
+      const msg = await c.next();
+      if (msg.type === 'res' && msg.id === id) return msg;
+    }
+  }
+
+  it('serves GET /api/meta and a project list with bearer auth, like REST', async () => {
+    const { port, app, services } = await startStack({ auth: tokenAuth });
+    services.projects.create({ name: 'Alpha' });
+    const c = connect(port, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect((await c.next()).type).toBe('hello');
+    const meta = await read(c, 'm1', '/api/meta');
+    expect(meta).toMatchObject({ type: 'res', id: 'm1', status: 200, body: { name: 'awm', features: { ws: true, wsReads: true } } });
+    const projects = await read(c, 'p1', '/api/projects?limit=10');
+    expect(projects.status).toBe(200);
+    expect(JSON.stringify(projects.body)).toContain('Alpha');
+    const rest = await app.request('/api/projects?limit=10', { headers: { host: 'localhost:4000', authorization: `Bearer ${TOKEN}` } });
+    expect(projects.body).toEqual(await rest.json());
+    // a missing resource keeps its REST status and error body
+    expect(await read(c, 'nf', '/api/tasks/nope')).toMatchObject({ status: 404, body: { error: expect.any(String) } });
+  });
+
+  it('runs as the socket user: a revoked token answers 401 on the next read', async () => {
+    const { port, services } = await startStack({ auth: tokenAuth });
+    const { user, token } = services.users.create({ name: 'Vic', role: 'viewer' });
+    const c = connect(port, { headers: { authorization: `Bearer ${token}` } });
+    await c.next();
+    expect(await read(c, 'me', '/api/auth/me')).toMatchObject({ status: 200, body: { user: { name: 'Vic' } } });
+    services.users.issueToken(user.id);
+    expect(await read(c, 'me2', '/api/meta')).toMatchObject({ status: 401, body: { error: 'Unauthorized' } });
+  });
+
+  it('refuses non-GET (405), paths outside /api/ (400) and live / push endpoints (406)', async () => {
+    const { port } = await startStack();
+    const c = connect(port);
+    await c.next();
+    expect(await read(c, 'a', '/api/projects', { method: 'POST' })).toMatchObject({ status: 405 });
+    expect(await read(c, 'b', '/index.html')).toMatchObject({ status: 400 });
+    expect(await read(c, 'c', '/api/../index.html')).toMatchObject({ status: 400 });
+    expect(await read(c, 'd', '/api/ws')).toMatchObject({ status: 406 });
+    expect(await read(c, 'e', '/api/events')).toMatchObject({ status: 406 });
+    expect(await read(c, 'f', '/api/push/vapid')).toMatchObject({ status: 406 });
+    // the socket still works
+    c.send({ type: 'ping' });
+    expect(await c.next()).toEqual({ type: 'pong' });
+  });
+
+  it('answers an invalid req (missing id, path too long) and an oversized frame with error', async () => {
+    const { port } = await startStack();
+    const c = connect(port);
+    await c.next();
+    c.send({ type: 'req', method: 'GET', path: '/api/meta' });
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'invalid_message' });
+    c.send({ type: 'req', id: 'x', method: 'GET', path: `/api/${'a'.repeat(3000)}` });
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'invalid_message' });
+    c.send({ type: 'ping', pad: 'x'.repeat(70_000) });
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'invalid_message' });
+  });
+
+  it('caps the requests in flight per socket with res 429', async () => {
+    const hub = new WsHub(new EventBus(), { maxInflight: 2 });
+    const sent: WsServerMessage[] = [];
+    const fake = { readyState: 1, OPEN: 1, send: (d: string) => sent.push(JSON.parse(d)), on: () => {}, close: () => {}, ping: () => {}, terminate: () => {} };
+    const release: Array<() => void> = [];
+    const dispatch = () => new Promise<Response>((r) => release.push(() => r(Response.json({ ok: true }))));
+    const client = hub.open(fake as unknown as WebSocket, 'k', dispatch)!;
+    for (const id of ['1', '2', '3']) hub.message(client, JSON.stringify({ type: 'req', id, method: 'GET', path: '/api/meta' }));
+    expect(sent.at(-1)).toMatchObject({ type: 'res', id: '3', status: 429 });
+    release.forEach((r) => r());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent.filter((m) => m.type === 'res' && m.status === 200).map((m) => (m as { id: string }).id).sort()).toEqual(['1', '2']);
+    hub.message(client, JSON.stringify({ type: 'req', id: '4', method: 'GET', path: '/api/meta' }));
+    expect(release).toHaveLength(3);
+    hub.dispose();
+  });
+
+  it('rpcPath normalises and keeps the query string', () => {
+    expect(rpcPath('/api/tasks?x=1&y=2')).toBe('/api/tasks?x=1&y=2');
+    expect(rpcPath('/api/a/../b')).toBe('/api/b');
+    expect(rpcPath('/api/../x')).toBeNull();
+    expect(rpcPath('//evil.example/api/x')).toBeNull();
+    expect(rpcPath('/api\\..\\x')).toBeNull();
   });
 });

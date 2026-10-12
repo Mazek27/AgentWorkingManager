@@ -32,7 +32,13 @@ export const MetaSchema = z.object({
   serverVersion: z.string(),
   protocolVersion: z.number().int(),
   /** Optional server features (absent on servers older than the WebSocket endpoint). */
-  features: z.object({ ws: z.boolean() }).optional(),
+  features: z
+    .object({
+      ws: z.boolean(),
+      /** GET reads as `req` / `res` messages over `/api/ws` (CONTRACT "Reads over WebSocket"); absent on older servers. */
+      wsReads: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
@@ -3303,6 +3309,17 @@ export const WS_RESUME_BUFFER_MS = 5 * 60_000;
 /** Heartbeat interval (server ping frames, client app-level `ping`). */
 export const WS_HEARTBEAT_MS = 25_000;
 
+/** Reads over WebSocket (`req` / `res`): max requests one socket may have in flight; more get `res` 429. */
+export const WS_RPC_MAX_INFLIGHT = 16;
+/** Max length of a `req` path (with its query string). */
+export const WS_RPC_MAX_PATH = 2048;
+/** Max size of one inbound text frame in characters; a larger one gets `error` (the socket stays open). */
+export const WS_MAX_FRAME_CHARS = 65_536;
+/** Request headers a `req` may carry (others are dropped). */
+export const WS_RPC_REQUEST_HEADERS = ['accept', 'if-none-match'] as const;
+/** Response headers copied into `res.headers` (lower case). */
+export const WS_RPC_RESPONSE_HEADERS = ['etag', 'retry-after', 'last-modified'] as const;
+
 /** Client -> server. */
 export const WsClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -3317,6 +3334,19 @@ export const WsClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('resume'),
     instanceId: z.string().min(1),
     seq: z.number().int().nonnegative(),
+  }),
+  /**
+   * A read over the socket, answered by `res` with the same `id`. Only `GET` of a JSON endpoint under `/api/` is
+   * served (else `res` 405 / 400 / 406); it runs through the same guards as REST with the upgrade's credentials.
+   */
+  z.object({
+    type: z.literal('req'),
+    /** Correlation id chosen by the client, echoed in `res`. */
+    id: z.string().min(1).max(64),
+    method: z.string().min(1).max(16),
+    /** Starts with `/api/`; may carry a query string. */
+    path: z.string().min(1).max(WS_RPC_MAX_PATH),
+    headers: z.record(z.string(), z.string().max(1024)).optional(),
   }),
 ]);
 export type WsClientMessage = z.infer<typeof WsClientMessageSchema>;
@@ -3341,6 +3371,14 @@ export const WsServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('resync'), reason: z.string() }),
   z.object({ type: z.literal('pong') }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
+  /** The answer to `req` `id`: the HTTP status, selected headers and the parsed JSON body (null when empty). */
+  z.object({
+    type: z.literal('res'),
+    id: z.string().min(1),
+    status: z.number().int().min(100).max(599),
+    headers: z.record(z.string(), z.string()).optional(),
+    body: z.unknown(),
+  }),
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessageSchema>;
 
