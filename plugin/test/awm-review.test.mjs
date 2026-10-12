@@ -700,12 +700,13 @@ describe('awm-review skill', () => {
     }
   });
 
-  it('tells the reviewer to pass a temp file and only offers quoted stdin fallbacks', () => {
-    expect(text).toContain('--findings "<file>"');
-    expect(text).toContain("<<'EOF'");
-    expect(text).toContain("@'");
-    expect(text).toContain('UTF8Encoding $false');
-    expect(text).not.toMatch(/--findings -\n/);
+  it('the reviewer agent passes a temp file and only offers quoted stdin fallbacks', () => {
+    const agent = readFileSync(join(PLUGIN, 'agents', 'reviewer.md'), 'utf8');
+    expect(agent).toContain('--findings "<file>"');
+    expect(agent).toContain("<<'EOF'");
+    expect(agent).toContain("@'");
+    expect(agent).toContain('UTF8Encoding $false');
+    expect(agent).not.toMatch(/--findings -\n/);
   });
 
   it('documents the arguments, the script location rule, the subagent hand-off and the fix loop; no protocol number', () => {

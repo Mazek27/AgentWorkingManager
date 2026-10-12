@@ -64,8 +64,22 @@ describe('delegation marker', () => {
 describe('buildBrief', () => {
   const task = { id: 't1', title: 'Agent roles' };
 
-  it('own task: marker first, the role, claim / finish with update_task done + summary', () => {
-    const text = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
+  it('implementer: only the marker and the scope line (the awm:implementer agent carries the rules)', () => {
+    const own = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
+    expect(own).toBe('AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".');
+    const sub = buildBrief({ task, subtask: { id: 's2', title: 'Step' }, role: 'implementer' });
+    expect(sub).toBe(
+      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".',
+    );
+    expect(parseDelegateMarker(sub)).toEqual({ taskId: 't1', subtaskId: 's2', role: 'implementer' });
+  });
+
+  it('other roles keep the full header without --full', () => {
+    expect(buildBrief({ task, role: 'planner' })).toContain('claim_task t1');
+  });
+
+  it('own task (full header): marker first, the role, claim / finish with update_task done + summary', () => {
+    const text = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager', full: true });
     const lines = text.split('\n');
     expect(lines[0]).toBe('AWM-Delegate: task=t1 role=implementer');
     expect(parseDelegateMarker(text)).toEqual({ taskId: 't1', subtaskId: null, role: 'implementer' });
@@ -167,6 +181,18 @@ describe('awm-delegate.mjs brief', () => {
     expect(requests.every((q) => q.method === 'GET')).toBe(true);
   });
 
+  it('implementer: the short header; --full gives the full one', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'AgentWorkingManager' }];
+    const slim = await runDelegate(['brief', '--task', 't1', '--role', 'implementer']);
+    expect(slim.code).toBe(0);
+    expect(slim.stdout.trim().split('\n')).toHaveLength(3);
+    expect(slim.stdout).not.toContain('claim_task');
+    const full = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--full']);
+    expect(full.code).toBe(0);
+    expect(full.stdout).toContain('claim_task t1');
+  });
+
   it('prints the header for a subtask; a subtask of another task is a usage error', async () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
     routes['GET /api/projects/p1'] = () => [500, { error: 'boom' }];
@@ -217,6 +243,8 @@ describe('awm-delegate skill', () => {
     expect(text).toContain('get_task <taskId>');
     expect(text).toContain('summary');
     expect(text).toContain('hooks.subagents: false');
+    expect(text).toContain('`awm:implementer`');
+    expect(text).toContain('--full');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
   });
 });
