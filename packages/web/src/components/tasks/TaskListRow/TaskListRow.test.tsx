@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '@awm/shared';
-import { selectedRowClass } from '@/components/ui/Card';
 import type { ChipTask } from '@/components/tasks/TaskChips';
 import { TaskListRow } from './TaskListRow';
 
@@ -50,7 +49,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   ...extra,
 });
 
-const render = (t: ChipTask, props: { selected?: boolean; reorderable?: boolean } = {}) =>
+const render = (t: ChipTask, props: { reorderable?: boolean } = {}) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <TaskListRow task={t} {...props} />
@@ -82,16 +81,6 @@ describe('TaskListRow', () => {
   it('shows the notes icon in the chip column when the task has notes', () => {
     expect(render(task({ hasNotes: true }))).toContain('aria-label="Has notes"');
     expect(render(task())).not.toContain('Has notes');
-  });
-
-  it('marks the selected row with the inset bar and aria-current', () => {
-    const html = render(task(), { selected: true });
-    expect(html).toContain(selectedRowClass);
-    expect(html).toContain('aria-current="true"');
-    expect(html).toContain('data-selected="true"');
-    const plain = render(task());
-    expect(plain).not.toContain(selectedRowClass);
-    expect(plain).not.toContain('aria-current');
   });
 
   it('renders done tasks in the body colour without the agent dot, and links straight to an open question', () => {

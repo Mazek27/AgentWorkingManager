@@ -27,7 +27,7 @@ export interface SidebarProps {
   liveCount: number;
   /** SSE connection state of the "Live updates" footer. */
   status: LiveStatus;
-  /** Footer controls (theme, notifications, shortcuts); omitted in tests and in the mobile sheet copy. */
+  /** Footer controls (search, theme, notifications); omitted in tests and in the mobile sheet copy. */
   controls?: ReactNode;
   /** The signed-in user's footer line (AccountFooter); omitted when anonymous. */
   account?: ReactNode;

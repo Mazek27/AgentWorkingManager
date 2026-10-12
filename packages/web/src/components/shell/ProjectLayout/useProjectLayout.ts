@@ -9,8 +9,6 @@ export interface ProjectOutletContext {
   agents: Agent[];
   /** The tab the current route belongs to. */
   tab: ProjectTab | null;
-  /** Opens the "New task" modal owned by the layout (the header button and the `n` hotkey). */
-  openNewTask: () => void;
 }
 
 /** The layout's context, for pages rendered inside `ProjectLayout`. */

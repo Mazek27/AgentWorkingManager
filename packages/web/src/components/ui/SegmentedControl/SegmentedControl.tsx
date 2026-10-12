@@ -6,7 +6,7 @@ export type SegmentedOption<T extends string> = {
   id: T;
   /** Counts are part of the label: `Open · 3`, `All 8`. */
   label: ReactNode;
-  /** Tooltip (e.g. the hotkey). */
+  /** Tooltip. */
   tip?: string;
 };
 

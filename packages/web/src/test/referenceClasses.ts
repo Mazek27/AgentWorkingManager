@@ -22,7 +22,7 @@ export const btnGhostPurple = `${btnBase} border border-purple-border bg-surface
 export const btnLink =
   'inline-flex items-center gap-1 text-[13px] text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50';
 
-/** Small icon button (sidebar footer: theme, notifications, shortcuts). */
+/** Small icon button (sidebar footer: search, theme, notifications). */
 export const btnIcon =
   'inline-flex size-7 items-center justify-center rounded-ctl text-muted transition-colors hover:bg-bg hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 

@@ -5,7 +5,7 @@ import { OptionButtons } from './OptionButtons';
 const buttonsOf = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
 
 describe('OptionButtons', () => {
-  it('marks the selected option with aria-pressed and the purple border, one keycap per option', () => {
+  it('marks the selected option with aria-pressed and the purple border', () => {
     const html = renderToStaticMarkup(
       <OptionButtons options={['Skip unmapped labels', 'Create the task']} selected="Create the task" onSelect={() => {}} />,
     );
@@ -15,8 +15,7 @@ describe('OptionButtons', () => {
     expect(buttons[0]).not.toContain('border-purple');
     expect(buttons[1]).toContain('aria-pressed="true"');
     expect(buttons[1]).toContain('border-purple');
-    expect(html).toMatch(/<kbd[^>]*>1<\/kbd>/);
-    expect(html).toMatch(/<kbd[^>]*>2<\/kbd>/);
+    expect(html).not.toContain('<kbd');
     expect(html).toContain('role="group"');
   });
 

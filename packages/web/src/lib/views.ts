@@ -61,19 +61,6 @@ export function defaultViewRedirect(
   return href === projectTabHref(projectId, where.tab) ? null : href;
 }
 
-/** Views whose name contains the text (case-insensitive); an empty text keeps all. */
-export function filterViews<V extends Pick<SavedView, 'name'>>(views: readonly V[], text: string): V[] {
-  const q = text.trim().toLowerCase();
-  return q ? views.filter((v) => v.name.toLowerCase().includes(q)) : [...views];
-}
-
-/** ArrowDown / ArrowUp over `length` items, clamped (no wrap); -1 = nothing yet. */
-export function moveIndex(index: number, key: 'ArrowDown' | 'ArrowUp', length: number): number {
-  if (length === 0) return -1;
-  if (key === 'ArrowDown') return Math.min(index + 1, length - 1);
-  return Math.max(index - 1, 0);
-}
-
 /** The sidebar's `views` prop for the active project (`active` = the page shows exactly that view). */
 export interface SidebarViews {
   projectId: string;

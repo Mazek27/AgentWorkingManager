@@ -1,5 +1,5 @@
 import type { Timeline } from '@awm/shared';
-import { useHotkeys } from '@/hooks/useHotkeys';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { axisTicks, laneKey, type ActiveSession, type Win } from '@/lib/timeline';
 import { TimelineLane } from './TimelineLane';
 
@@ -24,7 +24,7 @@ export function TimelineChart({
   active: ActiveSession | null;
   onActiveChange: (a: ActiveSession | null) => void;
 }) {
-  useHotkeys({ Escape: () => (active ? onActiveChange(null) : false) });
+  useEscapeKey(() => (active ? onActiveChange(null) : false));
   const ticks = axisTicks(win.fromMs, win.toMs);
 
   return (

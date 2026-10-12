@@ -7,9 +7,8 @@ import { useNotifier } from '@/hooks/useNotifications';
 import { useTick } from '@/hooks/useTick';
 import { activeProjectTab, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav';
 import { sidebarViews } from '@/lib/views';
-import { CommandPalette, SearchButton, useCommandPalette } from '@/components/shell/CommandPalette';
+import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
 import { NotificationSettings } from '@/components/shell/NotificationSettings';
-import { ShortcutHelp } from '@/components/shell/ShortcutHelp';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { MobileTopBar } from '@/components/shell/MobileTopBar';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
@@ -32,7 +31,7 @@ export function AppShell() {
   const me = useMe();
   const signOut = useSignOut();
   const account = <AccountFooter me={me.data} onSignOut={() => signOut.mutate()} signingOut={signOut.isPending} />;
-  const palette = useCommandPalette();
+  const palette = useDisclosure();
 
   // The sheet closes on navigation; Radix closes it on Escape and on the overlay.
   const { setOpen: setNavOpen } = nav;
@@ -83,7 +82,6 @@ export function AppShell() {
           controls={
             <>
               <SearchButton onClick={palette.onOpen} />
-              <ShortcutHelp />
               <ThemeToggle />
               <NotificationSettings />
             </>

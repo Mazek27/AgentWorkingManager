@@ -35,11 +35,9 @@ export function ProjectHeader({
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <AgentPresence agents={agents} />
           {onNewTask && (
-            <Tip content="New task (n)">
-              <Button variant="primary" onClick={onNewTask}>
-                New task
-              </Button>
-            </Tip>
+            <Button variant="primary" onClick={onNewTask}>
+              New task
+            </Button>
           )}
         </div>
       )}

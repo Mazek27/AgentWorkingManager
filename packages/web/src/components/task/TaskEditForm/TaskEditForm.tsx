@@ -13,7 +13,7 @@ import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDr
 /**
  * Edit mode of the task page header: title input + description textarea with Save / Cancel. The draft and the base
  * it is compared against are captured when the form mounts, so an SSE refresh of the task never clobbers the draft.
- * Esc cancels, Ctrl/Cmd+Enter (and Enter in the title) saves; an error keeps the form open.
+ * Esc cancels, Enter in the title saves; an error keeps the form open.
  */
 export function TaskEditForm({ task, onClose }: { task: TaskDetail; onClose: () => void }) {
   const update = useUpdateTask();
@@ -47,7 +47,7 @@ export function TaskEditForm({ task, onClose }: { task: TaskDetail; onClose: () 
       aria-label="Edit task"
       className="flex max-w-[760px] flex-col gap-3"
       onSubmit={onSubmit}
-      onKeyDown={editorKeyDown({ onSave: save, onCancel: onClose })}
+      onKeyDown={editorKeyDown({ onCancel: onClose })}
     >
       <FormField id="task-edit-title" label="Title">
         <Input
@@ -79,7 +79,6 @@ export function TaskEditForm({ task, onClose }: { task: TaskDetail; onClose: () 
         <Button onClick={onClose} disabled={update.isPending}>
           Cancel
         </Button>
-        <span className="text-xs text-muted">Ctrl+Enter to save, Esc to cancel</span>
       </div>
     </form>
   );

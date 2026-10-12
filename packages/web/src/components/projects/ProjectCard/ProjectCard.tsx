@@ -1,7 +1,6 @@
 import { projectRoots, type Agent } from '@awm/shared';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
-import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { agentsSummary, lastActiveAt } from '@/lib/agents';
 import { taskCountsRow } from '@/lib/projects';
 import { Badge } from '@/components/ui/Badge';
@@ -25,14 +24,11 @@ export function ProjectCard({
   project,
   agents = [],
   now = Date.now(),
-  selected = false,
 }: {
   project: ProjectWithCounts;
   agents?: ReadonlyArray<Agent>;
   now?: number;
-  selected?: boolean;
 }) {
-  const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const c = project.taskCounts;
   // With several checkouts (CONTRACT "Root paths") the one for this browser's OS; the tooltip lists them all.
   const roots = projectRoots(project);
@@ -42,12 +38,8 @@ export function ProjectCard({
   const active = timeAgo(lastActiveAt(project, agents), now);
   return (
     <Link
-      ref={ref}
       to={`/projects/${encodeURIComponent(project.id)}`}
-      aria-current={selected ? 'true' : undefined}
-      data-selected={selected || undefined}
       className={cardVariants({
-        selected,
         className:
           'flex min-w-0 flex-col gap-3 p-[18px] text-fg transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
       })}

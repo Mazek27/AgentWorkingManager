@@ -1,6 +1,8 @@
 # Web components refactor: shadcn/ui, one folder per component, dedupe (WCR)
 
 Status: **implemented** (WCR-2 … WCR-11, 2026-10-08; summary in section 15). Integration branch: `refactor/web-components` (from `main` @ d842265, `main` @ 7c86a73 merged in WCR-11). One PR to `main` (WCR-11).
+Keyboard shortcuts (`useHotkeys`, `lib/shortcuts.ts`, `ShortcutHelp`, `ShortcutsFooter`, `Keycap size="md"`) were removed on
+2026-10-12 (task `7mSBX79gGyKk`); sections that mention them describe the state at the time.
 AWM: parent task `NBTnV952C2xO`, spec task `vWzXTf4akyx1`, baseline screenshots `apgdjaInXOwX` (WCR-0).
 
 All paths are relative to `packages/web/` unless they start with `docs/`, `packages/` or the repo root. "Today" means the

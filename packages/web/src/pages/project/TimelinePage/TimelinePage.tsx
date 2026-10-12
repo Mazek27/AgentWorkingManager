@@ -12,7 +12,6 @@ import { TimeTravelScrubber } from '@/components/timeTravel/TimeTravelScrubber';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { useHotkeys } from '@/hooks/useHotkeys';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { formatDuration } from '@/lib/format';
@@ -33,7 +32,6 @@ export function TimelinePage() {
   const [active, setActive] = useState<ActiveSession | null>(null);
 
   const titles = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t.title])), [tasks.data]);
-  useHotkeys(Object.fromEntries(TIMELINE_RANGES.map((r, i) => [String(i + 1), () => setRange(r.id)])));
 
   const data = timeline.data;
   const win = data ? chartWindow(data, tick) : null;
@@ -45,7 +43,7 @@ export function TimelinePage() {
       <TabBarSlot>
         <SegmentedControl
           aria-label="Time range"
-          options={TIMELINE_RANGES.map((r, i) => ({ id: r.id, label: r.label, tip: `Last ${r.label} (${i + 1})` }))}
+          options={TIMELINE_RANGES.map((r) => ({ id: r.id, label: r.label, tip: `Last ${r.label}` }))}
           value={range}
           onChange={setRange}
         />

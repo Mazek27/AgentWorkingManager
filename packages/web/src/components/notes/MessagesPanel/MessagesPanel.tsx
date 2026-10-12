@@ -60,7 +60,7 @@ export function MessagesPanel({ projectId, agents }: { projectId: string; agents
     send();
   };
 
-  const onKeyDown = editorKeyDown({ onSave: send, save: 'enter' });
+  const onKeyDown = editorKeyDown({ onSave: send });
 
   return (
     <div className="flex flex-col gap-3.5">

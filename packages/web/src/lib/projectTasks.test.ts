@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskIndex } from '@awm/shared';
-import { NO_COUNTS, archivableCount, moreFiltersCount, navColumns, reorderHint, taskIndexOf } from './projectTasks';
+import { NO_COUNTS, archivableCount, moreFiltersCount, reorderHint, taskIndexOf } from './projectTasks';
 import { EMPTY_FILTERS, type UiFilters } from './taskFilters';
 
 const t = (id: string, status: 'todo' | 'in_progress' | 'blocked' | 'done', extra: Partial<{ orphaned: boolean; openQuestions: number; archivedAt: string | null }> = {}) => ({
@@ -34,23 +34,6 @@ describe('taskIndexOf', () => {
     ];
     const index = taskIndexOf(entries);
     expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });
-  });
-});
-
-describe('navColumns', () => {
-  const visible = [t('d1', 'done'), t('t1', 'todo'), t('p1', 'in_progress'), t('t2', 'todo')];
-
-  it('is one column (visible order) for the list', () => {
-    expect(navColumns('list', visible, false)).toEqual([['d1', 't1', 'p1', 't2']]);
-  });
-
-  it('is one column per board status, in board order, for the board', () => {
-    expect(navColumns('board', visible, false)).toEqual([['t1', 't2'], ['p1'], [], [], ['d1']]);
-  });
-
-  it('selects nothing while the trash is open', () => {
-    expect(navColumns('board', visible, true)).toEqual([[]]);
-    expect(navColumns('list', visible, true)).toEqual([[]]);
   });
 });
 

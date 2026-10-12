@@ -1,45 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { editorKeyDown, type KeyLike } from './editorKeys';
 
-type Mods = Partial<Pick<KeyLike, 'ctrlKey' | 'metaKey' | 'shiftKey'>>;
-
-function key(k: string, mods: Mods = {}, composing = false) {
+function key(k: string, shiftKey = false, composing = false) {
   const preventDefault = vi.fn();
-  const e: KeyLike = {
-    key: k,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    ...mods,
-    preventDefault,
-    nativeEvent: { isComposing: composing },
-  };
+  const e: KeyLike = { key: k, shiftKey, preventDefault, nativeEvent: { isComposing: composing } };
   return { e, preventDefault };
 }
 
 describe('editorKeyDown', () => {
-  it('mod+enter (default): Ctrl/Cmd+Enter saves, plain Enter does not', () => {
+  it('Enter saves unless Shift is held or an IME is composing', () => {
     const onSave = vi.fn();
     const handle = editorKeyDown({ onSave });
-    const plain = key('Enter');
-    handle(plain.e);
+    handle(key('Enter', true).e);
+    handle(key('Enter', false, true).e);
     expect(onSave).not.toHaveBeenCalled();
-    expect(plain.preventDefault).not.toHaveBeenCalled();
-    const ctrl = key('Enter', { ctrlKey: true });
-    handle(ctrl.e);
-    handle(key('Enter', { metaKey: true }).e);
-    expect(onSave).toHaveBeenCalledTimes(2);
-    expect(ctrl.preventDefault).toHaveBeenCalled();
-  });
-
-  it('enter: Enter saves unless Shift is held or an IME is composing', () => {
-    const onSave = vi.fn();
-    const handle = editorKeyDown({ onSave, save: 'enter' });
-    handle(key('Enter', { shiftKey: true }).e);
-    handle(key('Enter', {}, true).e);
-    expect(onSave).not.toHaveBeenCalled();
-    handle(key('Enter').e);
+    const enter = key('Enter');
+    handle(enter.e);
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(enter.preventDefault).toHaveBeenCalled();
   });
 
   it('Escape cancels; other keys and missing callbacks are left alone', () => {
@@ -49,9 +27,9 @@ describe('editorKeyDown', () => {
     handle(esc.e);
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(esc.preventDefault).toHaveBeenCalled();
-    const save = key('Enter', { ctrlKey: true });
-    handle(save.e);
-    expect(save.preventDefault).not.toHaveBeenCalled();
+    const enter = key('Enter');
+    handle(enter.e);
+    expect(enter.preventDefault).not.toHaveBeenCalled();
     const a = key('a');
     handle(a.e);
     expect(a.preventDefault).not.toHaveBeenCalled();
