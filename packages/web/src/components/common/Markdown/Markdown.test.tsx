@@ -52,6 +52,16 @@ describe('Markdown', () => {
     expect([...html.matchAll(/rel="noopener noreferrer nofollow"/g)]).toHaveLength(4);
   });
 
+  it('puts a copy-link button after every link except in-page anchors', () => {
+    const html = render('[site](https://example.com) https://bare.example.org [up](#top)');
+    expect(html).toContain('aria-label="Copy link https://example.com"');
+    expect(html).toContain('aria-label="Copy link https://bare.example.org"');
+    expect(html).not.toContain('Copy link #top');
+    expect([...html.matchAll(/data-tip="Copy link"/g)]).toHaveLength(2);
+    // The link glows green while its copy button is hovered.
+    expect(html).toMatch(/<span class="group\/link[^"]*"><a [^>]*group-has-\[button:hover\]\/link:shadow-/);
+  });
+
   it('preserves single newlines as line breaks', () => {
     expect(render('line one\nline two')).toContain('line one<br/>\nline two');
   });
