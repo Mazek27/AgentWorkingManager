@@ -45,4 +45,9 @@ describe('TaskCard board variant', () => {
     expect(stripeOf(normal)).toBeUndefined();
     expect(normal).not.toContain('>P2<');
   });
+
+  it('shows the notes icon on the card when the task has notes', () => {
+    expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain('aria-label="Has notes"');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('Has notes');
+  });
 });
