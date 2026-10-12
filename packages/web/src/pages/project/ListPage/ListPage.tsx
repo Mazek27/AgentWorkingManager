@@ -99,7 +99,7 @@ export function ListPage() {
                   }}
                 >
                   {(t) => (
-                    <TaskListRow task={t} taskIndex={pt.taskIndex} reorderable={reorderable} />
+                    <TaskListRow task={t} taskIndex={pt.taskIndex} reorderable={reorderable} reorderHint={reorderHint(pt.filters, filtersActive)} />
                   )}
                 </SortableList>
               )}

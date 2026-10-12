@@ -13,6 +13,12 @@ import { cn } from '@/lib/utils';
 export const COLUMN_PREFIX = 'column:';
 export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
 
+/** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
+function wipTip(wip: WipStatus): string {
+  if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
+  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
+}
+
 /**
  * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
  * an "Archive N" link instead while `archivable` tasks exist), then the cards on the page canvas (no column
@@ -20,12 +26,6 @@ export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
  * a `n / limit` chip before the count: n = the most in-progress tasks one agent holds, red when above the limit. The whole column is a drop target, so empty columns and the header area accept drops too;
  * `highlight` outlines it while a dragged card is over it.
  */
-/** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
-function wipTip(wip: WipStatus): string {
-  if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
-  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
-}
-
 export function KanbanColumn({
   status,
   ids,
