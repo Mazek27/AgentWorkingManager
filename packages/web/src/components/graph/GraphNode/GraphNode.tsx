@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import { memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useLinkClickHandler } from 'react-router';
 import { Tip } from '@/components/ui/Tooltip';
 import { NODE_H, NODE_W, fitLabel, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/tasks/graphLayout';
@@ -33,7 +33,7 @@ export interface GraphNodeProps {
  * "+N" marker for dependencies outside the view, and the drag handle that makes another task wait for this one (a
  * button too: Enter picks this task as the prerequisite, then Enter on another node picks the dependent).
  */
-export function GraphNode({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, onPick }: GraphNodeProps) {
+function GraphNodeView({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, onPick }: GraphNodeProps) {
   const { task, critical, hiddenEdges } = node;
   const href = taskHref(task);
   // React types every JSX `<a>` as an HTMLAnchorElement, the SVG one too; the handler only reads the mouse event.
@@ -127,3 +127,6 @@ export function GraphNode({ node, dropTarget = false, onHandlePointerDown, pickF
     </g>
   );
 }
+
+/** Memoised: while a drag runs the page re-renders on every pointermove, the nodes only when their props change. */
+export const GraphNode = memo(GraphNodeView);
