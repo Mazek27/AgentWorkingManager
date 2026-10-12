@@ -18,6 +18,8 @@ export interface NotificationPrefs {
   /** Only notify while this tab is hidden or unfocused. */
   onlyWhenHidden: boolean;
   sound: boolean;
+  /** Also notify through Web Push while no AWM tab is open (CONTRACT "Web Push"). */
+  push: boolean;
   kinds: Record<NotifyKind, boolean>;
 }
 
@@ -25,6 +27,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   enabled: false,
   onlyWhenHidden: true,
   sound: false,
+  push: false,
   kinds: { needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false },
 };
 
@@ -49,6 +52,7 @@ export function parsePrefs(raw: string | null | undefined): NotificationPrefs {
     enabled: bool(d.enabled, DEFAULT_PREFS.enabled),
     onlyWhenHidden: bool(d.onlyWhenHidden, DEFAULT_PREFS.onlyWhenHidden),
     sound: bool(d.sound, DEFAULT_PREFS.sound),
+    push: bool(d.push, DEFAULT_PREFS.push),
     kinds,
   };
 }
