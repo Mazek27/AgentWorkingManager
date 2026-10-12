@@ -1,0 +1,26 @@
+import type { Estimate } from '@awm/shared';
+import { Select } from '@/components/ui/Select';
+import type { InputSize } from '@/components/ui/Input';
+import { estimateOptions, estimateValue, parseEstimateValue } from '@/lib/estimate';
+
+export interface EstimateSelectProps {
+  id?: string;
+  'aria-label'?: string;
+  value: Estimate | null;
+  onValueChange: (estimate: Estimate | null) => void;
+  disabled?: boolean;
+  size?: InputSize;
+  className?: string;
+}
+
+/** The estimate select of a task or subtask: None, `S` .. `XL`, or the stored minutes (CONTRACT "Estimates and actual time"). */
+export function EstimateSelect({ value, onValueChange, ...rest }: EstimateSelectProps) {
+  return (
+    <Select
+      {...rest}
+      value={estimateValue(value)}
+      options={estimateOptions(value)}
+      onValueChange={(v) => onValueChange(parseEstimateValue(v))}
+    />
+  );
+}

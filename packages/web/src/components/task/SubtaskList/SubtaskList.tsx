@@ -53,6 +53,8 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
                 onDelete={() => deleting.ask(s)}
                 readOnly={readOnly}
                 entryCount={task.noteEntries.filter((e) => e.subtaskId === s.id).length}
+                // `?.`: a server from before 0033_estimates (blue/green overlap) sends no subtaskActualMinutes.
+                actualMinutes={task.subtaskActualMinutes?.[s.id] ?? null}
               />
             )}
           </SortableList>
