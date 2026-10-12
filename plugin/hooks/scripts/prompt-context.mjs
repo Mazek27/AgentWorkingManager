@@ -2,7 +2,9 @@
 // and step are (or that it has none), plus unread messages. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
 // read in parallel; silent when the server is unreachable or there is no agent.
+import { inboxAdvice } from './agent-types.mjs';
 import { ApiError, FINISHED_STATUSES, agentLiveness, api, emit, ensureRegistered, inbox, loadState, main, saveState } from './lib.mjs';
+import { inboxDigestMin } from './settings.mjs';
 
 const TITLE_MAX = 80;
 const STEP_MAX = 60;
@@ -58,7 +60,10 @@ await main(async (input) => {
     ? `AWM: you are ${who} (agentId ${reg.agentId}). ${taskSentence(current)}`
     : `AWM: you are ${who} (agentId ${reg.agentId}${project}); no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.`;
   const unread = reg.result ? reg.result.unreadMessages : reg.agentId === state.agentId && box ? box.unread : 0;
-  if (unread > 0) text += ` ${unread} unread AWM message(s): read_messages.`;
+  if (unread > 0) {
+    const advice = inboxAdvice(unread, inboxDigestMin(input.cwd || process.cwd()), reg.agentId, current ? current.id : null);
+    text += advice.startsWith('Call') ? ` ${unread} unread AWM message(s): read_messages.` : ` ${unread} unread AWM message(s). ${advice}.`;
+  }
 
   const out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
   if (reg.status === 'registered') out.systemMessage = `AWM: registered as ${reg.agentName} · project ${reg.result.projectName}`;

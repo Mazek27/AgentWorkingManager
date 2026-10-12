@@ -46,6 +46,20 @@ export function lightAgentType(type) {
   return LIGHT_AGENT_TYPES.find((t) => sameAgentType(type, t)) || null;
 }
 
+/** Default for `inboxDigestMin` in .claude/awm.json: more unread messages than this suggest the digest agent. */
+export const INBOX_DIGEST_DEFAULT_MIN = 10;
+
+/**
+ * What to do about `unread` AWM messages: the plain `read_messages` advice, or (more than `threshold` unread;
+ * threshold 0 = never) spawn the `awm:inbox-digest` subagent so the messages stay out of the main context.
+ * `agentId` / `taskId` go into the sentence when known.
+ */
+export function inboxAdvice(unread, threshold, agentId, taskId) {
+  if (!(threshold > 0) || !(unread > threshold)) return 'Call read_messages and act on them';
+  const ids = `${agentId ? `your agentId ${agentId}` : 'your agentId'}${taskId ? ` and current task #${taskId} (plus branch and key paths)` : ''}`;
+  return `Do not read them yourself: spawn the ${INBOX_DIGEST_AGENT_TYPE} subagent (Agent tool, subagent_type "${INBOX_DIGEST_AGENT_TYPE}") with ${ids}, then act on its digest`;
+}
+
 /** True for an agent type without AWM tools (exact built-in name, case-insensitive). */
 export function isToollessAgentType(type) {
   const t = String(type || '').trim().toLowerCase();
