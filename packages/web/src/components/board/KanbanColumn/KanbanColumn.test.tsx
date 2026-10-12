@@ -37,3 +37,16 @@ describe('KanbanColumn WIP chip', () => {
     expect(html).toContain('>5</span>');
   });
 });
+
+describe('KanbanColumn hide button', () => {
+  it('shows an eye-off button only when the board can hide columns', () => {
+    const off = renderStatic(<KanbanColumn status="done" ids={[]} count={1} highlight={false} disabled={false}>{null}</KanbanColumn>);
+    expect(off).not.toContain('Hide Done column');
+    const on = renderStatic(
+      <KanbanColumn status="done" ids={[]} count={1} highlight={false} disabled={false} onHide={() => {}}>
+        {null}
+      </KanbanColumn>,
+    );
+    expect(on).toContain('aria-label="Hide Done column"');
+  });
+});

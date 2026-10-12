@@ -3,7 +3,9 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { Status } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Dot } from '@/components/ui/Dot';
+import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import type { WipStatus } from '@/lib/tasks/priority';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
@@ -24,7 +26,8 @@ function wipTip(wip: WipStatus): string {
  * an "Archive N" link instead while `archivable` tasks exist), then the cards on the page canvas (no column
  * background) and the optional `footer` (more pages). `wip` (In progress, while the project's WIP limit is on) adds
  * a `n / limit` chip before the count: n = the most in-progress tasks one agent holds, red when above the limit. The whole column is a drop target, so empty columns and the header area accept drops too;
- * `highlight` outlines it while a dragged card is over it.
+ * `highlight` outlines it while a dragged card is over it. `onHide` adds an eye-off button at the right end of the header
+ * that hides the column (the Board lists hidden columns above the grid to bring them back).
  */
 export function KanbanColumn({
   status,
@@ -35,6 +38,7 @@ export function KanbanColumn({
   archivable = 0,
   onArchive,
   wip,
+  onHide,
   footer,
   children,
 }: {
@@ -49,6 +53,8 @@ export function KanbanColumn({
   onArchive?: () => void;
   /** Per-agent WIP against the project's limit (In progress column; absent = limit off). */
   wip?: WipStatus;
+  /** Hides this column (shows the header's eye-off button). */
+  onHide?: () => void;
   /** Below the cards: the paged column's "load more" sentinel. */
   footer?: ReactNode;
   children: ReactNode;
@@ -67,6 +73,7 @@ export function KanbanColumn({
           <Dot tone={STATUS_STYLE[status].dot} square />
           {statusLabel(status)}
         </span>
+        <span className="flex items-center gap-2">
         {archiveLink ? (
           <Tip content="Hide every done task from the list and from agents (reversible)">
             <button
@@ -93,6 +100,14 @@ export function KanbanColumn({
             <span className="text-[13px] text-muted tabular-nums">{count}</span>
           </span>
         )}
+        {onHide && (
+          <Tip content={`Hide the ${statusLabel(status)} column`}>
+            <Button variant="icon" onClick={onHide} aria-label={`Hide ${statusLabel(status)} column`}>
+              <Icon name="eye-off" />
+            </Button>
+          </Tip>
+        )}
+        </span>
       </header>
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
         <div className="flex min-h-24 flex-col gap-2">
