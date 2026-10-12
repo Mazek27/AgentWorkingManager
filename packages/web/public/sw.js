@@ -7,6 +7,8 @@
  * - fetch: GET /api reads are network first; a 200 JSON answer is stored (with the time in `X-AWM-Cached-At`) and served
  *   from the cache when the network fails, marked `X-AWM-Offline: <time>` so the UI shows the offline banner.
  *   Navigations fall back to the cached app shell; hashed `/assets/` files are cache first.
+ * - message `awm:cache-api {url, body}`: a read the page got over the WebSocket (CONTRACT "Reads over WebSocket"),
+ *   stored like a network answer so the offline copy stays fresh.
  */
 
 const SHELL_CACHE = 'awm-shell-v1';
@@ -42,6 +44,19 @@ self.addEventListener('message', (event) => {
     const urls = data.urls.filter((u) => typeof u === 'string' && new URL(u, self.location.origin).pathname.startsWith('/assets/'));
     event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(urls)).catch(() => undefined));
   }
+  if (data && data.type === 'awm:cache-api' && typeof data.url === 'string') {
+    const url = new URL(data.url, self.location.origin);
+    if (url.origin !== self.location.origin || !url.pathname.startsWith('/api/') || API_NO_CACHE.test(url.pathname)) return;
+    let body;
+    try {
+      body = JSON.stringify(data.body);
+    } catch {
+      return;
+    }
+    if (body === undefined) return;
+    const headers = new Headers({ 'content-type': 'application/json' });
+    event.waitUntil(storeApi(new Request(url.href), body, 'OK', headers).catch(() => undefined));
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -74,12 +89,7 @@ async function apiNetworkFirst(req) {
   try {
     const res = await fetch(req);
     if (res.ok && res.status === 200 && (res.headers.get('content-type') || '').includes('application/json')) {
-      const body = await res.clone().arrayBuffer();
-      const headers = new Headers(res.headers);
-      headers.set('X-AWM-Cached-At', new Date().toISOString());
-      const cache = await caches.open(API_CACHE);
-      await cache.put(req, new Response(body, { status: 200, statusText: res.statusText, headers }));
-      trimApiCache(cache);
+      await storeApi(req, await res.clone().arrayBuffer(), res.statusText, new Headers(res.headers));
     }
     return res;
   } catch (err) {
@@ -89,6 +99,14 @@ async function apiNetworkFirst(req) {
     headers.set('X-AWM-Offline', cached.headers.get('X-AWM-Cached-At') || '');
     return new Response(await cached.arrayBuffer(), { status: 200, statusText: cached.statusText, headers });
   }
+}
+
+/** Stores a 200 JSON read with the time in `X-AWM-Cached-At`. */
+async function storeApi(req, body, statusText, headers) {
+  headers.set('X-AWM-Cached-At', new Date().toISOString());
+  const cache = await caches.open(API_CACHE);
+  await cache.put(req, new Response(body, { status: 200, statusText, headers }));
+  trimApiCache(cache);
 }
 
 /** Keeps at most API_CACHE_MAX entries (oldest inserted first out). */

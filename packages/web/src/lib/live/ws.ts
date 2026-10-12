@@ -1,5 +1,5 @@
 import { AWM_WS_PROTOCOL, WS_CLOSE_SERVICE_RESTART, WS_CLOSE_UNAUTHORIZED, WS_HEARTBEAT_MS, WsServerMessageSchema } from '@awm/shared';
-import type { WsClientMessage } from '@awm/shared';
+import type { WsClientMessage, WsServerMessage } from '@awm/shared';
 import { createBackoff } from './transport';
 import type { LiveSubscription, LiveTransport, TransportHandlers } from './transport';
 
@@ -35,6 +35,21 @@ export interface WsTransportOptions {
   onUpgradeFailed?(consecutive: number): void;
 }
 
+/** A `res` answer (CONTRACT "Reads over WebSocket"). */
+export type WsResponse = Extract<WsServerMessage, { type: 'res' }>;
+
+/** One read in flight over the socket: `response` rejects when the socket goes away first; `cancel` forgets it. */
+export interface WsReadHandle {
+  response: Promise<WsResponse>;
+  cancel(): void;
+}
+
+/** Sends GET reads over the live socket (`req` / `res`). */
+export interface WsReadChannel {
+  /** Null when no socket is open with its `hello` received (the caller uses REST). */
+  request(path: string, headers?: Record<string, string>): WsReadHandle | null;
+}
+
 /** `ws(s)://<host>/api/ws` for the page's location (same origin). */
 export function wsUrlFor(location: { protocol: string; host: string }): string {
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`;
@@ -50,7 +65,7 @@ function sameSubscription(a: LiveSubscription, b: LiveSubscription): boolean {
  * `subscribe` on open, `seq` tracking, `resync` -> full refetch, app-level `ping` every 25 s with a 60 s silence
  * watchdog, backoff 1-30 s with jitter, immediate reconnect on 1012 / 1001, 4401 -> `onUnauthorized` and stop.
  */
-export function createWsTransport(handlers: TransportHandlers, options: WsTransportOptions): LiveTransport {
+export function createWsTransport(handlers: TransportHandlers, options: WsTransportOptions): LiveTransport & WsReadChannel {
   const heartbeatMs = options.heartbeatMs ?? WS_HEARTBEAT_MS;
   const silenceMs = options.silenceMs ?? WS_SILENCE_MS;
   const backoff = createBackoff(options.random);
@@ -68,12 +83,26 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
   // Resume cursor: the last server instance and seq seen.
   let instanceId: string | null = null;
   let seq = 0;
+  // Reads (`req` / `res`): the socket that received `hello`, and the requests waiting for their answer.
+  let readySocket: WebSocketLike | null = null;
+  let nextReqId = 0;
+  const pending = new Map<string, { resolve(res: WsResponse): void; reject(err: Error): void }>();
+
+  /** The socket went away: every read in flight fails (the caller retries over REST). */
+  const failPending = () => {
+    readySocket = null;
+    if (pending.size === 0) return;
+    const waiting = [...pending.values()];
+    pending.clear();
+    for (const p of waiting) p.reject(new Error('WebSocket closed'));
+  };
 
   const send = (ws: WebSocketLike, msg: WsClientMessage) => {
     if (ws.readyState === WS_OPEN) ws.send(JSON.stringify(msg));
   };
 
   const stopTimers = () => {
+    failPending();
     if (heartbeat) clearInterval(heartbeat);
     if (watchdog) clearTimeout(watchdog);
     heartbeat = null;
@@ -170,6 +199,7 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
           }
           instanceId = msg.instanceId;
           hasConnectedBefore = true;
+          readySocket = ws;
           handlers.onStatus('open');
           break;
         }
@@ -182,6 +212,12 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
           seq = helloSeq;
           resync();
           break;
+        case 'res': {
+          const waiter = pending.get(msg.id);
+          pending.delete(msg.id);
+          waiter?.resolve(msg);
+          break;
+        }
         case 'pong':
         case 'error':
           break;
@@ -238,6 +274,16 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
       if (sameSubscription(subscription, projects)) return;
       subscription = projects;
       if (socket) send(socket, { type: 'subscribe', projects, hints: true });
+    },
+    request(path, headers) {
+      const ws = readySocket;
+      if (stopped || !ws || ws !== socket || ws.readyState !== WS_OPEN) return null;
+      const id = `r${++nextReqId}`;
+      const response = new Promise<WsResponse>((resolve, reject) => pending.set(id, { resolve, reject }));
+      // An unawaited rejection (cancelled read whose socket closed later) must not surface as unhandled.
+      response.catch(() => {});
+      send(ws, { type: 'req', id, method: 'GET', path, ...(headers ? { headers } : {}) });
+      return { response, cancel: () => void pending.delete(id) };
     },
     retryNow() {
       if (stopped || socket) return;
