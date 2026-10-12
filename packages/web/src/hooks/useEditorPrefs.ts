@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { EDITOR_PREFS_KEY, loadEditorPrefs, saveEditorPrefs } from '@/lib/editor';
-import type { EditorPrefs } from '@/lib/editor';
+import { EDITOR_PREFS_KEY, loadEditorPrefs, saveEditorPrefs } from '@/lib/links/editor';
+import type { EditorPrefs } from '@/lib/links/editor';
 
 // Per-browser editor preference: in memory + localStorage (every access guarded), synced across tabs via the
 // `storage` event. Same pattern as the notification prefs in `useNotifications.ts`.

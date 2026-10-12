@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
 import { setEditorPrefs } from '@/hooks/useEditorPrefs';
-import { DEFAULT_EDITOR_PREFS, EDITOR_PRESETS } from '@/lib/editor';
+import { DEFAULT_EDITOR_PREFS, EDITOR_PRESETS } from '@/lib/links/editor';
 import { renderStatic } from '@/test/renderStatic';
 import { EditorSection } from './EditorSection';
 

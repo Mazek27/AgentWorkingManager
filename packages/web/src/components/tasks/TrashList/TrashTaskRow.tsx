@@ -6,7 +6,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { countLabel } from '@/lib/format';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 
 /** A deleted task in the trash: title link (read-only task page), status, subtask progress, deleted time, Restore. */
 export function TrashTaskRow({ task, now }: { task: TaskWithCounts; now: number }) {

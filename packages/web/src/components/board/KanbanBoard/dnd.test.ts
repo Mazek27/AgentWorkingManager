@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Active, Over } from '@dnd-kit/core';
 import { columnId } from '@/components/board/KanbanColumn';
-import type { BoardColumns } from '@/lib/board';
+import type { BoardColumns } from '@/lib/tasks/board';
 import { boardAccessibility, containerOf } from './dnd';
 
 const cols: BoardColumns = { todo: ['a', 'b'], in_progress: ['c'], in_review: [], blocked: [], done: ['d'] };

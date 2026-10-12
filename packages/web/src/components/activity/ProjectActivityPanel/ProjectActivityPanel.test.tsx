@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '@awm/shared';
 import { keys } from '@/api/keys';
-import { ACTIVITY_PAGE } from '@/lib/activityFeed';
+import { ACTIVITY_PAGE } from '@/lib/activity/activityFeed';
 import { renderStatic } from '@/test/renderStatic';
 import { ProjectActivityPanel } from './ProjectActivityPanel';
 

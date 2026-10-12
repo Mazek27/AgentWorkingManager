@@ -7,10 +7,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { countLabel } from '@/lib/format';
-import { taskPath } from '@/lib/hrefs';
-import { STATUS_STYLE } from '@/lib/status';
+import { taskPath } from '@/lib/nav/hrefs';
+import { STATUS_STYLE } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
-import { fieldsText, timeTravelColumns, timeTravelStatusLabel } from '@/lib/timeTravel';
+import { fieldsText, timeTravelColumns, timeTravelStatusLabel } from '@/lib/tasks/timeTravel';
 
 /** `2/3 subtasks done` from per-status counts; null without subtasks. */
 function subtaskText(counts: Record<string, number>): string | null {

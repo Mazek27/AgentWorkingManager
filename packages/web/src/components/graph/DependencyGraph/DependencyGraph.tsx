@@ -1,6 +1,6 @@
 import type { PointerEvent } from 'react';
 import { GraphNode } from '@/components/graph/GraphNode';
-import type { GraphLayout } from '@/lib/graphLayout';
+import type { GraphLayout } from '@/lib/tasks/graphLayout';
 
 const ARROW = 'awm-graph-arrow';
 const ARROW_CRITICAL = 'awm-graph-arrow-critical';

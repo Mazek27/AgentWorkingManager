@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Agent, Status } from '@awm/shared';
 import { useTask, type QuestionWithProject } from '@/api/queries';
-import { answeredOption, composeAnswer } from '@/lib/inbox';
+import { answeredOption, composeAnswer } from '@/lib/inbox/inbox';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { AgentDot } from '@/components/common/AgentDot';
 import { MutationError } from '@/components/common/MutationError';
@@ -18,9 +18,9 @@ import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { TaskSummaryCards } from '@/components/inbox/TaskSummaryCards';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
-import { agentState } from '@/lib/agents';
-import { QUESTION_CONFLICT_TEXT } from '@/lib/errors';
-import { taskPath } from '@/lib/hrefs';
+import { agentState } from '@/lib/agents/agents';
+import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
+import { taskPath } from '@/lib/nav/hrefs';
 
 /**
  * Right pane of the Inbox: breadcrumb + status chip + "Open task", the asker line, the question, the option

@@ -4,9 +4,9 @@
  */
 import type { Activity, Effort, Status } from '@awm/shared';
 import { absoluteTime, countLabel, truncate } from '@/lib/format';
-import { effortChipText } from './effort';
-import { externalRefLabel } from './github';
-import { statusLabel } from './status';
+import { effortChipText } from '@/lib/tasks/effort';
+import { externalRefLabel } from '@/lib/links/github';
+import { statusLabel } from '@/lib/tasks/status';
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';

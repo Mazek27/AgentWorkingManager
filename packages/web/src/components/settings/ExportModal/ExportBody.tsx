@@ -4,15 +4,15 @@ import { Loading } from '@/components/common/Loading';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { EMPTY_CHANGELOG_PARAMS, changelogFileName, isChangelogRangeInvalid, type ChangelogParams } from '@/lib/changelog';
-import { copyText } from '@/lib/clipboard';
+import { EMPTY_CHANGELOG_PARAMS, changelogFileName, isChangelogRangeInvalid, type ChangelogParams } from '@/lib/activity/changelog';
+import { copyText } from '@/lib/browser/clipboard';
 import { cn } from '@/lib/utils';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Input } from '@/components/ui/Input';
-import { download } from '@/lib/download';
+import { download } from '@/lib/browser/download';
 
 /** The export dialog's body: date range, Markdown preview, Copy and Download. */
 export function ExportBody({ projectId, projectName }: { projectId: string; projectName: string }) {

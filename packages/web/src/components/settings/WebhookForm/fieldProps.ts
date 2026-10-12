@@ -1,4 +1,4 @@
-import type { WebhookFormState } from '@/lib/webhooks';
+import type { WebhookFormState } from '@/lib/projects/webhooks';
 import { labelVariants } from '@/components/ui/Label';
 
 /** Props of the WebhookForm field groups: the form state and a partial setter. */

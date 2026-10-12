@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '@awm/shared';
-import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/taskFilters';
+import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/tasks/taskFilters';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskFilterBar } from './TaskFilterBar';
 

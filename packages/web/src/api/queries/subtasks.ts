@@ -3,7 +3,7 @@ import type { MoveSubtaskInput, Subtask, TaskDetail, UpdateSubtaskInput } from '
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateSubtask } from '@/api/queries/invalidation';
-import { moveBefore } from '@/lib/reorder';
+import { moveBefore } from '@/lib/tasks/reorder';
 
 export interface RestoreSubtaskVars {
   id: string;

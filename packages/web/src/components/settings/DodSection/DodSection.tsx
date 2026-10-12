@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { DOD_ITEM_TEXT_MAX, MAX_DOD_ITEMS, type Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
-import { editorKeyDown } from '@/lib/editorKeys';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
 import { splitLines } from '@/lib/format';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';

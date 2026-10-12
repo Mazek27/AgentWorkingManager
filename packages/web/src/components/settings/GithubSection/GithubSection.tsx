@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
 import { useDisclosure } from '@/hooks/useDisclosure';
-import { githubUnavailableReason } from '@/lib/github';
+import { githubUnavailableReason } from '@/lib/links/github';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';

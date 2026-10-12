@@ -3,7 +3,7 @@ import type { ProjectDigestSettings, SendDigestInput, SetProjectDigestInput, Web
 import { apiFetch, apiFetchText, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDigest, invalidateWebhooks } from '@/api/queries/invalidation';
-import { digestSearch, type DigestParams } from '@/lib/digest';
+import { digestSearch, type DigestParams } from '@/lib/activity/digest';
 
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}`;
 

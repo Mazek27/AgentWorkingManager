@@ -1,10 +1,10 @@
 import { Link } from 'react-router';
 import type { TimelineLane, TimelineSession } from '@awm/shared';
-import { sessionSubline, sessionTaskNotes, sessionTitle, type SessionTaskNote, type Win } from '@/lib/timeline';
+import { sessionSubline, sessionTaskNotes, sessionTitle, type SessionTaskNote, type Win } from '@/lib/activity/timeline';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Eyebrow } from '@/components/ui/Eyebrow';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
 const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {

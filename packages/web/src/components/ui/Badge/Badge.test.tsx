@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BADGE_TONE_CLASSES } from '@/lib/tones';
+import { BADGE_TONE_CLASSES } from '@/lib/common/tones';
 import { Badge, badgeVariants } from './Badge';
 
 describe('Badge', () => {

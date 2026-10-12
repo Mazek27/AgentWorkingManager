@@ -20,7 +20,7 @@ import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
-import { reorderHint } from '@/lib/projectTasks';
+import { reorderHint } from '@/lib/tasks/projectTasks';
 import { cn } from '@/lib/utils';
 
 /**

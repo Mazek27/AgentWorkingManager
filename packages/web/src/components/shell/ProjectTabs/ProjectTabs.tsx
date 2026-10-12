@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { tabsListVariants, tabsTriggerVariants } from '@/components/ui/Tabs';
-import { PROJECT_TABS, projectTabHref, type ProjectTab } from '@/lib/nav';
+import { PROJECT_TABS, projectTabHref, type ProjectTab } from '@/lib/nav/nav';
 
 /**
  * Board · List · Milestones · Timeline · Metrics · Notes · Settings (spec 2.3) with the right-hand slot that pages fill via

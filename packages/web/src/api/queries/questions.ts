@@ -5,7 +5,7 @@ import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateQuestion } from '@/api/queries/invalidation';
 import { useProjects } from '@/api/queries/projects';
-import { sortQuestions } from '@/lib/inbox';
+import { sortQuestions } from '@/lib/inbox/inbox';
 
 /**
  * Query options of one project's question list (`GET /api/projects/:id/questions?status=`). Shared by

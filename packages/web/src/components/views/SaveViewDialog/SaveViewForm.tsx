@@ -5,7 +5,7 @@ import { NameField } from '@/components/common/NameField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Toggle';
-import { isConflict } from '@/lib/errors';
+import { isConflict } from '@/lib/common/errors';
 
 export interface SaveViewFormProps {
   projectId: string;

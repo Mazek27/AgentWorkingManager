@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from 'react';
-import { isConflict } from '@/lib/errors';
+import { isConflict } from '@/lib/common/errors';
 import { useConfirm } from '@/hooks/useConfirm';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, type MutationLike } from '@/components/common/ConfirmDialog';

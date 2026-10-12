@@ -3,8 +3,8 @@
  * mapping. The next-runs preview reuses `previewRuns` of `lib/schedules` (the same cron module the server runs).
  */
 import type { ProjectDigestSettings, SetProjectDigestInput, Webhook } from '@awm/shared';
-import { fileSlug } from '@/lib/changelog';
-import type { RunsPreview } from '@/lib/schedules';
+import { fileSlug } from './changelog';
+import type { RunsPreview } from '@/lib/projects/schedules';
 
 /** Inputs of the digest dialog: `since` / `until` are `YYYY-MM-DD` (UTC days on the server) or '' for the default. */
 export interface DigestParams {
