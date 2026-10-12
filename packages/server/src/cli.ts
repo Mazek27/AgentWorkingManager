@@ -333,6 +333,68 @@ program
     for (const line of purgeSummary(result, args.olderThanDays)) console.log(line);
   });
 
+/** `awm user ...`: run on the database file, print the lines, exit with the command's code. */
+async function runUser(dbOpt: string | undefined, fn: (m: typeof import('./cli/user-cmd.js'), users: import('./services/index.js').UsersService) => import('./cli/user-cmd.js').UserCmdResult) {
+  const m = await import('./cli/user-cmd.js');
+  const { defaultDbPath } = await import('./db/index.js');
+  const result = m.runUserCommand(dbOpt ?? defaultDbPath(), (users) => fn(m, users));
+  for (const line of result.lines) (result.exitCode === 0 ? console.log : console.error)(line);
+  process.exitCode = result.exitCode;
+}
+
+/** Base URL of printed login links: `--url`, `AWM_PUBLIC_URL`, else http://localhost:$AWM_PORT. */
+const boardUrl = (url?: string) => url ?? process.env.AWM_PUBLIC_URL ?? `http://localhost:${process.env.AWM_PORT || 4000}`;
+
+const user = program
+  .command('user')
+  .description('Manage the named users of the board (reads the database directly; CONTRACT "Users")');
+
+user
+  .command('add')
+  .description('Add a user and print its token and login link (shown once)')
+  .argument('<name>', 'user name (unique, case-insensitive)')
+  .option('--role <role>', 'admin | member | viewer', 'member')
+  .option('--url <url>', 'board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (name: string, opts: { role: string; url?: string; db?: string }) => {
+    let role;
+    try {
+      const { parseRole } = await import('./cli/user-cmd.js');
+      role = parseRole(opts.role);
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 2;
+      return;
+    }
+    await runUser(opts.db, (m, users) => m.userAdd(users, name, role, boardUrl(opts.url)));
+  });
+
+user
+  .command('list')
+  .description('List the users (name, role, state)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { db?: string }) => runUser(opts.db, (m, users) => m.userList(users)));
+
+user
+  .command('link')
+  .description("Issue a new login link for a user (the old one and the user's sessions stop working)")
+  .argument('<name>', 'user name')
+  .option('--url <url>', 'board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (name: string, opts: { url?: string; db?: string }) => runUser(opts.db, (m, users) => m.userLink(users, name, boardUrl(opts.url))));
+
+for (const [cmd, active] of [
+  ['deactivate', false],
+  ['activate', true],
+] as const) {
+  user
+    .command(cmd)
+    .description(active ? 'Reactivate a user' : 'Deactivate a user (the token is refused; the name stays in history)')
+    .argument('<name>', 'user name')
+    .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+    .action(async (name: string, opts: { db?: string }) => runUser(opts.db, (m, users) => m.userSetActive(users, name, active)));
+}
+
 /** REST-client commands: usage errors exit 2 (not commander's 1), like an unreachable server. */
 const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 : 2);
 
