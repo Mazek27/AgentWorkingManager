@@ -107,6 +107,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'delete_template',
         'get_document',
         'get_project_notes',
+        'clone_task',
         'get_task',
         'list_decisions',
         'list_documents',
@@ -1915,6 +1916,16 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(again.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
       expect(again.subtasks[0]).not.toHaveProperty('deletedAt');
       expect(again.activity[0]).toMatchObject({ type: 'subtask.restored', subtaskId: sub.id });
+    });
+
+    it('clone_task copies a task as a new todo task with its subtasks', async () => {
+      const { agentId, task } = await setup('sd-clone');
+      const copy = await call<TaskDetail>('clone_task', { taskId: task.id, agentId });
+      expect(copy).toMatchObject({ title: 'Copy: Trashed', status: 'todo', assignedAgentId: null });
+      expect(copy.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
+      expect(copy.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ clonedFrom: task.id });
+      const named = await call<TaskDetail>('clone_task', { taskId: task.id, agentId, title: 'Again' });
+      expect(named.title).toBe('Again');
     });
 
     it('list_tasks deleted: true lists only trashed tasks; live results omit deletedAt', async () => {

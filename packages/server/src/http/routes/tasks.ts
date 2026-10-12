@@ -4,6 +4,7 @@ import {
   AddNoteInput,
   AddSubtasksInput,
   AttachDocumentInput,
+  CloneTaskInput,
   CreateTaskInput,
   GetTaskQuery,
   ListDocumentsQuery,
@@ -97,6 +98,12 @@ export function taskRoutes(s: Services) {
   app.delete('/:id', (c) => {
     s.tasks.delete(c.req.param('id'), actorFrom(c, s));
     return c.body(null, 204);
+  });
+
+  /** Copies the task as a new `todo` task (CONTRACT "Cloning"); 201 with the copy's TaskDetail. Body optional. */
+  app.post('/:id/clone', async (c) => {
+    const input = c.req.header('content-type') ? await parseBody(c, CloneTaskInput) : {};
+    return c.json(s.tasks.clone(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Restores a deleted task (no body); 404 unknown / purged, 409 not deleted. */
