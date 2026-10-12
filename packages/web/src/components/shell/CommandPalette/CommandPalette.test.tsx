@@ -55,6 +55,7 @@ describe('TaskActionsView', () => {
         onHover={() => {}}
         onDone={() => {}}
         handleRef={createRef<TaskActionsHandle>()}
+        onState={() => {}}
       />,
       {
         data: [
