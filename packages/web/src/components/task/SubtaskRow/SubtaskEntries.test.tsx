@@ -14,6 +14,8 @@ const entry = (id: string, body: string): NoteEntry => ({
   body,
   agentId: null,
   agentName: 'bob',
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T11:50:00.000Z',
 });
 

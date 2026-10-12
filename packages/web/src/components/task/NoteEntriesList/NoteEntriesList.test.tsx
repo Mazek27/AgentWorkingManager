@@ -12,6 +12,8 @@ const entry = (over: Partial<NoteEntry> = {}): NoteEntry => ({
   body: 'Found the bug in `lib.ts`',
   agentId: 'a1',
   agentName: 'claude-code-3f2a9c',
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T11:55:00.000Z',
   ...over,
 });

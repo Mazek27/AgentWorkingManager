@@ -12,7 +12,7 @@ export function NoteEntryItem({ entry, on, now, compact = false }: { entry: Note
   return (
     <Card as="li" className={cn('text-fg-body', compact ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-sm')}>
       <p className="mb-1 text-xs text-muted">
-        {entry.agentName ?? 'You'} · <RelativeTime iso={entry.createdAt} now={now} />
+        {entry.agentName ?? entry.userName ?? 'You'} · <RelativeTime iso={entry.createdAt} now={now} />
         {on ? ` · on "${on}"` : ''}
       </p>
       <MarkdownText source={entry.body} />

@@ -22,6 +22,10 @@ export const keys = {
   /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
   taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
   agents: () => ['agents'] as const,
+  /** The signed-in user (`GET /api/auth/me`). */
+  me: () => ['me'] as const,
+  /** Named users (`GET /api/users`). */
+  users: () => ['users'] as const,
   /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
   agentsWithRemoved: () => ['agents', 'with-removed'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,

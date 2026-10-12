@@ -46,9 +46,12 @@ export function shownCharsLine(text: string | null | undefined, lines: readonly 
   return shared ? `${base} (${num(PROJECT_NOTES_SHORT_MAX)} shared with the accepted decisions)` : base;
 }
 
-/** Sender label of a message: the agent's name, or `You` for a message the human sent (`fromAgentId` null). */
+/**
+ * Sender label of a message: the agent's name; for a message a human sent (`fromAgentId` null) their user name
+ * (CONTRACT "Users"), or `You` when it was sent anonymously.
+ */
 export function messageSender(message: Pick<Message, 'fromAgentId' | 'fromName'>): string {
-  if (message.fromAgentId === null) return 'You';
+  if (message.fromAgentId === null) return message.fromName ?? 'You';
   return message.fromName ?? 'agent';
 }
 

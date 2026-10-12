@@ -11,6 +11,11 @@ import { INBOX_SHORTCUTS } from '@/lib/shortcuts';
 
 export type InboxTab = 'open' | 'answered' | 'review';
 
+const AUDIENCE_OPTIONS: Array<{ id: 'all' | 'me'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'me', label: 'For me' },
+];
+
 /**
  * Left pane of the Inbox: title, Open / Answered (/ To review) segmented control, the optional project filter line,
  * the rows and (on the Open tab) the shortcuts footer. `review` adds the "To review · N" tab (CONTRACT "Review gate")
@@ -29,6 +34,7 @@ export function QuestionList({
   isPending,
   error,
   filter,
+  audience,
   review,
 }: {
   tab: InboxTab;
@@ -44,6 +50,8 @@ export function QuestionList({
   error: Error | null;
   /** `?project=` pre-filter: the project's name and the link that clears it. */
   filter?: { name: string; clearHref: string };
+  /** All / For me (CONTRACT "Users"): shown to a signed-in user; for me = addressed to them or to anyone. */
+  audience?: { forMe: boolean; onChange: (forMe: boolean) => void };
   /** The "To review" tab: tasks waiting for the human's review and their rows. */
   review?: { count: number; body: ReactNode };
 }) {
@@ -58,6 +66,15 @@ export function QuestionList({
       <header className="flex flex-col gap-3 px-5 pb-3 pt-6">
         <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
         <SegmentedControl options={options} value={tab} onChange={onTab} aria-label="Question state" className="self-start" />
+        {audience && (
+          <SegmentedControl
+            options={AUDIENCE_OPTIONS}
+            value={audience.forMe ? 'me' : 'all'}
+            onChange={(v) => audience.onChange(v === 'me')}
+            aria-label="Questions for"
+            className="self-start"
+          />
+        )}
         {filter && (
           <p className="text-xs text-muted">
             Only {filter.name} ·{' '}
