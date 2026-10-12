@@ -438,6 +438,23 @@ pnpm awm import ~/.awm/backups/awm-20261008-143000.db   # asks [y/N]; --yes in s
 
 **Maintenance.** `awm serve` runs a maintenance pass every 24 hours (`AWM_MAINTENANCE_HOURS`, `0` = off; the first pass one interval after start): `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)` (shrinks `awm.db-wal` back to zero; `PASSIVE` when another process holds a read) and `VACUUM` only when at least 20 % of the pages and at least 1 MiB are free (after large deletes). Each pass logs one `[awm] maintenance: ...` line; a failure is logged and retried at the next pass. `VACUUM` briefly blocks the server and needs up to twice the database size in free disk space. Backup, import and maintenance are operational and deliberately bypass the services layer: they write no activity rows and send no SSE events (activity is per project, and an import replaces the activity log itself); see [docs/CONTRACT.md](docs/CONTRACT.md#database-maintenance-backup-and-restore).
 
+### One board for Windows and Linux
+
+A board can serve the same repositories from several systems, e.g. Windows and Linux in a dual boot. Each project keeps its primary `rootPath` plus `rootPaths`, the checkouts on the other systems. An agent that registers from a checkout the board does not know yet adds it to the list automatically. You can edit the list in Settings → General. Links, the CLI and the hooks match any of the roots. The UI opens files under the root of the browser's OS. See [docs/CONTRACT.md](docs/CONTRACT.md#root-paths).
+
+The database itself has to be reachable from both systems. A Docker volume lives inside one OS: Docker Desktop keeps it in a WSL disk image, Linux keeps it under the Docker data root. Two installations therefore mean two separate boards. Pick one of these:
+
+- **Move the board when you switch** (simplest, nothing shared live). Before leaving one OS, run `awm backup --out <shared drive>/awm/awm.db --force`. After booting the other, run `awm import <shared drive>/awm/awm.db --yes` with the service stopped (Docker: see "Docker / containers" above). Only one copy is current at a time.
+- **Keep the live file on a shared NTFS drive.** Run the server against it with `--db` / `AWM_DB_PATH` on both systems, never on both at once (a dual boot guarantees that).
+  - On Windows, run `awm serve --db D:\awm\awm.db` natively. Do not use Docker Desktop here: SQLite's WAL locking is not reliable on a Windows drive bind-mounted into a WSL2 container.
+  - On Linux, mount the partition at a fixed path (`/etc/fstab`, `ntfs3`) and point a native `awm serve --db /mnt/shared/awm/awm.db` at it, or bind-mount that directory into the containers as `/data`. Snap Docker needs `sudo snap connect docker:removable-media` to see `/mnt` or `/media`.
+  - Turn off Windows Fast Startup and hibernation. Otherwise the NTFS partition stays marked in use and Linux mounts it read-only.
+
+Recovering a board from Windows' Docker Desktop volume on Linux: the volume lives in `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`.
+1. Copy the file, replay its log on the copy (`qemu-img check -r all`), convert it to raw (`qemu-img convert -O raw`) and replay the ext4 journal (`e2fsck -E journal_only`).
+2. Read `/data/docker/volumes/agentworkingmanager_awm-data/_data/awm.db` together with `awm.db-wal` using `debugfs -R "dump ..."`.
+3. Open the copy once with `sqlite3` to merge the WAL, then `awm import` it.
+
 ## Security notes
 
 - The server binds to `127.0.0.1` by default and needs **no token** there: only programs on your machine can reach it.

@@ -9,6 +9,7 @@ import {
   loadEditorPrefs,
   parseEditorPrefs,
   resolvePath,
+  rootFor,
   saveEditorPrefs,
 } from './editor';
 import type { EditorId, EditorPrefs } from './editor';
@@ -122,6 +123,25 @@ describe('path resolution', () => {
 
   it('encodes each path segment but keeps / and the drive colon', () => {
     expect(href('src/a b#c.ts', win, prefs('vscode'))).toBe('vscode://file/C:/code/AWM/src/a%20b%23c.ts');
+  });
+});
+
+describe('several project roots (rootPaths)', () => {
+  const roots = ['C:\\code\\AWM', '/home/me/AWM'];
+
+  it('rootFor: the containing root for absolute files, else the root of the browser OS', () => {
+    expect(rootFor('/home/me/AWM/src/a.ts', roots, true)).toBe('/home/me/AWM');
+    expect(rootFor('c:/code/awm/src/a.ts', roots, false)).toBe('C:\\code\\AWM');
+    expect(rootFor('src/a.ts', roots, true)).toBe('C:\\code\\AWM');
+    expect(rootFor('src/a.ts', roots, false)).toBe('/home/me/AWM');
+    expect(rootFor('src/a.ts', ['/only/posix'], true)).toBe('/only/posix');
+    expect(rootFor('src/a.ts', [], false)).toBeNull();
+  });
+
+  it('fileLink opens relative files under the root of the browser OS', () => {
+    const dual = { ...win, rootPaths: ['/home/me/AWM'] };
+    expect(fileLink('src/a.ts', dual, prefs('vscode'), false).href).toBe('vscode://file/home/me/AWM/src/a.ts');
+    expect(fileLink('src/a.ts', dual, prefs('vscode'), true).href).toBe('vscode://file/C:/code/AWM/src/a.ts');
   });
 });
 

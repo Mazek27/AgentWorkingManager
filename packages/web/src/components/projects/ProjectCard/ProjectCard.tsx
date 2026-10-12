@@ -1,4 +1,4 @@
-import type { Agent } from '@awm/shared';
+import { projectRoots, type Agent } from '@awm/shared';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
@@ -9,6 +9,7 @@ import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
+import { isWindowsClient, rootFor } from '@/lib/editor';
 import { countLabel, timeAgo } from '@/lib/format';
 import type { DotTone } from '@/lib/tones';
 
@@ -33,6 +34,9 @@ export function ProjectCard({
 }) {
   const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const c = project.taskCounts;
+  // With several checkouts (CONTRACT "Root paths") the one for this browser's OS; the tooltip lists them all.
+  const roots = projectRoots(project);
+  const shownRoot = rootFor('', roots, isWindowsClient());
   const counts = taskCountsRow(c);
   const summary = agentsSummary(agents, now);
   const active = timeAgo(lastActiveAt(project, agents), now);
@@ -56,9 +60,12 @@ export function ProjectCard({
           </Badge>
         )}
       </span>
-      {project.rootPath && (
-        <Tip content={project.rootPath}>
-          <span className="truncate font-mono text-xs text-muted">{project.rootPath}</span>
+      {shownRoot && (
+        <Tip content={roots.join('\n')}>
+          <span className="truncate font-mono text-xs text-muted">
+            {shownRoot}
+            {roots.length > 1 && ` +${roots.length - 1}`}
+          </span>
         </Tip>
       )}
       {project.description && <span className="line-clamp-2 text-fg-body">{project.description}</span>}

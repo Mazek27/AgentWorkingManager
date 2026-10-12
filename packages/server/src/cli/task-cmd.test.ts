@@ -84,6 +84,7 @@ const proj = (over: Partial<ProjectWithCounts>): ProjectWithCounts =>
     id: 'p',
     name: 'p',
     rootPath: null,
+    rootPaths: [],
     taskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 },
     ...over,
   }) as ProjectWithCounts;
@@ -117,6 +118,15 @@ describe('project resolution', () => {
   it('normalises Windows paths case-insensitively', () => {
     const w = proj({ id: 'w', name: 'win', rootPath: 'C:\\Users\\Me\\Repo' });
     expect(pickProject([w], { cwd: 'c:/users/me/repo/src', env: {}, platform: 'win32' })?.id).toBe('w');
+  });
+
+  it('matches any of the project roots (another OS sharing the DB)', () => {
+    const dual = proj({ id: 'd', name: 'dual', rootPath: 'C:\\Users\\me\\repo', rootPaths: ['/home/me/repo'] });
+    expect(pickProject([dual], { cwd: '/home/me/repo/src', env: {}, platform: 'linux' })?.id).toBe('d');
+    expect(pickProject([dual], { cwd: 'c:/users/me/repo', env: {}, platform: 'win32' })?.id).toBe('d');
+    // the longest root wins across projects and roots
+    const inner = proj({ id: 'i', name: 'inner', rootPath: '/home/me/repo/pkg' });
+    expect(pickProject([dual, inner], { cwd: '/home/me/repo/pkg/x', env: {}, platform: 'linux' })?.id).toBe('i');
   });
 
   it('--project / AWM_PROJECT match id or name case-insensitively and win over cwd', () => {

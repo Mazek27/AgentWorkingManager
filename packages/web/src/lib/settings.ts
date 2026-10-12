@@ -8,20 +8,31 @@ import { isApiError, zodIssues } from './errors';
 export interface GeneralDraft {
   name: string;
   rootPath: string;
+  /** Other checkout roots (`Project.rootPaths`), one per line. */
+  rootPaths: string;
   repoUrl: string;
   description: string;
   /** WIP limit per agent as typed (`0` = off). */
   wipLimit: string;
 }
 
-export const GENERAL_FIELDS = ['name', 'rootPath', 'repoUrl', 'description', 'wipLimit'] as const satisfies readonly (keyof GeneralDraft)[];
+export const GENERAL_FIELDS = ['name', 'rootPath', 'rootPaths', 'repoUrl', 'description', 'wipLimit'] as const satisfies readonly (keyof GeneralDraft)[];
 
-type GeneralSource = Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'wipLimit'>;
+type GeneralSource = Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'wipLimit'> &
+  Partial<Pick<Project, 'rootPaths'>>;
+
+/** The typed root path list: one path per line, trimmed, blank lines dropped. */
+const rootPathsOf = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 export function generalDraftOf(project: GeneralSource): GeneralDraft {
   return {
     name: project.name,
     rootPath: project.rootPath ?? '',
+    rootPaths: (project.rootPaths ?? []).join('\n'),
     repoUrl: project.repoUrl ?? '',
     description: project.description ?? '',
     wipLimit: String(project.wipLimit),
@@ -56,6 +67,9 @@ export function generalPatch(project: GeneralSource, draft: GeneralDraft): Updat
   if (name !== project.name) patch.name = name;
   const rootPath = draft.rootPath.trim() || null;
   if (rootPath !== project.rootPath) patch.rootPath = rootPath;
+  const rootPaths = rootPathsOf(draft.rootPaths);
+  const curRoots = project.rootPaths ?? [];
+  if (rootPaths.length !== curRoots.length || rootPaths.some((r, i) => r !== curRoots[i])) patch.rootPaths = rootPaths;
   const repoUrl = draft.repoUrl.trim() || null;
   if (repoUrl !== project.repoUrl) patch.repoUrl = repoUrl;
   const description = draft.description.trim() || null;

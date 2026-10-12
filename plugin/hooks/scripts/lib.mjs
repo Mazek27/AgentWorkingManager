@@ -760,7 +760,8 @@ export function projectIdentity(cwd, run = gitRevParse) {
 
 /**
  * The project of `projects` (GET /api/projects) a session works in: the one named like the identity
- * (case-insensitive), else the one whose rootPath is the identity's rootPath or `cwd`; undefined when none.
+ * (case-insensitive), else the one with a root (`rootPath` or one of `rootPaths`, another OS sharing the board DB)
+ * equal to the identity's rootPath or `cwd`; undefined when none.
  */
 export function findProject(projects, identity, cwd) {
   const list = Array.isArray(projects) ? projects : [];
@@ -769,7 +770,9 @@ export function findProject(projects, identity, cwd) {
   return (
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
     // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
-    (identity.fromSettings ? undefined : list.find((p) => p.rootPath && paths.has(normalizePath(p.rootPath))))
+    (identity.fromSettings
+      ? undefined
+      : list.find((p) => [p.rootPath, ...(Array.isArray(p.rootPaths) ? p.rootPaths : [])].some((r) => r && paths.has(normalizePath(r)))))
   );
 }
 

@@ -31,6 +31,8 @@ export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
   rootPath: text('root_path'),
+  /** Other checkout roots besides rootPath: JSON string[] (CONTRACT "Root paths"); '[]' = none. */
+  rootPaths: text('root_paths', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
   /** Web URL of the repository (http/https, no trailing `/` or `.git`); null = unknown. */
   repoUrl: text('repo_url'),
   /** GitHub repository `owner/repo` for issue import / export; null = derive from a github.com repoUrl. */

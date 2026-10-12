@@ -616,4 +616,13 @@ ALTER TABLE schedules ADD COLUMN last_failed_at TEXT;
 ALTER TABLE agents ADD COLUMN role TEXT CHECK (role IS NULL OR role IN ('planner', 'implementer', 'reviewer', 'other'));
 `,
   },
+  {
+    // Root paths (CONTRACT "Root paths"): the other checkouts of a project (another OS or machine on the same board
+    // DB) besides root_path. Additive (expand-safe): old servers ignore the column and keep writing root_path only,
+    // which stays the primary root. No backfill: '[]' = no other checkout.
+    id: '0032_project_root_paths',
+    sql: `
+ALTER TABLE projects ADD COLUMN root_paths TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];

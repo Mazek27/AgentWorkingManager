@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared';
+import { projectRoots, type ProjectWithCounts, type TaskDetail, type TaskWithCounts } from '@awm/shared';
 import { type Api, type CliContext, CliError } from './client.js';
 
 /** Length of server-generated ids (`nanoid(12)`); a ref this long is looked up directly. */
@@ -22,7 +22,8 @@ function isAncestorOrSelf(root: string, dir: string): boolean {
 
 /**
  * Picks the project for this command: `--project` / `AWM_PROJECT` (id, or name case-insensitive), else the
- * project whose `rootPath` is the longest ancestor of (or equal to) cwd, else the one named like cwd's folder.
+ * project with a root (`rootPath` or one of `rootPaths`) that is the longest ancestor of (or equal to) cwd, else the
+ * one named like cwd's folder.
  * Never creates a project.
  */
 export async function resolveProject(ctx: CliContext, api: Api, opt?: string): Promise<ProjectWithCounts> {
@@ -46,11 +47,12 @@ export function pickProject(projects: ProjectWithCounts[], ctx: Pick<CliContext,
   let best: ProjectWithCounts | undefined;
   let bestLen = -1;
   for (const p of projects) {
-    if (!p.rootPath) continue;
-    const root = normalizePath(p.rootPath, ctx.platform);
-    if (isAncestorOrSelf(root, cwd) && root.length > bestLen) {
-      best = p;
-      bestLen = root.length;
+    for (const r of projectRoots(p)) {
+      const root = normalizePath(r, ctx.platform);
+      if (isAncestorOrSelf(root, cwd) && root.length > bestLen) {
+        best = p;
+        bestLen = root.length;
+      }
     }
   }
   if (best) return best;

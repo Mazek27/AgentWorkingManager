@@ -7,6 +7,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   id: 'p1',
   name: 'AgentWorkingManager',
   rootPath: null,
+  rootPaths: [],
   repoUrl: null,
   githubRepo: null,
   description: null,
