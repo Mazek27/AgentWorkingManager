@@ -17,6 +17,7 @@ import {
   type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
+  type AgentRole,
   type RegisterAgentInput,
   type TaskWithCounts,
 } from '@awm/shared';
@@ -229,7 +230,8 @@ export function createAgentsService(
                 staleAt: null,
                 removedAt: null,
                 sessionLabel: input.sessionLabel ?? existing.sessionLabel,
-                role: input.role ?? existing.role,
+                // absent = keep, null = clear (CONTRACT "Agent roles")
+                role: input.role === undefined ? existing.role : input.role,
               })
               .where(eq(agents.id, existing.id))
               .returning()
@@ -304,6 +306,30 @@ export function createAgentsService(
      * it inside the mutation that gave the agent a task (claim, create with agentId, assignment, reopening from done).
      */
     restoreIfWorking,
+
+    /**
+     * `PATCH /api/agents/:id` (CONTRACT "Agent roles"): sets or clears (`null`) the agent's role. A change records
+     * `agent.role_changed {agentId, name, from, to}` (attributed to `actorAgentId`, else the human) and emits
+     * `agent.changed`; the same role is a no-op (no write, no event). Does not touch `lastSeenAt`. NotFoundError for
+     * an unknown agent.
+     */
+    updateRole(agentId: string, role: AgentRole | null, actorAgentId?: string): Agent {
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (cur.role === role) return cur;
+        const agent = db.update(agents).set({ role }).where(eq(agents.id, agentId)).returning().get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: actorAgentId ?? null,
+          type: 'agent.role_changed',
+          payload: { agentId: agent.id, name: agent.name, from: cur.role, to: role },
+        });
+        lastEmitAt.set(agent.id, Date.now());
+        ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+        return agent;
+      });
+    },
 
     /** `POST /api/agents/:id/heartbeat`: touch, but NotFoundError for an unknown agent. */
     heartbeat(agentId: string): Agent {
