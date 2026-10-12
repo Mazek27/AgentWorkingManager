@@ -378,6 +378,29 @@ describe('digest settings', () => {
     expect(svc.digest.getSettings(project.id)).toBeNull();
     expect(() => svc.digest.getSettings('nope')).toThrow(NotFoundError);
   });
+
+  it('keeps a notice when the digest webhook is deleted, until dismissed or the schedule is saved again', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    const other = hook(project.id, { name: 'other' });
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w.id });
+    svc.webhooks.delete(other.id); // not the digest's webhook: no notice
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.webhooks.delete(w.id);
+    expect(svc.digest.getNotice(project.id)).toMatchObject({ reason: 'webhook_deleted', webhookName: 'digest-hook' });
+    svc.digest.dismissNotice(project.id);
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.digest.dismissNotice(project.id); // no-op
+    const w2 = hook(project.id, { name: 'second' });
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w2.id });
+    svc.webhooks.delete(w2.id);
+    expect(svc.digest.getNotice(project.id)?.webhookName).toBe('second');
+    const w3 = hook(project.id, { name: 'third' });
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w3.id });
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    expect(() => svc.digest.getNotice('nope')).toThrow(NotFoundError);
+  });
 });
 
 describe('digest delivery', () => {

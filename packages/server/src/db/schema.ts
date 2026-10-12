@@ -659,6 +659,19 @@ export const projectDigests = sqliteTable(
 );
 
 /**
+ * Why a project's digest was switched off while its schedule row is gone (CONTRACT "Project digest"): `webhook_deleted`
+ * is written when the digest's webhook is deleted. One row per project; dropped on dismiss or when the schedule is saved.
+ */
+export const projectDigestNotices = sqliteTable('project_digest_notices', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  reason: text('reason').notNull(),
+  webhookName: text('webhook_name').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+/**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
  * insensitively); `query` = flat JSON object of List / Board URL params; at most one `is_default` row per project
  * (partial unique index in the DDL).

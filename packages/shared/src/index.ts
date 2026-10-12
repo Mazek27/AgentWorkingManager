@@ -3486,6 +3486,15 @@ export const ProjectDigestSettingsSchema = z.object({
 });
 export type ProjectDigestSettings = z.infer<typeof ProjectDigestSettingsSchema>;
 
+/** Why the digest is off although nobody switched it off (`GET /api/projects/:id/digest-notice`, null = nothing to show). */
+export const DigestNoticeSchema = z.object({
+  reason: z.enum(['webhook_deleted']),
+  /** Name of the webhook that was deleted. */
+  webhookName: z.string(),
+  createdAt: Timestamp,
+});
+export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
+
 /** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
 export const SendDigestInput = z.object({
   webhookId: Id.optional(),

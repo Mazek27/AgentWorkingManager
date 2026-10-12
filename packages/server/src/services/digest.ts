@@ -7,13 +7,14 @@ import {
   NOT_ORPHANABLE_STATUSES,
   STATUSES,
   resolveChangelogRange,
+  type DigestNotice,
   type ProjectDigest,
   type ProjectDigestSettings,
   type SendDigestInput,
   type SetProjectDigestInput,
   type WebhookDelivery,
 } from '@awm/shared';
-import { activity, agents, noteEntries, projectDigests, questions, subtasks, tasks, webhooks } from '../db/schema.js';
+import { activity, agents, noteEntries, projectDigestNotices, projectDigests, questions, subtasks, tasks, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { now as isoNow } from '../util.js';
 import type { DigestDeliveryData } from '../webhooks/envelope.js';
@@ -351,6 +352,21 @@ export function createDigestService(
     return row ? toSettings(row) : null;
   }
 
+  /** The "turned off because its webhook was deleted" notice, until dismissed or the schedule is saved; null = none. */
+  function getNotice(projectId: string): DigestNotice | null {
+    deps.projects.mustGet(projectId);
+    const row = db.select().from(projectDigestNotices).where(eq(projectDigestNotices.projectId, projectId)).get();
+    return row ? { reason: 'webhook_deleted', webhookName: row.webhookName, createdAt: row.createdAt } : null;
+  }
+
+  /** Dismisses the notice (none = no-op). */
+  function dismissNotice(projectId: string): void {
+    ctx.mutate(() => {
+      deps.projects.mustGet(projectId);
+      if (db.delete(projectDigestNotices).where(eq(projectDigestNotices.projectId, projectId)).run().changes > 0) emitProject(projectId);
+    });
+  }
+
   /**
    * Creates or replaces the schedule. The webhook must belong to the project (InvalidInputError). A new schedule
    * starts its first window now (`lastRunAt`); changing an existing one keeps the window. An identical call is a
@@ -360,6 +376,7 @@ export function createDigestService(
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       mustOwnWebhook(projectId, input.webhookId);
+      db.delete(projectDigestNotices).where(eq(projectDigestNotices.projectId, projectId)).run();
       const cur = getRow(projectId);
       const timezone = canonicalTimeZone(input.timezone ?? cur?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const at = clock();
@@ -508,5 +525,5 @@ export function createDigestService(
     return result;
   }
 
-  return { build, getSettings, setSettings, clearSettings, sendNow, runDue };
+  return { build, getSettings, getNotice, dismissNotice, setSettings, clearSettings, sendNow, runDue };
 }
