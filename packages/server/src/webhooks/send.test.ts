@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebhookEnvelope } from '@awm/shared';
 import type { DeliveryJob } from '../services/index.js';
-import { BlockedAddressError, type WebhookPolicy } from './ssrf.js';
+import { BlockedAddressError, type LookupAll, type WebhookPolicy } from './ssrf.js';
 import {
   InvalidRequestError,
   TimeoutError,
@@ -137,8 +137,14 @@ describe('httpSend (local server)', () => {
   });
 
   const lan = (): WebhookPolicy => ({ allowPrivate: true, selfPort: 1 });
+  // Names resolve through this fake instead of real DNS: a getaddrinfo call queues behind fs work in libuv's
+  // thread pool and, under a loaded parallel run, could outlast the request deadline (TimeoutError, not Blocked).
+  const resolve: LookupAll = (_host, _opts, cb) => cb(null, [{ address: '127.0.0.1', family: 4 }]);
   const send = (path: string, policy = lan(), timeoutMs = 2000, host = '127.0.0.1') =>
-    httpSend({ url: `http://${host}:${port}${path}`, headers: { 'Content-Type': 'application/json', 'X-AWM-Delivery': 'd1' }, body: '{"a":1}' }, { timeoutMs, policy });
+    httpSend(
+      { url: `http://${host}:${port}${path}`, headers: { 'Content-Type': 'application/json', 'X-AWM-Delivery': 'd1' }, body: '{"a":1}' },
+      { timeoutMs, policy, resolve },
+    );
 
   it('posts the body and headers and reads the response', async () => {
     const res = await send('/ok');
@@ -173,6 +179,12 @@ describe('httpSend (local server)', () => {
     await expect(send('/ok', { allowPrivate: false, selfPort: null }, 2000, 'localhost')).rejects.toBeInstanceOf(BlockedAddressError);
     await expect(send('/ok', { allowPrivate: true, selfPort: port })).rejects.toThrow(/own port/);
     expect(hits.length).toBe(before);
+  });
+
+  it('connects to the address a name resolved to (pinned lookup)', async () => {
+    const res = await send('/ok', lan(), 2000, 'hook.test');
+    expect(res.status).toBe(200);
+    expect(hits.at(-1)!.headers.host).toBe(`hook.test:${port}`);
   });
 
   it('aborts on signal', async () => {
