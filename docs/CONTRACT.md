@@ -406,7 +406,7 @@ One board DB can serve checkouts of the same repository on several systems (e.g.
 - `register_agent` / `POST /api/agents/register`: an absolute `rootPath` that is neither a known root nor inside one (a worktree under a root does not count; `\` vs `/`, a trailing `/` and the case of a drive path are ignored) is appended to `rootPaths`, up to 20 entries. `rootPath` itself is only filled in or repaired as before.
 - `UpdateProjectInput.rootPaths` REPLACES the list: entries are trimmed, blank ones, duplicates and the one equal to `rootPath` are dropped. Setting `rootPath` to one of `rootPaths` removes it from the list (the old primary is not kept).
 - Every root is tried when relativising links ("Links") and resolving a project from a working directory (CLI, plugin hooks).
-- The UI opens a relative linked file under the first root of the browser's OS (drive-letter or UNC on Windows, POSIX elsewhere; an absolute file under the root that contains it) and shows that root on the project card, with the others in its tooltip. Settings → General edits `rootPaths` one per line.
+- The UI opens a relative linked file under the first root of the browser's OS (drive-letter or UNC on Windows, POSIX elsewhere; an absolute file under the root that contains it) and shows that root (with `+N` for the others) on the project card and in the project header, listing all of them in the tooltip. Settings → General edits `rootPaths` one per line.
 
 ### Handoff summary
 
