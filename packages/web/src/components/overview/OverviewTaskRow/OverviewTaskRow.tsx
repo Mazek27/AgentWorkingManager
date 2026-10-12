@@ -53,7 +53,7 @@ export function OverviewTaskRow({
           </Tip>
         )}
       </Link>
-      {group === 'in_progress' && c.total > 0 && <ProgressBar done={c.done} total={c.total} className="w-[140px]" />}
+      {group === 'in_progress' && c.total > 0 && <ProgressBar counts={c} className="w-[140px]" />}
       {idle && (
         <Badge tone="amber" tip={`${idle.name} has not called the server for ${shortAgo(idle.lastSeenAt, now)}`}>
           agent idle

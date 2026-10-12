@@ -77,7 +77,7 @@ export function TaskCard({
         >
           <h3 className="text-sm font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
-          {c.total > 0 && <ProgressBar done={c.done} total={c.total} />}
+          {c.total > 0 && <ProgressBar counts={c} />}
           <TaskCardFooter task={task} now={now} />
         </Link>
       </div>
@@ -105,7 +105,7 @@ export function TaskCard({
         </div>
         {c.total > 0 && (
           <div className="mt-2">
-            <ProgressBar done={c.done} total={c.total} />
+            <ProgressBar counts={c} />
           </div>
         )}
         <div className="mt-2">

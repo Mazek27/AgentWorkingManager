@@ -21,14 +21,14 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
   const moveSub = useMoveSubtask();
   const deleting = useConfirm<Subtask>();
   const ids = { taskId: task.id, projectId: task.projectId };
-  const { total, done } = task.subtaskCounts;
+  const { total } = task.subtaskCounts;
 
   return (
     <TaskSection
       headingId="subtasks-heading"
       title="Subtasks"
       headerClassName="flex-nowrap gap-4"
-      actions={total > 0 ? <ProgressBar done={done} total={total} className="w-[200px]" /> : null}
+      actions={total > 0 ? <ProgressBar counts={task.subtaskCounts} className="w-[200px]" /> : null}
     >
       <Card className="overflow-hidden">
         {task.subtasks.length === 0 ? (
