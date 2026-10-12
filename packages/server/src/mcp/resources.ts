@@ -35,7 +35,7 @@ function variable(vars: Variables, name: string): string {
 /** Runs a read, mapping NotFoundError to the JSON-RPC "resource not found" error (resources have no isError). */
 function readOrFail(uri: URL, read: () => unknown): ReadResourceResult {
   try {
-    return { contents: [{ uri: uri.href, mimeType: MIME, text: JSON.stringify(read(), null, 2) }] };
+    return { contents: [{ uri: uri.href, mimeType: MIME, text: JSON.stringify(read()) }] };
   } catch (err) {
     if (err instanceof NotFoundError) throw new McpError(RESOURCE_NOT_FOUND, err.message, { uri: uri.href });
     throw err;
