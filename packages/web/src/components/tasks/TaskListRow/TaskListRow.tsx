@@ -5,6 +5,7 @@ import { AgentDot } from '@/components/common/AgentDot';
 import { DragHandle } from '@/components/common/DragHandle';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
@@ -12,7 +13,7 @@ import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
 /**
- * A row of the List tab (spec 3.10): drag handle · title (600; done tasks in the body colour) over a 220px subtask
+ * A row of the List tab (spec 3.10): selection checkbox (optional) · drag handle · title (600; done tasks in the body colour) over a 220px subtask
  * progress · chips (`TaskChips`) · status chip · agent column (130px: dot + name, or "Unassigned") · relative time
  * (70px, right). The row is one link to the task page; the handle is a sibling button, never inside the link. On
  * narrow screens the cells wrap under the title instead of scrolling sideways. The delete action lives on the task
@@ -23,6 +24,7 @@ export function TaskListRow({
   taskIndex,
   reorderable = true,
   reorderHint = 'Clear the filters to reorder',
+  selection,
 }: {
   task: ChipTask;
   /** Dependency / question titles by id (the unfiltered task list). */
@@ -31,12 +33,34 @@ export function TaskListRow({
   reorderable?: boolean;
   /** The inert handle's tooltip: what to undo to reorder (`reorderHint()`). */
   reorderHint?: string;
+  /**
+   * Bulk selection (List tab): a checkbox before the handle, a sibling of the link and outside the drag handle, so it
+   * never starts a drag. `onToggle(shift)` gets whether Shift was held (range selection). Omitted = no checkbox.
+   */
+  selection?: { selected: boolean; onToggle: (shift: boolean) => void };
 }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const done = task.status === 'done';
   return (
-    <div className={cn('flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg', task.archivedAt && 'opacity-60')}>
+    <div
+      className={cn(
+        'flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg',
+        task.archivedAt && 'opacity-60',
+        selection?.selected && 'bg-accent-row',
+      )}
+    >
+      {selection && (
+        <Checkbox
+          checked={selection.selected}
+          aria-label={`Select ${task.title}`}
+          // Shift+click would otherwise extend the page's text selection.
+          onMouseDown={(e) => {
+            if (e.shiftKey) e.preventDefault();
+          }}
+          onClick={(e) => selection.onToggle(e.shiftKey)}
+        />
+      )}
       {reorderable ? (
         <DragHandle className="-ml-1 py-0.5" />
       ) : (

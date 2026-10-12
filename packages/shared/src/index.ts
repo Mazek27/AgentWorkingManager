@@ -2090,6 +2090,67 @@ export const UpdateTaskInput = z.object({
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
+/**
+ * The fields a bulk update (`PATCH /api/projects/:id/tasks/bulk`, CONTRACT "Bulk update") sets on every selected task.
+ * Omitted = unchanged. Labels are added / removed (not replaced), so each task keeps its other labels.
+ */
+export const BulkTaskPatch = z
+  .object({
+    status: StatusSchema.optional(),
+    priority: PrioritySchema.optional(),
+    /** Assigns every task to this agent; `null` unassigns. */
+    assignedAgentId: Id.nullable().optional(),
+    /** Moves every task to this milestone (id); `null` removes them from their milestone. */
+    milestoneId: Id.nullable().optional(),
+    estimate: EstimateSchema.nullable().optional(),
+    /** true archives (every task must be, or become, done), false unarchives. */
+    archived: z.boolean().optional(),
+    /** Label ids to add to every task (a task over the label cap is a 409). */
+    addLabelIds: LabelIds.optional(),
+    /** Label ids to remove from every task (absent ones are ignored). */
+    removeLabelIds: LabelIds.optional(),
+  })
+  .refine((p) => Object.values(p).some((v) => v !== undefined), { message: 'patch must set at least one field' })
+  .refine((p) => !(p.addLabelIds ?? []).some((id) => (p.removeLabelIds ?? []).includes(id)), {
+    message: 'a label cannot be added and removed at once',
+  });
+export type BulkTaskPatch = z.infer<typeof BulkTaskPatch>;
+
+/** `PATCH /api/projects/:id/tasks/bulk`: applies `patch` to every task in `ids` (same project), all or nothing. */
+export const BulkUpdateTasksInput = z.object({
+  ids: z.array(Id).min(1).max(MAX_BULK_TASKS),
+  patch: BulkTaskPatch,
+});
+export type BulkUpdateTasksInput = z.infer<typeof BulkUpdateTasksInput>;
+
+/** `POST /api/projects/:id/tasks/bulk-delete`: moves every task in `ids` (same project) to the trash, all or nothing. */
+export const BulkDeleteTasksInput = z.object({
+  ids: z.array(Id).min(1).max(MAX_BULK_TASKS),
+});
+export type BulkDeleteTasksInput = z.infer<typeof BulkDeleteTasksInput>;
+
+/** Result of a bulk update / delete: the ids of the tasks that changed (a no-op task is left out), in input order. */
+export const BulkTasksResultSchema = z.object({
+  changed: z.array(Id),
+});
+export type BulkTasksResult = z.infer<typeof BulkTasksResultSchema>;
+
+/** Prefix of a cloned task's default title. */
+export const CLONE_TITLE_PREFIX = 'Copy: ';
+
+/**
+ * `POST /api/tasks/:id/clone` / MCP `clone_task` (CONTRACT "Cloning"): a copy of the task as a new `todo` task.
+ * Omitted fields keep the original's milestone and the default title `Copy: <title>`.
+ */
+export const CloneTaskInput = z.object({
+  title: z.string().min(1).max(300).optional(),
+  /** Milestone of the copy by id; `null` = none. Omitted = the original's. */
+  milestoneId: Id.nullable().optional(),
+  /** Milestone of the copy by name (case-insensitive); `null` = none. Wins over `milestoneId`. */
+  milestone: MilestoneName.nullable().optional(),
+});
+export type CloneTaskInput = z.infer<typeof CloneTaskInput>;
+
 export const AddSubtasksInput = z.object({
   /** Step titles, or `{title, estimate, model}`. */
   titles: z.array(SubtaskSpecSchema).min(1).max(100),
