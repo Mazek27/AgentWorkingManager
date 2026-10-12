@@ -1,3 +1,4 @@
+import { projectRoots } from '@awm/shared';
 import { blobHref, repoBase } from './repo';
 import type { LinkProject } from './repo';
 
@@ -229,6 +230,42 @@ export function resolvePath(path: string, rootPath: string | null | undefined): 
   return { abs, rel, project };
 }
 
+/** True when this browser runs on Windows (picks the drive-letter root of a project with several roots). */
+export function isWindowsClient(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /win/i.test(nav.userAgentData?.platform || nav.platform || '');
+}
+
+const isWindowsRootPath = (r: string) => /^[A-Za-z]:/.test(r.trim()) || /^[\\/]{2}/.test(r.trim());
+
+/**
+ * The project root to resolve `path` against (CONTRACT "Root paths"): for an absolute path the longest root that
+ * contains it; otherwise the first root of this browser's OS (drive-letter / UNC on Windows, POSIX elsewhere), else
+ * the first root. Null without roots.
+ */
+export function rootFor(path: string, roots: readonly string[], windows: boolean): string | null {
+  if (roots.length === 0) return null;
+  const p = normalize(path.trim());
+  if (isAbsolute(p)) {
+    let best: string | null = null;
+    let bestLen = -1;
+    for (const r of roots) {
+      const root = rootOf(r);
+      if (root === null) continue;
+      const prefix = `${root}/`;
+      const insensitive = /^[A-Za-z]:/.test(root);
+      const inside = insensitive ? p.toLowerCase().startsWith(prefix.toLowerCase()) : p.startsWith(prefix);
+      if (inside && root.length > bestLen) {
+        best = r;
+        bestLen = root.length;
+      }
+    }
+    if (best !== null) return best;
+  }
+  return roots.find((r) => isWindowsRootPath(r) === windows) ?? roots[0]!;
+}
+
 // ---------------------------------------------------------------------------
 // URLs
 // ---------------------------------------------------------------------------
@@ -287,12 +324,18 @@ function customLink(template: string, r: ResolvedPath, project: LinkProject | un
 
 /**
  * Link target of a linked file for the chosen editor, or why there is none. `path` is repo-relative or absolute
- * (`/x`, `C:/x`, `C:\x`).
+ * (`/x`, `C:/x`, `C:\x`). With several project roots (`rootPaths`) the one for this browser's OS is used (`rootFor`).
  */
-export function fileLink(path: string, project: LinkProject | undefined, prefs: EditorPrefs = DEFAULT_EDITOR_PREFS): FileLink {
+export function fileLink(
+  path: string,
+  project: LinkProject | undefined,
+  prefs: EditorPrefs = DEFAULT_EDITOR_PREFS,
+  windows: boolean = isWindowsClient(),
+): FileLink {
   const preset = presetOf(prefs.editor);
   const { spec } = preset;
-  const r = resolvePath(path, project?.rootPath);
+  const roots = projectRoots({ rootPath: project?.rootPath ?? null, rootPaths: project?.rootPaths });
+  const r = resolvePath(path, rootFor(path, roots, windows));
   switch (spec.kind) {
     case 'none':
       return plain('Editor links are off (Settings → Editor).');

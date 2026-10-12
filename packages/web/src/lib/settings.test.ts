@@ -15,6 +15,7 @@ describe('General form', () => {
     expect(generalDraftOf(project)).toEqual({
       name: 'AgentWorkingManager',
       rootPath: 'C:\\code\\AgentWorkingManager',
+      rootPaths: '',
       repoUrl: 'https://github.com/owner/AgentWorkingManager',
       description: '',
       wipLimit: '0',
@@ -22,6 +23,7 @@ describe('General form', () => {
     expect(generalDraftOf({ name: 'x', rootPath: null, repoUrl: null, description: 'd', wipLimit: 3 })).toEqual({
       name: 'x',
       rootPath: '',
+      rootPaths: '',
       repoUrl: '',
       description: 'd',
       wipLimit: '3',
@@ -40,6 +42,19 @@ describe('General form', () => {
     expect(generalPatch({ ...project, wipLimit: 2 }, { ...draft, wipLimit: '0' })).toEqual({ wipLimit: 0 });
     expect(generalPatch(project, { ...draft, wipLimit: '101' })).toBeNull();
     expect(generalPatch(project, { ...draft, wipLimit: '' })).toBeNull();
+  });
+
+  it('other root paths: one per line in the draft, sent as a trimmed list only when changed', () => {
+    const dual = { ...project, rootPaths: ['/home/me/AgentWorkingManager'] };
+    const draft = generalDraftOf(dual);
+    expect(draft.rootPaths).toBe('/home/me/AgentWorkingManager');
+    expect(generalPatch(dual, { ...draft, rootPaths: ' /home/me/AgentWorkingManager \n\n' })).toBeNull();
+    expect(generalPatch(dual, { ...draft, rootPaths: '/home/me/AgentWorkingManager\n D:\\awm ' })).toEqual({
+      rootPaths: ['/home/me/AgentWorkingManager', 'D:\\awm'],
+    });
+    expect(generalPatch(dual, { ...draft, rootPaths: '' })).toEqual({ rootPaths: [] });
+    // a project from an older server (no rootPaths) is clean with an empty field
+    expect(generalPatch(project, generalDraftOf(project))).toBeNull();
   });
 
   it('wipLimitProblem: a whole number from 0 to 100', () => {

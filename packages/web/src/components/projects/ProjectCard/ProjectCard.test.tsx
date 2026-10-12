@@ -15,6 +15,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   id: 'p1',
   name: 'AgentWorkingManager',
   rootPath: 'C:\\code\\AgentWorkingManager',
+  rootPaths: [],
   repoUrl: null,
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
@@ -59,6 +60,11 @@ describe('ProjectCard', () => {
     for (const text of ['3 todo', '2 in progress', '1 blocked', '2 done', '14 archived']) expect(html).toContain(text);
     // the stacked bar renders one segment per non-zero status
     for (const s of ['todo', 'in_progress', 'blocked', 'done']) expect(html).toContain(`data-status="${s}"`);
+  });
+
+  it('shows one root path and how many other checkouts there are', () => {
+    const html = render(<ProjectCard project={project({ rootPath: '/home/me/awm', rootPaths: ['D:\\awm'] })} now={NOW} />);
+    expect(html).toContain('/home/me/awm +1');
   });
 
   it('hides the waiting chip at 0 open questions and the archived count at 0', () => {

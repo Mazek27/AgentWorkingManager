@@ -18,7 +18,7 @@ const descriptionRows = (text: string) => {
 };
 
 /**
- * General settings: name, root path, repository URL, description and the WIP limit per agent (0 = off; CONTRACT
+ * General settings: name, root path, other root paths (CONTRACT "Root paths"), repository URL, description and the WIP limit per agent (0 = off; CONTRACT
  * "Priority and WIP limit") -> `PATCH /api/projects/:id` with only the changed fields (CONTRACT "Projects"). Save stays disabled while the form matches the project; a 400 shows its
  * zod issues under the fields (e.g. a repository URL with another scheme).
  */
@@ -80,6 +80,24 @@ export function GeneralSection({ project }: { project: Project }) {
             />
           </FormField>
         </div>
+        <FormField
+          id="g-roots"
+          label="Other root paths"
+          labelVariant="strong"
+          hint="Checkouts of this project on another OS or machine sharing this board, one per line. Agents add theirs when they register."
+          error={errors.rootPaths}
+        >
+          <Textarea
+            id="g-roots"
+            mono
+            className="resize-y"
+            rows={Math.max(2, Math.min(6, draft.rootPaths.split('\n').length))}
+            value={draft.rootPaths}
+            placeholder={'C:\\Users\\me\\repo\n/home/me/repo'}
+            onChange={set('rootPaths')}
+            aria-invalid={!!errors.rootPaths || undefined}
+          />
+        </FormField>
         <FormField id="g-repo" label="Repository URL" labelVariant="strong" hint="Used to link commits on tasks (and files, with the Repository editor)." error={errors.repoUrl}>
           <Input
             id="g-repo"
