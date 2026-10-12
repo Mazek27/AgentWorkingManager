@@ -55,6 +55,7 @@ import type { QuestionsService } from './questions.js';
 import type { LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { TemplatesService } from './templates.js';
+import { humanUserColumns } from './request-user.js';
 import {
   assertReady,
   deletedSubtasksInProject,
@@ -522,6 +523,7 @@ export function createTasksService(
           ...next,
           agentId,
           agentName: agentId ? (deps.agents.get(agentId)?.name ?? null) : null,
+          ...humanUserColumns(agentId),
           createdAt: now(),
         };
         summaryValue = JSON.stringify(stamped);

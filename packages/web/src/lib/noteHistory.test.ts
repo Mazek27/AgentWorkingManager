@@ -33,10 +33,11 @@ describe('notePreview', () => {
 });
 
 describe('replacedByLabel', () => {
-  it('names the agent, an unnamed agent, or the UI', () => {
-    expect(replacedByLabel({ agentId: 'a1', agentName: 'claude-code' })).toBe('claude-code');
-    expect(replacedByLabel({ agentId: 'a1', agentName: null })).toBe('an agent');
-    expect(replacedByLabel({ agentId: null, agentName: null })).toBe('you (UI)');
+  it('names the agent, an unnamed agent, the named user, or the UI', () => {
+    expect(replacedByLabel({ agentId: 'a1', agentName: 'claude-code', userName: null })).toBe('claude-code');
+    expect(replacedByLabel({ agentId: 'a1', agentName: null, userName: null })).toBe('an agent');
+    expect(replacedByLabel({ agentId: null, agentName: null, userName: 'Karol' })).toBe('Karol');
+    expect(replacedByLabel({ agentId: null, agentName: null, userName: null })).toBe('you (UI)');
   });
 });
 

@@ -67,7 +67,7 @@ export function DecisionRow({
           </div>
           {!open && <p className="mt-0.5 truncate text-[13px] text-fg-body">{d.decision.replace(/\s+/g, ' ')}</p>}
           <p className="mt-0.5 text-xs text-muted">
-            {d.agentName ?? 'You'} · <RelativeTime iso={d.createdAt} now={now} />
+            {d.agentName ?? d.userName ?? 'You'} · <RelativeTime iso={d.createdAt} now={now} />
             {d.decidedAt && d.status !== 'proposed' && (
               <>
                 {' '}

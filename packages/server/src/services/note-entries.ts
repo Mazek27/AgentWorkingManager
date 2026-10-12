@@ -10,7 +10,6 @@ import { noteEntries, subtasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { Actor, ServiceContext } from './context.js';
-import { humanUserColumns } from './request-user.js';
 import { assertLiveSubtaskOf, authorOf, mustGetLiveTaskRef } from './task-queries.js';
 
 export type NoteEntriesService = ReturnType<typeof createNoteEntriesService>;
@@ -85,7 +84,6 @@ export function createNoteEntriesService(ctx: ServiceContext) {
           subtaskId: input.subtaskId ?? null,
           body: input.text,
           ...authorOf(db, actor),
-          ...humanUserColumns(actor?.agentId),
           createdAt: at ?? now(),
         })
         .returning()
