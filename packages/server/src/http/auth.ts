@@ -7,8 +7,20 @@ import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
 import { currentUser, runAsUser } from '../services/request-user.js';
 import type { UsersService } from '../services/users.js';
+import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
 import { parseBody } from './validate.js';
+
+/** Path of the WebSocket endpoint (CONTRACT "WebSocket"). */
+export const WS_PATH = '/api/ws';
+
+const isWsUpgrade = (c: Context) => c.req.method === 'GET' && c.req.path === WS_PATH && isWebSocketUpgrade(c.req.header('upgrade'));
+
+/** WebSocket upgrades that failed authentication (the WS route closes them with 4401 after the handshake). */
+const deferredUnauthorized = new WeakSet<Request>();
+
+/** True when the auth guard let this WebSocket upgrade through unauthenticated (close it with WS_CLOSE_UNAUTHORIZED). */
+export const isUnauthorizedUpgrade = (c: Context): boolean => deferredUnauthorized.has(c.req.raw);
 
 export type LoopbackPeerCheck = (c: Context) => boolean;
 
@@ -59,7 +71,8 @@ function viewerForbidden(method: string, path: string): boolean {
  * (`Authorization: Bearer <token>`, on `/api/*` also the `awm_token` cookie) that belongs to an active user identifies
  * that user: the rest of the request runs as it (`runAsUser`), and a `viewer` gets 403 on writes and on `/mcp`.
  * With a server token, a request passes only with the server token, a user token, as `OPTIONS`, `POST /api/auth`,
- * `GET /api/health`, or (unless `requireLoopback`) from a loopback peer; anything else -> 401 + `WWW-Authenticate`.
+ * `GET /api/health`, or (unless `requireLoopback`) from a loopback peer; anything else -> 401 + `WWW-Authenticate`
+ * (a WebSocket upgrade of `GET /api/ws` instead passes anonymously, marked for a 4401 close: `isUnauthorizedUpgrade`).
  * Without a server token every request passes and an unknown credential is ignored (anonymous).
  */
 export function createAuthGuard(
@@ -79,7 +92,13 @@ export function createAuthGuard(
         isHealthRequest(c.req.method, p) ||
         (!cfg.requireLoopback && loopbackPeer(c)) ||
         (presented !== undefined && tokenMatches(presented, expected));
-      if (!open) return unauthorized(c);
+      if (!open) {
+        // A browser cannot read the HTTP status of a failed WebSocket handshake: let the upgrade through anonymously
+        // and mark it, so the socket is closed with WS_CLOSE_UNAUTHORIZED (4401) right after it opens.
+        if (!isWsUpgrade(c)) return unauthorized(c);
+        deferredUnauthorized.add(c.req.raw);
+        return runAsUser(null, () => next());
+      }
     }
     if (user?.role === 'viewer' && viewerForbidden(c.req.method, p)) {
       return c.json({ error: 'Forbidden: viewers have read-only access' }, 403);

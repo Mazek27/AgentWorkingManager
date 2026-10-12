@@ -80,6 +80,9 @@ const jsonRpcError = (message: string, status: number, headers: Record<string, s
     headers: { 'content-type': 'application/json', ...headers },
   });
 
+/** Long-lived live-update endpoints (SSE, WebSocket upgrade): exempt from the rate limiter (CONTRACT "Limits"). */
+const LIVE_PATHS = new Set(['/api/events', '/api/events/', '/api/ws', '/api/ws/']);
+
 /** Sweep expired entries every this many requests. */
 const SWEEP_EVERY = 1000;
 /** Hard cap on tracked clients per limiter. */
@@ -102,7 +105,7 @@ export type RateLimiter = MiddlewareHandler & {
 
 /**
  * Fixed-window per-IP limiter (one instance per group, so `/api` and `/mcp` have separate counters). Counts a
- * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE), `GET /api/health` and loopback
+ * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE), `GET /api/ws` (WebSocket), `GET /api/health` and loopback
  * peers (unless `limitLoopback`). Over the limit: 429 + `Retry-After` (REST `{error, details}`, `/mcp` JSON-RPC
  * shaped). Every counted response carries `RateLimit-Limit` / `-Remaining` / `-Reset`.
  */
@@ -119,7 +122,7 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
 
   const handler: MiddlewareHandler = async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
-    if (group === 'api' && c.req.method === 'GET' && (c.req.path === '/api/events' || c.req.path === '/api/events/')) return next();
+    if (group === 'api' && c.req.method === 'GET' && LIVE_PATHS.has(c.req.path)) return next();
     if (group === 'api' && isHealthRequest(c.req.method, c.req.path)) return next();
     const ip = ipOf(c);
     if (!opts.limitLoopback && isLoopbackAddress(ip)) return next();
