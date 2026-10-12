@@ -66,14 +66,14 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
       </div>
       <DeletedTaskBanner task={task} now={now} />
       <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-5">
-        <header className="flex flex-col gap-2.5">
-          <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
-          <TaskFlags task={task} now={now} />
-          <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
-        </header>
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <header className="flex flex-col gap-2.5">
+              <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
+              <TaskFlags task={task} now={now} />
+              <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+            </header>
 
-        <div className="flex flex-wrap items-start gap-7">
-          <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-6">
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
@@ -97,7 +97,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             )}
           </div>
 
-          <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
+          <aside className="order-first flex min-w-0 flex-col gap-5 lg:order-none">
             <PropertyCard
               task={task}
               now={now}
