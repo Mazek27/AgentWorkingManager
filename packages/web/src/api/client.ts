@@ -1,5 +1,7 @@
 import { UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { OFFLINE_HEADER, offlineStore } from '@/lib/browser/offline';
+import { wsRead } from '@/lib/live/rpc';
+import type { WsResponse } from '@/lib/live/ws';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -49,7 +51,34 @@ async function request(path: string, init: RequestInit | undefined, accept: stri
   return res;
 }
 
+/** True for a plain GET (no body): the only requests that may go over the WebSocket. */
+const isRead = (init: RequestInit | undefined) => (init?.method ?? 'GET').toUpperCase() === 'GET' && init?.body == null;
+
+/** A read answered over the WebSocket, mapped like a REST answer (the body is already parsed JSON). */
+function fromWs<T>(res: WsResponse): T {
+  // A socket answer is a fresh one: it ends the offline state like a network response.
+  offlineStore.report({ kind: 'response', header: null });
+  if (res.status >= 200 && res.status < 300) return (res.body ?? undefined) as T;
+  const body = (res.body ?? {}) as { error?: unknown; details?: unknown };
+  const message = typeof body.error === 'string' ? body.error : String(res.status);
+  if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  throw new ApiError(res.status, message, body.details);
+}
+
+/**
+ * JSON request. A plain GET goes over the live WebSocket when it can (CONTRACT "Reads over WebSocket"), else, and for
+ * every write, over `fetch`; both map errors the same way (ApiError, 401 -> `awm:unauthorized`).
+ */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  if (isRead(init)) {
+    let viaWs: WsResponse | null;
+    try {
+      viaWs = await wsRead(path, { signal: init?.signal ?? null });
+    } catch (err) {
+      throw new ApiError(0, err instanceof Error ? err.message : 'Aborted');
+    }
+    if (viaWs) return fromWs<T>(viaWs);
+  }
   const res = await request(path, init, 'application/json');
   if (res.status === 204) return undefined as T;
   const text = await res.text();

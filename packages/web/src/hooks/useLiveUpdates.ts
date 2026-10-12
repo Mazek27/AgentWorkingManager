@@ -9,6 +9,7 @@ import { createInvalidationBatcher } from '@/api/invalidate';
 import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, readTransportOverride, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
+import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
 import { createSseTransport } from '@/lib/live/sse';
 import type { LiveStatus, TransportKind } from '@/lib/live/transport';
 import { createWsTransport, wsUrlFor } from '@/lib/live/ws';
@@ -38,6 +39,7 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
 
 async function loadFeatures(): Promise<{ ws: boolean } | null> {
   const meta = MetaSchema.parse(await apiFetch<unknown>('/api/meta'));
+  setWsReadsFeature(meta.features?.wsReads === true);
   return meta.features ?? null;
 }
 
@@ -77,12 +79,16 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     const conn = createLiveConnection({
       handlers,
       loadFeatures,
-      createWs: (h, hooks) =>
-        createWsTransport(h, {
+      createWs: (h, hooks) => {
+        const ws = createWsTransport(h, {
           url: wsUrlFor(window.location),
           onUnauthorized: () => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)),
           onUpgradeFailed: hooks.onUpgradeFailed,
-        }),
+        });
+        // GET reads ride the same socket while it is open (CONTRACT "Reads over WebSocket").
+        setReadChannel(ws);
+        return ws;
+      },
       createSse: (h) => createSseTransport(h),
       readOverride: () => readTransportOverride(),
       onTransport: setTransport,
@@ -98,6 +104,7 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     return () => {
       window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
       conn.close();
+      setReadChannel(null);
       connection.current = null;
       batcher.dispose();
     };
