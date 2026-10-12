@@ -16,9 +16,9 @@ import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
-import { wipStatus } from '@/lib/priority';
-import { boardStatuses, showReviewColumn } from '@/lib/status';
-import { parseAt } from '@/lib/timeTravel';
+import { wipStatus } from '@/lib/tasks/priority';
+import { boardStatuses, showReviewColumn } from '@/lib/tasks/status';
+import { parseAt } from '@/lib/tasks/timeTravel';
 
 /**
  * The Board tab (`/projects/:id`, spec 3.1): search + agent filter in the tab bar (more filters behind a

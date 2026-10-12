@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { errorMessage, isConflict } from '@/lib/errors';
+import { errorMessage, isConflict } from '@/lib/common/errors';
 import { Input } from '@/components/ui/Input';
 import { FormField } from '@/components/common/FormField';
 

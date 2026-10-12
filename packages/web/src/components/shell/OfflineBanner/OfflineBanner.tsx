@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { offlineStore } from '@/lib/offline';
-import type { OfflineState } from '@/lib/offline';
+import { offlineStore } from '@/lib/browser/offline';
+import type { OfflineState } from '@/lib/browser/offline';
 import { useTick } from '@/hooks/useTick';
 import { RelativeTime } from '@/components/common/RelativeTime';
 

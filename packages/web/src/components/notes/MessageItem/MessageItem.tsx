@@ -1,5 +1,5 @@
 import type { Message } from '@awm/shared';
-import { isOwnMessage, messageRecipient, messageSender } from '@/lib/notes';
+import { isOwnMessage, messageRecipient, messageSender } from '@/lib/notes/notes';
 import { RelativeTime } from '@/components/common/RelativeTime';
 
 /**

@@ -4,8 +4,8 @@ import type { TaskWithCounts } from '@awm/shared';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Card } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
-import { handleKeyLabel, handleTip, pickLabel } from '@/lib/graphLayout';
-import { taskHref } from '@/lib/hrefs';
+import { handleKeyLabel, handleTip, pickLabel } from '@/lib/tasks/graphLayout';
+import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
 export interface UnlinkedTasksProps {

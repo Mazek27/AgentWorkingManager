@@ -1,5 +1,5 @@
 import type { StepEffort } from '@awm/shared';
-import { avgTokensText, formatDuration } from '@/lib/effort';
+import { avgTokensText, formatDuration } from '@/lib/tasks/effort';
 import { cn } from '@/lib/utils';
 
 const TH = 'py-2 px-2 text-left font-semibold border-b border-line';

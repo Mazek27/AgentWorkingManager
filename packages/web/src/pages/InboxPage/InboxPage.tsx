@@ -7,10 +7,10 @@ import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
 import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
 import { useTick } from '@/hooks/useTick';
-import { selectNext, sortQuestions } from '@/lib/inbox';
-import { inboxCount } from '@/lib/nav';
-import { agentState } from '@/lib/agents';
-import { isForUser } from '@/lib/users';
+import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
+import { inboxCount } from '@/lib/nav/nav';
+import { agentState } from '@/lib/agents/agents';
+import { isForUser } from '@/lib/agents/users';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep

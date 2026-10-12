@@ -10,9 +10,9 @@ import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
-import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFilter } from '@/lib/agents';
-import { questionsByAgent } from '@/lib/inbox';
-import { currentTaskByAgent } from '@/lib/overview';
+import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFilter } from '@/lib/agents/agents';
+import { questionsByAgent } from '@/lib/inbox/inbox';
+import { currentTaskByAgent } from '@/lib/projects/overview';
 
 const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ' };
 

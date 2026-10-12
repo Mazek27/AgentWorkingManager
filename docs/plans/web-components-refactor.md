@@ -66,7 +66,7 @@ made by this spec and may be revisited by the orchestrator (section 14 lists the
 | D-12 | Tooltips: one wrapper **`Tip`** (`ui/Tooltip`) used for every former `title=`. String tooltips also render `data-tip="<text>"` on the trigger so static-markup tests can assert them. Elements that had a `title` as their *accessible name* (dots, the stacked status bar, icon-only buttons) get an explicit `aria-label` (and `role="img"` for non-interactive dots / bars). | Radix tooltip content is portalled and never in static markup. |
 | D-13 | Every displayed relative time renders through **`RelativeTime`** (`<time dateTime>` + absolute-time tooltip). Today 7 places do this by hand; the others gain a hover tooltip (no layout change). | One component instead of 6+ copies; consistent behaviour. |
 | D-14 | `@/` alias for everything under `src/`. Inside a component folder use `./x`. Across folders always `@/components/<domain>/<Name>` (the folder index), never the old `components/ui/index.ts` barrel (deleted) and never `../`. No `.js` suffix (web uses `moduleResolution: Bundler`; the repo's `.js` rule applies to the Node packages). | Readable imports, no path breakage on moves, route chunks stay lean. |
-| D-15 | Shared hooks stay flat in `src/hooks/`; shared pure helpers flat in `src/lib/` (`src/lib/format/` is a small folder). Folder-per-component applies to `.tsx` components only. | Scope of the user decision. |
+| D-15 | Shared hooks stay flat in `src/hooks/`. Shared pure helpers live in **domain folders** under `src/lib/` (`activity/ agents/ browser/ common/ format/ inbox/ links/ nav/ notes/ projects/ tasks/`, module + test side by side, imported as `@/lib/<folder>/<module>`); only `src/lib/utils.ts` (`cn()`, the shadcn `utils` alias) stays at the root. `src/noLegacy.test.ts` rejects new loose files. Folder-per-component applies to `.tsx` components only. | Scope of the user decision; `src/lib` was regrouped from a flat folder on 2026-10-12 (task `InJEu7d6M4iy`). |
 | D-16 | Private subcomponents used by exactly one component may live as extra files in that component's folder (`TrashList/TrashTaskRow.tsx`) and are not re-exported from its `index.ts`. Anything exported, tested on its own, or used by two components gets its own folder. | Keeps "every component in its own folder" meaningful without 40 one-line folders. |
 | D-17 | `src/test/renderStatic.tsx` wraps `QueryClientProvider` (seedable), `MemoryRouter` (optional route) and `TooltipProvider`. Tests rendering anything with a `Tip` use it. | Radix Tooltip throws outside a provider; also dedupes the QueryClient/MemoryRouter setup repeated in 9 test files. |
 
@@ -226,13 +226,20 @@ src/
   hooks/         useConfirm useDebouncedValue useDisclosure useEditDialog useHotkeys useListSelection
                  useLiveUpdates useMarkdownRaw useNotifications useProjectTasks useScrollIntoViewWhen
                  useScrollToHash useSearchParamState useTheme useTick
-  lib/
-    format/      index.ts time.ts duration.ts text.ts (+ tests)
-    activity.ts activityFeed.ts agents.ts auth.ts board.ts changelog.ts clipboard.ts editorKeys.ts errors.ts
-    github.ts hrefs.ts inbox.ts links.ts markdown.ts metrics.ts nav.ts noteHistory.ts notes.ts notify.ts
-    overlay.ts overview.ts projectTasks.ts projects.ts reorder.ts settings.ts shortcuts.ts sound.ts status.ts
-    taskEdit.ts taskFilters.ts theme.ts timeline.ts tones.ts trash.ts utils.ts webhooks.ts   (+ tests)
-    ui.ts                      # until WCR-11
+  lib/           (regrouped 2026-10-12, D-15)
+    utils.ts     cn()
+    activity/    activity activityFeed changelog digest timeline
+    agents/      agentRoles agents auth users
+    browser/     clipboard download editorKeys overlay theme
+    common/      errors pager tones
+    format/      index.ts time.ts duration.ts text.ts
+    inbox/       inbox notify sound
+    links/       editor github links prs repo
+    nav/         hrefs nav search views
+    notes/       markdown noteEntries noteHistory notes
+    projects/    decisions forecast metrics overview projects schedules settings webhooks
+    tasks/       board effort estimate graphLayout labels priority projectTasks reorder status taskEdit
+                 taskFilters taskPages timeTravel trash                                  (+ tests next to each)
   pages/
     AgentsPage/ InboxPage/ OverviewPage/ ProjectsPage/ TaskPage/
     project/ BoardPage/ ListPage/ MetricsPage/ MilestonesPage/ NotesPage/ SettingsPage/ TimelinePage/

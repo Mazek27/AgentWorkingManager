@@ -1,7 +1,7 @@
 import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestoneForecast } from '@/api/queries';
 import { Badge } from '@/components/ui/Badge';
-import { forecastSummary, riskLabel, riskTone, showsRisk } from '@/lib/forecast';
+import { forecastSummary, riskLabel, riskTone, showsRisk } from '@/lib/projects/forecast';
 
 /**
  * Risk chip next to a milestone's name: "On track" / "At risk" / "Late" (+ "?" when the forecast rests on < 3 days

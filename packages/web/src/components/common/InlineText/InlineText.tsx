@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ElementType, ReactNode } from 'react';
 import { clsx } from 'clsx';
-import { editorKeyDown } from '@/lib/editorKeys';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
 import { inputVariants } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 

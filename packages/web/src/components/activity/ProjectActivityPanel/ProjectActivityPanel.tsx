@@ -4,7 +4,7 @@ import { EarlierActivity } from '@/components/activity/EarlierActivity';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { Card } from '@/components/ui/Card';
-import { flattenActivity } from '@/lib/activityFeed';
+import { flattenActivity } from '@/lib/activity/activityFeed';
 
 /**
  * The List tab's "Activity" aside (spec 3.10): the project feed (`ActivityTimeline` with task links) in a card,

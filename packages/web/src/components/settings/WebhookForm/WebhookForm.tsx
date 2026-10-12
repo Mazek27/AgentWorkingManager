@@ -14,7 +14,7 @@ import {
   toCreateInput,
   toUpdatePatch,
   type WebhookFormState,
-} from '@/lib/webhooks';
+} from '@/lib/projects/webhooks';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';

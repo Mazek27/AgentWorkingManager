@@ -1,4 +1,4 @@
-import { tileLabels, type OverviewTileCounts } from '@/lib/overview';
+import { tileLabels, type OverviewTileCounts } from '@/lib/projects/overview';
 import { StatTile } from '@/components/ui/StatTile';
 import { MILESTONES_AT_RISK_ANCHOR } from '@/components/overview/MilestonesAtRisk';
 

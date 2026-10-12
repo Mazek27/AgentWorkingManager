@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
-import { itemHref, itemTask, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/search';
+import { itemHref, itemTask, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
 import { TaskActionsView, type PaletteTask, type TaskActionsHandle } from './TaskActionsView';
 

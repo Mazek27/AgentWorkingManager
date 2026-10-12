@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { NOTE_ENTRIES_PAGE_DEFAULT, type NoteEntriesPage } from '@awm/shared';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
-import { nextNoteEntriesParam, noteEntriesQuery, type NoteEntriesParam } from '@/lib/noteEntries';
+import { nextNoteEntriesParam, noteEntriesQuery, type NoteEntriesParam } from '@/lib/notes/noteEntries';
 
 /**
  * Note entries of a task (all) or of one subtask, newest first (`GET /api/tasks/:id/note-entries`, `beforeId` = the

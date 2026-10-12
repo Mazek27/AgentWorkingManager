@@ -1,6 +1,6 @@
 import type { TaskLabelRef } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { LABEL_COLOR_CLASSES } from '@/lib/labels';
+import { LABEL_COLOR_CLASSES } from '@/lib/tasks/labels';
 import { cn } from '@/lib/utils';
 
 /** Names longer than this are cut by the chip's max width, so they get the full name as a tooltip. */

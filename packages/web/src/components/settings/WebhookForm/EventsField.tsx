@@ -1,5 +1,5 @@
 import type { WebhookEventType } from '@awm/shared';
-import { eventLabel, groupWebhookEvents } from '@/lib/webhooks';
+import { eventLabel, groupWebhookEvents } from '@/lib/projects/webhooks';
 import { Tip } from '@/components/ui/Tooltip';
 import { legendClass, type WebhookFieldProps } from './fieldProps';
 

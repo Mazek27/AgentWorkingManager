@@ -6,8 +6,8 @@ import { MutationError } from '@/components/common/MutationError';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { taskHref } from '@/lib/hrefs';
-import { flattenTaskPages } from '@/lib/taskPages';
+import { taskHref } from '@/lib/nav/hrefs';
+import { flattenTaskPages } from '@/lib/tasks/taskPages';
 import { cn } from '@/lib/utils';
 
 /** The open task list of a milestone row: status badge + linked title per task (archived dimmed), "Load more". */

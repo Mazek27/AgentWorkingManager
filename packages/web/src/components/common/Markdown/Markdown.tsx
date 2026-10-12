@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
-import { safeUrl } from '@/lib/markdown';
+import { safeUrl } from '@/lib/notes/markdown';
 import { CopyableLink } from './CopyableLink';
 
 const remarkPlugins = [remarkGfm, remarkBreaks];

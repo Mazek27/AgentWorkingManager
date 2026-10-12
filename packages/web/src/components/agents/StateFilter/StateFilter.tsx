@@ -1,4 +1,4 @@
-import { AGENT_FILTERS, type AgentFilter } from '@/lib/agents';
+import { AGENT_FILTERS, type AgentFilter } from '@/lib/agents/agents';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
 /** The Agents page segmented filter: `All · 5 / Live · 2 / Idle · 2 / Stale · 1`. */

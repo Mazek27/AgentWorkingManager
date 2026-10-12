@@ -1,9 +1,9 @@
-import type { Links } from '@awm/shared';
-import { DEFAULT_EDITOR_PREFS, fileLink } from '@/lib/editor';
-import type { EditorPrefs } from '@/lib/editor';
+import { PrUrlSchema, type Links } from '@awm/shared';
+import { DEFAULT_EDITOR_PREFS, fileLink } from './editor';
+import type { EditorPrefs } from './editor';
 import { countLabel, splitLines } from '@/lib/format';
-import { commitHref } from '@/lib/repo';
-import type { LinkProject } from '@/lib/repo';
+import { commitHref } from './repo';
+import type { LinkProject } from './repo';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
@@ -11,8 +11,8 @@ export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
 export const shortSha = (sha: string) => sha.slice(0, 7);
 
 /** Repository helpers (host-aware commit / blob URLs, see `repo.ts`). */
-export { blobHref, commitHref, repoBase, repoHost } from '@/lib/repo';
-export type { LinkProject } from '@/lib/repo';
+export { blobHref, commitHref, repoBase, repoHost } from './repo';
+export type { LinkProject } from './repo';
 
 /**
  * Link target of a linked file for the chosen editor (see `editor.ts`): an editor URL, the repository's blob view,
@@ -63,14 +63,32 @@ export function removeLinkPatch(links: Links, kind: keyof Links, value: string):
   return kind === 'files' ? { files: rest } : { commits: rest };
 }
 
+/** Links of one "Add links" submit: files and commits, plus pull request URLs (task only). */
+export interface LinkInput extends Links {
+  prs: string[];
+}
+
+/** PATCH body that unlinks the pull request `url` from a task (`{ prs }`). */
+export function removePrPatch(prs: string[], url: string): { prs: string[] } {
+  return { prs: prs.filter((x) => x !== url) };
+}
+
 /**
- * The "Add links" form input (one path / SHA per line) as `Links`, or the error to show for SHAs that are not
- * 7-40 hex chars. `links` is empty (no files, no commits) when both fields are blank.
+ * The "Add links" form input (one path / SHA / PR URL per line) as `LinkInput`, or the error to show for SHAs that
+ * are not 7-40 hex chars or PR URLs the server's `PrUrlSchema` rejects (http/https, at most 500 chars). The lists are
+ * empty when the fields are blank.
  */
-export function parseLinkInput(files: string, commits: string): { links: Links; error: null } | { links: null; error: string } {
+export function parseLinkInput(
+  files: string,
+  commits: string,
+  prs = '',
+): { links: LinkInput; error: null } | { links: null; error: string } {
   const f = splitLines(files);
   const c = splitLines(commits);
+  const p = splitLines(prs);
   const bad = c.filter((s) => !SHA_RE.test(s));
   if (bad.length > 0) return { links: null, error: `Not a commit SHA (7-40 hex chars): ${bad.join(', ')}` };
-  return { links: { files: f, commits: c }, error: null };
+  const badPrs = p.filter((u) => !PrUrlSchema.safeParse(u).success);
+  if (badPrs.length > 0) return { links: null, error: `Not a pull request URL (http/https): ${badPrs.join(', ')}` };
+  return { links: { files: f, commits: c, prs: p }, error: null };
 }

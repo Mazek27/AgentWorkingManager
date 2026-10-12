@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { ONLINE } from '@/lib/offline';
+import { ONLINE } from '@/lib/browser/offline';
 import { OfflineBannerView } from './OfflineBanner';
 
 const now = Date.parse('2026-10-12T12:00:00.000Z');

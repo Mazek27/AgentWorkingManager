@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
-import { BADGE_TONE_CLASSES, type BadgeTone } from '@/lib/tones';
+import { BADGE_TONE_CLASSES, type BadgeTone } from '@/lib/common/tones';
 import { cn } from '@/lib/utils';
 import { Tip } from '@/components/ui/Tooltip';
 

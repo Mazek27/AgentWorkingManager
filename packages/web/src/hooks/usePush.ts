@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { PushSubscribeInput } from '@awm/shared';
 import { deletePushSubscription, savePushSubscription, testPushSubscription, usePushConfig } from '@/api/queries';
-import { pushKinds, pushSupport, sameKey, urlBase64ToUint8Array, wantsPush } from '@/lib/push';
-import type { PushSupport } from '@/lib/push';
+import { pushKinds, pushSupport, sameKey, urlBase64ToUint8Array, wantsPush } from '@/lib/inbox/push';
+import type { PushSupport } from '@/lib/inbox/push';
 import { currentSupport, useNotificationPrefs } from './useNotifications';
 
 const hasPushApi = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof PushManager !== 'undefined';
 
 /**
- * The AWM service worker registration once it is active (it registers on `load`, `lib/serviceWorker.ts`); undefined
+ * The AWM service worker registration once it is active (it registers on `load`, `lib/browser/serviceWorker.ts`); undefined
  * without support and on the Vite dev server, where no worker is registered.
  */
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {

@@ -2,7 +2,7 @@
 // dirty state and patch, server 400 details per field, and the "Export and trash" counts line.
 import { WIP_LIMIT_MAX, type Project, type UpdateProjectInput } from '@awm/shared';
 import { countLabel } from '@/lib/format';
-import { isApiError, zodIssues } from './errors';
+import { isApiError, zodIssues } from '@/lib/common/errors';
 
 /** The General form's fields as strings (null values of the project show as ''). */
 export interface GeneralDraft {

@@ -1,6 +1,6 @@
 import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
-import type { AgentState } from '@/lib/agents';
+import type { AgentState } from '@/lib/agents/agents';
 
 /**
  * Agent status dot (8px): pulsing green = live, grey = idle, red = marked stale by the server, purple = waiting on

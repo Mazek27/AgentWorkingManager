@@ -2,7 +2,7 @@
  * Pure helpers of the Projects page (`/`): the header subline and the project card's counts row.
  */
 import type { Status } from '@awm/shared';
-import { STATUS_ORDER } from './status';
+import { STATUS_ORDER } from '@/lib/tasks/status';
 
 /** `1 project` / `3 projects`. */
 function plural(n: number, one: string, many = `${one}s`): string {
