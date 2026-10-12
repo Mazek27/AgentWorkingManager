@@ -1,6 +1,7 @@
-import { ListAgentsQuery, RegisterAgentInput } from '@awm/shared';
+import { ListAgentsQuery, RegisterAgentInput, UpdateAgentInput } from '@awm/shared';
 import { Hono } from 'hono';
 import { registerAgentResult, type Services } from '../../services/index.js';
+import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 export function agentRoutes(s: Services) {
@@ -14,6 +15,14 @@ export function agentRoutes(s: Services) {
   app.post('/register', async (c) => {
     const input = await parseBody(c, RegisterAgentInput);
     return c.json(registerAgentResult(s.agents.register(input), input.protocolVersion));
+  });
+  /**
+   * Sets or clears (`role: null`) the agent's role (CONTRACT "Agent roles"); attributed to the `x-awm-agent-id` agent,
+   * else the UI. 404 unknown agent, 400 invalid body.
+   */
+  app.patch('/:id', async (c) => {
+    const { role } = await parseBody(c, UpdateAgentInput);
+    return c.json(s.agents.updateRole(c.req.param('id'), role, actorFrom(c, s)?.agentId));
   });
   /**
    * Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent; restores a removed one only while it

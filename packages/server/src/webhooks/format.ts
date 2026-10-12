@@ -130,6 +130,11 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'agent.restored':
       what = 'was restored to the agent list';
       break;
+    case 'agent.role_changed': {
+      const to = str(d, 'to');
+      what = to ? `set the role of ${str(d, 'name') ?? '?'} to ${to}` : `cleared the role of ${str(d, 'name') ?? '?'}`;
+      break;
+    }
     case 'project.restored': {
       const n = typeof d.changes === 'number' ? d.changes : null;
       what = `restored the board to ${str(d, 'at') ?? '?'}${n === null ? '' : ` (${n} change${n === 1 ? '' : 's'})`}`;
