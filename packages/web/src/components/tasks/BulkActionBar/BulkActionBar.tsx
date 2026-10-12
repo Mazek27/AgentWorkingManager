@@ -1,0 +1,122 @@
+import { STATUSES, type Agent, type BulkTaskPatch, type Label, type Milestone, type Priority, type Status } from '@awm/shared';
+import { useBulkDeleteTasks, useBulkUpdateTasks } from '@/api/queries';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { Tip } from '@/components/ui/Tooltip';
+import { useConfirm } from '@/hooks/useConfirm';
+import { priorityOptions } from '@/lib/tasks/priority';
+import { statusLabel } from '@/lib/tasks/status';
+import { cn } from '@/lib/utils';
+
+export interface BulkActionBarProps {
+  projectId: string;
+  /** The selected visible tasks, in list order. */
+  tasks: ReadonlyArray<{ id: string; status: Status; archivedAt: string | null }>;
+  agents: ReadonlyArray<Pick<Agent, 'id' | 'name'>>;
+  milestones: ReadonlyArray<Pick<Milestone, 'id' | 'name'>>;
+  labels: ReadonlyArray<Pick<Label, 'id' | 'name'>>;
+  /** Offer `in_review` (the project's review gate). */
+  showReview?: boolean;
+  onClear: () => void;
+  className?: string;
+}
+
+const NONE = 'none';
+const PRIORITY_OPTIONS = priorityOptions();
+
+/** `N tasks` / `1 task`. */
+export const taskCount = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
+
+/**
+ * Sticky bar under the List rows while tasks are selected (CONTRACT "Bulk update"): set status / priority / assignee
+ * / milestone, add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
+ * selected task in one all-or-nothing request. The selects are actions, not state: they always show their
+ * placeholder. Wraps onto several lines on narrow screens.
+ */
+export function BulkActionBar({ projectId, tasks, agents, milestones, labels, showReview = false, onClear, className }: BulkActionBarProps) {
+  const bulk = useBulkUpdateTasks(projectId);
+  const del = useBulkDeleteTasks(projectId);
+  const confirm = useConfirm();
+  const ids = tasks.map((t) => t.id);
+  const n = ids.length;
+  const busy = bulk.isPending || del.isPending;
+  const apply = (patch: BulkTaskPatch) => bulk.mutate({ ids, patch });
+  const allDone = tasks.every((t) => t.status === 'done');
+  const allArchived = tasks.every((t) => t.archivedAt !== null);
+
+  const statusOptions = STATUSES.filter((s) => showReview || s !== 'in_review').map((s) => ({ value: s, label: statusLabel(s) }));
+  const agentOptions = [{ value: NONE, label: 'Unassigned' }, ...agents.map((a) => ({ value: a.id, label: a.name }))];
+  const milestoneOptions = [{ value: NONE, label: 'No milestone' }, ...milestones.map((m) => ({ value: m.id, label: m.name }))];
+  const labelOptions = labels.map((l) => ({ value: l.id, label: l.name }));
+  const common = { value: '', variant: 'button' as const, fit: 'content' as const, disabled: busy };
+
+  return (
+    <div
+      role="region"
+      aria-label="Bulk actions"
+      className={cn(
+        'sticky bottom-3 z-20 flex flex-col gap-2 rounded-card border border-line bg-surface px-3 py-2.5 shadow-lg',
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-[13px] font-semibold" aria-live="polite">
+          {taskCount(n)} selected
+        </span>
+        <Select<string> aria-label="Set status" placeholder="Status" options={statusOptions} onValueChange={(v) => apply({ status: v as Status })} {...common} />
+        <Select<string> aria-label="Set priority" placeholder="Priority" options={PRIORITY_OPTIONS} onValueChange={(v) => apply({ priority: v as Priority })} {...common} />
+        <Select
+          aria-label="Set assignee"
+          placeholder="Assignee"
+          options={agentOptions}
+          onValueChange={(v) => apply({ assignedAgentId: v === NONE ? null : v })}
+          {...common}
+        />
+        <Select
+          aria-label="Set milestone"
+          placeholder="Milestone"
+          options={milestoneOptions}
+          onValueChange={(v) => apply({ milestoneId: v === NONE ? null : v })}
+          {...common}
+        />
+        {labelOptions.length > 0 && (
+          <>
+            <Select aria-label="Add label" placeholder="+ Label" options={labelOptions} onValueChange={(id) => apply({ addLabelIds: [id] })} {...common} />
+            <Select aria-label="Remove label" placeholder="- Label" options={labelOptions} onValueChange={(id) => apply({ removeLabelIds: [id] })} {...common} />
+          </>
+        )}
+        <Tip content={allDone ? 'Hide the tasks from the list and from agents (reversible)' : 'Only done tasks can be archived'} wrap={!allDone}>
+          <Button size="sm" disabled={busy || !allDone} onClick={() => apply({ archived: !allArchived })}>
+            {allDone && allArchived ? 'Unarchive' : 'Archive'}
+          </Button>
+        </Tip>
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => confirm.ask()}>
+          Move to trash
+        </Button>
+        <Button size="sm" variant="link" className="ml-auto" onClick={onClear}>
+          Clear selection
+        </Button>
+      </div>
+      <MutationError error={bulk.error} prefix="Could not update the tasks: " />
+      <ConfirmDialog
+        {...confirm.dialogProps}
+        title={`Move ${taskCount(n)} to the trash`}
+        confirmLabel="Move to trash"
+        pendingLabel="Moving..."
+        mutation={del}
+        onConfirm={() =>
+          del.mutate(ids, {
+            onSuccess: () => {
+              confirm.close();
+              onClear();
+            },
+          })
+        }
+      >
+        {`${taskCount(n)} and their subtasks will be hidden from the board and from agents. You can restore them from the project's Trash.`}
+      </ConfirmDialog>
+    </div>
+  );
+}
