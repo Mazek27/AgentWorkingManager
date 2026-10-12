@@ -1502,6 +1502,24 @@ describe('questions', () => {
     expect(bus.listenerCount).toBe(baseline);
   });
 
+  it('waitForAnswer polls the row, so an answer written by another process (no bus event) wakes it', async () => {
+    const { task, actor } = setup();
+    const baseline = bus.listenerCount;
+    const q = svc.questions.ask(task.id, { question: 'a' }, actor);
+    vi.useFakeTimers();
+    try {
+      const pending = svc.questions.waitForAnswer(q.id, 60_000, undefined, 1_000);
+      // The other blue/green instance answers on the shared DB file: no event on this process's bus.
+      sqlite.prepare("UPDATE questions SET status = 'answered', answer = 'go' WHERE id = ?").run(q.id);
+      vi.advanceTimersByTime(1_000);
+      await expect(pending).resolves.toMatchObject({ timedOut: false, question: { status: 'answered', answer: 'go' } });
+      expect(bus.listenerCount).toBe(baseline);
+      expect(vi.getTimerCount()).toBe(0); // timeout and poll cleared
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('waitForAnswer rejects with NotFoundError when the task is deleted while waiting', async () => {
     const { task, actor } = setup();
     const baseline = bus.listenerCount;

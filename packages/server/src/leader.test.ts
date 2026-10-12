@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from './db/index.js';
-import { acquireLease, processHolderId, releaseLease, startLeaderLease } from './leader.js';
+import { acquireLease, claimDue, processHolderId, releaseLease, startLeaderLease } from './leader.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -34,6 +34,23 @@ describe('acquireLease / releaseLease', () => {
   it('processHolderId is unique per call', () => {
     expect(processHolderId()).not.toBe(processHolderId());
     expect(processHolderId()).toContain(`:${process.pid}:`);
+  });
+});
+
+describe('claimDue', () => {
+  it('seeds one interval out, lets one caller win each due run, and pulls a far due time in', () => {
+    const { sqlite } = openDb(':memory:');
+    const due = () => (sqlite.prepare("SELECT holder, expires_at FROM leases WHERE name = 'job'").get() as { holder: string; expires_at: string });
+    expect(claimDue(sqlite, 'job', 'a', 1_000, 0)).toBe(false); // seeded: due at 1 s
+    expect(due().expires_at).toBe(new Date(1_000).toISOString());
+    expect(claimDue(sqlite, 'job', 'b', 1_000, 500)).toBe(false);
+    expect(claimDue(sqlite, 'job', 'b', 1_000, 1_000)).toBe(true);
+    expect(claimDue(sqlite, 'job', 'a', 1_000, 1_000)).toBe(false); // already claimed: due at 2 s
+    expect(due()).toEqual({ holder: 'b', expires_at: new Date(2_000).toISOString() });
+    expect(claimDue(sqlite, 'job', 'a', 100, 1_500)).toBe(false); // shorter interval: pulled in to 1.6 s
+    expect(due().expires_at).toBe(new Date(1_600).toISOString());
+    expect(claimDue(sqlite, 'job', 'a', 100, 1_600)).toBe(true);
+    sqlite.close();
   });
 });
 
