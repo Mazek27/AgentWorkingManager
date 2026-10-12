@@ -28,7 +28,7 @@ export function MilestoneRow({ projectId, milestone: m, onEdit }: { projectId: s
             {m.description && <span className="block truncate text-xs text-muted">{m.description}</span>}
             {m.taskCounts.total > 0 && (
               <span className="mt-1 block max-w-[220px]">
-                <ProgressBar done={m.taskCounts.done} total={m.taskCounts.total} />
+                <ProgressBar counts={m.taskCounts} />
               </span>
             )}
           </button>
