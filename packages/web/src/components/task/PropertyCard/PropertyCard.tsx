@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import type { Label, Milestone, Priority, Status, TaskDetail, TaskLabelRef, TaskRef } from '@awm/shared';
+import { formatMinutes, type Estimate, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { taskStatusOptions } from '@/components/task/statusOptions';
+import { EstimateChip } from '@/components/tasks/EstimateChip';
+import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -30,6 +32,8 @@ export interface PropertyCardProps {
   dependencyCandidates: readonly TaskRef[];
   onStatusChange: (status: Status) => void;
   onPriorityChange: (priority: Priority) => void;
+  /** The task's new estimate (null clears it). */
+  onEstimateChange?: (estimate: Estimate | null) => void;
   /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
   reviewRequired?: boolean;
   onUnassign: () => void;
@@ -55,7 +59,7 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
 }
 
 /**
- * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Assignee (+ Unassign), Blocked by
+ * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Assignee (+ Unassign), Blocked by
  * (+ Add dependency), Blocks, Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
@@ -68,6 +72,7 @@ export function PropertyCard({
   dependencyCandidates,
   onStatusChange,
   onPriorityChange,
+  onEstimateChange,
   reviewRequired = false,
   onUnassign,
   onAddDependency,
@@ -104,6 +109,24 @@ export function PropertyCard({
       <PropertyRow label={label('Priority', 'task-priority')}>
         <PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />
       </PropertyRow>
+
+      <PropertyRow label={label('Estimate', 'task-estimate')}>
+        <EstimateSelect id="task-estimate" value={task.estimate ?? null} disabled={pending || !onEstimateChange} onValueChange={(e) => onEstimateChange?.(e)} />
+      </PropertyRow>
+
+      {/* `!= null`: a server from before 0033_estimates (blue/green overlap) omits the field. */}
+      {task.actualMinutes != null && (
+        <PropertyRow label={label('Actual time')}>
+          <span className="flex items-center gap-1.5" data-testid="task-actual">
+            {task.estimate != null ? (
+              <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+            ) : (
+              <span className="font-mono text-[12px]">{formatMinutes(task.actualMinutes)}</span>
+            )}
+            <span className="text-[12px] text-muted">{task.actualSource === 'effort' ? 'measured effort' : 'in progress'}</span>
+          </span>
+        </PropertyRow>
+      )}
 
       <PropertyRow label={label('Assignee')}>
         <AssigneeValue agent={task.assignedAgent} now={now} pending={pending} onUnassign={onUnassign} />

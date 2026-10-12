@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Project, Subtask, SubtaskStatus } from '@awm/shared';
 import { DragHandle } from '@/components/common/DragHandle';
 import { InlineText } from '@/components/common/InlineText';
+import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { Badge } from '@/components/ui/Badge';
 import { Tip } from '@/components/ui/Tooltip';
 import { countLabel } from '@/lib/format';
@@ -26,12 +27,14 @@ export interface SubtaskRowProps {
   readOnly?: boolean;
   /** Note entries of the subtask among those TaskDetail embeds (marks Details as having content). */
   entryCount?: number;
+  /** Actual minutes of the subtask (`TaskDetail.subtaskActualMinutes`), null = none. */
+  actualMinutes?: number | null;
 }
 
 /**
  * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
- * "In progress" badge, the measured effort chip and the latest commit link on the right; the status select, Move to trash, notes and links
- * live in the expanded details.
+ * "In progress" badge, the estimate chip (`est S · 12m`), the measured effort chip and the latest commit link on the right; the status
+ * and estimate selects, Move to trash, notes and links live in the expanded details.
  */
 export function SubtaskRow({
   subtask,
@@ -42,6 +45,7 @@ export function SubtaskRow({
   onDelete,
   readOnly = false,
   entryCount = 0,
+  actualMinutes = null,
 }: SubtaskRowProps) {
   const [expanded, setExpanded] = useState(false);
   const { status } = subtask;
@@ -92,6 +96,7 @@ export function SubtaskRow({
             Blocked
           </Badge>
         )}
+        <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
         <SubtaskEffortChip effort={subtask.effort} />
         <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
