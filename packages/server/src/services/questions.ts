@@ -14,6 +14,8 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { currentUser } from './request-user.js';
+import type { UsersService } from './users.js';
 import { queryQuestions, questionsOf } from './task-queries.js';
 
 /** Max rows returned by `listForProject`. */
@@ -43,7 +45,7 @@ export type QuestionsService = ReturnType<typeof createQuestionsService>;
  */
 export function createQuestionsService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; users: UsersService },
 ) {
   const { db } = ctx;
 
@@ -79,7 +81,7 @@ export function createQuestionsService(
    */
   const resolve = (
     cur: Question,
-    patch: { status: QuestionStatus; answer?: string; answeredByAgentId?: string | null },
+    patch: { status: QuestionStatus; answer?: string; answeredByAgentId?: string | null; answeredByUserId?: string | null },
     actor: Actor,
     activity: { type: 'question.answered' | 'question.cancelled'; payload: Record<string, unknown> },
   ) => {
@@ -112,7 +114,8 @@ export function createQuestionsService(
 
     /**
      * Asks the human a question about a task. Task must exist and not be done; `subtaskId` must belong to
-     * it; at most MAX_OPEN_QUESTIONS_PER_TASK open questions per task. The task status is not changed.
+     * it; at most MAX_OPEN_QUESTIONS_PER_TASK open questions per task; `toUser` must name an active user
+     * (NotFoundError listing the names). The task status is not changed.
      */
     ask(taskId: string, input: AskHumanInput, actor?: Actor): Question {
       const id = ctx.mutate(() => {
@@ -136,6 +139,7 @@ export function createQuestionsService(
             `Task already has ${MAX_OPEN_QUESTIONS_PER_TASK} open questions; wait for answers or cancel one`,
           );
         }
+        const toUser = input.toUser === undefined ? null : deps.users.resolveActive(input.toUser);
         const askedBy = actor?.agentId && deps.agents.get(actor.agentId) ? actor.agentId : null;
         const ts = now();
         const row = db
@@ -151,6 +155,8 @@ export function createQuestionsService(
             status: 'open',
             answer: null,
             answeredByAgentId: null,
+            toUserId: toUser?.id ?? null,
+            answeredByUserId: null,
             answeredAt: null,
             createdAt: ts,
             updatedAt: ts,
@@ -164,7 +170,12 @@ export function createQuestionsService(
           subtaskId: row.subtaskId,
           agentId: askedBy,
           type: 'question.asked',
-          payload: { questionId: row.id, question: row.question, options: row.options },
+          payload: {
+            questionId: row.id,
+            question: row.question,
+            options: row.options,
+            ...(toUser ? { toUserId: toUser.id, toUserName: toUser.name } : {}),
+          },
         });
         emitChanged(row);
         return row.id;
@@ -173,12 +184,16 @@ export function createQuestionsService(
       return mustGet(id);
     },
 
-    /** Answers an open question (`answeredByAgentId` = the agent actor, null for the UI). 409 when not open. */
+    /**
+     * Answers an open question (`answeredByAgentId` = the agent actor, null for the UI; `answeredByUserId` = the
+     * request's named user when no agent answers). 409 when not open.
+     */
     answer(id: string, input: AnswerQuestionInput, actor?: Actor): Question {
       ctx.mutate(() => {
         const cur = mustGet(id);
         assertTaskLive(cur);
-        resolve(cur, { status: 'answered', answer: input.answer, answeredByAgentId: actor?.agentId ?? null }, actor, {
+        const answeredByUserId = actor?.agentId ? null : (currentUser()?.id ?? null);
+        resolve(cur, { status: 'answered', answer: input.answer, answeredByAgentId: actor?.agentId ?? null, answeredByUserId }, actor, {
           type: 'question.answered',
           payload: { questionId: id, answer: input.answer },
         });

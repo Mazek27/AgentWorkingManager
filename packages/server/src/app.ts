@@ -22,6 +22,7 @@ import { questionRoutes } from './http/routes/questions.js';
 import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
+import { userRoutes } from './http/routes/users.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { scheduleRoutes } from './http/routes/schedules.js';
@@ -95,7 +96,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   else if (bindHost && !isLoopbackHost(bindHost)) extraHosts = [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
   const auth = opts.auth ?? AUTH_OFF;
-  const authGuard = createAuthGuard(auth, opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {});
+  const authGuard = createAuthGuard(auth, { users: services.users, ...(opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {}) });
   app.use('*', hostGuard);
 
   app.use(
@@ -130,7 +131,8 @@ export function createApp(opts: CreateAppOptions): Hono {
   app.use('/mcp', authGuard);
 
   const api = new Hono();
-  api.route('/auth', authRoutes(auth));
+  api.route('/auth', authRoutes(auth, services.users));
+  api.route('/users', userRoutes(services));
   api.route('/health', healthRoutes(opts.lifecycle));
   api.route('/meta', metaRoutes());
   api.route('/projects', projectRoutes(services));

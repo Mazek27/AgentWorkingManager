@@ -10,6 +10,7 @@ import {
   PRIORITIES,
   QUESTION_STATUSES,
   STATUSES,
+  USER_ROLES,
   VIEW_TABS,
   SUBTASK_STATUSES,
   WEBHOOK_FORMATS,
@@ -152,6 +153,26 @@ export const agents = sqliteTable(
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
 
+/**
+ * Named users (CONTRACT "Users"): the humans behind the UI. Only the sha256 hex of a token is stored. `name` is unique
+ * case-insensitively (COLLATE NOCASE in the DDL). Never deleted: deactivated users keep their rows (names in history).
+ */
+export const users = sqliteTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull(),
+    /** 1 = the user that follows the server token (`~/.awm/token`), upserted at start. */
+    isBootstrap: integer('is_bootstrap', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    lastSeenAt: text('last_seen_at'),
+    deactivatedAt: text('deactivated_at'),
+  },
+  (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
+);
+
 export const tasks = sqliteTable(
   'tasks',
   {
@@ -265,6 +286,9 @@ export const noteEntries = sqliteTable(
     body: text('body').notNull(),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user of a human entry (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('note_entries_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
@@ -401,6 +425,10 @@ export const questions = sqliteTable(
     status: text('status', { enum: QUESTION_STATUSES }).notNull().default('open'),
     answer: text('answer'),
     answeredByAgentId: text('answered_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    /** The user the question is addressed to (CONTRACT "Users"); null = anyone. */
+    toUserId: text('to_user_id').references(() => users.id),
+    /** The named user who answered; null = an agent, an anonymous UI or not answered. */
+    answeredByUserId: text('answered_by_user_id').references(() => users.id),
     answeredAt: text('answered_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -421,6 +449,8 @@ export const messages = sqliteTable(
       .notNull()
       .references(() => projects.id),
     fromAgentId: text('from_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    /** The human sender's user (CONTRACT "Users"); `fromName` then holds the user name. */
+    fromUserId: text('from_user_id').references(() => users.id),
     fromName: text('from_name'),
     toAgentId: text('to_agent_id').references(() => agents.id, { onDelete: 'cascade' }),
     toName: text('to_name'),
@@ -452,6 +482,9 @@ export const activity = sqliteTable(
     subtaskId: text('subtask_id'),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user behind a human row (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     type: text('type', { enum: ACTIVITY_TYPES }).notNull(),
     payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     createdAt: text('created_at').notNull(),

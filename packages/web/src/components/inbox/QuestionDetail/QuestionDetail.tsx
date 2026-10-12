@@ -108,7 +108,7 @@ export function QuestionDetail({
           )}
           <Card className="flex flex-col gap-2 px-4 py-3.5">
             <Eyebrow as="div">
-              Answer · {question.answeredByAgentId ? 'an agent' : 'you'} ·{' '}
+              Answer · {question.answeredByAgentId ? 'an agent' : (question.answeredByUserName ?? 'you')} ·{' '}
               <RelativeTime iso={question.answeredAt ?? question.updatedAt} now={now} />
             </Eyebrow>
             <p className="whitespace-pre-wrap break-words">{question.answer}</p>

@@ -62,6 +62,7 @@ describe('message labels', () => {
     expect(messageSender(fromAgent)).toBe('main');
     expect(messageSender(fromHuman)).toBe('You');
     expect(messageSender({ fromAgentId: 'gone', fromName: null })).toBe('agent');
+    expect(messageSender({ fromAgentId: null, fromName: 'Ola' })).toBe('Ola');
     expect(isOwnMessage(fromHuman)).toBe(true);
     expect(isOwnMessage(fromAgent)).toBe(false);
   });

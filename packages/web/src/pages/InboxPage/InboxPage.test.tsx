@@ -33,6 +33,10 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   status: 'open',
   answer: null,
   answeredByAgentId: null,
+  toUserId: null,
+  toUserName: null,
+  answeredByUserId: null,
+  answeredByUserName: null,
   answeredAt: null,
   createdAt,
   updatedAt: createdAt,
@@ -107,6 +111,29 @@ describe('InboxPage', () => {
     const filtered = render(qc, '/inbox?project=other');
     expect(filtered).toContain('Open · 0');
     expect(filtered).not.toContain('Question only?');
+  });
+
+  it('a signed-in user can narrow to questions for them (?for=me): addressed to them or to anyone', () => {
+    const qc = seeded([
+      question('mine', iso(1000), { toUserId: 'u1', toUserName: 'Ola' }),
+      question('theirs', iso(2000), { toUserId: 'u2', toUserName: 'Bartek' }),
+      question('anyone', iso(3000)),
+    ]);
+    // Anonymous: no All / For me control, every question listed.
+    expect(render(qc, '/inbox')).not.toContain('aria-label="Questions for"');
+    qc.setQueryData(keys.me(), {
+      user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
+      authRequired: true,
+      canManageUsers: false,
+    });
+    const all = render(qc, '/inbox');
+    expect(all).toContain('aria-label="Questions for"');
+    expect(all).toContain('Question theirs?');
+    expect(all).toContain('→ Bartek');
+    const mine = render(qc, '/inbox?for=me');
+    expect(mine).toContain('Question mine?');
+    expect(mine).toContain('Question anyone?');
+    expect(mine).not.toContain('Question theirs?');
   });
 
   it('shows the empty state without open questions and the read-only Answered tab', () => {

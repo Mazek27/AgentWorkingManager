@@ -26,6 +26,7 @@ import { createTemplatesService } from './templates.js';
 import { createTimelineService } from './timeline.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
+import { createUsersService } from './users.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
@@ -55,6 +56,9 @@ export type { TemplatesService } from './templates.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
+export type { IssuedToken, UsersService } from './users.js';
+export type { RequestUser } from './request-user.js';
+export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 
 export type ServicesConfig = AgentsConfig & {
@@ -71,10 +75,11 @@ export type ServicesConfig = AgentsConfig & {
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
   const ctx = createContext(db, bus);
   const activity = createActivityService(ctx);
+  const users = createUsersService(ctx);
   const projects = createProjectsService(ctx, { activity });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
-  const questions = createQuestionsService(ctx, { activity, agents, projects });
+  const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
@@ -134,6 +139,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    users,
   };
 }
 

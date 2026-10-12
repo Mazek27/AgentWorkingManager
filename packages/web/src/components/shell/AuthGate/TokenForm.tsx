@@ -33,8 +33,8 @@ export function TokenForm({ initialError, onAuthorized }: { initialError: string
       <Card as="form" onSubmit={submit} className="w-full max-w-sm p-6">
         <h1 className="text-base font-semibold">This AWM server requires a token</h1>
         <p className="mt-1 text-sm text-muted">
-          Paste the API token (on the server machine: <code>~/.awm/token</code>, or the <code>#token=</code> link printed by{' '}
-          <code>awm serve</code>).
+          Open the login link you were given, or paste its token here (the server's own token is in{' '}
+          <code>~/.awm/token</code> on the server machine; <code>awm serve</code> prints a <code>#token=</code> link).
         </p>
         <FormField id="awm-token" label="Token" className="mt-4">
           <Input
