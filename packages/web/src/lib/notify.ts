@@ -1,25 +1,17 @@
-import type { ActivityHint, ServerEvent, Status } from '@awm/shared';
-import { projectHref, taskPath } from './hrefs';
+import { NOTIFY_KINDS } from '@awm/shared';
+import type { NotificationSpec, NotifyKind } from '@awm/shared';
 
 /**
- * Desktop notifications: pure rules, preferences and coalescing (no React, no DOM globals unless passed in).
- * The hook in `hooks/useNotifications.ts` wires this to the SSE stream and the Notification API.
+ * Desktop notifications: preferences and coalescing (no React, no DOM globals unless passed in). The kind rules and
+ * `classify` live in `@awm/shared` (the server's Web Push uses them too). The hook in `hooks/useNotifications.ts`
+ * wires this to the SSE stream and the Notification API.
  */
+
+export { NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
+export type { ClassifyOptions, NotificationSpec, NotifyKind } from '@awm/shared';
 
 export const NOTIFY_PREFS_KEY = 'awm.notifications.v1';
 
-export const NOTIFY_KINDS = ['needsInput', 'blocked', 'done', 'inReview', 'agentRegistered', 'orphaned', 'agentStale'] as const;
-export type NotifyKind = (typeof NOTIFY_KINDS)[number];
-
-export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
-  needsInput: 'Needs input (agent asked a question)',
-  blocked: 'Task or subtask blocked',
-  done: 'Task done',
-  inReview: 'Task ready for review',
-  agentRegistered: 'New agent registered',
-  orphaned: 'Task orphaned (its agent went stale)',
-  agentStale: 'Agent went stale',
-};
 
 export interface NotificationPrefs {
   enabled: boolean;
@@ -78,155 +70,6 @@ export function savePrefs(prefs: NotificationPrefs, storage?: PrefsStorage): boo
   } catch {
     return false;
   }
-}
-
-// ---------------------------------------------------------------------------
-// Rules
-// ---------------------------------------------------------------------------
-
-interface Rule {
-  type: ActivityHint['type'];
-  /** Required new status (`*.status_changed`). */
-  status?: Status;
-  kind: NotifyKind;
-  title: string;
-  /** Title of a coalesced burst of `n` items. */
-  plural: (n: number) => string;
-  /** What one item is called in a coalesced body. */
-  item: (h: ActivityHint) => string;
-  /** Extra condition on the hint. */
-  when?: (h: ActivityHint) => boolean;
-}
-
-const taskLine = (h: ActivityHint) => (h.subtaskTitle ? `${h.title ?? 'Task'} / ${h.subtaskTitle}` : (h.title ?? 'Task'));
-
-/** One row per notified (activity type, status); first match wins. */
-export const NOTIFY_RULES: readonly Rule[] = [
-  {
-    type: 'question.asked',
-    kind: 'needsInput',
-    title: 'Needs input',
-    plural: (n) => `${n} questions need input`,
-    item: (h) => h.question ?? taskLine(h),
-  },
-  {
-    type: 'task.status_changed',
-    status: 'blocked',
-    kind: 'blocked',
-    title: 'Task blocked',
-    plural: (n) => `${n} tasks blocked`,
-    item: taskLine,
-  },
-  {
-    type: 'subtask.status_changed',
-    status: 'blocked',
-    kind: 'blocked',
-    title: 'Subtask blocked',
-    plural: (n) => `${n} subtasks blocked`,
-    item: (h) => h.subtaskTitle ?? 'Subtask',
-  },
-  {
-    type: 'task.status_changed',
-    status: 'done',
-    kind: 'done',
-    title: 'Task done',
-    plural: (n) => `${n} tasks done`,
-    item: taskLine,
-  },
-  {
-    type: 'task.status_changed',
-    status: 'in_review',
-    kind: 'inReview',
-    title: 'Ready for review',
-    plural: (n) => `${n} tasks ready for review`,
-    item: taskLine,
-  },
-  {
-    type: 'agent.registered',
-    kind: 'agentRegistered',
-    title: 'New agent',
-    plural: (n) => `${n} new agents`,
-    item: (h) => h.agentName ?? 'agent',
-    when: (h) => h.isNew === true,
-  },
-  {
-    type: 'task.orphaned',
-    kind: 'orphaned',
-    title: 'Task orphaned',
-    plural: (n) => `${n} tasks orphaned`,
-    item: taskLine,
-  },
-  {
-    type: 'agent.stale',
-    kind: 'agentStale',
-    title: 'Agent stale',
-    plural: (n) => `${n} agents stale`,
-    item: (h) => h.agentName ?? 'agent',
-  },
-];
-
-export interface NotificationSpec {
-  kind: NotifyKind;
-  title: string;
-  body: string;
-  /** Same tag in two tabs -> the browser shows one notification. */
-  tag: string;
-  /** In-app path opened on click. */
-  url: string;
-  /** Specs with the same key that arrive close together are merged (`kind|taskId`, or `kind|projectId`). */
-  groupKey: string;
-  /** Short text of this item, used in a merged body. */
-  item: string;
-  /** Title for `n` merged items. */
-  plural: (n: number) => string;
-}
-
-export interface ClassifyOptions {
-  /** Project name to show in the body (from the cached projects list; omitted if unknown). */
-  projectName?: string;
-}
-
-/** Whether `ev` deserves a notification, and its text. UI-originated changes (`agentName` null) never do. */
-export function classify(ev: ServerEvent, opts: ClassifyOptions = {}): NotificationSpec | null {
-  const h = ev.activity;
-  if (ev.type !== 'activity.added' || !h || h.agentName === null) return null;
-  const rule = NOTIFY_RULES.find((r) => r.type === h.type && (r.status === undefined || r.status === h.status) && (!r.when || r.when(h)));
-  if (!rule) return null;
-
-  let main: string;
-  let by: string;
-  switch (h.type) {
-    case 'question.asked':
-      main = h.question ? `${taskLine(h)}: ${h.question}` : taskLine(h);
-      by = `asked by ${h.agentName}`;
-      break;
-    case 'agent.registered':
-      main = `${h.agentName} joined`;
-      by = '';
-      break;
-    case 'agent.stale':
-      main = `${h.agentName} stopped responding`;
-      by = '';
-      break;
-    case 'task.orphaned':
-      main = taskLine(h);
-      by = `${h.agentName} went stale`;
-      break;
-    default:
-      main = taskLine(h);
-      by = `by ${h.agentName}`;
-  }
-  const meta = [by, opts.projectName].filter(Boolean).join(' · ');
-  return {
-    kind: rule.kind,
-    title: rule.title,
-    body: meta ? `${main}\n${meta}` : main,
-    tag: `awm-${h.id}`,
-    url: ev.taskId ? taskPath(ev.projectId, ev.taskId) : projectHref(ev.projectId),
-    groupKey: `${rule.kind}|${ev.taskId ?? ev.projectId}`,
-    item: rule.item(h),
-    plural: rule.plural,
-  };
 }
 
 /** Max items listed in a merged body before "and N more". */

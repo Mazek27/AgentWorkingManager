@@ -112,9 +112,15 @@ program
   )
   .option('--token <token>', 'API token for /api and /mcp (env AWM_TOKEN, else ~/.awm/token; generated there for a non-loopback --host)')
   .option('--no-auth', 'turn token authentication off (env AWM_AUTH=off); anyone who can reach the port gets full access')
+  .option('--tls-cert <file>', 'serve HTTPS with this PEM certificate (env AWM_TLS_CERT; needs --tls-key)')
+  .option('--tls-key <file>', 'PEM private key for --tls-cert (env AWM_TLS_KEY)')
+  .option('--no-push', 'turn Web Push off (env AWM_PUSH=off)')
   .option('--open', 'open the UI in the default browser')
   .action(
     async (opts: {
+      tlsCert?: string;
+      tlsKey?: string;
+      push: boolean;
       port?: number;
       host?: string;
       db?: string;
@@ -137,9 +143,15 @@ program
       const archiveAfterDays =
         opts.archiveAfterDays ??
         (process.env.AWM_ARCHIVE_AFTER_DAYS ? parseArchiveAfterDays(process.env.AWM_ARCHIVE_AFTER_DAYS) : undefined);
+      if ((opts.tlsCert === undefined) !== (opts.tlsKey === undefined)) {
+        console.error('awm serve: --tls-cert and --tls-key go together');
+        process.exit(1);
+      }
       const server = await startServer({
         port,
         hostname,
+        ...(opts.tlsCert && opts.tlsKey ? { tls: { certFile: opts.tlsCert, keyFile: opts.tlsKey } } : {}),
+        ...(opts.push === false ? { push: false } : {}),
         dbPath,
         limits,
         ...(staleAfterMs === undefined ? {} : { staleAfterMs }),

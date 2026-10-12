@@ -18,6 +18,7 @@ import { messageRoutes } from './http/routes/messages.js';
 import { healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
+import { pushRoutes, type PushRuntime } from './http/routes/push.js';
 import { questionRoutes } from './http/routes/questions.js';
 import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
@@ -65,6 +66,8 @@ export interface CreateAppOptions {
   heartbeatMs?: number;
   /** Webhook dispatcher (`POST /api/webhooks/:id/test` waits for the first attempt); absent = the test stays pending. */
   dispatcher?: DispatcherLike;
+  /** Web Push (VAPID public key + sender); absent = `GET /api/push` answers `enabled: false`. */
+  push?: PushRuntime;
   /** Graceful shutdown state: health 503 while draining, SSE streams end on shutdown (absent = never draining). */
   lifecycle?: ServerLifecycle;
 }
@@ -152,6 +155,7 @@ export function createApp(opts: CreateAppOptions): Hono {
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
+  api.route('/push', pushRoutes(services, opts.push));
   api.route('/', githubRoutes(services));
   api.route('/events', sseRoutes(bus, { heartbeatMs: opts.heartbeatMs, ...(opts.lifecycle ? { shutdown: opts.lifecycle.shutdown } : {}) }));
   app.route('/api', api);
@@ -164,6 +168,11 @@ export function createApp(opts: CreateAppOptions): Hono {
     p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/.well-known' || p.startsWith('/.well-known/');
 
   if (existsSync(path.join(staticDir, 'index.html'))) {
+    // The service worker is re-checked on every navigation, so a deploy reaches open tabs (CONTRACT "Web Push").
+    app.use('/sw.js', async (c, next) => {
+      await next();
+      c.header('Cache-Control', 'no-cache');
+    });
     const files = serveStatic({ root: staticDir });
     const spa = serveStatic({ root: staticDir, path: 'index.html' });
     app.use('*', async (c, next) => (isReserved(c.req.path) ? next() : files(c, next)));
