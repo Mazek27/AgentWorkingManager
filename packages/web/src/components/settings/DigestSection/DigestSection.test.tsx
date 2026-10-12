@@ -8,6 +8,7 @@ const project: Project = {
   id: 'p1',
   name: 'AgentWorkingManager',
   rootPath: null,
+  rootPaths: [],
   repoUrl: null,
   githubRepo: null,
   description: null,

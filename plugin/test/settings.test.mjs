@@ -225,6 +225,12 @@ describe('projectIdentity with .claude/awm.json', () => {
     expect(projectIdentity(dir, () => '')).toEqual({ name: basename(dir), rootPath: dir });
   });
 
+  it('findProject falls back to any of the project roots (rootPaths from another OS)', () => {
+    const list = [{ id: 'd', name: 'dual', rootPath: 'C:\\src\\MyRepo', rootPaths: ['/home/me/MyRepo'] }];
+    expect(findProject(list, { name: 'x', rootPath: '/home/me/MyRepo' }, '/home/me/MyRepo/pkg').id).toBe('d');
+    expect(findProject([{ id: 'o', name: 'old', rootPath: '/a' }], { name: 'x', rootPath: '/b' }, '/b')).toBeUndefined();
+  });
+
   it('findProject matches an override by name only (no rootPath fallback to the repo project)', () => {
     const list = [{ id: 'p1', name: 'MyRepo', rootPath: 'C:/src/MyRepo' }];
     const override = { name: 'Other', rootPath: 'C:/src/MyRepo', fromSettings: true };
