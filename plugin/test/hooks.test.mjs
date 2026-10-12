@@ -4511,16 +4511,26 @@ describe('test-result', () => {
     expect(s.dodEvidence).toBeUndefined();
   });
 
-  it('a failed test command without a summary clears the evidence of its task (no note); not inside a subagent', async () => {
+  it('a cargo compile failure (no summary) is a red run; a failed test command with no summary clears the evidence of its task (no note); not inside a subagent', async () => {
     const other = { itemIds: ['d1'], at: minutesAgo(30), summary: 'old' };
     const green = { taskId: 't1', ok: true, at: minutesAgo(5), summary: 'earlier' };
     writeState('tr22', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: { t1: other, t2: other } });
     serve({ subtasks: steps });
     const res = await failed('tr22', 'cargo test', 'Exit code 101\nerror[E0425]: cannot find value `x` in this scope');
     expect(res.stdout).toBe('');
-    expect(requests).toHaveLength(0);
-    expect(readState('tr22')).toMatchObject({ lastTestRun: green, dodEvidence: { t2: other } });
+    expect(notes()[0].body.text).toBe(
+      'Warning: tests failed after a green run.\ntests: 0 passed, 1 failed — cargo\nFailures:\n- build failed: error[E0425]: cannot find value `x` in this scope',
+    );
+    expect(readState('tr22')).toMatchObject({ lastTestRun: { taskId: 't1', ok: false }, dodEvidence: { t2: other } });
     expect(readState('tr22').dodEvidence.t1).toBeUndefined();
+    requests.length = 0;
+
+    writeState('tr22b', { agentId: 'a1', projectId: 'p1', taskId: 't1', lastTestRun: green, dodEvidence: { t1: other, t2: other } });
+    const res2 = await failed('tr22b', 'pnpm test', 'Exit code 1\nSyntaxError: Unexpected token');
+    expect(res2.stdout).toBe('');
+    expect(requests).toHaveLength(0);
+    expect(readState('tr22b')).toMatchObject({ lastTestRun: green, dodEvidence: { t2: other } });
+    expect(readState('tr22b').dodEvidence.t1).toBeUndefined();
 
     writeState('tr23', { agentId: 'a1', projectId: 'p1', taskId: 't1', dodEvidence: { t1: other } });
     const before = readFileSync(statePath('tr23'), 'utf8');
@@ -4616,6 +4626,15 @@ describe('test-result', () => {
     expect(readState('tr18')).toMatchObject({ lastTestRun: green, dodEvidence: evidence });
   });
 
+  it('the task fetch fails: the note goes to the last in_progress step of the session state, not the task', async () => {
+    const t = (m) => new Date(Date.now() - m * 60000).toISOString();
+    writeState('tr40', { agentId: 'a1', projectId: 'p1', taskId: 't1', subtaskTimers: { s1: { startedAt: t(30) }, s2: { startedAt: t(5) } } });
+    serve({ subtasks: steps, definitionOfDone: [] });
+    routes['GET /api/tasks/t1'] = () => [500, { error: 'boom' }];
+    await ran('tr40', 'pnpm test', testOutput('vitest-green.txt'));
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+  });
+
   it('a stderr-only response is read as text (jest), never as JSON', async () => {
     writeState('tr19', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     serve({ subtasks: steps, definitionOfDone: [] });
@@ -4629,7 +4648,7 @@ describe('test-result', () => {
     expect(notes()[0].body.text).toBe('tests: 40 passed, 1 failed, 2 skipped (3.2 s) — jest\nFailures:\n- math › adds two numbers');
   });
 
-  it('pnpm -r output: the prefixed summaries of two packages are summed', async () => {
+  it('pnpm -r output: the prefixed summaries of two packages are summed (duration: the longest)', async () => {
     writeState('tr20', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     serve({ subtasks: steps, definitionOfDone: [] });
     const out = [
@@ -4643,7 +4662,7 @@ describe('test-result', () => {
       'packages/web test:    Duration  2.00s (transform 10ms)',
     ].join('\n');
     await ran('tr20', 'pnpm -r test', out);
-    expect(notes()[0].body).toEqual({ text: 'tests: 7 passed, 0 failed, 1 skipped (3.5 s) — vitest', subtaskId: 's2' });
+    expect(notes()[0].body).toEqual({ text: 'tests: 7 passed, 0 failed, 1 skipped (2 s) — vitest', subtaskId: 's2' });
     expect(readState('tr20').lastTestRun).toMatchObject({ ok: true });
   });
 

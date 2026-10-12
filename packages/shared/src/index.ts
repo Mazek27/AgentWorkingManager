@@ -3574,8 +3574,8 @@ export type AuthMe = z.infer<typeof AuthMeSchema>;
 // Search (CONTRACT "Search")
 // ---------------------------------------------------------------------------
 
-/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message or project notes. */
-export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes'] as const;
+/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project notes, a decision (ADR) or a task document. */
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document'] as const;
 export const SearchKindSchema = z.enum(SEARCH_KINDS);
 export type SearchKind = z.infer<typeof SearchKindSchema>;
 

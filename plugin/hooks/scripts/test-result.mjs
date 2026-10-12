@@ -10,7 +10,7 @@
 //   (PostToolUseFailure) is always red, also with a green summary (unhandled errors, a coverage threshold,
 //   `pnpm test && pnpm lint`, or 0 passed / 0 failed: a crashed run); its summary then ends with `; exit code N`. A
 //   succeeded command with no passed and no failed test (only skipped, `--passWithNoTests`) is neither: the note
-//   only, no state. A failed test command without a parsable summary clears the task's `dodEvidence` (no note).
+//   only, no state. A failed cargo / go command with a compile error (no summary) is a red run (`build failed: <line>`). A failed test command without a parsable summary or compile error clears the task's `dodEvidence` (no note).
 // - State: `lastTestRun: {taskId, ok, at, summary}` (push-gate reads it). A green run matches the project's
 //   Definition-of-Done items (GET /api/projects/:id) against the keywords `test` + `dodAutoConfirm` from
 //   .claude/awm.json (word start, case-insensitive, Unicode-aware) and records `dodEvidence: {<taskId>: {itemIds, at, summary}}`
@@ -22,7 +22,7 @@
 //   task (sessionActor), and it records lastTestRun / dodEvidence and adds the context like the orchestrator would.
 import { lightAgentType } from './agent-types.mjs';
 import { api, debug, emit, loadState, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
-import { detectRunner, formatNote, formatSummary, isGreen, parseTestOutput } from './test-parsers.mjs';
+import { detectRunner, formatNote, formatSummary, isGreen, parseCompileFailure, parseTestOutput } from './test-parsers.mjs';
 
 const EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -60,11 +60,27 @@ async function fetchJson(path) {
 }
 
 /** The subtask the note goes to: the subagent's, else the task's first in_progress subtask, else null (the task). */
-function targetSubtask(actor, task) {
+function targetSubtask(actor, task, state) {
   if (actor.subtaskId) return actor.subtaskId;
-  const subtasks = task && Array.isArray(task.subtasks) ? task.subtasks : [];
+  if (!task) return lastRunningSubtask(state);
+  const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
   const running = subtasks.find((s) => s && s.status === 'in_progress' && s.id);
   return running ? running.id : null;
+}
+
+/** The task fetch failed: the step this session set in_progress most recently (state `subtaskTimers`), else null. */
+function lastRunningSubtask(state) {
+  const timers = isObj(state.subtaskTimers) ? Object.entries(state.subtaskTimers) : [];
+  let best = null;
+  let bestAt = -Infinity;
+  for (const [id, t] of timers) {
+    const at = Date.parse(t && t.startedAt);
+    if (Number.isFinite(at) && at >= bestAt) {
+      best = id;
+      bestAt = at;
+    }
+  }
+  return best;
 }
 
 /**
@@ -100,7 +116,10 @@ await main(async (input) => {
   const commandFailed = event === 'PostToolUseFailure';
   if (commandFailed && input.is_interrupt === true) return;
   if (!detectRunner(input.tool_input && input.tool_input.command)) return;
-  const run = parseTestOutput(commandOutput(input));
+  const output = commandOutput(input);
+  // A cargo / go compile failure has no summary: it is still a red run.
+  const runner = detectRunner(input.tool_input && input.tool_input.command);
+  const run = parseTestOutput(output) || (commandFailed ? parseCompileFailure(output, runner) : null);
   if (!run) {
     // A test command that failed without a summary (crashed, compile error) leaves no evidence standing.
     if (commandFailed) clearEvidence(sessionId, input);
@@ -125,7 +144,7 @@ await main(async (input) => {
   const redAfterGreen = record && !ok && prev !== null && prev.taskId === taskId && prev.ok === true;
 
   const task = actor.subtaskId ? null : await fetchJson(`/api/tasks/${enc(taskId)}`);
-  const subtaskId = targetSubtask(actor, task);
+  const subtaskId = targetSubtask(actor, task, state);
   const note = formatNote(run).replace(/^[^\n]*/, () => summary);
   const text = `${redAfterGreen ? `${RED_AFTER_GREEN}\n` : ''}${note}`;
   try {
@@ -140,8 +159,9 @@ await main(async (input) => {
   }
   if (!record) return;
 
-  const evidence = isObj(state.dodEvidence) ? { ...state.dodEvidence } : {};
   let context = '';
+  // Per-task writes of one entry: set (itemIds) or delete (null), applied to the evidence as stored at write time.
+  let evidenceUpdate;
   if (ok) {
     const projectId = (task && task.projectId) || state.projectId;
     const project = projectId ? await fetchJson(`/api/projects/${enc(projectId)}`) : null;
@@ -150,16 +170,21 @@ await main(async (input) => {
       const keywords = [...DOD_KEYWORDS, ...(readRepoSettings(input.cwd || process.cwd()).dodAutoConfirm || [])];
       const itemIds = matchDodItems(project.definitionOfDone, keywords);
       if (itemIds.length > 0) {
-        evidence[taskId] = { itemIds, at, summary };
+        evidenceUpdate = { itemIds, at, summary };
         const refs = itemIds.map((id) => `#${id}`).join(', ');
         context = `AWM: tests green (${summary}). Definition-of-Done item(s) ${refs} can be confirmed via dodConfirmed when you finish the task.`;
       } else {
-        delete evidence[taskId];
+        evidenceUpdate = null;
       }
     }
   } else {
-    delete evidence[taskId];
+    evidenceUpdate = null;
   }
+  // Re-read the state: a parallel test run may have written its own task's entry while this one was fetching.
+  const stored = loadState(sessionId).dodEvidence;
+  const evidence = isObj(stored) ? { ...stored } : {};
+  if (evidenceUpdate) evidence[taskId] = evidenceUpdate;
+  else if (evidenceUpdate === null) delete evidence[taskId];
   saveState(sessionId, {
     lastTestRun: { taskId, ok, at, summary },
     dodEvidence: Object.keys(evidence).length > 0 ? evidence : null,
