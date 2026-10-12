@@ -277,6 +277,14 @@ export function projectRoutes(s: Services) {
   /** The project's digest schedule; `null` = disabled. */
   app.get('/:id/digest-settings', (c) => c.json(s.digest.getSettings(c.req.param('id'))));
 
+  /** Why the digest is off after its webhook was deleted; `null` = nothing to show. */
+  app.get('/:id/digest-notice', (c) => c.json(s.digest.getNotice(c.req.param('id'))));
+
+  app.delete('/:id/digest-notice', (c) => {
+    s.digest.dismissNotice(c.req.param('id'));
+    return c.body(null, 204);
+  });
+
   app.put('/:id/digest-settings', async (c) => {
     const input = await parseBody(c, SetProjectDigestInput);
     return c.json(s.digest.setSettings(c.req.param('id'), input, actorFrom(c, s)));

@@ -100,6 +100,32 @@ describe('agents', () => {
         ['bob', null],
       ]),
     );
+    expect(svc.agents.register({ name: 'alice', project: 'demo', role: null }).agent.role).toBeNull();
+    expect(svc.agents.get(first.agent.id)?.role).toBeNull();
+  });
+
+  it('updateRole sets and clears the role with agent.role_changed + agent.changed; same role is a no-op', () => {
+    const { agent, project } = register();
+    const actor = register('orchestrator').agent;
+    events.length = 0;
+    expect(svc.agents.updateRole(agent.id, 'planner').role).toBe('planner');
+    const row = svc.activity.listForProject(project.id, 1)[0];
+    expect(row).toMatchObject({ type: 'agent.role_changed', agentId: null, payload: { agentId: agent.id, name: 'alice', from: null, to: 'planner' } });
+    expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
+
+    events.length = 0;
+    expect(svc.agents.updateRole(agent.id, 'planner').role).toBe('planner');
+    expect(events).toEqual([]);
+    expect(svc.activity.listForProject(project.id, 1)[0]?.id).toBe(row?.id);
+
+    expect(svc.agents.updateRole(agent.id, null, actor.id).role).toBeNull();
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.role_changed',
+      agentId: actor.id,
+      payload: { from: 'planner', to: null },
+    });
+    expect(svc.agents.get(agent.id)?.role).toBeNull();
+    expect(() => svc.agents.updateRole('nope', 'other')).toThrow(NotFoundError);
   });
 
   it('task lists filter by the role of the assigned agent', () => {

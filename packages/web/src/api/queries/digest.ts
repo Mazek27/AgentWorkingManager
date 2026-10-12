@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProjectDigestSettings, SendDigestInput, SetProjectDigestInput, WebhookDelivery } from '@awm/shared';
+import type { DigestNotice, ProjectDigestSettings, SendDigestInput, SetProjectDigestInput, WebhookDelivery } from '@awm/shared';
 import { apiFetch, apiFetchText, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDigest, invalidateWebhooks } from '@/api/queries/invalidation';
@@ -23,6 +23,23 @@ export function useDigestSettings(projectId: string) {
   return useQuery({
     queryKey: keys.digestSettings(projectId),
     queryFn: () => apiFetch<ProjectDigestSettings | null>(`${base(projectId)}/digest-settings`),
+  });
+}
+
+/** The "turned off because its webhook was deleted" notice; `null` = none (CONTRACT "Project digest"). */
+export function useDigestNotice(projectId: string) {
+  return useQuery({
+    queryKey: keys.digestNotice(projectId),
+    queryFn: () => apiFetch<DigestNotice | null>(`${base(projectId)}/digest-notice`),
+  });
+}
+
+/** Dismisses the notice. */
+export function useDismissDigestNotice(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<void>(`${base(projectId)}/digest-notice`, { method: 'DELETE' }),
+    onSettled: () => invalidateDigest(qc, projectId),
   });
 }
 
