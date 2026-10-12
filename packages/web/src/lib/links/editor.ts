@@ -41,7 +41,7 @@ const fileUri = (id: string, label: string, scheme: string): EditorPreset => ({
 });
 
 const JB_HINT =
-  'Needs the JetBrains Toolbox app (it handles jetbrains:// links) and the project root path; the IDE matches the project by name, which is its folder name unless renamed in the IDE.';
+  'Needs the JetBrains Toolbox app installed and running (it handles jetbrains:// links; the JetBrains Daemon alone is not enough) and the project root path; the IDE matches the project by name, which is its folder name unless renamed in the IDE.';
 const jetbrains = (id: string, label: string, tool: string): EditorPreset => ({
   id,
   label: `${label} (JetBrains Toolbox)`,
