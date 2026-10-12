@@ -11,6 +11,10 @@ export interface DependencyGraphProps {
   dropTarget?: string | null;
   /** Pointer down on a node's drag handle (the page's `useEdgeDrag().start`). */
   onHandlePointerDown?: (id: string, e: PointerEvent<SVGCircleElement>) => void;
+  /** The prerequisite picked with the keyboard (see `GraphNode`). */
+  pickFrom?: string | null;
+  /** Keyboard pick on a node or its handle (the page's keyboard connect). */
+  onPick?: (id: string) => void;
 }
 
 /**
@@ -18,7 +22,7 @@ export interface DependencyGraphProps {
  * (prerequisite -> dependent, arrowheads; critical ones thicker, edges of an unplaced cycle dashed), then the nodes
  * with their drag handles (the page owns the drag, see `useEdgeDrag`).
  */
-export function DependencyGraph({ layout, dropTarget = null, onHandlePointerDown }: DependencyGraphProps) {
+export function DependencyGraph({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: DependencyGraphProps) {
   return (
     <div className="overflow-auto">
       <svg role="img" aria-label="Dependency graph" width={layout.width} height={layout.height} className="block select-none">
@@ -45,7 +49,14 @@ export function DependencyGraph({ layout, dropTarget = null, onHandlePointerDown
           ))}
         </g>
         {layout.nodes.map((n) => (
-          <GraphNode key={n.id} node={n} dropTarget={dropTarget === n.id} onHandlePointerDown={onHandlePointerDown} />
+          <GraphNode
+            key={n.id}
+            node={n}
+            dropTarget={dropTarget === n.id}
+            onHandlePointerDown={onHandlePointerDown}
+            pickFrom={pickFrom}
+            onPick={onPick}
+          />
         ))}
       </svg>
     </div>

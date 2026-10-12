@@ -91,7 +91,9 @@ describe('GraphPage', () => {
     const html = page('/projects/p1/graph', [[keys.tasks('p1'), [graphTask('u1'), graphTask('u2')]]]);
     expect(html).not.toContain('aria-label="Dependency graph"');
     expect(html).toContain('No dependencies yet');
-    expect(html).toContain('Drag the handle of a task below onto another task to make that task wait for it');
+    expect(html).toContain(
+      'Drag the handle of a task below onto another task (or press Enter on the handle, then on the other task) to make that task wait for it',
+    );
     expect(html).toContain('data-handle="u1"');
     expect(html).toContain('<li data-node-id="u2"');
   });
