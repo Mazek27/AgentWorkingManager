@@ -12,6 +12,7 @@ import {
   type AgentEffort,
   type AgentMetrics,
   type Effort,
+  type ModelEffort,
   type Estimate,
   type EstimateErrorGroup,
   type ProjectMetrics,
@@ -597,15 +598,17 @@ function averages(g: EffortGroup): Pick<StepEffort, 'count' | 'totalSeconds' | '
 /**
  * `ProjectMetrics.effort` (CONTRACT "Subtask effort"): the given (live) subtasks whose `effort.measuredAt` lies in
  * `[fromMs, toMs]`, grouped per step (title trimmed + lower-cased; shown with the most recently measured original title;
- * most total seconds first, at most METRICS_EFFORT_STEPS_MAX) and per measuring agent (null = METRICS_UI_AGENT_NAME).
+ * most total seconds first, at most METRICS_EFFORT_STEPS_MAX), per measuring agent (null = METRICS_UI_AGENT_NAME) and
+ * per model (`effort.model`, null = unknown, last; most output tokens first; token sums).
  */
 export function computeEffort(
   subs: MetricsInput['subtasks'],
   agentRows: MetricsInput['agents'],
   fromMs: number,
   toMs: number,
-): { steps: StepEffort[]; agents: AgentEffort[] } {
+): { steps: StepEffort[]; agents: AgentEffort[]; models: ModelEffort[] } {
   const steps = new Map<string, EffortGroup>();
+  const byModel = new Map<string | null, Omit<ModelEffort, 'avgSeconds'>>();
   const byAgent = new Map<string, EffortGroup & { agentId: string | null }>();
   const add = (g: EffortGroup, e: Effort) => {
     g.count++;
@@ -628,6 +631,20 @@ export function computeEffort(
     let agent = byAgent.get(agentKey);
     if (!agent) byAgent.set(agentKey, (agent = { ...empty('', e.measuredAt), agentId: e.agentId }));
     add(agent, e);
+    const modelKey = e.model ?? null;
+    let model = byModel.get(modelKey);
+    if (!model) {
+      model = { model: modelKey, count: 0, totalSeconds: 0, withTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+      byModel.set(modelKey, model);
+    }
+    model.count++;
+    model.totalSeconds += e.seconds;
+    if (e.inputTokens !== undefined || e.outputTokens !== undefined || e.cacheReadTokens !== undefined) {
+      model.withTokens++;
+      model.inputTokens += e.inputTokens ?? 0;
+      model.outputTokens += e.outputTokens ?? 0;
+      model.cacheReadTokens += e.cacheReadTokens ?? 0;
+    }
   }
   const names = new Map(agentRows.map((a) => [a.id, a.name]));
   return {
@@ -644,6 +661,15 @@ export function computeEffort(
         }),
       )
       .sort((a, b) => b.totalSeconds - a.totalSeconds || a.name.localeCompare(b.name)),
+    models: [...byModel.values()]
+      .map((g): ModelEffort => ({ ...g, avgSeconds: Math.round(g.totalSeconds / g.count) }))
+      .sort(
+        (a, b) =>
+          Number(a.model === null) - Number(b.model === null) ||
+          b.outputTokens - a.outputTokens ||
+          b.totalSeconds - a.totalSeconds ||
+          (a.model ?? '').localeCompare(b.model ?? ''),
+      ),
   };
 }
 
