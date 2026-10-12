@@ -22,12 +22,15 @@ export function TaskListRow({
   task,
   taskIndex,
   reorderable = true,
+  reorderHint = 'Clear the filters to reorder',
 }: {
   task: ChipTask;
   /** Dependency / question titles by id (the unfiltered task list). */
   taskIndex?: ReadonlyMap<string, TaskRef>;
   /** False while a filter is active: an inert handle glyph keeps the columns aligned (`DragHandle` renders nothing). */
   reorderable?: boolean;
+  /** The inert handle's tooltip: what to undo to reorder (`reorderHint()`). */
+  reorderHint?: string;
 }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
@@ -37,7 +40,7 @@ export function TaskListRow({
       {reorderable ? (
         <DragHandle className="-ml-1 py-0.5" />
       ) : (
-        <Tip content="Clear the filters to reorder">
+        <Tip content={reorderHint}>
           <span aria-hidden="true" className="-ml-1 select-none px-1 py-0.5 text-dot-idle opacity-50">
             {'⠿'}
           </span>

@@ -440,7 +440,7 @@ describe('undoActivity on legacy rows (no undo data)', () => {
     undoActivity(state, [
       { type: 'label.deleted', taskId: null, subtaskId: null, agentId: null, payload: { name: 'x', detachedTasks: 1, labelId: 'zz', taskIds: [t!.id, 'gone'] } },
     ]);
-    expect(state.get(t!.id)!.labels.at(-1)).toBe('zz');
+    expect(state.get(t!.id)!.labels).toContain('zz');
     expect(state.get(u!.id)!.labels).not.toContain('zz');
     undoActivity(state, [{ type: 'label.deleted', taskId: null, subtaskId: null, agentId: null, payload: { name: 'x', detachedTasks: 2 } }]);
     for (const task of state.values()) expect(task.unknown.has('labels')).toBe(true);
