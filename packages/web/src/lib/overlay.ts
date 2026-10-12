@@ -1,7 +1,7 @@
 /**
  * Open overlays (dialogs, alert dialogs, open Select / menu popups). Radix renders them as portalled
  * `[role=...][data-state="open"]` elements.
- * Used by `useHotkeys` (page shortcuts stay quiet while an overlay is open) and `copyText` (the fallback
+ * Used by `useEscapeKey` (page Esc stays quiet while an overlay is open) and `copyText` (the fallback
  * textarea must sit inside the focus-trapped overlay).
  */
 export const OPEN_OVERLAY_SELECTOR = [

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VIEW_QUERY_KEYS, type SavedView } from '@awm/shared';
 import { FILTER_PARAMS } from './taskFilters';
-import { defaultViewRedirect, filterViews, matchingView, moveIndex, sameView, sidebarViews, viewHref, viewQueryFrom } from './views';
+import { defaultViewRedirect, matchingView, sameView, sidebarViews, viewHref, viewQueryFrom } from './views';
 
 const view = (id: string, name: string, tab: SavedView['tab'], query: SavedView['query'], isDefault = false): SavedView => ({
   id,
@@ -75,22 +75,6 @@ describe('defaultViewRedirect', () => {
   it('does not redirect to the URL it is already on', () => {
     expect(defaultViewRedirect('p1', [board], { tab: 'board', search: '' })).toBeNull();
     expect(defaultViewRedirect('p1', [board], { tab: 'list', search: '' })).toBe('/projects/p1');
-  });
-});
-
-describe('filterViews / moveIndex', () => {
-  const views = [view('1', 'Urgent bugs', 'list', {}), view('2', 'Mine', 'board', {}), view('3', 'BUGS later', 'list', {})];
-  it('filters by name case-insensitively', () => {
-    expect(filterViews(views, 'bug').map((v) => v.id)).toEqual(['1', '3']);
-    expect(filterViews(views, '  ').map((v) => v.id)).toEqual(['1', '2', '3']);
-    expect(filterViews(views, 'zzz')).toEqual([]);
-  });
-  it('moves the highlight clamped, -1 when empty', () => {
-    expect(moveIndex(0, 'ArrowDown', 3)).toBe(1);
-    expect(moveIndex(2, 'ArrowDown', 3)).toBe(2);
-    expect(moveIndex(0, 'ArrowUp', 3)).toBe(0);
-    expect(moveIndex(2, 'ArrowUp', 3)).toBe(1);
-    expect(moveIndex(0, 'ArrowDown', 0)).toBe(-1);
   });
 });
 

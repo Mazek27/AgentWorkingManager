@@ -15,7 +15,7 @@ function RememberFocus({ into }: { into: RefObject<HTMLElement | null> }) {
 
 /**
  * Focus return like a native modal `<dialog>`: Radix returns focus to its `Trigger`, but most AWM dialogs open
- * without one (state, a hotkey, a `?new=1` URL), and focus would then fall to `<body>`. Render `remember` inside the
+ * without one (state, a `?new=1` URL), and focus would then fall to `<body>`. Render `remember` inside the
  * Radix `Content` (it mounts on every open) and spread `handlers` on it: on close the element that had focus before
  * opening gets it back, unless the caller's own `onCloseAutoFocus` prevented that.
  */

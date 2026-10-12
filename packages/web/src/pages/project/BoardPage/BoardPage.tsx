@@ -23,8 +23,7 @@ import { parseAt } from '@/lib/timeTravel';
 /**
  * The Board tab (`/projects/:id`, spec 3.1): search + agent filter in the tab bar (more filters behind a
  * disclosure), the single-line questions banner, then the kanban columns, each paged (infinite scroll at its end).
- * Hotkeys, URL filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task"
- * modal from the project layout. With `?at=<ISO time>` it shows the board at that moment instead, read only
+ * URL filters and the trash view come from `useProjectTasks`; the "New task" modal from the project layout. With `?at=<ISO time>` it shows the board at that moment instead, read only
  * (`TimeTravelView`, CONTRACT "Time travel").
  */
 export function BoardPage() {
@@ -45,9 +44,9 @@ export function BoardPage() {
 
 /** The live, editable board. */
 function LiveBoard() {
-  const { project, agents, openNewTask } = useProjectLayout();
+  const { project, agents } = useProjectLayout();
   const projectId = project.id;
-  const pt = useProjectTasks({ projectId, view: 'board', openNewTask, reviewRequired: project.reviewRequired });
+  const pt = useProjectTasks({ projectId, view: 'board', reviewRequired: project.reviewRequired });
   const { feed, columns, visible, counts, filtersActive, reorderable, trash } = pt;
   const totals = useMemo(
     () => ({
@@ -112,7 +111,6 @@ function LiveBoard() {
                   tasks={visible}
                   taskIndex={pt.taskIndex}
                   disabled={!reorderable}
-                  selectedId={pt.selection.selectedId}
                   archivable={pt.archivableCount}
                   onArchive={archive.onOpen}
                   totals={totals}

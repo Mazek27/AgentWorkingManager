@@ -19,7 +19,7 @@ export interface NotesEditorProps {
 /**
  * Replace-all editor of task / subtask notes: a textarea with the full text that REPLACES it on save (blank = null).
  * Agents append timestamped notes, so an append made after opening the editor is lost on save (last write wins).
- * The caller mounts it only while editing; Ctrl/Cmd+Enter saves, Esc cancels.
+ * The caller mounts it only while editing; Esc cancels.
  */
 export function NotesEditor({ notes, onSave, onClose, pending = false, error, idPrefix }: NotesEditorProps) {
   const [draft, setDraft] = useState(notes ?? '');
@@ -44,7 +44,7 @@ export function NotesEditor({ notes, onSave, onClose, pending = false, error, id
         value={draft}
         autoFocus
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={editorKeyDown({ onSave: save, onCancel: onClose })}
+        onKeyDown={editorKeyDown({ onCancel: onClose })}
       />
       <p className="text-xs text-amber-text">Agents append notes; saving replaces the whole text (empty clears the notes).</p>
       <MutationError error={error} size="xs" />

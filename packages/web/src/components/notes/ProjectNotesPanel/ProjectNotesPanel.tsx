@@ -80,7 +80,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
     submit(n.version);
   };
 
-  const onKeyDown = editorKeyDown({ onSave: () => !conflict && submit(baseVersion), onCancel: cancel });
+  const onKeyDown = editorKeyDown({ onCancel: cancel });
 
   const meta = latest ? notesMeta(latest, now) : '';
   const cut = notesRegisterCut(draft, decisionLines);
@@ -160,7 +160,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
                 ? `Agents see about the first ${cut.budget.toLocaleString('en-US')} chars at registration${
                     cut.shared ? ` (${PROJECT_NOTES_SHORT_MAX.toLocaleString('en-US')} shared with the accepted decisions)` : ''
                   }.`
-                : 'Ctrl/Cmd+Enter saves, Esc cancels.'}
+                : 'Esc cancels.'}
             </span>
             <span>
               {draft.length} / {PROJECT_NOTES_MAX}

@@ -1,8 +1,5 @@
-import { Keycap } from '@/components/ui/Keycap';
-
 /**
- * The suggested answers of a question as full-width option buttons with a keycap (`1`..`9`): a click or the digit
- * picks one (again to unpick). The picked option has `aria-pressed="true"` and a 2px purple border. `readOnly`
+ * The suggested answers of a question as full-width option buttons: a click picks one (again to unpick). The picked option has `aria-pressed="true"` and a 2px purple border. `readOnly`
  * (Answered tab) keeps the chosen option marked and disables the buttons.
  */
 export function OptionButtons({
@@ -18,7 +15,7 @@ export function OptionButtons({
 }) {
   return (
     <div role="group" aria-label="Options" className="flex flex-col gap-2">
-      {options.map((o, i) => {
+      {options.map((o) => {
         const active = o === selected;
         return (
           <button
@@ -31,7 +28,6 @@ export function OptionButtons({
             }`}
             onClick={() => onSelect(active ? null : o)}
           >
-            {i < 9 && <Keycap selected={active}>{i + 1}</Keycap>}
             <span className="min-w-0 break-words">{o}</span>
           </button>
         );

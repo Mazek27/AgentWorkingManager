@@ -5,9 +5,7 @@ import { Loading } from '@/components/common/Loading';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { QuestionListRow } from '@/components/inbox/QuestionListRow';
 import { MutationError } from '@/components/common/MutationError';
-import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
 import type { AgentState } from '@/lib/agents';
-import { INBOX_SHORTCUTS } from '@/lib/shortcuts';
 
 export type InboxTab = 'open' | 'answered' | 'review';
 
@@ -18,7 +16,7 @@ const AUDIENCE_OPTIONS: Array<{ id: 'all' | 'me'; label: string }> = [
 
 /**
  * Left pane of the Inbox: title, Open / Answered (/ To review) segmented control, the optional project filter line,
- * the rows and (on the Open tab) the shortcuts footer. `review` adds the "To review · N" tab (CONTRACT "Review gate")
+ * and the rows. `review` adds the "To review · N" tab (CONTRACT "Review gate")
  * whose rows (`review.body`) replace the question rows while it is selected.
  */
 export function QuestionList({
@@ -109,7 +107,6 @@ export function QuestionList({
           ))}
         </div>
       )}
-      {tab === 'open' && <ShortcutsFooter shortcuts={INBOX_SHORTCUTS} variant="text" className="mt-auto px-5 py-3.5" />}
     </section>
   );
 }

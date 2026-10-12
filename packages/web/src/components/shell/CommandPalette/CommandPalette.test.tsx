@@ -78,10 +78,10 @@ describe('TaskActionsView', () => {
 });
 
 describe('CommandPalette / SearchButton', () => {
-  it('renders nothing while closed (the dialog is portalled when open) and an icon button with its shortcut', () => {
+  it('renders nothing while closed (the dialog is portalled when open) and an icon button', () => {
     expect(renderStatic(<CommandPalette open={false} onOpenChange={() => {}} />)).toBe('');
     const button = renderStatic(<SearchButton onClick={() => {}} />);
-    expect(button).toContain('aria-label="Search everything (Ctrl+K)"');
-    expect(button).toContain('data-tip="Search everything (Ctrl+K)"');
+    expect(button).toContain('aria-label="Search everything"');
+    expect(button).toContain('data-tip="Search everything"');
   });
 });

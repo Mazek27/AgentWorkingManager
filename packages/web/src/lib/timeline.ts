@@ -14,7 +14,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 /**
- * Window choices of the timeline page (URL `?range=`, hotkeys `1`-`4`); the axis tick step grows with the range.
+ * Window choices of the timeline page (URL `?range=`); the axis tick step grows with the range.
  * `30d` stays under the server's 31-day cap (`TIMELINE_MAX_WINDOW_MS`): only `from` is sent, `to` is the server's now.
  */
 export const TIMELINE_RANGES = [

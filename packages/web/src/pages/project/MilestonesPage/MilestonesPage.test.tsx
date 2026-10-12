@@ -25,7 +25,7 @@ const project: Project = {
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
 
-const ctx: ProjectOutletContext = { project, agents: [], tab: 'milestones', openNewTask: () => {} };
+const ctx: ProjectOutletContext = { project, agents: [], tab: 'milestones' };
 
 const withProviders = (client: QueryClient, url: string, ui: ReactNode) => (
   <QueryClientProvider client={client}>

@@ -11,7 +11,7 @@ import { projectHref, taskPath } from '@/lib/hrefs';
 import { statusLabel } from '@/lib/status';
 
 /**
- * Command palette (`Ctrl+K`) helpers: highlight marks, result groups, hrefs and the keyboard cursor. The search
+ * Command palette helpers: highlight marks, result groups, hrefs and the keyboard cursor. The search
  * itself is `GET /api/search` (CONTRACT "Search").
  */
 

@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
 import { useProject, useProjectAgents, useViews } from '@/api/queries';
-import { useHotkeys } from '@/hooks/useHotkeys';
-import { ViewPicker } from '@/components/views/ViewPicker';
 import { useDefaultViewRedirect } from './useDefaultViewRedirect';
 import { activeProjectTab, type ProjectTab } from '@/lib/nav';
 import { useDisclosure } from '@/hooks/useDisclosure';
@@ -31,18 +29,14 @@ export function ProjectLayout() {
   const tab = activeProjectTab(pathname);
   const newTask = useDisclosure();
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
-  const openNewTask = newTask.onOpen;
-  // Saved views: `v` opens the picker on every project tab; the default view opens when entering the project.
+  // Saved views: the default view opens when entering the project.
   const views = useViews(projectId);
-  const picker = useDisclosure();
-  const openPicker = picker.onOpen;
-  useHotkeys({ v: () => (tab === null ? false : openPicker()) });
   useDefaultViewRedirect(projectId, views.data, { tab, search });
 
   const agentList = useMemo(() => agents.data ?? [], [agents.data]);
   const ctx = useMemo<ProjectOutletContext | null>(
-    () => (project.data ? { project: project.data, agents: agentList, tab, openNewTask } : null),
-    [project.data, agentList, tab, openNewTask],
+    () => (project.data ? { project: project.data, agents: agentList, tab } : null),
+    [project.data, agentList, tab],
   );
 
   if (project.isPending) return <Loading />;
@@ -62,13 +56,12 @@ export function ProjectLayout() {
         project={ctx.project}
         agents={agentList}
         showActions={tab !== null && ACTION_TABS.has(tab)}
-        onNewTask={openNewTask}
+        onNewTask={newTask.onOpen}
       />
       <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} />
       <TabBarSlotContext.Provider value={slotEl}>
         <Outlet context={ctx} />
       </TabBarSlotContext.Provider>
-      <ViewPicker projectId={projectId} {...picker.dialogProps} />
       <Dialog {...newTask.dialogProps}>
         <DialogContent title="New task">
           <NewTaskForm projectId={projectId} onDone={newTask.onClose} />

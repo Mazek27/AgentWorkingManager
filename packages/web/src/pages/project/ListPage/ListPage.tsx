@@ -5,7 +5,6 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { LoadMore } from '@/components/common/LoadMore';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
-import { ShortcutsFooter } from '@/components/common/ShortcutsFooter';
 import { SortableList } from '@/components/common/SortableList';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
@@ -22,21 +21,20 @@ import { Tip } from '@/components/ui/Tooltip';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { reorderHint } from '@/lib/projectTasks';
-import { LIST_SHORTCUTS } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
 /**
  * The List tab (`/projects/:id/list`, spec 3.10): the filter rows, the task rows (paged, infinite scroll; drag to
  * reorder when unfiltered),
- * the shortcut footer with "Archive done (N)" and the Activity aside (`ProjectActivityPanel`). Hotkeys, URL
- * filters, the trash view and the keyboard selection come from `useProjectTasks`; the "New task" modal from the
+ * the footer with the reorder hint and "Archive done (N)", and the Activity aside (`ProjectActivityPanel`). URL
+ * filters and the trash view come from `useProjectTasks`; the "New task" modal from the
  * project layout. The open questions show as the board's single-line banner (answers live on the task page and in
  * the Inbox).
  */
 export function ListPage() {
-  const { project, agents, openNewTask } = useProjectLayout();
+  const { project, agents } = useProjectLayout();
   const projectId = project.id;
-  const pt = useProjectTasks({ projectId, view: 'list', openNewTask });
+  const pt = useProjectTasks({ projectId, view: 'list' });
   const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
@@ -101,12 +99,7 @@ export function ListPage() {
                   }}
                 >
                   {(t) => (
-                    <TaskListRow
-                      task={t}
-                      taskIndex={pt.taskIndex}
-                      selected={t.id === pt.selection.selectedId}
-                      reorderable={reorderable}
-                    />
+                    <TaskListRow task={t} taskIndex={pt.taskIndex} reorderable={reorderable} />
                   )}
                 </SortableList>
               )}
@@ -119,13 +112,7 @@ export function ListPage() {
               />
 
               <footer className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-                <ShortcutsFooter shortcuts={LIST_SHORTCUTS} className="items-center gap-4">
-                  {visible.length > 1 && (
-                    <li>
-                      {reorderable ? 'Drag a row to reorder' : reorderHint(pt.filters, filtersActive)}
-                    </li>
-                  )}
-                </ShortcutsFooter>
+                <p>{visible.length > 1 && (reorderable ? 'Drag a row to reorder' : reorderHint(pt.filters, filtersActive))}</p>
                 {pt.archivableCount > 0 && (
                   <Tip content="Hide every done task from the list and from agents (reversible)">
                     <Button onClick={archive.onOpen}>Archive done ({pt.archivableCount})</Button>

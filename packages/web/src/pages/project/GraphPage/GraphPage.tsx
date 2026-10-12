@@ -10,7 +10,7 @@ import { UnlinkedTasks } from '@/components/graph/UnlinkedTasks';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { Card } from '@/components/ui/Card';
 import { useEdgeDrag } from '@/hooks/useEdgeDrag';
-import { useHotkeys } from '@/hooks/useHotkeys';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConnect } from '@/lib/graphLayout';
 
@@ -64,13 +64,11 @@ export function GraphPage() {
     if (step.next) setProblem(null);
     if (step.edge) propose(step.edge.from, step.edge.to);
   };
-  useHotkeys({
-    Escape: () => {
-      if (drag) cancel();
-      else if (picking) setPicking(null);
-      else if (problem) setProblem(null);
-      else return false;
-    },
+  useEscapeKey(() => {
+    if (drag) cancel();
+    else if (picking) setPicking(null);
+    else if (problem) setProblem(null);
+    else return false;
   });
 
   const title = (id: string) => all?.find((t) => t.id === id)?.title ?? pending?.titles[id] ?? '';

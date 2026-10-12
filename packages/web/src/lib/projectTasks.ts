@@ -1,6 +1,4 @@
-import type { Status, TaskIndexCounts, TaskRef, TaskWithCounts } from '@awm/shared';
-import { STATUS_ORDER } from './status';
-import { groupByStatus } from './board';
+import type { TaskIndexCounts, TaskRef, TaskWithCounts } from '@awm/shared';
 import { hasLabelFilter, type UiFilters } from './taskFilters';
 
 /** Board (`/projects/:id`) or List (`/projects/:id/list`): the route decides the view. */
@@ -33,21 +31,6 @@ export function archivableCount(counts: Pick<TaskCounts, 'done' | 'archived'>): 
 /** Dependency / question titles by task id, from the task index (or any unfiltered list). */
 export function taskIndexOf(tasks: ReadonlyArray<Pick<TaskWithCounts, 'id' | 'title' | 'status'>>): Map<string, TaskRef> {
   return new Map(tasks.map((t) => [t.id, { id: t.id, title: t.title, status: t.status }]));
-}
-
-/**
- * Columns for the keyboard selection (j / k, h / l): the list is one column, the board one column per status
- * (board order); nothing is selectable while the trash is open.
- */
-export function navColumns(
-  view: TaskView,
-  visible: ReadonlyArray<{ id: string; status: Status }>,
-  trashOpen: boolean,
-): string[][] {
-  if (trashOpen) return [[]];
-  if (view === 'list') return [visible.map((t) => t.id)];
-  const cols = groupByStatus([...visible]);
-  return STATUS_ORDER.map((s) => cols[s]);
 }
 
 /**

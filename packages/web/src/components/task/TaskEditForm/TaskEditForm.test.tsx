@@ -125,7 +125,7 @@ describe('TaskEditForm (static)', () => {
     expect(html).toContain('When importing issues, pick a task template from the issue labels.');
     expect(html).toContain('>Save<');
     expect(html).toContain('>Cancel<');
-    expect(html).toContain('Ctrl+Enter to save, Esc to cancel');
+    expect(html).not.toContain('Ctrl+Enter');
     expect(html).not.toContain('role="alert"');
     // Labels above the fields; the title is bold (the text-lg override never applied, see WCR-5 notes).
     expect(html).toContain('<label class="mb-1 block text-xs font-medium text-muted" for="task-edit-title">Title</label>');
