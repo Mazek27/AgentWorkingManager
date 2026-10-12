@@ -30,6 +30,8 @@ const metaColumns = {
   version: taskDocuments.version,
   agentId: taskDocuments.agentId,
   agentName: taskDocuments.agentName,
+  userId: taskDocuments.userId,
+  userName: taskDocuments.userName,
   createdAt: taskDocuments.createdAt,
   updatedAt: taskDocuments.updatedAt,
 };
@@ -133,6 +135,8 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
               size: cur.size,
               agentId: cur.agentId,
               agentName: cur.agentName,
+              userId: cur.userId,
+              userName: cur.userName,
               createdAt: cur.updatedAt,
             })
             .run();
@@ -196,6 +200,8 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
         size: old.size,
         agentId: old.agentId,
         agentName: old.agentName,
+        userId: old.userId,
+        userName: old.userName,
         updatedAt: old.createdAt,
         content: old.content,
       };
@@ -210,13 +216,24 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
           size: documentVersions.size,
           agentId: documentVersions.agentId,
           agentName: documentVersions.agentName,
+          userId: documentVersions.userId,
+          userName: documentVersions.userName,
           createdAt: documentVersions.createdAt,
         })
         .from(documentVersions)
         .where(eq(documentVersions.documentId, documentId))
         .orderBy(desc(documentVersions.version))
         .all();
-      return [{ version: doc.version, size: doc.size, agentId: doc.agentId, agentName: doc.agentName, createdAt: doc.updatedAt }, ...older];
+      const current: DocumentVersionMeta = {
+        version: doc.version,
+        size: doc.size,
+        agentId: doc.agentId,
+        agentName: doc.agentName,
+        userId: doc.userId,
+        userName: doc.userName,
+        createdAt: doc.updatedAt,
+      };
+      return [current, ...older];
     },
 
     /** Hard delete (versions cascade); records `document.deleted`, bumps the task's `updatedAt`, emits `task.changed`. */

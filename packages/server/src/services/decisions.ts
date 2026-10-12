@@ -55,6 +55,8 @@ export function createDecisionsService(
         taskId: decisions.taskId,
         agentId: decisions.agentId,
         agentName: decisions.agentName,
+        userId: decisions.userId,
+        userName: decisions.userName,
         createdAt: decisions.createdAt,
         updatedAt: decisions.updatedAt,
         decidedAt: decisions.decidedAt,

@@ -24,4 +24,11 @@ describe('HandoffCard', () => {
     expect(html).not.toContain('<a ');
     expect(html).toContain('>src/a.ts</span>');
   });
+
+  it('names the author: the agent, the named user of a human handoff, else the UI', () => {
+    expect(renderStatic(<HandoffCard summary={summary} />)).toContain('by worker');
+    const human = { ...summary, agentId: null, agentName: null, userId: 'u1', userName: 'Karol' };
+    expect(renderStatic(<HandoffCard summary={human} />)).toContain('by Karol');
+    expect(renderStatic(<HandoffCard summary={{ ...human, userId: null, userName: null }} />)).toContain('by you (UI)');
+  });
 });

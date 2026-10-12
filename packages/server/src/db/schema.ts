@@ -265,6 +265,9 @@ export const noteVersions = sqliteTable(
     body: text('body').notNull(),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user of a human-written row (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('note_versions_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
@@ -315,6 +318,9 @@ export const taskDocuments = sqliteTable(
     version: integer('version').notNull().default(1),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user of a human-written row (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -337,6 +343,9 @@ export const documentVersions = sqliteTable(
     size: integer('size').notNull(),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user of a human-written row (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     /** When this version was written (the document's `updatedAt` at that time). */
     createdAt: text('created_at').notNull(),
   },
@@ -365,6 +374,9 @@ export const decisions = sqliteTable(
     taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
     agentId: text('agent_id'),
     agentName: text('agent_name'),
+    /** The named user of a human-written row (CONTRACT "Users"); name denormalised like agentName. */
+    userId: text('user_id'),
+    userName: text('user_name'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     /** When it was accepted or rejected; null while proposed. */

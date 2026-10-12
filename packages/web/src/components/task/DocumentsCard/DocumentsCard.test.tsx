@@ -18,6 +18,8 @@ const doc = (over: Partial<DocumentMeta> = {}): DocumentMeta => ({
   version: 3,
   agentId: 'a1',
   agentName: 'alice',
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T10:00:00.000Z',
   updatedAt: '2026-10-08T11:55:00.000Z',
   ...over,
@@ -32,8 +34,9 @@ const task = (documents: DocumentMeta[]) =>
   }) as unknown as TaskDetail;
 
 const versions: DocumentVersionMeta[] = [
-  { version: 3, size: 1536, agentId: 'a1', agentName: 'alice', createdAt: '2026-10-08T11:55:00.000Z' },
-  { version: 2, size: 900, agentId: null, agentName: null, createdAt: '2026-10-08T11:00:00.000Z' },
+  { version: 3, size: 1536, agentId: 'a1', agentName: 'alice', userId: null, userName: null, createdAt: '2026-10-08T11:55:00.000Z' },
+  { version: 2, size: 900, agentId: null, agentName: null, userId: null, userName: null, createdAt: '2026-10-08T11:00:00.000Z' },
+  { version: 1, size: 700, agentId: null, agentName: null, userId: 'u1', userName: 'Karol', createdAt: '2026-10-08T10:00:00.000Z' },
 ];
 
 describe('DocumentsCard', () => {
@@ -62,6 +65,7 @@ describe('DocumentsCard', () => {
 
   it('formats the meta line, the delete text and the document URLs', () => {
     expect(documentMetaText(doc())).toBe('v3 · 1.5 KB · alice');
+    expect(documentMetaText(doc({ agentId: null, agentName: null, userId: 'u1', userName: 'Karol' }))).toBe('v3 · 1.5 KB · Karol');
     expect(deleteDocumentText('spec.md')).toContain('"spec.md" and all its kept versions');
     expect(documentUrl('d 1')).toBe('/api/documents/d%201');
     expect(documentUrl('d1', 2)).toBe('/api/documents/d1?version=2');
@@ -72,7 +76,7 @@ describe('DocumentsCard', () => {
 describe('DocumentPreview', () => {
   it('labels the versions newest first, the current one marked', () => {
     expect(versionOptions(doc(), undefined, NOW)).toEqual([{ value: '3', label: 'v3 · current' }]);
-    expect(versionOptions(doc(), versions, NOW).map((o) => o.label)).toEqual(['v3 · current', 'v2 · You · 1h ago']);
+    expect(versionOptions(doc(), versions, NOW).map((o) => o.label)).toEqual(['v3 · current', 'v2 · You · 1h ago', 'v1 · Karol · 2h ago']);
   });
 
   it('renders the loaded content with the version picker and the Rendered / Raw toggle', () => {
