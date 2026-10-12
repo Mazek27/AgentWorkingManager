@@ -15,6 +15,7 @@ import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
+import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
@@ -41,6 +42,7 @@ export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
+export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
 export type { NoteEntriesService } from './note-entries.js';
 export type { NoteTarget, NoteVersionsService } from './note-versions.js';
@@ -115,6 +117,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
+  const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
     projects,
@@ -144,6 +147,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     webhooks,
     github,
     users,
+    push,
   };
 }
 

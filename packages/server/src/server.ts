@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
@@ -15,6 +17,8 @@ import { startLeaderLease } from './leader.js';
 import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
+import { createPushSender, webPushSend, type PushSender } from './push/sender.js';
+import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
 import { projectDigestJob, recurringTasksJob, startScheduler } from './scheduler.js';
@@ -88,6 +92,18 @@ export interface StartServerOptions {
    * connections are cut. Default env `AWM_DRAIN_TIMEOUT_MS`, else 25 000 (CONTRACT "Graceful shutdown").
    */
   drainTimeoutMs?: number;
+  /**
+   * Web Push (CONTRACT "Web Push"): default on unless env `AWM_PUSH=off`. Off as well for an in-memory database without
+   * `AWM_VAPID_PUBLIC_KEY` / `AWM_VAPID_PRIVATE_KEY` (no directory for `vapid.json`).
+   */
+  push?: boolean;
+  /** VAPID key file (default env `AWM_VAPID_FILE`, else `vapid.json` next to the database). */
+  vapidFile?: string;
+  /**
+   * Serve HTTPS with this certificate and key (PEM file paths; `--tls-cert` / `--tls-key`, env `AWM_TLS_CERT` /
+   * `AWM_TLS_KEY`). Browsers allow service workers and Web Push only on HTTPS or localhost.
+   */
+  tls?: { certFile: string; keyFile: string };
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -109,7 +125,7 @@ export function msFromEnv(name: string, value: string | undefined, fallback: num
 export { isLoopbackHost } from './net.js';
 
 /** Startup log lines about authentication (the token itself only when it was just generated). */
-export function authLogLines(auth: AuthConfig, host: string, port: number): string[] {
+export function authLogLines(auth: AuthConfig, host: string, port: number, scheme: 'http' | 'https' = 'http'): string[] {
   if (auth.source === 'disabled') {
     return isLoopbackHost(host)
       ? ['auth: off (--no-auth)']
@@ -129,7 +145,7 @@ export function authLogLines(auth: AuthConfig, host: string, port: number): stri
           ? `[${host}]`
           : host;
     lines.push(`auth: generated a new token and saved it to ${auth.filePath}`);
-    lines.push(`auth: UI: http://${lanHost}:${port}/#token=${auth.token}`);
+    lines.push(`auth: UI: ${scheme}://${lanHost}:${port}/#token=${auth.token}`);
   }
   return lines;
 }
@@ -145,6 +161,15 @@ function publicUrlFrom(value: string | undefined): string | undefined {
   }
   console.warn(`[awm] ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL): ${value}`);
   return undefined;
+}
+
+/** `AWM_TLS_CERT` + `AWM_TLS_KEY` (both or neither; one alone is an error). */
+export function tlsFromEnv(env: Record<string, string | undefined>): { certFile: string; keyFile: string } | undefined {
+  const certFile = env.AWM_TLS_CERT?.trim();
+  const keyFile = env.AWM_TLS_KEY?.trim();
+  if (!certFile && !keyFile) return undefined;
+  if (!certFile || !keyFile) throw new Error('Set both AWM_TLS_CERT and AWM_TLS_KEY (or neither)');
+  return { certFile, keyFile };
 }
 
 export interface RunningServer {
@@ -193,6 +218,21 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
   const mcp = createMcpHandler(services, { shutdown: lifecycle.shutdown });
+  const pushOn = (opts.push ?? process.env.AWM_PUSH !== 'off') && (dbPath !== ':memory:' || !!(process.env.AWM_VAPID_PUBLIC_KEY && process.env.AWM_VAPID_PRIVATE_KEY));
+  let pushSender: PushSender | undefined;
+  let pushPublicKey: string | undefined;
+  if (pushOn) {
+    try {
+      const vapid = loadOrCreateVapid(opts.vapidFile ?? (process.env.AWM_VAPID_FILE || defaultVapidFile(dbPath)));
+      pushPublicKey = vapid.publicKey;
+      pushSender = createPushSender(services.push, bus, {
+        send: webPushSend(vapid),
+        projectName: (id) => services.projects.get(id)?.name,
+      });
+    } catch (err) {
+      console.error('[awm] Web Push is off: could not load or create the VAPID keys', err);
+    }
+  }
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
   const app = createApp({
     services,
@@ -205,12 +245,31 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     lifecycle,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
+    ...(pushSender && pushPublicKey ? { push: { publicKey: pushPublicKey, sender: pushSender } } : {}),
   });
+
+  const tlsFiles = opts.tls ?? tlsFromEnv(process.env);
+  let tls: { cert: Buffer; key: Buffer } | undefined;
+  try {
+    tls = tlsFiles ? { cert: readFileSync(tlsFiles.certFile), key: readFileSync(tlsFiles.keyFile) } : undefined;
+  } catch (err) {
+    await mcp.close().catch(() => {});
+    sqlite.close();
+    throw err;
+  }
 
   let server: ReturnType<typeof serve>;
   try {
     server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
-      const s = serve({ fetch: app.fetch, port: opts.port ?? 4000, hostname: host }, () => resolve(s));
+      const s = serve(
+        {
+          fetch: app.fetch,
+          port: opts.port ?? 4000,
+          hostname: host,
+          ...(tls ? { createServer: createHttpsServer, serverOptions: tls } : {}),
+        },
+        () => resolve(s),
+      );
       s.once('error', reject);
     });
   } catch (err) {
@@ -263,7 +322,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const port = (server.address() as AddressInfo).port;
   const isLoopback = isLoopbackHost(host);
   const urlHost = isLoopback ? 'localhost' : host.includes(':') ? `[${host}]` : host;
-  const url = `http://${urlHost}:${port}`;
+  const url = `${tls ? 'https' : 'http'}://${urlHost}:${port}`;
   policy.selfPort = port;
   webhookConfig.selfPort = port;
   webhookConfig.publicUrl = configuredPublicUrl ?? url;
@@ -285,6 +344,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   started = true;
   if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
+  pushSender?.start();
 
   /** Resolves true once no request is in flight, false after `ms`. */
   const requestsFinished = (ms: number) =>
@@ -321,6 +381,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await listenerClosed;
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
       await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
+      await pushSender?.stop().catch((err) => console.error('[awm] push sender stop failed', err));
       stopLoops();
       sqlite.close();
       if (!opts.quiet) {
@@ -347,8 +408,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
 
   if (!opts.quiet) {
     console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
-    for (const line of authLogLines(auth, host, port)) (line.startsWith('WARNING') ? console.warn : console.log)(line);
+    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? console.warn : console.log)(line);
     console.log(limitsLogLine(limits));
+    console.log(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
   }
   return { port, url, authSource: auth.source, close };
 }

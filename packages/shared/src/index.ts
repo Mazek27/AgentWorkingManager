@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { cronProblem, isValidTimeZone } from './cron.js';
 
 export * from './cron.js';
+export * from './notify.js';
 
 // ---------------------------------------------------------------------------
 // Protocol versioning (see CONTRACT "Protocol versioning")
