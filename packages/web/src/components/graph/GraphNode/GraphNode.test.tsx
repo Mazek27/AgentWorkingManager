@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskWithCounts } from '@awm/shared';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
-import type { GraphNode as GraphNodeData } from '@/lib/graphLayout';
+import type { GraphNode as GraphNodeData } from '@/lib/tasks/graphLayout';
 import { GraphNode, hiddenEdgesTip } from './GraphNode';
 
 const node = (task: Partial<TaskWithCounts> = {}, extra: Partial<GraphNodeData> = {}): GraphNodeData => ({

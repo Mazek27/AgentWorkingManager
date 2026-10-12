@@ -1,16 +1,16 @@
 import { projectRoots, type Agent } from '@awm/shared';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
-import { agentsSummary, lastActiveAt } from '@/lib/agents';
-import { taskCountsRow } from '@/lib/projects';
+import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
+import { taskCountsRow } from '@/lib/projects/projects';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
-import { isWindowsClient, rootFor } from '@/lib/editor';
+import { isWindowsClient, rootFor } from '@/lib/links/editor';
 import { countLabel, timeAgo } from '@/lib/format';
-import type { DotTone } from '@/lib/tones';
+import type { DotTone } from '@/lib/common/tones';
 
 /** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
 const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'idle-attention' };

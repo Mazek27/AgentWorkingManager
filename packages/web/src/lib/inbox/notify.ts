@@ -1,5 +1,5 @@
 import type { ActivityHint, ServerEvent, Status } from '@awm/shared';
-import { projectHref, taskPath } from './hrefs';
+import { projectHref, taskPath } from '@/lib/nav/hrefs';
 
 /**
  * Desktop notifications: pure rules, preferences and coalescing (no React, no DOM globals unless passed in).

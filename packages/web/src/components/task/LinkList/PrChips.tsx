@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
 import { RemoveButton } from '@/components/task/RemoveButton';
-import { prLabel } from '@/lib/prs';
+import { prLabel } from '@/lib/links/prs';
 
 /**
  * "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip), opening in a new

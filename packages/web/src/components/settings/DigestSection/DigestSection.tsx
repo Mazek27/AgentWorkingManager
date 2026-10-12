@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project, ProjectDigestSettings } from '@awm/shared';
 import { useDigestSettings, useWebhooks } from '@/api/queries';
-import { digestFormKey, digestOffNotice, shouldClearLastDigest } from '@/lib/digest';
+import { digestFormKey, digestOffNotice, shouldClearLastDigest } from '@/lib/activity/digest';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';

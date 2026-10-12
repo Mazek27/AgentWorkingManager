@@ -4,7 +4,7 @@ import { RemoveButton } from '@/components/task/RemoveButton';
 import { Dot } from '@/components/ui/Dot';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
-import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { TaskLink } from './TaskLink';
 
 /**

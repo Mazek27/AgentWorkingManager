@@ -15,8 +15,8 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { formatDuration } from '@/lib/format';
-import { projectHref } from '@/lib/hrefs';
-import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, type ActiveSession } from '@/lib/timeline';
+import { projectHref } from '@/lib/nav/hrefs';
+import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, type ActiveSession } from '@/lib/activity/timeline';
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +

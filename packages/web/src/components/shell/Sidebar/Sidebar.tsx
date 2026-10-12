@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { LiveStatus } from '@/hooks/useLiveUpdates';
-import { isNavActive, projectIdFromPath } from '@/lib/nav';
+import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { countLabel } from '@/lib/format/text';
-import type { SidebarViews } from '@/lib/views';
+import type { SidebarViews } from '@/lib/nav/views';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
 import { navItemVariants } from '@/components/ui/NavItem';
 import { Tip } from '@/components/ui/Tooltip';
-import type { DotTone } from '@/lib/tones';
+import type { DotTone } from '@/lib/common/tones';
 import { Brand } from '@/components/shell/Brand';
 
 /** A project row of the sidebar: the name and whether it has open questions (purple dot). */

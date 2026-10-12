@@ -3,7 +3,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Tip } from '@/components/ui/Tooltip';
 import type { ChipTask } from '@/components/tasks/TaskChips';
 import { useConfirm } from '@/hooks/useConfirm';
-import { deleteTaskText } from '@/lib/trash';
+import { deleteTaskText } from '@/lib/tasks/trash';
 
 /** Trash button + confirm dialog for a task card (a sibling of the card link, never inside it). */
 export interface DeleteTaskButtonProps {

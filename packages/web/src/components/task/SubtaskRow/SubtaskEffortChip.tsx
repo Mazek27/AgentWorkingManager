@@ -1,6 +1,6 @@
 import type { Effort } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { effortChipText, effortTip } from '@/lib/effort';
+import { effortChipText, effortTip } from '@/lib/tasks/effort';
 
 /**
  * Measured effort of a subtask (CONTRACT "Subtask effort"): a mono chip `12m · 34k tok` whose tooltip has the token

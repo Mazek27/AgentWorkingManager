@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VIEW_QUERY_KEYS, type SavedView } from '@awm/shared';
-import { FILTER_PARAMS } from './taskFilters';
+import { FILTER_PARAMS } from '@/lib/tasks/taskFilters';
 import { defaultViewRedirect, matchingView, sameView, sidebarViews, viewHref, viewQueryFrom } from './views';
 
 const view = (id: string, name: string, tab: SavedView['tab'], query: SavedView['query'], isDefault = false): SavedView => ({

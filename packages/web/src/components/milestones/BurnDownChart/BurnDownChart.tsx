@@ -1,5 +1,5 @@
 import type { MilestoneForecast } from '@awm/shared';
-import { burnDownGeometry, CHART_SIZE, forecastSummary } from '@/lib/forecast';
+import { burnDownGeometry, CHART_SIZE, forecastSummary } from '@/lib/projects/forecast';
 
 /**
  * Burn-down of a milestone as a plain inline SVG: open tasks per day (accent line), the ideal burn to the due date

@@ -6,8 +6,8 @@ import { LinkList } from '@/components/task/LinkList';
 import { TaskSection } from '@/components/task/TaskSection';
 import { useConfirm } from '@/hooks/useConfirm';
 import { countLabel } from '@/lib/format';
-import { removeLinkPatch, removePrPatch } from '@/lib/links';
-import { prLabel } from '@/lib/prs';
+import { removeLinkPatch, removePrPatch } from '@/lib/links/links';
+import { prLabel } from '@/lib/links/prs';
 
 const SECTION: Record<keyof Links, { title: string; noun: string }> = {
   files: { title: 'Files', noun: 'file' },

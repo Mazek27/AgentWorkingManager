@@ -1,5 +1,5 @@
 import { PROJECT_NOTES_SHORT_MAX, shortenNotesAndDecisions, type Agent, type Message, type ProjectNotes } from '@awm/shared';
-import { agentState } from './agents';
+import { agentState } from '@/lib/agents/agents';
 import { timeAgo } from '@/lib/format';
 
 /** Who last saved the notes; `updatedByName` is null when it was the UI. */

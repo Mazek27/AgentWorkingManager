@@ -11,10 +11,10 @@ import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
 import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { useTick } from '@/hooks/useTick';
-import { isConflict } from '@/lib/errors';
-import { editorKeyDown } from '@/lib/editorKeys';
-import { acceptedDecisionLines } from '@/lib/decisions';
-import { notesMeta, notesRegisterCut, shownCharsLine } from '@/lib/notes';
+import { isConflict } from '@/lib/common/errors';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
+import { acceptedDecisionLines } from '@/lib/projects/decisions';
+import { notesMeta, notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a

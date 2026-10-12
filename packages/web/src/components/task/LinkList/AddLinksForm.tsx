@@ -4,7 +4,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
-import { parseLinkInput, type LinkInput } from '@/lib/links';
+import { parseLinkInput, type LinkInput } from '@/lib/links/links';
 
 const BUTTON_LABEL: Record<keyof Links | 'all', string> = { all: 'Add links', files: 'Add files', commits: 'Add commits' };
 

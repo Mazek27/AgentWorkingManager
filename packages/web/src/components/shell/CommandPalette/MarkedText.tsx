@@ -1,4 +1,4 @@
-import { splitMarks } from '@/lib/search';
+import { splitMarks } from '@/lib/nav/search';
 
 /** A search hit title / snippet with its matched terms highlighted (`<mark>`; no HTML from the server). */
 export function MarkedText({ text }: { text: string }) {

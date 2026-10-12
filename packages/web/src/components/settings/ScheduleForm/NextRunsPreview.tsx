@@ -1,4 +1,4 @@
-import { formatRunTime } from '@/lib/schedules';
+import { formatRunTime } from '@/lib/projects/schedules';
 
 /** "Next runs" list of the schedule form: the wall-clock times in the schedule's zone (or why there are none). */
 export function NextRunsPreview({ runs, timeZone, enabled }: { runs: Date[]; timeZone: string; enabled: boolean }) {

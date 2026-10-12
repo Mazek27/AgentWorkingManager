@@ -2,7 +2,7 @@ import type { Milestone } from '@awm/shared';
 import { Dot } from '@/components/ui/Dot';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
-import { STATUS_ORDER, STATUS_STYLE } from '@/lib/status';
+import { STATUS_ORDER, STATUS_STYLE } from '@/lib/tasks/status';
 
 export interface GraphToolbarProps {
   milestones: ReadonlyArray<Pick<Milestone, 'id' | 'name'>>;

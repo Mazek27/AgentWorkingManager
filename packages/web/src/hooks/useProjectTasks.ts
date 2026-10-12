@@ -2,14 +2,14 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
 import { useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
-import { STATUS_ORDER, showReviewColumn } from '@/lib/status';
+import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   NO_COUNTS,
   archivableCount,
   moreFiltersCount,
   taskIndexOf,
   type TaskView,
-} from '@/lib/projectTasks';
+} from '@/lib/tasks/projectTasks';
 import {
   applyFilterPatch,
   clearFiltersPatch,
@@ -17,9 +17,9 @@ import {
   parseFilters,
   toPageFilter,
   type FilterChange,
-} from '@/lib/taskFilters';
-import { columnPageParams, listPageParams } from '@/lib/taskPages';
-import { toggleTrashParam, trashCount } from '@/lib/trash';
+} from '@/lib/tasks/taskFilters';
+import { columnPageParams, listPageParams } from '@/lib/tasks/taskPages';
+import { toggleTrashParam, trashCount } from '@/lib/tasks/trash';
 
 /** The state of the tab's task list as a whole (the List query, or every Board column together). */
 export interface TaskFeed {

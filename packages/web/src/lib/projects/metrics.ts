@@ -1,6 +1,6 @@
 import { METRICS_MAX_WINDOW_MS, STATUSES, type Status, type StatusMs } from '@awm/shared';
 import { countLabel, formatDuration } from '@/lib/format';
-import { STATUS_ORDER, statusLabel } from '@/lib/status';
+import { STATUS_ORDER, statusLabel } from '@/lib/tasks/status';
 
 const HOUR = 60 * 60 * 1000;
 

@@ -1,4 +1,4 @@
-import { errorMessage, QUESTION_CONFLICT_TEXT } from '@/lib/errors';
+import { errorMessage, QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
 
 /** Body of the dismiss confirmation. */
 export const DISMISS_QUESTION_TEXT = 'Dismiss this question? The agent will see it as cancelled.';

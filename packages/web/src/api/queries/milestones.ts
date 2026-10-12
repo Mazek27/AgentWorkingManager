@@ -4,7 +4,7 @@ import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
 import { invalidateMilestones } from '@/api/queries/invalidation';
-import { milestoneTaskPageParams, nextTaskPageParam, taskPageQueryString } from '@/lib/taskPages';
+import { milestoneTaskPageParams, nextTaskPageParam, taskPageQueryString } from '@/lib/tasks/taskPages';
 
 /** Milestones per page of the Milestones tab. */
 export const MILESTONES_PAGE = 10;

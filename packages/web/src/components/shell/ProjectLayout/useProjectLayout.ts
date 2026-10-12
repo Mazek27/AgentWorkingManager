@@ -1,6 +1,6 @@
 import type { Agent, Project } from '@awm/shared';
 import { useOutletContext } from 'react-router';
-import type { ProjectTab } from '@/lib/nav';
+import type { ProjectTab } from '@/lib/nav/nav';
 
 /** What every project tab page gets from `useProjectLayout()`. */
 export interface ProjectOutletContext {

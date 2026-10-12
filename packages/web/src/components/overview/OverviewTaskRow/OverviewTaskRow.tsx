@@ -4,9 +4,9 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { agentState } from '@/lib/agents';
+import { agentState } from '@/lib/agents/agents';
 import { shortAgo } from '@/lib/format';
-import { inboxQuestionHref, taskHref } from '@/lib/hrefs';
+import { inboxQuestionHref, taskHref } from '@/lib/nav/hrefs';
 import { AgentMeta } from './AgentMeta';
 
 /** The newest open question of a needs-input row: its text, the Answer link target, the asker and the age. */

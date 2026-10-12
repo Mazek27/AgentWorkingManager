@@ -2,7 +2,7 @@ import { useNoteEntryPages } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { NoteEntryItem } from '@/components/task/NoteEntryItem';
 import { Button } from '@/components/ui/Button';
-import { SUBTASK_ENTRIES_FIRST_PAGE, entriesOldestFirst, entriesTotal, olderEntriesLabel } from '@/lib/noteEntries';
+import { SUBTASK_ENTRIES_FIRST_PAGE, entriesOldestFirst, entriesTotal, olderEntriesLabel } from '@/lib/notes/noteEntries';
 
 /**
  * Note entries of one subtask in its expanded details (`GET /api/tasks/:id/note-entries?subtaskId=`), oldest first,
