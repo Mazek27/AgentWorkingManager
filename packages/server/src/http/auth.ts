@@ -116,7 +116,7 @@ export function canManageUsers(): boolean {
 /**
  * `POST /api/auth {token}`: the server token or an active user's token -> 204 + the HttpOnly `awm_token` cookie
  * (SameSite=Strict, Path=/api, 30 days; `Secure` on https); a wrong one -> 401; neither a server token nor any user
- * -> 404. Lets the browser's EventSource authenticate. `DELETE /api/auth` clears the cookie (sign out).
+ * -> 404. Lets the browser's WebSocket authenticate. `DELETE /api/auth` clears the cookie (sign out).
  * `GET /api/auth/me` -> the signed-in user (AuthMe).
  */
 export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {

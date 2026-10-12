@@ -2,7 +2,7 @@ import type { ServerEvent } from '@awm/shared';
 
 export type EventListener = (event: ServerEvent) => void;
 
-/** In-process, synchronous fan-out of ServerEvents (feeds the SSE stream). */
+/** In-process, synchronous fan-out of ServerEvents (feeds the WebSocket hub). */
 export class EventBus {
   private readonly listeners = new Set<EventListener>();
 

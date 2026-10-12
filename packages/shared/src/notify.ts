@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ActivityHint, ServerEvent, Status } from './index.js';
 
 /**
- * Notification rules shared by the browser (desktop notifications from the SSE stream, `web/lib/inbox/notify.ts`) and the
+ * Notification rules shared by the browser (desktop notifications from the live feed, `web/lib/inbox/notify.ts`) and the
  * server (Web Push, CONTRACT "Web Push"): which `activity.added` events notify, under which kind, with which text.
  */
 

@@ -34,7 +34,6 @@ beforeEach(() => {
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
   });
   close = () => sqlite.close();
 });
