@@ -854,4 +854,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_uq ON push_subscri
     id: '0038_search_decisions_documents',
     sql: SEARCH_DECISIONS_DOCUMENTS_SQL,
   },
+  {
+    // Digest schedule failure bookkeeping (backoff / auto-disable like recurring schedules, CONTRACT "Project digest").
+    // Additive (expand-safe): defaulted / nullable columns; old servers ignore them.
+    id: '0039_digest_failures',
+    sql: `
+ALTER TABLE project_digests ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE project_digests ADD COLUMN last_error TEXT;
+ALTER TABLE project_digests ADD COLUMN last_failed_at TEXT;
+`,
+  },
 ];
