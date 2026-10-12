@@ -1,4 +1,5 @@
 import { UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { OFFLINE_HEADER, offlineStore } from '@/lib/browser/offline';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -24,8 +25,12 @@ async function request(path: string, init: RequestInit | undefined, accept: stri
   try {
     res = await fetch(path, { ...init, headers });
   } catch (err) {
+    // An aborted request (React Query cancelling on unmount) says nothing about the network.
+    if (!(err instanceof Error && err.name === 'AbortError')) offlineStore.report({ kind: 'networkError' });
     throw new ApiError(0, err instanceof Error ? err.message : 'Network error');
   }
+  // A copy the service worker served from its cache (offline), or a fresh answer that ends the offline state.
+  offlineStore.report({ kind: 'response', header: res.headers.get(OFFLINE_HEADER) });
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`.trim();

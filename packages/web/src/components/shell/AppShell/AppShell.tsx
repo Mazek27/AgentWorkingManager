@@ -4,11 +4,13 @@ import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queri
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
+import { usePushSync } from '@/hooks/usePush';
 import { useTick } from '@/hooks/useTick';
 import { activeProjectTab, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav/nav';
 import { sidebarViews } from '@/lib/nav/views';
 import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
 import { NotificationSettings } from '@/components/shell/NotificationSettings';
+import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { MobileTopBar } from '@/components/shell/MobileTopBar';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
@@ -18,10 +20,11 @@ import { AccountFooter } from '@/components/shell/AccountFooter';
 /**
  * The app frame (replaces the old top header): sidebar on `md+`, a top bar with a navigation sheet below it,
  * and the routed page in `<main>`. Wires the sidebar counts (`useProjects`, `useAgents` on the 15 s tick) and
- * the SSE status; desktop notifications are driven from here.
+ * the SSE status; desktop notifications, the Web Push subscription and the offline banner are driven from here.
  */
 export function AppShell() {
   useNotifier();
+  usePushSync();
   const projects = useProjects();
   const agents = useAgents();
   const now = useTick();
@@ -89,6 +92,7 @@ export function AppShell() {
         />
       </aside>
       <main className="min-w-0 flex-1 px-4 py-5 md:px-7 md:py-6">
+        <OfflineBanner />
         <Outlet />
       </main>
       <CommandPalette {...palette.dialogProps} />

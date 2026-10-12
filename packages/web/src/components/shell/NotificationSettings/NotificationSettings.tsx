@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useNotificationPrefs, useNotifySupport, showNotification } from '@/hooks/useNotifications';
+import { usePushError, usePushSupport, useTestPush } from '@/hooks/usePush';
+import { PUSH_SUPPORT_TEXT } from '@/lib/inbox/push';
 import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
 import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
 import { beep, primeAudio } from '@/lib/inbox/sound';
@@ -43,6 +45,10 @@ export function NotificationSettings() {
   const [prefs, setPrefs] = useNotificationPrefs();
   const [support, refreshSupport] = useNotifySupport();
   const navigate = useNavigate();
+  const pushSupport = usePushSupport();
+  const pushError = usePushError();
+  const testPush = useTestPush();
+  const [pushTest, setPushTest] = useState<string | null>(null);
 
   const usable = support !== 'insecure' && support !== 'unsupported';
   const active = prefs.enabled && support === 'granted';
@@ -129,11 +135,36 @@ export function NotificationSettings() {
                 Play a sound
               </Check>
             </div>
+            <div className="space-y-1">
+              <Check
+                checked={prefs.push && pushSupport === 'ready'}
+                disabled={!usable || pushSupport !== 'ready'}
+                onChange={(push) => {
+                  setPushTest(null);
+                  update({ push });
+                }}
+              >
+                Also when no AWM tab is open (Web Push)
+              </Check>
+              {pushSupport && PUSH_SUPPORT_TEXT[pushSupport] && <p className="text-xs text-muted">{PUSH_SUPPORT_TEXT[pushSupport]}</p>}
+              {pushError && <p className="text-xs text-red-text">Web Push: {pushError}</p>}
+              {pushTest && <p className="text-xs text-muted">{pushTest}</p>}
+            </div>
             <p className="text-xs text-muted">
-              Changes you make in this UI never notify. Settings are stored in this browser only; notifications appear
-              while an AWM tab is open.
+              Changes you make in this UI never notify. Settings are stored in this browser only; without Web Push,
+              notifications appear while an AWM tab is open.
             </p>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {active && prefs.push && pushSupport === 'ready' && (
+                <Button
+                  onClick={() => {
+                    setPushTest('Sending a test push…');
+                    void testPush().then((err) => setPushTest(err ? `Test push failed: ${err}` : 'Test push sent.'));
+                  }}
+                >
+                  Test push
+                </Button>
+              )}
               <Button onClick={test} disabled={support !== 'granted'}>
                 Test
               </Button>
