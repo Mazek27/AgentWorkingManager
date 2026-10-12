@@ -702,12 +702,15 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Ask the human watching the board a question about a task (shown in the UI). Does not change the task status. ' +
         'Returns { questionId, taskId, status: "open" }; then call wait_for_answer, or keep working on other steps and ' +
-        'check get_task later. Fails if the task is done or already has 5 open questions.',
+        'check get_task later. Fails if the task is done or already has 5 open questions. toUser addresses one named user.',
       inputSchema: {
         taskId: Id,
         question: AskHumanInput.shape.question.describe('One clear question.'),
         subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask the question is about (optional).'),
         options: AskHumanInput.shape.options.describe('Up to 6 short choices the human can pick with one click (optional).'),
+        toUser: AskHumanInput.shape.toUser.describe(
+          'Ask one person: a user name from register_agent users (case-insensitive; optional, omitted = anyone). An unknown name fails listing the valid ones.',
+        ),
         ...agentIdField,
       },
     },

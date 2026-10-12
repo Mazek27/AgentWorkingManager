@@ -18,7 +18,7 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 
 1. **Task.** Use the current task: the `Current task #T` part of the "AWM: you are agent ..." prompt line, else the `You were working on task #T` line of the session-start context. If there is neither, ask the user to claim a task first (`/awm:awm-start`) and stop.
 
-2. **Ask.** Call `ask_human { taskId, agentId, question, options?, subtaskId? }` (`options` and `subtaskId` only when given). Keep the `questionId` from the result. If it fails (for example the task already has 5 open questions, or it is done), tell the user the error and stop.
+2. **Ask.** Call `ask_human { taskId, agentId, question, options?, subtaskId?, toUser? }` (`options`, `subtaskId` and `toUser` only when given; `toUser` = the user name of the person to ask, one of `register_agent` `users`). Keep the `questionId` from the result. If it fails (for example the task already has 5 open questions, or it is done), tell the user the error and stop.
 
 3. **Toast (best effort).** Run the script with Bash or PowerShell:
 

@@ -190,6 +190,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     webhooks: webhookConfig,
     github: createGitHubClient({ enabled: githubEnabled }),
   });
+  // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
+  if (auth.token !== null) services.users.ensureBootstrap(auth.token);
   const mcp = createMcpHandler(services, { shutdown: lifecycle.shutdown });
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
   const app = createApp({

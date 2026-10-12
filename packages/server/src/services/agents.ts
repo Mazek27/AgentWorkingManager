@@ -28,6 +28,7 @@ import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
 import {
+  activeUserNames,
   labelNamesOf,
   milestoneNamesOf,
   notesAndDecisionsShort,
@@ -67,6 +68,8 @@ export interface RegisterResult {
   labels: string[];
   /** The project's Definition of Done ([] = none). */
   definitionOfDone: DodItem[];
+  /** Names of the active users, sorted (pass one as ask_human `toUser`). */
+  users: string[];
   /** The server's protocol version (AWM_PROTOCOL_VERSION). */
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
@@ -288,6 +291,7 @@ export function createAgentsService(
         milestones: milestoneNamesOf(db, project.id),
         labels: labelNamesOf(db, project.id),
         definitionOfDone: project.definitionOfDone,
+        users: activeUserNames(db),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
       };

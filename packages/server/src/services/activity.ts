@@ -5,6 +5,7 @@ import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import { InvalidInputError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ServiceContext } from './context.js';
+import { humanUserColumns } from './request-user.js';
 
 export interface RecordActivityInput {
   projectId: string;
@@ -116,6 +117,7 @@ export function createActivityService(ctx: ServiceContext) {
           subtaskId: input.subtaskId ?? null,
           agentId,
           agentName,
+          ...humanUserColumns(agentId),
           type: input.type,
           payload: input.payload,
           createdAt: input.createdAt ?? now(),
