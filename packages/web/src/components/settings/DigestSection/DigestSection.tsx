@@ -33,6 +33,12 @@ export function DigestSection({ project }: { project: Project }) {
       intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks wait for review or are orphaned and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
       action={<Button onClick={dialog.onOpen}>Get digest</Button>}
     >
+      {settings.data && settings.data.nextRunAt === null && settings.data.consecutiveFailures > 0 && (
+        <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">
+          The digest was turned off after {settings.data.consecutiveFailures} failed runs in a row
+          {settings.data.lastError ? `: ${settings.data.lastError}` : ''}. Save the schedule again to turn it back on.
+        </p>
+      )}
       {notice && (
         <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">
           {notice}

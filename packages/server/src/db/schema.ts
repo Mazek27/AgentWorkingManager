@@ -648,6 +648,10 @@ export const projectDigests = sqliteTable(
       .references(() => webhooks.id, { onDelete: 'cascade' }),
     lastRunAt: text('last_run_at').notNull(),
     nextRunAt: text('next_run_at'),
+    /** Scheduled digests that failed in a row (backoff / auto-disable); reset by a successful run or re-saving the schedule. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
