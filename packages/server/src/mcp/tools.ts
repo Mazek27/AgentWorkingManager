@@ -56,6 +56,9 @@ import {
   type DodCheck,
   type Question,
   ESTIMATE_SIZES,
+  SUBTASK_MODELS,
+  subtaskSpecOf,
+  type SubtaskSpec,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
 } from '@awm/shared';
@@ -92,6 +95,21 @@ export function dodWarning(check: DodCheck | null): string | undefined {
   );
 }
 
+/**
+ * Soft warning on a create / add / sync result when new steps have no `model` (never blocks), e.g.
+ * `2 subtask(s) have no model (opus|sonnet|haiku): A; B. Set it with ...`. Undefined when none is missing.
+ */
+export function modelWarning(titles: string[]): string | undefined {
+  if (titles.length === 0) return undefined;
+  return (
+    `${titles.length} subtask(s) have no model (${SUBTASK_MODELS.join('|')}): ${titles.join('; ')}. ` +
+    'Set it with update_subtask model so an orchestrator knows which model executes each step.'
+  );
+}
+/** Titles of the create-input steps without a `model`. */
+const unmodelled = (specs: SubtaskSpec[] | undefined): string[] =>
+  (specs ?? []).map(subtaskSpecOf).filter((s) => s.model === null).map((s) => s.title);
+
 const Id = z.string().min(1);
 /**
  * Formatting rule for free text agents write and the UI renders as Markdown (task description/notes,
@@ -108,7 +126,11 @@ const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
 /** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
 const ESTIMATE_TEXT = `Estimate: 'S' | 'M' | 'L' | 'XL' (${ESTIMATE_SIZES.map((s) => `${s} ~${formatMinutes(ESTIMATE_SIZE_MINUTES[s])}`).join(', ')}) or minutes as a number.`;
 /** create_task / create_tasks `subtasks`. */
-const SUBTASKS_TEXT = 'Planned steps, in order: titles, or {title, estimate} for a step with an estimate.';
+const MODEL_TEXT =
+  "Model that executes the step: 'haiku' mechanical, 'sonnet' regular implementation, 'opus' risky / cross-cutting.";
+const SUBTASKS_TEXT =
+  'Planned steps, in order: titles, or {title, estimate, model}. ' +
+  `${MODEL_TEXT} Steps without a model get a modelWarning in the result.`;
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -314,7 +336,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Create task',
       description:
-        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (titles, or {title, estimate}) ' +
+        'Creates a task assigned to you (when agentId is given), optionally with a plan as "subtasks" (titles, or {title, estimate, model}) ' +
         'and prerequisites as "blockedBy". "template" appends the steps of a project template after your subtasks ' +
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
@@ -338,7 +360,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     (args) =>
       run(() => {
         const input = CreateTaskInput.parse(args);
-        return trim(tasks.create(input, actorOf(input.agentId)));
+        const detail = trim(tasks.create(input, actorOf(input.agentId)));
+        const warning = modelWarning(unmodelled(input.subtasks));
+        return warning ? { ...detail, modelWarning: warning } : detail;
       }),
   );
 
@@ -382,7 +406,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     (args) =>
       run(() => {
         const input = CreateTasksInput.parse(args);
-        return tasks.createMany(input, actorOf(input.agentId));
+        const result = tasks.createMany(input, actorOf(input.agentId));
+        const warning = modelWarning(input.tasks.flatMap((t) => unmodelled(t.subtasks)));
+        return warning ? { ...result, modelWarning: warning } : result;
       }),
   );
 
@@ -528,11 +554,23 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     'add_subtasks',
     {
       title: 'Add subtasks',
-      description: 'Appends subtasks (by title) to the end of a task\'s plan. Returns { subtasks } (the created ones).',
-      inputSchema: { taskId: Id, ...AddSubtasksInput.shape, ...agentIdField },
+      description:
+        'Appends subtasks to the end of a task\'s plan: "titles" are titles, or {title, estimate, model} (model: opus | sonnet | haiku). ' +
+        'Returns { subtasks } (the created ones), plus modelWarning when some have no model.',
+      inputSchema: {
+        taskId: Id,
+        ...AddSubtasksInput.shape,
+        titles: AddSubtasksInput.shape.titles.describe(SUBTASKS_TEXT),
+        ...agentIdField,
+      },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => ({ subtasks: subtasks.add(taskId, AddSubtasksInput.parse(rest), actorOf(agentId)).map(lean) })),
+      run(() => {
+        const input = AddSubtasksInput.parse(rest);
+        const created = subtasks.add(taskId, input, actorOf(agentId));
+        const warning = modelWarning(created.filter((s) => s.model === null).map((s) => s.title));
+        return { subtasks: created.map(lean), ...(warning ? { modelWarning: warning } : {}) };
+      }),
   );
 
   server.registerTool(
@@ -540,7 +578,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update subtask',
       description:
-        'Updates a subtask (title, status, notes, position, files, commits, estimate). Set status "in_progress" before working on it and "done" right after. ' +
+        'Updates a subtask (title, status, notes, position, files, commits, estimate, model). "model" is opus | sonnet | haiku (null clears it). Set status "in_progress" before working on it and "done" right after. ' +
         '"notes" REPLACES the subtask notes scratchpad (versioned; the previous text stays in the UI history); add_note with subtaskId records separate note entries. ' +
         'A status change on a "todo" task moves the task to "in_progress" (rejected while the task is not ready). ' +
         '"files"/"commits" REPLACE the linked lists; use add_links with subtaskId to append. Returns the subtask.',
@@ -553,6 +591,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
           'Measured time ({seconds, inputTokens?, outputTokens?, cacheReadTokens?, model?}); normally sent by the AWM plugin, so leave it out. REPLACES the stored effort; null clears.',
         ),
         estimate: UpdateSubtaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
+        model: UpdateSubtaskInput.shape.model.describe(`${MODEL_TEXT} null clears it.`),
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
@@ -586,12 +625,20 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       title: 'Sync subtasks',
       description:
         "Mirror a todo list onto the task's subtasks (match by title, create missing, optionally prune). " +
-        'Matched subtasks get the item status; prune: true moves subtasks not in items to the trash. Returns the task.',
+        'Matched subtasks get the item status; prune: true moves subtasks not in items to the trash. Items take an optional model ' +
+        '(opus | sonnet | haiku). Returns the task, plus modelWarning when items without a model were created.',
 
       inputSchema: { taskId: Id, ...SyncSubtasksInput.shape, ...agentIdField },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trim(subtasks.sync(taskId, SyncSubtasksInput.parse(rest), actorOf(agentId)))),
+      run(() => {
+        const input = SyncSubtasksInput.parse(rest);
+        const before = new Set(tasks.mustGet(taskId).subtasks.map((s) => s.id));
+        const detail = trim(subtasks.sync(taskId, input, actorOf(agentId)));
+        // New steps (not there before the sync) that still have no model.
+        const warning = modelWarning(detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title));
+        return warning ? { ...detail, modelWarning: warning } : detail;
+      }),
   );
 
   server.registerTool(

@@ -376,6 +376,11 @@ export const EffortTotalsSchema = z.object({
 });
 export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
 
+/** Model that should execute a subtask: `haiku` mechanical, `sonnet` regular implementation, `opus` risky / cross-cutting. */
+export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'] as const;
+export const SubtaskModel = z.enum(SUBTASK_MODELS);
+export type SubtaskModel = z.infer<typeof SubtaskModel>;
+
 export const SubtaskSchema = z.object({
   id: Id,
   taskId: Id,
@@ -398,6 +403,8 @@ export const SubtaskSchema = z.object({
   effort: EffortSchema.nullable(),
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
+  /** Model that should execute the step (`opus` | `sonnet` | `haiku`), else null. MCP results omit it while null. */
+  model: SubtaskModel.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -1946,19 +1953,26 @@ export type MilestonesPage = z.infer<typeof MilestonesPageSchema>;
 /** A subtask title in a create / add input. */
 export const SubtaskTitle = z.string().min(1).max(300);
 
-/** A step of a create input: its title, or `{title, estimate}`. */
-export type SubtaskSpec = string | { title: string; estimate?: Estimate };
-/** Title and estimate (null = none) of a create-input step. */
-export const subtaskSpecOf = (s: SubtaskSpec): { title: string; estimate: Estimate | null } =>
-  typeof s === 'string' ? { title: s, estimate: null } : { title: s.title, estimate: s.estimate ?? null };
+/** A step of a create input: its title, or `{title, estimate, model}`. */
+export type SubtaskSpec = string | { title: string; estimate?: Estimate; model?: SubtaskModel };
+/** Zod form of `SubtaskSpec`. */
+export const SubtaskSpecSchema = z.union([
+  SubtaskTitle,
+  z.object({ title: SubtaskTitle, estimate: EstimateSchema.optional(), model: SubtaskModel.optional() }),
+]);
+/** Title, estimate and model (null = none) of a create-input step. */
+export const subtaskSpecOf = (s: SubtaskSpec): { title: string; estimate: Estimate | null; model: SubtaskModel | null } =>
+  typeof s === 'string'
+    ? { title: s, estimate: null, model: null }
+    : { title: s.title, estimate: s.estimate ?? null, model: s.model ?? null };
 
 export const CreateTaskInput = z.object({
   projectId: Id,
   title: z.string().min(1).max(300),
   description: z.string().max(10000).optional(),
   status: StatusSchema.optional(),
-  /** Step titles, or `{title, estimate}` for a step with an estimate. */
-  subtasks: z.array(z.union([SubtaskTitle, z.object({ title: SubtaskTitle, estimate: EstimateSchema.optional() })])).max(100).optional(),
+  /** Step titles, or `{title, estimate, model}` for a step with an estimate and / or a model. */
+  subtasks: z.array(SubtaskSpecSchema).max(100).optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
@@ -2031,7 +2045,11 @@ export const CreatedTaskRefSchema = z.object({
 export type CreatedTaskRef = z.infer<typeof CreatedTaskRefSchema>;
 
 /** Bulk create result: one entry per input item, in input order. */
-export const CreateTasksResultSchema = z.object({ tasks: z.array(CreatedTaskRefSchema) });
+export const CreateTasksResultSchema = z.object({
+  tasks: z.array(CreatedTaskRefSchema),
+  /** MCP only: new steps without a `model` (CONTRACT "Subtask model"); absent when none. */
+  modelWarning: z.string().optional(),
+});
 export type CreateTasksResult = z.infer<typeof CreateTasksResultSchema>;
 
 export const UpdateTaskInput = z.object({
@@ -2071,7 +2089,8 @@ export const UpdateTaskInput = z.object({
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
 export const AddSubtasksInput = z.object({
-  titles: z.array(z.string().min(1).max(300)).min(1).max(100),
+  /** Step titles, or `{title, estimate, model}`. */
+  titles: z.array(SubtaskSpecSchema).min(1).max(100),
 });
 export type AddSubtasksInput = z.infer<typeof AddSubtasksInput>;
 
@@ -2088,6 +2107,8 @@ export const UpdateSubtaskInput = z.object({
   effort: EffortInput.nullable().optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
   estimate: EstimateSchema.nullable().optional(),
+  /** Model that should execute the step: `opus` | `sonnet` | `haiku`; null clears it. */
+  model: SubtaskModel.nullable().optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
@@ -2153,7 +2174,7 @@ export type LinksResult = z.infer<typeof LinksResultSchema>;
 
 /** Mirrors a todo list onto a task's subtasks (see CONTRACT "Subtask sync"). */
 export const SyncSubtasksInput = z.object({
-  items: z.array(z.object({ title: z.string().min(1).max(300), status: SubtaskStatusSchema })).max(100),
+  items: z.array(z.object({ title: z.string().min(1).max(300), status: SubtaskStatusSchema, model: SubtaskModel.optional() })).max(100),
   prune: z.boolean().optional(),
 });
 export type SyncSubtasksInput = z.infer<typeof SyncSubtasksInput>;
