@@ -86,6 +86,8 @@ export const keys = {
   timelineFor: (projectId: string, range: string) => ['timeline', projectId, range] as const,
   /** The project's digest schedule (`GET /api/projects/:id/digest-settings`): child of project(id). */
   digestSettings: (id: string) => ['project', id, 'digest-settings'] as const,
+  /** Why the digest is off after its webhook was deleted (`GET /api/projects/:id/digest-notice`). */
+  digestNotice: (id: string) => ['project', id, 'digest-notice'] as const,
   /** One Markdown digest preview (`search` = its query string); not SSE-invalidated, fetched while the dialog is open. */
   digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
   /** Prefix of every changelog preview of a project. */

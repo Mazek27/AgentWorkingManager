@@ -648,11 +648,28 @@ export const projectDigests = sqliteTable(
       .references(() => webhooks.id, { onDelete: 'cascade' }),
     lastRunAt: text('last_run_at').notNull(),
     nextRunAt: text('next_run_at'),
+    /** Scheduled digests that failed in a row (backoff / auto-disable); reset by a successful run or re-saving the schedule. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [index('project_digests_due_idx').on(t.nextRunAt)],
 );
+
+/**
+ * Why a project's digest was switched off while its schedule row is gone (CONTRACT "Project digest"): `webhook_deleted`
+ * is written when the digest's webhook is deleted. One row per project; dropped on dismiss or when the schedule is saved.
+ */
+export const projectDigestNotices = sqliteTable('project_digest_notices', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  reason: text('reason').notNull(),
+  webhookName: text('webhook_name').notNull(),
+  createdAt: text('created_at').notNull(),
+});
 
 /**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-

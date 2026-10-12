@@ -581,6 +581,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(reg.role).toBe('implementer');
     const kept = await call<RegisterAgentResult>('register_agent', { name: 'r-impl', project: 'roles-mcp' });
     expect(kept.role).toBe('implementer');
+    const cleared = await call<RegisterAgentResult>('register_agent', { name: 'r-clear', project: 'roles-mcp', role: 'planner' });
+    expect(cleared.role).toBe('planner');
+    expect((await call<RegisterAgentResult>('register_agent', { name: 'r-clear', project: 'roles-mcp', role: null })).role).toBeNull();
     const plain = await call<RegisterAgentResult>('register_agent', { name: 'r-plain', project: 'roles-mcp' });
     expect(plain.role).toBeNull();
     await call('create_task', { projectId: reg.projectId, agentId: reg.agentId, title: 'impl work' });

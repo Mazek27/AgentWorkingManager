@@ -112,6 +112,35 @@ describe('search service', () => {
     expect(docCount()).toBe(before - 4); // the task, its subtask, its note entry, and the other task's deleted subtask
   });
 
+  it('indexes decisions and task documents, follows updates and deletes, and backfills old rows', () => {
+    const { project, actor } = setup();
+    const task = svc.tasks.create({ projectId: project.id, title: 'Owner', subtasks: ['step'] });
+    const adr = svc.decisions.create(project.id, { title: 'Use SQLite', decision: 'Pick the lemur store', context: 'Because ocelot' }, actor);
+    const doc = svc.documents.attach(task.id, { name: 'plan.md', content: 'Phase one: the capybara' }, actor);
+    expect(find('lemur')[0]).toMatchObject({ kind: 'decision', id: adr.id, taskId: null, title: `ADR-${adr.number} Use SQLite` });
+    expect(kinds('ocelot')).toEqual([`decision:${adr.id}`]);
+    expect(find('capybara')[0]).toMatchObject({ kind: 'document', id: doc.id, taskId: task.id, taskTitle: 'Owner', title: 'plan.md' });
+    svc.documents.attach(task.id, { name: 'plan.md', content: 'Phase two: the tapir' }, actor);
+    expect(kinds('capybara')).toEqual([]);
+    expect(kinds('tapir')).toEqual([`document:${doc.id}`]);
+    expect(kinds('plan')).toEqual([`document:${doc.id}`]);
+
+    sqlite.exec("DELETE FROM search_docs WHERE kind IN ('decision', 'document')");
+    expect(kinds('tapir')).toEqual([]);
+    const migration = sqlite.prepare("SELECT id FROM _migrations WHERE id LIKE '%_search_decisions_documents'").pluck().get() as string;
+    sqlite.prepare('DELETE FROM _migrations WHERE id = ?').run(migration);
+    expect(runMigrations(sqlite)).toEqual([migration]);
+    expect(kinds('lemur')).toEqual([`decision:${adr.id}`]);
+    expect(kinds('tapir')).toEqual([`document:${doc.id}`]);
+
+    svc.tasks.delete(task.id);
+    expect(kinds('tapir')).toEqual([]);
+    svc.tasks.restore(task.id);
+    expect(kinds('tapir')).toEqual([`document:${doc.id}`]);
+    svc.documents.delete(doc.id, actor);
+    expect(kinds('tapir')).toEqual([]);
+  });
+
   it('a task id finds that task first, filters by project and caps at limit', () => {
     const { project } = setup();
     const { project: other } = svc.agents.register({ name: 'bob', project: 'other' });
