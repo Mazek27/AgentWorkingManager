@@ -1,20 +1,34 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ServerEventSchema } from '@awm/shared';
+import { MetaSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
+import { apiFetch } from '@/api/client';
 import { createInvalidationBatcher } from '@/api/invalidate';
-import { AUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { createLiveConnection, readTransportOverride, subscriptionFor } from '@/lib/live/connection';
+import type { LiveConnection } from '@/lib/live/connection';
+import { createSseTransport } from '@/lib/live/sse';
+import type { LiveStatus, TransportKind } from '@/lib/live/transport';
+import { createWsTransport, wsUrlFor } from '@/lib/live/ws';
+import { projectIdFromPath } from '@/lib/nav/nav';
 
-export type LiveStatus = 'connecting' | 'open' | 'closed';
+export type { LiveStatus, TransportKind } from '@/lib/live/transport';
 
-const LiveContext = createContext<{ status: LiveStatus }>({ status: 'connecting' });
+interface LiveValue {
+  status: LiveStatus;
+  /** The active wire (null until `/api/meta` answered). */
+  transport: TransportKind | null;
+}
 
-/** Second consumer of parsed SSE events (desktop notifications); called for every event as it arrives (never batched). */
+const LiveContext = createContext<LiveValue>({ status: 'connecting', transport: null });
+
+/** Second consumer of parsed live events (desktop notifications); called for every event as it arrives (never batched). */
 type LiveEventListener = (event: ServerEvent) => void;
 const liveListeners = new Set<LiveEventListener>();
 
-/** Subscribes to every parsed `change` event; returns the unsubscribe function. */
+/** Subscribes to every parsed live event; returns the unsubscribe function. */
 export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   liveListeners.add(listener);
   return () => {
@@ -22,100 +36,88 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   };
 }
 
-const MIN_DELAY_MS = 1_000;
-const MAX_DELAY_MS = 30_000;
+async function loadFeatures(): Promise<{ ws: boolean } | null> {
+  const meta = MetaSchema.parse(await apiFetch<unknown>('/api/meta'));
+  return meta.features ?? null;
+}
 
-/** Opens the SSE stream and keeps TanStack Query caches fresh. */
-function useLiveUpdates(): LiveStatus {
+/**
+ * Keeps TanStack Query caches fresh from the live feed: the WebSocket (`/api/ws`, subscribed to the route's project
+ * or '*') when the server offers it, else the SSE stream (CONTRACT "WebSocket" / "SSE").
+ */
+function useLiveUpdates(projectId: string | null): LiveValue {
   const qc = useQueryClient();
   const [status, setStatus] = useState<LiveStatus>('connecting');
+  const [transport, setTransport] = useState<TransportKind | null>(null);
+  const connection = useRef<LiveConnection | null>(null);
+  const projectRef = useRef(projectId);
+  projectRef.current = projectId;
 
   useEffect(() => {
-    let source: EventSource | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let delay = MIN_DELAY_MS;
-    let disposed = false;
-    let hasConnectedBefore = false;
     // Cache invalidation is coalesced (bulk imports send hundreds of events); listeners below are not.
     const batcher = createInvalidationBatcher(qc);
-
-    const connect = () => {
-      if (disposed) return;
-      setStatus('connecting');
-      const es = new EventSource('/api/events');
-      source = es;
-
-      es.onopen = () => {
-        if (disposed) return;
-        delay = MIN_DELAY_MS;
-        setStatus('open');
-        // Events may have been missed while disconnected.
-        if (hasConnectedBefore) {
-          batcher.clear();
-          void qc.invalidateQueries();
-        }
-        hasConnectedBefore = true;
-      };
-
-      es.addEventListener('change', (msg) => {
-        try {
-          const data: unknown = JSON.parse((msg as MessageEvent<string>).data);
-          const parsed = ServerEventSchema.safeParse(data);
-          if (!parsed.success) return;
-          batcher.push(parsed.data);
-          for (const listener of liveListeners) {
-            try {
-              listener(parsed.data);
-            } catch {
-              // a listener never breaks the stream
-            }
+    const handlers = {
+      onEvent(event: ServerEvent) {
+        batcher.push(event);
+        for (const listener of liveListeners) {
+          try {
+            listener(event);
+          } catch {
+            // a listener never breaks the stream
           }
-        } catch {
-          // ignore malformed payloads
         }
-      });
-
-      es.onerror = () => {
-        es.close();
-        if (source === es) source = null;
-        if (disposed) return;
-        setStatus('closed');
-        timer = setTimeout(connect, delay);
-        delay = Math.min(delay * 2, MAX_DELAY_MS);
-      };
+      },
+      onStatus: setStatus,
+      onResync() {
+        // Events may have been missed while disconnected.
+        batcher.clear();
+        void qc.invalidateQueries();
+      },
     };
+    const conn = createLiveConnection({
+      handlers,
+      loadFeatures,
+      createWs: (h, hooks) =>
+        createWsTransport(h, {
+          url: wsUrlFor(window.location),
+          onUnauthorized: () => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)),
+          onUpgradeFailed: hooks.onUpgradeFailed,
+        }),
+      createSse: (h) => createSseTransport(h),
+      readOverride: () => readTransportOverride(),
+      onTransport: setTransport,
+    });
+    connection.current = conn;
+    conn.setSubscription(subscriptionFor(projectRef.current));
+    void conn.start();
 
     // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
-    const onAuthorized = () => {
-      if (disposed || source) return;
-      if (timer) clearTimeout(timer);
-      timer = null;
-      delay = MIN_DELAY_MS;
-      connect();
-    };
+    const onAuthorized = () => conn.retryNow();
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
 
-    connect();
-
     return () => {
-      disposed = true;
-      batcher.dispose();
       window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
-      if (timer) clearTimeout(timer);
-      source?.close();
-      source = null;
+      conn.close();
+      connection.current = null;
+      batcher.dispose();
     };
   }, [qc]);
 
-  return status;
+  useEffect(() => {
+    connection.current?.setSubscription(subscriptionFor(projectId));
+  }, [projectId]);
+
+  return { status, transport };
 }
 
+/** Must sit inside the router: the WebSocket subscription follows the route's project. */
 export function LiveProvider({ children }: { children: ReactNode }) {
-  const status = useLiveUpdates();
-  const value = useMemo(() => ({ status }), [status]);
+  const { pathname } = useLocation();
+  const { status, transport } = useLiveUpdates(projectIdFromPath(pathname));
+  const value = useMemo(() => ({ status, transport }), [status, transport]);
   return createElement(LiveContext.Provider, { value }, children);
 }
 
-export function useLiveStatus(): { status: LiveStatus } {
+export function useLiveStatus(): LiveValue {
   return useContext(LiveContext);
 }
