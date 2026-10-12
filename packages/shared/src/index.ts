@@ -13,7 +13,7 @@ export * from './cron.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 27 as const;
+export const AWM_PROTOCOL_VERSION = 28 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -662,11 +662,17 @@ export const ActivitySchema = z.object({
   subtaskId: Id.nullable(),
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user behind a human row (agentId null), CONTRACT "Users"; null = an agent, a sweep or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   type: ActivityTypeSchema,
   payload: z.record(z.string(), z.unknown()),
   createdAt: Timestamp,
 });
 export type Activity = z.infer<typeof ActivitySchema>;
+
+/** Max length of a user name (CONTRACT "Users"). */
+export const USER_NAME_MAX = 40;
 
 // ---------------------------------------------------------------------------
 // Questions (human-in-the-loop, CONTRACT "Questions")
@@ -698,8 +704,14 @@ export const QuestionSchema = z.object({
   options: z.array(z.string()).nullable(),
   status: QuestionStatusSchema,
   answer: z.string().nullable(),
+  /** The user the question is addressed to (`toUser`, CONTRACT "Users"); null = anyone. */
+  toUserId: Id.nullable(),
+  toUserName: z.string().nullable(),
   /** Agent that answered via REST with `x-awm-agent-id`; null = the human (UI) or not answered. */
   answeredByAgentId: Id.nullable(),
+  /** The named user who answered; null = an agent, an anonymous UI or not answered. */
+  answeredByUserId: Id.nullable(),
+  answeredByUserName: z.string().nullable(),
   /** When the question was answered or cancelled (resolvedAt). */
   answeredAt: Timestamp.nullable(),
   createdAt: Timestamp,
@@ -722,8 +734,11 @@ export const READ_MESSAGES_MAX_LIMIT = 100;
 export const MessageSchema = z.object({
   id: Id,
   projectId: Id,
-  /** Sending agent; null = the human (UI). */
+  /** Sending agent; null = a human (UI). */
   fromAgentId: Id.nullable(),
+  /** The human sender's user (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  fromUserId: Id.nullable(),
+  /** The agent's name, or the human sender's user name (null = an anonymous UI). */
   fromName: z.string().nullable(),
   /** Recipient agent; null = everyone in the project (broadcast). */
   toAgentId: Id.nullable(),
@@ -1292,6 +1307,9 @@ export const NoteEntrySchema = z.object({
   /** Author; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
+  /** The named user who wrote a human entry (CONTRACT "Users"); null = an agent or an anonymous UI. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
 });
 export type NoteEntry = z.infer<typeof NoteEntrySchema>;
@@ -1568,6 +1586,8 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
+  users: z.array(z.string()),
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
 
@@ -2168,6 +2188,8 @@ export const AskHumanInput = z.object({
   question: z.string().min(1).max(2000),
   subtaskId: Id.optional(),
   options: z.array(z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH)).min(1).max(MAX_QUESTION_OPTIONS).optional(),
+  /** Addresses one person: an active user's name (case-insensitive, CONTRACT "Users"); omitted = anyone. */
+  toUser: z.string().trim().min(1).max(USER_NAME_MAX).optional(),
 });
 export type AskHumanInput = z.infer<typeof AskHumanInput>;
 
@@ -3438,3 +3460,59 @@ export const AUTH_TOKEN_RE = /^[\x21-\x7E]+$/;
 /** `POST /api/auth`: exchanges the token for the `awm_token` cookie. */
 export const AuthLoginInput = z.object({ token: z.string().min(1).max(512) });
 export type AuthLoginInput = z.infer<typeof AuthLoginInput>;
+
+// ---------------------------------------------------------------------------
+// Users (CONTRACT "Users")
+// ---------------------------------------------------------------------------
+
+export const USER_ROLES = ['admin', 'member', 'viewer'] as const;
+export const UserRoleSchema = z.enum(USER_ROLES);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+/** A user name: 1-40 characters, letters, digits, `.`, `_`, `-` and spaces inside; unique case-insensitively. */
+export const UserNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(USER_NAME_MAX)
+  .regex(/^[\p{L}\p{N}._-]+(?: [\p{L}\p{N}._-]+)*$/u, 'name may contain letters, digits, ".", "_", "-" and single spaces');
+
+/** A named user. The token is never returned, only when it is issued (`UserTokenResult`). */
+export const UserSchema = z.object({
+  id: Id,
+  name: z.string(),
+  role: UserRoleSchema,
+  /** The user created from the server token (`~/.awm/token`) at start; it follows that token. */
+  isBootstrap: z.boolean(),
+  createdAt: Timestamp,
+  lastSeenAt: Timestamp.nullable(),
+  /** Set while deactivated (the token is refused). */
+  deactivatedAt: Timestamp.nullable(),
+});
+export type User = z.infer<typeof UserSchema>;
+
+/** `POST /api/users`. */
+export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member') });
+export type CreateUserInput = z.input<typeof CreateUserInput>;
+
+/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates. */
+export const UpdateUserInput = z
+  .object({ name: UserNameSchema.optional(), role: UserRoleSchema.optional(), active: z.boolean().optional() })
+  .refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
+
+/**
+ * `POST /api/users` and `POST /api/users/:id/token`: the user plus its new token (shown once) and the login path
+ * (`/#token=<token>`, prefix it with the board's origin).
+ */
+export const UserTokenResultSchema = z.object({ user: UserSchema, token: z.string(), loginPath: z.string() });
+export type UserTokenResult = z.infer<typeof UserTokenResultSchema>;
+
+/** `GET /api/auth/me`: the signed-in user (null = anonymous) and whether the server requires a token. */
+export const AuthMeSchema = z.object({
+  user: UserSchema.nullable(),
+  authRequired: z.boolean(),
+  /** Whether this request may manage users (an admin, or the anonymous local owner). */
+  canManageUsers: z.boolean(),
+});
+export type AuthMe = z.infer<typeof AuthMeSchema>;

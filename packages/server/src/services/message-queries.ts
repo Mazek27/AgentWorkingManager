@@ -10,6 +10,7 @@ export const messageColumns = {
   id: messages.id,
   projectId: messages.projectId,
   fromAgentId: messages.fromAgentId,
+  fromUserId: messages.fromUserId,
   fromName: messages.fromName,
   toAgentId: messages.toAgentId,
   toName: messages.toName,

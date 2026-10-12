@@ -44,6 +44,7 @@ import {
   taskLabels,
   taskTemplates,
   tasks,
+  users,
 } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { emptyCounts, type StatusCounts } from '../util.js';
@@ -121,6 +122,17 @@ export function notesAndDecisionsShort(db: Db, projectId: string, notes: string 
 }
 
 /** Names of the project's labels, sorted case-insensitively (register_agent `labels`). */
+/** Names of the active users (CONTRACT "Users"), sorted case-insensitively (register_agent `users`). */
+export function activeUserNames(db: Db): string[] {
+  return db
+    .select({ name: users.name })
+    .from(users)
+    .where(isNull(users.deactivatedAt))
+    .orderBy(asc(sql`lower(${users.name})`))
+    .all()
+    .map((u) => u.name);
+}
+
 export function labelNamesOf(db: Db, projectId: string): string[] {
   return db
     .select({ name: labels.name })
@@ -373,15 +385,25 @@ export function subtaskActuals(db: Db, taskId: string, subs: readonly Subtask[])
 }
 
 /** Questions matching `where` (a condition on `questions`), newest first, with the asker's name. */
+const toUsers = alias(users, 'to_users');
+const answeredByUsers = alias(users, 'answered_by_users');
+
 export function queryQuestions(db: Db, where: SQL | undefined, limit?: number): Question[] {
   const q = db
-    .select({ question: questions, askedByName: agents.name })
+    .select({ question: questions, askedByName: agents.name, toUserName: toUsers.name, answeredByUserName: answeredByUsers.name })
     .from(questions)
     .leftJoin(agents, eq(agents.id, questions.askedByAgentId))
+    .leftJoin(toUsers, eq(toUsers.id, questions.toUserId))
+    .leftJoin(answeredByUsers, eq(answeredByUsers.id, questions.answeredByUserId))
     .where(where)
     .orderBy(desc(questions.createdAt), desc(sql`${questions}.rowid`));
   const rows = limit === undefined ? q.all() : q.limit(limit).all();
-  return rows.map(({ question, askedByName }) => ({ ...question, askedByName: askedByName ?? null }));
+  return rows.map(({ question, askedByName, toUserName, answeredByUserName }) => ({
+    ...question,
+    askedByName: askedByName ?? null,
+    toUserName: toUserName ?? null,
+    answeredByUserName: answeredByUserName ?? null,
+  }));
 }
 
 /** The task's questions, newest first (TaskDetail.questions). */

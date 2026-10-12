@@ -8,7 +8,7 @@ import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler, type McpHandler } from '../mcp/index.js';
-import { createServices } from '../services/index.js';
+import { createServices, type Services } from '../services/index.js';
 
 const TOKEN = 'test-token-abcdefghijklmnop';
 const token = (over: Partial<AuthConfig> = {}): AuthConfig => ({ token: TOKEN, source: 'flag', requireLoopback: false, ...over });
@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 /** createApp with `auth`; `loopback` decides whether the (injected) peer is loopback. Host defaults to localhost:4000. */
-function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: string } = {}): { app: Hono; mcp: McpHandler } {
+function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: string } = {}): { app: Hono; mcp: McpHandler; services: Services } {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   const services = createServices(db, bus);
@@ -45,7 +45,7 @@ function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: strin
     await mcp.close();
     sqlite.close();
   });
-  return { app, mcp };
+  return { app, mcp, services };
 }
 
 const bearer = (t = TOKEN) => ({ authorization: `Bearer ${t}` });
@@ -242,5 +242,80 @@ describe('MCP with a token', () => {
     const { app } = makeApp(token());
     const { c, transport } = client(app);
     await expect(c.connect(transport)).rejects.toThrow(/401|Unauthorized/);
+  });
+});
+
+describe('named users', () => {
+  const json = (body: unknown, headers: Record<string, string> = {}) => ({
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+  const cookieOf = (res: Response) => res.headers.get('set-cookie')!.split(';')[0]!;
+
+  it('the server token is the bootstrap admin; a user token logs in and identifies the user', async () => {
+    const { app, services } = makeApp(token());
+    const boot = services.users.ensureBootstrap(TOKEN);
+    const me = await (await app.request('/api/auth/me', { headers: bearer() })).json();
+    expect(me).toMatchObject({ user: { id: boot.id, name: 'admin', role: 'admin' }, authRequired: true, canManageUsers: true });
+
+    const created = await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola' }, bearer()) });
+    expect(created.status).toBe(201);
+    const { user, token: olaToken, loginPath } = await created.json();
+    expect(user).toMatchObject({ name: 'Ola', role: 'member' });
+    expect(loginPath).toBe(`/#token=${encodeURIComponent(olaToken)}`);
+
+    const res = await login(app, { token: olaToken });
+    expect(res.status).toBe(204);
+    const cookie = cookieOf(res);
+    expect((await (await app.request('/api/auth/me', { headers: { cookie } })).json()).user.name).toBe('Ola');
+    // a member may list users but not manage them
+    expect((await app.request('/api/users', { headers: { cookie } })).status).toBe(200);
+    expect((await app.request('/api/users', { method: 'POST', ...json({ name: 'X' }, { cookie }) })).status).toBe(403);
+
+    // a new login link rotates the token: the old cookie is refused
+    const next = await app.request(`/api/users/${user.id}/token`, { method: 'POST', headers: bearer() });
+    expect(next.status).toBe(200);
+    expect((await app.request('/api/projects', { headers: { cookie } })).status).toBe(401);
+
+    // sign out clears the cookie
+    const out = await app.request('/api/auth', { method: 'DELETE', headers: bearer() });
+    expect(out.status).toBe(204);
+    expect(out.headers.get('set-cookie')).toMatch(/^awm_token=;.*Max-Age=0/);
+  });
+
+  it('a deactivated user is refused; a viewer is read-only and kept off /mcp', async () => {
+    const { app, services } = makeApp(token());
+    const viewer = services.users.create({ name: 'Vic', role: 'viewer' });
+    const member = services.users.create({ name: 'Mo', role: 'member' });
+    const v = { authorization: `Bearer ${viewer.token}` };
+    expect((await app.request('/api/projects', { headers: v })).status).toBe(200);
+    const write = await app.request('/api/projects', { method: 'POST', ...json({ name: 'p' }, v) });
+    expect(write.status).toBe(403);
+    expect(await write.json()).toEqual({ error: 'Forbidden: viewers have read-only access' });
+    expect((await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, ...v } })).status).toBe(403);
+    expect((await app.request('/api/auth', { method: 'DELETE', headers: v })).status).toBe(204);
+
+    services.users.update(member.user.id, { active: false });
+    expect((await app.request('/api/projects', { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(401);
+    expect((await login(app, { token: member.token })).status).toBe(401);
+  });
+
+  it('auth off: a user cookie still identifies the user, an unknown one is ignored; login works once users exist', async () => {
+    const { app, services } = makeApp(AUTH_OFF);
+    expect((await login(app, { token: 'whatever-token-123456' })).status).toBe(404);
+    const anon = await (await app.request('/api/auth/me')).json();
+    expect(anon).toEqual({ user: null, authRequired: false, canManageUsers: true });
+    const created = await (await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola', role: 'admin' }) })).json();
+    const res = await login(app, { token: created.token });
+    expect(res.status).toBe(204);
+    const cookie = cookieOf(res);
+    expect((await (await app.request('/api/auth/me', { headers: { cookie } })).json()).user.name).toBe('Ola');
+    expect((await app.request('/api/projects', { headers: { cookie: 'awm_token=unknown-token-abcdef' } })).status).toBe(200);
+    expect((await login(app, { token: 'unknown-token-abcdef' })).status).toBe(401);
+
+    // a human message posted with the cookie is signed with the user name
+    const project = services.projects.getOrCreateByName('demo');
+    const msg = await app.request('/api/messages', { method: 'POST', ...json({ projectId: project.id, text: 'hello' }, { cookie }) });
+    expect(await msg.json()).toMatchObject({ fromAgentId: null, fromUserId: created.user.id, fromName: 'Ola' });
   });
 });

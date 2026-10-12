@@ -16,6 +16,7 @@ import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { cursorOf, latestUnreadFor, messageColumns, unreadCountFor, visibleTo } from './message-queries.js';
 import type { ProjectsService } from './projects.js';
+import { currentUser } from './request-user.js';
 
 /** Activity payloads carry at most this many characters of the message text. */
 export const MESSAGE_ACTIVITY_TEXT_MAX = 200;
@@ -66,8 +67,8 @@ export function createMessagesService(
 
   return {
     /**
-     * Posts a message. Sender = `actor.agentId ?? input.agentId` (none = the human/UI) and must belong to the
-     * project. `toAgentId` must be another agent of the same project (omitted = everyone).
+     * Posts a message. Sender = `actor.agentId ?? input.agentId` (none = a human: the request's named user, whose
+     * name becomes `fromName`; CONTRACT "Users") and must belong to the project. `toAgentId` must be another agent of the same project (omitted = everyone).
      */
     post(input: PostMessageInput, actor?: Actor): Message {
       const senderId = actor?.agentId ?? input.agentId;
@@ -82,13 +83,15 @@ export function createMessagesService(
           throw new ConflictError(`Recipient ${recipient.id} belongs to another project`);
         }
         if (recipient && sender && recipient.id === sender.id) throw new ConflictError('Cannot message yourself');
+        const human = sender ? null : currentUser();
         const row = db
           .insert(messages)
           .values({
             id: newId(),
             projectId: project.id,
             fromAgentId: sender?.id ?? null,
-            fromName: sender?.name ?? null,
+            fromUserId: human?.id ?? null,
+            fromName: sender?.name ?? human?.name ?? null,
             toAgentId: recipient?.id ?? null,
             toName: recipient?.name ?? null,
             text: input.text,
