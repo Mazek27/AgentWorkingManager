@@ -1,12 +1,13 @@
 import type { Agent, Project } from '@awm/shared';
-import { projectSubline } from '@/lib/nav/nav';
+import { projectSubline, projectSublineTip } from '@/lib/nav/nav';
 import { Button } from '@/components/ui/Button';
 import { pageTitleClass } from '@/components/common/PageHeader';
 import { Tip } from '@/components/ui/Tooltip';
 import { AgentPresence } from './AgentPresence';
 
 /**
- * Project header (spec 2.2): h1 + mono `rootPath · repo` line; on the right the agent presence group and the
+ * Project header (spec 2.2): h1 + mono `root · repo` line (the root of this browser's OS, `+N` with several roots; the
+ * tooltip lists them all); on the right the agent presence group and the
  * "New task" button (`showActions`: Board and List only).
  */
 export function ProjectHeader({
@@ -26,7 +27,7 @@ export function ProjectHeader({
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className={pageTitleClass}>{project.name}</h1>
         {subline && (
-          <Tip content={subline}>
+          <Tip content={projectSublineTip(project)}>
             <p className="truncate font-mono text-xs text-muted">{subline}</p>
           </Tip>
         )}
