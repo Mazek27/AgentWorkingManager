@@ -2208,6 +2208,94 @@ describe('stop-reminder handoff', () => {
 });
 
 // ---------------------------------------------------------------------------
+// stop-reminder: turn digest from the transcript
+// ---------------------------------------------------------------------------
+
+describe('stop-reminder turn digest', () => {
+  const tool = (name, input) => JSON.stringify({ type: 'assistant', isSidechain: false, timestamp: minutesAgo(1), message: { content: [{ type: 'tool_use', id: 'x', name, input }] } });
+  const transcript = (sid, lines) => {
+    const file = join(awmHome, `${sid}.jsonl`);
+    writeFileSync(file, lines.map((l) => `${l}\n`).join(''));
+    return file;
+  };
+  const append = (file, line) => writeFileSync(file, `${readFileSync(file, 'utf8')}${line}\n`);
+  const stepTask = (over = {}) =>
+    task({ subtasks: [{ id: 's1', title: 'Write the parser', status: 'in_progress' }, { id: 's2', title: 'Docs', status: 'todo' }], ...over });
+
+  it('quiet-task reminder only after edits without AWM calls; names the files and the current step', async () => {
+    writeState('g1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const chat = transcript('g1', [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } })]);
+    const quiet = await runHook('stop-reminder.mjs', { session_id: 'g1', stop_hook_active: false, transcript_path: chat, cwd: '/repo' });
+    expect(quiet.stdout).toBe('');
+    expect(readState('g1').lastRemindedAt).toBeUndefined();
+    expect(readState('g1').transcriptOffset).toBeGreaterThan(0);
+
+    const work = transcript('g1b', [tool('Edit', { file_path: '/repo/src/a.ts' }), tool('Write', { file_path: '/repo/src/b.ts' })]);
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g1', stop_hook_active: false, transcript_path: work, cwd: '/repo' });
+    expect(res.json.reason).toMatch(
+      /^AWM: task #t1 'Build plugin' is in_progress with no update for (39|40|41) min\. This turn edited src\/a\.ts, src\/b\.ts\. Current step: 'Write the parser'\. Call update_subtask/,
+    );
+  });
+
+  it('no quiet-task reminder when the turn made an AWM call; only new lines are read', async () => {
+    writeState('g2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const file = transcript('g2', [tool('Edit', { file_path: '/repo/a.ts' }), tool('mcp__plugin_awm_awm__get_task', { taskId: 't1' })]);
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    // Same file, nothing appended: no edits this turn, still quiet.
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    append(file, tool('Bash', { command: 'git commit -m x' }));
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g2', stop_hook_active: false, transcript_path: file });
+    expect(res.json.reason).toContain('This turn made 1 commit(s).');
+  });
+
+  it('edits with no in_progress subtask: asks once per task to open the step', async () => {
+    writeState('g3', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtasks: [{ id: 's1', title: 'A', status: 'todo' }], activity: [{ createdAt: minutesAgo(1) }] })];
+    const file = transcript('g3', [tool('Edit', { file_path: '/repo/a.ts' })]);
+    const first = await runHook('stop-reminder.mjs', { session_id: 'g3', stop_hook_active: false, transcript_path: file, cwd: '/repo' });
+    expect(first.json.reason).toBe(
+      "AWM: you edited files this turn (a.ts) on task #t1 'Build plugin' but none of its subtasks is in_progress. Set the step you are working on to in_progress with update_subtask (or add_subtasks if it is missing), then stop.",
+    );
+    expect(readState('g3').noStepRemindedTaskId).toBe('t1');
+    append(file, tool('Edit', { file_path: '/repo/b.ts' }));
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g3', stop_hook_active: false, transcript_path: file })).stdout).toBe('');
+    // A TodoWrite in the turn (todo-sync opens the step) also keeps it quiet.
+    writeState('g4', { agentId: 'a1', taskId: 't1' });
+    const todo = transcript('g4', [tool('Edit', { file_path: '/repo/a.ts' }), tool('TodoWrite', { todos: [] })]);
+    expect((await runHook('stop-reminder.mjs', { session_id: 'g4', stop_hook_active: false, transcript_path: todo })).stdout).toBe('');
+  });
+
+  it('handoff reminder mentions edits made after the last commit', async () => {
+    writeState('g5', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, task({ subtaskCounts: { total: 1, todo: 0, in_progress: 0, done: 1, blocked: 0 }, activity: [{ createdAt: minutesAgo(1) }] })];
+    const file = transcript('g5', [tool('Edit', { file_path: '/repo/a.ts' }), tool('Bash', { command: 'git commit -am x' }), tool('Edit', { file_path: '/repo/b.ts' })]);
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g5', stop_hook_active: false, transcript_path: file, cwd: '/repo' });
+    expect(res.json.reason).toMatch(/are done but the task is still in_progress\..* Uncommitted edits this turn \(b\.ts\): commit them or list them in remaining\.$/);
+
+    writeState('g6', { agentId: 'a1', taskId: 't1' });
+    const clean = transcript('g6', [tool('Edit', { file_path: '/repo/a.ts' }), tool('Bash', { command: 'git commit -am x' })]);
+    const ok = await runHook('stop-reminder.mjs', { session_id: 'g6', stop_hook_active: false, transcript_path: clean });
+    expect(ok.json.reason).toContain('are done but the task is still in_progress');
+    expect(ok.json.reason).not.toContain('Uncommitted');
+  });
+
+  it('a missing transcript or a subagent keeps the time-only rules', async () => {
+    writeState('g7', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [200, stepTask({ activity: [{ createdAt: minutesAgo(40) }] })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'g7', stop_hook_active: false, transcript_path: join(awmHome, 'nope.jsonl') });
+    expect(res.json.reason).toMatch(/no update for (39|40|41) min\. Call update_subtask/);
+    expect(readState('g7').transcriptOffset).toBeUndefined();
+
+    writeState('g8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    const chat = transcript('g8', [JSON.stringify({ type: 'user', message: { content: 'hi' } })]);
+    const sub = await runHook('stop-reminder.mjs', { session_id: 'g8', agent_id: 'sub1', stop_hook_active: false, transcript_path: chat });
+    expect(sub.json.reason).toMatch(/no update for/);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // pretool-reminder
 // ---------------------------------------------------------------------------
 
