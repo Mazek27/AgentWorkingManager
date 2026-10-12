@@ -91,8 +91,8 @@ const proj = (over: Partial<ProjectWithCounts>): ProjectWithCounts =>
 
 describe('resolveBaseUrl', () => {
   it('precedence --url > AWM_URL > AWM_PORT default, strips trailing slash and /mcp', () => {
-    expect(resolveBaseUrl({}, {})).toBe('http://localhost:4000');
-    expect(resolveBaseUrl({}, { AWM_PORT: '4100' })).toBe('http://localhost:4100');
+    expect(resolveBaseUrl({}, {})).toBe('http://127.0.0.1:4000');
+    expect(resolveBaseUrl({}, { AWM_PORT: '4100' })).toBe('http://127.0.0.1:4100');
     expect(resolveBaseUrl({}, { AWM_URL: 'http://127.0.0.1:5000/mcp', AWM_PORT: '4100' })).toBe('http://127.0.0.1:5000');
     expect(resolveBaseUrl({ url: 'http://h:1/' }, { AWM_URL: 'http://x' })).toBe('http://h:1');
   });

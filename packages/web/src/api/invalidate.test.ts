@@ -68,6 +68,7 @@ describe('invalidateForEvent: labels', () => {
     expect(invalidatedBy({ type: 'label.changed', projectId: 'p' })).toEqual([
       ['labels', 'p'],
       ['schedules', 'p'],
+      ['task'],
     ]);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).toContainEqual(['labels', 'p']);
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['labels', 'p']);
