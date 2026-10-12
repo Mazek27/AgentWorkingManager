@@ -109,6 +109,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | POST | `/api/agents/register` | `RegisterAgentInput` `{name, project, rootPath?, protocolVersion?, sessionLabel?, role?}` (same as MCP `register_agent`; `role` see "Agent roles") | `RegisterAgentResult` (200), exactly the MCP tool's `structuredContent` (`protocolNotice` only on a protocol mismatch; `role` = the stored role or null); idempotent per name + project (same `agentId`); an unknown `role` -> 400; creates the project if needed; `rootPath` fills in an existing project's missing `rootPath` and repairs a stored one that is not absolute (e.g. `C:Users...` after lost backslashes) when the sent one is absolute (`/x`, `C:\x`, `C:/x`, `\\host\share`), recorded as `project.updated {changed: ["rootPath"]}`; a valid stored `rootPath` is never changed, but an absolute `rootPath` outside every known root of the project is appended to `rootPaths` (see "Root paths"), recorded as `project.updated {changed: ["rootPaths"]}`; 400 invalid body |
 | POST | `/api/agents/:id/heartbeat` | — | 204; refreshes `lastSeenAt` and resumes a stale agent (see "Agent staleness"); restores a removed agent only while it holds an open task (see "Agent cleanup"); 404 for an unknown agent |
 | GET | `/api/agents/:id/inbox` | — | `InboxSummary` `{unread, latest: Message \| null}` (the agent's unread count and newest unread message; does **not** mark read); 404 unknown agent |
+| GET | `/api/search?q=&limit=&projectId=` | — (`SearchQuery`: `q` trimmed 1..200; `limit` 1..50, default 20; `projectId` optional, empty = absent) | `SearchResult` `{query, results: SearchHit[]}`: full-text search over every project, see "Search" (read-only); 400 invalid query |
 | GET | `/api/overview` | — | `Overview` `{atRiskMilestones: OverviewMilestone[], agents: OverviewAgent[], tasks: OverviewTask[]}`: cross-project attention list, see "Global overview" (read-only; never 4xx) |
 | GET | `/api/events` | — | SSE stream (with a token: the `awm_token` cookie or `Authorization: Bearer`, else 401 before the stream opens) |
 
@@ -576,6 +577,27 @@ Old done tasks are hidden (flag, not delete), so lists and agent context stay sm
 - **Bulk**: eligible = `status = 'done' AND archived_at IS NULL AND updated_at <= now - N days`. `POST /api/projects/:id/archive-done {olderThanDays}` (UI "Archive done" sends 0) and the server's sweep run `archiveDone`: one IMMEDIATE transaction per 500 tasks (the conditions are re-checked inside it, so a concurrent reopen wins), `archivedAt = updatedAt = now`, one `task.archived {auto, olderThanDays}` row per task. No MCP tool for bulk archiving.
 - **Sweep**: `awm serve` archives done tasks untouched for N days at start and then hourly (timer unref'd): `--archive-after-days <n>` > `AWM_ARCHIVE_AFTER_DAYS` > `DEFAULT_ARCHIVE_AFTER_DAYS` (14); `0` disables it; a non-integer or negative value is a CLI error. It logs `[awm] auto-archived N task(s) ...` when N > 0; rows have `agentId` null and `auto: true`. The first sweep after upgrading archives every done task older than N days.
 - **Events** (no new types): a single archive / unarchive emits `task.changed {projectId, taskId}` + `activity.added`; a bulk archive emits one `task.changed {projectId}` + one `activity.added {projectId}` per affected project and chunk (no per-task events; open task pages refresh on their next fetch, the UI's own "Archive done" refetches them).
+
+### Search
+
+`GET /api/search` (web: the `Ctrl+K` / `Cmd+K` command palette) finds text across every project in one request. Pure read: no activity, no events, no MCP tool.
+
+- **Indexed** (`SEARCH_KINDS`), one document each:
+  - `task`: title, plus description and notes;
+  - `handoff`: the task's `summary.changed` and `remaining`, titled with the task title;
+  - `subtask`: title and notes;
+  - `note`: a note entry body;
+  - `message`: a message's text;
+  - `project_notes`: a project's notes.
+- **Storage** (migration `0035_search_index`, additive): `search_docs (id INTEGER PRIMARY KEY, kind, ref_id, project_id, task_id, title, body, UNIQUE(kind, ref_id))` and the FTS5 external-content table `search_index (title, body)` over it, tokenizer `unicode61 remove_diacritics 2` (so `zazolc` finds „zażółć”), prefix index `2 3`. Triggers on `tasks`, `subtasks`, `note_entries`, `messages` and `project_notes` upsert or delete the documents, and triggers on `search_docs` keep the FTS table in step. So every writer keeps the index current: the services, time travel, `awm purge`, and an older release still serving during a blue/green deploy. The migration backfills existing rows. A table rebuild must keep these triggers (the `0023` rebuild helper copies a table's triggers).
+- **Query.** Each whitespace-separated word of `q` becomes a quoted prefix (`"word"*`), and all words must match. FTS5 operators typed by the user are plain text; words without a letter or digit are dropped. When `q` looks like an id (`[A-Za-z0-9_-]{8,32}`, optional leading `#`), the live task with that id comes first. Results are ranked by `bm25` with the title weighted 10:1 over the text. Hits of deleted tasks and of deleted subtasks are left out; archived tasks are kept (`archived: true`).
+- **`SearchHit`** `{kind, id, projectId, projectName, taskId, taskTitle, taskStatus, archived, title, snippet, fromName}`:
+  - `id` is the task / subtask / note entry / message id, or the project id for `project_notes`.
+  - `taskId` is the task itself for `task` / `handoff`, and null for `message` / `project_notes`.
+  - `title` is the hit's own title, `''` for notes, messages and project notes.
+  - `snippet` is a matching excerpt of the text (up to 16 tokens, `…` where cut), `''` when only the title matched.
+  - `fromName` is a message's sender (null = the human).
+  - Matched terms in `title` and `snippet` are wrapped in `SEARCH_MARK_START` (`\u0002`) and `SEARCH_MARK_END` (`\u0003`), never HTML.
 
 ### Global overview
 
