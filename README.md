@@ -68,6 +68,7 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 
 | Key | Action |
 |---|---|
+| `Ctrl+K` / `Cmd+K` | Command palette, anywhere (also while typing; again to close; or the sidebar search icon). One box searches tasks, handoffs, subtasks, note entries, messages and project notes in every project (diacritics ignored, word prefixes, a task id finds that task) and matches project names. `↑` / `↓` move (`Tab` into the list, then `j` / `k`), `Enter` opens. `→` / `Ctrl+Enter` opens the selected task's actions: open, copy id, set the status or milestone, toggle labels. `Esc` goes back. |
 | `j` / `k` | Select the next / previous task (List, or within a Board column), project (Projects) or question (Inbox) |
 | `h` / `l` | Board: select in the previous / next column |
 | `o` / `Enter` | Open the selected task, project or question |

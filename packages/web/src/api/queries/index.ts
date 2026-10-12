@@ -8,6 +8,7 @@ export * from './links';
 export * from './activity';
 export * from './agents';
 export * from './overview';
+export * from './search';
 export * from './metrics';
 export * from './timeline';
 export * from './changelog';

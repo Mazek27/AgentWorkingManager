@@ -55,6 +55,8 @@ describe('search service', () => {
       fromName: null,
     });
     expect(hits.find((h) => h.id === inBody.id)!.snippet).toBe(`The blue/green ${S}proxy${E} drains`);
+    svc.tasks.update(inTitle.id, { description: 'nothing relevant here' });
+    expect(find('proxy')[0]).toMatchObject({ id: inTitle.id, snippet: '' }); // only the title matched
   });
 
   it('matches word prefixes, all words, and Polish text without diacritics', () => {
