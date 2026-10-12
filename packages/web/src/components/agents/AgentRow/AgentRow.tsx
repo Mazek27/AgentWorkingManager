@@ -83,7 +83,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
             </span>
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
-                <ProgressBar done={task.subtaskCounts.done} total={task.subtaskCounts.total} className="max-w-[220px]" />
+                <ProgressBar counts={task.subtaskCounts} className="max-w-[220px]" />
               ) : null)}
           </>
         ) : (
