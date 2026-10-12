@@ -31,7 +31,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: `http://localhost:${serverPort}`, changeOrigin: true },
+      // ws: true forwards the upgrade of GET /api/ws (live updates)
+      '/api': { target: `http://localhost:${serverPort}`, changeOrigin: true, ws: true },
       '/mcp': { target: `http://localhost:${serverPort}`, changeOrigin: true },
     },
   },
