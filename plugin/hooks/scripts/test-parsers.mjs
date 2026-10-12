@@ -55,6 +55,10 @@ const result = (runner, unit = 'tests') => ({ runner, passed: 0, failed: 0, skip
 const addDuration = (r, s) => {
   r.durationSec = (r.durationSec ?? 0) + s;
 };
+// Wall time of parallel runs (`pnpm -r`: one summary per package): the longest one, not the sum.
+const maxDuration = (r, s) => {
+  r.durationSec = Math.max(r.durationSec ?? 0, s);
+};
 
 /** vitest: `Tests  3 failed | 751 passed | 2 skipped (756)`, `Duration  12.34s`; failures ` FAIL  file > name` / `×`. */
 function parseVitest(text) {
@@ -67,7 +71,7 @@ function parseVitest(text) {
     r.failed += num(s.failed);
     r.skipped += num(s.skipped) + num(s.todo);
   }
-  for (const m of allMatches(/(?:^|\s)Duration\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text)) addDuration(r, seconds(m[1], m[2]));
+  for (const m of allMatches(/(?:^|\s)Duration\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text)) maxDuration(r, seconds(m[1], m[2]));
   const fails = allMatches(/(?:^|\s)FAIL\s+(\S.*?)\s*$/gm, text).map((m) => m[1]);
   r.failures = fails.length > 0 ? fails : allMatches(/^.*?\s×\s+(.+?)(?:\s+\d+(?:\.\d+)?m?s)?\s*$/gm, text).map((m) => m[1]);
   return r;
@@ -84,7 +88,7 @@ function parseJest(text) {
     r.failed += num(s.failed);
     r.skipped += num(s.skipped) + num(s.todo) + num(s.pending);
   }
-  for (const m of allMatches(/(?:^|\s)Time:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text)) addDuration(r, seconds(m[1], m[2]));
+  for (const m of allMatches(/(?:^|\s)Time:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text)) maxDuration(r, seconds(m[1], m[2]));
   r.failures = allMatches(/^\s*●\s+(.+?)\s*$/gm, text)
     .map((m) => m[1])
     .filter((name) => !/^Console\b/.test(name));
@@ -104,7 +108,7 @@ function parsePytest(text) {
     r.passed += num(s.passed) + num(s.xpassed);
     r.failed += num(s.failed) + num(s.error) + num(s.errors);
     r.skipped += num(s.skipped) + num(s.xfailed);
-    addDuration(r, num(m[2]));
+    maxDuration(r, num(m[2]));
   }
   r.failures = allMatches(/^(?:FAILED|ERROR) (\S+)/gm, text).map((m) => m[1]);
   return r;
@@ -115,7 +119,8 @@ function parsePytest(text) {
  * `FAIL pkg 0.02s` (unit 'packages'). Durations come from the package lines.
  */
 function parseGo(text) {
-  const tests = allMatches(/^\s*--- (PASS|FAIL|SKIP): (\S+)/gm, text);
+  // Subtests (`TestX/case`, indented `---` lines) are not counted: their parent test carries the verdict.
+  const tests = allMatches(/^\s*--- (PASS|FAIL|SKIP): (\S+)/gm, text).filter((m) => !m[2].includes('/'));
   const pkgs = allMatches(/^(ok|FAIL)\s+(\S+)\s+(?:(\d+(?:\.\d+)?)s\b|\(cached\)|\[[^\]\n]*\])/gm, text);
   if (tests.length === 0 && pkgs.length === 0) return null;
   const r = result('go', tests.length > 0 ? 'tests' : 'packages');
@@ -140,6 +145,28 @@ function parseGo(text) {
     r.failed = failedPkgs.length;
     r.failures = failedPkgs;
   }
+  return r;
+}
+
+/**
+ * A compile / build failure of `go test` or `cargo test` (no test ran, so no summary): a red run
+ * `{runner, passed: 0, failed: 1, failures: ['build failed: <first error line>']}`, else null. Only for the commands
+ * detectRunner names `go` / `cargo`.
+ */
+export function parseCompileFailure(text, runner) {
+  const clean = stripAnsi(text);
+  let line = null;
+  if (runner === 'cargo') {
+    const m = /^(error(?:\[E\d+\])?: .+|error: could not compile .+)$/m.exec(clean);
+    if (m && (/^error\[E\d+\]/m.test(clean) || /could not compile/.test(clean))) line = m[1];
+  } else if (runner === 'go') {
+    const m = /^(?:FAIL\s+\S+\s+\[(?:build|setup) failed\]|(?:vet: .+)|(?:\S+\.go:\d+(?::\d+)?: .+))$/m.exec(clean);
+    if (m && (/^#\s+\S+/m.test(clean) || /\[(?:build|setup) failed\]/.test(clean))) line = m[0];
+  }
+  if (!line) return null;
+  const r = result(runner);
+  r.failed = 1;
+  r.failures = [`build failed: ${line.trim()}`];
   return r;
 }
 
@@ -177,7 +204,7 @@ export function parseTestOutput(text) {
     out.passed += r.passed;
     out.failed += r.failed;
     out.skipped += r.skipped;
-    if (r.durationSec !== null) addDuration(out, r.durationSec);
+    if (r.durationSec !== null) maxDuration(out, r.durationSec);
     out.failures.push(...r.failures);
   }
   out.failures = [...new Set(out.failures.map((f) => f.trim()).filter(Boolean))];
