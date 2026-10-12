@@ -103,6 +103,14 @@ describe('TaskChips', () => {
     expect(render(task({ prCount: 3 }))).toContain('aria-label="3 linked PRs"');
   });
 
+  it('shows a notes icon only when the task has notes', () => {
+    expect(render(task())).not.toContain('Has notes');
+    const html = render(task({ hasNotes: true }));
+    expect(html).toContain('aria-label="Has notes"');
+    expect(html).toContain('data-tip="Has notes"');
+    expect(html).toContain('<svg');
+  });
+
   it('shows "agent idle" only with idleHint, for an in-progress task whose agent is idle (not live, not stale)', () => {
     const idle = task({ status: 'in_progress', assignedAgent: agent(40 * 60_000) });
     expect(render(idle, { idleHint: true })).toContain('agent idle');

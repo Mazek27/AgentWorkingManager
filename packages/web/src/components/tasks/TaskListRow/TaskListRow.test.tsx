@@ -79,6 +79,11 @@ describe('TaskListRow', () => {
     expect(html).toContain('animate-ping');
   });
 
+  it('shows the notes icon in the chip column when the task has notes', () => {
+    expect(render(task({ hasNotes: true }))).toContain('aria-label="Has notes"');
+    expect(render(task())).not.toContain('Has notes');
+  });
+
   it('marks the selected row with the inset bar and aria-current', () => {
     const html = render(task(), { selected: true });
     expect(html).toContain(selectedRowClass);
