@@ -91,7 +91,7 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, acc
         </NavLink>
       </div>
 
-      <div className="flex min-h-0 flex-col gap-0.5">
+      <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
         <Eyebrow className="px-2.5 pb-1.5">Projects</Eyebrow>
         <NavLink to="/" active={isNavActive(pathname, '/')}>
           All projects
