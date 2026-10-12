@@ -1,6 +1,6 @@
 import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { RemoveButton } from '@/components/task/RemoveButton';
-import type { LinkRow } from '@/lib/links';
+import type { LinkRow } from '@/lib/links/links';
 
 /** One row of the link table: the path / short SHA (full value as tooltip), its kind (unless `showKind` is off) and the unlink button. */
 export function LinkRowItem({

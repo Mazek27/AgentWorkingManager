@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEBHOOK_EVENT_TYPES, type Webhook } from '@awm/shared';
-import { BADGE_TONE_CLASSES } from '@/lib/tones';
+import { BADGE_TONE_CLASSES } from '@/lib/common/tones';
 import {
   DELIVERY_STATUS_TONES,
   deliveryOutcome,

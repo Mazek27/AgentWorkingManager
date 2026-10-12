@@ -9,7 +9,7 @@ import { LiveProvider } from '@/hooks/useLiveUpdates';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import { webhooksRedirect } from '@/lib/nav';
+import { webhooksRedirect } from '@/lib/nav/nav';
 
 // Route-level code splitting: each page (and what only it uses, e.g. dnd-kit) is its own chunk.
 const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));

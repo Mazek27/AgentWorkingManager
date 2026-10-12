@@ -1,4 +1,4 @@
-import { sortAgentRows } from '@/lib/agents';
+import { sortAgentRows } from '@/lib/agents/agents';
 import { eyebrowClass } from '@/components/ui/Eyebrow';
 import { cardVariants } from '@/components/ui/Card';
 import { AGENT_GRID, AgentRow, type AgentRowData } from '@/components/agents/AgentRow';

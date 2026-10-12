@@ -1,6 +1,6 @@
 import type { Estimate } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { estimateChip } from '@/lib/estimate';
+import { estimateChip } from '@/lib/tasks/estimate';
 
 /** `est S · 2h12` (estimate · actual time), amber when the actual time overran the estimate; nothing without an estimate. */
 export function EstimateChip({ estimate, actualMinutes }: { estimate: Estimate | null; actualMinutes: number | null }) {

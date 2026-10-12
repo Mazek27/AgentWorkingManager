@@ -1,6 +1,6 @@
 import type { WebhookDelivery } from '@awm/shared';
 import { localClockTime } from '@/lib/format';
-import { DELIVERY_STATUS_TONES } from '@/lib/webhooks';
+import { DELIVERY_STATUS_TONES } from '@/lib/projects/webhooks';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
 import { useProjectMetrics } from '@/api/queries';
-import { METRICS_TOP_TASKS, barTitle, sharesText, sortByTotal, tasksFooter, topN, totalMs, type MetricsRange } from '@/lib/metrics';
+import { METRICS_TOP_TASKS, barTitle, sharesText, sortByTotal, tasksFooter, topN, totalMs, type MetricsRange } from '@/lib/projects/metrics';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';

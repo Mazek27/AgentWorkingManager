@@ -1,8 +1,8 @@
 import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
-import { roleFilterOptions } from '@/lib/agentRoles';
-import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/labels';
-import { PRIORITY_STYLE, priorityOptions } from '@/lib/priority';
-import { statusLabel } from '@/lib/status';
+import { roleFilterOptions } from '@/lib/agents/agentRoles';
+import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
+import { PRIORITY_STYLE, priorityOptions } from '@/lib/tasks/priority';
+import { statusLabel } from '@/lib/tasks/status';
 import {
   clearFiltersPatch,
   hasActiveFilters,
@@ -10,8 +10,8 @@ import {
   type FilterChange,
   type FilterCounts,
   type UiFilters,
-} from '@/lib/taskFilters';
-import { showTrashToggle } from '@/lib/trash';
+} from '@/lib/tasks/taskFilters';
+import { showTrashToggle } from '@/lib/tasks/trash';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';

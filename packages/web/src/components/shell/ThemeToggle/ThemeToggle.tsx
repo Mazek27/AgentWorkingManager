@@ -1,5 +1,5 @@
 import { useTheme } from '@/hooks/useTheme';
-import { nextTheme, themeLabel } from '@/lib/theme';
+import { nextTheme, themeLabel } from '@/lib/browser/theme';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 

@@ -1,6 +1,6 @@
 /** Pure helpers of the decision log UI (Notes tab "Decisions", task page "Decisions from this task"). */
 import { decisionLabel, decisionLine, type Decision, type DecisionStatus } from '@awm/shared';
-import type { BadgeTone } from './tones';
+import type { BadgeTone } from '@/lib/common/tones';
 
 /** Status chip tone: proposals wait for the human (amber), accepted ones are binding (green). */
 export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {

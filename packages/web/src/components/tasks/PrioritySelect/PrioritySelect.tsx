@@ -1,6 +1,6 @@
 import type { Priority } from '@awm/shared';
 import { Select } from '@/components/ui/Select';
-import { priorityOptions } from '@/lib/priority';
+import { priorityOptions } from '@/lib/tasks/priority';
 
 export interface PrioritySelectProps {
   id?: string;

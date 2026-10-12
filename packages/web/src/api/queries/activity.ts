@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { Activity } from '@awm/shared';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
-import { ACTIVITY_PAGE, activityPageQuery, nextActivityCursor } from '@/lib/activityFeed';
+import { ACTIVITY_PAGE, activityPageQuery, nextActivityCursor } from '@/lib/activity/activityFeed';
 
 /**
  * The project's activity feed, newest first, `ACTIVITY_PAGE` entries per page (`GET /api/projects/:id/activity`,

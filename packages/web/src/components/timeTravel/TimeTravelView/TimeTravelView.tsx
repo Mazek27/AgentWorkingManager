@@ -9,7 +9,7 @@ import { TimeTravelBoard } from '@/components/timeTravel/TimeTravelBoard';
 import { Button } from '@/components/ui/Button';
 import { useTick } from '@/hooks/useTick';
 import { absoluteTime, countLabel } from '@/lib/format';
-import { diffSummary } from '@/lib/timeTravel';
+import { diffSummary } from '@/lib/tasks/timeTravel';
 
 /**
  * The Board tab in "as of" mode (`?at=`, CONTRACT "Time travel"): a read-only banner with the moment, the difference

@@ -1,7 +1,7 @@
 import type { Agent } from '@awm/shared';
 import { AgentDot } from '@/components/common/AgentDot';
 import { Tip } from '@/components/ui/Tooltip';
-import { agentState } from '@/lib/agents';
+import { agentState } from '@/lib/agents/agents';
 import { cn } from '@/lib/utils';
 
 /** Assignee row value: live dot, name (+ "stale") and Unassign; "Unassigned" without an agent. */

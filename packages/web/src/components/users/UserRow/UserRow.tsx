@@ -5,7 +5,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { ROLE_LABELS, userState } from '@/lib/users';
+import { ROLE_LABELS, userState } from '@/lib/agents/users';
 import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
 
 /**

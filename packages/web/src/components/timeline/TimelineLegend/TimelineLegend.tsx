@@ -1,4 +1,4 @@
-import { MARKER_CLASSES } from '@/lib/timeline';
+import { MARKER_CLASSES } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
 const LEGEND_MARKERS = [

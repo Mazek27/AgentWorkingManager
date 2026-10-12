@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { MilestoneWithCounts } from '@awm/shared';
-import { milestoneTasksHref } from '@/lib/hrefs';
+import { milestoneTasksHref } from '@/lib/nav/hrefs';
 import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';

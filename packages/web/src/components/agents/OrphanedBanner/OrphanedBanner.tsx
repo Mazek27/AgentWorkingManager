@@ -5,7 +5,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 
 export type OrphanedTask = OverviewTask & { assignedAgent: Agent };
 

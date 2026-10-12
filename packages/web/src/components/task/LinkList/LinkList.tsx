@@ -1,8 +1,8 @@
 import type { Links } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
-import { linkRows } from '@/lib/links';
-import type { LinkProject } from '@/lib/links';
+import { linkRows } from '@/lib/links/links';
+import type { LinkProject } from '@/lib/links/links';
 import { AddLinksForm } from './AddLinksForm';
 import { LinkRowItem } from './LinkRowItem';
 import { PrChips } from './PrChips';

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useTick } from '@/hooks/useTick';
-import { DECISION_FILTERS, decisionFilterCounts, visibleDecisions, type DecisionFilter } from '@/lib/decisions';
+import { DECISION_FILTERS, decisionFilterCounts, visibleDecisions, type DecisionFilter } from '@/lib/projects/decisions';
 
 /** Empty-state text of a filter. */
 export function emptyDecisionsText(filter: DecisionFilter, total: number): string {

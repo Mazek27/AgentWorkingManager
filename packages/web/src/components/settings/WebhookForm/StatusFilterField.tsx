@@ -1,5 +1,5 @@
 import { STATUSES, type Status } from '@awm/shared';
-import { statusLabel } from '@/lib/status';
+import { statusLabel } from '@/lib/tasks/status';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/ToggleGroup';
 import { legendClass, type WebhookFieldProps } from './fieldProps';
 

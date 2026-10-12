@@ -1,5 +1,5 @@
 import { AGENT_ROLES, type AgentRole } from '@awm/shared';
-import type { BadgeTone } from './tones';
+import type { BadgeTone } from '@/lib/common/tones';
 
 /** Display name, badge tone and tooltip of each agent role (CONTRACT "Agent roles"). */
 export const AGENT_ROLE_UI: Record<AgentRole, { label: string; tone: BadgeTone; tip: string }> = {

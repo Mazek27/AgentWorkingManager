@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Tip } from '@/components/ui/Tooltip';
-import { isWebHref } from '@/lib/editor';
+import { isWebHref } from '@/lib/links/editor';
 import { cn } from '@/lib/utils';
 
 /**

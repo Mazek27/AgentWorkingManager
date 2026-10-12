@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NoteEntriesPage, NoteEntry } from '@awm/shared';
 import { keys } from '@/api/keys';
-import { SUBTASK_ENTRIES_FIRST_PAGE } from '@/lib/noteEntries';
+import { SUBTASK_ENTRIES_FIRST_PAGE } from '@/lib/notes/noteEntries';
 import { renderStatic } from '@/test/renderStatic';
 import { SubtaskEntries } from './SubtaskEntries';
 

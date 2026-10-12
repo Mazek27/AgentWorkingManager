@@ -10,7 +10,7 @@ import {
   toCreateScheduleInput,
   toScheduleUpdatePatch,
   type ScheduleFormState,
-} from '@/lib/schedules';
+} from '@/lib/projects/schedules';
 import { FormField } from '@/components/common/FormField';
 import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';

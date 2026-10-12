@@ -1,5 +1,5 @@
 import { LABEL_COLORS, type LabelColor } from '@awm/shared';
-import { LABEL_COLOR_CLASSES } from '@/lib/labels';
+import { LABEL_COLOR_CLASSES } from '@/lib/tasks/labels';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/ToggleGroup';
 import { Tip } from '@/components/ui/Tooltip';
 

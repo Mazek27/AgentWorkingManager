@@ -3,7 +3,7 @@ import type { Project } from '@awm/shared';
 import { useGithubIssues, useImportGithubIssues } from '@/api/queries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { countLabel } from '@/lib/format';
-import { GITHUB_SETUP_HINT, labelsParam } from '@/lib/github';
+import { GITHUB_SETUP_HINT, labelsParam } from '@/lib/links/github';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';

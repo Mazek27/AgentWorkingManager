@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useNotificationPrefs, useNotifySupport, showNotification } from '@/hooks/useNotifications';
-import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/notify';
-import type { NotificationPrefs, NotifySupport } from '@/lib/notify';
-import { beep, primeAudio } from '@/lib/sound';
+import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
+import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
+import { beep, primeAudio } from '@/lib/inbox/sound';
 import { cn } from '@/lib/utils';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Button } from '@/components/ui/Button';

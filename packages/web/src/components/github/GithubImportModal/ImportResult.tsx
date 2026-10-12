@@ -1,5 +1,5 @@
 import type { ImportGithubIssuesResult } from '@awm/shared';
-import { importResultText } from '@/lib/github';
+import { importResultText } from '@/lib/links/github';
 
 export function ImportResult({ result }: { result: ImportGithubIssuesResult }) {
   return (
