@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
 import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
-import { AgentRoleBadge } from '@/components/agents/AgentRoleBadge';
+import { AgentRoleSelect } from '@/components/agents/AgentRoleSelect';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -37,7 +37,8 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
 }
 
 /**
- * One agents-table row (a `Link`): name (+ role badge, session label), project, state (dot + coloured label), current task
+ * One agents-table row: a stretched `Link` (`absolute inset-0`, so the whole row navigates) under the cells, and the
+ * role select above it (`relative z-10`; a select cannot sit inside a link). Cells: name (+ role select, session label), project, state (dot + coloured label), current task
  * (title, `orphaned` / `blocked` chip, `Asked: ...` line or the subtask progress), session length, last seen.
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
@@ -48,18 +49,20 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
   const removed = agent.removedAt !== null;
   const asked = question ? <span className="truncate text-[13px] text-purple-text">Asked: {question.question}</span> : null;
   return (
-    <Link
-      to={agentRowHref(row)}
-      className={`${AGENT_GRID} items-center border-b border-divider py-3.5 transition-colors last:border-b-0 hover:bg-accent-row ${
+    <div
+      className={`${AGENT_GRID} relative items-center border-b border-divider py-3.5 transition-colors last:border-b-0 hover:bg-accent-row ${
         removed ? 'opacity-60' : ''
       } ${
         stale || removed ? 'text-muted' : ''
       }`}
     >
+      <Link to={agentRowHref(row)} aria-label={`Open ${agent.name}`} className="absolute inset-0" />
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate font-semibold">{agent.name}</span>
-          <AgentRoleBadge role={agent.role} />
+          <span className="relative z-10">
+            <AgentRoleSelect agent={agent} />
+          </span>
           {agent.removedAt && (
             <Badge tone="neutral" tip={`Removed from the list ${timeAgo(agent.removedAt, now)}`}>
               removed
@@ -92,6 +95,6 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       </span>
       <span className={state === 'live' || state === 'waiting' ? 'text-fg-body' : 'text-muted'}>{sessionDuration(agent, now)}</span>
       <RelativeTime iso={agent.lastSeenAt} now={now} className="text-muted" />
-    </Link>
+    </div>
   );
 }

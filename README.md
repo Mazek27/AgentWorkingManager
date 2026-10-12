@@ -55,6 +55,7 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 - **Rollback**: check out the older revision and run `node scripts/deploy.mjs`. Migrations are expand/contract so the previous version can run on the migrated database (docs/CONTRACT.md); a restore from `/data/backups` (`import`, see Backup & restore) is the last resort.
 - **Test stack** (does not touch the real board): `AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data node scripts/deploy.mjs --project awm-zdtest`, remove with `AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data docker compose -p awm-zdtest down -v`. The host port must equal `AWM_PORT` (Host allowlist); Caddy passes the `Host` header through unchanged.
 - **Rate limit off**: every request reaches the server from the proxy's container IP, so the per-IP limit would be one bucket for the whole board; the compose file sets `AWM_RATE_LIMIT=0` (port on loopback only, no token). Set a limit again if you publish the port beyond loopback.
+- **Snap Docker / output to a file**: the `docker` snap (AppArmor) makes the docker CLI exit 1 without any output when its stdout is a regular file. `deploy.mjs` detects a redirected stdout/stderr (`node scripts/deploy.mjs > deploy.log 2>&1`) and pipes the docker children, forwarding their output itself, so this works. If docker still fails silently, your shell may lack the `docker` group (e.g. right after `usermod -aG docker`): run `sg docker -c "node scripts/deploy.mjs"`.
 - Do not use `docker compose up -d --build` or stop the active colour by hand.
 
 ## Web UI

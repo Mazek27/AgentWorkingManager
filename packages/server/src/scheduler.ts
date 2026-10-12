@@ -73,7 +73,7 @@ export function recurringTasksJob(
 export interface DigestJobOptions {
   /** Info sink for "queued N project digest(s)" (default console.log). */
   log?: (message: string) => void;
-  /** Sink of a digest that failed (default console.error); it is retried on the next tick. */
+  /** Sink of a digest that failed (default console.error); it is retried after a backoff or switched off. */
   onError?: (message: string, err: unknown) => void;
 }
 
@@ -87,7 +87,10 @@ export function projectDigestJob(digest: Pick<DigestService, 'runDue'>, opts: Di
       const { sent, skipped, failed } = digest.runDue(now);
       if (sent.length > 0) log(`[awm] queued ${sent.length} project digest(s)`);
       for (const s of skipped) log(`[awm] project digest of ${s.projectId} skipped: ${s.reason}`);
-      for (const f of failed) onError(`[awm] project digest of ${f.projectId} failed`, f.error);
+      for (const f of failed) {
+        const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        onError(`[awm] project digest of ${f.projectId} failed${state}`, f.error);
+      }
     },
   };
 }
