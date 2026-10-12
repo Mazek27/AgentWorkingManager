@@ -5,7 +5,7 @@ import { isIP } from 'node:net';
 import { WEBHOOK_LIMITS, webhookHeaderNameError } from '@awm/shared';
 import type { AttemptResult, DeliveryJob } from '../services/webhooks.js';
 import { renderBody } from './format.js';
-import { BlockedAddressError, blockedReason, guardedLookup, targetOf, type WebhookPolicy } from './ssrf.js';
+import { BlockedAddressError, blockedReason, guardedLookup, targetOf, type LookupAll, type WebhookPolicy } from './ssrf.js';
 
 /** A fully built webhook request (rendered body, signature and custom headers included). */
 export interface OutgoingRequest {
@@ -26,6 +26,8 @@ export interface TransportOptions {
   timeoutMs: number;
   policy: WebhookPolicy;
   signal?: AbortSignal;
+  /** Name resolution for non-literal hosts (default `dns.lookup`); tests inject one to avoid real DNS. */
+  resolve?: LookupAll;
 }
 
 /** Sends one request; resolves with the response or rejects (network error, timeout, blocked address, abort). */
@@ -126,7 +128,7 @@ export const httpSend: SendFn = (req, opts) =>
         method: 'POST',
         headers: { ...req.headers, 'Content-Length': String(body.length) },
         agent: false,
-        lookup: guardedLookup(opts.policy, port),
+        lookup: guardedLookup(opts.policy, port, opts.resolve),
       });
     } catch (err) {
       // e.g. a header value Node refuses (non-latin1 characters).
