@@ -7,23 +7,20 @@ import type { ServerEvent } from '@awm/shared';
 import { apiFetch } from '@/api/client';
 import { createInvalidationBatcher } from '@/api/invalidate';
 import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
-import { createLiveConnection, readTransportOverride, subscriptionFor } from '@/lib/live/connection';
+import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
 import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
-import { createSseTransport } from '@/lib/live/sse';
-import type { LiveStatus, TransportKind } from '@/lib/live/transport';
+import type { LiveStatus } from '@/lib/live/transport';
 import { createWsTransport, wsUrlFor } from '@/lib/live/ws';
 import { projectIdFromPath } from '@/lib/nav/nav';
 
-export type { LiveStatus, TransportKind } from '@/lib/live/transport';
+export type { LiveStatus } from '@/lib/live/transport';
 
 interface LiveValue {
   status: LiveStatus;
-  /** The active wire (null until `/api/meta` answered). */
-  transport: TransportKind | null;
 }
 
-const LiveContext = createContext<LiveValue>({ status: 'connecting', transport: null });
+const LiveContext = createContext<LiveValue>({ status: 'connecting' });
 
 /** Second consumer of parsed live events (desktop notifications); called for every event as it arrives (never batched). */
 type LiveEventListener = (event: ServerEvent) => void;
@@ -37,20 +34,26 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   };
 }
 
-async function loadFeatures(): Promise<{ ws: boolean } | null> {
-  const meta = MetaSchema.parse(await apiFetch<unknown>('/api/meta'));
-  setWsReadsFeature(meta.features?.wsReads === true);
-  return meta.features ?? null;
+/** Reads `/api/meta` `features.wsReads`: whether GET reads may ride the socket (CONTRACT "Reads over WebSocket"). */
+function loadReadsFeature(): void {
+  apiFetch<unknown>('/api/meta').then(
+    (raw) => {
+      const meta = MetaSchema.safeParse(raw);
+      setWsReadsFeature(meta.success && meta.data.features?.wsReads === true);
+    },
+    () => {
+      // unknown: reads stay on REST until the next login retries
+    },
+  );
 }
 
 /**
  * Keeps TanStack Query caches fresh from the live feed: the WebSocket (`/api/ws`, subscribed to the route's project
- * or '*') when the server offers it, else the SSE stream (CONTRACT "WebSocket" / "SSE").
+ * or '*'; CONTRACT "WebSocket").
  */
 function useLiveUpdates(projectId: string | null): LiveValue {
   const qc = useQueryClient();
   const [status, setStatus] = useState<LiveStatus>('connecting');
-  const [transport, setTransport] = useState<TransportKind | null>(null);
   const connection = useRef<LiveConnection | null>(null);
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
@@ -78,27 +81,26 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     };
     const conn = createLiveConnection({
       handlers,
-      loadFeatures,
-      createWs: (h, hooks) => {
+      createWs: (h) => {
         const ws = createWsTransport(h, {
           url: wsUrlFor(window.location),
           onUnauthorized: () => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)),
-          onUpgradeFailed: hooks.onUpgradeFailed,
         });
         // GET reads ride the same socket while it is open (CONTRACT "Reads over WebSocket").
         setReadChannel(ws);
         return ws;
       },
-      createSse: (h) => createSseTransport(h),
-      readOverride: () => readTransportOverride(),
-      onTransport: setTransport,
     });
     connection.current = conn;
     conn.setSubscription(subscriptionFor(projectRef.current));
     void conn.start();
+    loadReadsFeature();
 
     // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
-    const onAuthorized = () => conn.retryNow();
+    const onAuthorized = () => {
+      conn.retryNow();
+      loadReadsFeature();
+    };
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
 
     return () => {
@@ -114,14 +116,14 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     connection.current?.setSubscription(subscriptionFor(projectId));
   }, [projectId]);
 
-  return { status, transport };
+  return { status };
 }
 
 /** Must sit inside the router: the WebSocket subscription follows the route's project. */
 export function LiveProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const { status, transport } = useLiveUpdates(projectIdFromPath(pathname));
-  const value = useMemo(() => ({ status, transport }), [status, transport]);
+  const { status } = useLiveUpdates(projectIdFromPath(pathname));
+  const value = useMemo(() => ({ status }), [status]);
   return createElement(LiveContext.Provider, { value }, children);
 }
 

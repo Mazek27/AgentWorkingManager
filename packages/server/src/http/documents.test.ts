@@ -30,7 +30,6 @@ function makeApp(limits: LimitsConfig = DEFAULT_LIMITS): Hono {
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
     limits,
   });
   const raw = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;

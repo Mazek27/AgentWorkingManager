@@ -25,7 +25,7 @@ export interface SidebarProps {
   inboxCount: number;
   /** Agents seen within the live window: the "N live" suffix of the Agents item. */
   liveCount: number;
-  /** SSE connection state of the "Live updates" footer. */
+  /** Live (WebSocket) connection state of the "Live updates" footer. */
   status: LiveStatus;
   /** Footer controls (search, theme, notifications); omitted in tests and in the mobile sheet copy. */
   controls?: ReactNode;

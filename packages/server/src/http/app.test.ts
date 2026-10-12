@@ -49,7 +49,6 @@ beforeEach(() => {
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
   });
   // Hono's app.request() sets no Host header; default to the allowed one unless a test overrides it.
   const rawRequest = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;
@@ -647,85 +646,6 @@ describe('CSRF guard', () => {
   });
 });
 
-describe('SSE', () => {
-  it('sends hello, forwards change events and heartbeats, and unsubscribes on abort', async () => {
-    const ac = new AbortController();
-    const res = await app.request('/api/events', { signal: ac.signal });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toContain('text/event-stream');
-
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    const readUntil = async (needle: string) => {
-      const deadline = Date.now() + 3000;
-      while (!buf.includes(needle)) {
-        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
-        const { value, done } = await reader.read();
-        if (done) throw new Error(`stream ended; got: ${buf}`);
-        buf += decoder.decode(value, { stream: true });
-      }
-    };
-
-    await readUntil('event: hello');
-    expect(buf).toContain('data: {"ok":true}');
-    expect(bus.listenerCount).toBe(1);
-
-    const p = await createProject();
-    await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'live' }));
-    await readUntil('"type":"task.changed"');
-    expect(buf).toContain('event: change');
-
-    await readUntil(': ping');
-
-    ac.abort();
-    await reader.cancel().catch(() => {});
-    const deadline = Date.now() + 2000;
-    while (bus.listenerCount > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
-    expect(bus.listenerCount).toBe(0);
-  });
-  it('activity.added for an agent status change carries the activity hint and parses with ServerEventSchema', async () => {
-    const reg = services.agents.register({ name: 'bot', project: 'demo' });
-    const task = services.tasks.create({ projectId: reg.project.id, title: 'Hinted' });
-    const ac = new AbortController();
-    const res = await app.request('/api/events', { signal: ac.signal });
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    const readUntil = async (needle: string) => {
-      const deadline = Date.now() + 3000;
-      while (!buf.includes(needle)) {
-        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
-        const { value, done } = await reader.read();
-        if (done) throw new Error(`stream ended; got: ${buf}`);
-        buf += decoder.decode(value, { stream: true });
-      }
-    };
-    await readUntil('event: hello');
-    const patch = await app.request(`/api/tasks/${task.id}`, {
-      ...json('PATCH', { status: 'blocked' }),
-      headers: { 'content-type': 'application/json', 'x-awm-agent-id': reg.agent.id },
-    });
-    expect(patch.status).toBe(200);
-    await readUntil('"activity":{');
-    // Read on until that data line is complete (SSE lines end with \n).
-    while (!/data: [^\n]*"activity":\{[^\n]*\n/.test(buf)) {
-      const { value, done } = await reader.read();
-      if (done) throw new Error(`stream ended; got: ${buf}`);
-      buf += decoder.decode(value, { stream: true });
-    }
-    const line = buf.split('\n').find((l) => l.startsWith('data: ') && l.includes('"activity":{'))!;
-    const ev = ServerEventSchema.parse(JSON.parse(line.slice('data: '.length)));
-    expect(ev).toMatchObject({
-      type: 'activity.added',
-      taskId: task.id,
-      activity: { type: 'task.status_changed', from: 'todo', status: 'blocked', title: 'Hinted', agentName: 'bot' },
-    });
-    ac.abort();
-    await reader.cancel().catch(() => {});
-  });
-});
-
 describe('agent cleanup over REST', () => {
   type AgentRow = { id: string; removedAt: string | null };
   const asAgent = (agentId: string, method: string, body?: unknown): RequestInit => {
@@ -986,28 +906,6 @@ describe('questions over REST', () => {
     expect((await app.request('/api/questions/nope/cancel', json('POST', {}))).status).toBe(404);
   });
 
-  it('SSE forwards question.changed with questionId', async () => {
-    const { task, actor } = await setup();
-    const ac = new AbortController();
-    const res = await app.request('/api/events', { signal: ac.signal });
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    const readUntil = async (needle: string) => {
-      const deadline = Date.now() + 3000;
-      while (!buf.includes(needle)) {
-        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
-        const { value, done } = await reader.read();
-        if (done) throw new Error(`stream ended; got: ${buf}`);
-        buf += decoder.decode(value, { stream: true });
-      }
-    };
-    await readUntil('event: hello');
-    const q = services.questions.ask(task.id, { question: 'Live?' }, actor);
-    await readUntil(`"type":"question.changed","projectId":"${task.projectId}","taskId":"${task.id}","questionId":"${q.id}"`);
-    ac.abort();
-    await reader.cancel().catch(() => {});
-  });
 });
 
 describe('messages over REST', () => {

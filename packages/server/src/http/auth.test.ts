@@ -31,7 +31,6 @@ function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: strin
     mcp,
     port: 4000,
     staticDir: opts.staticDir ?? '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
     auth,
     isLoopbackPeer: () => opts.loopback ?? false,
   });
@@ -52,21 +51,6 @@ const bearer = (t = TOKEN) => ({ authorization: `Bearer ${t}` });
 const login = (app: Hono, body: unknown, headers: Record<string, string> = {}) =>
   app.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 const mcpInit = { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } };
-
-async function readUntil(res: Response, needle: string): Promise<string> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-  const deadline = Date.now() + 3000;
-  while (!buf.includes(needle)) {
-    if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
-    const { value, done } = await reader.read();
-    if (done) throw new Error(`stream ended; got: ${buf}`);
-    buf += decoder.decode(value, { stream: true });
-  }
-  await reader.cancel().catch(() => {});
-  return buf;
-}
 
 describe('authGuard', () => {
   it('remote peer without token -> 401 with WWW-Authenticate on /api and /mcp', async () => {
@@ -150,15 +134,8 @@ describe('authGuard', () => {
     expect(res.headers.get('set-cookie')).toContain('Secure');
   });
 
-  it('cookie authenticates /api/events (SSE hello) but not /mcp', async () => {
+  it('cookie does not authenticate /mcp', async () => {
     const { app } = makeApp(token());
-    expect((await app.request('/api/events')).status).toBe(401);
-    const ac = new AbortController();
-    const sse = await app.request('/api/events', { headers: { cookie: `${AUTH_COOKIE}=${TOKEN}` }, signal: ac.signal });
-    expect(sse.status).toBe(200);
-    expect(await readUntil(sse, 'event: hello')).toContain('data: {"ok":true}');
-    ac.abort();
-
     const mcp = await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, cookie: `${AUTH_COOKIE}=${TOKEN}` } });
     expect(mcp.status).toBe(401);
   });

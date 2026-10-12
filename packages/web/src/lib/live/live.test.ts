@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AWM_WS_PROTOCOL, WS_HEARTBEAT_MS } from '@awm/shared';
 import type { ServerEvent, WsServerMessage } from '@awm/shared';
-import {
-  MAX_FAILED_UPGRADES,
-  chooseTransport,
-  createLiveConnection,
-  readTransportOverride,
-  resetSessionFallback,
-  subscriptionFor,
-} from './connection';
-import { createSseTransport } from './sse';
+import { createLiveConnection, subscriptionFor } from './connection';
 import { createBackoff } from './transport';
 import type { LiveStatus, LiveTransport, TransportHandlers } from './transport';
 import { WS_SILENCE_MS, createWsTransport, wsUrlFor } from './ws';
@@ -88,7 +80,6 @@ function wsTransport(handlers: TransportHandlers, extra: Partial<Parameters<type
 beforeEach(() => {
   vi.useFakeTimers();
   FakeSocket.instances = [];
-  resetSessionFallback();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -109,32 +100,6 @@ describe('helpers', () => {
   it('wsUrlFor follows the page protocol and host', () => {
     expect(wsUrlFor({ protocol: 'http:', host: 'localhost:4000' })).toBe('ws://localhost:4000/api/ws');
     expect(wsUrlFor({ protocol: 'https:', host: 'awm.example' })).toBe('wss://awm.example/api/ws');
-  });
-
-  it('chooseTransport: feature, session fallback, override', () => {
-    const base = { override: null, wsFeature: true, wsFailed: false, hasWebSocket: true };
-    expect(chooseTransport(base)).toBe('ws');
-    expect(chooseTransport({ ...base, wsFeature: false })).toBe('sse');
-    expect(chooseTransport({ ...base, wsFailed: true })).toBe('sse');
-    expect(chooseTransport({ ...base, hasWebSocket: false })).toBe('sse');
-    expect(chooseTransport({ ...base, override: 'sse' })).toBe('sse');
-    expect(chooseTransport({ ...base, wsFeature: false, wsFailed: true, override: 'ws' })).toBe('ws');
-  });
-
-  it('readTransportOverride accepts ws / sse only and survives a throwing storage', () => {
-    const storage = (v: string | null) => ({ getItem: () => v });
-    expect(readTransportOverride(storage('ws'))).toBe('ws');
-    expect(readTransportOverride(storage('sse'))).toBe('sse');
-    expect(readTransportOverride(storage('auto'))).toBeNull();
-    expect(readTransportOverride(storage(null))).toBeNull();
-    expect(readTransportOverride(null)).toBeNull();
-    expect(
-      readTransportOverride({
-        getItem: () => {
-          throw new Error('SecurityError');
-        },
-      }),
-    ).toBeNull();
   });
 
   it('subscriptionFor: a project page subscribes to its project, other pages to all', () => {
@@ -314,54 +279,14 @@ describe('createWsTransport', () => {
   });
 });
 
-class FakeEventSource {
-  static instances: FakeEventSource[] = [];
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  listeners: ((msg: { data: string }) => void)[] = [];
-  closed = false;
-  constructor(readonly url: string) {
-    FakeEventSource.instances.push(this);
-  }
-  addEventListener(_type: string, fn: (msg: { data: string }) => void) {
-    this.listeners.push(fn);
-  }
-  close() {
-    this.closed = true;
-  }
-}
-
-describe('createSseTransport', () => {
-  it('feeds change events and resyncs after a reconnect', () => {
-    FakeEventSource.instances = [];
-    const r = recorder();
-    const t = createSseTransport(r.handlers, {
-      EventSourceImpl: FakeEventSource as unknown as new (url: string) => EventSource,
-      random: () => 0.5,
-    });
-    t.connect();
-    const es = FakeEventSource.instances[0]!;
-    expect(es.url).toBe('/api/events');
-    es.onopen?.();
-    es.listeners.forEach((fn) => fn({ data: JSON.stringify(event('t1')) }));
-    expect(r.events).toEqual([event('t1')]);
-    es.onerror?.();
-    expect(es.closed).toBe(true);
-    vi.advanceTimersByTime(1000);
-    FakeEventSource.instances[1]!.onopen?.();
-    expect(r.resyncs()).toBe(1);
-    expect(r.statuses).toEqual(['connecting', 'open', 'closed', 'connecting', 'open']);
-    t.close();
-  });
-});
-
 describe('createLiveConnection', () => {
-  function stubTransport(kind: 'ws' | 'sse') {
-    const t: LiveTransport & { subs: unknown[]; connected: boolean; closed: boolean } = {
-      kind,
+  function stubTransport() {
+    const t: LiveTransport & { subs: unknown[]; connected: boolean; closed: boolean; retries: number } = {
+      kind: 'ws',
       subs: [],
       connected: false,
       closed: false,
+      retries: 0,
       connect() {
         this.connected = true;
       },
@@ -371,89 +296,61 @@ describe('createLiveConnection', () => {
       setSubscription(p) {
         this.subs.push(p);
       },
-      retryNow() {},
+      retryNow() {
+        this.retries++;
+      },
     };
     return t;
   }
 
-  function setup(features: Promise<{ ws: boolean } | null>, override: 'ws' | 'sse' | null = null) {
+  function setup() {
     const r = recorder();
     const created: ReturnType<typeof stubTransport>[] = [];
-    let upgradeFailed: (n: number) => void = () => {};
     const conn = createLiveConnection({
       handlers: r.handlers,
-      loadFeatures: () => features,
-      createWs: (_h, hooks) => {
-        upgradeFailed = hooks.onUpgradeFailed;
-        const t = stubTransport('ws');
+      createWs: () => {
+        const t = stubTransport();
         created.push(t);
         return t;
       },
-      createSse: () => {
-        const t = stubTransport('sse');
-        created.push(t);
-        return t;
-      },
-      readOverride: () => override,
-      hasWebSocket: true,
     });
-    return { conn, created, fail: (n: number) => upgradeFailed(n) };
+    return { conn, created, r };
   }
 
-  it('uses WS when meta.features.ws, with the current subscription', async () => {
-    const { conn, created } = setup(Promise.resolve({ ws: true }));
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('always uses the WebSocket, with the current subscription', async () => {
+    const { conn, created } = setup();
     conn.setSubscription(['p1']);
     await conn.start();
-    expect(created.map((t) => t.kind)).toEqual(['ws']);
+    expect(created).toHaveLength(1);
     expect(created[0]!.connected).toBe(true);
     expect(created[0]!.subs).toEqual([['p1']]);
     conn.setSubscription('*');
     expect(created[0]!.subs).toEqual([['p1'], '*']);
     expect(conn.transport).toBe('ws');
+    conn.retryNow();
+    expect(created[0]!.retries).toBe(1);
   });
 
-  it('uses SSE on an older server or when meta fails', async () => {
-    expect((await run(Promise.resolve(null))).map((t) => t.kind)).toEqual(['sse']);
-    expect((await run(Promise.reject(new Error('401')))).map((t) => t.kind)).toEqual(['sse']);
-    async function run(p: Promise<{ ws: boolean } | null>) {
-      const { conn, created } = setup(p);
-      await conn.start();
-      return created;
-    }
-  });
-
-  it(`falls back to SSE for the session after ${MAX_FAILED_UPGRADES} failed upgrades`, async () => {
-    const { conn, created, fail } = setup(Promise.resolve({ ws: true }));
-    conn.setSubscription(['p1']);
+  it('reports closed when the browser has no WebSocket', async () => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal('WebSocket', undefined);
+    const { conn, created, r } = setup();
     await conn.start();
-    fail(1);
-    fail(2);
-    expect(created).toHaveLength(1);
-    fail(3);
-    expect(created.map((t) => t.kind)).toEqual(['ws', 'sse']);
-    expect(created[0]!.closed).toBe(true);
-    expect(created[1]!.connected).toBe(true);
-    // A later connection in the same page session goes straight to SSE.
-    const again = setup(Promise.resolve({ ws: true }));
-    await again.conn.start();
-    expect(again.created.map((t) => t.kind)).toEqual(['sse']);
+    expect(created).toHaveLength(0);
+    expect(r.statuses).toEqual(['closed']);
   });
 
-  it('the override forces a transport (and a forced WS never falls back)', async () => {
-    const sse = setup(Promise.resolve({ ws: true }), 'sse');
-    await sse.conn.start();
-    expect(sse.created.map((t) => t.kind)).toEqual(['sse']);
-    const ws = setup(Promise.resolve(null), 'ws');
-    await ws.conn.start();
-    ws.fail(5);
-    expect(ws.created.map((t) => t.kind)).toEqual(['ws']);
-  });
-
-  it('close() before meta answered creates nothing', async () => {
-    const { conn, created } = setup(Promise.resolve({ ws: true }));
-    const started = conn.start();
+  it('close() before start creates nothing', async () => {
+    const { conn, created } = setup();
     conn.close();
-    await started;
+    await conn.start();
     expect(created).toHaveLength(0);
   });
 });

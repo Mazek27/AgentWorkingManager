@@ -80,8 +80,8 @@ const jsonRpcError = (message: string, status: number, headers: Record<string, s
     headers: { 'content-type': 'application/json', ...headers },
   });
 
-/** Long-lived live-update endpoints (SSE, WebSocket upgrade): exempt from the rate limiter (CONTRACT "Limits"). */
-const LIVE_PATHS = new Set(['/api/events', '/api/events/', '/api/ws', '/api/ws/']);
+/** Long-lived live-update endpoints (WebSocket upgrade): exempt from the rate limiter (CONTRACT "Limits"). */
+const LIVE_PATHS = new Set(['/api/ws', '/api/ws/']);
 
 /** Sweep expired entries every this many requests. */
 const SWEEP_EVERY = 1000;
@@ -105,7 +105,7 @@ export type RateLimiter = MiddlewareHandler & {
 
 /**
  * Fixed-window per-IP limiter (one instance per group, so `/api` and `/mcp` have separate counters). Counts a
- * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/events` (SSE), `GET /api/ws` (WebSocket), `GET /api/health` and loopback
+ * request before `next()` and never wraps the response body. Skips OPTIONS, `GET /api/ws` (WebSocket), `GET /api/health` and loopback
  * peers (unless `limitLoopback`). Over the limit: 429 + `Retry-After` (REST `{error, details}`, `/mcp` JSON-RPC
  * shaped). Every counted response carries `RateLimit-Limit` / `-Remaining` / `-Reset`.
  */

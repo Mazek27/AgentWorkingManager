@@ -3,7 +3,7 @@ export interface ServerLifecycle {
   /** True once the server is draining: `GET /api/health` answers 503 `draining`. */
   isDraining(): boolean;
   /**
-   * Aborted when the server stops accepting connections: open SSE streams end and `wait_for_answer` long polls return
+   * Aborted when the server stops accepting connections: `wait_for_answer` long polls return
    * their timed-out result, so clients reconnect / repeat the call (through the proxy, to the other instance).
    */
   readonly shutdown: AbortSignal;

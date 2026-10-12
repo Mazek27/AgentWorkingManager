@@ -36,7 +36,7 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 pnpm monorepo (`packages/*`):
 
 - `shared` - zod schemas and TS types; the single source of truth for the server/web contract. Must be built before the others (`pnpm build` handles the order).
-- `docs/CONTRACT.md` - REST/SSE/activity/status-rule contract. Update it together with any API change.
+- `docs/CONTRACT.md` - REST/WebSocket/activity/status-rule contract. Update it together with any API change.
 - Web UI rules: `packages/web/CLAUDE.md`; plugin script rules: `plugin/CLAUDE.md`.
 
 ## Tests

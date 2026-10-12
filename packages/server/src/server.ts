@@ -297,7 +297,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const httpServer = server as HttpServer;
   // WebSocket upgrades (`GET /api/ws`) go through the same Hono app (guards and all).
   app.ws.inject(httpServer);
-  // In-flight requests (an SSE stream counts until it ends), for the drain. Prepended so it runs before the Hono
+  // In-flight requests (an upgraded WebSocket is not one), for the drain. Prepended so it runs before the Hono
   // listener writes any header: while draining, responses carry `Connection: close`.
   let inFlight = 0;
   let onIdle: (() => void) | undefined;
@@ -390,7 +390,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       if (!opts.quiet) console.log(`[awm] draining: /api/health answers 503; closing the listener in ${drainDelayMs} ms`);
       if (drainDelayMs > 0) await new Promise((r) => setTimeout(r, drainDelayMs));
       const listenerClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
-      lifecycle.stop(); // ends SSE streams and wait_for_answer long polls
+      lifecycle.stop(); // ends wait_for_answer long polls
       // Upgraded sockets are not counted by inFlight nor closed by closeAllConnections: close them with 1012 so clients reconnect.
       const sockets = app.ws.hub.size;
       app.ws.hub.closeAll(WS_CLOSE_SERVICE_RESTART, 'server restarting');
