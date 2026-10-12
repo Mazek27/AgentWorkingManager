@@ -43,7 +43,6 @@ function makeApp(limits: Partial<LimitsConfig> = {}, opts: { ip?: string | (() =
     mcp,
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
     limits: { ...DEFAULT_LIMITS, ...limits },
     now: () => clock.t,
     clientIp: typeof ip === 'function' ? ip : () => ip,
@@ -239,17 +238,6 @@ describe('rate limit (REST)', () => {
     const strict = makeApp({ rateLimit: 1, rateLimitLoopback: true }, { ip: '127.0.0.1' });
     expect((await strict.app.request('/api/projects')).status).toBe(200);
     expect((await strict.app.request('/api/projects')).status).toBe(429);
-  });
-
-  it('does not count the SSE connect', async () => {
-    const { app } = makeApp({ rateLimit: 2 });
-    for (let i = 0; i < 7; i++) {
-      const res = await app.request('/api/events');
-      expect(res.status).toBe(200);
-      expect(res.headers.get('ratelimit-limit')).toBeNull();
-      await res.body?.cancel();
-    }
-    expect((await app.request('/api/projects')).status).toBe(200);
   });
 
   it('does not count or limit OPTIONS preflight', async () => {

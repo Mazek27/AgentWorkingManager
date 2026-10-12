@@ -133,22 +133,6 @@ describe('graceful shutdown', () => {
     ws.terminate();
   });
 
-  it('ends open SSE streams cleanly', async () => {
-    const server = await start();
-    const res = await fetch(`${server.url}/api/events`);
-    expect(res.status).toBe(200);
-    const reader = res.body!.getReader();
-    const hello = new TextDecoder().decode((await reader.read()).value);
-    expect(hello).toContain('event: hello');
-
-    const t0 = Date.now();
-    await server.close();
-    let done = false;
-    while (!done) ({ done } = await reader.read());
-    expect(done).toBe(true);
-    expect(Date.now() - t0).toBeLessThan(1000);
-  });
-
   it('returns an in-flight wait_for_answer early as timed out, then closes', async () => {
     const server = await start();
     const client = new Client({ name: 'awm-test', version: '0.0.0' });
