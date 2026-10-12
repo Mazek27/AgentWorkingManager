@@ -1,7 +1,10 @@
 // Subagents on the board: one subtask and one agentId per subagent of the session's current task.
 // - PreToolUse on Agent / Task: remembers the call's prompt / description / subagent_type in a pending file
 //   (SubagentStart carries no prompt).
-// - SubagentStart: claims the oldest pending call (same subagent_type first), creates a subtask titled after it,
+// - SubagentStart: claims its pending call: exactly the one named by Claude Code's `subagents/agent-<id>.meta.json`
+//   (toolUseId, polled briefly), else a guess (same subagent_type and description first, then the oldest) whose prompt
+//   is replaced by the subagent's own transcript prompt when that is already written; a mapping bound by a guess is
+//   checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it creates a subtask titled after it,
 //   registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the mapping, sets the subtask
 //   in_progress and tells the subagent its agentId and subtask.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
@@ -37,9 +40,12 @@ import {
   pendingDir,
   pendingPath,
   projectIdentity,
+  readSubagentMeta,
   removeSubagent,
   saveSubagent,
   sendOrQueue,
+  subagentFiles,
+  subagentPrompt,
   transcriptUsage,
 } from './lib.mjs';
 import { INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
@@ -50,6 +56,8 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 const PROMPT_MAX = 2000;
 const TITLE_MAX = 120;
 const REPORT_MAX = 2000;
+const META_WAIT_MS = 1500;
+const META_POLL_MS = 100;
 
 const errText = (err) => (err && err.message ? err.message : String(err));
 
@@ -98,11 +106,52 @@ function rememberCall(input) {
 }
 
 /**
- * Claims the pending call for a starting subagent: the oldest one whose subagentType equals `agentType`
- * (case-insensitive), else the oldest. Claimed = read, then deleted; a file another subagent deleted first
- * (ENOENT) is skipped. Returns the entry or null.
+ * Claude Code's `.meta.json` of the starting subagent (it names the Agent call's `toolUseId`). It is written around
+ * the time SubagentStart fires, so it is polled for up to META_WAIT_MS; null when the input has no transcript path
+ * or the file does not show up.
  */
-function claimPending(sessionId, agentType) {
+async function waitForMeta(input) {
+  if (!subagentFiles(input)) return null;
+  const until = Date.now() + META_WAIT_MS;
+  for (;;) {
+    const meta = readSubagentMeta(input);
+    if (meta && typeof meta.toolUseId === 'string') return meta;
+    if (Date.now() >= until) return meta;
+    await new Promise((r) => setTimeout(r, META_POLL_MS));
+  }
+}
+
+/** Claims the pending file of exactly this Agent call (`toolUseId`); null when it is not there (or already claimed). */
+function claimExact(sessionId, toolUseId) {
+  const file = pendingPath(sessionId, toolUseId);
+  let entry;
+  try {
+    entry = JSON.parse(readFileSync(file, 'utf8'));
+    unlinkSync(file);
+  } catch {
+    return null;
+  }
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
+/**
+ * Claims the pending call for a starting subagent. Exact when the subagent's meta names its Agent call
+ * (`{entry, exact: true}`). Otherwise a guess (parallel subagents can swap calls here; verifySubagent corrects the
+ * mapping later from the subagent's prompt): the oldest one whose subagentType equals `agentType`
+ * (case-insensitive) and whose description equals the meta's, then the oldest of that type, else the oldest.
+ * Claimed = read, then deleted; a file another subagent deleted first (ENOENT) is skipped. Returns
+ * `{entry, exact}` or null.
+ */
+function claimPending(sessionId, agentType, meta) {
+  if (meta && typeof meta.toolUseId === 'string' && meta.toolUseId) {
+    const entry = claimExact(sessionId, meta.toolUseId);
+    if (entry) return { entry, exact: true };
+  }
+  const guessed = guessPending(sessionId, agentType, meta && typeof meta.description === 'string' ? meta.description : '');
+  return guessed ? { entry: guessed, exact: false } : null;
+}
+
+function guessPending(sessionId, agentType, description) {
   const dir = pendingDir(sessionId);
   prunePending(dir);
   let names;
@@ -124,8 +173,9 @@ function claimPending(sessionId, agentType) {
   entries.sort((a, b) => time(a) - time(b) || a.file.localeCompare(b.file));
   const type = String(agentType || '').toLowerCase();
   const matching = type ? entries.filter((e) => String(e.subagentType || '').toLowerCase() === type) : [];
+  const described = description ? matching.filter((e) => e.description === description) : [];
   const rest = entries.filter((e) => !matching.includes(e));
-  for (const e of [...matching, ...rest]) {
+  for (const e of [...described, ...matching.filter((m) => !described.includes(m)), ...rest]) {
     try {
       unlinkSync(e.file);
     } catch (err) {
@@ -236,13 +286,20 @@ async function subagentStart(input) {
   if (!subagentId) return;
   const state = loadState(sessionId);
   const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
-  const pending = claimPending(sessionId, agentType);
+  const meta = await waitForMeta(input);
+  const claimed = claimPending(sessionId, agentType, meta);
+  let pending = claimed ? claimed.entry : null;
   // Light plugin agents: matched by agent_type, else by the subagent_type of the call (tolerant of the format).
   const light = lightAgentType(agentType) || lightAgentType(pending && pending.subagentType);
   if (light) {
     lightStart(light, state);
     return;
   }
+  // The subagent's own prompt (its transcript), when already written, beats a guessed pending call: parallel
+  // subagents starting at once can claim each other's call.
+  const prompt = claimed && claimed.exact ? null : subagentPrompt(input);
+  if (prompt !== null) pending = { ...(pending || {}), prompt: prompt.slice(0, PROMPT_MAX) };
+  const verified = Boolean((claimed && claimed.exact) || prompt !== null);
   const toolless = isToollessAgentType(agentType);
   const delegated = parseDelegateMarker(pending && pending.prompt);
   // Without a delegation marker the subagent becomes a step of the session's current task.
@@ -300,6 +357,8 @@ async function subagentStart(input) {
     title,
     startedAt: new Date().toISOString(),
     ...(delegated ? { delegated: true, role: delegated.role } : {}),
+    // Bound from the exact Agent call or the subagent's own prompt: verifySubagent need not check it again.
+    ...(verified ? { verified: true } : {}),
   });
 
   if (subtaskId) {
@@ -346,8 +405,9 @@ async function subagentStop(input) {
   const sub = loadSubagent(sessionId, subagentId);
   if (!sub) return;
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
+  // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {
-    if (sub.delegated) removeSubagent(sessionId, subagentId);
+    removeSubagent(sessionId, subagentId);
     return;
   }
   const agentId = sub.agentId || loadState(sessionId).agentId;
