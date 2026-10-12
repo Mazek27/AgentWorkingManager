@@ -100,7 +100,7 @@ describe('AgentsPage', () => {
     // Rows: waiting first, then live, idle, stale; each links somewhere sensible.
     const rows = [...html.matchAll(/<a [^>]*>/g)]
       .map((m) => m[0])
-      .filter((tag) => tag.includes('class="grid '))
+      .filter((tag) => tag.includes('class="absolute inset-0"'))
       .map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
     expect(rows).toEqual(['/inbox?question=q1', '/projects/p1/tasks/t1', '/projects/p1/tasks/t3', '/projects/p1/tasks/t4']);
     expect(html).toContain('Waiting on you');
@@ -112,7 +112,7 @@ describe('AgentsPage', () => {
     expect(html).toContain('2d ago');
   });
 
-  it('shows the role badge of agents that registered with a role', () => {
+  it('shows each agent role as an editable select (badge for a role, "no role" otherwise)', () => {
     const qc = seeded();
     qc.setQueryData(keys.agents(), [{ ...live, role: 'reviewer' }, idle]);
     const html = renderToStaticMarkup(
@@ -122,8 +122,9 @@ describe('AgentsPage', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(html).toContain('aria-label="Role: reviewer"');
-    expect(html.match(/aria-label="Role: /g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Role of main"');
+    expect(html).toMatch(/aria-label="Role of main"[\s\S]*?>reviewer</);
+    expect(html).toMatch(/aria-label="Role of docs-writer"[\s\S]*?>no role</);
   });
 
   it('filters rows by ?state=', () => {
