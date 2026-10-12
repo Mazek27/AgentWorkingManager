@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Question, TaskRef } from '@awm/shared';
 import { QuestionsBanner } from './QuestionsBanner';
-import { inboxQuestionHref } from '@/lib/hrefs';
+import { inboxQuestionHref } from '@/lib/nav/hrefs';
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({
   id,

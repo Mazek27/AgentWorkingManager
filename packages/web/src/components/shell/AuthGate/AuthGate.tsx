@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
-import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT, hashWithoutToken, tokenFromHash } from '@/lib/auth';
+import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT, hashWithoutToken, tokenFromHash } from '@/lib/agents/auth';
 import { TokenForm } from './TokenForm';
 import { login } from './login';
 

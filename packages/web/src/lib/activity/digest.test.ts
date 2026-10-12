@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectDigestSettings, Webhook } from '@awm/shared';
-import { previewRuns } from '@/lib/schedules';
+import { previewRuns } from '@/lib/projects/schedules';
 import {
   EMPTY_DIGEST_PARAMS,
   canSubmitDigest,

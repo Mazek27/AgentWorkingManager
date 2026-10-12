@@ -9,20 +9,23 @@ export interface AddLinksVars {
   projectId: string;
   files?: string[];
   commits?: string[];
+  /** Pull request URLs (task only: never with `subtaskId`). */
+  prs?: string[];
   subtaskId?: string;
 }
 
-/** Appends linked files/commits to a task (or its subtask); the server returns the TaskDetail. */
+/** Appends linked files/commits (and, on a task, PR URLs) to a task (or its subtask); the server returns the TaskDetail. */
 export function useAddLinks() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ taskId, files, commits, subtaskId }: AddLinksVars) =>
+    mutationFn: ({ taskId, files, commits, prs, subtaskId }: AddLinksVars) =>
       apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
         method: 'POST',
         ...jsonBody({
           ...(subtaskId ? { subtaskId } : {}),
           ...(files && files.length > 0 ? { files } : {}),
           ...(commits && commits.length > 0 ? { commits } : {}),
+          ...(prs && prs.length > 0 ? { prs } : {}),
         }),
       }),
     onSuccess: (task) => {

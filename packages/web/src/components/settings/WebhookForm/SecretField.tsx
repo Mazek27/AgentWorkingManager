@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Webhook } from '@awm/shared';
-import { copyText } from '@/lib/clipboard';
-import { generateSecret } from '@/lib/webhooks';
+import { copyText } from '@/lib/browser/clipboard';
+import { generateSecret } from '@/lib/projects/webhooks';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { legendClass, type WebhookFieldProps } from './fieldProps';

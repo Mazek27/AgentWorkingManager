@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTaskEditPatch, canSaveDraft, normalizeDraft, normalizeNotes } from '@/lib/taskEdit';
+import { buildTaskEditPatch, canSaveDraft, normalizeDraft, normalizeNotes } from './taskEdit';
 
 describe('task edit helpers', () => {
   const base = { title: 'Title', description: 'Body' };

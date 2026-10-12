@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { Timeline } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
-import { timelineSearch, type TimelineRange } from '@/lib/timeline';
+import { timelineSearch, type TimelineRange } from '@/lib/activity/timeline';
 
 /**
  * Session timeline (`GET /api/projects/:id/timeline`) for a range ending now; `from` is computed at fetch time

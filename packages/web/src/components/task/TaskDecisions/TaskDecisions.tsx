@@ -6,8 +6,8 @@ import { DecisionDialogs, useDecisionDialogs } from '@/components/decisions/Deci
 import { DecisionRow } from '@/components/decisions/DecisionRow';
 import { TaskSection } from '@/components/task/TaskSection';
 import { Card } from '@/components/ui/Card';
-import { visibleDecisions } from '@/lib/decisions';
-import { projectTabHref } from '@/lib/nav';
+import { visibleDecisions } from '@/lib/projects/decisions';
+import { projectTabHref } from '@/lib/nav/nav';
 
 /**
  * "Decisions from this task": the decisions (ADRs) whose `taskId` is this task, newest first, with the same actions

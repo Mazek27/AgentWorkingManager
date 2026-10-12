@@ -1,5 +1,5 @@
-import { UNAUTHORIZED_EVENT } from '@/lib/auth';
-import { OFFLINE_HEADER, offlineStore } from '@/lib/offline';
+import { UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { OFFLINE_HEADER, offlineStore } from '@/lib/browser/offline';
 
 export class ApiError extends Error {
   readonly status: number;

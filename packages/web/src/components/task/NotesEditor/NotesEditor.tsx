@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
-import { editorKeyDown } from '@/lib/editorKeys';
-import { normalizeNotes } from '@/lib/taskEdit';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
+import { normalizeNotes } from '@/lib/tasks/taskEdit';
 
 export interface NotesEditorProps {
   notes: string | null;

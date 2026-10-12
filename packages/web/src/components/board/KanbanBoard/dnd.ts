@@ -1,8 +1,8 @@
 import type { Status } from '@awm/shared';
 import { closestCorners, pointerWithin, type CollisionDetection, type DndContextProps, type UniqueIdentifier } from '@dnd-kit/core';
 import { COLUMN_PREFIX } from '@/components/board/KanbanColumn';
-import { columnOf, type BoardColumns, type CardMove } from '@/lib/board';
-import { STATUS_ORDER, statusLabel } from '@/lib/status';
+import { columnOf, type BoardColumns, type CardMove } from '@/lib/tasks/board';
+import { STATUS_ORDER, statusLabel } from '@/lib/tasks/status';
 
 /** Sends one board move (`POST /api/tasks/:id/move`, optimistic); `onSettled` runs when the request is done. */
 export type SubmitMove = (move: CardMove, onSettled?: () => void) => void;

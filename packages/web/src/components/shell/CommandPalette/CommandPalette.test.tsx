@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type SearchHit } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
-import { paletteGroups } from '@/lib/search';
+import { paletteGroups } from '@/lib/nav/search';
 import { CommandPalette, SearchButton } from './CommandPalette';
 import { PaletteResults, optionId } from './PaletteResults';
 import { TaskActionsView, type TaskActionsHandle } from './TaskActionsView';

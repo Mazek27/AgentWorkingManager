@@ -1,6 +1,6 @@
 import type { TimeTravelBoard } from '@awm/shared';
 import { countLabel } from '@/lib/format';
-import { fieldsText, restoreScope } from '@/lib/timeTravel';
+import { fieldsText, restoreScope } from '@/lib/tasks/timeTravel';
 
 /** What a restore writes and what it leaves (the body of RestoreBoardDialog). */
 export function RestorePlanSummary({ plan }: { plan: TimeTravelBoard['restore'] }) {

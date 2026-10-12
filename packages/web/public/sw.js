@@ -1,5 +1,5 @@
 /* AWM service worker (CONTRACT "Web Push"): Web Push notifications and a read-only offline copy of the board.
- * Plain JS served as-is from `public/` (not bundled); registered by `src/lib/serviceWorker.ts` in production builds.
+ * Plain JS served as-is from `public/` (not bundled); registered by `src/lib/browser/serviceWorker.ts` in production builds.
  *
  * - push: shows the server's PushPayload `{kind, title, body, tag, url}`; the tag dedupes against the in-tab
  *   notification of the same activity.

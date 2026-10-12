@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
-import { parseRepoInput } from '@/lib/github';
+import { parseRepoInput } from '@/lib/links/github';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';

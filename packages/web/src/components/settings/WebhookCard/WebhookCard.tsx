@@ -4,7 +4,7 @@ import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useTick } from '@/hooks/useTick';
 import { cn } from '@/lib/utils';
-import { FORMAT_LABELS, WEBHOOK_STATUS_TONES, webhookMetaLine, webhookStatus, webhookStatusLabel } from '@/lib/webhooks';
+import { FORMAT_LABELS, WEBHOOK_STATUS_TONES, webhookMetaLine, webhookStatus, webhookStatusLabel } from '@/lib/projects/webhooks';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { Badge } from '@/components/ui/Badge';

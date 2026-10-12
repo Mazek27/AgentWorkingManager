@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
-import { taskHref } from '@/lib/hrefs';
+import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
 /**

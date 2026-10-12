@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setEditorPrefs } from '@/hooks/useEditorPrefs';
-import { DEFAULT_EDITOR_PREFS } from '@/lib/editor';
+import { DEFAULT_EDITOR_PREFS } from '@/lib/links/editor';
 import { renderStatic } from '@/test/renderStatic';
 import { LinkList } from './LinkList';
 
@@ -110,5 +110,12 @@ describe('LinkList', () => {
     expect(onlyPrs).toContain('PR #12');
     expect(onlyPrs).toContain('No linked commits.');
     expect(renderStatic(<LinkList {...links} project={project} />)).not.toContain('Pull requests');
+  });
+
+  it('adds an unlink button per PR chip (disabled while removing) only with onRemovePr', () => {
+    const pr = 'https://github.com/o/r/pull/12';
+    const html = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} removing onRemovePr={() => {}} />);
+    expect(html).toMatch(/<button[^>]*aria-label="Unlink https:\/\/github.com\/o\/r\/pull\/12"[^>]*disabled=""/);
+    expect(renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />)).not.toContain(`Unlink ${pr}`);
   });
 });

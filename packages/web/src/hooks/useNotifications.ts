@@ -11,9 +11,9 @@ import {
   notifySupport,
   savePrefs,
   shouldShow,
-} from '@/lib/notify';
-import type { NotificationPrefs, NotificationSpec, NotifySupport } from '@/lib/notify';
-import { beep } from '@/lib/sound';
+} from '@/lib/inbox/notify';
+import type { NotificationPrefs, NotificationSpec, NotifySupport } from '@/lib/inbox/notify';
+import { beep } from '@/lib/inbox/sound';
 import { subscribeLiveEvents } from './useLiveUpdates';
 
 // ---------------------------------------------------------------------------

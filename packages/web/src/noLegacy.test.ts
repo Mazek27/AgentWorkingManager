@@ -63,8 +63,16 @@ describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
     expect(offenders(all, LEGACY_IMPORT)).toEqual([]);
   });
 
-  it('components and pages import across folders with @/ (no ../)', () => {
-    expect(offenders(under(all, 'components', 'pages'), PARENT_IMPORT)).toEqual([]);
+  it('components, pages and lib import across folders with @/ (no ../)', () => {
+    expect(offenders(under(all, 'components', 'pages', 'lib'), PARENT_IMPORT)).toEqual([]);
+  });
+
+  it('src/lib holds domain folders only (plus utils.ts for shadcn cn())', () => {
+    const loose = fs
+      .readdirSync(path.join(src, 'lib'), { withFileTypes: true })
+      .filter((e) => !e.isDirectory() && !/^utils(\.test)?\.ts$/.test(e.name))
+      .map((e) => e.name);
+    expect(loose).toEqual([]);
   });
 
   it('every component and page folder has an index.ts', () => {

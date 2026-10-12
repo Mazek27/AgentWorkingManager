@@ -6,7 +6,7 @@ import { DecisionForm, decisionFormTitle, type DecisionFormTarget } from '@/comp
 import type { DecisionRowActions } from '@/components/decisions/DecisionRow';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { useConfirm, type Confirm } from '@/hooks/useConfirm';
-import { acceptText, rejectText } from '@/lib/decisions';
+import { acceptText, rejectText } from '@/lib/projects/decisions';
 
 export interface Verdict {
   decision: Decision;

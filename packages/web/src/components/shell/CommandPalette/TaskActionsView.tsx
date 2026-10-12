@@ -9,8 +9,8 @@ import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { MutationError } from '@/components/common/MutationError';
 import { selectedRowClass } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
-import { taskPath } from '@/lib/hrefs';
-import { filterActions, taskActions, toggleLabel, type TaskAction } from '@/lib/search';
+import { taskPath } from '@/lib/nav/hrefs';
+import { filterActions, taskActions, toggleLabel, type TaskAction } from '@/lib/nav/search';
 import { cn } from '@/lib/utils';
 import { optionId } from './PaletteResults';
 

@@ -7,8 +7,8 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
-import { editorKeyDown } from '@/lib/editorKeys';
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDraft } from '@/lib/taskEdit';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDraft } from '@/lib/tasks/taskEdit';
 
 /**
  * Edit mode of the task page header: title input + description textarea with Save / Cancel. The draft and the base

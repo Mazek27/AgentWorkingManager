@@ -5,8 +5,8 @@ import type { Status } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
-import type { WipStatus } from '@/lib/priority';
-import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import type { WipStatus } from '@/lib/tasks/priority';
+import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
 /** dnd-kit droppable id of a board column (task ids are nanoids, so the prefix cannot clash). */

@@ -4,7 +4,7 @@ import { useRestoreSubtask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Button } from '@/components/ui/Button';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 
 /** A deleted subtask of a live task in the trash: title `in <task link>`, deleted time, Restore. */
 export function TrashSubtaskRow({ subtask, projectId, now }: { subtask: DeletedSubtask; projectId: string; now: number }) {

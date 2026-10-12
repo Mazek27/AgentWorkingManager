@@ -1,6 +1,6 @@
 import { LinkAnchor } from '@/components/task/LinkAnchor';
-import { commitLink, shortSha } from '@/lib/links';
-import type { LinkProject } from '@/lib/links';
+import { commitLink, shortSha } from '@/lib/links/links';
+import type { LinkProject } from '@/lib/links/links';
 
 /**
  * The latest linked commit of a subtask as a short SHA (a link to the repository host when the project has a

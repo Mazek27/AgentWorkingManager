@@ -10,8 +10,8 @@ import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useTick } from '@/hooks/useTick';
-import { latestQuestionByTask, questionsByAgent } from '@/lib/inbox';
-import { currentTaskByAgent, groupOverviewTasks, overviewTileCounts, visibleAgents } from '@/lib/overview';
+import { latestQuestionByTask, questionsByAgent } from '@/lib/inbox/inbox';
+import { currentTaskByAgent, groupOverviewTasks, overviewTileCounts, visibleAgents } from '@/lib/projects/overview';
 
 /**
  * Cross-project dashboard: four stat tiles, then the tasks that need the human / are blocked / are in progress as

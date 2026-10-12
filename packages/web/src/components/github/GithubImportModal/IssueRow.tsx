@@ -1,6 +1,6 @@
 import type { GithubIssueSummary } from '@awm/shared';
 import { Link } from 'react-router';
-import { taskPath } from '@/lib/hrefs';
+import { taskPath } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
 /** One issue of the picker: checkbox (checked and disabled once imported), number, title, labels, task link. */

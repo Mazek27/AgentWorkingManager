@@ -6,8 +6,8 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { DECISION_STATUS_TONE, decisionAnchor, supersessionText } from '@/lib/decisions';
-import { taskPath } from '@/lib/hrefs';
+import { DECISION_STATUS_TONE, decisionAnchor, supersessionText } from '@/lib/projects/decisions';
+import { taskPath } from '@/lib/nav/hrefs';
 
 export interface DecisionRowActions {
   onAccept: () => void;

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ServerEventSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
 import { createInvalidationBatcher } from '@/api/invalidate';
-import { AUTHORIZED_EVENT } from '@/lib/auth';
+import { AUTHORIZED_EVENT } from '@/lib/agents/auth';
 
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 

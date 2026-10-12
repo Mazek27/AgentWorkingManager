@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
 import { DeleteTaskButton } from '@/components/tasks/DeleteTaskButton';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
-import { taskHref } from '@/lib/hrefs';
+import { taskHref } from '@/lib/nav/hrefs';
 import { PriorityStripe } from '@/components/tasks/PriorityStripe';
 import { TaskCardFooter } from './TaskCardFooter';
 
