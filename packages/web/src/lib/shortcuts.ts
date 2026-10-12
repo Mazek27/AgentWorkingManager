@@ -118,6 +118,7 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string[]; action: string; where: s
   { keys: ['h', 'l'], action: 'Select in the previous / next column', where: 'Board' },
   { keys: ['o', 'Enter'], action: 'Open the selected task, project or question', where: 'List, Board, Projects, Inbox' },
   { keys: ['n'], action: 'New task (New project on the Projects page)', where: 'List, Board, Projects' },
+  { keys: ['Ctrl+K'], action: 'Search everything: tasks, handoffs, subtasks, notes, messages, projects (Cmd+K on macOS)', where: 'Anywhere' },
   { keys: ['/'], action: 'Focus the task search', where: 'List, Board' },
   { keys: ['t'], action: 'Open the Timeline tab', where: 'List, Board' },
   { keys: ['g'], action: 'Open the Graph tab (dependencies)', where: 'List, Board' },

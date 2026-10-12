@@ -1,6 +1,117 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { canonicalTimeZone } from '@awm/shared';
 
+/**
+ * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
+ * expressions). The SELECT always has a WHERE: SQLite needs one before ON CONFLICT in an INSERT ... SELECT.
+ */
+const searchUpsert = (kind: string, ref: string, project: string, task: string, title: string, body: string, when = 'true') => `
+  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT '${kind}', ${ref}, ${project}, ${task}, ${title}, ${body} WHERE ${when}
+  ON CONFLICT (kind, ref_id) DO UPDATE SET
+    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;`;
+
+/** Whitespace `trim` strips around the joined search text (tab, newlines, space). */
+const WS = 'char(9, 10, 13, 32)';
+
+/** The searchable text of a task handoff (`summary` JSON: changed + remaining); '' when absent or not valid JSON. */
+const handoffText = (row: string) =>
+  `(CASE WHEN json_valid(${row}.summary) THEN trim(coalesce(json_extract(${row}.summary, '$.changed'), '') || char(10) || coalesce(json_extract(${row}.summary, '$.remaining'), ''), ${WS}) ELSE '' END)`;
+
+const taskBody = (row: string) => `trim(coalesce(${row}.description, '') || char(10) || coalesce(${row}.notes, ''), ${WS})`;
+const projectOfTask = (taskId: string) => `(SELECT project_id FROM tasks WHERE id = ${taskId})`;
+
+/** Index statements for one task row (`new`): the task document, and the handoff document when it has text. */
+const indexTask = (row: string) => `
+  ${searchUpsert('task', `${row}.id`, `${row}.project_id`, `${row}.id`, `${row}.title`, taskBody(row))}
+  DELETE FROM search_docs WHERE kind = 'handoff' AND ref_id = ${row}.id AND ${handoffText(row)} = '';
+  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'handoff', ${row}.id, ${row}.project_id, ${row}.id, ${row}.title, ${handoffText(row)} WHERE ${handoffText(row)} <> ''
+  ON CONFLICT (kind, ref_id) DO UPDATE SET
+    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;`;
+
+const SEARCH_INDEX_SQL = `
+CREATE TABLE IF NOT EXISTS search_docs (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  ref_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  UNIQUE (kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS search_docs_task_idx ON search_docs (task_id);
+CREATE INDEX IF NOT EXISTS search_docs_project_idx ON search_docs (project_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+  title, body, content = 'search_docs', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
+);
+CREATE TRIGGER IF NOT EXISTS search_docs_ai AFTER INSERT ON search_docs BEGIN
+  INSERT INTO search_index (rowid, title, body) VALUES (new.id, new.title, new.body);
+END;
+CREATE TRIGGER IF NOT EXISTS search_docs_ad AFTER DELETE ON search_docs BEGIN
+  INSERT INTO search_index (search_index, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+END;
+CREATE TRIGGER IF NOT EXISTS search_docs_au AFTER UPDATE ON search_docs BEGIN
+  INSERT INTO search_index (search_index, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+  INSERT INTO search_index (rowid, title, body) VALUES (new.id, new.title, new.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_tasks_ai AFTER INSERT ON tasks BEGIN${indexTask('new')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_tasks_au AFTER UPDATE OF title, description, notes, summary, project_id ON tasks BEGIN${indexTask('new')}
+  UPDATE search_docs SET project_id = new.project_id WHERE task_id = new.id AND project_id <> new.project_id;
+END;
+CREATE TRIGGER IF NOT EXISTS search_tasks_ad AFTER DELETE ON tasks BEGIN
+  DELETE FROM search_docs WHERE task_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_subtasks_ai AFTER INSERT ON subtasks BEGIN${searchUpsert('subtask', 'new.id', projectOfTask('new.task_id'), 'new.task_id', 'new.title', "coalesce(new.notes, '')")}
+END;
+CREATE TRIGGER IF NOT EXISTS search_subtasks_au AFTER UPDATE OF title, notes, task_id ON subtasks BEGIN${searchUpsert('subtask', 'new.id', projectOfTask('new.task_id'), 'new.task_id', 'new.title', "coalesce(new.notes, '')")}
+END;
+CREATE TRIGGER IF NOT EXISTS search_subtasks_ad AFTER DELETE ON subtasks BEGIN
+  DELETE FROM search_docs WHERE kind = 'subtask' AND ref_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_note_entries_ai AFTER INSERT ON note_entries BEGIN${searchUpsert('note', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_note_entries_au AFTER UPDATE OF body ON note_entries BEGIN${searchUpsert('note', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_note_entries_ad AFTER DELETE ON note_entries BEGIN
+  DELETE FROM search_docs WHERE kind = 'note' AND ref_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_messages_ai AFTER INSERT ON messages BEGIN${searchUpsert('message', 'new.id', 'new.project_id', 'NULL', "''", 'new.text')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_messages_ad AFTER DELETE ON messages BEGIN
+  DELETE FROM search_docs WHERE kind = 'message' AND ref_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_project_notes_ai AFTER INSERT ON project_notes BEGIN${searchUpsert('project_notes', 'new.project_id', 'new.project_id', 'NULL', "''", 'new.text', "new.text <> ''")}
+END;
+CREATE TRIGGER IF NOT EXISTS search_project_notes_au AFTER UPDATE OF text ON project_notes BEGIN
+  DELETE FROM search_docs WHERE kind = 'project_notes' AND ref_id = new.project_id AND new.text = '';${searchUpsert('project_notes', 'new.project_id', 'new.project_id', 'NULL', "''", 'new.text', "new.text <> ''")}
+END;
+CREATE TRIGGER IF NOT EXISTS search_project_notes_ad AFTER DELETE ON project_notes BEGIN
+  DELETE FROM search_docs WHERE kind = 'project_notes' AND ref_id = old.project_id;
+END;
+
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'task', t.id, t.project_id, t.id, t.title, ${taskBody('t')} FROM tasks t;
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'handoff', t.id, t.project_id, t.id, t.title, ${handoffText('t')} FROM tasks t WHERE ${handoffText('t')} <> '';
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'subtask', s.id, t.project_id, s.task_id, s.title, coalesce(s.notes, '') FROM subtasks s JOIN tasks t ON t.id = s.task_id;
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'note', n.id, t.project_id, n.task_id, '', n.body FROM note_entries n JOIN tasks t ON t.id = n.task_id;
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'message', m.id, m.project_id, NULL, '', m.text FROM messages m;
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'project_notes', p.project_id, p.project_id, NULL, '', p.text FROM project_notes p WHERE p.text <> '';
+`;
+
 export interface Migration {
   id: string;
   /** DDL, run in the migration's IMMEDIATE transaction. */
@@ -660,5 +771,13 @@ ALTER TABLE questions ADD COLUMN to_user_id TEXT REFERENCES users(id);
 ALTER TABLE questions ADD COLUMN answered_by_user_id TEXT REFERENCES users(id);
 ALTER TABLE messages ADD COLUMN from_user_id TEXT REFERENCES users(id);
 `,
+  },
+  {
+    // Search index (CONTRACT "Search"): one `search_docs` row per searchable thing, an FTS5 external-content table over
+    // it, and triggers on the source tables, so every writer (services, time travel, purge, the previous release during
+    // a blue/green deploy) keeps it current. Additive (expand-safe): new tables and triggers only, then a backfill.
+    // `search_docs.id` is an INTEGER PRIMARY KEY because VACUUM may renumber the rowids of the text-keyed sources.
+    id: '0035_search_index',
+    sql: SEARCH_INDEX_SQL,
   },
 ];

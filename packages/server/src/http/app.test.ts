@@ -17,6 +17,7 @@ import {
   ProjectDigestSchema,
   ProjectDigestSettingsSchema,
   ScheduleSchema,
+  SearchResultSchema,
   ServerEventSchema,
   TimelineSchema,
   type Decision,
@@ -1966,6 +1967,23 @@ describe('move over REST', () => {
     const res = await app.request(`/api/tasks/${t.id}`);
     const got = ((await res.json()) as { subtasks: { id: string }[] }).subtasks.map((s) => s.id);
     expect(got).toEqual([...ids].sort());
+  });
+});
+
+describe('GET /api/search', () => {
+  it('searches across projects, validates against SearchResultSchema and rejects a bad query', async () => {
+    const a = services.agents.register({ name: 'alice', project: 'alpha' });
+    const b = services.agents.register({ name: 'bob', project: 'beta' });
+    services.tasks.create({ projectId: a.project.id, title: 'Tapir in alpha' });
+    services.tasks.create({ projectId: b.project.id, title: 'Tapir in beta' });
+    const res = await app.request('/api/search?q=tapir');
+    expect(res.status).toBe(200);
+    const body = SearchResultSchema.parse(await res.json());
+    expect(body.results.map((h) => h.projectName).sort()).toEqual(['alpha', 'beta']);
+    const one = SearchResultSchema.parse(await (await app.request(`/api/search?q=tapir&projectId=${b.project.id}&limit=5`)).json());
+    expect(one.results.map((h) => h.projectName)).toEqual(['beta']);
+    expect((await app.request('/api/search?q=')).status).toBe(400);
+    expect((await app.request('/api/search?q=tapir&limit=500')).status).toBe(400);
   });
 });
 

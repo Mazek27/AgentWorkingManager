@@ -67,6 +67,10 @@ export const keys = {
    * prefix: a new upload has a new version number (the meta in TaskDetail changes) and therefore a new key.
    */
   document: (documentId: string, version: number) => ['document', documentId, version] as const,
+  /** Every search of the command palette (refetched after a palette action changes a task). */
+  searches: () => ['search'] as const,
+  /** Full-text search across projects (`GET /api/search?q=`): child of searches(). */
+  search: (q: string) => ['search', q] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */

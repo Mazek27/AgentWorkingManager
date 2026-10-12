@@ -1,0 +1,97 @@
+import { SEARCH_MARK_END, SEARCH_MARK_START, type SearchHit, type SearchQuery, type SearchResult, type Status } from '@awm/shared';
+import type { ServiceContext } from './context.js';
+
+export type SearchService = ReturnType<typeof createSearchService>;
+
+/** bm25 column weights of `search_index` (title, body): a hit in a title ranks well above one in the text. */
+const TITLE_WEIGHT = 10;
+const BODY_WEIGHT = 1;
+/** Tokens around a match in `snippet`. */
+const SNIPPET_TOKENS = 16;
+
+/** Looks like an AWM id (nanoid), optionally written as `#id`: also matched exactly against task ids. */
+const ID_RE = /^#?([A-Za-z0-9_-]{8,32})$/;
+
+/**
+ * The user's words as an FTS5 query: every word must match (AND), each as a quoted prefix (`"word"*`), so FTS5 syntax
+ * in the input (`OR`, `NEAR`, `-`, `:`, `*`, quotes) is plain text. Words without a letter or digit are dropped (the
+ * tokenizer would leave nothing of them). Returns null when no word is left.
+ */
+export function ftsQuery(q: string): string | null {
+  const words = q
+    .split(/\s+/)
+    .map((w) => w.replaceAll('"', ''))
+    .filter((w) => /[\p{L}\p{N}]/u.test(w));
+  return words.length ? words.map((w) => `"${w}"*`).join(' ') : null;
+}
+
+interface HitRow {
+  kind: SearchHit['kind'];
+  id: string;
+  projectId: string;
+  projectName: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  taskStatus: Status | null;
+  archivedAt: string | null;
+  title: string;
+  snippet: string;
+  fromName: string | null;
+}
+
+/** FTS5 `snippet` falls back to the start of the text when only the title matched: such a snippet is dropped. */
+const toHit = ({ archivedAt, snippet, ...row }: HitRow): SearchHit => ({
+  ...row,
+  snippet: snippet.includes(SEARCH_MARK_START) ? snippet : '',
+  archived: archivedAt !== null,
+});
+
+/**
+ * Global full-text search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
+ * tasks, handoffs, subtasks, note entries, messages and project notes. Pure read: no activity, no events. Hits of
+ * deleted tasks and subtasks are left out; archived tasks are kept (flagged).
+ */
+export function createSearchService(ctx: ServiceContext) {
+  const sqlite = ctx.db.$client;
+
+  const select = `
+    SELECT d.kind AS kind, d.ref_id AS id, d.project_id AS projectId, p.name AS projectName, d.task_id AS taskId,
+      t.title AS taskTitle, t.status AS taskStatus, t.archived_at AS archivedAt,
+      highlight(search_index, 0, :start, :end) AS title,
+      snippet(search_index, 1, :start, :end, '…', ${SNIPPET_TOKENS}) AS snippet,
+      CASE WHEN d.kind = 'message' THEN m.from_name END AS fromName
+    FROM search_index
+    JOIN search_docs d ON d.id = search_index.rowid
+    JOIN projects p ON p.id = d.project_id
+    LEFT JOIN tasks t ON t.id = d.task_id
+    LEFT JOIN subtasks s ON d.kind = 'subtask' AND s.id = d.ref_id
+    LEFT JOIN messages m ON d.kind = 'message' AND m.id = d.ref_id
+    WHERE search_index MATCH :match
+      AND (d.task_id IS NULL OR t.deleted_at IS NULL)
+      AND (s.id IS NULL OR s.deleted_at IS NULL)
+      AND (:projectId IS NULL OR d.project_id = :projectId)
+    ORDER BY bm25(search_index, ${TITLE_WEIGHT}, ${BODY_WEIGHT})
+    LIMIT :limit`;
+
+  const byId = `
+    SELECT 'task' AS kind, t.id AS id, t.project_id AS projectId, p.name AS projectName, t.id AS taskId,
+      t.title AS taskTitle, t.status AS taskStatus, t.archived_at AS archivedAt, t.title AS title, '' AS snippet,
+      NULL AS fromName
+    FROM tasks t JOIN projects p ON p.id = t.project_id
+    WHERE t.id = :id AND t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)`;
+
+  function search({ q, limit, projectId }: SearchQuery): SearchResult {
+    const params = { start: SEARCH_MARK_START, end: SEARCH_MARK_END, projectId: projectId ?? null, limit };
+    return sqlite.transaction(() => {
+      const idMatch = ID_RE.exec(q);
+      const exact = idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId }) as HitRow[]) : [];
+      const match = ftsQuery(q);
+      const found = match ? (sqlite.prepare(select).all({ ...params, match }) as HitRow[]) : [];
+      // The task named by its id comes first; its own FTS hit (if any) is not repeated.
+      const rest = found.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id));
+      return { query: q, results: [...exact, ...rest].slice(0, limit).map(toHit) };
+    })();
+  }
+
+  return { search };
+}
