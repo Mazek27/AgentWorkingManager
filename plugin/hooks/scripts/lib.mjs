@@ -1020,12 +1020,13 @@ const tokenCount = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 
 /**
  * Token usage in a Claude Code transcript (JSONL, streamed line by line): the `type: 'assistant'` lines with
  * `message.usage` whose `timestamp` lies in [fromIso, toIso] (every such line when fromIso is null: subagent
- * transcripts), except sidechain lines (`isSidechain: true`), de-duplicated by `message.id` (Claude Code writes one
+ * transcripts), except sidechain lines (`isSidechain: true`) unless `sidechain` is true (a subagent's own transcript
+ * marks every line as sidechain), de-duplicated by `message.id` (Claude Code writes one
  * line per content block; the largest count per field wins). Resolves to `{inputTokens (input + cache creation),
  * outputTokens, cacheReadTokens}`, or null when the file is missing, larger than `maxBytes` (500 MB), unreadable or
  * has no such line (tokens unknown). Never rejects.
  */
-export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) {
+export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCRIPT_MAX_BYTES, sidechain = false } = {}) {
   if (!path) return null;
   const windowed = fromIso !== null && fromIso !== undefined;
   const fromMs = windowed ? Date.parse(fromIso) : -Infinity;
@@ -1043,7 +1044,7 @@ export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCR
       } catch {
         continue;
       }
-      if (!entry || entry.type !== 'assistant' || entry.isSidechain === true || !entry.message) continue;
+      if (!entry || entry.type !== 'assistant' || (entry.isSidechain === true && !sidechain) || !entry.message) continue;
       const usage = entry.message.usage;
       if (!usage || typeof usage !== 'object') continue;
       if (windowed) {
