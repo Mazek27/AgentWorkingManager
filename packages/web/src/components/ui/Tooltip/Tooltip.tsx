@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext } from 'react';
+import { createContext, isValidElement, useContext, useRef } from 'react';
 import type { ComponentProps, FocusEvent, ReactElement, ReactNode } from 'react';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
@@ -88,14 +88,22 @@ export interface TipProps {
    * (a disabled button receives no pointer events, so the tooltip would never open).
    */
   wrap?: boolean;
+  /**
+   * Keep the bubble open when the trigger is clicked (Radix closes it on pointerdown and click), so a label that
+   * changes on click (e.g. "Copy link" -> "Copied") is seen. Prevents the default of the trigger's pointerdown/click.
+   */
+  keepOpenOnClick?: boolean;
 }
+
+const preventDefault = (e: { preventDefault(): void }) => e.preventDefault();
 
 /**
  * The replacement for `title=` (D-12): `<Tip content="...">{trigger}</Tip>`. String content is also written to
  * `data-tip` on the trigger so static-markup tests can assert it (the bubble itself is portalled and never in
  * static markup). Give icon-only / non-interactive triggers their own `aria-label`: a tooltip is not a name.
  */
-export function Tip({ content, children, side = 'top', wrap = false }: TipProps) {
+export function Tip({ content, children, side = 'top', wrap = false, keepOpenOnClick = false }: TipProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   if (content === undefined || content === null || content === false || content === '') return children;
   const dataTip = typeof content === 'string' || typeof content === 'number' ? String(content) : undefined;
   const trigger = wrap ? (
@@ -109,10 +117,27 @@ export function Tip({ content, children, side = 'top', wrap = false }: TipProps)
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild onFocus={skipProgrammaticFocus} {...(wrap ? {} : { 'data-tip': dataTip })}>
+      <TooltipTrigger
+        asChild
+        onFocus={skipProgrammaticFocus}
+        {...(wrap ? {} : { 'data-tip': dataTip })}
+        {...(keepOpenOnClick ? { ref: triggerRef, onPointerDown: preventDefault, onClick: preventDefault } : {})}
+      >
         {trigger}
       </TooltipTrigger>
-      <TooltipContent side={side}>{content}</TooltipContent>
+      <TooltipContent
+        side={side}
+        // The trigger is outside the bubble: a click on it would otherwise dismiss it as an outside pointerdown.
+        onPointerDownOutside={
+          keepOpenOnClick
+            ? (e) => {
+                if (triggerRef.current?.contains(e.target as Node)) e.preventDefault();
+              }
+            : undefined
+        }
+      >
+        {content}
+      </TooltipContent>
     </Tooltip>
   );
 }
