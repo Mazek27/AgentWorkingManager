@@ -114,7 +114,7 @@ const agentIdField = {
 };
 
 const ok = (data: Record<string, unknown>): CallToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+  content: [{ type: 'text', text: JSON.stringify(data) }],
   structuredContent: data,
 });
 
