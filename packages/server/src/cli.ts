@@ -345,6 +345,20 @@ program
     for (const line of purgeSummary(result, args.olderThanDays)) console.log(line);
   });
 
+program
+  .command('backfill-links')
+  .description(
+    'One-off, idempotent: relativise file links stored before the rootPath/worktree fix (tasks, subtasks, handoff summaries); reads the database directly',
+  )
+  .option('--dry-run', 'print what would be rewritten; change nothing')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { dryRun?: boolean; db?: string }) => {
+    const { backfillSummary, runBackfillLinks } = await import('./cli/backfill-links.js');
+    const { defaultDbPath } = await import('./db/index.js');
+    const result = runBackfillLinks({ dbPath: opts.db ?? defaultDbPath(), dryRun: opts.dryRun === true });
+    for (const line of backfillSummary(result)) console.log(line);
+  });
+
 /** `awm user ...`: run on the database file, print the lines, exit with the command's code. */
 async function runUser(dbOpt: string | undefined, fn: (m: typeof import('./cli/user-cmd.js'), users: import('./services/index.js').UsersService) => import('./cli/user-cmd.js').UserCmdResult) {
   const m = await import('./cli/user-cmd.js');
