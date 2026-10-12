@@ -1683,7 +1683,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       type Schema = { description?: string; properties?: Record<string, Schema> };
       const create = tools.find((t) => t.name === 'create_task')?.inputSchema as Schema;
       expect(create.properties?.estimate?.description).toContain("'S' | 'M' | 'L' | 'XL'");
-      expect(create.properties?.subtasks?.description).toContain('{title, estimate}');
+      expect(create.properties?.subtasks?.description).toContain('{title, estimate, model}');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'est', project: 'est-p' });
       const t = await call<TaskDetail>('create_task', {
@@ -1701,6 +1701,72 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(sub.estimate).toBe('S');
       const plain = await call<TaskDetail>('create_task', { projectId, title: 'Plain', agentId });
       expect(Object.keys(plain)).not.toContain('estimate');
+    });
+  });
+
+  describe('subtask model', () => {
+    it('create / add / sync warn about steps without a model, update_subtask sets and clears it', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'mdl', project: 'mdl-p' });
+      const t = await call<TaskDetail & { modelWarning?: string }>('create_task', {
+        projectId,
+        title: 'Models',
+        subtasks: ['plain', { title: 'typed', model: 'haiku' }, { title: 'sized', estimate: 'S' }],
+        agentId,
+      });
+      expect(t.modelWarning).toContain('2 subtask(s) have no model (opus|sonnet|haiku): plain; sized.');
+      expect(Object.keys(t.subtasks[0]!)).not.toContain('model');
+      expect(t.subtasks[1]!.model).toBe('haiku');
+
+      const all = await call<TaskDetail & { modelWarning?: string }>('create_task', {
+        projectId,
+        title: 'All set',
+        subtasks: [{ title: 'a', model: 'opus' }],
+        agentId,
+      });
+      expect(Object.keys(all)).not.toContain('modelWarning');
+
+      const bulk = await call<{ modelWarning?: string }>('create_tasks', {
+        projectId,
+        agentId,
+        tasks: [{ title: 'B1', subtasks: ['x', { title: 'y', model: 'sonnet' }] }],
+      });
+      expect(bulk.modelWarning).toContain('1 subtask(s) have no model');
+      expect(bulk.modelWarning).toContain(': x.');
+
+      const added = await call<{ subtasks: Subtask[]; modelWarning?: string }>('add_subtasks', {
+        taskId: t.id,
+        agentId,
+        titles: ['n1', { title: 'n2', model: 'sonnet' }],
+      });
+      expect(added.subtasks[1]!.model).toBe('sonnet');
+      expect(added.modelWarning).toContain(': n1.');
+      const addedOk = await call<{ modelWarning?: string }>('add_subtasks', {
+        taskId: t.id,
+        agentId,
+        titles: [{ title: 'n3', model: 'opus' }],
+      });
+      expect(Object.keys(addedOk)).not.toContain('modelWarning');
+
+      const synced = await call<TaskDetail & { modelWarning?: string }>('sync_subtasks', {
+        taskId: t.id,
+        agentId,
+        items: [
+          { title: 'plain', status: 'todo', model: 'opus' },
+          { title: 's1', status: 'todo' },
+          { title: 's2', status: 'todo', model: 'haiku' },
+        ],
+      });
+      expect(synced.modelWarning).toContain('1 subtask(s) have no model');
+      expect(synced.modelWarning).toContain(': s1.');
+      expect(synced.subtasks.find((x) => x.title === 'plain')!.model).toBe('opus');
+      expect(synced.subtasks.find((x) => x.title === 's2')!.model).toBe('haiku');
+
+      const sub = await call<Subtask>('update_subtask', { subtaskId: t.subtasks[0]!.id, agentId, model: 'sonnet' });
+      expect(sub.model).toBe('sonnet');
+      const cleared = await call<Subtask>('update_subtask', { subtaskId: t.subtasks[0]!.id, agentId, model: null });
+      expect(Object.keys(cleared)).not.toContain('model');
+      const { tools } = await client.listTools();
+      expect(JSON.stringify(tools.find((x) => x.name === 'update_subtask')?.inputSchema)).toContain('haiku');
     });
   });
 

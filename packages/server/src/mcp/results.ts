@@ -11,11 +11,11 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'actualMinutes', 'actualSource'] as const;
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource'] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
- * `deleted: true` and restore_task), and `effort`, `estimate`, `actualMinutes` and `actualSource` while null (no
+ * `deleted: true` and restore_task), and `effort`, `estimate`, `model`, `actualMinutes` and `actualSource` while null (no
  * measurement, estimate or actual time). REST always includes them.
  */
 export function lean<T extends { deletedAt: string | null }>(row: T): T {

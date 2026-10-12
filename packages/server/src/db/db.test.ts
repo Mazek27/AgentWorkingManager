@@ -9,6 +9,13 @@ import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
 
 describe('openDb / migrations', () => {
+  it('0041_subtask_model adds a nullable subtasks.model column', () => {
+    const { sqlite } = openDb(':memory:');
+    const col = (sqlite.pragma('table_info(subtasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'model');
+    expect(col).toMatchObject({ name: 'model', notnull: 0 });
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
+  });
+
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
     const tables = sqlite

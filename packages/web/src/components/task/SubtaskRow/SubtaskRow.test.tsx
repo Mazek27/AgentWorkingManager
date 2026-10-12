@@ -66,6 +66,12 @@ describe('SubtaskRow', () => {
     );
   });
 
+  it('shows the planned model as a mono chip; none without a model', () => {
+    expect(row(subtask({ model: 'sonnet' }))).toContain('aria-label="Model: sonnet"');
+    expect(row(subtask({ model: null }))).not.toContain('Model:');
+    expect(row(subtask())).not.toContain('Model:');
+  });
+
   it('shows the measured effort as a mono chip with the token breakdown in its tooltip; none without effort', () => {
     const measuredAt = '2026-10-09T11:55:00.000Z';
     const html = row(subtask({ effort: { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000, measuredAt, agentId: 'a1' } }));

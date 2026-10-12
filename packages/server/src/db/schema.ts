@@ -12,6 +12,7 @@ import {
   STATUSES,
   USER_ROLES,
   VIEW_TABS,
+  SUBTASK_MODELS,
   SUBTASK_STATUSES,
   WEBHOOK_FORMATS,
   type AgentCleanup,
@@ -246,6 +247,8 @@ export const subtasks = sqliteTable(
     effort: text('effort', { mode: 'json' }).$type<Effort>(),
     /** Estimate (CONTRACT "Estimates and actual time"); null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** Model that should execute the step (`opus` | `sonnet` | `haiku`); null = unset. */
+    model: text('model', { enum: SUBTASK_MODELS }),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
 );

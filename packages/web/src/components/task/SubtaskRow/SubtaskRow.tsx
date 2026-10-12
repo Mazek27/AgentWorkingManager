@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { SubtaskCommit } from './SubtaskCommit';
 import { SubtaskDetails } from './SubtaskDetails';
 import { SubtaskEffortChip } from './SubtaskEffortChip';
+import { SubtaskModelChip } from './SubtaskModelChip';
 
 export interface SubtaskRowProps {
   subtask: Subtask;
@@ -97,6 +98,7 @@ export function SubtaskRow({
           </Badge>
         )}
         <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
+        <SubtaskModelChip model={subtask.model} />
         <SubtaskEffortChip effort={subtask.effort} />
         <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
