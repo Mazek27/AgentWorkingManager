@@ -1238,7 +1238,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         [2, 'proposed', null, null],
         [3, 'accepted', 1, null],
       ]);
-      expect(all.decisions[0]).toMatchObject({ context: 'One process, local data', consequences: 'No server DB', taskId: t.id, agentName: 'd1' });
+      expect(all.decisions[0]).toMatchObject({ context: 'One process, local data', consequences: 'No server DB', taskId: t.id, agentName: 'd1', userName: null });
       expect((await call<Listed>('list_decisions', { projectId, status: 'proposed' })).decisions.map((d) => d.title)).toEqual(['Use Hono']);
 
       const reg = RegisterAgentResultSchema.parse(await call('register_agent', { name: 'd1', project: 'dec-a' }));

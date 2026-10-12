@@ -114,7 +114,7 @@ const agentIdField = {
 };
 
 const ok = (data: Record<string, unknown>): CallToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+  content: [{ type: 'text', text: JSON.stringify(data) }],
   structuredContent: data,
 });
 
@@ -840,7 +840,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         "Lists the project's decision log (ADRs) by number, optionally only one status (proposed | accepted | rejected | " +
         'superseded). Accepted decisions are binding; superseded ones name their replacement. ' +
-        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, createdAt, decidedAt }] }.',
+        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, userName, createdAt, decidedAt }] }.',
       inputSchema: {
         ...projectIdField,
         status: DecisionStatusSchema.optional().describe('Only decisions with this status; omit for all.'),
@@ -862,6 +862,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
             supersededBy: d.supersededByNumber,
             taskId: d.taskId,
             agentName: d.agentName,
+            userName: d.userName,
             createdAt: d.createdAt,
             decidedAt: d.decidedAt,
           })),

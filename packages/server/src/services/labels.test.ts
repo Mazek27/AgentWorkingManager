@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_LABELS_PER_PROJECT, TaskFilterSchema, TaskPageQuerySchema, type ServerEvent } from '@awm/shared';
+import {
+  CreateLabelInput,
+  MAX_LABELS_PER_PROJECT,
+  SetLabelInput,
+  UpdateLabelInput, TaskFilterSchema, TaskPageQuerySchema, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -213,6 +217,14 @@ describe('task labels', () => {
 });
 
 describe('template labels', () => {
+  it('returns template labels sorted by name', () => {
+    const { project } = setup();
+    for (const name of ['ui', 'Bug', 'api']) svc.labels.create(project.id, { name });
+    const tpl = svc.templates.create(project.id, { name: 'feature', subtasks: ['Build'], labels: ['ui', 'bug', 'api'] });
+    expect(tpl.labels).toEqual(['api', 'Bug', 'ui']);
+    expect(svc.templates.list(project.id)[0]!.labels).toEqual(['api', 'Bug', 'ui']);
+  });
+
   it('validates names on save, exposes names, applies them on create (union, dedupe) and survives renames', () => {
     const { project, actor } = setup();
     expect(() => svc.templates.create(project.id, { name: 'bugfix', subtasks: ['Fix'], labels: ['bug'] })).toThrow(
@@ -238,7 +250,7 @@ describe('template labels', () => {
     const tpl = svc.templates.create(project.id, { name: 'feature', subtasks: ['Build'], labels: ['bug'] });
     expect(svc.templates.update(tpl.id, { labels: ['bug'] }).labels).toEqual(['bug']);
     const updated = svc.templates.update(tpl.id, { labels: ['ui', 'bug'] });
-    expect(updated.labels).toEqual(['ui', 'bug']);
+    expect(updated.labels).toEqual(['bug', 'ui']);
     const acts = svc.activity.listForProject(project.id, 50).filter((a) => a.type === 'template.updated');
     expect(acts.map((a) => a.payload)).toEqual([{ name: 'feature', changed: ['labels'] }]);
     svc.labels.delete(ui.id);
@@ -259,6 +271,17 @@ describe('template labels', () => {
       new ConflictError('Too many labels (max 10)'),
     );
     expect(svc.tasks.create({ projectId: project.id, title: 'T', template: 'many', labels: [all[0]!] }).labels).toHaveLength(10);
+  });
+});
+
+describe('reserved label name', () => {
+  it('rejects none (any case) on create, rename and set_label input', () => {
+    expect(CreateLabelInput.safeParse({ name: 'None' }).success).toBe(false);
+    expect(CreateLabelInput.safeParse({ name: ' none ' }).success).toBe(false);
+    expect(CreateLabelInput.safeParse({ name: 'nonexistent' }).success).toBe(true);
+    expect(UpdateLabelInput.safeParse({ name: 'NONE' }).success).toBe(false);
+    expect(UpdateLabelInput.safeParse({ color: 'red' }).success).toBe(true);
+    expect(SetLabelInput.safeParse({ projectId: 'p', name: 'none' }).success).toBe(false);
   });
 });
 
