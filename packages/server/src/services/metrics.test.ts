@@ -395,7 +395,12 @@ describe('computeEffort', () => {
     createdAt: at(0),
     effort,
   });
-  const eff = (min: number, seconds: number, agentId: string | null, tokens: { inputTokens?: number; outputTokens?: number } = {}) => ({
+  const eff = (
+    min: number,
+    seconds: number,
+    agentId: string | null,
+    tokens: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; model?: string } = {},
+  ) => ({
     seconds,
     measuredAt: at(min),
     agentId,
@@ -429,6 +434,27 @@ describe('computeEffort', () => {
     ]);
   });
 
+  it('groups models (token sums, most output first, unknown last)', () => {
+    const m = computeEffort(
+      [
+        sub('s1', 'a', eff(10, 60, 'a1', { inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000, model: 'claude-haiku-4-5' })),
+        sub('s2', 'b', eff(11, 120, 'a1', { inputTokens: 200, outputTokens: 500, model: 'claude-opus-4-1' })),
+        sub('s3', 'c', eff(12, 30, 'a1', { inputTokens: 50, outputTokens: 5, cacheReadTokens: 10, model: 'claude-haiku-4-5' })),
+        sub('s4', 'd', eff(13, 40, 'a1', { model: 'claude-haiku-4-5' })),
+        sub('s5', 'e', eff(14, 90, 'a1', { inputTokens: 1, outputTokens: 9999 })),
+      ],
+      agents,
+      T0,
+      T0 + HOUR,
+    );
+    expect(m.models).toEqual([
+      { model: 'claude-opus-4-1', count: 1, totalSeconds: 120, avgSeconds: 120, withTokens: 1, inputTokens: 200, outputTokens: 500, cacheReadTokens: 0 },
+      // Entries without tokens count for time only.
+      { model: 'claude-haiku-4-5', count: 3, totalSeconds: 130, avgSeconds: 43, withTokens: 2, inputTokens: 150, outputTokens: 15, cacheReadTokens: 1010 },
+      { model: null, count: 1, totalSeconds: 90, avgSeconds: 90, withTokens: 1, inputTokens: 1, outputTokens: 9999, cacheReadTokens: 0 },
+    ]);
+  });
+
   it('counts only effort measured inside the window; caps the steps', () => {
     const inside = computeEffort([sub('s1', 'a', eff(10, 1, 'a1')), sub('s2', 'b', eff(120, 1, 'a1'))], agents, T0, T0 + 60 * MIN);
     expect(inside.steps.map((s) => s.title)).toEqual(['a']);
@@ -440,7 +466,7 @@ describe('computeEffort', () => {
   });
 
   it('computeMetrics without effort gives empty lists', () => {
-    expect(computeMetrics(input({})).effort).toEqual({ steps: [], agents: [] });
+    expect(computeMetrics(input({})).effort).toEqual({ steps: [], agents: [], models: [] });
   });
 });
 
@@ -542,7 +568,7 @@ describe('metrics service', () => {
     const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['Plan', 'Build', 'Trashed'] });
     const [plan, build, trashed] = t.subtasks;
-    svc.subtasks.update(plan!.id, { effort: { seconds: 40, inputTokens: 400, outputTokens: 40 } }, { agentId: agent.id });
+    svc.subtasks.update(plan!.id, { effort: { seconds: 40, inputTokens: 400, outputTokens: 40, model: 'claude-sonnet-4-5' } }, { agentId: agent.id });
     svc.subtasks.update(build!.id, { effort: { seconds: 80 } }, { agentId: agent.id });
     svc.subtasks.update(trashed!.id, { effort: { seconds: 999 } }, { agentId: agent.id });
     svc.subtasks.delete(trashed!.id);
@@ -555,9 +581,13 @@ describe('metrics service', () => {
     expect(m.effort.agents).toEqual([
       { agentId: agent.id, name: 'alice', count: 2, totalSeconds: 120, avgSeconds: 60, avgInputTokens: 400, avgOutputTokens: 40 },
     ]);
+    expect(m.effort.models.map((x) => [x.model, x.count, x.outputTokens])).toEqual([
+      ['claude-sonnet-4-5', 1, 40],
+      [null, 1, 0],
+    ]);
     // A window that ends before the measurements has none.
     const past = svc.metrics.forProject(project.id, { from: project.createdAt, to: iso(Date.parse(project.createdAt) + 1) });
-    expect(past.effort).toEqual({ steps: [], agents: [] });
+    expect(past.effort).toEqual({ steps: [], agents: [], models: [] });
   });
 
   it('metrics: read does not write activity or emit events', () => {
