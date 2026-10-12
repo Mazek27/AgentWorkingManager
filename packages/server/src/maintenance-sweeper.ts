@@ -1,11 +1,21 @@
 import type Database from 'better-sqlite3';
 import { type MaintenanceResult, maintenanceSummary, runMaintenance } from './db/maintenance.js';
+import { claimDue, processHolderId, seedDue } from './leader.js';
 
 export const DEFAULT_MAINTENANCE_HOURS = 24;
+/** `leases` row holding the next maintenance due time (CONTRACT "Leader lease"). */
+export const MAINTENANCE_DUE_NAME = 'maintenance';
+/** Longest wait between due checks, so a new leader picks up an overdue pass within a minute. */
+export const MAINTENANCE_CHECK_MS = 60_000;
 
 export interface MaintenanceOptions {
-  /** Time between passes in ms; `<= 0` (or not finite) disables maintenance. The first pass runs after one interval. */
+  /**
+   * Time between passes in ms; `<= 0` (or not finite) disables maintenance. The due time is stored in the DB, so the
+   * first pass on a fresh DB runs one interval after start and a restart or leader change keeps the schedule.
+   */
   everyMs: number;
+  /** Holder id written with each claimed pass (default `processHolderId()`). */
+  holder?: string;
   /** Sink for the per-pass summary line (default console.log; failures go to console.error). */
   log?: (message: string, result: MaintenanceResult) => void;
   /** The pass itself (default `runMaintenance`; tests inject a fake). */
@@ -26,7 +36,8 @@ export function maintenanceIntervalMs(value: string | undefined): number {
 /**
  * Periodic database maintenance in `awm serve`: WAL checkpoint, conditional VACUUM, `PRAGMA optimize` on the
  * server's own connection (so it never interleaves with a transaction). Operational only: no activity rows, no
- * bus events. The timer is unref'd; a failing pass is logged and the next tick tries again.
+ * bus events. Checks every `min(everyMs, 60 s)` whether the stored due time has passed (`claimDue`); the timer is
+ * unref'd. A failing pass is logged and the next one runs an interval later.
  */
 export function startMaintenance(sqlite: Database.Database, opts: MaintenanceOptions): { stop(): void } {
   if (!(opts.everyMs > 0) || !Number.isFinite(opts.everyMs)) return { stop() {} };
@@ -34,7 +45,21 @@ export function startMaintenance(sqlite: Database.Database, opts: MaintenanceOpt
   const log =
     opts.log ??
     ((message: string, result: MaintenanceResult) => (result.ok ? console.log(message) : console.error(message)));
+  const everyMs = opts.everyMs;
+  const holder = opts.holder ?? processHolderId();
+  const checkFailed = (err: unknown) => console.error('[awm] maintenance due check failed', err);
+  try {
+    seedDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs); // a fresh DB: first pass one interval from now
+  } catch (err) {
+    checkFailed(err);
+  }
   const timer = setInterval(() => {
+    try {
+      if (!claimDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs)) return;
+    } catch (err) {
+      checkFailed(err);
+      return;
+    }
     let result: MaintenanceResult;
     try {
       result = run(sqlite);
@@ -42,7 +67,7 @@ export function startMaintenance(sqlite: Database.Database, opts: MaintenanceOpt
       result = { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
     log(maintenanceSummary(result), result);
-  }, opts.everyMs);
+  }, Math.min(everyMs, MAINTENANCE_CHECK_MS));
   timer.unref?.();
   return { stop: () => clearInterval(timer) };
 }

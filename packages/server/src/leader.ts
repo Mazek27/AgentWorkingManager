@@ -34,6 +34,35 @@ export function releaseLease(sqlite: Database.Database, name: string, holder: st
   return sqlite.prepare('DELETE FROM leases WHERE name = ? AND holder = ?').run(name, holder).changes > 0;
 }
 
+/**
+ * Due time of a job that runs at most once per `everyMs` across every process sharing the DB, kept in a `leases` row
+ * whose `expires_at` is the next due time (CONTRACT "Leader lease"). `seedDue` stores `nowMs + everyMs` when the row is
+ * absent, and pulls a due time later than that in (the interval was shortened). A restart or a leader change therefore
+ * keeps the stored due time instead of starting a new interval.
+ */
+export function seedDue(sqlite: Database.Database, name: string, holder: string, everyMs: number, nowMs = Date.now()): void {
+  const next = iso(nowMs + everyMs);
+  sqlite.prepare('INSERT OR IGNORE INTO leases (name, holder, expires_at) VALUES (?, ?, ?)').run(name, holder, next);
+  sqlite.prepare('UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?').run(next, name, next);
+}
+
+/**
+ * `seedDue`, then, when the due time has passed (`expires_at <= nowMs`), moves it to `nowMs + everyMs` for `holder` and
+ * returns true. One IMMEDIATE transaction, so exactly one of several processes wins a due run.
+ */
+export function claimDue(sqlite: Database.Database, name: string, holder: string, everyMs: number, nowMs = Date.now()): boolean {
+  return sqlite
+    .transaction(() => {
+      seedDue(sqlite, name, holder, everyMs, nowMs);
+      return (
+        sqlite
+          .prepare('UPDATE leases SET holder = ?, expires_at = ? WHERE name = ? AND expires_at <= ?')
+          .run(holder, iso(nowMs + everyMs), name, iso(nowMs)).changes > 0
+      );
+    })
+    .immediate();
+}
+
 export interface LeaderLeaseOptions {
   /** Called when this process becomes the leader (also right away, from `startLeaderLease`). */
   onAcquire(): void;
