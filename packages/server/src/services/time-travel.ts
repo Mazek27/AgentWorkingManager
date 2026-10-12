@@ -33,6 +33,7 @@ import type { AgentsService } from './agents.js';
 import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
+import { REPLAY_MAX_AGE_MS } from './replay.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
@@ -597,9 +598,15 @@ export function createTimeTravelService(
 ) {
   const { db } = ctx;
 
-  /** The project's activity rows newer than `at` that change tracked state, newest first. */
-  const rowsAfter = (projectId: string, at: string): UndoRow[] =>
-    db
+  /**
+   * The project's activity rows written after `at` that change tracked state, newest first by insertion. A row
+   * replayed from the hook outbox is dated at its original time but carries `recordedAt` (when it was written, at
+   * most REPLAY_MAX_AGE_MS later): its undo data describes that moment, so it counts and is undone by insertion order
+   * (CONTRACT "Original timestamp (hook outbox)").
+   */
+  const rowsAfter = (projectId: string, at: string): UndoRow[] => {
+    const earliest = new Date(Date.parse(at) - REPLAY_MAX_AGE_MS).toISOString();
+    return db
       .select({
         type: activity.type,
         taskId: activity.taskId,
@@ -608,9 +615,17 @@ export function createTimeTravelService(
         payload: activity.payload,
       })
       .from(activity)
-      .where(and(eq(activity.projectId, projectId), gt(activity.createdAt, at), inArray(activity.type, [...UNDO_TYPES])))
-      .orderBy(desc(activity.createdAt), desc(sql`${activity}.rowid`))
+      .where(
+        and(
+          eq(activity.projectId, projectId),
+          gt(activity.createdAt, earliest),
+          gt(sql`coalesce(json_extract(${activity.payload}, '$.recordedAt'), ${activity.createdAt})`, at),
+          inArray(activity.type, [...UNDO_TYPES]),
+        ),
+      )
+      .orderBy(desc(sql`${activity}.rowid`))
       .all();
+  };
 
   /** The project's state at `at` (target) and now (current), and what a restore can point at, read in one transaction. */
   function states(projectId: string, at: string): { target: BoardState; current: BoardState; refs: RestoreRefs } {

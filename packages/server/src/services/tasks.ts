@@ -1274,6 +1274,8 @@ export function createTasksService(
             added,
             removed: { files: [], commits: [] },
             before: { files: target.files, commits: target.commits, ...(prs.added.length > 0 ? { prs: task.prs } : {}) },
+            // A backdated row keeps when it was written: its `before` describes that moment (time travel undoes by it).
+            ...(opts.at !== undefined ? { recordedAt: ts } : {}),
           },
           createdAt: opts.at,
         });

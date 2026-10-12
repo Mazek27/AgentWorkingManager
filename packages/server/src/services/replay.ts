@@ -1,6 +1,9 @@
 // Writes replayed from the plugin's hook outbox carry their original time (`x-awm-original-timestamp`, parsed by
 // `originalTimestamp()` in http/original-time.ts). CONTRACT "Original timestamp (hook outbox)".
 
+/** How far back an original time is accepted (older = dated now): 7 days. Bounds how far a row can be backdated. */
+export const REPLAY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * True when a replayed write (original time `at`) is older than the subtask's last change (`updatedAt`): a status it
  * carries must not roll back that newer state. Always false for a live write (`at` undefined).
