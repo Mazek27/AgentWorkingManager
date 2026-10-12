@@ -92,6 +92,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.labels(ev.projectId));
       // Schedules show their labels by name (a rename / delete changes them).
       inv(keys.schedules(ev.projectId));
+      // Open task pages show label names / colours (a rename, recolour or delete makes them stale).
+      inv(['task']);
       break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
