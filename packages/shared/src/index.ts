@@ -651,6 +651,7 @@ export const ACTIVITY_TYPES = [
   'schedule.updated',
   'schedule.deleted',
   'schedule.disabled',
+  'digest.disabled',
   'decision.proposed',
   'decision.accepted',
   'decision.rejected',
@@ -3476,6 +3477,10 @@ export const ProjectDigestSettingsSchema = z.object({
   lastRunAt: Timestamp,
   /** The next scheduled digest; null when the expression never fires again. */
   nextRunAt: Timestamp.nullable(),
+  /** Failed scheduled digests in a row (backoff, auto-disable at SCHEDULE_AUTO_DISABLE_AFTER); 0 when healthy. */
+  consecutiveFailures: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  lastFailedAt: Timestamp.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
