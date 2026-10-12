@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Project, ProjectDigestSettings, Webhook } from '@awm/shared';
+import type { DigestNotice, Project, ProjectDigestSettings, Webhook } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DigestSection } from './DigestSection';
@@ -48,15 +48,19 @@ const saved: ProjectDigestSettings = {
   webhookName: 'chat',
   lastRunAt: '2026-10-05T07:00:00.000Z',
   nextRunAt: '2026-10-12T07:00:00.000Z',
+  consecutiveFailures: 0,
+  lastError: null,
+  lastFailedAt: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
 };
 
-const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[]) =>
+const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[], notice: DigestNotice | null = null) =>
   renderStatic(<DigestSection project={project} />, {
     data: [
       [keys.digestSettings('p1'), settings],
       [keys.webhooks('p1'), webhooks],
+      [keys.digestNotice('p1'), notice],
     ],
   });
 
@@ -114,5 +118,14 @@ describe('DigestSection', () => {
     expect(html).toContain('This webhook was deleted: pick another one.');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Send now<\/button>/);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Save<\/button>/);
+  });
+
+  it('shows the server-kept notice with Dismiss while the digest is off', () => {
+    const notice: DigestNotice = { reason: 'webhook_deleted', webhookName: 'chat', createdAt: '2026-10-12T00:00:00.000Z' };
+    const html = render(null, [], notice);
+    expect(html).toContain('The digest was turned off because its webhook &quot;chat&quot; was deleted.');
+    expect(html).toContain('>Dismiss</button>');
+    expect(render(saved, [hook()], notice)).not.toContain('was deleted.');
+    expect(render(null, [])).not.toContain('>Dismiss</button>');
   });
 });

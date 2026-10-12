@@ -5,7 +5,11 @@
 // questions (waiting on a human). After a finished task (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
 // ask for the awm-update skill. When a finished task's handoff left open follow-ups (followUpsDue, set by
 // capture-state), ask once per task to file them as unassigned board tasks with one create_tasks call.
-// Reasons share one block.
+// Reasons share one block. In the main session the transcript lines since the last Stop are digested (read only,
+// lib/transcript-digest.mjs): the quiet-task reminder then fires only after edits or commits without an AWM call
+// and names the files and the current step, edits without an in_progress subtask get a reminder once per task,
+// and the handoff reminder mentions edits made after the last commit. No digest (no transcript, a subagent, a read
+// error) keeps the time-only rules.
 import {
   ApiError,
   FINISHED_STATUSES,
@@ -21,11 +25,13 @@ import {
   metaFromSettled,
   pluginVersion,
   pruneLocks,
+  readTurn,
   saveState,
   versionChanges,
 } from './lib.mjs';
 import { inboxAdvice } from './agent-types.mjs';
 import { inboxDigestMin, loadSettings } from './settings.mjs';
+import { digest, fileList } from './lib/transcript-digest.mjs';
 
 const STALE_MS = 10 * 60 * 1000; // default; .claude/awm.json staleReminderMin overrides it
 const REMIND_EVERY_MS = 30 * 60 * 1000;
@@ -83,7 +89,7 @@ async function currentTask(sessionId, state, inSubagent) {
 }
 
 /** Sentence asking for the handoff when every subtask is done but the task is still open (once per task), or ''. */
-function handoffReason(sessionId, state, task) {
+function handoffReason(sessionId, state, task, turn = null) {
   const c = task.subtaskCounts;
   if (!c || !(c.total > 0) || c.done !== c.total) return '';
   if (state.handoffRemindedTaskId === task.id) return '';
@@ -92,7 +98,32 @@ function handoffReason(sessionId, state, task) {
     `AWM: all ${c.total} subtasks of task #${task.id} '${task.title}' are done but the task is still in_progress. ` +
     'If it is finished, call update_task status "done" with summary {changed, files, remaining} (and dodConfirmed for the ' +
     'Definition-of-Done items you verified; status "in_review" instead of "done" when the project requires review); ' +
-    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}`
+    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}${uncommitted(turn)}`
+  );
+}
+
+/** ` Uncommitted edits this turn (a, b): commit them or list them in remaining.` from the digest, or ''. */
+function uncommitted(turn) {
+  if (!turn || turn.uncommittedEdits.length === 0) return '';
+  return ` Uncommitted edits this turn (${fileList(turn.uncommittedEdits, turn.cwd)}): commit them or list them in remaining.`;
+}
+
+/** The task's in_progress subtask, or null. */
+const currentStep = (task) => (Array.isArray(task.subtasks) ? task.subtasks.find((s) => s && s.status === 'in_progress') : null) || null;
+
+/**
+ * Sentence when the turn edited files but the task has no in_progress subtask and no TodoWrite ran (once per
+ * task, noStepRemindedTaskId), or ''. Needs the digest.
+ */
+function noStepReason(sessionId, state, task, turn) {
+  if (!turn || turn.edits.length === 0 || turn.todoWrites > 0) return '';
+  if (!Array.isArray(task.subtasks) || currentStep(task)) return '';
+  if (state.noStepRemindedTaskId === task.id) return '';
+  saveState(sessionId, { noStepRemindedTaskId: task.id, taskTitle: task.title });
+  return (
+    `AWM: you edited files this turn (${fileList(turn.edits, turn.cwd)}) on task #${task.id} '${task.title}' but none of ` +
+    'its subtasks is in_progress. Set the step you are working on to in_progress with update_subtask (or add_subtasks ' +
+    'if it is missing), then stop.'
   );
 }
 
@@ -105,8 +136,10 @@ function testEvidence(state, taskId) {
 }
 
 /** Sentence about the quiet in_progress task, or '' (also for staleMs 0: no quiet-task reminder). */
-function staleReason(sessionId, state, task, staleMs = STALE_MS) {
+function staleReason(sessionId, state, task, staleMs = STALE_MS, turn = null) {
   if (!(staleMs > 0)) return '';
+  // With a digest: only after real work (edits or commits) in a turn that made no AWM call.
+  if (turn && ((turn.edits.length === 0 && turn.bashCommits === 0) || turn.awmCalls.length > 0)) return '';
   const now = Date.now();
   const rows = Array.isArray(task.activity) ? task.activity.filter((a) => a && !SERVER_ROWS.has(a.type)) : [];
   const lastActivity = (rows[0] && rows[0].createdAt) || task.updatedAt;
@@ -116,8 +149,14 @@ function staleReason(sessionId, state, task, staleMs = STALE_MS) {
 
   saveState(sessionId, { lastRemindedAt: new Date(now).toISOString(), taskTitle: task.title });
   const minutes = Number.isFinite(quietMs) ? Math.floor(quietMs / 60000) : '?';
+  const step = currentStep(task);
+  const work = turn
+    ? (turn.edits.length > 0 ? ` This turn edited ${fileList(turn.edits, turn.cwd)}.` : '') +
+      (turn.bashCommits > 0 ? ` This turn made ${turn.bashCommits} commit(s).` : '') +
+      (step ? ` Current step: '${step.title}'.` : '')
+    : '';
   return (
-    `AWM: task #${task.id} '${task.title}' is in_progress with no update for ${minutes} min. ` +
+    `AWM: task #${task.id} '${task.title}' is in_progress with no update for ${minutes} min.${work} ` +
     'Call update_subtask / add_note with current progress (and update_task status done + summary {changed, files, remaining} if finished; status in_review instead of done when the project requires review), then stop.'
   );
 }
@@ -146,11 +185,32 @@ async function versionReason(sessionId, state, cwd) {
   );
 }
 
-/** The task reason: the handoff request first, else the quiet-task reminder, or ''. */
-async function taskReason(sessionId, state, staleMs, inSubagent) {
+/** The task reason: the handoff request first, else the no-step reminder, else the quiet-task reminder, or ''. */
+async function taskReason(sessionId, state, staleMs, inSubagent, turn) {
   const task = await currentTask(sessionId, state, inSubagent);
   if (!task) return '';
-  return handoffReason(sessionId, state, task) || staleReason(sessionId, state, task, staleMs);
+  return (
+    handoffReason(sessionId, state, task, turn) ||
+    noStepReason(sessionId, state, task, turn) ||
+    staleReason(sessionId, state, task, staleMs, turn)
+  );
+}
+
+/**
+ * Digest of the main-session transcript lines since the last Stop (`transcriptOffset` in session state, reset for
+ * another transcript file), plus `cwd`; null in a subagent, without a transcript or on any read error.
+ */
+function turnDigest(sessionId, state, input, cwd) {
+  if (input.agent_id || typeof input.transcript_path !== 'string' || !input.transcript_path) return null;
+  try {
+    const sameFile = state.transcriptPath === input.transcript_path;
+    const turn = readTurn(input.transcript_path, sameFile ? state.transcriptOffset : 0);
+    if (!turn) return null;
+    saveState(sessionId, { transcriptPath: input.transcript_path, transcriptOffset: turn.offset });
+    return { ...digest(turn.lines), cwd };
+  } catch {
+    return null;
+  }
 }
 
 const NUDGED_KEEP = 50;
@@ -203,8 +263,9 @@ await main(async (input) => {
   const settings = loadSettings(input.cwd || process.cwd());
   if (!settings.hooks.stopReminder) return; // switched off in .claude/awm.json (the heartbeat above still ran)
 
+  const turn = turnDigest(sessionId, state, input, input.cwd || process.cwd());
   const reasons = [
-    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id)),
+    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id), turn),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state, input.cwd || process.cwd()),
