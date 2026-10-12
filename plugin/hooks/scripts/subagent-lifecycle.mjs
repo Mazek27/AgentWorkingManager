@@ -4,18 +4,27 @@
 // - SubagentStart: claims the oldest pending call (same subagent_type first), creates a subtask titled after it,
 //   registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the mapping, sets the subtask
 //   in_progress and tells the subagent its agentId and subtask.
-// - SubagentStop: records the subagent's final message as the subtask's report note, its effort (seconds since
-//   SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is no final
-//   message). Every write may be queued in the outbox.
+//   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
+//   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
+//   awm:inbox-digest, awm:test-runner) get no subtask and no agentId; inbox-digest is told the parent's agentId.
+// - PreToolUse on SubagentHandback (inside a subagent): saves the hand-back message as the subagent's report. A
+//   subagent that reports through SubagentHandback (auto mode, background agents) leaves no report in
+//   `last_assistant_message`.
+// - SubagentStop: records the subagent's report (its SubagentHandback message, saved or read from its transcript, else
+//   `last_assistant_message`, else the last assistant text of its transcript) as the subtask's report note, its effort
+//   (seconds since SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is
+//   no report). Every write may be queued in the outbox.
 // - Delegation (/awm:awm-delegate): a prompt line `AWM-Delegate: task=<id> [subtask=<id>] [role=<role>]` names the
 //   subagent's own AWM task (no subtask is created; the subagent claims and finishes the task itself) or an existing
 //   subtask (used instead of a new one), and the role it is registered with. It works without a current task.
 // - `hooks.subagents: false` in .claude/awm.json turns all of it off (e.g. an orchestrator that gives its subagents
 //   their own AWM tasks).
-import { readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createReadStream, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import {
   PROTOCOL_VERSION,
+  TRANSCRIPT_MAX_BYTES,
   agentHeaders,
   agentName,
   api,
@@ -33,6 +42,7 @@ import {
   sendOrQueue,
   transcriptUsage,
 } from './lib.mjs';
+import { INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
 import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { hookEnabled } from './settings.mjs';
 
@@ -146,6 +156,80 @@ function subtaskTitle(pending, agentType) {
   return clip(raw.replace(/\s+/g, ' ').trim(), TITLE_MAX);
 }
 
+/**
+ * PreToolUse on SubagentHandback inside a known subagent: keeps the hand-back message (the subagent's report) in its
+ * mapping for SubagentStop.
+ */
+function rememberHandback(input) {
+  const sub = loadSubagent(input.session_id, input.agent_id);
+  if (!sub) return;
+  const args = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
+  const message = typeof args.message === 'string' ? args.message.trim() : '';
+  if (!message) return;
+  saveSubagent(input.session_id, input.agent_id, { ...sub, handback: clip(message, REPORT_MAX) });
+}
+
+/** Text of an assistant message's content (string, or the joined text blocks). */
+function contentText(content) {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+}
+
+/**
+ * The report in a subagent transcript: `{handback, text}` = the message of its last SubagentHandback call and its
+ * last non-empty assistant text ('' when none). Never throws; a missing or oversized file gives empty strings.
+ */
+async function transcriptReport(path, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) {
+  const found = { handback: '', text: '' };
+  if (!path) return found;
+  try {
+    if (statSync(path).size > maxBytes) return found;
+    const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const line of lines) {
+      if (!line.includes('"assistant"')) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!entry || entry.type !== 'assistant' || !entry.message) continue;
+      const { content } = entry.message;
+      const text = contentText(content);
+      if (text) found.text = text;
+      if (!Array.isArray(content)) continue;
+      for (const b of content) {
+        const message = b && b.type === 'tool_use' && b.name === 'SubagentHandback' && b.input ? b.input.message : null;
+        if (typeof message === 'string' && message.trim()) found.handback = message.trim();
+      }
+    }
+  } catch {
+    // unreadable: whatever was found so far
+  }
+  return found;
+}
+
+/**
+ * SubagentStart of a light plugin agent (LIGHT_AGENT_TYPES): no subtask, no agent. inbox-digest is told to act as the
+ * parent agent (the inbox is the parent's); test-runner gets nothing (its result goes back to the parent).
+ */
+function lightStart(light, state) {
+  if (light !== INBOX_DIGEST_AGENT_TYPE || !state.agentId) return;
+  const who = state.agentName ? ` "${state.agentName}"` : '';
+  const project = state.projectId ? ` (projectId ${state.projectId})` : '';
+  emit({
+    hookSpecificOutput: {
+      hookEventName: 'SubagentStart',
+      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${state.agentId}${project} to every AWM call (read_messages and the like); the inbox belongs to it. Skip register_agent; the AWM plugin creates no subtask for you.`,
+    },
+  });
+}
+
 async function subagentStart(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
@@ -153,6 +237,13 @@ async function subagentStart(input) {
   const state = loadState(sessionId);
   const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
   const pending = claimPending(sessionId, agentType);
+  // Light plugin agents: matched by agent_type, else by the subagent_type of the call (tolerant of the format).
+  const light = lightAgentType(agentType) || lightAgentType(pending && pending.subagentType);
+  if (light) {
+    lightStart(light, state);
+    return;
+  }
+  const toolless = isToollessAgentType(agentType);
   const delegated = parseDelegateMarker(pending && pending.prompt);
   // Without a delegation marker the subagent becomes a step of the session's current task.
   if (!delegated && (!state.taskId || !state.agentId)) return;
@@ -179,20 +270,23 @@ async function subagentStart(input) {
   const name = `${state.agentName || agentName(sessionId)}/sub-${subagentSuffix(subagentId)}`;
   const identity = projectIdentity(input.cwd || process.cwd());
   let registered = null;
-  try {
-    const r = await api('/api/agents/register', {
-      method: 'POST',
-      body: {
-        name,
-        project: state.projectName || identity.name,
-        rootPath: identity.rootPath || undefined,
-        protocolVersion: PROTOCOL_VERSION,
-        ...(delegated && delegated.role ? { role: delegated.role } : {}),
-      },
-    });
-    if (r && typeof r.agentId === 'string') registered = r;
-  } catch (err) {
-    debug(`subagent register failed: ${errText(err)}`);
+  // A tool-less agent could not use its agentId: no registration, its subtask is written as the parent.
+  if (!toolless) {
+    try {
+      const r = await api('/api/agents/register', {
+        method: 'POST',
+        body: {
+          name,
+          project: state.projectName || identity.name,
+          rootPath: identity.rootPath || undefined,
+          protocolVersion: PROTOCOL_VERSION,
+          ...(delegated && delegated.role ? { role: delegated.role } : {}),
+        },
+      });
+      if (r && typeof r.agentId === 'string') registered = r;
+    } catch (err) {
+      debug(`subagent register failed: ${errText(err)}`);
+    }
   }
   const subAgentId = registered ? registered.agentId : null;
 
@@ -221,6 +315,8 @@ async function subagentStart(input) {
     }
   }
 
+  // A tool-less agent cannot call AWM: no instruction line (the hook records its subtask and report itself).
+  if (toolless) return;
   const lines = [];
   if (registered) {
     const role = delegated && delegated.role ? ` with role ${delegated.role}` : '';
@@ -238,7 +334,7 @@ async function subagentStart(input) {
     );
   } else {
     lines.push(
-      `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
+      `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. If you have no AWM tools, just return your report. When you finish, your final message is recorded as the step's report and the step is closed.`,
     );
   }
   emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: lines.join(' ') } });
@@ -255,7 +351,11 @@ async function subagentStop(input) {
     return;
   }
   const agentId = sub.agentId || loadState(sessionId).agentId;
-  const report = typeof input.last_assistant_message === 'string' ? input.last_assistant_message.trim() : '';
+  // The SubagentHandback message is the report (last_assistant_message then holds only closing text, if any).
+  const last = typeof input.last_assistant_message === 'string' ? input.last_assistant_message.trim() : '';
+  const saved = typeof sub.handback === 'string' ? sub.handback.trim() : '';
+  const fromTranscript = saved ? null : await transcriptReport(input.agent_transcript_path);
+  const report = saved || (fromTranscript && fromTranscript.handback) || last || (fromTranscript && fromTranscript.text) || '';
   const agentType = typeof input.agent_type === 'string' && input.agent_type ? input.agent_type : 'subagent';
   const text = report
     ? `Subagent report (${agentType}):\n\n${clip(report, REPORT_MAX)}`
@@ -270,7 +370,7 @@ async function subagentStop(input) {
   } catch (err) {
     debug(`subagent report note failed: ${errText(err)}`);
   }
-  const effort = agentId ? effortOf(sub.startedAt, await transcriptUsage(input.agent_transcript_path, null, null)) : null;
+  const effort = agentId ? effortOf(sub.startedAt, await transcriptUsage(input.agent_transcript_path, null, null, { sidechain: true })) : null;
   if (!agentId) debug('no agentId for the subagent or its session: subagent effort not sent');
   if (effort) {
     try {
@@ -303,7 +403,8 @@ await main(async (input) => {
   if (!hookEnabled(input.cwd || process.cwd(), 'subagents')) return;
   switch (input.hook_event_name) {
     case 'PreToolUse':
-      rememberCall(input);
+      if (input.tool_name === 'SubagentHandback') rememberHandback(input);
+      else rememberCall(input);
       return;
     case 'SubagentStart':
       await subagentStart(input);
