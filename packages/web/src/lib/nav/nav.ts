@@ -2,8 +2,9 @@
  * App-shell navigation helpers (pure): the project tab bar, which tab / project a pathname points at, the
  * legacy `/webhooks` redirect, and the sidebar counts (Inbox badge, "N live").
  */
-import type { Agent, Project } from '@awm/shared';
+import { projectRoots, type Agent, type Project } from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';
+import { isWindowsClient, rootFor } from '@/lib/links/editor';
 
 export type ProjectTab = 'board' | 'list' | 'graph' | 'milestones' | 'timeline' | 'metrics' | 'notes' | 'settings';
 
@@ -95,11 +96,24 @@ export function repoDisplay(repoUrl: string): string {
     .replace(/\/+$/, '');
 }
 
+type SublineProject = Pick<Project, 'rootPath' | 'repoUrl' | 'githubRepo'> & Partial<Pick<Project, 'rootPaths'>>;
+
+const repoOf = (project: SublineProject): string =>
+  project.repoUrl ? repoDisplay(project.repoUrl) : project.githubRepo ? `github.com/${project.githubRepo}` : '';
+
 /**
- * The mono line under the project title: `rootPath · github.com/owner/repo` (repo from `repoUrl`, else from
- * `githubRepo`); each part is optional, an empty string when neither is set.
+ * The mono line under the project title: `root · github.com/owner/repo` (repo from `repoUrl`, else from
+ * `githubRepo`); each part is optional, an empty string when neither is set. With several roots (CONTRACT "Root
+ * paths") it shows the root of this browser's OS plus `+N`, like the project card.
  */
-export function projectSubline(project: Pick<Project, 'rootPath' | 'repoUrl' | 'githubRepo'>): string {
-  const repo = project.repoUrl ? repoDisplay(project.repoUrl) : project.githubRepo ? `github.com/${project.githubRepo}` : '';
-  return [project.rootPath, repo].filter((s): s is string => !!s).join(' · ');
+export function projectSubline(project: SublineProject, windows: boolean = isWindowsClient()): string {
+  const roots = projectRoots(project);
+  const root = rootFor('', roots, windows);
+  const shown = root ? `${root}${roots.length > 1 ? ` +${roots.length - 1}` : ''}` : '';
+  return [shown, repoOf(project)].filter(Boolean).join(' · ');
+}
+
+/** Tooltip of the subline: every root, one per line, then the repo. */
+export function projectSublineTip(project: SublineProject): string {
+  return [...projectRoots(project), repoOf(project)].filter(Boolean).join('\n');
 }
