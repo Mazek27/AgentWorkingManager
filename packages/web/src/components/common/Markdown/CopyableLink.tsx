@@ -29,7 +29,7 @@ export function CopyableLink({ href, children }: { href: string; children: React
   return (
     <span className="group/link inline">
       {link}
-      <Tip content={label}>
+      <Tip content={label} keepOpenOnClick>
         <button
           type="button"
           aria-label={`Copy link ${href}`}
