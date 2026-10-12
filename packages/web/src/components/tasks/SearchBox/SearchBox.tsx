@@ -50,7 +50,7 @@ export function SearchBox({
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
-        // First Esc clears the text, the next one leaves the box (so j / k work again).
+        // First Esc clears the text, the next one leaves the box.
         if (text) {
           setText('');
           onChange({ q: '' }, { replace: true });

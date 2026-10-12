@@ -102,7 +102,7 @@ describe('InboxPage', () => {
     expect(html).toContain('1 / 2');
     expect(html).toContain('Label fetch works with pagination.');
     expect(html).not.toContain('First paragraph.');
-    expect(html).toContain('j / k');
+    expect(html).not.toContain('j / k');
   });
 
   it('falls back to the first row and pre-filters by ?project=', () => {

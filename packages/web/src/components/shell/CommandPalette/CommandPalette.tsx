@@ -2,8 +2,6 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useProjects, useSearch } from '@/api/queries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { useDisclosure, type Disclosure } from '@/hooks/useDisclosure';
-import { useHotkeys } from '@/hooks/useHotkeys';
 import { MutationError } from '@/components/common/MutationError';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
@@ -18,9 +16,8 @@ import { TaskActionsView, type PaletteTask, type TaskActionsHandle } from './Tas
 /** Delay between typing and the search request. */
 const SEARCH_DEBOUNCE_MS = 150;
 
-/** Keys that move the cursor; `j` / `k` only while the result list has the focus (in the input they type). */
+/** Keys that move the cursor (in the input and in the focused result list). */
 const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-const LIST_MOVES: Record<string, number> = { ...MOVES, j: 1, k: -1 };
 
 function PaletteBody({ onClose }: { onClose(): void }) {
   const navigate = useNavigate();
@@ -70,7 +67,6 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const common = (e: KeyboardEvent, moves: Record<string, number>): boolean => {
     const delta = moves[e.key];
     if (delta !== undefined) move(delta);
-    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !target) showActions(active);
     else if (e.key === 'Enter') enter();
     else return false;
     e.preventDefault();
@@ -93,10 +89,10 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   };
 
   const onListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (common(e, LIST_MOVES)) return;
-    if ((e.key === 'l' || e.key === 'ArrowRight') && !target) {
+    if (common(e, MOVES)) return;
+    if (e.key === 'ArrowRight' && !target) {
       if (showActions(active)) e.preventDefault();
-    } else if ((e.key === 'h' || e.key === 'ArrowLeft') && target) {
+    } else if (e.key === 'ArrowLeft' && target) {
       e.preventDefault();
       back();
     } else if (e.key === 'Tab' || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) {
@@ -150,7 +146,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
         ref={listRef}
         tabIndex={-1}
         onKeyDown={onListKeyDown}
-        aria-label="Results (j / k to move)"
+        aria-label="Results"
         className="mt-3 max-h-[min(60vh,32rem)] overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 rounded-ctl"
       >
         {target ? (
@@ -179,9 +175,6 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           <Keycap>↑</Keycap> <Keycap>↓</Keycap> move
         </span>
         <span>
-          <Keycap>Tab</Keycap> then <Keycap>j</Keycap> <Keycap>k</Keycap>
-        </span>
-        <span>
           <Keycap>Enter</Keycap> {target ? 'run' : 'open'}
         </span>
         {target ? (
@@ -204,44 +197,20 @@ export interface CommandPaletteProps {
 }
 
 /**
- * The `Ctrl+K` / `Cmd+K` command palette (CONTRACT "Search"): one input searches every project (`GET /api/search`)
- * and matches project names; results are grouped by kind. Enter opens the hit, → (or Ctrl+Enter) opens the actions
- * of its task (status, milestone, labels, copy id). Mounted only while open, so it starts empty every time.
+ * The command palette (CONTRACT "Search"), opened with the sidebar's search button: one input searches every
+ * project (`GET /api/search`) and matches project names; results are grouped by kind. Enter opens the hit, → opens
+ * the actions of its task (status, milestone, labels, copy id). Mounted only while open, so it starts empty every
+ * time.
  */
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   return <Dialog open={open} onOpenChange={onOpenChange}>{open && <PaletteBody onClose={() => onOpenChange(false)} />}</Dialog>;
 }
 
-/**
- * The palette's open state plus its global shortcut: `Ctrl+K` / `Cmd+K` (also while typing in a field) opens it, and
- * closes it again while it is open; it does not open over another dialog. Call once (AppShell).
- */
-export function useCommandPalette(): Disclosure {
-  const palette = useDisclosure();
-  useHotkeys(
-    {},
-    {
-      inDialog: ['Ctrl+k', 'Ctrl+K'],
-      chords: Object.fromEntries(
-        ['Ctrl+k', 'Ctrl+K'].map((chord) => [
-          chord,
-          (_e: globalThis.KeyboardEvent, { dialogOpen }: { dialogOpen: boolean }) => {
-            if (palette.open) return palette.onClose();
-            if (dialogOpen) return false;
-            palette.onOpen();
-          },
-        ]),
-      ),
-    },
-  );
-  return palette;
-}
-
 /** The sidebar / navigation-sheet button that opens the palette. */
 export function SearchButton({ onClick }: { onClick(): void }) {
   return (
-    <Tip content="Search everything (Ctrl+K)">
-      <Button variant="icon" onClick={onClick} aria-label="Search everything (Ctrl+K)">
+    <Tip content="Search everything">
+      <Button variant="icon" onClick={onClick} aria-label="Search everything">
         <Icon name="search" />
       </Button>
     </Tip>

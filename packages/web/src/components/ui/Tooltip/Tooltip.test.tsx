@@ -6,17 +6,17 @@ describe('Tip', () => {
   it('makes the child the trigger: data-tip with the text, closed state, no title, bubble not in static markup', () => {
     const html = renderToStaticMarkup(
       <TooltipProvider>
-        <Tip content="Keyboard shortcuts (?)">
-          <button type="button" aria-label="Keyboard shortcuts">
+        <Tip content="Toggle theme">
+          <button type="button" aria-label="Theme">
             ?
           </button>
         </Tip>
       </TooltipProvider>,
     );
     expect(html).toMatch(/^<button/);
-    expect(html).toContain('data-tip="Keyboard shortcuts (?)"');
+    expect(html).toContain('data-tip="Toggle theme"');
     expect(html).toContain('data-state="closed"');
-    expect(html).toContain('aria-label="Keyboard shortcuts"');
+    expect(html).toContain('aria-label="Theme"');
     expect(html).not.toContain('title=');
     expect(html).not.toContain('role="tooltip"');
   });

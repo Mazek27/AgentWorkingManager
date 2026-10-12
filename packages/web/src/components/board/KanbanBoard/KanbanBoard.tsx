@@ -30,7 +30,6 @@ export function KanbanBoard({
   tasks,
   taskIndex,
   disabled,
-  selectedId = null,
   archivable = 0,
   onArchive,
   totals,
@@ -44,8 +43,6 @@ export function KanbanBoard({
   tasks: TaskWithCounts[];
   taskIndex?: Map<string, TaskRef>;
   disabled: boolean;
-  /** Keyboard-selected card (j / k / h / l on the project page). */
-  selectedId?: string | null;
   /** Done tasks "Archive done" would archive now: the Done header shows "Archive N" (→ `onArchive`). */
   archivable?: number;
   onArchive?: () => void;
@@ -124,7 +121,7 @@ export function KanbanBoard({
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => keys.onKeyMove(id, key)}>
-                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" selected={id === selectedId} />
+                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" />
                   </KanbanItem>
                 ))}
               </KanbanColumn>

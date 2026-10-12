@@ -71,6 +71,8 @@ Web query invalidation: n/a.
 
 ### B. Keyboard shortcuts
 
+> **Removed 2026-10-12** (task `7mSBX79gGyKk`): the web UI no longer has keyboard shortcuts. `useHotkeys`, `lib/shortcuts.ts`, `ShortcutHelp`, `ShortcutsFooter`, `useListSelection`, the `v` `ViewPicker` and Ctrl+Enter save are gone; Esc on Graph / Timeline goes through `hooks/useEscapeKey.ts`. The text below records the original design.
+
 | Key | Context | Action |
 |---|---|---|
 | `j` / `k` | project page task list | move selection down/up (wrap off); scrolls into view; selection = visual ring + `aria-current` on the `TaskCard` link |

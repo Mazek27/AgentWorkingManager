@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Agent, Status } from '@awm/shared';
 import { useTask, type QuestionWithProject } from '@/api/queries';
-import { useHotkeys } from '@/hooks/useHotkeys';
 import { answeredOption, composeAnswer } from '@/lib/inbox';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { AgentDot } from '@/components/common/AgentDot';
@@ -25,7 +24,7 @@ import { taskPath } from '@/lib/hrefs';
 
 /**
  * Right pane of the Inbox: breadcrumb + status chip + "Open task", the asker line, the question, the option
- * buttons (digits `1`..`9` pick, again unpicks), the note textarea, Send answer (Ctrl+Enter) / Skip for now /
+ * buttons (a click picks, again unpicks), the note textarea, Send answer / Skip for now /
  * Dismiss (asks first), then the task summary cards (`useTask`). An answered question renders read-only with its
  * answer. Mount with `key={question.id}` so the draft resets per question.
  */
@@ -62,14 +61,9 @@ export function QuestionDetail({
   const subtaskTitle = question.subtaskId ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title : undefined;
   const text = composeAnswer(option, note);
 
-  const send = (): void | false => {
-    if (readOnly || !actions.send(text, onResolved)) return false;
+  const send = () => {
+    if (!readOnly) actions.send(text, onResolved);
   };
-
-  useHotkeys(
-    Object.fromEntries(options.slice(0, 9).map((o, i) => [String(i + 1), () => setOption((cur) => (cur === o ? null : o))])),
-    { enabled: !readOnly, chords: { 'Ctrl+Enter': send } },
-  );
 
   return (
     <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col gap-5 px-5 py-6 md:px-8 md:py-7">
@@ -131,7 +125,7 @@ export function QuestionDetail({
             rows={3}
             maxLength={10000}
             className="resize-y rounded-board px-3 py-2.5"
-            placeholder={options.length > 0 ? 'Anything the agent should know' : 'Type your answer (Ctrl+Enter to send)'}
+            placeholder={options.length > 0 ? 'Anything the agent should know' : 'Type your answer'}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

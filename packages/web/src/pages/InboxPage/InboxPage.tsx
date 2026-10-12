@@ -1,25 +1,22 @@
 import { useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useAgents, useMe, useOverview, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
 import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
-import { useHotkeys } from '@/hooks/useHotkeys';
 import { useTick } from '@/hooks/useTick';
 import { selectNext, sortQuestions } from '@/lib/inbox';
 import { inboxCount } from '@/lib/nav';
-import { isInteractiveTarget } from '@/lib/shortcuts';
 import { agentState } from '@/lib/agents';
-import { taskPath } from '@/lib/hrefs';
 import { isForUser } from '@/lib/users';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
  * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
  * `in_review` from the overview, shown while any project has the review gate or a task is in review; CONTRACT
- * "Review gate"). j / k walk the rows, o / Enter open the task; digits and Ctrl+Enter live in `QuestionDetail`.
+ * "Review gate").
  */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
@@ -35,7 +32,6 @@ export function InboxPage() {
   const overview = useOverview();
   const agents = useAgents();
   const now = useTick();
-  const navigate = useNavigate();
 
   const list = useMemo(() => {
     const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
@@ -87,29 +83,6 @@ export function InboxPage() {
 
   const allowReview = reviewTasks.length > 0 || tab === 'review' || allProjects.some((p) => p.reviewRequired === true);
 
-  const openSelected = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && isInteractiveTarget(e.target)) return false;
-    if (tab === 'review') {
-      if (!selectedReview) return false;
-      navigate(taskPath(selectedReview.projectId, selectedReview.id));
-      return;
-    }
-    if (!selected) return false;
-    navigate(taskPath(selected.projectId, selected.taskId, { focusQuestion: true }));
-  };
-  const step = (dir: 1 | -1) => () => {
-    if (tab === 'review') {
-      const i = reviewTasks.findIndex((t) => t.id === selectedReview?.id);
-      const next = reviewTasks[i + dir];
-      if (!next) return false;
-      setParams(withParams({ task: next.id }), { replace: true });
-      return;
-    }
-    const next = selectNext(list, selected?.id, dir);
-    if (next === null) return false;
-    select(next);
-  };
-  useHotkeys({ j: step(1), k: step(-1), o: openSelected, Enter: openSelected });
 
   return (
     <div className="-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen">

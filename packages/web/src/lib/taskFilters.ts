@@ -2,7 +2,7 @@ import { AGENT_ROLES, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_M
 import type { AgentRole, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
-/** Id of the search box (focused by the `/` shortcut). */
+/** Id of the task search box. */
 export const TASK_SEARCH_ID = 'task-search';
 
 /**

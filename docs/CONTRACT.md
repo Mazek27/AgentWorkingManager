@@ -181,7 +181,7 @@ Web maps events to TanStack Query invalidations (coalesced: the keys of incoming
 - `schedule.changed` → `['schedules', projectId]` (the timeline entry comes via `activity.added`)
 - `decision.changed` → `['decisions', projectId]` (prefix of the Notes tab's log `['decisions', projectId, 'all']` and of each task page's `['decisions', projectId, taskId]`; the timeline entry comes via `activity.added`)
 - `label.changed` → `['labels', projectId]` (the Settings "Labels" list, the label filter and the label pickers; task chips refresh through the `task.changed` the server emits when tasks carry the label), `['schedules', projectId]` (schedules show their labels by name)
-- `view.changed` → `['views', projectId]` (the sidebar's view list, the view bar and the `v` picker; the timeline entry comes via `activity.added`)
+- `view.changed` → `['views', projectId]` (the sidebar's view list and the view bar; the timeline entry comes via `activity.added`)
 - `webhook.changed` → `['webhooks', projectId]`, `['webhookDeliveries', webhookId]` (prefix of every delivery-log query `['webhookDeliveries', webhookId, status]`; fetched only while a log is open). Delivery details `['webhookDelivery', id]` are not invalidated (the envelope never changes)
 
 ## Notes semantics
@@ -528,7 +528,7 @@ Named sets of List / Board filters (`views`; migration `0027_views`), for humans
 - **URL**: a view is `/projects/:id[/list]?<query>` (Board / List tab by `tab`), no view id in the URL. The UI recognises the active view by comparing the normalised current params (whitelisted keys, non-empty values, sorted) and tab with each view, so the page URL stays shareable by link.
 - **Default view on entry**: when the user navigates **into** a project (the project id in the path changes, or first load) and lands on the Board or List tab with **no** query string, the web replaces the URL (`replace`, once per project entry) with the default view's URL. Clicking the Board / List tab later, or opening a URL with params (a shared link), never redirects. Nothing is stored in the browser: views live on the server.
 - **Writes** record `view.created {name, tab, isDefault}`, `view.updated {name, changed}` and `view.deleted {name}` (`taskId` null; ordinary webhook event types, group "Project"; no undo data) and emit `view.changed {projectId}` + `activity.added` after commit. A no-op update writes nothing.
-- **UI**: a bar above the List / Board filters shows the active view's name, a "Save view" button (dialog: name, "Open by default"; saves the current tab + params; a duplicate name shows the 409 message) and, while a view is active, a menu with Rename, Set / Unset default and Delete (confirmed). The sidebar lists the active project's views under its row (default marked); `v` on any project tab opens a picker (filter box, arrow keys + Enter).
+- **UI**: a bar above the List / Board filters shows the active view's name, a "Save view" button (dialog: name, "Open by default"; saves the current tab + params; a duplicate name shows the 409 message) and, while a view is active, a menu with Rename, Set / Unset default and Delete (confirmed). The sidebar lists the active project's views under its row (default marked).
 
 ### Definition of done
 
@@ -580,7 +580,7 @@ Old done tasks are hidden (flag, not delete), so lists and agent context stay sm
 
 ### Search
 
-`GET /api/search` (web: the `Ctrl+K` / `Cmd+K` command palette) finds text across every project in one request. Pure read: no activity, no events, no MCP tool.
+`GET /api/search` (web: the command palette behind the sidebar search icon) finds text across every project in one request. Pure read: no activity, no events, no MCP tool.
 
 - **Indexed** (`SEARCH_KINDS`), one document each:
   - `task`: title, plus description and notes;
