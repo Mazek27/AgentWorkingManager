@@ -854,4 +854,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_uq ON push_subscri
     id: '0038_search_decisions_documents',
     sql: SEARCH_DECISIONS_DOCUMENTS_SQL,
   },
+  {
+    // Digest schedule failure bookkeeping (backoff / auto-disable like recurring schedules, CONTRACT "Project digest").
+    // Additive (expand-safe): defaulted / nullable columns; old servers ignore them.
+    id: '0039_digest_failures',
+    sql: `
+ALTER TABLE project_digests ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE project_digests ADD COLUMN last_error TEXT;
+ALTER TABLE project_digests ADD COLUMN last_failed_at TEXT;
+`,
+  },
+  {
+    // Digest "turned off" notice that outlives the schedule row (deleting the webhook removes the row): one notice per
+    // project until dismissed or the schedule is saved again. Additive (expand-safe): a new table; old servers ignore it.
+    id: '0040_digest_notices',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_digest_notices (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  webhook_name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
