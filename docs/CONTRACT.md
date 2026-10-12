@@ -8,7 +8,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 |---|---|---|---|
 | POST | `/api/auth` | `AuthLoginInput` `{token (1..512)}` | 204 + `Set-Cookie: awm_token=...` (see "Authentication"); 401 `{error: 'Invalid token'}` for a wrong token, 404 when the server runs without a token. Exempt from the token check (the origin guard still applies) |
 | GET | `/api/health` | — | `{ status: "ok", name: "awm", serverVersion, protocolVersion }` + `Cache-Control: no-store`. `?ready=1` (readiness, used by the deploy proxy) answers **503** with the same body and `status: "draining"` while the server shuts down; the plain form stays 200 then (see "Graceful shutdown"). Public probe endpoint for Docker / Kubernetes liveness and readiness and the deploy proxy: exempt from the token check and the rate limit, still behind the Host guard (see "Authentication") |
-| GET | `/api/meta` | — | `Meta` `{ name: "awm", serverVersion, protocolVersion }` (see "Protocol versioning") |
+| GET | `/api/meta` | — | `Meta` `{ name: "awm", serverVersion, protocolVersion, features?: { ws: boolean } }`; `features.ws` is false when the server runs with `AWM_WS=off` (`GET /api/ws` is not mounted, upgrade answers 404), absent on older servers (see "Protocol versioning") |
 | GET | `/api/projects` | — | `ProjectWithCounts[]`: `Project` with extra `taskCounts: {total, todo, in_progress, in_review, done, blocked}` (archived tasks excluded; `in_review`, see "Review gate"), `archivedCount` (archived tasks, see "Archiving") and `openQuestions` (open questions across the project, see "Questions") |
 | POST | `/api/projects` | `CreateProjectInput` (optional `repoUrl`, see "Links"; optional `githubRepo` `owner/repo`, see "GitHub integration") | `Project` (201; every `Project` has `repoUrl: string \| null` and `githubRepo: string \| null`) |
 | GET | `/api/projects/:id` | — | `Project` |
@@ -876,11 +876,11 @@ On SIGTERM / SIGINT (and `RunningServer.close()`, which is idempotent), in order
 
 1. **Draining.** The readiness probe `GET /api/health?ready=1` answers **503** `{status: "draining", name, serverVersion, protocolVersion}`; plain `GET /api/health` stays 200 `{status: "ok", ...}` (clients routed here during the delay are still served correctly, and the plugin hooks would read a 503 as "server down"). The leader lease is released and the background loops stop at once, so the other instance takes them over. Responses from now on carry `Connection: close`.
 2. **Delay.** Wait `AWM_DRAIN_DELAY_MS` (option `drainDelayMs`, default `0`; the compose file sets `3000`) so the proxy's health check notices. Requests are served normally meanwhile.
-3. **Stop accepting.** The listener closes; every open SSE stream ends cleanly; in-flight `wait_for_answer` calls return their timed-out result (`timedOut: true`), and new ones on a still-open connection return it at once; idle keep-alive connections are closed.
+3. **Stop accepting.** The listener closes; every open SSE stream ends cleanly; every open WebSocket (`/api/ws`) is closed with code 1012 (`WS_CLOSE_SERVICE_RESTART`; upgraded sockets are not in-flight requests and survive `closeAllConnections`, so the hub closes them itself, and the hub is disposed after the listener is closed); in-flight `wait_for_answer` calls return their timed-out result (`timedOut: true`), and new ones on a still-open connection return it at once; idle keep-alive connections are closed.
 4. **Finish.** In-flight requests may complete for up to `AWM_DRAIN_TIMEOUT_MS` (option `drainTimeoutMs`, default `25000`); then the remaining connections are cut.
 5. **Teardown.** MCP handler closed, webhook dispatcher stopped (its in-flight deliveries keep their lease and are resent, see "Webhooks"), SQLite closed, exit 0.
 
-The server logs `[awm] draining: ...` when it starts and `[awm] drained (...)` or `[awm] drain timed out ...` at the end (not with `quiet`). An invalid env value (not a whole number of ms >= 0) is ignored with a warning. Docker's stop timeout must exceed delay + timeout (the compose file sets `stop_grace_period: 40s`; the deploy stops with `-t 40`).
+The server logs `[awm] draining: ...` when it starts and `[awm] drained (N in-flight request(s) finished, M WebSocket(s) closed)` or `[awm] drain timed out ...` at the end (not with `quiet`). An invalid env value (not a whole number of ms >= 0) is ignored with a warning. Docker's stop timeout must exceed delay + timeout (the compose file sets `stop_grace_period: 40s`; the deploy stops with `-t 40`).
 
 ### Leader lease
 
@@ -985,7 +985,7 @@ To bump: raise `AWM_PROTOCOL_VERSION` and the plugin's `PROTOCOL_VERSION`; updat
 
 The status is recorded in the `agent.registered` activity payload (not on the agent row) and shown as an amber chip in the timeline for `outdated` / `newer`.
 
-**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 24 }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
+**`GET /api/meta`** → `{ "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 24, "features": { "ws": true } }` (schema `MetaSchema`; behind the Host guard like all `/api`). The plugin's SessionStart hook fetches it: server protocol newer than the plugin's → "update the plugin" line; older, or `/api/meta` 404 (pre-versioning server) → "rebuild and restart AWM" line; equal, or any other failure → nothing.
 
 **CLAUDE.md marker.** `awm init` writes `<!-- awm:start protocol=N -->` ... `<!-- awm:end -->`; the legacy `<!-- awm:start -->` counts as protocol 0 (regex `/<!-- awm:start(?:\s+protocol=(\d+))?\s*-->/`). CRLF files are compared as LF and rewritten with CRLF.
 
