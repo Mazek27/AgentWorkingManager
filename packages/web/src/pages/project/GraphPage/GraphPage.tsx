@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useMilestones, useTasks, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -43,6 +43,11 @@ export function GraphPage() {
   const [pending, setPending] = useState<PendingEdge | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  // The dependent of the closed dialog: focus moves to its task link once it is drawn (after a save its graph node,
+  // which may appear only with the refetched list; after a cancel its node or unlinked row). Radix cannot restore it:
+  // the unlinked row that opened the dialog is gone after a save, and an SVG link is not restored either, so focus
+  // would drop to <body>.
+  const [refocus, setRefocus] = useState<{ id: string; saved: boolean } | null>(null);
 
   // `useTasks` keeps the previous milestone's rows while the new filter loads: they are stale, not to be dragged on.
   const stale = tasks.isPlaceholderData;
@@ -97,8 +102,33 @@ export function GraphPage() {
       return;
     }
     setSaveProblem(null);
-    update.mutate({ id: patch.id, projectId: project.id, patch: { blockedBy: patch.blockedBy } }, { onSuccess: () => setPending(null) });
+    update.mutate(
+      { id: patch.id, projectId: project.id, patch: { blockedBy: patch.blockedBy } },
+      {
+        onSuccess: () => {
+          setPending(null);
+          setRefocus({ id: patch.id, saved: true });
+        },
+      },
+    );
   };
+  useEffect(() => {
+    if (!refocus || pending) return;
+    const link = document.querySelector<HTMLElement | SVGElement>(`${refocus.saved ? 'svg ' : ''}[data-node-id="${CSS.escape(refocus.id)}"] a`);
+    if (!link) return; // not drawn yet: the refetched task list re-runs this effect
+    // After the dialog's own focus restore (Radix moves focus back, or to <body>, in a timeout when it unmounts).
+    const timer = setTimeout(() => {
+      link.focus();
+      setRefocus(null);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [refocus, pending, layout]);
+
+  // One live region that stays mounted (a region inserted together with its text is not reliably announced); the
+  // visible lines below carry no role, so nothing is read twice.
+  const announcement = picking
+    ? `${ref(picking.from)} is the prerequisite: press Enter on the task that should wait for it (Esc cancels).`
+    : (problem ?? (stale ? 'Loading tasks...' : ''));
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -111,19 +141,22 @@ export function GraphPage() {
         counts={{ tasks: shownCount, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
       />
 
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {picking && (
-        <p role="status" className="rounded-ctl border border-accent bg-accent-row px-3 py-2 text-sm">
-          {`${ref(picking.from)} is the prerequisite: press Enter on the task that should wait for it (Esc cancels).`}
+        <p aria-hidden="true" className="rounded-ctl border border-accent bg-accent-row px-3 py-2 text-sm">
+          {announcement}
         </p>
       )}
       {problem && (
-        <p role="status" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
+        <p aria-hidden="true" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
           {problem}
         </p>
       )}
       {tasks.isPending && <Loading />}
       {stale && (
-        <p role="status" className="text-sm text-muted">
+        <p aria-hidden="true" className="text-sm text-muted">
           Loading tasks...
         </p>
       )}
@@ -149,7 +182,11 @@ export function GraphPage() {
 
       <ConfirmDialog
         open={pending !== null}
-        onOpenChange={(open) => !open && setPending(null)}
+        onOpenChange={(open) => {
+          if (open || !pending) return;
+          setRefocus({ id: pending.to, saved: false });
+          setPending(null);
+        }}
         title="Add dependency"
         confirmLabel="Add dependency"
         pendingLabel="Saving..."
