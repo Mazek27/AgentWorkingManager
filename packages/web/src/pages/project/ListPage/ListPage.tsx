@@ -9,18 +9,21 @@ import { SortableList } from '@/components/common/SortableList';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
+import { BulkActionBar } from '@/components/tasks/BulkActionBar';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
 import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { TrashView } from '@/components/tasks/TrashView';
 import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { ViewBar } from '@/components/views/ViewBar';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { reorderHint } from '@/lib/tasks/projectTasks';
+import { EMPTY_SELECTION, clickRow, selectAllState, toggleAll, visibleSelection } from '@/lib/tasks/selection';
 import { cn } from '@/lib/utils';
 
 /**
@@ -29,7 +32,8 @@ import { cn } from '@/lib/utils';
  * the footer with the reorder hint and "Archive done (N)", and the Activity aside (`ProjectActivityPanel`). URL
  * filters and the trash view come from `useProjectTasks`; the "New task" modal from the
  * project layout. The open questions show as the board's single-line banner (answers live on the task page and in
- * the Inbox).
+ * the Inbox). Row checkboxes (Shift+click for a range, the header one for every loaded row) select tasks for the
+ * sticky `BulkActionBar`; only visible rows take part.
  */
 export function ListPage() {
   const { project, agents } = useProjectLayout();
@@ -41,6 +45,11 @@ export function ListPage() {
   const archive = useDisclosure();
   // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
   const [moveNotice, setMoveNotice] = useState('');
+  const [selection, setSelection] = useState(EMPTY_SELECTION);
+  const order = visible.map((t) => t.id);
+  const selectedIds = new Set(visibleSelection(selection, order));
+  const selectedTasks = visible.filter((t) => selectedIds.has(t.id));
+  const allState = selectAllState(selection, order);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
@@ -79,6 +88,16 @@ export function ListPage() {
                 </p>
               )}
               {visible.length > 0 && (
+                <div className="flex items-center gap-3 px-4 text-xs text-muted">
+                  <Checkbox
+                    checked={allState}
+                    aria-label={allState === true ? 'Clear the selection' : `Select all ${visible.length} loaded tasks`}
+                    onClick={() => setSelection((sel) => toggleAll(sel, order))}
+                  />
+                  <span aria-hidden="true">{selectedTasks.length > 0 ? `${selectedTasks.length} of ${visible.length} selected` : 'Select all'}</span>
+                </div>
+              )}
+              {visible.length > 0 && (
                 <SortableList
                   items={visible}
                   label="Task"
@@ -99,9 +118,29 @@ export function ListPage() {
                   }}
                 >
                   {(t) => (
-                    <TaskListRow task={t} taskIndex={pt.taskIndex} reorderable={reorderable} reorderHint={reorderHint(pt.filters, filtersActive)} />
+                    <TaskListRow
+                      task={t}
+                      taskIndex={pt.taskIndex}
+                      reorderable={reorderable}
+                      reorderHint={reorderHint(pt.filters, filtersActive)}
+                      selection={{
+                        selected: selectedIds.has(t.id),
+                        onToggle: (shift) => setSelection((sel) => clickRow(sel, order, t.id, shift)),
+                      }}
+                    />
                   )}
                 </SortableList>
+              )}
+              {selectedTasks.length > 0 && (
+                <BulkActionBar
+                  projectId={projectId}
+                  tasks={selectedTasks}
+                  agents={agents}
+                  milestones={pt.milestones.data ?? []}
+                  labels={pt.labels.data ?? []}
+                  showReview={project.reviewRequired}
+                  onClear={() => setSelection(EMPTY_SELECTION)}
+                />
               )}
               <LoadMore
                 hasNextPage={list.hasNextPage}

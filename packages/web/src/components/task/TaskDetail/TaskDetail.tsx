@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
@@ -21,16 +21,19 @@ import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { shortId } from '@/lib/format';
-import { projectHref } from '@/lib/nav/hrefs';
+import { projectHref, taskPath } from '@/lib/nav/hrefs';
+import { MutationError } from '@/components/common/MutationError';
 
 export function TaskDetail({ task }: { task: TaskDetailData }) {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const update = useUpdateTask();
   const trash = useDeleteTask();
+  const clone = useCloneTask();
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
   const labels = useLabels(task.projectId);
@@ -57,13 +60,29 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           ]}
         />
         {!readOnly && !editingHeader && (
-          <Tip content="Edit title and description">
-            <Button onClick={() => setEditing(true)}>
-              <span aria-hidden="true">{'✎'}</span> Edit
-            </Button>
-          </Tip>
+          <div className="flex flex-wrap items-center gap-2">
+            <Tip content="Create a todo copy of this task with its subtasks (no notes, links or assignee)">
+              <Button
+                disabled={clone.isPending}
+                onClick={() =>
+                  clone.mutate(
+                    { id: task.id, projectId: task.projectId },
+                    { onSuccess: (copy) => navigate(taskPath(copy.projectId, copy.id)) },
+                  )
+                }
+              >
+                <Icon name="copy" className="size-3.5" /> {clone.isPending ? 'Duplicating...' : 'Duplicate'}
+              </Button>
+            </Tip>
+            <Tip content="Edit title and description">
+              <Button onClick={() => setEditing(true)}>
+                <span aria-hidden="true">{'✎'}</span> Edit
+              </Button>
+            </Tip>
+          </div>
         )}
       </div>
+      <MutationError error={clone.error} prefix="Could not duplicate: " />
       <DeletedTaskBanner task={task} now={now} />
       <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-5">
         <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">

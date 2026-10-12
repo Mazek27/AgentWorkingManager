@@ -10,6 +10,8 @@ import {
   CreateScheduleInput,
   ListDecisionsQuery,
   CreateTasksBody,
+  BulkDeleteTasksInput,
+  BulkUpdateTasksInput,
   CreateTemplateInput,
   CreateWebhookInput,
   DigestQuery,
@@ -180,6 +182,18 @@ export function projectRoutes(s: Services) {
     const actor = actorFrom(c, s);
     const input = { projectId: c.req.param('id'), tasks, ...(actor ? { agentId: actor.agentId } : {}) };
     return c.json(s.tasks.createMany(input, actor), 201);
+  });
+
+  /** Bulk update (CONTRACT "Bulk update"): `{ids, patch}`, all or nothing; returns `{changed}`. */
+  app.patch('/:id/tasks/bulk', async (c) => {
+    const input = await parseBody(c, BulkUpdateTasksInput);
+    return c.json(s.tasks.bulkUpdate(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Bulk delete (CONTRACT "Bulk update"): `{ids}` to the trash, all or nothing; returns `{changed}`. */
+  app.post('/:id/tasks/bulk-delete', async (c) => {
+    const input = await parseBody(c, BulkDeleteTasksInput);
+    return c.json(s.tasks.bulkDelete(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** The project's trash (CONTRACT "Soft delete"): deleted tasks and deleted subtasks of live tasks, newest first. */

@@ -49,7 +49,10 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   ...extra,
 });
 
-const render = (t: ChipTask, props: { reorderable?: boolean; reorderHint?: string } = {}) =>
+const render = (
+  t: ChipTask,
+  props: { reorderable?: boolean; reorderHint?: string; selection?: { selected: boolean; onToggle: (shift: boolean) => void } } = {},
+) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <TaskListRow task={t} {...props} />
@@ -67,6 +70,16 @@ describe('TaskListRow', () => {
     expect(html).toContain('4m ago');
     // No delete button on rows (it lives on the task page).
     expect(html).not.toContain('Move to trash');
+  });
+
+  it('renders a selection checkbox outside the link only with `selection`, highlighting a selected row', () => {
+    expect(render(task())).not.toContain('role="checkbox"');
+    const html = render(task(), { selection: { selected: true, onToggle: () => {} } });
+    expect(html).toContain('aria-label="Select Session timeline: zoom to range"');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('bg-accent-row');
+    // A sibling before the link, so a click on it never navigates; not part of the drag handle.
+    expect(html.indexOf('role="checkbox"')).toBeLessThan(html.indexOf('<a '));
   });
 
   it('shows "Unassigned" (muted) without an agent, and the dot + name with one', () => {
