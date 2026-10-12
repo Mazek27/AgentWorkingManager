@@ -42,7 +42,7 @@ export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult
           onChange={(e) => setName(e.target.value)}
           className="w-48"
         />
-        <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} />
+        <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} className="w-auto" />
         <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ''}>
           {create.isPending ? 'Adding…' : 'Add user'}
         </Button>
