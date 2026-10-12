@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -1094,6 +1094,50 @@ function transcriptModel(v) {
   if (typeof v !== 'string') return null;
   const name = v.trim().slice(0, 100);
   return name && name !== '<synthetic>' ? name : null;
+}
+
+/** Most bytes of a transcript `readTurn` reads per call (the newest ones when more were appended). */
+export const TURN_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The complete JSONL lines appended to `path` since byte `offset` (the Stop hook's turn digest): at most
+ * `maxBytes`, the newest ones when more were appended (the first, cut line is dropped then). A trailing line
+ * without its newline yet is left for the next call. The offset restarts at 0 when the file shrank (a new or
+ * rewritten file). Resolves to `{ lines, offset }` (the offset for the next call), or null when the file is
+ * missing or unreadable. Never throws.
+ */
+export function readTurn(path, offset = 0, { maxBytes = TURN_MAX_BYTES } = {}) {
+  if (!path) return null;
+  let fd;
+  try {
+    const size = statSync(path).size;
+    let from = Number.isInteger(offset) && offset >= 0 && offset <= size ? offset : 0;
+    const skipped = size - from > maxBytes;
+    if (skipped) from = size - maxBytes;
+    const buf = Buffer.alloc(size - from);
+    fd = openSync(path, 'r');
+    let read = 0;
+    while (read < buf.length) {
+      const n = readSync(fd, buf, read, buf.length - read, from + read);
+      if (n <= 0) break;
+      read += n;
+    }
+    const lastNl = buf.subarray(0, read).lastIndexOf(0x0a);
+    if (lastNl < 0) return { lines: [], offset: skipped ? from + read : from };
+    const lines = buf.subarray(0, lastNl).toString('utf8').split('\n');
+    if (skipped) lines.shift();
+    return { lines: lines.filter((l) => l.trim()), offset: from + lastNl + 1 };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
 
 /**
