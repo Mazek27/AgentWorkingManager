@@ -130,7 +130,8 @@ export function targetOf(u: URL): { host: string; port: number } {
   return { host: bareHost(u.hostname), port: defaultPort(u) };
 }
 
-type LookupAll = (
+/** `dns.lookup` with `{ all: true }`; injectable so tests resolve names without real DNS. */
+export type LookupAll = (
   hostname: string,
   options: dns.LookupAllOptions,
   callback: (err: NodeJS.ErrnoException | null, addresses: dns.LookupAddress[]) => void,
