@@ -4,7 +4,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { LinkList } from '@/components/task/LinkList';
 import { TaskSection } from '@/components/task/TaskSection';
 import { countLabel } from '@/lib/format';
-import { removeLinkPatch } from '@/lib/links';
+import { removeLinkPatch } from '@/lib/links/links';
 
 const SECTION: Record<keyof Links, { title: string; noun: string }> = {
   files: { title: 'Files', noun: 'file' },

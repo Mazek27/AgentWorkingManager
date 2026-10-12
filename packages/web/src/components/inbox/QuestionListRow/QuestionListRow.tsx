@@ -4,7 +4,7 @@ import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { selectedRowClass } from '@/components/ui/Card';
-import type { AgentState } from '@/lib/agents';
+import type { AgentState } from '@/lib/agents/agents';
 import { cn } from '@/lib/utils';
 
 /**

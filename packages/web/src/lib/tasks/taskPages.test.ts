@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { Status, TaskIndex, TaskPage, TaskWithCounts } from '@awm/shared';
-import { keys } from '../api/keys';
+import { keys } from '@/api/keys';
 import {
   BOARD_COLUMN_PAGE,
   LIST_PAGE,

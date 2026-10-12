@@ -2,7 +2,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragHandleProvider } from '@/components/common/DragHandle';
-import type { ArrowKey } from '@/lib/board';
+import type { ArrowKey } from '@/lib/tasks/board';
 
 /**
  * A sortable board card: provides the card's `DragHandle` (pointer, touch and dnd-kit keyboard drag) and forwards

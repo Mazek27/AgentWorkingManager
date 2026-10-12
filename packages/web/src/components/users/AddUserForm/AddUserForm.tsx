@@ -5,7 +5,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { ROLE_HINTS, ROLE_LABELS } from '@/lib/users';
+import { ROLE_HINTS, ROLE_LABELS } from '@/lib/agents/users';
 
 export const ROLE_OPTIONS = USER_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r], textValue: `${ROLE_LABELS[r]} ${ROLE_HINTS[r]}` }));
 

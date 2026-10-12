@@ -10,7 +10,7 @@ import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { DEFAULT_METRICS_RANGE, METRICS_RANGES, parseMetricsRange, type MetricsRange } from '@/lib/metrics';
+import { DEFAULT_METRICS_RANGE, METRICS_RANGES, parseMetricsRange, type MetricsRange } from '@/lib/projects/metrics';
 
 const RANGE_TITLES: Record<MetricsRange, string> = {
   '7d': 'Last 7 days',

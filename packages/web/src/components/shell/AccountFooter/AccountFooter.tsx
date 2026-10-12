@@ -1,6 +1,6 @@
 import type { AuthMe } from '@awm/shared';
 import { Button } from '@/components/ui/Button';
-import { ROLE_LABELS } from '@/lib/users';
+import { ROLE_LABELS } from '@/lib/agents/users';
 
 /**
  * Sidebar footer line of the signed-in user (CONTRACT "Users"): the name, the role and Sign out. Nothing for an

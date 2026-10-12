@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { Status } from '@awm/shared';
-import { columnOf, keyboardMove, type ArrowKey, type BoardColumns, type IsPartial } from '@/lib/board';
-import { statusLabel } from '@/lib/status';
+import { columnOf, keyboardMove, type ArrowKey, type BoardColumns, type IsPartial } from '@/lib/tasks/board';
+import { statusLabel } from '@/lib/tasks/status';
 import type { NeedMore, SubmitMove } from './dnd';
 
 /**

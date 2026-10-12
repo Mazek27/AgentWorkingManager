@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 import type { Activity } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
-import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity';
-import { taskPath } from '@/lib/hrefs';
+import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity/activity';
+import { taskPath } from '@/lib/nav/hrefs';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';

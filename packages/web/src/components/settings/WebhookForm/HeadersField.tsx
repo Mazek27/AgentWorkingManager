@@ -1,5 +1,5 @@
 import { WEBHOOK_LIMITS, type Webhook } from '@awm/shared';
-import { formFromWebhook, type HeaderRow } from '@/lib/webhooks';
+import { formFromWebhook, type HeaderRow } from '@/lib/projects/webhooks';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { legendClass, type WebhookFieldProps } from './fieldProps';

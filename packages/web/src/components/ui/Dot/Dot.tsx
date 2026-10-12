@@ -1,4 +1,4 @@
-import { DOT_TONE_CLASSES, type DotTone } from '@/lib/tones';
+import { DOT_TONE_CLASSES, type DotTone } from '@/lib/common/tones';
 import { cn } from '@/lib/utils';
 import { Tip } from '@/components/ui/Tooltip';
 

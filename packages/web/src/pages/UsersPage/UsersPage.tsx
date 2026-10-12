@@ -12,7 +12,7 @@ import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
-import { loginUrl } from '@/lib/users';
+import { loginUrl } from '@/lib/agents/users';
 
 /**
  * `/users` (CONTRACT "Users"): the named people of this board. Everyone sees the list; an admin (or the anonymous

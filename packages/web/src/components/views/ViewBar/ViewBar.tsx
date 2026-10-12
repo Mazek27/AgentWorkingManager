@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover
 import { SaveViewDialog } from '@/components/views/SaveViewDialog';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
-import { matchingView, viewQueryFrom } from '@/lib/views';
+import { matchingView, viewQueryFrom } from '@/lib/nav/views';
 
 const MENU_ITEM = 'block w-full rounded-ctl px-2.5 py-1.5 text-left text-sm text-fg hover:bg-bg disabled:opacity-50';
 

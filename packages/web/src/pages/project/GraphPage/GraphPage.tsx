@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { useEdgeDrag } from '@/hooks/useEdgeDrag';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConnect } from '@/lib/graphLayout';
+import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConnect } from '@/lib/tasks/graphLayout';
 
 const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');

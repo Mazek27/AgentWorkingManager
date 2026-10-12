@@ -15,7 +15,7 @@ import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
-import { taskFilterQueryString } from '@/lib/taskFilters';
+import { taskFilterQueryString } from '@/lib/tasks/taskFilters';
 import {
   applyTaskMove,
   findCachedTask,
@@ -24,7 +24,7 @@ import {
   taskPageQueryString,
   taskPagesTotal,
   type TaskPageParams,
-} from '@/lib/taskPages';
+} from '@/lib/tasks/taskPages';
 
 /**
  * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key

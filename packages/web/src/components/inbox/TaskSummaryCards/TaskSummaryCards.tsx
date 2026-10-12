@@ -1,8 +1,8 @@
 import type { TaskDetail } from '@awm/shared';
-import { latestNoteText } from '@/lib/inbox';
+import { latestNoteText } from '@/lib/inbox/inbox';
 import { cardVariants } from '@/components/ui/Card';
 import { Eyebrow } from '@/components/ui/Eyebrow';
-import { STATUS_STYLE, statusLabel } from '@/lib/status';
+import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 
 const MAX_SUBTASKS = 8;
 

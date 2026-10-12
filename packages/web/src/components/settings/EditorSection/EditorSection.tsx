@@ -4,8 +4,8 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
-import { CUSTOM_PLACEHOLDERS, EDITOR_PRESETS, MAX_TEMPLATE_LENGTH, fileLink, presetOf } from '@/lib/editor';
-import type { EditorId } from '@/lib/editor';
+import { CUSTOM_PLACEHOLDERS, EDITOR_PRESETS, MAX_TEMPLATE_LENGTH, fileLink, presetOf } from '@/lib/links/editor';
+import type { EditorId } from '@/lib/links/editor';
 
 const OPTIONS = EDITOR_PRESETS.map((p) => ({ value: p.id, label: p.label }));
 

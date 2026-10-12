@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
-import { githubUnavailableReason } from '@/lib/github';
+import { githubUnavailableReason } from '@/lib/links/github';
 import { Loading } from '@/components/common/Loading';
 import { RepoForm } from '@/components/github/RepoForm';
 import { useFreshGithubStatus } from '@/components/github/useFreshGithubStatus';

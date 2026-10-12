@@ -11,7 +11,7 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { countLabel, splitLines } from '@/lib/format';
-import { labelOptions } from '@/lib/labels';
+import { labelOptions } from '@/lib/tasks/labels';
 
 /**
  * The "New task" form (title, description, priority, template, milestone, labels, subtasks, blocked by); shown in the

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
 import { useProject, useProjectAgents, useViews } from '@/api/queries';
 import { useDefaultViewRedirect } from './useDefaultViewRedirect';
-import { activeProjectTab, type ProjectTab } from '@/lib/nav';
+import { activeProjectTab, type ProjectTab } from '@/lib/nav/nav';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';

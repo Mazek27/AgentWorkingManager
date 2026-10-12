@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TASK_FILTER_Q_MAX } from '@awm/shared';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { TASK_SEARCH_ID, type FilterChange } from '@/lib/taskFilters';
+import { TASK_SEARCH_ID, type FilterChange } from '@/lib/tasks/taskFilters';
 import { Input } from '@/components/ui/Input';
 
 /**

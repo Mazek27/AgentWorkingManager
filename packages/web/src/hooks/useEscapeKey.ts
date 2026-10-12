@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isOverlayOpen } from '@/lib/overlay';
+import { isOverlayOpen } from '@/lib/browser/overlay';
 
 /** Focus is in a text field, where Esc belongs to the field (the search box clears itself). */
 function inTextField(target: EventTarget | null): boolean {

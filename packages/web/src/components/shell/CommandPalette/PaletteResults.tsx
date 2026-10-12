@@ -3,7 +3,7 @@ import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { selectedRowClass } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
-import { plainText, type PaletteGroup, type PaletteItem } from '@/lib/search';
+import { plainText, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
 import { MarkedText } from './MarkedText';
 
 /** Id of the option element of `key` (the input's `aria-activedescendant`). */

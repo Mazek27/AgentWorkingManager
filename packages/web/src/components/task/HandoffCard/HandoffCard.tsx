@@ -5,8 +5,8 @@ import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { useTick } from '@/hooks/useTick';
-import { fileLink } from '@/lib/editor';
-import type { LinkProject } from '@/lib/links';
+import { fileLink } from '@/lib/links/editor';
+import type { LinkProject } from '@/lib/links/links';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 

@@ -1,7 +1,7 @@
 import type { TimelineLane as TimelineLaneData } from '@awm/shared';
 import { LaneLabel } from '@/components/timeline/LaneLabel';
 import { Tip } from '@/components/ui/Tooltip';
-import { barLayout, laneKey, sessionLabel, type ActiveSession, type Win } from '@/lib/timeline';
+import { barLayout, laneKey, sessionLabel, type ActiveSession, type Win } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 import { TimelineMarker } from './TimelineMarker';
 

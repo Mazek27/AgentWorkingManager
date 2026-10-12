@@ -3,7 +3,7 @@
  * glyphs). Every class resolves to a theme token of index.css.
  */
 import type { Status } from '@awm/shared';
-import type { BadgeTone, DotTone } from './tones';
+import type { BadgeTone, DotTone } from '@/lib/common/tones';
 
 /** Display order of the statuses: kanban columns, stacked status bars, metrics legends. */
 export const STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'in_review', 'done'] as const satisfies readonly Status[];

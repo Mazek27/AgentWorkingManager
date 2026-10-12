@@ -1,7 +1,7 @@
 import type { TaskRef } from '@awm/shared';
 import { Link } from 'react-router';
-import { taskPath } from '@/lib/hrefs';
-import { statusLabel } from '@/lib/status';
+import { taskPath } from '@/lib/nav/hrefs';
+import { statusLabel } from '@/lib/tasks/status';
 
 export function TaskLink({ projectId, task }: { projectId: string; task: TaskRef }) {
   return (

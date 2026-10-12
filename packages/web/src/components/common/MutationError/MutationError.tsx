@@ -1,4 +1,4 @@
-import { errorLines, errorMessage } from '@/lib/errors';
+import { errorLines, errorMessage } from '@/lib/common/errors';
 import { cn } from '@/lib/utils';
 
 export type MutationErrorSize = 'sm' | 'xs' | '13';
