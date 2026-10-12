@@ -722,14 +722,14 @@ export function createTasksService(
       },
       { emit: opts.emit },
     );
-    const subtaskIds = steps.map(({ title, estimate }, i) => {
+    const subtaskIds = steps.map(({ title, estimate, model }, i) => {
       const sub = db
         .insert(subtasks)
-        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts, estimate })
+        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts, estimate, model })
         .returning()
         .get();
       deps.activity.record(
-        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}) } },
+        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) } },
         { emit: false },
       );
       return sub.id;

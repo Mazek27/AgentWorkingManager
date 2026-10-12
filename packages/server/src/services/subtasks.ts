@@ -1,4 +1,5 @@
 import { asc, eq, max } from 'drizzle-orm';
+import { subtaskSpecOf } from '@awm/shared';
 import type { AddSubtasksInput, Effort, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
 import { subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
@@ -13,8 +14,8 @@ import { isStaleReplay, subtaskStamp } from './replay.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
-type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position' | 'estimate'>>;
-const PATCHABLE = ['title', 'notes', 'position', 'estimate'] as const;
+type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'notes' | 'position' | 'estimate' | 'model'>>;
+const PATCHABLE = ['title', 'notes', 'position', 'estimate', 'model'] as const;
 
 export type SubtasksService = ReturnType<typeof createSubtasksService>;
 
@@ -78,10 +79,10 @@ export function createSubtasksService(
         const task = mustGetTask(taskId);
         const ts = now();
         const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
-        return input.titles.map((title, i) => {
+        return input.titles.map(subtaskSpecOf).map(({ title, estimate, model }, i) => {
           const sub = db
             .insert(subtasks)
-            .values({ id: newId(), taskId, title, status: 'todo', notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts })
+            .values({ id: newId(), taskId, title, status: 'todo', notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts, estimate, model })
             .returning()
             .get();
           deps.activity.record({
@@ -90,7 +91,7 @@ export function createSubtasksService(
             subtaskId: sub.id,
             agentId: actor?.agentId,
             type: 'subtask.created',
-            payload: { title, status: sub.status },
+            payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) },
           });
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId: sub.id });
           return sub;
@@ -291,10 +292,25 @@ export function createSubtasksService(
           if (!title) continue;
           const match = existing.find((sub) => unmatched.has(sub) && sub.title.trim() === title);
           if (!match) {
-            toCreate.push({ title, status: item.status });
+            toCreate.push({ title, status: item.status, model: item.model });
             continue;
           }
           unmatched.delete(match);
+          // A model given for a matched step is applied (never cleared by omission).
+          if (item.model !== undefined && item.model !== match.model && !isStaleReplay(match.updatedAt, opts.at)) {
+            db.update(subtasks)
+              .set({ model: item.model, updatedAt: subtaskStamp(match.updatedAt, opts.at, ts) })
+              .where(eq(subtasks.id, match.id))
+              .run();
+            deps.activity.record({
+              ...base,
+              subtaskId: match.id,
+              type: 'subtask.updated',
+              payload: { changed: ['model'], ...undoData(match, ['model'], null) },
+            });
+            emitSub(match.id);
+            changedRows++;
+          }
           // Same status, or a replayed status older than the subtask's last change: nothing to write.
           if (match.status === item.status || isStaleReplay(match.updatedAt, opts.at)) continue;
           db.update(subtasks)
@@ -316,13 +332,13 @@ export function createSubtasksService(
         const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
         // A replayed sync dates the rows it creates by its original time (a later replayed status for them applies).
         const created = opts.at ?? ts;
-        toCreate.forEach(({ title, status }, i) => {
+        toCreate.forEach(({ title, status, model }, i) => {
           const sub = db
             .insert(subtasks)
-            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: created, updatedAt: created })
+            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: created, updatedAt: created, model: model ?? null })
             .returning()
             .get();
-          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status } });
+          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(model ? { model } : {}) } });
           emitSub(sub.id);
           changedRows++;
           // Creating a subtask directly in a non-todo state counts as a status change for the parent rule.
