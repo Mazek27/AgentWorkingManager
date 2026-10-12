@@ -914,7 +914,7 @@ The plugin hooks queue a few writes in a local outbox while the server is unreac
 
 The task commands are a pure REST client of a running server (no direct SQLite access; `awm export`, `awm backup`, `awm import` and `awm purge` are the exceptions and work on the database file).
 
-- Base URL: `--url` > `AWM_URL` > `http://localhost:${AWM_PORT:-4000}`; a trailing `/` and `/mcp` are stripped (same rule as the plugin hooks).
+- Base URL: `--url` > `AWM_URL` > `http://127.0.0.1:${AWM_PORT:-4000}`; a trailing `/` and `/mcp` are stripped (same rule as the plugin hooks).
 - Token: `--token` > `AWM_TOKEN` > the `$AWM_HOME/token` file, sent as `Authorization: Bearer` when set; a 401 prints `AWM server at <url> requires a token` / `rejected the token` with the hint to set `AWM_TOKEN` (exit 1).
 - Agent: `--agent` > `AWM_AGENT_ID`, sent as `x-awm-agent-id` on every request (not pre-validated: an unknown id makes claim/release 400 and other writes count as the UI).
 - Project: `--project` / `AWM_PROJECT` (id, or name case-insensitive); else the project with a root (`rootPath` or one of `rootPaths`) that is the longest ancestor of (or equal to) the current directory (`\` -> `/`, no trailing slash, case-insensitive on Windows); else the project named like the current folder (case-insensitive). Never creates a project. Ties keep the API order (by name).
