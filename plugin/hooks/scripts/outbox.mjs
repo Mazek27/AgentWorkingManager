@@ -318,7 +318,7 @@ const isTransient = (err) =>
  * the lock), 'drained' (all of this server's entries sent or failed), 'partial' (a limit was hit, or the lock was not
  * acquired) or 'offline' (stopped by the server).
  */
-export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
+export async function replayOutbox({ maxEntries = 25, budgetMs = 2500, clock = Date.now } = {}) {
   outboxReplayed = true;
   try {
     if (!hasLocalWork([...splitLines(readText(outboxPath())), ...pendingLines()])) return 'empty';
@@ -327,7 +327,7 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
       if (!held) return outboxHasEntries() ? 'partial' : 'empty';
       const lines = absorbPending();
       if (lines.length === 0) return 'empty';
-      const started = Date.now();
+      const started = clock(); // `clock` only measures the budget (injectable for tests); entry ages use the real time
       const failed = [];
       const done = new Map(); // lineKey -> number of such lines this run sent or dead-lettered
       const markDone = (line) => {
@@ -349,7 +349,7 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
           continue;
         }
         if (isForeign(entry)) continue; // another server's write: kept in place for a hook that talks to it
-        const left = budgetMs - (Date.now() - started);
+        const left = budgetMs - (clock() - started);
         if (attempted >= maxEntries || left <= 0) {
           outcome = 'partial';
           break;
