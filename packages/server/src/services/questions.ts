@@ -22,6 +22,12 @@ export const PROJECT_QUESTIONS_LIMIT = 100;
 /** Why a question was cancelled: withdrawn by an agent/the human, or closed because its task became done. */
 export type CancelReason = 'cancelled' | 'task_done';
 
+/**
+ * How often `waitForAnswer` re-reads the row besides the bus wake-up: catches answers written by another process on the
+ * same DB file (the other instance during a blue/green deploy, an `awm` CLI), which never reach this process's bus.
+ */
+export const WAIT_FOR_ANSWER_POLL_MS = 2_000;
+
 export interface WaitResult {
   question: Question;
   /** True when the wait ended (timeout or abort) while the question was still open. */
@@ -239,7 +245,7 @@ export function createQuestionsService(
      * the row. Resolves `{question, timedOut}`; rejects NotFoundError if the question (or its task) is gone or the
      * task is moved to the trash.
      */
-    waitForAnswer(id: string, timeoutMs: number, signal?: AbortSignal): Promise<WaitResult> {
+    waitForAnswer(id: string, timeoutMs: number, signal?: AbortSignal, pollMs = WAIT_FOR_ANSWER_POLL_MS): Promise<WaitResult> {
       let first: Question;
       try {
         first = mustGet(id);
@@ -256,6 +262,7 @@ export function createQuestionsService(
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          clearInterval(poll);
           unsubscribe();
           signal?.removeEventListener('abort', onAbort);
           if ('error' in outcome) reject(outcome.error);
@@ -280,6 +287,8 @@ export function createQuestionsService(
         });
         const timer = setTimeout(() => check(true), timeoutMs);
         timer.unref?.();
+        const poll = setInterval(() => check(false), pollMs);
+        poll.unref?.();
         signal?.addEventListener('abort', onAbort, { once: true });
       });
     },
