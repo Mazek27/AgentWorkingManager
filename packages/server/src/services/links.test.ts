@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAbsolutePath, normalizeFile } from './links.js';
+import { isAbsolutePath, isUnderRoot, normalizeFile, samePath } from './links.js';
 
 describe('normalizeFile', () => {
   const win = 'C:\\Users\\me\\repo';
@@ -43,6 +43,25 @@ describe('normalizeFile', () => {
 
   it('does not relativise against a broken rootPath without separators', () => {
     expect(normalizeFile('C:\\Users\\me\\repo\\a.ts', 'C:Usersmerepo')).toBe('C:/Users/me/repo/a.ts');
+  });
+
+  it('tries every root and uses the longest match', () => {
+    const roots = [win, posix, '/home/me'];
+    expect(normalizeFile('/home/me/repo/src/a.ts', roots)).toBe('src/a.ts');
+    expect(normalizeFile('c:\\users\\me\\repo\\.claude\\worktrees\\w\\b.ts', roots)).toBe('b.ts');
+    expect(normalizeFile('/home/me/notes.md', roots)).toBe('notes.md');
+    expect(normalizeFile('/srv/x.ts', roots)).toBe('/srv/x.ts');
+    expect(normalizeFile('/srv/x.ts', [])).toBe('/srv/x.ts');
+  });
+});
+
+describe('samePath / isUnderRoot', () => {
+  it('ignores separators, a trailing slash and the case of drive paths only', () => {
+    expect(samePath('C:\\Users\\me\\', 'c:/users/ME')).toBe(true);
+    expect(samePath('/home/Me', '/home/me')).toBe(false);
+    expect(isUnderRoot('/home/me/repo/.claude/worktrees/x', '/home/me/repo/')).toBe(true);
+    expect(isUnderRoot('/home/me/repo', '/home/me/repo')).toBe(true);
+    expect(isUnderRoot('/home/me/repository', '/home/me/repo')).toBe(false);
   });
 });
 

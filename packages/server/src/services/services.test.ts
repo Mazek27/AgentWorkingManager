@@ -160,6 +160,31 @@ describe('agents', () => {
     expect(svc.projects.get(q.id)!.rootPath).toBe('/home/me/repo');
   });
 
+  it('register adds a checkout outside every known root to rootPaths (other OS sharing the DB)', () => {
+    const p = svc.projects.create({ name: 'dual', rootPath: 'C:\\Users\\me\\repo' });
+    expect(p.rootPaths).toEqual([]);
+    const r = svc.agents.register({ name: 'alice', project: 'dual', rootPath: '/home/me/repo' });
+    expect(r.project).toMatchObject({ rootPath: 'C:\\Users\\me\\repo', rootPaths: ['/home/me/repo'] });
+    expect(svc.activity.listForProject(p.id, 10).find((a) => a.type === 'project.updated')).toMatchObject({
+      payload: { changed: ['rootPaths'] },
+    });
+
+    // A known root (any spelling), a path inside one (a worktree) or a broken path adds nothing.
+    for (const rootPath of ['c:/users/me/repo/', '/home/me/repo/', '/home/me/repo/.claude/worktrees/x', 'C:Usersme']) {
+      svc.agents.register({ name: 'bob', project: 'dual', rootPath });
+    }
+    expect(svc.projects.get(p.id)!.rootPaths).toEqual(['/home/me/repo']);
+  });
+
+  it('update replaces rootPaths, dropping blanks, duplicates and the primary rootPath', () => {
+    const p = svc.projects.create({ name: 'roots', rootPath: '/a' });
+    const u = svc.projects.update(p.id, { rootPaths: [' D:\\x ', '', '/a/', 'd:/x', '/b'] });
+    expect(u.rootPaths).toEqual(['D:\\x', '/b']);
+    // Promoting one of the other roots to primary removes it from the list.
+    expect(svc.projects.update(p.id, { rootPath: '/b' })).toMatchObject({ rootPath: '/b', rootPaths: ['D:\\x'] });
+    expect(svc.projects.update(p.id, { rootPaths: [] }).rootPaths).toEqual([]);
+  });
+
   it('register returns protocolVersion and status current when client matches', () => {
     const r = svc.agents.register({ name: 'alice', project: 'demo', protocolVersion: AWM_PROTOCOL_VERSION });
     expect(r.protocolVersion).toBe(AWM_PROTOCOL_VERSION);
