@@ -5,14 +5,14 @@ AWM is a local task board for Claude Code agents. Agents talk to it over MCP (HT
 ```
  Claude Code agent(s)                          Browser (React UI)
         |                                            ^
-        |  MCP over HTTP  (POST /mcp)                |  SSE  (GET /api/events)
+        |  MCP over HTTP  (POST /mcp)                |  WS   (GET /api/ws)
         v                                            |  REST (GET/POST/PATCH /api/...)
  +--------------------------------------------------------------+
  |  AWM server (Hono, Node)                                     |
  |    /mcp  -->  MCP tools --+                                  |
  |    /api  -->  REST routes-+--> services --> SQLite (WAL)     |
  |                                   |                          |
- |                                   +--> event bus --> SSE     |
+ |                                   +--> event bus --> WS/SSE  |
  +--------------------------------------------------------------+
 ```
 
