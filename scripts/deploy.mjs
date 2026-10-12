@@ -139,8 +139,11 @@ function backup(execTarget) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
   const path = `/data/backups/awm-deploy-${stamp}.db`;
   const cmd = ['node', CLI, 'backup', '--out', path, '--force'];
-  if (execTarget === LEGACY_CONTAINER) docker(['exec', LEGACY_CONTAINER, ...cmd], { inherit: true });
-  else compose(['exec', '-T', execTarget, ...cmd], { inherit: true });
+  // Piped, not inherited: `docker compose exec -T` exits 1 without output when its stdout is a regular file
+  // (`node scripts/deploy.mjs > deploy.log`), although the backup itself is written.
+  const r =
+    execTarget === LEGACY_CONTAINER ? docker(['exec', LEGACY_CONTAINER, ...cmd]) : compose(['exec', '-T', execTarget, ...cmd]);
+  if (r.stdout) process.stdout.write(r.stdout);
   if (!opts.dryRun) log(`backup written inside the container volume: ${path}`);
 }
 
