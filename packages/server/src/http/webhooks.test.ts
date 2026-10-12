@@ -25,7 +25,6 @@ function makeApp(extra: Partial<CreateAppOptions> = {}): Hono {
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    heartbeatMs: 30,
     ...extra,
   });
   // Hono's app.request() sets no Host header; default to the allowed one.
@@ -201,28 +200,13 @@ describe('webhooks over REST', () => {
     expect(services.webhooks.list(p.id)).toEqual([]);
   });
 
-  it('SSE emits webhook.changed with webhookId', async () => {
+  it('emits webhook.changed with webhookId on the bus', async () => {
     const p = await createProject();
-    const ac = new AbortController();
-    const res = await app.request('/api/events', { signal: ac.signal });
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    const readUntil = async (needle: RegExp) => {
-      const deadline = Date.now() + 3000;
-      while (!needle.test(buf)) {
-        if (Date.now() > deadline) throw new Error(`timeout waiting for ${needle}; got: ${buf}`);
-        const { value, done } = await reader.read();
-        if (done) throw new Error(`stream ended; got: ${buf}`);
-        buf += decoder.decode(value, { stream: true });
-      }
-    };
-    await readUntil(/event: hello/);
+    const events: unknown[] = [];
+    const off = bus.subscribe((e) => events.push(e));
     const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody()))).json()) as { id: string };
-    await readUntil(/data: [^\n]*"webhook\.changed"[^\n]*\n/);
-    const line = buf.split('\n').find((l) => l.startsWith('data: ') && l.includes('webhook.changed'))!;
-    expect(ServerEventSchema.parse(JSON.parse(line.slice('data: '.length)))).toEqual({ type: 'webhook.changed', projectId: p.id, webhookId: hook.id });
-    ac.abort();
-    await reader.cancel().catch(() => {});
+    off();
+    const ev = events.map((e) => ServerEventSchema.parse(e)).find((e) => e.type === 'webhook.changed');
+    expect(ev).toEqual({ type: 'webhook.changed', projectId: p.id, webhookId: hook.id });
   });
 });

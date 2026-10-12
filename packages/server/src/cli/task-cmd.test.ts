@@ -21,7 +21,7 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir', heartbeatMs: 30 });
+  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
   sent = [];
   close = () => sqlite.close();
 });
