@@ -91,6 +91,15 @@ hash, so a rollout happens only when the build output actually changed.
 
 Remove: `kubectl delete -k k8s/` (add `kubectl -n awm delete pvc awm-data` to drop the data).
 
+## WebSockets and blue/green deploys
+
+`GET /api/ws` (live updates) goes through the Caddy `proxy` like any request; Caddy forwards the upgrade
+without extra configuration. A connection is pinned to the colour that accepted it. When
+`scripts/deploy.mjs` drains the old colour, the server closes its sockets with code `1012` (service
+restart); the client reconnects, the proxy routes it to the new colour and the first message (`hello`)
+carries a different `instanceId`. In `pnpm dev` the Vite `/api` proxy has `ws: true`.
+`scripts/ws-drain-check.mjs` checks this end to end against a test stack.
+
 ## Not covered
 
 - Authentication: none (as with `pnpm serve`). Do not expose the Service beyond your machine.

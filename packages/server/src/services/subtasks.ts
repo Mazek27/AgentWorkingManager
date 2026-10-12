@@ -1,7 +1,7 @@
-import { asc, eq, max } from 'drizzle-orm';
+import { and, asc, eq, max } from 'drizzle-orm';
 import { subtaskSpecOf } from '@awm/shared';
 import type { AddSubtasksInput, Effort, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
-import { subtasks, tasks } from '../db/schema.js';
+import { activity, subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -32,6 +32,27 @@ export function createSubtasksService(
 
   /** The subtask row, deleted ones included (callers check `deletedAt`). */
   const get = (id: string): Subtask | null => db.select().from(subtasks).where(eq(subtasks.id, id)).get() ?? null;
+
+  /**
+   * When the subtask's status last changed: its newest `subtask.status_changed` row (a replayed one is dated by its
+   * original time), else its `createdAt`. The replay status guard compares against this, not `updatedAt`, so a live
+   * write to another field (a note, links) does not drop a queued status (CONTRACT "Original timestamp").
+   */
+  const lastStatusChangeAt = (sub: Subtask): string => {
+    const row = db
+      .select({ m: max(activity.createdAt) })
+      .from(activity)
+      .where(and(eq(activity.taskId, sub.taskId), eq(activity.subtaskId, sub.id), eq(activity.type, 'subtask.status_changed')))
+      .get();
+    return row?.m && Date.parse(row.m) > Date.parse(sub.createdAt) ? row.m : sub.createdAt;
+  };
+
+  /** A replayed status (original time `at`) older than the subtask's last status change; false for a live write. */
+  const isStaleStatus = (sub: Subtask, at: string | undefined): boolean => at !== undefined && isStaleReplay(lastStatusChangeAt(sub), at);
+
+  /** A replayed `subtask.status_changed` row is dated by its original time and carries `recordedAt` (like links). */
+  const statusRowDate = (at: string | undefined, ts: string) =>
+    at !== undefined ? { createdAt: at, recordedAt: ts } : { createdAt: undefined, recordedAt: undefined };
 
   /** The live task; a deleted one is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): Task => {
@@ -107,8 +128,8 @@ export function createSubtasksService(
      * `effort` REPLACES the measured effort, stamped with `measuredAt` = now and the actor's agent (null clears; CONTRACT
      * "Subtask effort"): its own `subtask.updated {changed: ['effort'], effort}` row; never a status change or promotion.
      * `opts.at` (ISO; a replayed hook write, CONTRACT "Original timestamp (hook outbox)"): a status change is skipped
-     * (nothing recorded) when the subtask changed after that time; the other fields still apply; `updatedAt` becomes
-     * `at` (never earlier than before) instead of now.
+     * (nothing recorded) when the subtask's status changed after that time (other writes do not count); the other
+     * fields still apply; an applied status row is dated `at`; `updatedAt` becomes `at` (never earlier than before).
      */
     update(id: string, input: UpdateSubtaskInput, actor?: Actor, opts: { at?: string } = {}): Subtask {
       const result = ctx.mutate(() => {
@@ -119,8 +140,8 @@ export function createSubtasksService(
           if (value !== undefined && value !== sub[key]) Object.assign(patch, { [key]: value });
         }
         const changed = Object.keys(patch);
-        // A replayed status older than the subtask's last change would roll back newer live state.
-        const statusChanged = input.status !== undefined && input.status !== sub.status && !isStaleReplay(sub.updatedAt, opts.at);
+        // A replayed status older than the subtask's last status change would roll back newer live state.
+        const statusChanged = input.status !== undefined && input.status !== sub.status && !isStaleStatus(sub, opts.at);
         const prevLinks = { files: sub.files, commits: sub.commits };
         let nextLinks = prevLinks;
         if (input.files !== undefined || input.commits !== undefined) {
@@ -152,7 +173,13 @@ export function createSubtasksService(
           .get();
         const base = { projectId: task.projectId, taskId: task.id, subtaskId: id, agentId: actor?.agentId };
         if (statusChanged) {
-          deps.activity.record({ ...base, type: 'subtask.status_changed', payload: { from: sub.status, to: input.status } });
+          const { createdAt, recordedAt } = statusRowDate(opts.at, ts);
+          deps.activity.record({
+            ...base,
+            type: 'subtask.status_changed',
+            payload: { from: sub.status, to: input.status, ...(recordedAt ? { recordedAt } : {}) },
+            createdAt,
+          });
         }
         if (linksChanged) {
           deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff, before: prevLinks } });
@@ -272,8 +299,8 @@ export function createSubtasksService(
      * matched rows get their status updated, unmatched items are appended in item order, and unmatched
      * subtasks are moved to the trash only with `prune`. Only live subtasks are matched (a trashed one is never
      * resurrected; a matching item creates a new row). A no-op sync writes nothing and emits nothing.
-     * `opts.at` (a replayed hook write): per matched subtask, a status change is skipped when that subtask changed
-     * after `at`; written and created rows get `updatedAt` = `at` (never earlier than before) instead of now.
+     * `opts.at` (a replayed hook write): per matched subtask, a status change is skipped when that subtask's status
+     * changed after `at` (a `model` change when the subtask changed at all after `at`); status rows are dated `at`; written and created rows get `updatedAt` = `at` (never earlier than before) instead of now.
      */
     sync(taskId: string, input: SyncSubtasksInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
       ctx.mutate(() => {
@@ -311,17 +338,19 @@ export function createSubtasksService(
             emitSub(match.id);
             changedRows++;
           }
-          // Same status, or a replayed status older than the subtask's last change: nothing to write.
-          if (match.status === item.status || isStaleReplay(match.updatedAt, opts.at)) continue;
+          // Same status, or a replayed status older than the subtask's last status change: nothing to write.
+          if (match.status === item.status || isStaleStatus(match, opts.at)) continue;
           db.update(subtasks)
             .set({ status: item.status, updatedAt: subtaskStamp(match.updatedAt, opts.at, ts) })
             .where(eq(subtasks.id, match.id))
             .run();
+          const { createdAt, recordedAt } = statusRowDate(opts.at, ts);
           deps.activity.record({
             ...base,
             subtaskId: match.id,
             type: 'subtask.status_changed',
-            payload: { from: match.status, to: item.status },
+            payload: { from: match.status, to: item.status, ...(recordedAt ? { recordedAt } : {}) },
+            createdAt,
           });
           emitSub(match.id);
           changedRows++;
