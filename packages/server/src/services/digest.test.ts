@@ -378,6 +378,29 @@ describe('digest settings', () => {
     expect(svc.digest.getSettings(project.id)).toBeNull();
     expect(() => svc.digest.getSettings('nope')).toThrow(NotFoundError);
   });
+
+  it('keeps a notice when the digest webhook is deleted, until dismissed or the schedule is saved again', () => {
+    const { project } = setup();
+    const w = hook(project.id);
+    const other = hook(project.id, { name: 'other' });
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w.id });
+    svc.webhooks.delete(other.id); // not the digest's webhook: no notice
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.webhooks.delete(w.id);
+    expect(svc.digest.getNotice(project.id)).toMatchObject({ reason: 'webhook_deleted', webhookName: 'digest-hook' });
+    svc.digest.dismissNotice(project.id);
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    svc.digest.dismissNotice(project.id); // no-op
+    const w2 = hook(project.id, { name: 'second' });
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w2.id });
+    svc.webhooks.delete(w2.id);
+    expect(svc.digest.getNotice(project.id)?.webhookName).toBe('second');
+    const w3 = hook(project.id, { name: 'third' });
+    svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: w3.id });
+    expect(svc.digest.getNotice(project.id)).toBeNull();
+    expect(() => svc.digest.getNotice('nope')).toThrow(NotFoundError);
+  });
 });
 
 describe('digest delivery', () => {
@@ -510,5 +533,52 @@ describe('digest delivery', () => {
     expect(svc.digest.getSettings(a.id)!.nextRunAt).toBe('2026-10-05T09:00:00.000Z'); // unchanged
     sqlite.exec('DROP TRIGGER boom');
     expect(svc.digest.runDue(new Date('2026-10-05T09:31:00Z')).sent.map((s) => s.projectId)).toEqual([a.id]);
+  });
+
+  describe('failure backoff and auto-disable', () => {
+    const boom = (projectId: string, webhookId: string) => {
+      sqlite.exec(`CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${webhookId}' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+      return projectId;
+    };
+
+    it('records the failure, waits 1 min, doubles, and a success resets the streak', () => {
+      const { project } = setup();
+      const w = hook(project.id);
+      svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+      boom(project.id, w.id);
+      const r1 = svc.digest.runDue(new Date('2026-10-05T09:00:30Z'));
+      expect(r1.failed).toMatchObject([{ projectId: project.id, failures: 1, disabled: false }]);
+      expect(svc.digest.getSettings(project.id)).toMatchObject({ consecutiveFailures: 1, lastError: expect.stringContaining('boom'), lastFailedAt: '2026-10-05T09:00:30.000Z' });
+      // within the 1 min backoff: not attempted
+      expect(svc.digest.runDue(new Date('2026-10-05T09:01:00Z'))).toEqual({ sent: [], skipped: [], failed: [] });
+      // after it: attempted again, 2nd failure waits 2 min
+      expect(svc.digest.runDue(new Date('2026-10-05T09:01:30Z')).failed).toMatchObject([{ failures: 2 }]);
+      expect(svc.digest.runDue(new Date('2026-10-05T09:03:00Z')).failed).toEqual([]);
+      sqlite.exec('DROP TRIGGER boom');
+      expect(svc.digest.runDue(new Date('2026-10-05T09:03:30Z')).sent).toHaveLength(1);
+      expect(svc.digest.getSettings(project.id)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+    });
+
+    it('switches the digest off at the 10th failure in a row (activity digest.disabled) and saving re-enables it', () => {
+      const { project } = setup();
+      const w = hook(project.id);
+      svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+      boom(project.id, w.id);
+      let t = Date.parse('2026-10-05T09:00:30Z');
+      let last: ReturnType<typeof svc.digest.runDue> | undefined;
+      for (let i = 0; i < 10; i++) {
+        last = svc.digest.runDue(new Date(t));
+        t += 2 * 3_600_000; // beyond any backoff
+      }
+      expect(last!.failed).toMatchObject([{ failures: 10, disabled: true }]);
+      expect(svc.digest.getSettings(project.id)).toMatchObject({ nextRunAt: null, consecutiveFailures: 10 });
+      expect(sqlRows<{ payload: string }>("SELECT payload FROM activity WHERE type = 'digest.disabled'").map((r) => JSON.parse(r.payload))).toMatchObject([{ failures: 10, error: expect.stringContaining('boom') }]);
+      expect(svc.digest.runDue(new Date(t))).toEqual({ sent: [], skipped: [], failed: [] });
+      sqlite.exec('DROP TRIGGER boom');
+      // an identical PUT re-enables
+      const re = svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+      expect(re).toMatchObject({ consecutiveFailures: 0, lastError: null });
+      expect(re.nextRunAt).not.toBeNull();
+    });
   });
 });

@@ -15,7 +15,7 @@ import type {
   WebhookDeliveryDetail,
   WebhookFormat,
 } from '@awm/shared';
-import { webhookDeliveries, webhooks } from '../db/schema.js';
+import { projectDigestNotices, projectDigests, webhookDeliveries, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import { buildEnvelope, digestEnvelope, pingEnvelope, type DigestDeliveryData } from '../webhooks/envelope.js';
@@ -317,7 +317,17 @@ export function createWebhooksService(
   function deleteIn(id: string, actor: Actor): void {
     ctx.mutate(() => {
       const cur = mustGetRow(id);
+      // The digest schedule goes with its webhook (cascade): leave a notice that survives it until dismissed.
+      const digestOff = db.select({ projectId: projectDigests.projectId }).from(projectDigests).where(eq(projectDigests.webhookId, id)).get();
       db.delete(webhooks).where(eq(webhooks.id, id)).run();
+      if (digestOff) {
+        const notice = { reason: 'webhook_deleted', webhookName: cur.name, createdAt: now() };
+        db.insert(projectDigestNotices)
+          .values({ projectId: cur.projectId, ...notice })
+          .onConflictDoUpdate({ target: projectDigestNotices.projectId, set: notice })
+          .run();
+        ctx.emit({ type: 'project.changed', projectId: cur.projectId });
+      }
       deps.activity.record({
         projectId: cur.projectId,
         agentId: actor?.agentId,
