@@ -10,18 +10,19 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 /** Task results (get_task, add_note, update_task, …) embed at most this many note entries, the newest; noteEntriesTotal counts all. */
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
+/** Fields dropped from MCP results while null (REST always includes them). */
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'actualMinutes', 'actualSource'] as const;
+
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
- * `deleted: true` and restore_task), and `effort` while null (unmeasured subtasks; a task detail without measured
- * subtasks). REST always includes both.
+ * `deleted: true` and restore_task), and `effort`, `estimate`, `actualMinutes` and `actualSource` while null (no
+ * measurement, estimate or actual time). REST always includes them.
  */
-export function lean<T extends { deletedAt: string | null; effort?: unknown }>(row: T): T {
-  const dropDeleted = row.deletedAt === null;
-  const dropEffort = 'effort' in row && row.effort === null;
-  if (!dropDeleted && !dropEffort) return row;
+export function lean<T extends { deletedAt: string | null }>(row: T): T {
+  const drop = NULLABLE_LEAN.filter((k) => k in row && (row as Record<string, unknown>)[k] === null);
+  if (drop.length === 0) return row;
   const rest: Record<string, unknown> = { ...row };
-  if (dropDeleted) delete rest.deletedAt;
-  if (dropEffort) delete rest.effort;
+  for (const k of drop) delete rest[k];
   return rest as T;
 }
 

@@ -1646,6 +1646,33 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('estimates', () => {
+    it('create_task / update_subtask take estimate; results omit estimate and actual time while null', async () => {
+      const { tools } = await client.listTools();
+      type Schema = { description?: string; properties?: Record<string, Schema> };
+      const create = tools.find((t) => t.name === 'create_task')?.inputSchema as Schema;
+      expect(create.properties?.estimate?.description).toContain("'S' | 'M' | 'L' | 'XL'");
+      expect(create.properties?.subtasks?.description).toContain('{title, estimate}');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'est', project: 'est-p' });
+      const t = await call<TaskDetail>('create_task', {
+        projectId,
+        title: 'Estimated',
+        estimate: 'L',
+        subtasks: ['a', { title: 'b', estimate: 20 }],
+        agentId,
+      });
+      expect(t.estimate).toBe('L');
+      expect(Object.keys(t)).not.toContain('actualMinutes');
+      expect(Object.keys(t.subtasks[0]!)).not.toContain('estimate');
+      expect(t.subtasks[1]!.estimate).toBe(20);
+      const sub = await call<Subtask>('update_subtask', { subtaskId: t.subtasks[0]!.id, agentId, estimate: 'S' });
+      expect(sub.estimate).toBe('S');
+      const plain = await call<TaskDetail>('create_task', { projectId, title: 'Plain', agentId });
+      expect(Object.keys(plain)).not.toContain('estimate');
+    });
+  });
+
   describe('subtask effort', () => {
     it('update_subtask effort stores it stamped with the agent; results omit effort while null', async () => {
       const { tools } = await client.listTools();

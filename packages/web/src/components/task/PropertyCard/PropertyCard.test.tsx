@@ -37,6 +37,9 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     deletedAt: null,
     milestoneId: null,
     priority: 'p2',
+    estimate: null,
+    actualMinutes: null,
+    actualSource: null,
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
     assignedAgent: null,
     blockedBy: [],
@@ -99,6 +102,24 @@ describe('PropertyCard', () => {
     expect(html).toMatch(/role="combobox"[^>]*id="task-priority"|id="task-priority"[^>]*role="combobox"/);
     expect(html).toContain('P0 Urgent');
     expect(card(task(), { pending: true })).toMatch(/id="task-priority"[^>]*disabled=""|disabled=""[^>]*id="task-priority"/);
+  });
+
+  it('renders the Estimate select and the Actual time row with its source', () => {
+    const none = card(task(), { onEstimateChange: noop });
+    expect(none).toContain('for="task-estimate"');
+    expect(none).toMatch(/<span style="pointer-events:none">None<\/span>/);
+    expect(none).not.toContain('Actual time');
+
+    const html = card(task({ estimate: 'S', actualMinutes: 45, actualSource: 'activity' }), { onEstimateChange: noop });
+    expect(html).toMatch(/<span style="pointer-events:none">S ~30m<\/span>/);
+    expect(html).toContain('Actual time');
+    expect(html).toContain('est S · 45m');
+    expect(html).toContain('in progress');
+
+    const effort = card(task({ estimate: 90, actualMinutes: 12, actualSource: 'effort' }), { onEstimateChange: noop });
+    expect(effort).toContain('1h30');
+    expect(effort).toContain('measured effort');
+    expect(card(task({ actualMinutes: 130, actualSource: 'activity' }))).toContain('2h10');
   });
 
   it('renders the status select in the status colour and the updated time', () => {
