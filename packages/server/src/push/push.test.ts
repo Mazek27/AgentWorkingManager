@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Hono } from 'hono';
@@ -10,7 +10,7 @@ import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import type { PushRuntime } from '../http/routes/push.js';
 import { createServices, type PushTarget, type Services } from '../services/index.js';
-import { createPushSender, type PushSendFn } from './sender.js';
+import { createPushSender, webPushSend, type PushSendFn } from './sender.js';
 import { defaultVapidFile, loadOrCreateVapid } from './vapid.js';
 
 let bus: EventBus;
@@ -242,5 +242,31 @@ describe('VAPID keys', () => {
       subject: 'mailto:awm@localhost',
     });
     expect(existsSync(file)).toBe(false);
+  });
+});
+
+describe('webPushSend', () => {
+  it('refuses private and loopback IP endpoints before any request', async () => {
+    const send = webPushSend({ publicKey: 'x', privateKey: 'y', subject: 'mailto:a@b.c' });
+    const target = (endpoint: string) => ({ ...services.push.target(services.push.subscribe(sub(1)).endpoint), endpoint });
+    await expect(send(target('https://127.0.0.1/push'), '{}', { urgency: 'normal' })).rejects.toThrow(/blocked|private|loopback/i);
+    await expect(send(target('https://169.254.169.254/push'), '{}', { urgency: 'normal' })).rejects.toThrow();
+  });
+});
+
+describe('service worker file', () => {
+  it('is served with Cache-Control: no-cache', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'awm-static-'));
+    try {
+      writeFileSync(path.join(dir, 'index.html'), '<!doctype html>');
+      writeFileSync(path.join(dir, 'sw.js'), '// sw');
+      const app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: dir });
+      const res = await app.request('/sw.js', { headers: { host: 'localhost:4000' } });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-cache');
+      expect(await res.text()).toBe('// sw');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
