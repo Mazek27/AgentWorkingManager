@@ -56,8 +56,8 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthGate>
-          <LiveProvider>
-            <BrowserRouter>
+          <BrowserRouter>
+            <LiveProvider>
               <Routes>
                 <Route element={<AppShell />}>
                   <Route path="/" element={page(<ProjectsPage />)} />
@@ -81,8 +81,8 @@ export default function App() {
                   <Route path="*" element={<EmptyState title="Page not found" />} />
                 </Route>
               </Routes>
-            </BrowserRouter>
-          </LiveProvider>
+            </LiveProvider>
+          </BrowserRouter>
         </AuthGate>
       </TooltipProvider>
     </QueryClientProvider>
