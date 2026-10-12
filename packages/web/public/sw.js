@@ -13,7 +13,7 @@ const SHELL_CACHE = 'awm-shell-v1';
 const API_CACHE = 'awm-api-v1';
 const API_CACHE_MAX = 300;
 /** Reads that must never come from the cache: the live stream, probes, search, push settings. */
-const API_NO_CACHE = /^\/api\/(events|health|search|push)(\/|$|\?)/;
+const API_NO_CACHE = /^\/api\/(health|search|push)(\/|$|\?)/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

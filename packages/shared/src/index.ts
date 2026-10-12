@@ -3212,7 +3212,7 @@ export function maskWebhookUrl(raw: string): { urlDisplay: string; urlHost: stri
 // Server-sent events (server -> browser)
 // ---------------------------------------------------------------------------
 
-/** Activity types whose `activity.added` event carries an `ActivityHint` (CONTRACT "SSE"). */
+/** Activity types whose `activity.added` event carries an `ActivityHint` (CONTRACT "Live events"). */
 export const HINTED_ACTIVITY_TYPES = [
   'task.status_changed',
   'subtask.status_changed',

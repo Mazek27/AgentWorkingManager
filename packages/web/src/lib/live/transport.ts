@@ -4,8 +4,8 @@ import type { ServerEvent } from '@awm/shared';
 /** Connection state shown in the sidebar. */
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 
-/** Which wire the live updates use. */
-export type TransportKind = 'ws' | 'sse';
+/** Which wire the live updates use (the WebSocket is the only one). */
+export type TransportKind = 'ws';
 
 /** Projects a WebSocket subscribes to: one project's id, or '*' (overview and global pages). */
 export type LiveSubscription = string[] | '*';
@@ -19,12 +19,12 @@ export interface TransportHandlers {
   onResync(): void;
 }
 
-/** One live-update connection (WebSocket or SSE); reconnects on its own until `close()`. */
+/** One live-update connection (WebSocket); reconnects on its own until `close()`. */
 export interface LiveTransport {
   readonly kind: TransportKind;
   connect(): void;
   close(): void;
-  /** Changes the project filter (WebSocket only; SSE always receives everything). */
+  /** Changes the project filter. */
   setSubscription(projects: LiveSubscription): void;
   /** After a login: reconnect at once when idle (waiting for a backoff or stopped by 4401). */
   retryNow(): void;
@@ -50,7 +50,7 @@ export function createBackoff(random: () => number = Math.random) {
   };
 }
 
-/** Parses the JSON data of an SSE `change` message; null when it is not a valid ServerEvent. */
+/** Parses the JSON data of a JSON message; null when it is not a valid ServerEvent. */
 export function parseServerEvent(data: string): ServerEvent | null {
   try {
     const parsed = ServerEventSchema.safeParse(JSON.parse(data));
