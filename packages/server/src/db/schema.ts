@@ -19,6 +19,7 @@ import {
   type DodItem,
   type Effort,
   type Estimate,
+  type NotifyKind,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -566,6 +567,28 @@ export const webhookDeliveries = sqliteTable(
     index('webhook_deliveries_due_idx').on(t.status, t.nextAttemptAt),
     index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt),
   ],
+);
+
+/**
+ * Web Push subscriptions (CONTRACT "Web Push"), board-wide, unique by `endpoint`. `p256dh` / `auth` are write-only over
+ * the API. `kinds` is a JSON NotifyKind[]; a subscription the push service reports gone (404 / 410) is deleted.
+ */
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    kinds: text('kinds', { mode: 'json' }).$type<NotifyKind[]>().notNull(),
+    userId: text('user_id'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    lastSuccessAt: text('last_success_at'),
+    lastError: text('last_error'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  },
+  (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpoint)],
 );
 
 /**

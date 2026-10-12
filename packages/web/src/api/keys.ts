@@ -22,6 +22,8 @@ export const keys = {
   /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
   taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
   agents: () => ['agents'] as const,
+  /** Web Push config of the server (`GET /api/push`). */
+  pushConfig: () => ['push-config'] as const,
   /** The signed-in user (`GET /api/auth/me`). */
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */

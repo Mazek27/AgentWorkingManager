@@ -294,6 +294,9 @@ describe('named users', () => {
     expect(await write.json()).toEqual({ error: 'Forbidden: viewers have read-only access' });
     expect((await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, ...v } })).status).toBe(403);
     expect((await app.request('/api/auth', { method: 'DELETE', headers: v })).status).toBe(204);
+    // A push subscription is the viewer's own browser setting: not 403.
+    const push = await app.request('/api/push/unsubscribe', { method: 'POST', ...json({ endpoint: 'https://push.example/x' }, v) });
+    expect(push.status).toBe(204);
 
     services.users.update(member.user.id, { active: false });
     expect((await app.request('/api/projects', { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(401);

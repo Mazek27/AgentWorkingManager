@@ -45,10 +45,12 @@ export type UserAuthenticator = Pick<UsersService, 'authenticate' | 'hasActiveUs
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
-/** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`) and anything on `/mcp`. */
+/** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`, `/api/push`) and anything on `/mcp`. */
 function viewerForbidden(method: string, path: string): boolean {
   if (path === '/mcp' || path.startsWith('/mcp/')) return true;
   if (path === '/api/auth' || path.startsWith('/api/auth/')) return false;
+  // A browser's own push subscription is a personal setting, not a board write (CONTRACT "Web Push").
+  if (path.startsWith('/api/push/')) return false;
   return path.startsWith('/api/') && !READ_METHODS.has(method) && method !== 'OPTIONS';
 }
 
