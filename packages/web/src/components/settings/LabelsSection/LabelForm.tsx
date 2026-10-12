@@ -33,7 +33,10 @@ export function LabelForm({ projectId, label, onDone }: LabelFormProps) {
   const remove = useDeleteLabel();
   const existing = useLabels(projectId).data ?? [];
   const [name, setName] = useState(label?.name ?? '');
-  const [color, setColor] = useState<LabelColor>(label?.color ?? firstUnusedColor(existing));
+  // A new label follows the first unused colour (labels may load after the form opens) until the user picks one.
+  const [picked, setPicked] = useState<LabelColor | null>(null);
+  const color: LabelColor = picked ?? label?.color ?? firstUnusedColor(existing);
+  const setColor = setPicked;
   const error = create.error ?? update.error ?? remove.error;
 
   const submit = () => {

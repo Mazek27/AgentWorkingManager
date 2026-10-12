@@ -65,7 +65,10 @@ export function createTemplatesService(
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
     const { labelIds: _ids, ...rest } = row;
-    return { ...rest, labels: liveLabelIds(row, names).map((id) => names.get(id)!) };
+    return { ...rest, labels: liveLabelIds(row, names)
+        .map((id) => names.get(id)!)
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
+    };
   };
 
   const getRow = (id: string): TemplateRow | null =>
