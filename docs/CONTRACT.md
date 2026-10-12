@@ -761,11 +761,12 @@ Import GitHub issues as tasks and export a task as a new issue, over REST / the 
 
 Read-only MCP resources on the `/mcp` endpoint (`packages/server/src/mcp/resources.ts`), next to the tools; tools stay the only write path and are unchanged. Not part of the REST / web contract and not protocol-versioned (optional reads; `MCP_INSTRUCTIONS` mentions them in one sentence, no protocol bump).
 
-| Name | URI template | Read result (`contents[0]`, `mimeType: application/json`, `text` = pretty JSON) |
+| Name | URI template | Read result (`contents[0]`, `mimeType: application/json`, `text` = compact JSON) |
 |---|---|---|
 | `project-tasks` | `awm://project/{projectId}/tasks` | `{ tasks: TaskWithCounts[] }` as MCP list items (see "Task list items"), like `list_tasks {includeDone: true}` (archived tasks excluded) |
 | `task` | `awm://task/{taskId}` | identical to `get_task`: `TaskDetail` with activity trimmed to the newest 20 (`MCP_TASK_ACTIVITY_LIMIT`), questions to 10 non-cancelled, plus `definitionOfDone`; carries `externalRef`; done and archived tasks are readable too |
 
+- **Compact JSON**: MCP tool results (`content[0].text`, same value as `structuredContent`) and resource reads are serialised as compact JSON (`JSON.stringify(data)`, no indentation) to save tokens; measured on the AgentWorkingManager board it is about 17-25% smaller than pretty-printed text. Clients must parse the text, not match it.
 - `resources/templates/list`: the two templates above (with `title`, `description`, `mimeType`).
 - `resources/list`: one entry per project (`name` `<project> tasks`, `description` `<total> tasks, <in_progress> in progress, <blocked> blocked`), then the open tasks (`todo` / `in_progress` / `blocked`) across all projects, newest `updatedAt` first, at most 100 (`RESOURCE_LIST_LIMIT`; service `tasks.listOpenRefs(limit)`), each `name` = task title, `description` `[<status>] <project> #<taskId>`. No pagination cursor.
 - Errors: unknown project / task id -> JSON-RPC error `-32002` (resource not found, message `Project not found: <id>` / `Task not found: <id>`, `data.uri`); a URI matching no template -> `-32602` (the SDK's `Resource <uri> not found`); an empty or undecodable id -> `-32602`. Resources have no `isError` results.
