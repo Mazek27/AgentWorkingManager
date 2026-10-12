@@ -1,7 +1,7 @@
 // Hook outbox (queue + replay with the original timestamp), per-repo settings and the agent_id dedupe key.
 // In-process tests call lib.mjs directly; end-to-end tests spawn the hook scripts against a fake AWM server.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -102,6 +102,9 @@ const readLines = (file) =>
         .map((l) => JSON.parse(l))
     : [];
 const outbox = () => readLines(outboxPath());
+/** Writes queued without the lock: the pending files, oldest first. */
+const pendingFiles = () => (existsSync(awmHome) ? readdirSync(awmHome).filter((n) => /^outbox\.pending\..*\.jsonl$/.test(n)).sort() : []);
+const pending = () => pendingFiles().flatMap((n) => readLines(join(awmHome, n)));
 const failed = () => readLines(outboxFailedPath());
 
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -247,7 +250,8 @@ describe('outbox end to end', () => {
     const res = await runHook('posttool-links.mjs', payload);
     expect(res.json.hookSpecificOutput.additionalContext).toBe(`AWM: commit ${sha.slice(0, 7)} link queued behind earlier writes.`);
     expect(requests).toHaveLength(0);
-    expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/notes', '/api/tasks/t1/links']);
+    expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/notes']);
+    expect(pending().map((e) => e.path)).toEqual(['/api/tasks/t1/links']);
   });
 
   it('todo-sync queues its PUT while down', async () => {
@@ -431,6 +435,50 @@ describe('replayOutbox', () => {
   });
 });
 
+describe('concurrent append during the rewrite', () => {
+  it('a write enqueued while a replay holds the lock is never lost: it waits in a pending file and is sent next', async () => {
+    const [a, b] = [entry(), entry()];
+    writeOutbox([a, b]);
+    let enqueued;
+    routes['POST /api/tasks/t1/notes'] = (body) => {
+      // While a is in flight (lock held by the replay), another hook queues a write: the lock wait times out.
+      if (body.text === a.body.text) enqueued = enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'meanwhile' } });
+      return [200, {}];
+    };
+    expect(await replayOutbox()).toBe('drained');
+    expect(enqueued).toBe(true);
+    expect(outbox()).toEqual([]); // the rewrite dropped a and b only
+    expect(pending().map((e) => e.body.text)).toEqual(['meanwhile']);
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests.map((r) => r.body.text)).toEqual([a.body.text, b.body.text, 'meanwhile']);
+    expect([...outbox(), ...pending()]).toEqual([]);
+  });
+
+  it('writes from other processes during a replay all survive (child processes enqueue while the lock is held)', async () => {
+    const a = entry();
+    writeOutbox([a]);
+    const lib = join(SCRIPTS, 'lib.mjs');
+    const child = (i) =>
+      new Promise((resolve, reject) => {
+        const code = `import(${JSON.stringify(`file://${lib}`)}).then((m) => process.stdout.write(String(m.enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'child ${i}' } }))))`;
+        const p = spawn(process.execPath, ['-e', code], { env: { ...process.env, AWM_HOME: awmHome, AWM_URL: fakeUrl } });
+        let out = '';
+        p.stdout.on('data', (d) => (out += d));
+        p.on('error', reject);
+        p.on('close', () => resolve(out));
+      });
+    let children;
+    routes['POST /api/tasks/t1/notes'] = (body) => {
+      if (body.text === a.body.text) children = Promise.all([1, 2, 3, 4].map(child));
+      return [200, {}, body.text === a.body.text ? 400 : 0];
+    };
+    expect(await replayOutbox()).toBe('drained');
+    expect(await children).toEqual(['true', 'true', 'true', 'true']);
+    const queued = [...outbox(), ...pending()].map((e) => e.body.text).sort();
+    expect(queued).toEqual(['child 1', 'child 2', 'child 3', 'child 4']);
+  });
+});
+
 describe('sendOrQueue', () => {
   it('sends directly with an empty outbox; throws a non-transient 4xx like api()', async () => {
     routes['POST /api/tasks/t1/links'] = () => [200, { ok: true }];
@@ -462,7 +510,7 @@ describe('sendOrQueue', () => {
     expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
   });
 
-  it('a fresh foreign lock: no replay without the lock, the new write is appended behind the queue', async () => {
+  it('a fresh foreign lock: no replay without the lock, the new write goes to a pending file and is replayed behind the queue', async () => {
     const old = entry();
     writeOutbox([old]);
     writeFileSync(join(awmHome, 'outbox.lock'), '');
@@ -470,8 +518,14 @@ describe('sendOrQueue', () => {
     const r = await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' }, agentId: 'a1' });
     expect(r).toEqual({ status: 'queued', reason: 'behind' });
     expect(requests).toHaveLength(0);
-    expect(outbox().map((e) => e.body.text)).toEqual([old.body.text, 'new']);
+    expect(outbox().map((e) => e.body.text)).toEqual([old.body.text]);
+    expect(pending().map((e) => e.body.text)).toEqual(['new']);
     expect(existsSync(join(awmHome, 'outbox.lock'))).toBe(true);
+
+    rmSync(join(awmHome, 'outbox.lock'));
+    expect(await replayOutbox()).toBe('drained');
+    expect(requests.map((q) => q.body.text)).toEqual([old.body.text, 'new']);
+    expect([...outbox(), ...pending()]).toEqual([]);
   });
 
   it('401 queues; a write that cannot be queued rethrows the original error', async () => {
@@ -509,6 +563,36 @@ describe('enqueue limits', () => {
     expect(lines[0].id).toBe(entries[1].id);
     expect(lines[499]).toMatchObject({ body: { text: 'newest' }, agentId: null, sessionId: null });
     expect(failed()).toEqual([expect.objectContaining({ id: entries[0].id, reason: 'overflow' })]);
+  });
+
+  it('lock not held: no overflow trim and outbox.jsonl untouched; the next locked enqueue absorbs and trims', () => {
+    const entries = Array.from({ length: 500 }, () => entry());
+    writeOutbox(entries);
+    writeFileSync(join(awmHome, 'outbox.lock'), '');
+    const before = readFileSync(outboxPath(), 'utf8');
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'unlocked' } })).toBe(true);
+    expect(readFileSync(outboxPath(), 'utf8')).toBe(before);
+    expect(failed()).toEqual([]);
+    expect(pending().map((e) => e.body.text)).toEqual(['unlocked']);
+
+    rmSync(join(awmHome, 'outbox.lock'));
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'locked' } })).toBe(true);
+    expect(pendingFiles()).toEqual([]);
+    const lines = outbox();
+    expect(lines).toHaveLength(500);
+    expect(lines.slice(-2).map((e) => e.body.text)).toEqual(['unlocked', 'locked']);
+    expect(failed().map((e) => e.id)).toEqual([entries[0].id, entries[1].id]);
+  });
+
+  it('absorbing pending files skips an entry id that is already queued (crash between append and unlink)', () => {
+    const a = entry();
+    writeOutbox([a]);
+    writeFileSync(join(awmHome, 'outbox.pending.0000000000001-1-aa.jsonl'), `${JSON.stringify(a)}\n`);
+    writeFileSync(join(awmHome, 'outbox.pending.0000000000002-1-bb.tmp'), 'half a line'); // not renamed yet: ignored
+    expect(enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'next' } })).toBe(true);
+    expect(outbox().map((e) => e.body.text)).toEqual([a.body.text, 'next']);
+    expect(pendingFiles()).toEqual([]);
+    expect(existsSync(join(awmHome, 'outbox.pending.0000000000002-1-bb.tmp'))).toBe(true);
   });
 
   it('an entry over 64 KiB is not queued', () => {

@@ -3,12 +3,15 @@
 // every entry point goes through `main()`, which swallows errors and exits 0.
 
 import { execFileSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { outboxHasEntries, outboxReplayedThisRun, replayOutbox, sendOrQueue } from './outbox.mjs';
+
+export { enqueue, outboxFailedPath, outboxHasEntries, outboxPath, replayOutbox, sendOrQueue, withOutboxLock } from './outbox.mjs';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 /** Statuses that end this session's work on a task: done, or finished and waiting for the human's review. */
@@ -25,7 +28,7 @@ export const PROTOCOL_VERSION = 28;
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
 export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs', import.meta.url)).replace(/\\/g, '/');
-const API_TIMEOUT_MS = 3000;
+export const API_TIMEOUT_MS = 3000;
 
 /**
  * Copy of AGENT_STALE_AFTER_MS in @awm/shared (keep in sync): the server's default stale threshold. An agent
@@ -79,7 +82,7 @@ export function baseUrl() {
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
-const awmHome = () => process.env.AWM_HOME || join(homedir(), '.awm');
+export const awmHome = () => process.env.AWM_HOME || join(homedir(), '.awm');
 
 /**
  * AWM API token for `Authorization: Bearer`: env AWM_TOKEN, else the trimmed `$AWM_HOME/token` file (written by
@@ -113,9 +116,8 @@ async function errorText(res) {
 }
 
 // Set by api() once a request of this hook run got any HTTP response (2xx or an error status): main() then
-// replays the outbox. `outboxReplayed`: replayOutbox() already ran in this run (one replay per run).
+// replays the outbox.
 let serverResponded = false;
-let outboxReplayed = false;
 
 /**
  * fetch() against the AWM REST API with a timeout (`init.timeoutMs`, default 3 s for hooks) and the API token
@@ -1005,345 +1007,6 @@ export function readRepoSettings(cwd) {
 }
 
 // ---------------------------------------------------------------------------
-// Outbox: writes that failed because the server was unreachable, replayed in order later
-// ---------------------------------------------------------------------------
-
-const OUTBOX_ENTRY_MAX_BYTES = 64 * 1024;
-const OUTBOX_MAX_LINES = 500;
-const OUTBOX_FAILED_MAX_LINES = 1000;
-const OUTBOX_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const OUTBOX_LOCK_STALE_MS = 30_000;
-const OUTBOX_LOCK_RETRY_MS = 25;
-
-/** The only writes the outbox queues (CONTRACT "Original timestamp (hook outbox)"); anything else is never queued. */
-const QUEUEABLE = [
-  ['POST', /^\/api\/tasks\/[^/?#]+\/links$/],
-  ['POST', /^\/api\/tasks\/[^/?#]+\/notes$/],
-  ['PUT', /^\/api\/tasks\/[^/?#]+\/subtasks\/sync$/],
-  ['PATCH', /^\/api\/subtasks\/[^/?#]+$/],
-];
-const isQueueable = (method, path) => typeof path === 'string' && QUEUEABLE.some(([m, re]) => m === method && re.test(path));
-
-/** Queued writes, one JSON entry per line: $AWM_HOME/outbox.jsonl. */
-export function outboxPath() {
-  return join(awmHome(), 'outbox.jsonl');
-}
-
-/** Dead letters (expired, overflowed or rejected entries): $AWM_HOME/outbox.failed.jsonl. */
-export function outboxFailedPath() {
-  return join(awmHome(), 'outbox.failed.jsonl');
-}
-
-const outboxLockPath = () => join(awmHome(), 'outbox.lock');
-
-const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/** True when `file` exists and is older than OUTBOX_LOCK_STALE_MS (false when it vanished meanwhile). */
-function isStaleLock(file) {
-  try {
-    return Date.now() - statSync(file).mtimeMs > OUTBOX_LOCK_STALE_MS;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Runs `fn(held)` holding $AWM_HOME/outbox.lock (created with `wx`, retried every 25 ms; a lock older than 30 s is
- * taken over once). Not acquired within `waitMs`, or any fs error: runs `fn(false)` anyway (fail-open; a caller
- * that must not run unlocked checks `held`). Releases its own lock when `fn` returns, or when the promise it
- * returns settles. Returns what `fn` returns.
- */
-export function withOutboxLock(fn, { waitMs = 250 } = {}) {
-  const file = outboxLockPath();
-  const deadline = Date.now() + waitMs;
-  let held = false;
-  let tookOver = false;
-  try {
-    mkdirSync(awmHome(), { recursive: true });
-    for (;;) {
-      try {
-        closeSync(openSync(file, 'wx'));
-        held = true;
-        break;
-      } catch (err) {
-        if (!err || err.code !== 'EEXIST') throw err;
-      }
-      if (!tookOver && isStaleLock(file)) {
-        tookOver = true;
-        try {
-          unlinkSync(file);
-        } catch {
-          // ENOENT: another process removed it first; retry the acquire anyway
-        }
-        continue;
-      }
-      if (Date.now() >= deadline) break;
-      sleepSync(OUTBOX_LOCK_RETRY_MS);
-    }
-  } catch (err) {
-    debug(`outbox lock: ${err && err.message ? err.message : String(err)}`);
-  }
-  if (!held) debug('outbox lock not acquired');
-  const locked = held;
-  const release = () => {
-    if (!held) return;
-    held = false;
-    try {
-      unlinkSync(file);
-    } catch {
-      // already gone
-    }
-  };
-  let result;
-  try {
-    result = fn(locked);
-  } catch (err) {
-    release();
-    throw err;
-  }
-  if (result && typeof result.then === 'function') return result.finally(release);
-  release();
-  return result;
-}
-
-const readText = (file) => {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return '';
-  }
-};
-
-const splitLines = (text) => text.split(/\r?\n/).filter((l) => l.trim());
-
-/** Replaces `file` with `lines` (tmp + rename). */
-function writeLines(file, lines) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, lines.map((l) => `${l}\n`).join(''));
-  renameSync(tmp, file);
-}
-
-/** Appends dead letters (objects) to the failed file, keeping its newest OUTBOX_FAILED_MAX_LINES lines. */
-function appendFailed(records) {
-  if (records.length === 0) return;
-  const file = outboxFailedPath();
-  const lines = [...splitLines(readText(file)), ...records.map((r) => JSON.stringify(r))];
-  writeLines(file, lines.slice(-OUTBOX_FAILED_MAX_LINES));
-}
-
-const failedRecord = (entry, reason, extra = {}) => ({ ...entry, failedAt: new Date().toISOString(), reason, ...extra });
-
-/** True when the outbox file exists and is non-empty. */
-function outboxHasEntries() {
-  try {
-    return statSync(outboxPath()).size > 0;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Appends one write to the outbox (under the lock): `{v: 1, id, ts, url, method, path, body, agentId, sessionId}`;
- * `id` (16 hex), `ts` (now) and `url` (the server origin the write is meant for: `baseUrl()`) are filled in when
- * absent. An entry over 64 KiB is not queued; past 500 lines the oldest move to the failed file
- * (`reason: "overflow"`). Returns true when queued. Never throws.
- */
-export function enqueue(entry) {
-  try {
-    const line = JSON.stringify({
-      v: 1,
-      id: entry.id || randomBytes(8).toString('hex'),
-      ts: entry.ts || new Date().toISOString(),
-      url: entry.url || baseUrl(),
-      method: entry.method,
-      path: entry.path,
-      body: entry.body,
-      agentId: entry.agentId ?? null,
-      sessionId: entry.sessionId ?? null,
-    });
-    if (Buffer.byteLength(line, 'utf8') > OUTBOX_ENTRY_MAX_BYTES) {
-      debug(`outbox: ${entry.method} ${entry.path} not queued (over ${OUTBOX_ENTRY_MAX_BYTES} bytes)`);
-      return false;
-    }
-    return withOutboxLock(() => {
-      const file = outboxPath();
-      const lines = [...splitLines(readText(file)), line];
-      if (lines.length <= OUTBOX_MAX_LINES) {
-        appendFileSync(file, `${line}\n`);
-        return true;
-      }
-      const overflow = lines.slice(0, lines.length - OUTBOX_MAX_LINES);
-      appendFailed(overflow.map((l) => failedRecord(parseLine(l) || { raw: l }, 'overflow')));
-      writeLines(file, lines.slice(-OUTBOX_MAX_LINES));
-      return true;
-    });
-  } catch (err) {
-    debug(`outbox: enqueue failed: ${err && err.message ? err.message : String(err)}`);
-    return false;
-  }
-}
-
-/** A well-formed v1 outbox entry (a queueable write with a parseable `ts`) from one line, or null. */
-function parseLine(line) {
-  let e;
-  try {
-    e = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
-  if (!isQueueable(e.method, e.path)) return null;
-  if (typeof e.ts !== 'string' || Number.isNaN(Date.parse(e.ts))) return null;
-  return e;
-}
-
-/** Identity of an outbox line for the rewrite: `id:<id>` for an entry with an id, else the exact raw line. */
-function lineKey(line) {
-  const e = parseLine(line);
-  return e && typeof e.id === 'string' && e.id ? `id:${e.id}` : `raw:${line}`;
-}
-
-/**
- * True when an entry was queued for another server than the current `baseUrl()` (`awm init --hooks --url` points
- * projects at different servers, and they all share one outbox). An entry without a `url` (written by an older
- * plugin) counts as the current server's.
- */
-const isForeign = (entry) => typeof entry.url === 'string' && entry.url !== '' && entry.url !== baseUrl();
-
-/**
- * True when a replay has something to do with these lines: an entry of the current server, a malformed line or an
- * expired entry (dead letters). Only fresh entries of other servers -> false: the replay needs neither the lock nor
- * a rewrite, so another server's queue never makes this server's writes wait "behind" it.
- */
-const hasLocalWork = (lines) =>
-  lines.some((line) => {
-    const e = parseLine(line);
-    return !e || !isForeign(e) || Date.now() - Date.parse(e.ts) > OUTBOX_MAX_AGE_MS;
-  });
-
-/** Network error, timeout, 5xx, 401, 403, 408 or 429: worth retrying later (the queue is kept). */
-const isTransient = (err) =>
-  !(err instanceof ApiError) || err.status >= 500 || [401, 403, 408, 429].includes(err.status);
-
-/**
- * Sends the queued writes in order, only while holding the lock (not acquired -> 'partial', nothing sent), at most
- * `maxEntries` and within `budgetMs` (each request's timeout is the rest of the budget, at most 3 s). Each is sent
- * with its agent header and `x-awm-original-timestamp: <ts>`. Only entries of the current server are sent (`url`
- * equal to `baseUrl()`, or no `url`); another server's entries stay in place, in order, and neither block the
- * others nor count against `maxEntries` (only the 24 h expiry applies to them). Sent -> dropped; older than 24 h -> failed
- * (`expired`); a 4xx other than 401/403/408/429, or a malformed line -> failed (`rejected`, with status + message);
- * network error / timeout / 5xx / 401 / 403 / 408 / 429 -> stop. Dead letters are written first; then the outbox is
- * re-read and rewritten atomically without exactly the lines this run sent or dead-lettered (by entry id, else the
- * raw line), so lines appended meanwhile stay, in file order (no rewrite when nothing was handled). Returns 'empty'
- * (nothing queued for this server: an empty outbox, or only fresh entries of other servers, checked before taking
- * the lock), 'drained' (all of this server's entries sent or failed), 'partial' (a limit was hit, or the lock was not
- * acquired) or 'offline' (stopped by the server).
- */
-export async function replayOutbox({ maxEntries = 25, budgetMs = 2500 } = {}) {
-  outboxReplayed = true;
-  try {
-    if (!hasLocalWork(splitLines(readText(outboxPath())))) return 'empty';
-    return await withOutboxLock(async (held) => {
-      const file = outboxPath();
-      const lines = splitLines(readText(file));
-      if (lines.length === 0) return 'empty';
-      if (!held) return 'partial';
-      const started = Date.now();
-      const failed = [];
-      const done = new Map(); // lineKey -> number of such lines this run sent or dead-lettered
-      const markDone = (line) => {
-        const key = lineKey(line);
-        done.set(key, (done.get(key) || 0) + 1);
-      };
-      let outcome = 'drained';
-      let attempted = 0;
-      for (let i = 0; i < lines.length; i++) {
-        const entry = parseLine(lines[i]);
-        if (!entry) {
-          failed.push(failedRecord({ raw: lines[i] }, 'rejected', { error: 'malformed outbox line' }));
-          markDone(lines[i]);
-          continue;
-        }
-        if (Date.now() - Date.parse(entry.ts) > OUTBOX_MAX_AGE_MS) {
-          failed.push(failedRecord(entry, 'expired'));
-          markDone(lines[i]);
-          continue;
-        }
-        if (isForeign(entry)) continue; // another server's write: kept in place for a hook that talks to it
-        const left = budgetMs - (Date.now() - started);
-        if (attempted >= maxEntries || left <= 0) {
-          outcome = 'partial';
-          break;
-        }
-        attempted++;
-        try {
-          await api(entry.path, {
-            method: entry.method,
-            body: entry.body,
-            headers: { ...agentHeaders(entry.agentId), 'x-awm-original-timestamp': entry.ts },
-            timeoutMs: Math.min(API_TIMEOUT_MS, left),
-          });
-        } catch (err) {
-          if (isTransient(err)) {
-            debug(`outbox: replay stopped: ${err && err.message ? err.message : String(err)}`);
-            outcome = 'offline';
-            break;
-          }
-          failed.push(failedRecord(entry, 'rejected', { status: err.status, error: err.message }));
-        }
-        markDone(lines[i]);
-      }
-      if (done.size === 0) return outcome; // nothing sent or dead-lettered: leave the file as it is
-      // Dead letters first: a failure in between leaves a duplicate dead letter, never a lost one.
-      appendFailed(failed);
-      const rest = splitLines(readText(file)).filter((line) => {
-        const key = lineKey(line);
-        const n = done.get(key) || 0;
-        if (n === 0) return true;
-        done.set(key, n - 1);
-        return false;
-      });
-      writeLines(file, rest);
-      return outcome;
-    });
-  } catch (err) {
-    debug(`outbox: replay failed: ${err && err.message ? err.message : String(err)}`);
-    return 'offline';
-  }
-}
-
-/**
- * A board write that may be queued: sends it like `api()` with the agent header, or queues it in the outbox when
- * the server is unreachable. Only the queueable writes (POST /api/tasks/:id/links, POST /api/tasks/:id/notes,
- * PUT /api/tasks/:id/subtasks/sync, PATCH /api/subtasks/:id) are queued; any other request behaves exactly like
- * `api()`. Queued writes go first: a non-empty outbox is replayed before, and when that replay does not finish
- * the new write is queued behind them. Network error / timeout / 5xx / 401 / 403 / 408 / 429 -> queued (`ts` =
- * now). Returns {status: 'sent', result} | {status: 'queued', reason}: reason 'behind' when the write only waits
- * behind earlier ones (the replay returned 'partial': lock busy or a limit hit, the server answers), else 'offline'
- * (server unreachable or refusing). Throws ApiError (other 4xx) like `api()`, and the original error when the write
- * cannot be queued (over 64 KiB, fs failure).
- */
-export async function sendOrQueue(path, { method, body, agentId, sessionId } = {}) {
-  const send = async () => ({ status: 'sent', result: await api(path, { method, body, headers: agentHeaders(agentId) }) });
-  if (!isQueueable(method, path)) return send();
-  const entry = { method, path, body, agentId, sessionId };
-  if (outboxHasEntries()) {
-    const replay = await replayOutbox();
-    if (replay !== 'drained' && replay !== 'empty') {
-      if (enqueue(entry)) return { status: 'queued', reason: replay === 'partial' ? 'behind' : 'offline' };
-      throw new Error(`outbox: could not queue ${method} ${path}`);
-    }
-  }
-  try {
-    return await send();
-  } catch (err) {
-    if (!isTransient(err)) throw err;
-    if (enqueue(entry)) return { status: 'queued', reason: 'offline' };
-    throw err;
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Subtask effort (CONTRACT "Subtask effort")
 // ---------------------------------------------------------------------------
 
@@ -1551,7 +1214,7 @@ export async function main(fn) {
     const input = await readStdin();
     if (acquireOnce(input)) {
       await fn(input);
-      const afterRun = serverResponded && !outboxReplayed && input.hook_event_name !== 'PreToolUse';
+      const afterRun = serverResponded && !outboxReplayedThisRun() && input.hook_event_name !== 'PreToolUse';
       if (afterRun && outboxHasEntries()) await replayOutbox();
     } else debug('duplicate hook invocation skipped');
   } catch (err) {
