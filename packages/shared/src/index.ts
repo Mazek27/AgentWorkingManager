@@ -71,6 +71,60 @@ export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
 // ---------------------------------------------------------------------------
+// Estimates (CONTRACT "Estimates and actual time")
+// ---------------------------------------------------------------------------
+
+/** T-shirt sizes of an estimate, smallest first. */
+export const ESTIMATE_SIZES = ['S', 'M', 'L', 'XL'] as const;
+export const EstimateSizeSchema = z.enum(ESTIMATE_SIZES);
+export type EstimateSize = z.infer<typeof EstimateSizeSchema>;
+/** Minutes a size stands for when an estimate is compared with the actual time. */
+export const ESTIMATE_SIZE_MINUTES: Record<EstimateSize, number> = { S: 30, M: 120, L: 480, XL: 1440 };
+/** Longest estimate in minutes (30 days). */
+export const ESTIMATE_MAX_MINUTES = 30 * 24 * 60;
+/** An estimate: a size (`S` | `M` | `L` | `XL`) or a number of minutes. */
+export const EstimateSchema = z.union([EstimateSizeSchema, z.number().int().min(1).max(ESTIMATE_MAX_MINUTES)]);
+export type Estimate = z.infer<typeof EstimateSchema>;
+
+/** Minutes as `45m`, `2h`, `2h12` (hours keep counting past a day). */
+export const formatMinutes = (minutes: number): string => {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m}m`;
+  const rest = m % 60;
+  return `${Math.floor(m / 60)}h${rest === 0 ? '' : String(rest).padStart(2, '0')}`;
+};
+
+/** An estimate as shown: the size, or its minutes formatted (`90` -> `1h30`). */
+export const formatEstimate = (e: Estimate): string => (typeof e === 'number' ? formatMinutes(e) : e);
+
+/** The estimate in minutes (a size through ESTIMATE_SIZE_MINUTES). */
+export const estimateMinutes = (e: Estimate): number => (typeof e === 'number' ? e : ESTIMATE_SIZE_MINUTES[e]);
+
+/** Where an actual time comes from: time spent `in_progress` (activity log) or the measured subtask effort. */
+export const ACTUAL_SOURCES = ['activity', 'effort'] as const;
+export const ActualSourceSchema = z.enum(ACTUAL_SOURCES);
+export type ActualSource = z.infer<typeof ActualSourceSchema>;
+
+/**
+ * Buckets of the estimate error (actual / estimate) in `ProjectMetrics.estimates`: `max` is the exclusive upper bound
+ * of the ratio (null = no bound), in order.
+ */
+export const ESTIMATE_RATIO_BUCKETS = [
+  { key: 'lt0.5', label: '< 0.5×', max: 0.5 },
+  { key: '0.5-0.8', label: '0.5–0.8×', max: 0.8 },
+  { key: '0.8-1.25', label: '0.8–1.25×', max: 1.25 },
+  { key: '1.25-2', label: '1.25–2×', max: 2 },
+  { key: 'gte2', label: '≥ 2×', max: null },
+] as const;
+export type EstimateRatioBucketKey = (typeof ESTIMATE_RATIO_BUCKETS)[number]['key'];
+
+/** Index into ESTIMATE_RATIO_BUCKETS of an actual / estimate ratio. */
+export const estimateRatioBucket = (ratio: number): number => {
+  const i = ESTIMATE_RATIO_BUCKETS.findIndex((b) => b.max !== null && ratio < b.max);
+  return i === -1 ? ESTIMATE_RATIO_BUCKETS.length - 1 : i;
+};
+
+// ---------------------------------------------------------------------------
 // Entities (as returned by the API / MCP tools)
 // ---------------------------------------------------------------------------
 
@@ -329,6 +383,8 @@ export const SubtaskSchema = z.object({
   deletedAt: Timestamp.nullable(),
   /** Measured time / tokens (CONTRACT "Subtask effort"), else null. MCP results omit it while null. */
   effort: EffortSchema.nullable(),
+  /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
+  estimate: EstimateSchema.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
@@ -377,6 +433,8 @@ export const TaskSchema = z.object({
   milestoneId: Id.nullable(),
   /** `p0` urgent, `p1` high, `p2` normal (default), `p3` low (CONTRACT "Priority and WIP limit"). */
   priority: PrioritySchema,
+  /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
+  estimate: EstimateSchema.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -521,6 +579,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   prCount: z.number().int(),
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
+  /**
+   * Actual time in minutes (CONTRACT "Estimates and actual time"): time spent `in_progress`, else the measured effort
+   * of its subtasks; null when neither exists. MCP results omit it while null.
+   */
+  actualMinutes: z.number().int().nonnegative().nullable(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -1405,6 +1468,13 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
   effort: EffortTotalsSchema.nullable(),
+  /** Where `actualMinutes` comes from; null when it is null. */
+  actualSource: ActualSourceSchema.nullable(),
+  /**
+   * Actual minutes per live subtask with one (CONTRACT "Estimates and actual time"): its measured effort, else its time
+   * spent `in_progress`. Subtasks without either are absent.
+   */
+  subtaskActualMinutes: z.record(z.string(), z.number().int().nonnegative()),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -1816,12 +1886,22 @@ export const MilestonesPageSchema = z.object({
 });
 export type MilestonesPage = z.infer<typeof MilestonesPageSchema>;
 
+/** A subtask title in a create / add input. */
+export const SubtaskTitle = z.string().min(1).max(300);
+
+/** A step of a create input: its title, or `{title, estimate}`. */
+export type SubtaskSpec = string | { title: string; estimate?: Estimate };
+/** Title and estimate (null = none) of a create-input step. */
+export const subtaskSpecOf = (s: SubtaskSpec): { title: string; estimate: Estimate | null } =>
+  typeof s === 'string' ? { title: s, estimate: null } : { title: s.title, estimate: s.estimate ?? null };
+
 export const CreateTaskInput = z.object({
   projectId: Id,
   title: z.string().min(1).max(300),
   description: z.string().max(10000).optional(),
   status: StatusSchema.optional(),
-  subtasks: z.array(z.string().min(1).max(300)).max(100).optional(),
+  /** Step titles, or `{title, estimate}` for a step with an estimate. */
+  subtasks: z.array(z.union([SubtaskTitle, z.object({ title: SubtaskTitle, estimate: EstimateSchema.optional() })])).max(100).optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
@@ -1837,6 +1917,8 @@ export const CreateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** Label ids (UI / REST). */
   labelIds: LabelIds.optional(),
+  /** Estimate: `S` | `M` | `L` | `XL` or minutes (CONTRACT "Estimates and actual time"). */
+  estimate: EstimateSchema.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -1926,6 +2008,8 @@ export const UpdateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** REPLACES the task's labels by id (`[]` clears). */
   labelIds: LabelIds.optional(),
+  /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
+  estimate: EstimateSchema.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -1945,6 +2029,8 @@ export const UpdateSubtaskInput = z.object({
   commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerEntity).optional(),
   /** Measured effort (normally sent by the AWM plugin); REPLACES the stored one, null clears. */
   effort: EffortInput.nullable().optional(),
+  /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
+  estimate: EstimateSchema.nullable().optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
 
@@ -2300,6 +2386,23 @@ export const AgentEffortSchema = z.object({
 });
 export type AgentEffort = z.infer<typeof AgentEffortSchema>;
 
+/**
+ * Estimate error of one group (CONTRACT "Estimates and actual time"): tasks completed in the window with an estimate and
+ * an actual time; ratio = actual / estimate minutes. `buckets` counts them per ESTIMATE_RATIO_BUCKETS entry (same order).
+ */
+export const EstimateErrorGroupSchema = z.object({
+  /** Template name / agent id; null = tasks without a template / the UI pseudo agent. */
+  key: z.string().nullable(),
+  name: z.string(),
+  count: Count,
+  medianRatio: z.number().nonnegative(),
+  /** Sum of the estimates and of the actual times, in minutes. */
+  estimateMinutes: Count,
+  actualMinutes: Count,
+  buckets: z.array(Count),
+});
+export type EstimateErrorGroup = z.infer<typeof EstimateErrorGroupSchema>;
+
 /** `GET /api/projects/:id/metrics`: derived from the activity log on read; durations in ms. */
 export const ProjectMetricsSchema = z.object({
   projectId: Id,
@@ -2329,6 +2432,15 @@ export const ProjectMetricsSchema = z.object({
   effort: z.object({
     steps: z.array(StepEffortSchema),
     agents: z.array(AgentEffortSchema),
+  }),
+  /**
+   * Estimate error of the tasks completed in the window (CONTRACT "Estimates and actual time"): all of them, per template
+   * (the one the task was created from) and per completing agent; most tasks first.
+   */
+  estimates: z.object({
+    total: EstimateErrorGroupSchema,
+    templates: z.array(EstimateErrorGroupSchema),
+    agents: z.array(EstimateErrorGroupSchema),
   }),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;

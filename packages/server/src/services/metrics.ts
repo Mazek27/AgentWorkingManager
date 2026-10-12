@@ -1,14 +1,19 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import {
+  ESTIMATE_RATIO_BUCKETS,
   METRICS_EFFORT_STEPS_MAX,
   METRICS_TASKS_MAX,
   METRICS_UI_AGENT_NAME,
   SESSION_GAP_MS,
   StatusSchema,
+  estimateMinutes,
+  estimateRatioBucket,
   type ActivityType,
   type AgentEffort,
   type AgentMetrics,
   type Effort,
+  type Estimate,
+  type EstimateErrorGroup,
   type ProjectMetrics,
   type Status,
   type StatusMs,
@@ -36,7 +41,7 @@ export interface MetricsInput {
   projectId: string;
   rows: MetricsRow[];
   /** Current rows of the project's tasks / subtasks / agents. */
-  tasks: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null }>;
+  tasks: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null; estimate?: Estimate | null }>;
   subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string; effort?: Effort | null }>;
   agents: Array<{ id: string; name: string; lastSeenAt: string }>;
   /** Window (ISO); `now` (ms) caps open intervals and is reported as `generatedAt`. */
@@ -305,6 +310,43 @@ export function taskCompletions(input: Pick<MetricsInput, 'rows' | 'tasks'> & { 
 }
 
 /**
+ * Time spent `in_progress` (ms, open intervals up to `now`) per task and subtask, from an unwindowed status replay
+ * (CONTRACT "Estimates and actual time"). Entities with no such time are absent. Pure.
+ */
+export function inProgressTimes(
+  input: Pick<MetricsInput, 'rows' | 'tasks' | 'subtasks' | 'now'>,
+): { tasks: Map<string, number>; subtasks: Map<string, number> } {
+  const { taskTracks, subTracks } = replayStatus({
+    rows: input.rows,
+    tasks: input.tasks,
+    subtasks: input.subtasks,
+    fromMs: -Infinity,
+    toMs: Infinity,
+    endMs: input.now,
+  });
+  const collect = (map: Map<string, Track>) => {
+    const out = new Map<string, number>();
+    for (const tr of map.values()) if (tr.ms.in_progress > 0) out.set(tr.id, tr.ms.in_progress);
+    return out;
+  };
+  return { tasks: collect(taskTracks), subtasks: collect(subTracks) };
+}
+
+/** A task's actual time: its time `in_progress` (ms), else its subtasks' summed effort (seconds, null = none measured). */
+export function taskActual(inProgressMs: number | undefined, effortSeconds: number | null) {
+  if (inProgressMs !== undefined && inProgressMs > 0) return { minutes: Math.round(inProgressMs / 60_000), source: 'activity' as const };
+  if (effortSeconds !== null) return { minutes: Math.round(effortSeconds / 60), source: 'effort' as const };
+  return null;
+}
+
+/** A subtask's actual minutes: its measured effort, else its time `in_progress`; null when neither exists. */
+export function subtaskActualMinutes(effort: Pick<Effort, 'seconds'> | null | undefined, inProgressMs: number | undefined): number | null {
+  if (effort) return Math.round(effort.seconds / 60);
+  if (inProgressMs !== undefined && inProgressMs > 0) return Math.round(inProgressMs / 60_000);
+  return null;
+}
+
+/**
  * Pure metrics computation (CONTRACT "Metrics"): replays status transitions from the activity rows, clips every
  * interval to `[from, min(to, now)]`, derives agent sessions and completion credit. No DB, no clock.
  */
@@ -461,6 +503,75 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     tasks: listed,
     agents: agentList,
     effort: computeEffort(input.subtasks, input.agents, fromMs, toMs),
+    estimates: computeEstimates(input, [...taskTracks.values()].filter(completedInWindow)),
+  };
+}
+
+/**
+ * `ProjectMetrics.estimates` (CONTRACT "Estimates and actual time"): the given completed tasks that have an estimate and
+ * an actual time, as a whole, per template (from their `task.created` row) and per completing agent.
+ */
+function computeEstimates(input: MetricsInput, completed: Track[]): ProjectMetrics['estimates'] {
+  const templateOf = new Map<string, string>();
+  for (const r of input.rows) {
+    if (r.type === 'task.created' && r.taskId && !r.subtaskId && typeof r.payload.template === 'string') templateOf.set(r.taskId, r.payload.template);
+  }
+  const estimateOf = new Map(input.tasks.map((t) => [t.id, t.estimate ?? null]));
+  const effortOf = new Map<string, number>();
+  for (const sub of input.subtasks) if (sub.effort) effortOf.set(sub.taskId, (effortOf.get(sub.taskId) ?? 0) + sub.effort.seconds);
+  const inProgress = inProgressTimes(input).tasks;
+
+  type Acc = { key: string | null; name: string; estimate: number; actual: number; ratios: number[] };
+  const acc = (key: string | null, name: string): Acc => ({ key, name, estimate: 0, actual: 0, ratios: [] });
+  const total = acc(null, 'All');
+  const templates = new Map<string, Acc>();
+  const agentGroups = new Map<string, Acc>();
+  const names = new Map(input.agents.map((a) => [a.id, a.name]));
+  const groupOf = (map: Map<string, Acc>, key: string, make: () => Acc): Acc => {
+    let g = map.get(key);
+    if (!g) map.set(key, (g = make()));
+    return g;
+  };
+  for (const tr of completed) {
+    const estimate = estimateOf.get(tr.id);
+    const actual = taskActual(inProgress.get(tr.id), effortOf.get(tr.id) ?? null);
+    if (!estimate || !actual) continue;
+    const est = estimateMinutes(estimate);
+    const template = templateOf.get(tr.id) ?? null;
+    const agentId = tr.doneBy?.agentId ?? null;
+    const agentName = agentId ? (names.get(agentId) ?? tr.doneBy?.agentName ?? agentId) : METRICS_UI_AGENT_NAME;
+    const groups = [
+      total,
+      groupOf(templates, template ?? '', () => acc(template, template ?? 'No template')),
+      groupOf(agentGroups, actorKey(agentId), () => acc(agentId, agentName)),
+    ];
+    for (const g of groups) {
+      g.estimate += est;
+      g.actual += actual.minutes;
+      g.ratios.push(actual.minutes / est);
+    }
+  }
+  const out = (g: Acc): EstimateErrorGroup => {
+    const buckets: number[] = ESTIMATE_RATIO_BUCKETS.map(() => 0);
+    for (const r of g.ratios) buckets[estimateRatioBucket(r)]!++;
+    const sorted = [...g.ratios].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const medianRatio = sorted.length === 0 ? 0 : sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    return {
+      key: g.key,
+      name: g.name,
+      count: g.ratios.length,
+      medianRatio: Math.round(medianRatio * 100) / 100,
+      estimateMinutes: g.estimate,
+      actualMinutes: g.actual,
+      buckets,
+    };
+  };
+  const byCount = (a: EstimateErrorGroup, b: EstimateErrorGroup) => b.count - a.count || a.name.localeCompare(b.name);
+  return {
+    total: out(total),
+    templates: [...templates.values()].map(out).sort(byCount),
+    agents: [...agentGroups.values()].map(out).sort(byCount),
   };
 }
 
@@ -571,7 +682,14 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
         .orderBy(asc(activity.createdAt), asc(sql`rowid`))
         .all();
       const taskRows = db
-        .select({ id: tasks.id, title: tasks.title, status: tasks.status, createdAt: tasks.createdAt, archivedAt: tasks.archivedAt })
+        .select({
+          id: tasks.id,
+          title: tasks.title,
+          status: tasks.status,
+          createdAt: tasks.createdAt,
+          archivedAt: tasks.archivedAt,
+          estimate: tasks.estimate,
+        })
         .from(tasks)
         .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))
         .all();
