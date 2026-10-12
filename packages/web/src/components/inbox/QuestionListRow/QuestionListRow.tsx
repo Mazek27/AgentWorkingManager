@@ -8,7 +8,7 @@ import type { AgentState } from '@/lib/agents';
 import { cn } from '@/lib/utils';
 
 /**
- * One Inbox row (a `Link` to its `?question=` deep link): `project · agent` + compact age, the question (600),
+ * One Inbox row (a `Link` to its `?question=` deep link): `project · agent` (`→ user` when addressed) + compact age, the question (600),
  * the task title with an `agent idle` / `agent stale` chip when the asker is not live. The selected row is white
  * with the inset accent bar and `aria-current`.
  */
@@ -41,6 +41,7 @@ export function QuestionListRow({
       <span className="flex justify-between gap-2 text-xs text-muted">
         <span className="truncate">
           {question.projectName} · {question.askedByName ?? 'agent'}
+          {question.toUserName && ` → ${question.toUserName}`}
         </span>
         <RelativeTime iso={at} now={now} format="compact" className="shrink-0" />
       </span>

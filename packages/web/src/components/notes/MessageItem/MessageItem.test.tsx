@@ -10,6 +10,7 @@ const base: Message = {
   id: 'm1',
   projectId: 'p1',
   fromAgentId: 'a1',
+  fromUserId: null,
   fromName: 'main',
   toAgentId: null,
   toName: null,

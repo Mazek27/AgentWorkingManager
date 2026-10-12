@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useAgents, useOverview, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
+import { useAgents, useMe, useOverview, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
@@ -13,10 +13,11 @@ import { inboxCount } from '@/lib/nav';
 import { isInteractiveTarget } from '@/lib/shortcuts';
 import { agentState } from '@/lib/agents';
 import { taskPath } from '@/lib/hrefs';
+import { isForUser } from '@/lib/users';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
- * link), `?project=<id>` (pre-filter), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
+ * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
  * `in_review` from the overview, shown while any project has the review gate or a task is in review; CONTRACT
  * "Review gate"). j / k walk the rows, o / Enter open the task; digits and Ctrl+Enter live in `QuestionDetail`.
  */
@@ -25,6 +26,9 @@ export function InboxPage() {
   const tabParam = params.get('tab');
   const tab: InboxTab = tabParam === 'answered' ? 'answered' : tabParam === 'review' ? 'review' : 'open';
   const projectFilter = params.get('project');
+  const me = useMe();
+  const meId = me.data?.user?.id ?? null;
+  const forMe = params.get('for') === 'me' && meId !== null;
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
@@ -35,8 +39,8 @@ export function InboxPage() {
 
   const list = useMemo(() => {
     const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
-    return projectFilter ? sorted.filter((q) => q.projectId === projectFilter) : sorted;
-  }, [questions.data, tab, projectFilter]);
+    return sorted.filter((q) => (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId)));
+  }, [questions.data, tab, projectFilter, forMe, meId]);
   const selected = list.find((q) => q.id === requested) ?? list[0];
 
   const taskById = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
@@ -125,6 +129,11 @@ export function InboxPage() {
         isPending={questions.isPending}
         error={questions.error}
         filter={filterName ? { name: filterName, clearHref: `/inbox?${withParams({ project: null, question: null })}` } : undefined}
+        audience={
+          meId !== null && tab !== 'review'
+            ? { forMe, onChange: (on) => setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true }) }
+            : undefined
+        }
         review={
           allowReview
             ? {

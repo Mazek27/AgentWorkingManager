@@ -73,6 +73,13 @@ describe('Sidebar', () => {
     expect(offline).toContain('bg-red');
   });
 
+  it('links Users (active on /users) and shows the account line when given', () => {
+    const html = render('/users', { account: <span>Signed in as Ola</span> });
+    expect(linkOf(html, '/users', 'Users')).toContain('bg-accent-bg');
+    expect(html).toContain('Signed in as Ola');
+    expect(render('/')).not.toContain('Signed in as');
+  });
+
   it('lists the saved views indented under the active project only, marking the active and default ones', () => {
     const views: SidebarProps['views'] = {
       projectId: 'p1',

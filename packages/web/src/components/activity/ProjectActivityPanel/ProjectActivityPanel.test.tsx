@@ -12,6 +12,8 @@ const entry = (i: number): Activity => ({
   subtaskId: null,
   agentId: null,
   agentName: 'main',
+  userId: null,
+  userName: null,
   type: 'agent.registered',
   payload: {},
   createdAt: new Date().toISOString(),

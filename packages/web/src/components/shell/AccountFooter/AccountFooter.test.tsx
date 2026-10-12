@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { renderStatic } from '@/test/renderStatic';
+import { AccountFooter } from './AccountFooter';
+
+describe('AccountFooter', () => {
+  it('names the signed-in user with the role and a Sign out button', () => {
+    const html = renderStatic(
+      <AccountFooter
+        me={{
+          user: { id: 'u1', name: 'Ola', role: 'viewer', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null },
+          authRequired: true,
+          canManageUsers: false,
+        }}
+        onSignOut={() => {}}
+      />,
+    );
+    expect(html).toContain('Ola');
+    expect(html).toContain('Viewer');
+    expect(html).toContain('Sign out');
+  });
+
+  it('renders nothing when anonymous', () => {
+    expect(renderStatic(<AccountFooter me={{ user: null, authRequired: false, canManageUsers: true }} onSignOut={() => {}} />)).toBe('');
+  });
+});

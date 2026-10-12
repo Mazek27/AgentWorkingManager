@@ -29,6 +29,8 @@ export interface SidebarProps {
   status: LiveStatus;
   /** Footer controls (theme, notifications, shortcuts); omitted in tests and in the mobile sheet copy. */
   controls?: ReactNode;
+  /** The signed-in user's footer line (AccountFooter); omitted when anonymous. */
+  account?: ReactNode;
   /** Saved views of the active project: listed indented under its row. */
   views?: SidebarViews;
   /** Called after any link is clicked (the mobile sheet closes itself). */
@@ -53,10 +55,10 @@ function NavLink({ to, active, className, children }: { to: string; active: bool
 }
 
 /**
- * Left navigation (spec 2.1): brand, Inbox / Overview / Agents, the projects group with purple dots for open
- * questions and "+ New project", and the live-updates footer. Pure: every count arrives as a prop.
+ * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
+ * questions and "+ New project", the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
-export function Sidebar({ projects, inboxCount, liveCount, status, controls, views, onNavigate, label = 'Main' }: SidebarProps) {
+export function Sidebar({ projects, inboxCount, liveCount, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
   const { pathname } = useLocation();
   const activeProjectId = projectIdFromPath(pathname);
   const live = LIVE_STATUS_UI[status];
@@ -83,6 +85,9 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, vie
         <NavLink to="/agents" active={isNavActive(pathname, '/agents')}>
           <span>Agents</span>
           <span className="text-xs text-muted">{liveCount} live</span>
+        </NavLink>
+        <NavLink to="/users" active={isNavActive(pathname, '/users')}>
+          Users
         </NavLink>
       </div>
 
@@ -128,7 +133,8 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, vie
         </Link>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-2 px-2.5">
+      {account && <div className="mt-auto">{account}</div>}
+      <div className={account ? 'flex items-center justify-between gap-2 px-2.5' : 'mt-auto flex items-center justify-between gap-2 px-2.5'}>
         <Tip content={`Live updates: ${live.label}`}>
           <span className="inline-flex items-center gap-2 text-xs text-muted">
             <Dot tone={live.tone} />

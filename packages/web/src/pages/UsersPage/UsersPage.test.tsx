@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import type { AuthMe, User } from '@awm/shared';
+import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
+import { UsersPage } from './UsersPage';
+
+const user = (id: string, name: string, extra: Partial<User> = {}): User => ({
+  id,
+  name,
+  role: 'member',
+  isBootstrap: false,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  lastSeenAt: null,
+  deactivatedAt: null,
+  ...extra,
+});
+
+const admin = user('u1', 'admin', { role: 'admin', isBootstrap: true, lastSeenAt: new Date().toISOString() });
+const ola = user('u2', 'Ola');
+const gone = user('u3', 'Zed', { deactivatedAt: '2026-10-02T00:00:00.000Z' });
+
+const render = (me: AuthMe, list: User[] = [admin, ola, gone]) =>
+  renderStatic(<UsersPage />, { data: [[keys.users(), list], [keys.me(), me]] });
+
+describe('UsersPage', () => {
+  it('an admin gets the add form and row actions; the bootstrap user has none', () => {
+    const html = render({ user: admin, authRequired: true, canManageUsers: true });
+    expect(html).toContain('aria-label="Add user"');
+    expect(html).toContain('aria-label="Role of Ola"');
+    expect(html).not.toContain('aria-label="Role of admin"');
+    expect(html).toContain('server token');
+    expect(html).toContain('>you<');
+    expect(html).toContain('New login link');
+    expect(html).toContain('Reactivate');
+    expect(html).toContain('never signed in');
+  });
+
+  it('a member sees the list read-only', () => {
+    const html = render({ user: ola, authRequired: true, canManageUsers: false });
+    expect(html).not.toContain('aria-label="Add user"');
+    expect(html).not.toContain('New login link');
+    expect(html).not.toContain('Deactivate');
+    expect(html).toContain('Member');
+  });
+
+  it('shows the empty state without users', () => {
+    const html = render({ user: null, authRequired: false, canManageUsers: true }, []);
+    expect(html).toContain('No named users yet');
+    expect(html).toContain('aria-label="Add user"');
+  });
+});
