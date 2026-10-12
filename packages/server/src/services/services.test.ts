@@ -1840,6 +1840,7 @@ describe('tasks.summary', () => {
       title: 'T2',
       status: 'todo',
       agentName: 'alice',
+      userName: null,
       createdAt: '2026-01-01T00:02:00.000Z',
       changed: 'newest',
       remaining: '',
