@@ -112,6 +112,36 @@ INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
   SELECT 'project_notes', p.project_id, p.project_id, NULL, '', p.text FROM project_notes p WHERE p.text <> '';
 `;
 
+/** Decisions are indexed as "ADR-<n> <title>" with context, decision and consequences as the text (task_id stays NULL). */
+const decisionTitle = (row: string) => `('ADR-' || ${row}.number || ' ' || ${row}.title)`;
+const decisionBody = (row: string) =>
+  `trim(coalesce(${row}.context, '') || char(10) || ${row}.decision || char(10) || coalesce(${row}.consequences, ''), ${WS})`;
+
+const SEARCH_DECISIONS_DOCUMENTS_SQL = `
+CREATE TRIGGER IF NOT EXISTS search_decisions_ai AFTER INSERT ON decisions BEGIN${searchUpsert('decision', 'new.id', 'new.project_id', 'NULL', decisionTitle('new'), decisionBody('new'))}
+END;
+CREATE TRIGGER IF NOT EXISTS search_decisions_au AFTER UPDATE OF number, title, context, decision, consequences, project_id ON decisions BEGIN${searchUpsert('decision', 'new.id', 'new.project_id', 'NULL', decisionTitle('new'), decisionBody('new'))}
+END;
+CREATE TRIGGER IF NOT EXISTS search_decisions_ad AFTER DELETE ON decisions BEGIN
+  DELETE FROM search_docs WHERE kind = 'decision' AND ref_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_task_documents_ai AFTER INSERT ON task_documents BEGIN${searchUpsert('document', 'new.id', 'new.project_id', 'new.task_id', 'new.name', 'new.content')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_documents_au AFTER UPDATE OF name, content, task_id, project_id ON task_documents BEGIN${searchUpsert('document', 'new.id', 'new.project_id', 'new.task_id', 'new.name', 'new.content')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_documents_ad AFTER DELETE ON task_documents BEGIN
+  DELETE FROM search_docs WHERE kind = 'document' AND ref_id = old.id;
+END;
+
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'decision', d.id, d.project_id, NULL, ${decisionTitle('d')}, ${decisionBody('d')} FROM decisions d WHERE true
+  ON CONFLICT (kind, ref_id) DO NOTHING;
+INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'document', x.id, x.project_id, x.task_id, x.name, x.content FROM task_documents x WHERE true
+  ON CONFLICT (kind, ref_id) DO NOTHING;
+`;
+
 export interface Migration {
   id: string;
   /** DDL, run in the migration's IMMEDIATE transaction. */
@@ -818,9 +848,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_endpoint_uq ON push_subscri
 `,
   },
   {
+    // Search (CONTRACT "Search"): decisions (ADRs) and task documents join the `search_docs` index, with the same
+    // trigger pattern as 0035, plus a backfill of existing rows. Additive (expand-safe): triggers and index rows only;
+    // an older server ignores the new kinds.
+    id: '0038_search_decisions_documents',
+    sql: SEARCH_DECISIONS_DOCUMENTS_SQL,
+  },
+  {
     // Digest schedule failure bookkeeping (backoff / auto-disable like recurring schedules, CONTRACT "Project digest").
     // Additive (expand-safe): defaulted / nullable columns; old servers ignore them.
-    id: '0038_digest_failures',
+    id: '0039_digest_failures',
     sql: `
 ALTER TABLE project_digests ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE project_digests ADD COLUMN last_error TEXT;
