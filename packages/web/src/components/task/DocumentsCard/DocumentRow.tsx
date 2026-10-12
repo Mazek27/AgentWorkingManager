@@ -8,8 +8,8 @@ import { formatBytes } from '@/lib/format';
 import { DocumentPreview } from './DocumentPreview';
 
 /** `v3 · 12 KB · alice` (author "You" when uploaded without an agent). */
-export function documentMetaText(doc: Pick<DocumentMeta, 'version' | 'size' | 'agentName'>): string {
-  return `v${doc.version} · ${formatBytes(doc.size)} · ${doc.agentName ?? 'You'}`;
+export function documentMetaText(doc: Pick<DocumentMeta, 'version' | 'size' | 'agentName' | 'userName'>): string {
+  return `v${doc.version} · ${formatBytes(doc.size)} · ${doc.agentName ?? doc.userName ?? 'You'}`;
 }
 
 /**

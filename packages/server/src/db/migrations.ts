@@ -780,4 +780,20 @@ ALTER TABLE messages ADD COLUMN from_user_id TEXT REFERENCES users(id);
     id: '0035_search_index',
     sql: SEARCH_INDEX_SQL,
   },
+  {
+    // Named users (CONTRACT "Users"), part 2: the user of a human-written document, document version, decision and
+    // notes version. Additive (expand-safe): nullable columns, old servers keep writing nulls (= an anonymous human).
+    // The handoff summary is JSON in `tasks.summary` and needs no column.
+    id: '0036_user_attribution',
+    sql: `
+ALTER TABLE task_documents ADD COLUMN user_id TEXT;
+ALTER TABLE task_documents ADD COLUMN user_name TEXT;
+ALTER TABLE document_versions ADD COLUMN user_id TEXT;
+ALTER TABLE document_versions ADD COLUMN user_name TEXT;
+ALTER TABLE decisions ADD COLUMN user_id TEXT;
+ALTER TABLE decisions ADD COLUMN user_name TEXT;
+ALTER TABLE note_versions ADD COLUMN user_id TEXT;
+ALTER TABLE note_versions ADD COLUMN user_name TEXT;
+`,
+  },
 ];

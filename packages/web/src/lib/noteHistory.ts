@@ -25,9 +25,10 @@ export function notePreview(
   return { text, truncated };
 }
 
-/** Who replaced the text: the agent's name, or the human when the change came from the UI. */
-export function replacedByLabel(version: Pick<NoteVersion, 'agentId' | 'agentName'>): string {
+/** Who replaced the text: the agent's name, else the named user (CONTRACT "Users"), else the anonymous human of the UI. */
+export function replacedByLabel(version: Pick<NoteVersion, 'agentId' | 'agentName' | 'userName'>): string {
   if (version.agentName) return version.agentName;
+  if (!version.agentId && version.userName) return version.userName;
   return version.agentId ? 'an agent' : 'you (UI)';
 }
 
