@@ -122,10 +122,10 @@ describe('graceful shutdown', () => {
 
   it('reports features.ws in /api/meta and refuses the upgrade with ws: false (AWM_WS=off)', async () => {
     const on = await start();
-    expect(((await (await fetch(`${on.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: true });
+    expect(((await (await fetch(`${on.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: true, wsReads: true });
 
     const off = await start({ ws: false });
-    expect(((await (await fetch(`${off.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: false });
+    expect(((await (await fetch(`${off.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: false, wsReads: false });
     const ws = new WebSocket(`ws://localhost:${off.port}/api/ws`, [AWM_WS_PROTOCOL]);
     ws.on('error', () => {});
     const status = await new Promise<number>((resolve) => ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));

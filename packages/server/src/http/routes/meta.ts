@@ -5,9 +5,11 @@ import { serverVersion } from '../../util.js';
 
 export interface MetaFeatures {
   ws: boolean;
+  /** `req` / `res` reads over `/api/ws` (CONTRACT "Reads over WebSocket"). */
+  wsReads?: boolean;
 }
 
-const metaBody = (features: MetaFeatures = { ws: true }): Meta => ({
+const metaBody = (features: MetaFeatures = { ws: true, wsReads: true }): Meta => ({
   name: 'awm',
   serverVersion: serverVersion(),
   protocolVersion: AWM_PROTOCOL_VERSION,

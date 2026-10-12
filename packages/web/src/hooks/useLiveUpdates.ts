@@ -2,11 +2,14 @@ import { createContext, createElement, useContext, useEffect, useMemo, useRef, u
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { MetaSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
+import { apiFetch } from '@/api/client';
 import { createInvalidationBatcher } from '@/api/invalidate';
 import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
+import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
 import type { LiveStatus } from '@/lib/live/transport';
 import { createWsTransport, wsUrlFor } from '@/lib/live/ws';
 import { projectIdFromPath } from '@/lib/nav/nav';
@@ -29,6 +32,19 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   return () => {
     liveListeners.delete(listener);
   };
+}
+
+/** Reads `/api/meta` `features.wsReads`: whether GET reads may ride the socket (CONTRACT "Reads over WebSocket"). */
+function loadReadsFeature(): void {
+  apiFetch<unknown>('/api/meta').then(
+    (raw) => {
+      const meta = MetaSchema.safeParse(raw);
+      setWsReadsFeature(meta.success && meta.data.features?.wsReads === true);
+    },
+    () => {
+      // unknown: reads stay on REST until the next login retries
+    },
+  );
 }
 
 /**
@@ -65,23 +81,32 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     };
     const conn = createLiveConnection({
       handlers,
-      createWs: (h) =>
-        createWsTransport(h, {
+      createWs: (h) => {
+        const ws = createWsTransport(h, {
           url: wsUrlFor(window.location),
           onUnauthorized: () => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)),
-        }),
+        });
+        // GET reads ride the same socket while it is open (CONTRACT "Reads over WebSocket").
+        setReadChannel(ws);
+        return ws;
+      },
     });
     connection.current = conn;
     conn.setSubscription(subscriptionFor(projectRef.current));
     void conn.start();
+    loadReadsFeature();
 
     // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
-    const onAuthorized = () => conn.retryNow();
+    const onAuthorized = () => {
+      conn.retryNow();
+      loadReadsFeature();
+    };
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
 
     return () => {
       window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
       conn.close();
+      setReadChannel(null);
       connection.current = null;
       batcher.dispose();
     };

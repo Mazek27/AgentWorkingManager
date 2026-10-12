@@ -11,8 +11,12 @@ import {
   WS_CLOSE_TOO_MANY,
   WS_CLOSE_UNAUTHORIZED,
   WS_HEARTBEAT_MS,
+  WS_MAX_FRAME_CHARS,
   WS_RESUME_BUFFER_MAX,
   WS_RESUME_BUFFER_MS,
+  WS_RPC_MAX_INFLIGHT,
+  WS_RPC_REQUEST_HEADERS,
+  WS_RPC_RESPONSE_HEADERS,
   type WsClientMessage,
   WsClientMessageSchema,
   type WsServerMessage,
@@ -37,7 +41,21 @@ export interface WsHubOptions {
   bufferMs?: number;
   /** Clock for the buffer age (default Date.now); injectable for tests. */
   now?: () => number;
+  /** Max `req` in flight per socket (default WS_RPC_MAX_INFLIGHT); more get `res` 429. */
+  maxInflight?: number;
 }
+
+/**
+ * Runs one read over the socket as an HTTP request through the app (every guard, the rate limiter, the auth guard and
+ * the route handlers apply as for REST). Built per socket from the upgrade request's URL, credentials and peer.
+ */
+export type WsDispatch = (path: string, headers: Record<string, string>) => Promise<Response>;
+
+type WsReq = Extract<WsClientMessage, { type: 'req' }>;
+type WsRes = Extract<WsServerMessage, { type: 'res' }>;
+
+/** Paths never served over `req`: the socket itself and the push settings (non-JSON or not a plain read). */
+const RPC_DENIED = /^\/api\/(ws|push)(\/|$)/;
 
 type Filter = { projects: '*' | Set<string>; hints: boolean };
 
@@ -49,6 +67,10 @@ interface Client {
   /** Last seq the client is known to have seen (hello seq, or a valid `resume` seq); replay starts after it. */
   cursor: number;
   missedPongs: number;
+  /** Runs `req` reads; absent = reads over this socket are not offered (`res` 501). */
+  dispatch: WsDispatch | undefined;
+  /** `req` currently being answered. */
+  inflight: number;
 }
 
 /**
@@ -69,6 +91,7 @@ export class WsHub {
   private readonly bufferMax: number;
   private readonly bufferMs: number;
   private readonly now: () => number;
+  private readonly maxInflight: number;
 
   constructor(
     private readonly bus: EventBus,
@@ -79,6 +102,7 @@ export class WsHub {
     this.bufferMax = opts.bufferMax ?? WS_RESUME_BUFFER_MAX;
     this.bufferMs = opts.bufferMs ?? WS_RESUME_BUFFER_MS;
     this.now = opts.now ?? Date.now;
+    this.maxInflight = opts.maxInflight ?? WS_RPC_MAX_INFLIGHT;
   }
 
   /** Open sockets. */
@@ -106,7 +130,7 @@ export class WsHub {
   }
 
   /** Registers a just-opened socket (checks the cap, sends `hello`); returns the client or null when it was closed. */
-  open(ws: WebSocket, key: string): Client | null {
+  open(ws: WebSocket, key: string, dispatch?: WsDispatch): Client | null {
     let count = 0;
     for (const c of this.clients) if (c.key === key) count++;
     if (count >= this.maxSockets) {
@@ -114,7 +138,7 @@ export class WsHub {
       return null;
     }
     this.unsubscribe ??= this.bus.subscribe((event) => this.publish(event));
-    const client: Client = { ws, key, filter: null, cursor: this.seq, missedPongs: 0 };
+    const client: Client = { ws, key, filter: null, cursor: this.seq, missedPongs: 0, dispatch, inflight: 0 };
     this.clients.add(client);
     ws.on('pong', () => {
       client.missedPongs = 0;
@@ -132,6 +156,9 @@ export class WsHub {
   /** Handles one inbound frame; an invalid one gets an `error` message (the socket stays open). */
   message(client: Client, data: unknown): void {
     if (typeof data !== 'string') return send(client.ws, { type: 'error', code: 'invalid_message', message: 'Expected a JSON text frame' });
+    if (data.length > WS_MAX_FRAME_CHARS) {
+      return send(client.ws, { type: 'error', code: 'invalid_message', message: `Frame larger than ${WS_MAX_FRAME_CHARS} characters` });
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(data);
@@ -145,6 +172,8 @@ export class WsHub {
 
   private handle(client: Client, msg: WsClientMessage): void {
     switch (msg.type) {
+      case 'req':
+        return void this.request(client, msg);
       case 'ping':
         return send(client.ws, { type: 'pong' });
       case 'resume': {
@@ -166,6 +195,33 @@ export class WsHub {
         client.cursor = this.seq;
         return;
       }
+    }
+  }
+
+  /** Answers one `req` with `res` (CONTRACT "Reads over WebSocket"); never throws. */
+  private async request(client: Client, msg: WsReq): Promise<void> {
+    const reply = (status: number, body: unknown, headers?: Record<string, string>) =>
+      send(client.ws, { type: 'res', id: msg.id, status, ...(headers ? { headers } : {}), body });
+    if (msg.method.toUpperCase() !== 'GET') return reply(405, { error: 'Only GET is served over the WebSocket; use REST' });
+    const path = rpcPath(msg.path);
+    if (path === null) return reply(400, { error: 'Path must start with /api/' });
+    if (RPC_DENIED.test(path)) return reply(406, { error: 'Not served over the WebSocket; use REST' });
+    if (!client.dispatch) return reply(501, { error: 'Reads over the WebSocket are not available' });
+    if (client.inflight >= this.maxInflight) return reply(429, { error: `More than ${this.maxInflight} requests in flight` });
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(msg.headers ?? {})) {
+      const lower = name.toLowerCase();
+      if ((WS_RPC_REQUEST_HEADERS as readonly string[]).includes(lower)) headers[lower] = value;
+    }
+    client.inflight++;
+    try {
+      const res = await client.dispatch(path, headers);
+      const out = await toRes(res);
+      reply(out.status, out.body, out.headers);
+    } catch {
+      reply(500, { error: 'Internal error' });
+    } finally {
+      client.inflight--;
     }
   }
 
@@ -237,6 +293,45 @@ export function passes(filter: Filter, event: ServerEvent): boolean {
   return filter.hints && event.type === 'activity.added' && event.activity !== undefined;
 }
 
+/** The normalised `/api/...` path (+ query) of a `req`, or null when it leaves `/api/` (also after `..` resolution). */
+export function rpcPath(raw: string): string | null {
+  if (!raw.startsWith('/api/') || raw.includes('#') || raw.includes('\\')) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, 'http://awm.invalid');
+  } catch {
+    return null;
+  }
+  if (url.origin !== 'http://awm.invalid' || !url.pathname.startsWith('/api/')) return null;
+  return url.pathname + url.search;
+}
+
+/** An app response as a `res` (without id): JSON parsed, an empty body null, a non-JSON success refused with 406. */
+async function toRes(res: Response): Promise<Omit<WsRes, 'type' | 'id'>> {
+  const headers: Record<string, string> = {};
+  for (const name of WS_RPC_RESPONSE_HEADERS) {
+    const value = res.headers.get(name);
+    if (value !== null) headers[name] = value;
+  }
+  const withHeaders = Object.keys(headers).length > 0 ? { headers } : {};
+  const isJson = (res.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
+  if (!isJson) {
+    await res.body?.cancel();
+    if (res.ok && res.status !== 204) return { status: 406, body: { error: 'Not a JSON response; use REST' } };
+    return { status: res.status, ...withHeaders, body: null };
+  }
+  const text = await res.text();
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return { status: 502, body: { error: 'Invalid JSON from the handler' } };
+    }
+  }
+  return { status: res.status, ...withHeaders, body };
+}
+
 function send(ws: WebSocket, msg: WsServerMessage): void {
   if (ws.readyState !== ws.OPEN) return;
   ws.send(JSON.stringify(msg));
@@ -258,8 +353,17 @@ export function selectProtocol(protocols: Set<string>): string | false {
  * WebSocket upgrades too); an unauthorized upgrade is accepted and closed with WS_CLOSE_UNAUTHORIZED, a missing / unknown
  * subprotocol with WS_CLOSE_PROTOCOL_ERROR.
  */
-export function wsRoutes(hub: WsHub, upgradeWebSocket: NodeWebSocket['upgradeWebSocket'], opts: { clientIp?: ClientIp } = {}) {
+export function wsRoutes(
+  hub: WsHub,
+  upgradeWebSocket: NodeWebSocket['upgradeWebSocket'],
+  opts: {
+    clientIp?: ClientIp;
+    /** The app's `fetch`: serves `req` reads (CONTRACT "Reads over WebSocket"); absent = `res` 501. */
+    fetch?: (req: Request, env: unknown) => Response | Promise<Response>;
+  } = {},
+) {
   const ipOf = opts.clientIp ?? defaultClientIp;
+  const appFetch = opts.fetch;
   const app = new Hono();
   app.get(
     '/',
@@ -268,12 +372,13 @@ export function wsRoutes(hub: WsHub, upgradeWebSocket: NodeWebSocket['upgradeWeb
       const user = currentUser();
       const key = user ? `user:${user.id}` : `ip:${ipOf(c)}`;
       let client: Client | null = null;
+      const dispatch = appFetch ? createDispatch(c, appFetch) : undefined;
       return {
         onOpen(_evt, ctx) {
           const ws = ctx.raw!;
           if (unauthorized) return ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
           if (ws.protocol !== AWM_WS_PROTOCOL) return ws.close(WS_CLOSE_PROTOCOL_ERROR, `Subprotocol ${AWM_WS_PROTOCOL} required`);
-          client = hub.open(ws, key);
+          client = hub.open(ws, key, dispatch);
         },
         onMessage(evt) {
           if (client) hub.message(client, evt.data);
@@ -286,4 +391,26 @@ export function wsRoutes(hub: WsHub, upgradeWebSocket: NodeWebSocket['upgradeWeb
     }),
   );
   return app;
+}
+
+/** Upgrade-request headers every `req` carries: the identity (Host), the credentials (Authorization, Cookie), the Origin. */
+const FORWARDED_HEADERS = ['host', 'authorization', 'cookie', 'origin', 'user-agent'] as const;
+
+/**
+ * A WsDispatch for the socket of upgrade `c`: each read becomes `GET <origin><path>` with the upgrade's identity
+ * headers, run through `appFetch` with the upgrade's `incoming` (so the peer address, i.e. the loopback check and the
+ * rate-limit key, is the socket's).
+ */
+function createDispatch(c: Context, appFetch: (req: Request, env: unknown) => Response | Promise<Response>): WsDispatch {
+  const origin = new URL(c.req.url).origin;
+  const base: Record<string, string> = {};
+  for (const name of FORWARDED_HEADERS) {
+    const value = c.req.header(name);
+    if (value !== undefined) base[name] = value;
+  }
+  const incoming = (c.env as { incoming?: unknown } | undefined)?.incoming;
+  return async (path, headers) => {
+    const req = new Request(origin + path, { method: 'GET', headers: { accept: 'application/json', ...headers, ...base } });
+    return appFetch(req, incoming ? { incoming } : {});
+  };
 }

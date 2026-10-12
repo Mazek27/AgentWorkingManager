@@ -76,7 +76,7 @@ export interface CreateAppOptions {
   lifecycle?: ServerLifecycle;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
   ws?: WsHubOptions;
-  /** Mount `GET /api/ws` and report `features.ws` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
+  /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
   wsEnabled?: boolean;
 }
 
@@ -155,11 +155,12 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
 
+  const features = { ws: wsEnabled, wsReads: wsEnabled };
   const api = new Hono();
   api.route('/auth', authRoutes(auth, services.users));
   api.route('/users', userRoutes(services));
-  api.route('/health', healthRoutes(opts.lifecycle, { ws: wsEnabled }));
-  api.route('/meta', metaRoutes({ ws: wsEnabled }));
+  api.route('/health', healthRoutes(opts.lifecycle, features));
+  api.route('/meta', metaRoutes(features));
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
@@ -178,7 +179,11 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/overview', overviewRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
   api.route('/', githubRoutes(services));
-  if (wsEnabled) api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, opts.clientIp ? { clientIp: opts.clientIp } : {}));
+  if (wsEnabled) {
+    // `req` reads over the socket run through this very app (`app` is complete by the time a socket sends one).
+    const fetch = (req: Request, env: unknown) => app.fetch(req, env);
+    api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, { fetch, ...(opts.clientIp ? { clientIp: opts.clientIp } : {}) }));
+  }
   app.route('/api', api);
 
   app.all('/mcp', (c) => mcp.handle(c.req.raw));
