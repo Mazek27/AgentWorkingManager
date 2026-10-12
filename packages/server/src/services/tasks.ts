@@ -12,6 +12,11 @@ import {
   type Activity,
   type AddLinksInput,
   type AddNoteInput,
+  type BulkDeleteTasksInput,
+  type BulkTasksResult,
+  type BulkUpdateTasksInput,
+  type CloneTaskInput,
+  CLONE_TITLE_PREFIX,
   type Links,
   type LinksResult,
   type MoveTaskInput,
@@ -442,9 +447,10 @@ export function createTasksService(
 
   /**
    * The body of `update` (doc there); must run inside `ctx.mutate`. `statusExtra` is merged into the
-   * `task.status_changed` payload (`move` folds its `position {from, to}` in there).
+   * `task.status_changed` payload (`move` folds its `position {from, to}` in there). Returns false when nothing
+   * changed (no writes).
    */
-  const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): void => {
+  const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
     const cur = mustGetTask(id);
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
@@ -569,7 +575,7 @@ export function createTasksService(
       archive = { archivedAt: now(), activity: { type: 'task.archived', payload: { auto: false } } };
     }
 
-    if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return;
+    if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return false;
     if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
     // Notes history: keep the text being replaced or cleared (no-op when it was empty).
     const notesVersionId = patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor) : null;
@@ -646,7 +652,35 @@ export function createTasksService(
     }
     // Crossing the done boundary changes the readiness of the tasks waiting on this one.
     if (statusChanged && (cur.status === 'done' || input.status === 'done')) emitDependents(cur);
+    return true;
   };
+
+  /** The body of `delete` (doc there); must run inside `ctx.mutate`. */
+  const applyDelete = (cur: TaskRow, actor: Actor): void => {
+    const ts = now();
+    db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(eq(tasks.id, cur.id)).run();
+    deps.activity.record({
+      projectId: cur.projectId,
+      taskId: cur.id,
+      agentId: actor?.agentId,
+      type: 'task.deleted',
+      payload: { title: cur.title },
+    });
+    ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: cur.id });
+    deps.questions.emitOpenForTask(cur);
+    emitDependents(cur);
+  };
+
+  /**
+   * The live tasks `ids` (deduplicated, input order) of `projectId`, for a bulk operation: an unknown / deleted id is
+   * a NotFoundError, a task of another project a ConflictError.
+   */
+  const bulkTargets = (projectId: string, ids: string[]): TaskRow[] =>
+    [...new Set(ids)].map((id) => {
+      const t = mustGetTask(id);
+      if (t.projectId !== projectId) throw new ConflictError(`Task #${id} belongs to another project`);
+      return t;
+    });
 
   /** The project's highest task position (0 when it has none; deleted and archived tasks count). */
   const maxPosition = (projectId: string): number =>
@@ -664,7 +698,13 @@ export function createTasksService(
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
-    opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; emit: boolean },
+    opts: {
+      externalRef?: string;
+      schedule?: { id: string; name: string; run: 'auto' | 'manual' };
+      emit: boolean;
+      /** The original's id when the task is a clone (`clonedFrom` in `task.created`). */
+      clonedFrom?: string;
+    },
   ): { task: TaskRow; subtaskIds: string[] } => {
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
     const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
@@ -717,6 +757,7 @@ export function createTasksService(
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
+          ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
           ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
         },
       },
@@ -1175,22 +1216,96 @@ export function createTasksService(
      * so waiters wake (and get NotFound). Already deleted / missing -> NotFoundError.
      */
     delete(id: string, actor?: Actor): void {
-      ctx.mutate(() => {
-        const cur = mustGetTask(id);
-        const ts = now();
-        db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(eq(tasks.id, id)).run();
-        deps.activity.record({
-          projectId: cur.projectId,
-          taskId: id,
-          agentId: actor?.agentId,
-          type: 'task.deleted',
-          payload: { title: cur.title },
+      ctx.mutate(() => applyDelete(mustGetTask(id), actor));
+      touch(actor);
+    },
+
+    /**
+     * Applies `input.patch` to every task in `input.ids` of the project in ONE transaction (CONTRACT "Bulk update"):
+     * each task goes through the same path as `update` (its own `task.status_changed` / `task.updated` / `task.archived`
+     * rows, readiness, review gate, DoD snapshot, agent cleanup), so any failure (unknown or deleted id -> NotFoundError;
+     * another project, archiving a task that is not done, label cap -> ConflictError) writes nothing. Labels are added /
+     * removed per task. Returns the ids of the tasks that changed.
+     */
+    bulkUpdate(projectId: string, input: BulkUpdateTasksInput, actor?: Actor): BulkTasksResult {
+      touch(actor);
+      const { addLabelIds, removeLabelIds, ...rest } = input.patch;
+      const changed = ctx.mutate(() => {
+        deps.projects.mustGet(projectId);
+        const targets = bulkTargets(projectId, input.ids);
+        // Resolved once: an unknown / foreign label fails before any task is written.
+        const add = addLabelIds ? deps.labels.resolveIds(projectId, addLabelIds).map((l) => l.id) : [];
+        const remove = new Set(removeLabelIds ?? []);
+        return targets.flatMap((t) => {
+          const patch: UpdateTaskInput = { ...rest };
+          if (add.length > 0 || remove.size > 0) {
+            const current = labelsOfTask(t.id).map((l) => l.id);
+            patch.labelIds = [...new Set([...current, ...add])].filter((id) => !remove.has(id));
+          }
+          return applyUpdate(t.id, patch, actor) ? [t.id] : [];
         });
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-        deps.questions.emitOpenForTask(cur);
-        emitDependents(cur);
+      });
+      return { changed };
+    },
+
+    /**
+     * Moves every task in `ids` of the project to the trash in ONE transaction (CONTRACT "Bulk update"), each like
+     * `delete` (`task.deleted`); an unknown / already deleted id -> NotFoundError, another project's -> ConflictError
+     * (nothing written).
+     */
+    bulkDelete(projectId: string, input: BulkDeleteTasksInput, actor?: Actor): BulkTasksResult {
+      const changed = ctx.mutate(() => {
+        deps.projects.mustGet(projectId);
+        const targets = bulkTargets(projectId, input.ids);
+        for (const t of targets) applyDelete(t, actor);
+        return targets.map((t) => t.id);
       });
       touch(actor);
+      return { changed };
+    },
+
+    /**
+     * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
+     * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
+     * it; null = none), prerequisites and the live subtasks (title, estimate, model; all `todo`). Not copied: status,
+     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
+     * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
+     */
+    clone(id: string, input: CloneTaskInput = {}, actor?: Actor): TaskDetail {
+      touch(actor);
+      const newId = ctx.mutate(() => {
+        const cur = mustGetTask(id);
+        const project = deps.projects.mustGet(cur.projectId);
+        const override = resolveMilestoneId(cur.projectId, input);
+        const milestoneId = override === undefined ? cur.milestoneId : override;
+        const steps = subtasksOf(db, id).map((s) => ({
+          title: s.title,
+          ...(s.estimate !== null ? { estimate: s.estimate } : {}),
+          ...(s.model !== null ? { model: s.model } : {}),
+        }));
+        const { task } = insertTask(
+          project,
+          {
+            projectId: cur.projectId,
+            title: input.title ?? `${CLONE_TITLE_PREFIX}${cur.title}`.slice(0, 300),
+            ...(cur.description !== null ? { description: cur.description } : {}),
+            status: 'todo',
+            subtasks: steps,
+            ...(milestoneId ? { milestoneId } : {}),
+            priority: cur.priority,
+            ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),
+            labelIds: labelsOfTask(id).map((l) => l.id),
+          },
+          actor?.agentId,
+          maxPosition(cur.projectId) + 1,
+          { emit: true, clonedFrom: id },
+        );
+        const prereqs = prerequisiteIds(id);
+        if (prereqs.length > 0) setDependencies(task, prereqs, actor, { emit: false });
+        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        return task.id;
+      });
+      return mustGetDetail(newId);
     },
 
     /**

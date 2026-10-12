@@ -33,6 +33,7 @@ import {
   RegisterAgentInput,
   ReleaseTaskInput,
   RestoreTaskInput,
+  CloneTaskInput,
   SetProjectNotesInput,
   MilestoneName,
   ScheduleName,
@@ -546,6 +547,31 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
           return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
         }
         const detail = tasks.restore(taskId, actor);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+      }),
+  );
+
+  server.registerTool(
+    'clone_task',
+    {
+      title: 'Clone task',
+      description:
+        'Copy a task as a new todo task at the end of the board: description, priority, estimate, labels, milestone, ' +
+        'dependencies and the subtasks (all todo). Not copied: status, assignee, notes, documents, links, questions, ' +
+        'handoff. Default title "Copy: <title>". Does not claim the copy. Returns the new task (as get_task).',
+      inputSchema: {
+        taskId: Id,
+        title: CloneTaskInput.shape.title.describe('Title of the copy (default "Copy: <original title>").'),
+        milestone: CloneTaskInput.shape.milestone.describe(
+          'Milestone of the copy by name (case-insensitive); null = none. Omitted = the original\'s.',
+        ),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = CloneTaskInput.parse(rest);
+        const detail = tasks.clone(taskId, input, actorOf(agentId));
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
       }),
   );
