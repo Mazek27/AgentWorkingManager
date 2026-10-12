@@ -3195,6 +3195,71 @@ export const ServerEventSchema = z.object({
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
+// ---------------------------------------------------------------------------
+// WebSocket live-update contract (`GET /api/ws`, see CONTRACT "WebSocket")
+// ---------------------------------------------------------------------------
+
+/** Subprotocol offered by the client; an unknown one is closed with WS_CLOSE_PROTOCOL_ERROR. */
+export const AWM_WS_PROTOCOL = 'awm.v1' as const;
+/** Value of `hello.v`. */
+export const AWM_WS_VERSION = 1 as const;
+
+/** Close codes. 1xxx are standard, 4xxx are application codes. */
+export const WS_CLOSE_PROTOCOL_ERROR = 1002;
+/** Service restart: the server is draining (deploy); reconnect at once, it lands on the other colour. */
+export const WS_CLOSE_SERVICE_RESTART = 1012;
+/** Not authenticated; the client emits `awm:unauthorized` and does not retry. */
+export const WS_CLOSE_UNAUTHORIZED = 4401;
+/** Too many sockets for this user / IP. */
+export const WS_CLOSE_TOO_MANY = 4429;
+
+/** Resume ring buffer: whichever limit is hit first drops the oldest events. */
+export const WS_RESUME_BUFFER_MAX = 1000;
+export const WS_RESUME_BUFFER_MS = 5 * 60_000;
+/** Heartbeat interval (server ping frames, client app-level `ping`). */
+export const WS_HEARTBEAT_MS = 25_000;
+
+/** Client -> server. */
+export const WsClientMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('subscribe'),
+    /** Project ids to receive, or '*' for all. `agent.changed` / `project.changed` always pass. */
+    projects: z.union([z.array(z.string().min(1)), z.literal('*')]),
+    /** Also deliver hinted `activity.added` events from every project (desktop notifications). */
+    hints: z.boolean(),
+  }),
+  z.object({ type: z.literal('ping') }),
+  z.object({
+    type: z.literal('resume'),
+    instanceId: z.string().min(1),
+    seq: z.number().int().nonnegative(),
+  }),
+]);
+export type WsClientMessage = z.infer<typeof WsClientMessageSchema>;
+
+/** Server -> client. */
+export const WsServerMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('hello'),
+    v: z.number().int().positive(),
+    /** Random per server process; a changed id means `seq` restarted. */
+    instanceId: z.string().min(1),
+    /** Latest seq at connect time. */
+    seq: z.number().int().nonnegative(),
+    serverVersion: z.string(),
+  }),
+  z.object({
+    type: z.literal('event'),
+    seq: z.number().int().nonnegative(),
+    event: ServerEventSchema,
+  }),
+  /** Replay impossible (other instance, seq out of buffer): the client invalidates everything. */
+  z.object({ type: z.literal('resync'), reason: z.string() }),
+  z.object({ type: z.literal('pong') }),
+  z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
+]);
+export type WsServerMessage = z.infer<typeof WsServerMessageSchema>;
+
 /** Agent is considered "live" if it called the server within this window. */
 export const AGENT_LIVE_WINDOW_MS = 2 * 60 * 1000;
 
