@@ -4,6 +4,7 @@ import { useTick } from '@/hooks/useTick';
 import { cn } from '@/lib/utils';
 import { cardVariants } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { EpicProgress } from '@/components/tasks/EpicProgress';
 import { DragHandle } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
@@ -70,6 +71,7 @@ export function TaskCard({
           </h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           {c.total > 0 && <ProgressBar counts={c} />}
+          {task.childCounts && <EpicProgress counts={task.childCounts} />}
           <TaskCardFooter task={task} now={now} />
         </Link>
       </div>
@@ -100,6 +102,7 @@ export function TaskCard({
             <ProgressBar counts={c} />
           </div>
         )}
+        {task.childCounts && <EpicProgress counts={task.childCounts} className="mt-2" />}
         <div className="mt-2">
           <TaskCardFooter task={task} now={now} />
         </div>

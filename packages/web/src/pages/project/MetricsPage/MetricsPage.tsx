@@ -11,6 +11,8 @@ import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { DEFAULT_METRICS_RANGE, METRICS_RANGES, parseMetricsRange, type MetricsRange } from '@/lib/projects/metrics';
+import { DEFAULT_METRICS_WEEKS, METRICS_WEEKS, parseMetricsWeeks, type MetricsWeeksParam } from '@/lib/projects/throughput';
+import { ThroughputCard } from '@/components/metrics/ThroughputCard';
 
 const RANGE_TITLES: Record<MetricsRange, string> = {
   '7d': 'Last 7 days',
@@ -26,7 +28,8 @@ const RANGE_TITLES: Record<MetricsRange, string> = {
 export function MetricsPage() {
   const { project } = useProjectLayout();
   const [range, setRange] = useSearchParamState('range', parseMetricsRange, { default: DEFAULT_METRICS_RANGE });
-  const metrics = useProjectMetrics(project.id, range, false);
+  const [weeks, setWeeks] = useSearchParamState('weeks', parseMetricsWeeks, { default: DEFAULT_METRICS_WEEKS });
+  const metrics = useProjectMetrics(project.id, range, false, true, Number(weeks));
 
   const data = metrics.data;
   const now = data ? Date.parse(data.generatedAt) : Date.now();
@@ -34,12 +37,20 @@ export function MetricsPage() {
   return (
     <div className="flex flex-col gap-[18px]">
       <TabBarSlot>
-        <SegmentedControl
-          aria-label="Metrics window"
-          options={METRICS_RANGES.map((r) => ({ id: r.id, label: r.label, tip: RANGE_TITLES[r.id] }))}
-          value={range}
-          onChange={setRange}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            aria-label="Metrics window"
+            options={METRICS_RANGES.map((r) => ({ id: r.id, label: r.label, tip: RANGE_TITLES[r.id] }))}
+            value={range}
+            onChange={setRange}
+          />
+          <SegmentedControl
+            aria-label="Throughput weeks"
+            options={METRICS_WEEKS.map((w) => ({ id: `${w}` as MetricsWeeksParam, label: `${w}w`, tip: `Throughput: last ${w} weeks` }))}
+            value={weeks}
+            onChange={setWeeks}
+          />
+        </div>
       </TabBarSlot>
 
       {metrics.isPending && <Loading />}
@@ -47,9 +58,10 @@ export function MetricsPage() {
       {data && (
         <>
           <MetricsTiles totals={data.totals} />
+          <ThroughputCard buckets={data.throughput.buckets} />
           <div className="flex flex-wrap items-start gap-5">
             <TimeInStatusCard projectId={project.id} range={range} data={data} />
-            <AgentsCard agents={data.agents} now={now} />
+            <AgentsCard agents={data.agents} byAgent={data.byAgent} now={now} />
           </div>
           <StepEffortCard effort={data.effort} />
           <EstimateAccuracyCard estimates={data.estimates} />
