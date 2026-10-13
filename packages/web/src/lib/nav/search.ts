@@ -7,6 +7,7 @@ import {
   type ProjectWithCounts,
   type SearchHit,
   type SearchKind,
+  type SearchMode,
   type Status,
 } from '@awm/shared';
 import { projectHref, taskPath } from './hrefs';
@@ -60,6 +61,12 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   field: 'Fields',
 };
 const KIND_ORDER = Object.keys(KIND_LABELS) as SearchKind[];
+
+/** The `GET /api/search` URL: `kinds` is omitted when empty (= all kinds). */
+export function searchUrl(q: string, mode: SearchMode, kinds: readonly SearchKind[] = []): string {
+  const kindsParam = kinds.length ? `&kinds=${[...kinds].sort().join(',')}` : '';
+  return `/api/search?q=${encodeURIComponent(q)}&mode=${mode}${kindsParam}`;
+}
 
 /** Where a hit opens: the task page for task-bound hits, the project's Notes tab (which holds the decision log) for messages, project notes and decisions. */
 export function hitHref(hit: SearchHit): string {
