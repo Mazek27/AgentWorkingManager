@@ -5,6 +5,8 @@ export const keys = {
   project: (id: string) => ['project', id] as const,
   /** Child of keys.project(id), so `project.changed` invalidation refetches it too. */
   projectNotes: (id: string) => ['project', id, 'notes'] as const,
+  /** Visibility and members of a project (`GET /api/projects/:id/access`): child of project(id), so `project.changed` refetches it. */
+  projectAccess: (id: string) => ['project', id, 'access'] as const,
   tasks: (projectId: string) => ['tasks', projectId] as const,
   /** Task relations edges (`GET /api/projects/:id/relations`, the Graph tab): child of tasks(projectId). */
   taskRelations: (projectId: string) => ['tasks', projectId, 'relations'] as const,
@@ -30,6 +32,8 @@ export const keys = {
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */
   users: () => ['users'] as const,
+  /** Every (user, project) membership the caller can see (`GET /api/users/memberships`): child of users(). */
+  memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
   agentsWithRemoved: () => ['agents', 'with-removed'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,

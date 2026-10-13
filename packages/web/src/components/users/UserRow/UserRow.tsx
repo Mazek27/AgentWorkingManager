@@ -1,4 +1,4 @@
-import type { User, UserRole, UserTokenResult } from '@awm/shared';
+import type { User, UserMembership, UserRole, UserTokenResult } from '@awm/shared';
 import { useIssueUserToken, useUpdateUser } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -7,17 +7,20 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { ROLE_LABELS, userState } from '@/lib/agents/users';
 import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
+import { UserProjects } from '@/components/users/UserProjects';
 
 /**
- * One row of the Users page: name (+ "you" / "server token" chips), role, last seen and, for someone who may manage
- * users, the role select, New login link and Deactivate / Reactivate. The bootstrap user (the server token) has no
- * actions besides renaming elsewhere: it stays an active admin.
+ * One row of the Users page: name (+ "you" / "server token" chips), the projects the user can see (a column on wide
+ * screens, its own line on phones), role, last seen and, for someone who may manage users, the role select, New login
+ * link and Deactivate / Reactivate. The bootstrap user (the server token) has no actions besides renaming elsewhere:
+ * it stays an active admin.
  */
 export function UserRow({
   user,
   isMe,
   canManage,
   now,
+  projects,
   onToken,
   onDeactivate,
 }: {
@@ -25,6 +28,8 @@ export function UserRow({
   isMe: boolean;
   canManage: boolean;
   now: number;
+  /** This user's memberships (the page groups `useMemberships()` by user); undefined while loading. */
+  projects?: UserMembership[];
   onToken: (result: UserTokenResult) => void;
   /** Asks for confirmation before deactivating (the page owns the dialog). */
   onDeactivate: (user: User) => void;
@@ -41,6 +46,9 @@ export function UserRow({
           {isMe && <Badge tone="accent">you</Badge>}
           {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
           {state === 'deactivated' && <Badge tone="red">deactivated</Badge>}
+        </span>
+        <span className="flex min-w-0 max-w-full basis-full items-center sm:basis-auto sm:max-w-[320px]">
+          <UserProjects user={user} memberships={projects} />
         </span>
         <span className="text-xs text-muted">
           {user.lastSeenAt ? (

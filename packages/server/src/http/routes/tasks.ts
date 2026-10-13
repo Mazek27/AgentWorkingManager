@@ -32,6 +32,7 @@ export function taskRoutes(s: Services) {
   app.post('/', async (c) => {
     // The body may not assign an agent (UI); only a verified x-awm-agent-id header assigns the task to that agent.
     const { agentId: _ignored, ...input } = await parseBody(c, CreateTaskInput);
+    s.access.assertProject(input.projectId);
     const actor = actorFrom(c, s);
     return c.json(s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor), 201);
   });

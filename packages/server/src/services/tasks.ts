@@ -218,9 +218,9 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -890,6 +890,7 @@ export function createTasksService(
         estimate: input.estimate ?? null,
         number,
         parentId: input.parentId ?? null,
+        dueDate: input.dueDate ?? null,
       })
       .returning()
       .get();
@@ -909,6 +910,7 @@ export function createTasksService(
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
           ...(task.parentId !== null ? { parentId: task.parentId } : {}),
+          ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
@@ -946,13 +948,13 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order or priority first; the trash ignores it), keyset
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
      * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : 'board';
+      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
         taskFilterWhere(projectId, filter),
         orphaned ? orphanedTask : undefined,
@@ -1462,7 +1464,8 @@ export function createTasksService(
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, the parent (`parentId`: the copy is a sibling; children are not cloned) and the
      * live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
+     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
+     * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */
     clone(id: string, input: CloneTaskInput = {}, actor?: Actor): TaskDetail {

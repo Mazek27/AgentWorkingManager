@@ -235,3 +235,19 @@ describe('describeActivity (relations)', () => {
     expect(describeActivity(row('task.relations_changed', { added: [ch('A', 'relates'), ch('B', 'relates')], removed: [ch('C', 'relates')] }))).toBe('added 2 relations, removed 1');
   });
 });
+
+describe('describeActivity (project access)', () => {
+  it('describes member and visibility changes', () => {
+    expect(describeActivity(row('project.member_added', { userId: 'u', userName: 'Alice', role: 'owner' }))).toBe('added Alice as owner');
+    expect(describeActivity(row('project.member_removed', { userId: 'u', userName: 'Alice', role: 'member' }))).toBe(
+      'removed Alice (member)',
+    );
+    expect(
+      describeActivity(row('project.member_role_changed', { userId: 'u', userName: 'Alice', from: 'member', to: 'owner' })),
+    ).toBe('changed Alice from member to owner');
+    expect(describeActivity(row('project.visibility_changed', { from: 'open', to: 'restricted' }))).toBe(
+      'made the project restricted',
+    );
+    expect(describeActivity(row('project.visibility_changed', { from: 'restricted', to: 'open' }))).toBe('made the project open');
+  });
+});

@@ -1,4 +1,5 @@
 import { SEARCH_MARK_END, SEARCH_MARK_START, parseTaskKey, type SearchHit, type SearchQuery, type SearchResult, type Status } from '@awm/shared';
+import type { VisibleProjects } from './access.js';
 import type { ServiceContext } from './context.js';
 
 export type SearchService = ReturnType<typeof createSearchService>;
@@ -78,6 +79,7 @@ export function createSearchService(ctx: ServiceContext) {
         SELECT 1 FROM task_documents td JOIN subtasks ds ON ds.id = td.subtask_id
         WHERE td.id = d.ref_id AND ds.deleted_at IS NOT NULL))
       AND (:projectId IS NULL OR d.project_id = :projectId)
+      AND (:visible IS NULL OR d.project_id IN (SELECT value FROM json_each(:visible)))
     ORDER BY bm25(search_index, ${TITLE_WEIGHT}, ${BODY_WEIGHT})
     LIMIT :limit`;
 
@@ -86,20 +88,23 @@ export function createSearchService(ctx: ServiceContext) {
       t.title AS taskTitle, p.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
       t.title AS title, '' AS snippet, NULL AS fromName
     FROM tasks t JOIN projects p ON p.id = t.project_id
-    WHERE t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)`;
+    WHERE t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)
+      AND (:visible IS NULL OR t.project_id IN (SELECT value FROM json_each(:visible)))`;
   const byId = `${exactTask} AND t.id = :id`;
   const byKey = `${exactTask} AND p.key = :key COLLATE NOCASE AND t.number = :number`;
 
-  function search({ q, limit, projectId }: SearchQuery): SearchResult {
-    const params = { start: SEARCH_MARK_START, end: SEARCH_MARK_END, projectId: projectId ?? null, limit };
+  /** `visible`: the projects the caller sees (CONTRACT "Project access"); filtered in SQL so `limit` counts visible hits. */
+  function search({ q, limit, projectId }: SearchQuery, visible: VisibleProjects = '*'): SearchResult {
+    const vis = visible === '*' ? null : JSON.stringify([...visible]);
+    const params = { start: SEARCH_MARK_START, end: SEARCH_MARK_END, projectId: projectId ?? null, limit, visible: vis };
     return sqlite.transaction(() => {
       const idMatch = ID_RE.exec(q);
       const keyMatch = taskKeyOf(q);
       const exact = [
         ...(keyMatch
-          ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId: params.projectId }) as HitRow[])
+          ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId: params.projectId, visible: vis }) as HitRow[])
           : []),
-        ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId }) as HitRow[]) : []),
+        ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId, visible: vis }) as HitRow[]) : []),
       ];
       const match = ftsQuery(q);
       const found = match ? (sqlite.prepare(select).all({ ...params, match }) as HitRow[]) : [];
