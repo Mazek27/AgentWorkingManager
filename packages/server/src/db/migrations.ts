@@ -971,11 +971,106 @@ ALTER TABLE agents ADD COLUMN stop_reason TEXT;
 `,
   },
   {
+    // Sprints (CONTRACT "Sprints"): time-boxed iterations per project (planned -> active -> completed) and the task's
+    // sprint (NULL = backlog). Additive (expand-safe): a new table, a nullable FK column and indexes; old servers ignore
+    // them and their inserts leave sprint_id NULL. The partial unique index allows one active sprint per project.
+    id: '0048_sprints',
+    sql: `
+CREATE TABLE IF NOT EXISTS sprints (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  goal TEXT,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'planned',
+  started_at TEXT,
+  completed_at TEXT,
+  completed_stats TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sprints_project_name_uq ON sprints(project_id, name);
+CREATE UNIQUE INDEX IF NOT EXISTS sprints_project_active_uq ON sprints(project_id) WHERE state = 'active';
+ALTER TABLE tasks ADD COLUMN sprint_id TEXT REFERENCES sprints(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_project_sprint_idx ON tasks(project_id, sprint_id);
+`,
+  },
+  {
+    // Invite links (CONTRACT "Invites"): single-use, expiring links that create a user with a role and project
+    // memberships. Only the sha256 hex of the token is stored (rotated by resend); the status is derived at read.
+    // `project_ids` is a JSON array without FK (a deleted project is skipped on accept). Additive (expand-safe): a new
+    // table only, the old colour never touches it. No backfill.
+    id: '0049_invites',
+    sql: `
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  project_ids TEXT NOT NULL DEFAULT '[]',
+  email TEXT,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  used_by_user_id TEXT REFERENCES users(id),
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS invites_token_hash_uq ON invites(token_hash);
+`,
+  },
+  {
+    // Watchers and notification settings (CONTRACT "Watchers and notifications"). Additive (expand-safe): new tables +
+    // a nullable column; old servers ignore them.
+    id: '0050_watch_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_watchers (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  project_id TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('manual','creator','answer','asked')),
+  created_at TEXT NOT NULL,
+  unwatched_at TEXT,
+  PRIMARY KEY (task_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS task_watchers_user_idx ON task_watchers(user_id);
+
+CREATE TABLE IF NOT EXISTS user_notification_settings (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  scope TEXT NOT NULL,
+  settings TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, scope)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  subtask_id TEXT,
+  activity_id TEXT,
+  kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  url TEXT NOT NULL,
+  actor_name TEXT,
+  created_at TEXT NOT NULL,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications(user_id, created_at);
+CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(user_id) WHERE read_at IS NULL;
+
+ALTER TABLE webhooks ADD COLUMN user_id TEXT REFERENCES users(id);
+`,
+  },
+  {
     // Workers (CONTRACT "Workers"): `awm worker` slots (each one a normal agent, plus host / slot / config) and their
     // runs on tasks (one attempt each). phase / outcome are validated by zod only (no CHECK: a new phase needs no table
     // rebuild); label_id has no FK (the label may be deleted, the name is resolved on read). Additive (expand-safe): two
     // new tables plus indexes, no backfill; old servers ignore them.
-    id: '0048_workers',
+    id: '0051_workers',
     sql: `
 CREATE TABLE IF NOT EXISTS workers (
   agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,

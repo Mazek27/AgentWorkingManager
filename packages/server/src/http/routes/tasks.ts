@@ -114,6 +114,12 @@ export function taskRoutes(s: Services) {
   });
 
   /** Restores a deleted task (no body); 404 unknown / purged, 409 not deleted. */
+  /** Watchers of the task (CONTRACT "Watchers and notifications"); 404 unknown / trashed task. */
+  app.get('/:id/watchers', (c) => c.json(s.watchers.list(taskId(c))));
+  /** The signed-in user watches / stops watching the task; 409 for an anonymous request. */
+  app.put('/:id/watch', (c) => c.json(s.watchers.watch(taskId(c))));
+  app.delete('/:id/watch', (c) => c.json(s.watchers.unwatch(taskId(c))));
+
   app.post('/:id/restore', (c) => c.json(s.tasks.restore(taskId(c), actorFrom(c, s))));
 
   app.post('/:id/subtasks', async (c) => {

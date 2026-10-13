@@ -20,6 +20,14 @@ export const keys = {
    */
   timeTravel: (projectId: string, at: string) => ['tasks', projectId, 'time-travel', at] as const,
   task: (id: string) => ['task', id] as const,
+  /** Watchers of a task (`GET /api/tasks/:id/watchers`): child of task(id), so task events refetch it too. */
+  taskWatchers: (id: string) => ['task', id, 'watchers'] as const,
+  /** Prefix of every query of the signed-in user's notifications (`notification.changed` invalidates it). */
+  notifications: () => ['notifications'] as const,
+  /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
+  notificationFeed: (unread: boolean) => ['notifications', 'feed', unread] as const,
+  /** The user's notification settings (`GET /api/me/notification-settings`): child of notifications(). */
+  notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
@@ -32,6 +40,12 @@ export const keys = {
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */
   users: () => ['users'] as const,
+  /** `GET /api/meta` (feature flags). */
+  meta: () => ['meta'] as const,
+  /** Invites for the Users page (`GET /api/invites`). */
+  invites: () => ['invites'] as const,
+  /** Public invite preview (`GET /api/invites/:token`). */
+  invitePreview: (token: string) => ['invite-preview', token] as const,
   /** Every (user, project) membership the caller can see (`GET /api/users/memberships`): child of users(). */
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
@@ -44,6 +58,8 @@ export const keys = {
   schedules: (projectId: string) => ['schedules', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
+  /** Sprints of a project with stats (`GET /api/projects/:id/sprints`). */
+  sprints: (projectId: string) => ['sprints', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
   /** Saved filter views of a project (`GET /api/projects/:id/views`). */

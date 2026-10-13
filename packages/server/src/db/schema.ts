@@ -16,8 +16,10 @@ import {
   VIEW_TABS,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
+  SPRINT_STATES,
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
+  WATCH_SOURCES,
   WORKER_OUTCOMES,
   WORKER_PHASES,
   type AgentCleanup,
@@ -25,7 +27,9 @@ import {
   type DodItem,
   type Effort,
   type Estimate,
+  type NotificationReason,
   type NotifyKind,
+  type SprintCompletedStats,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -130,6 +134,38 @@ export const milestones = sqliteTable(
 );
 
 /**
+ * Per-project sprints (CONTRACT "Sprints"): time boxes `planned` -> `active` -> `completed` holding tasks
+ * (`tasks.sprint_id`; null = backlog). `name` is COLLATE NOCASE in the DDL (unique per project case-insensitively);
+ * the partial unique index allows at most one active sprint per project.
+ */
+export const sprints = sqliteTable(
+  'sprints',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    goal: text('goal'),
+    /** `YYYY-MM-DD`. */
+    startDate: text('start_date').notNull(),
+    /** `YYYY-MM-DD`, >= startDate. */
+    endDate: text('end_date').notNull(),
+    state: text('state', { enum: SPRINT_STATES }).notNull().default('planned'),
+    startedAt: text('started_at'),
+    completedAt: text('completed_at'),
+    /** Stats snapshot taken at completion (JSON SprintCompletedStats); null until completed. */
+    completedStats: text('completed_stats', { mode: 'json' }).$type<SprintCompletedStats>(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('sprints_project_name_uq').on(t.projectId, t.name),
+    uniqueIndex('sprints_project_active_uq').on(t.projectId).where(sql`state = 'active'`),
+  ],
+);
+
+/**
  * Named per-project labels (CONTRACT "Labels"). `name` is COLLATE NOCASE in the DDL, so the unique index makes
  * names unique per project case-insensitively. `color` is one of LABEL_COLORS (a palette key, not a hex value).
  */
@@ -197,6 +233,29 @@ export const users = sqliteTable(
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
 );
 
+/**
+ * Invite links (CONTRACT "Invites"): single-use, expiring; only the sha256 hex of the token is stored (rotated by
+ * resend). The status (pending | accepted | revoked | expired) is derived at read. `projectIds` has no FK: a deleted
+ * project is skipped on accept. `createdBy` null = the anonymous local owner or the CLI.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull(),
+    projectIds: text('project_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    email: text('email'),
+    createdBy: text('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    usedByUserId: text('used_by_user_id').references(() => users.id),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [uniqueIndex('invites_token_hash_uq').on(t.tokenHash)],
+);
+
 /** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
 export const projectMembers = sqliteTable(
   'project_members',
@@ -262,11 +321,14 @@ export const tasks = sqliteTable(
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
     /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
     dueDate: text('due_date'),
+    /** The sprint the task is planned into (CONTRACT "Sprints"); null = backlog. Cleared when the sprint is deleted. */
+    sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
+    index('tasks_project_sprint_idx').on(t.projectId, t.sprintId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
@@ -609,6 +671,8 @@ export const webhooks = sqliteTable(
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
     disabledReason: text('disabled_reason'),
+    /** Owner of a personal webhook (only that user's routed notifications, stored with `events []`); null = project webhook. */
+    userId: text('user_id').references(() => users.id),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -668,6 +732,75 @@ export const pushSubscriptions = sqliteTable(
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
   },
   (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpoint)],
+);
+
+/**
+ * Task watchers (CONTRACT "Watchers and notifications"): users only. An explicit Unwatch keeps the row with
+ * `unwatched_at` set, so auto-watch never adds the user again; active watchers have `unwatched_at` null.
+ */
+export const taskWatchers = sqliteTable(
+  'task_watchers',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    projectId: text('project_id').notNull(),
+    source: text('source', { enum: WATCH_SOURCES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    unwatchedAt: text('unwatched_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.userId] }),
+    index('task_watchers_user_idx').on(t.userId),
+    check('task_watchers_source_check', sql`${t.source} IN ('manual','creator','answer','asked')`),
+  ],
+);
+
+/**
+ * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
+ * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).
+ */
+export const userNotificationSettings = sqliteTable(
+  'user_notification_settings',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    scope: text('scope').notNull(),
+    settings: text('settings', { mode: 'json' }).$type<unknown>().notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.scope] })],
+);
+
+/** The in-app notification feed: one row per (routed notification, recipient with the `inApp` channel). */
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    projectId: text('project_id').notNull(),
+    taskId: text('task_id'),
+    subtaskId: text('subtask_id'),
+    activityId: text('activity_id'),
+    kind: text('kind').$type<NotifyKind>().notNull(),
+    reason: text('reason').$type<NotificationReason>().notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    url: text('url').notNull(),
+    actorName: text('actor_name'),
+    createdAt: text('created_at').notNull(),
+    readAt: text('read_at'),
+  },
+  (t) => [
+    index('notifications_user_idx').on(t.userId, t.createdAt),
+    index('notifications_unread_idx').on(t.userId).where(sql`${t.readAt} IS NULL`),
+  ],
 );
 
 /**

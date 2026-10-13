@@ -47,6 +47,7 @@ import {
   milestones,
   noteEntries,
   questions,
+  sprints,
   subtasks,
   taskDependencies,
   taskDocuments,
@@ -753,6 +754,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.epic
       ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
       : undefined,
+    filter.sprint === undefined
+      ? undefined
+      : filter.sprint === 'none'
+        ? isNull(tasks.sprintId)
+        : filter.sprint === 'active'
+          ? // No active sprint: the subquery is NULL and `=` matches nothing.
+            sql`${tasks.sprintId} = (SELECT ${sprints.id} FROM ${sprints} WHERE ${sprints.projectId} = ${projectId} AND ${sprints.state} = 'active')`
+          : eq(tasks.sprintId, filter.sprint),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.due === undefined ? undefined : dueMatch(filter.due, filter.today),
@@ -889,7 +898,8 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId/parentId (effective: null while the parent is in the trash), with counts.
+ * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/labelIds (label order of
+ * `TaskWithCounts.labels`, one extra query), with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -901,6 +911,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority: tasks.priority,
       assignedAgentId: tasks.assignedAgentId,
       parentId: liveParent.id,
+      milestoneId: tasks.milestoneId,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
@@ -909,6 +920,10 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
+  const labelsOf = labelsByTask(
+    db,
+    and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!,
+  );
   const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
   for (const r of rows) {
     counts.all += 1;
@@ -918,7 +933,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId }) => ({
       id,
       title,
       status,
@@ -926,6 +941,8 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority,
       assignedAgentId,
       parentId: parentId ?? null,
+      milestoneId: milestoneId ?? null,
+      labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
     })),
     counts,
   };

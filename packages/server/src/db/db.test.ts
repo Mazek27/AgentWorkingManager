@@ -78,6 +78,7 @@ describe('openDb / migrations', () => {
         '_migrations',
         'activity',
         'agents',
+        'invites',
         'labels',
         'message_cursors',
         'messages',
@@ -92,6 +93,7 @@ describe('openDb / migrations', () => {
         'projects',
         'questions',
         'schedules',
+        'sprints',
         'subtasks',
         'task_dependencies',
         'task_documents',
@@ -172,6 +174,93 @@ describe('migration 0046_task_relations', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM task_relations').pluck().get()).toBe(0);
     expect(runMigrations(sqlite, upTo0046)).toEqual([]);
     sqlite.close();
+  });
+});
+
+describe('migration <n>_sprints', () => {
+  it('adds sprints and tasks.sprint_id to a DB just before it, with data; one active sprint per project; delete detaches; idempotent', () => {
+    // The number is taken at merge time, so the test finds it by name.
+    const sprintsId = MIGRATIONS.find((m) => m.id.endsWith('_sprints'))!.id;
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < sprintsId));
+    const ts = '2026-01-01T00:00:00.000Z';
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    addProject.run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upToSprints = MIGRATIONS.filter((m) => m.id <= sprintsId);
+    expect(runMigrations(sqlite, upToSprints)).toEqual([sprintsId]);
+    expect(runMigrations(sqlite, upToSprints)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, sprint_id FROM tasks').get()).toEqual({ title: 'Existing', sprint_id: null });
+    const cols = (sqlite.pragma('table_info(sprints)') as { name: string }[]).map((c) => c.name);
+    expect(cols).toEqual([
+      'id',
+      'project_id',
+      'name',
+      'goal',
+      'start_date',
+      'end_date',
+      'state',
+      'started_at',
+      'completed_at',
+      'completed_stats',
+      'created_at',
+      'updated_at',
+    ]);
+
+    const add = sqlite.prepare(
+      'INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('s1', 'p', 'Sprint 1', '2026-01-01', '2026-01-14', 'active', ts, ts);
+    expect(sqlite.prepare('SELECT state FROM sprints WHERE id = ?').pluck().get('s1')).toBe('active');
+    // Name unique per project, case-insensitively.
+    expect(() => add.run('s2', 'p', 'SPRINT 1', '2026-01-15', '2026-01-28', 'planned', ts, ts)).toThrow(/UNIQUE/);
+    // A second active sprint in the same project is rejected; one per project is fine; planned ones are unlimited.
+    expect(() => add.run('s3', 'p', 'Sprint 2', '2026-01-15', '2026-01-28', 'active', ts, ts)).toThrow(/UNIQUE/);
+    add.run('s4', 'p', 'Sprint 2', '2026-01-15', '2026-01-28', 'planned', ts, ts);
+    add.run('s5', 'p', 'Sprint 3', '2026-01-29', '2026-02-11', 'planned', ts, ts);
+    add.run('s6', 'q', 'Sprint 1', '2026-01-01', '2026-01-14', 'active', ts, ts);
+    expect(() => sqlite.prepare("UPDATE sprints SET state = 'active' WHERE id = ?").run('s4')).toThrow(/UNIQUE/);
+    sqlite.prepare("UPDATE sprints SET state = 'completed' WHERE id = ?").run('s1');
+    sqlite.prepare("UPDATE sprints SET state = 'active' WHERE id = ?").run('s4');
+    expect(() => add.run('s7', 'nope', 'x', '2026-01-01', '2026-01-14', 'planned', ts, ts)).toThrow(/FOREIGN KEY/);
+
+    sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run('s5', 't0');
+    expect(() => sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run('nope', 't0')).toThrow(/FOREIGN KEY/);
+    sqlite.prepare('DELETE FROM sprints WHERE id = ?').run('s5');
+    expect(sqlite.prepare('SELECT sprint_id FROM tasks WHERE id = ?').pluck().get('t0')).toBeNull();
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_project_sprint_idx');
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('q');
+    expect(sqlite.prepare('SELECT id FROM sprints WHERE project_id = ?').pluck().all('q')).toEqual([]);
+    sqlite.close();
+  });
+
+  it('round-trips a sprint through the drizzle schema (completed_stats as JSON, task sprintId)', () => {
+    const { db } = openDb(':memory:');
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.projects).values({ id: 'p', name: 'demo', createdAt: ts, updatedAt: ts }).run();
+    const completedStats = {
+      total: 3,
+      done: 2,
+      open: 1,
+      estimatedMinutes: 150,
+      doneMinutes: 90,
+      unestimated: 0,
+      carriedOver: 1,
+      openTasks: 'backlog' as const,
+      toSprintId: null,
+    };
+    db.insert(schema.sprints)
+      .values({ id: 's', projectId: 'p', name: 'S1', startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed', completedStats, createdAt: ts, updatedAt: ts })
+      .run();
+    db.insert(schema.tasks).values({ id: 't', projectId: 'p', title: 'T', createdAt: ts, updatedAt: ts, sprintId: 's' }).run();
+    expect(db.select().from(schema.sprints).get()).toMatchObject({ state: 'completed', goal: null, completedStats });
+    expect(db.select({ sprintId: schema.tasks.sprintId }).from(schema.tasks).get()).toEqual({ sprintId: 's' });
   });
 });
 
@@ -1393,5 +1482,118 @@ describe('migration 0045_project_access', () => {
     const reg = services.agents.register({ name: 'a1', project: 'fresh' });
     expect(reg.project.visibility).toBe('open');
     sqlite.close();
+  });
+});
+
+describe('migration 0049_invites', () => {
+  it('adds the invites table (role CHECK, unique token_hash, project_ids default []) to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0049'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('u', 'alice', 'hash-u', 'admin', ts);
+
+    const upTo0049 = MIGRATIONS.filter((m) => m.id < '0050');
+    expect(runMigrations(sqlite, upTo0049)).toEqual(['0049_invites']);
+    expect(runMigrations(sqlite, upTo0049)).toEqual([]);
+
+    const insert = sqlite.prepare(
+      'INSERT INTO invites (id, token_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    insert.run('i1', 'hash-1', 'member', 'u', ts, ts);
+    expect(sqlite.prepare('SELECT * FROM invites WHERE id = ?').get('i1')).toEqual({
+      id: 'i1',
+      token_hash: 'hash-1',
+      role: 'member',
+      project_ids: '[]',
+      email: null,
+      created_by: 'u',
+      created_at: ts,
+      expires_at: ts,
+      used_at: null,
+      used_by_user_id: null,
+      revoked_at: null,
+    });
+    expect(() => insert.run('i2', 'hash-2', 'owner', null, ts, ts)).toThrow(/CHECK/);
+    expect(() => insert.run('i3', 'hash-1', 'viewer', null, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => insert.run('i4', 'hash-4', 'viewer', 'nobody', ts, ts)).toThrow(/FOREIGN KEY/);
+    insert.run('i5', 'hash-5', 'admin', null, ts, ts);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'invites'").pluck().all();
+    expect(indexes).toContain('invites_token_hash_uq');
+    sqlite.close();
+  });
+
+  it('exists on a fresh DB and maps through the drizzle schema', () => {
+    const { db, sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0049_invites')).toBeTruthy();
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.invites).values({ id: 'i', tokenHash: 'h', role: 'viewer', createdAt: ts, expiresAt: ts }).run();
+    expect(db.select().from(schema.invites).get()).toMatchObject({ id: 'i', projectIds: [], email: null, createdBy: null });
+    sqlite.close();
+  });
+});
+
+describe('migration 0050_watch_notifications', () => {
+  it('adds task_watchers, user_notification_settings, notifications and webhooks.user_id to a DB at 0049 with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0050'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)")
+      .run(ts);
+    sqlite
+      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
+
+    const upTo0050 = MIGRATIONS.filter((m) => m.id < '0051');
+    expect(runMigrations(sqlite, upTo0050)).toEqual(['0050_watch_notifications']);
+    expect(runMigrations(sqlite, upTo0050)).toEqual([]);
+
+    // Existing webhook kept, now a project webhook (user_id NULL); the column references users.
+    expect(sqlite.prepare('SELECT id, user_id FROM webhooks').all()).toEqual([{ id: 'w', user_id: null }]);
+    sqlite.prepare("UPDATE webhooks SET user_id = 'u'").run();
+    expect(() => sqlite.prepare("UPDATE webhooks SET user_id = 'nobody'").run()).toThrow(/FOREIGN KEY/);
+
+    // task_watchers: PK (task, user), source CHECK, cascade on task delete.
+    const watch = sqlite.prepare(
+      'INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    watch.run('t', 'u', 'p', 'creator', ts);
+    expect(() => watch.run('t', 'u', 'p', 'manual', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() => sqlite.prepare("INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES ('t', 'u2', 'p', 'x', ?)").run(ts)).toThrow();
+    expect(sqlite.prepare('SELECT unwatched_at FROM task_watchers').pluck().get()).toBeNull();
+
+    // user_notification_settings: one row per (user, scope).
+    const setting = sqlite.prepare('INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?)');
+    setting.run('u', '*', '{"kinds":{}}', ts);
+    setting.run('u', 'p', '{"kinds":{},"muted":true}', ts);
+    expect(() => setting.run('u', '*', '{}', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+
+    // notifications feed: unread partial index used for the unread count.
+    sqlite
+      .prepare(
+        "INSERT INTO notifications (id, user_id, project_id, task_id, kind, reason, title, body, url, created_at) VALUES ('n', 'u', 'p', 't', 'blocked', 'watching', 'Task blocked', 'T', '/projects/p/tasks/t', ?)",
+      )
+      .run(ts);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['notifications_user_idx', 'notifications_unread_idx']));
+    expect(sqlite.prepare('SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL').pluck().get('u')).toBe(1);
+
+    sqlite.prepare('DELETE FROM tasks').run();
+    expect(sqlite.prepare('SELECT count(*) FROM task_watchers').pluck().get()).toBe(0);
+  });
+
+  it('a fresh DB has the new tables and the drizzle schema reads them', () => {
+    const { sqlite, db } = openDb(':memory:');
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
+    expect(tables).toEqual(expect.arrayContaining(['task_watchers', 'user_notification_settings', 'notifications']));
+    expect(db.select().from(schema.taskWatchers).all()).toEqual([]);
+    expect(db.select().from(schema.userNotificationSettings).all()).toEqual([]);
+    expect(db.select().from(schema.notifications).all()).toEqual([]);
   });
 });

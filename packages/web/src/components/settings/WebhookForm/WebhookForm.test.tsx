@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Webhook } from '@awm/shared';
+import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { WebhookForm } from './WebhookForm';
 
@@ -18,6 +19,8 @@ const hook: Webhook = {
   consecutiveFailures: 0,
   disabledReason: null,
   lastDelivery: null,
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -53,5 +56,30 @@ describe('WebhookForm', () => {
     // Event checkboxes carry the raw type as tooltip
     expect(html).toContain('data-tip="task.status_changed"');
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Save<\/button>/);
+  });
+
+  describe('personal toggle', () => {
+    const me = { user: { id: 'u1', name: 'Ola', role: 'member' }, authRequired: true, canManageUsers: false };
+
+    it('anonymous: no Personal toggle', () => {
+      expect(renderStatic(<WebhookForm projectId="p1" onDone={() => {}} />)).not.toContain('Personal (only my notifications)');
+    });
+
+    it('signed in on create: an unpressed toggle above the events picker', () => {
+      const html = renderStatic(<WebhookForm projectId="p1" onDone={() => {}} />, { data: [[keys.me(), me]] });
+      expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Personal \(only my notifications\)<\/button>/);
+      expect(html).toContain('Events (0 selected)');
+    });
+
+    it('signed in on edit: no toggle; a personal webhook hides the events picker', () => {
+      const edit = renderStatic(<WebhookForm projectId="p1" webhook={hook} onDone={() => {}} />, { data: [[keys.me(), me]] });
+      expect(edit).not.toContain('Personal (only my notifications)');
+      const personal = renderStatic(
+        <WebhookForm projectId="p1" webhook={{ ...hook, events: [], toStatuses: null, userId: 'u1', userName: 'Ola' }} onDone={() => {}} />,
+        { data: [[keys.me(), me]] },
+      );
+      expect(personal).not.toContain('Events (');
+      expect(personal).not.toContain('Only status changes to');
+    });
   });
 });

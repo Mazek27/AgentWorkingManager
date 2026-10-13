@@ -28,6 +28,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts.
       inv(keys.milestones(ev.projectId));
+      // Status / sprint / estimate changes move the sprints' stats.
+      inv(keys.sprints(ev.projectId));
       // The task page's own decisions show its title; the project-wide log refetches on decision.changed (the server
       // emits it when a task with decisions is renamed), so not every task change refetches the log.
       if (ev.taskId) inv(keys.decisionsFor(ev.projectId, ev.taskId));
@@ -84,6 +86,11 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.overview());
       inv(keys.schedules(ev.projectId));
       break;
+    case 'sprint.changed':
+      inv(keys.sprints(ev.projectId));
+      // Completing (carry-over) or deleting a sprint moves tasks; task lists filter by sprint (`sprint=active`).
+      inv(keys.tasks(ev.projectId));
+      break;
     case 'schedule.changed':
       // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.
       inv(keys.schedules(ev.projectId));
@@ -108,6 +115,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Deleting a webhook cascades away its digest schedule (no event of its own).
       inv(keys.digestSettings(ev.projectId));
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
+      break;
+    case 'watchers.changed':
+      if (ev.taskId) inv(keys.taskWatchers(ev.taskId));
+      break;
+    case 'notification.changed':
+      // Feed, unread count and settings of the user (the server sends it only to that user's sockets).
+      inv(keys.notifications());
       break;
     case 'agent.changed':
       inv(keys.agents());
