@@ -164,15 +164,17 @@ function describe(a: Activity): string {
       const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
       return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
     }
-    // Workers (CONTRACT "Workers"): generic texts until the web worker step.
+    // Workers (CONTRACT "Workers").
     case 'worker.started':
-      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}`;
+      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}${typeof p.slot === 'number' ? ` (slot ${p.slot})` : ''}`;
     case 'worker.stopped':
       return `worker stopped${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
     case 'worker.phase':
-      return `worker phase: ${str(p.phase) || '?'}`;
-    case 'worker.run_finished':
-      return `worker run finished: ${str(p.outcome) || '?'}`;
+      return `worker${typeof p.attempt === 'number' ? ` attempt ${p.attempt}` : ''}: ${str(p.from) ? `${str(p.from)} → ` : ''}${str(p.phase) || '?'}`;
+    case 'worker.run_finished': {
+      const detail = str(p.prUrl) ? ` (${str(p.prUrl)})` : str(p.error) ? `: ${truncate(str(p.error))}` : '';
+      return `worker run${typeof p.attempt === 'number' ? ` ${p.attempt}` : ''} finished: ${str(p.outcome) || '?'}${p.escalated === true ? ', escalated' : ''}${detail}`;
+    }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'task.due_soon': {

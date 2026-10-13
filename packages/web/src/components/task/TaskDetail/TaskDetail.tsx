@@ -16,6 +16,7 @@ import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
+import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
 import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
@@ -176,6 +177,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error ?? link.error ?? unlink.error}
             />
+            <WorkerRunsCard taskId={task.id} now={now} />
             <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
         </div>

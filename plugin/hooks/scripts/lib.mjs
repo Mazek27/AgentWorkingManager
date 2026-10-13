@@ -870,6 +870,66 @@ export function pluginRoot() {
   return process.env.CLAUDE_PLUGIN_ROOT || fileURLToPath(new URL('../..', import.meta.url));
 }
 
+// ---------------------------------------------------------------------------
+// Hooks installed by `awm init --hooks` (<cwd>/.claude/settings.local.json, `--awm-source=init` marker)
+
+const INIT_MARKER_RE = /(?:^|\s)--awm-source=init(?:\s|$)/;
+const HOOK_SCRIPT_RE = /\/hooks\/scripts\/([\w-]+\.mjs)"/;
+const plainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** `{ <script>: <timeout s> }` of the handlers in a hooks.json-shaped object (`{hooks: {<event>: [{hooks: [...]}]}}`). */
+function handlerTimeouts(settings, { initOnly }) {
+  const out = {};
+  if (!plainObject(settings) || !plainObject(settings.hooks)) return out;
+  for (const groups of Object.values(settings.hooks)) {
+    if (!Array.isArray(groups)) continue;
+    for (const g of groups) {
+      if (!plainObject(g) || !Array.isArray(g.hooks)) continue;
+      for (const h of g.hooks) {
+        if (!plainObject(h) || typeof h.command !== 'string' || typeof h.timeout !== 'number') continue;
+        if (initOnly && !INIT_MARKER_RE.test(h.command)) continue;
+        const m = HOOK_SCRIPT_RE.exec(h.command.replace(/\\/g, '/'));
+        if (m) out[m[1]] = Math.min(out[m[1]] ?? Infinity, h.timeout);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * `awm init --hooks` entries whose `timeout` is below the plugin's hooks.json one (e.g. push-gate 5 s before the
+ * gates raised it to 10 s), as `[{script, timeout, expected}]`. Entries without a timeout (Claude Code's default of
+ * 60 s) and foreign hooks are ignored. Pure; never throws.
+ */
+export function lowInitHookTimeouts(localSettings, template) {
+  const expected = handlerTimeouts(template, { initOnly: false });
+  const installed = handlerTimeouts(localSettings, { initOnly: true });
+  return Object.entries(installed)
+    .filter(([script, timeout]) => typeof expected[script] === 'number' && timeout < expected[script])
+    .map(([script, timeout]) => ({ script, timeout, expected: expected[script] }));
+}
+
+/**
+ * Session-start line for `lowInitHookTimeouts` of `<cwd>/.claude/settings.local.json` against `<root>/hooks/hooks.json`,
+ * or '' (none, files missing or unreadable).
+ */
+export function initHookTimeoutLine(cwd, root = pluginRoot()) {
+  if (!cwd) return '';
+  const readJson = (file) => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      return null;
+    }
+  };
+  const local = readJson(join(String(cwd), '.claude', 'settings.local.json'));
+  if (!local) return '';
+  const low = lowInitHookTimeouts(local, readJson(join(root, 'hooks', 'hooks.json')));
+  if (low.length === 0) return '';
+  const list = low.map((l) => `${l.script} ${l.timeout} s (needs ${l.expected} s)`).join(', ');
+  return `AWM: .claude/settings.local.json has AWM hooks from \`awm init --hooks\` with a timeout below the plugin's: ${list}. Tell the user to run \`awm init\` in this repository to refresh them (gates can be cut off otherwise).`;
+}
+
 /** `version` of `<root>/.claude-plugin/plugin.json` (the plugin this session runs), or '' when unreadable. */
 export function pluginVersion(root = pluginRoot()) {
   try {
@@ -1097,6 +1157,19 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const sessionId = input.session_id;
   const cwd = input.cwd || process.cwd();
   const identity = projectIdentity(cwd);
+  // Worker mode (README "Worker mode"): `awm worker` pre-registered this session's agent and passes it in
+  // AWM_AGENT_ID. Adopt it (instead of registering `claude-code-<id>`) when the board still knows it.
+  const envId = (process.env.AWM_AGENT_ID || '').trim();
+  if (envId && state.agentId !== envId && sessionId) {
+    const envLive = await agentLiveness(envId);
+    if (envLive === 'live' || envLive === 'error') {
+      const agentName = (process.env.AWM_AGENT_NAME || '').trim() || envId;
+      const projectId = (process.env.AWM_PROJECT_ID || '').trim() || null;
+      saveState(sessionId, { agentId: envId, projectId, agentName });
+      return { status: 'kept', identity, agentId: envId, projectId, agentName, adopted: true };
+    }
+    if (envLive === 'unknown') debug(`AWM_AGENT_ID ${envId} is unknown to the board: registering normally`);
+  }
   const live = liveness ?? (await agentLiveness(state.agentId));
   if (live === 'unreachable') return { status: 'unreachable', identity };
   const kept = { status: 'kept', identity, agentId: state.agentId, projectId: state.projectId, agentName: state.agentName };
