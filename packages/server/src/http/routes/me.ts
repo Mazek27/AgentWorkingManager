@@ -3,6 +3,7 @@ import {
   MarkNotificationsReadInput,
   NotificationFeedQuery,
   NotificationSettingsSchema,
+  SetMyEmailInput,
   ProjectNotificationOverrideSchema,
 } from '@awm/shared';
 import { ConflictError } from '../../errors.js';
@@ -21,6 +22,13 @@ export function meRoutes(s: Services) {
     if (!user) throw new ConflictError('Notifications need a signed-in user');
     return user.id;
   };
+
+  /** The signed-in user's own email address (CONTRACT "Email"); null clears it. Open to viewers (`/api/me/` exemption). */
+  app.put('/email', async (c) => {
+    const id = userId();
+    const { email } = await parseBody(c, SetMyEmailInput);
+    return c.json(s.users.setEmail(id, email));
+  });
 
   app.get('/notifications', (c) => {
     const id = userId();
