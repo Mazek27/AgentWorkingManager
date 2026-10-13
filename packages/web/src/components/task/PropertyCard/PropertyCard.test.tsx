@@ -43,6 +43,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     externalRef: null,
     deletedAt: null,
     milestoneId: null,
+    sprintId: null,
     priority: 'p2',
     estimate: null,
     dueDate: null,

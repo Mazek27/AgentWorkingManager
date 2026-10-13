@@ -18,6 +18,7 @@ import {
   VIEW_TABS,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
+  SPRINT_STATES,
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   type AgentCleanup,
@@ -26,6 +27,7 @@ import {
   type Effort,
   type Estimate,
   type NotifyKind,
+  type SprintCompletedStats,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -131,6 +133,38 @@ export const milestones = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('milestones_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Per-project sprints (CONTRACT "Sprints"): time boxes `planned` -> `active` -> `completed` holding tasks
+ * (`tasks.sprint_id`; null = backlog). `name` is COLLATE NOCASE in the DDL (unique per project case-insensitively);
+ * the partial unique index allows at most one active sprint per project.
+ */
+export const sprints = sqliteTable(
+  'sprints',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    goal: text('goal'),
+    /** `YYYY-MM-DD`. */
+    startDate: text('start_date').notNull(),
+    /** `YYYY-MM-DD`, >= startDate. */
+    endDate: text('end_date').notNull(),
+    state: text('state', { enum: SPRINT_STATES }).notNull().default('planned'),
+    startedAt: text('started_at'),
+    completedAt: text('completed_at'),
+    /** Stats snapshot taken at completion (JSON SprintCompletedStats); null until completed. */
+    completedStats: text('completed_stats', { mode: 'json' }).$type<SprintCompletedStats>(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('sprints_project_name_uq').on(t.projectId, t.name),
+    uniqueIndex('sprints_project_active_uq').on(t.projectId).where(sql`state = 'active'`),
+  ],
 );
 
 /**
@@ -266,11 +300,14 @@ export const tasks = sqliteTable(
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
     /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
     dueDate: text('due_date'),
+    /** The sprint the task is planned into (CONTRACT "Sprints"); null = backlog. Cleared when the sprint is deleted. */
+    sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
+    index('tasks_project_sprint_idx').on(t.projectId, t.sprintId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
