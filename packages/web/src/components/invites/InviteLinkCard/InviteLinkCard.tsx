@@ -10,12 +10,15 @@ import { Input } from '@/components/ui/Input';
 export function InviteLinkCard({
   url,
   emailed,
+  emailError,
   email,
   onDismiss,
 }: {
   url: string;
   /** The link was also sent by e-mail to `email`. */
   emailed: boolean;
+  /** Queuing the mail failed (the invite exists). */
+  emailError?: string;
   email?: string | null;
   onDismiss: () => void;
 }) {
@@ -24,7 +27,7 @@ export function InviteLinkCard({
     <Card as="section" aria-label="Invite link" className="flex flex-col gap-2 border-accent p-4">
       <h2 className="text-sm font-semibold">Invite link</h2>
       <p className="text-[13px] text-muted">
-        {emailed && email ? `Sent to ${email}. ` : ''}Send it privately. It works once and expires in 7 days; it is shown only now (Resend makes a new one).
+        {emailed && email ? `Sent to ${email}. ` : ''}{emailError ? `E-mail failed: ${emailError}. ` : ''}Send it privately. It works once and expires in 7 days; it is shown only now (Resend makes a new one).
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Input readOnly value={url} aria-label="Invite URL" className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
