@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import {
+  GROUPABLE_FIELD_TYPES,
   formatFieldValue,
   isChoiceFieldType,
   isFieldDate,
@@ -55,9 +56,12 @@ export function sameFieldValue(a: FieldValue | null, b: FieldValue | null): bool
 
 /**
  * Field values per task matching `scope` (a condition on `tasks`), by field id, live (not archived) fields only:
- * `'list'` = the fields shown on cards or rows (`onCard || inList`), `'all'` = every live field (the detail).
+ * `'list'` = the fields shown on cards or rows (`onCard || inList`) plus every choice and boolean field (board
+ * swimlanes group by them), `'group'` = only the choice and boolean fields (`GROUPABLE_FIELD_TYPES`, the task index),
+ * `'all'` = every live field (the detail).
  */
-export function fieldValuesByTask(db: Db, scope: SQL, mode: 'list' | 'all'): Map<string, Record<string, FieldValue>> {
+export function fieldValuesByTask(db: Db, scope: SQL, mode: 'list' | 'group' | 'all'): Map<string, Record<string, FieldValue>> {
+  const groupable = inArray(customFields.type, [...GROUPABLE_FIELD_TYPES]);
   const rows = db
     .select({
       taskId: taskFieldValues.taskId,
@@ -74,7 +78,11 @@ export function fieldValuesByTask(db: Db, scope: SQL, mode: 'list' | 'all'): Map
       and(
         scope,
         isNull(customFields.archivedAt),
-        mode === 'list' ? or(eq(customFields.onCard, true), eq(customFields.inList, true)) : undefined,
+        mode === 'list'
+          ? or(eq(customFields.onCard, true), eq(customFields.inList, true), groupable)
+          : mode === 'group'
+            ? groupable
+            : undefined,
       ),
     )
     .all();
@@ -240,6 +248,38 @@ export function namedFieldValues(fields: readonly CustomField[], values: Record<
     if (v !== null && !(Array.isArray(v) && v.length === 0)) out[f.name] = v;
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Sorting by a field (`sort=field:<id>` on the paged list, CONTRACT "Custom fields")
+// ---------------------------------------------------------------------------
+
+const SORT_FV = 'sort_fv';
+const sortFv = alias(taskFieldValues, SORT_FV);
+
+/** What the sort key needs of a field. */
+export type SortField = Pick<CustomField, 'id' | 'type' | 'options'>;
+
+/**
+ * The per-task sort key of a sortable field (an expression on `tasks`, NULL = no value): text = `value_text` (compare
+ * with `collate`, i.e. NOCASE), date = `value_text` (`YYYY-MM-DD`), number / boolean = `value_num`, choice = the
+ * option's index in `options` (NULL for an id no longer among them). `cursorValue` is the JS type of a non-null key.
+ */
+export function fieldSortKey(field: SortField): { expr: SQL; collate: boolean; cursorValue: 'string' | 'number' } {
+  const column = field.type === 'number' || field.type === 'boolean' ? sortFv.valueNum : sortFv.valueText;
+  const value = sql`(SELECT ${column} FROM ${taskFieldValues} AS ${sql.identifier(SORT_FV)} WHERE ${sortFv.taskId} = ${tasks.id} AND ${sortFv.fieldId} = ${field.id})`;
+  if (field.type === 'choice') {
+    const expr =
+      field.options.length === 0
+        ? sql`NULL`
+        : sql`(CASE ${value} ${sql.join(
+            field.options.map((o, i) => sql`WHEN ${o.id} THEN ${i}`),
+            sql` `,
+          )} END)`;
+    return { expr, collate: false, cursorValue: 'number' };
+  }
+  if (field.type === 'text') return { expr: value, collate: true, cursorValue: 'string' };
+  return { expr: value, collate: false, cursorValue: field.type === 'date' ? 'string' : 'number' };
 }
 
 // ---------------------------------------------------------------------------
