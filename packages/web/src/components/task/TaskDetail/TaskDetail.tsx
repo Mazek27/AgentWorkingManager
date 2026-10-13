@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useCloneTask, useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
@@ -91,6 +92,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
               <TaskFlags task={task} now={now} />
               <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+              <PausedAgentBanner task={task} now={now} />
             </header>
 
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
