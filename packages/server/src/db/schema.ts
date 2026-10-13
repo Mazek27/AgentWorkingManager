@@ -846,7 +846,7 @@ export const taskWatchers = sqliteTable(
   ],
 );
 
-/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due notifications"). */
+/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due dates", Notifications). */
 export const taskDueNotifications = sqliteTable(
   'task_due_notifications',
   {

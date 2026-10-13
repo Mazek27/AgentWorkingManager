@@ -1156,7 +1156,7 @@ ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
   {
-    // Due notifications (CONTRACT "Due notifications"): one row per (task, state, due date) already notified, so the
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
     // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
     // old servers ignore it. No backfill.
     id: '0053_task_due_notifications',

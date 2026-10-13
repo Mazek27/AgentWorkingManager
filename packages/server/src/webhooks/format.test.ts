@@ -54,6 +54,18 @@ describe('summaryLine', () => {
   });
 });
 
+describe('due notifications', () => {
+  const due = (event: 'task.due_soon' | 'task.overdue', data: Record<string, unknown>) => env({ event, agent: null, data });
+  it('summarises without an actor and tags ntfy with alarm_clock', () => {
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-15', daysLeft: 2 }))).toBe('awm: task "Fix login" is due soon (due 2026-10-15)');
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-13', daysLeft: 0 }))).toBe('awm: task "Fix login" is due today (due 2026-10-13)');
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-14', daysLeft: 1 }))).toBe('awm: task "Fix login" is due tomorrow (due 2026-10-14)');
+    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 }))).toBe('awm: task "Fix login" is overdue by 3 days (due 2026-10-10)');
+    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-12', daysOverdue: 1 }))).toBe('awm: task "Fix login" is overdue by 1 day (due 2026-10-12)');
+    expect(renderBody('ntfy', due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 })).headers.Tags).toBe('alarm_clock');
+  });
+});
+
 describe('notification deliveries (personal webhooks)', () => {
   const n = env({
     event: 'notification',

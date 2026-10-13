@@ -1258,7 +1258,7 @@ export const ACTIVITY_TYPES = [
   'user.invited',
   'invite.accepted',
   'pr.merged',
-  // Due notifications (CONTRACT "Due notifications"): written by the server's due scanner, no actor.
+  // Due notifications (CONTRACT "Due dates", Notifications): written by the server's due scanner, no actor.
   // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
   'task.due_soon',
   'task.overdue',
