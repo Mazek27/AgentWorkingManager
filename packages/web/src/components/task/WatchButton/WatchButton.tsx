@@ -24,7 +24,7 @@ function watchersTip(watchers: WatchButtonViewProps['watchers']): string {
   return `Watched by ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
-/** Pure view: Watch / Watching toggle with the watcher count. */
+/** Pure view: Watch / Watching toggle with the watcher count (a Data square ring). */
 export function WatchButtonView({ watchers, watching, signedIn, pending = false, onToggle }: WatchButtonViewProps) {
   const tip = signedIn ? watchersTip(watchers) : 'Sign in as a user to watch tasks';
   return (
@@ -37,7 +37,7 @@ export function WatchButtonView({ watchers, watching, signedIn, pending = false,
           onClick={onToggle}
         >
           <Icon name={watching ? 'eye' : 'eye-off'} className="size-3.5" /> {watching ? 'Watching' : 'Watch'}
-          <Badge semantic>{watchers.length}</Badge>
+          <Badge shape="square" mono ring>{watchers.length}</Badge>
         </Button>
       </span>
     </Tip>

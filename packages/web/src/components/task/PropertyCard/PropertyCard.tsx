@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import { formatMinutes, SUBTASK_MODELS, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import { ModelChip } from '@/components/common/ModelChip';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -15,6 +16,7 @@ import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { liveFields, valueOf } from '@/lib/fields/fields';
+import { localToday, shortDate } from '@/lib/tasks/dueDate';
 import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
@@ -118,6 +120,9 @@ export function PropertyCard({
   github,
   error,
 }: PropertyCardProps) {
+  // One chip per model with subtasks (`opus ×2`); subtasks without a model are not listed.
+  const modelCounts = SUBTASK_MODELS.map((m) => [m, task.subtasks.filter((st) => st.model === m).length] as const).filter(([, n]) => n > 0);
+  const dueDate = task.status !== 'done' ? task.dueDate : null;
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
   const showSprint = !!onSprintChange && (sprints.length > 0 || !!task.sprintId);
   const showLabels = labels.length > 0 || task.labels.length > 0;
@@ -165,6 +170,16 @@ export function PropertyCard({
         </PropertyRow>
       )}
 
+      {modelCounts.length > 0 && (
+        <PropertyRow label={label('Models')} align="start">
+          <span className="flex flex-wrap justify-end gap-1" data-testid="task-models">
+            {modelCounts.map(([m, n]) => (
+              <ModelChip key={m} model={m} count={n} />
+            ))}
+          </span>
+        </PropertyRow>
+      )}
+
       <PropertyRow label={label('Due date', 'task-due')} align="start">
         <div className="flex min-w-0 flex-col items-end gap-1">
           <DueDateInput
@@ -174,7 +189,10 @@ export function PropertyCard({
             disabled={pending || !onDueDateChange}
             onValueChange={(d) => onDueDateChange?.(d)}
           />
-          <DueChip task={task} />
+          <span className="flex items-center gap-1.5">
+            <DueChip task={task} />
+            {dueDate && <span className="text-xs text-muted">{shortDate(dueDate, localToday(now))}</span>}
+          </span>
         </div>
       </PropertyRow>
 

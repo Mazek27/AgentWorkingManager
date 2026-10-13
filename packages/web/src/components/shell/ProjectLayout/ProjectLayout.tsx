@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
-import { useProject, useProjectAgents, useViews } from '@/api/queries';
+import { useOverview, useProject, useProjectAgents, useTaskIndex, useViews } from '@/api/queries';
 import { useDefaultViewRedirect } from './useDefaultViewRedirect';
 import { activeProjectTab, type ProjectTab } from '@/lib/nav/nav';
 import { useDisclosure } from '@/hooks/useDisclosure';
@@ -33,6 +33,10 @@ export function ProjectLayout() {
   const views = useViews(projectId);
   useDefaultViewRedirect(projectId, views.data, { tab, search });
 
+  // Tab counters: orphaned tasks (Board) and at-risk milestones (Milestones) of this project.
+  const orphanedCount = useTaskIndex(projectId, false).data?.counts.orphaned ?? 0;
+  const atRiskMilestones = useOverview().data?.atRiskMilestones.filter((m) => m.projectId === projectId).length ?? 0;
+
   const agentList = useMemo(() => agents.data ?? [], [agents.data]);
   const ctx = useMemo<ProjectOutletContext | null>(
     () => (project.data ? { project: project.data, agents: agentList, tab } : null),
@@ -58,7 +62,7 @@ export function ProjectLayout() {
         showActions={tab !== null && ACTION_TABS.has(tab)}
         onNewTask={newTask.onOpen}
       />
-      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} />
+      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} orphanedCount={orphanedCount} atRiskMilestones={atRiskMilestones} />
       <TabBarSlotContext.Provider value={slotEl}>
         <Outlet context={ctx} />
       </TabBarSlotContext.Provider>
