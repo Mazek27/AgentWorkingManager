@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCloneTask, useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
+import { CriteriaSection } from '@/components/task/CriteriaSection';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
@@ -61,7 +62,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
         />
         {!readOnly && !editingHeader && (
           <div className="flex flex-wrap items-center gap-2">
-            <Tip content="Create a todo copy of this task with its subtasks (no notes, links or assignee)">
+            <Tip content="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)">
               <Button
                 disabled={clone.isPending}
                 onClick={() =>
@@ -95,6 +96,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
 
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
+            <CriteriaSection task={task} readOnly={readOnly} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
             <LinksSection task={task} project={project.data} kind="files" />
             <LinksSection task={task} project={project.data} kind="commits" />
