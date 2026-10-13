@@ -1,6 +1,6 @@
 import type { SprintWithStats } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { daysLeft, isSprintBehind, daysLeftLabel, formatHours, formatSprintRange, parseSprintMode, sprintOptions, sprintProgress, todayLocal } from './sprints';
+import { daysLeft, isSprintBehind, daysLeftLabel, formatHours, formatSprintRange, hoursLeft, parseSprintMode, plannedHoursFooter, sprintHoursCaption, sprintOptions, sprintProgress, sprintTaskSplit, sprintTasksCaption, todayLocal } from './sprints';
 
 const stats = { total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 };
 const sprint = (id: string, name: string, state: SprintWithStats['state'], startDate: string): SprintWithStats => ({
@@ -107,5 +107,30 @@ describe('isSprintBehind', () => {
     expect(isSprintBehind(s({ state: 'completed' }), '2026-10-14')).toBe(false);
     expect(isSprintBehind(s({ state: 'planned' as never }), '2026-10-14')).toBe(false);
     expect(isSprintBehind(s({}, 0, 0), '2026-10-14')).toBe(false);
+  });
+});
+
+describe('overview helpers', () => {
+  it('hoursLeft never goes negative', () => {
+    expect(hoursLeft({ estimatedMinutes: 600, doneMinutes: 240 })).toBe(360);
+    expect(hoursLeft({ estimatedMinutes: 60, doneMinutes: 90 })).toBe(0);
+  });
+  it('splits tasks into planned and completed', () => {
+    const t = (id: string, status: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done') => ({ id, status });
+    const r = sprintTaskSplit([t('a', 'done'), t('b', 'todo'), t('c', 'in_progress'), t('d', 'in_review'), t('e', 'blocked')]);
+    expect(r.planned.map((x) => x.id)).toEqual(['b', 'c', 'd', 'e']);
+    expect(r.completed.map((x) => x.id)).toEqual(['a']);
+    expect(r.inProgress).toBe(2);
+    expect(r.toDo).toBe(2);
+    expect(sprintTaskSplit([])).toEqual({ planned: [], completed: [], inProgress: 0, toDo: 0 });
+  });
+  it('builds the captions', () => {
+    expect(sprintTasksCaption({ total: 31, done: 18 }, 5)).toBe('Tasks: 18 of 31 done · 5 in progress · 8 to do');
+    expect(sprintTasksCaption({ total: 3, done: 3 }, 2)).toBe('Tasks: 3 of 3 done · 2 in progress · 0 to do');
+    expect(sprintHoursCaption({ estimatedMinutes: 41 * 60, doneMinutes: 22 * 60 })).toBe('Hours: 22h of 41h estimated work done · 19h left');
+  });
+  it('sums the planned footer from estimates', () => {
+    const e = 120;
+    expect(plannedHoursFooter([{ estimate: e }, { estimate: null }, { estimate: e }])).toEqual({ estimatedMinutes: 240, unestimated: 1 });
   });
 });

@@ -77,20 +77,25 @@ describe('MilestonesPage', () => {
     expect(page(client)).toContain('No milestones yet.');
   });
 
-  it('lists milestones with progress, due date and a Show tasks link to the filtered List tab', () => {
+  it('lists milestones with flag, due date, stacked bar, caption and a collapsed Show tasks toggle', () => {
     const client = new QueryClient();
     client.setQueryData(keys.milestonesPage('p1', 1), { items: [milestone], total: 1 });
     const html = page(client);
     expect(html).toContain('v1.0');
     expect(html).toContain('1 of 8 done');
-    expect(html).toContain('due 2026-12-01');
+    expect(html).toMatch(/due (Dec 1|Dec 1, 2026)/);
+    expect(html).toContain('data-status="done"');
     expect(html).toContain('First release');
-    expect(html).toContain('href="/projects/p1/list?milestone=m1"');
     expect(milestoneTasksHref('p1', 'm1')).toBe('/projects/p1/list?milestone=m1');
-    // Collapsed expand toggle with the task count; no pager for a single page.
+    // Collapsed Show tasks toggle (the panel with the List link mounts only when open); full-bleed list; pager shows "Page 1 of 1" with both buttons disabled.
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('Tasks (8)');
-    expect(html).not.toContain('Milestones pages');
+    expect(html).toContain('>Show tasks<');
+    expect(html).not.toContain('Tasks (8)');
+    expect(html).toContain('Group tasks by outcome; sprints are time boxes.');
+    expect(html).toContain('<ul class="divide-y divide-divider border-t border-divider">');
+    expect(html).toContain('Page 1 of 1');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Previous<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Next<\/button>/);
   });
 
   it('shows Previous / Next and "Page X of Y" when there is more than one page', () => {
@@ -99,6 +104,8 @@ describe('MilestonesPage', () => {
     const html = page(client);
     expect(html).toContain('aria-label="Milestones pages"');
     expect(html).toContain('Page 1 of 3');
+    expect(html).toContain('justify-center');
+    expect(html).toContain('border-t border-divider');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Previous<\/button>/);
     expect(html).toMatch(/<button[^>]*>Next<\/button>/);
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Next<\/button>/);

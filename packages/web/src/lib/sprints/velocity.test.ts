@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SprintWithStats } from '@awm/shared';
-import { averageVelocity, truncateName, velocityGeometry, velocitySeries } from './velocity';
+import { averageVelocity, simpleVelocitySeries, truncateName, velocityGeometry, velocitySeries } from './velocity';
 
 const sprint = (n: number, est: number, done: number, extra: Partial<SprintWithStats> = {}): SprintWithStats =>
   ({
@@ -46,5 +46,25 @@ describe('velocity', () => {
   it('truncates long names', () => {
     expect(truncateName('Sprint 12 big')).toHaveLength(8);
     expect(truncateName('S1')).toBe('S1');
+  });
+
+  it('simpleVelocitySeries: completed oldest first, active last with live hours', () => {
+    const active = sprint(9, 0, 0, {
+      state: 'active',
+      completedAt: null,
+      completedStats: null,
+      stats: { total: 6, done: 5, open: 1, estimatedMinutes: 1800, doneMinutes: 1680, unestimated: 0 },
+    } as Partial<SprintWithStats>);
+    const s = simpleVelocitySeries([active, sprint(2, 120, 60), sprint(1, 180, 120)]);
+    expect(s.map((p) => p.name)).toEqual(['Sprint 1', 'Sprint 2', 'Sprint 9']);
+    expect(s.map((p) => p.active)).toEqual([false, false, true]);
+    expect(s[2]).toMatchObject({ doneHours: 28, plannedHours: 30, doneCount: 5, plannedCount: 6 });
+  });
+
+  it('simpleVelocitySeries: caps at 10 and works with a single sprint', () => {
+    const many = Array.from({ length: 12 }, (_, i) => sprint(1, 60, 60, { id: `x${i}`, completedAt: `2026-01-${String(i + 10)}T00:00:00Z` }));
+    expect(simpleVelocitySeries(many)).toHaveLength(10);
+    expect(simpleVelocitySeries([sprint(1, 60, 60)])).toHaveLength(1);
+    expect(simpleVelocitySeries([])).toEqual([]);
   });
 });

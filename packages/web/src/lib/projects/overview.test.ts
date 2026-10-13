@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Overview } from '@awm/shared';
 import {
-  agentLine,
+  agentStateWord,
   currentTaskByAgent,
   groupOverviewTasks,
   overviewTileCounts,
@@ -15,26 +15,20 @@ const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 
 const agent = (seenAgo: number, staleAt: string | null = null) => ({ lastSeenAt: at(seenAgo), staleAt });
 
-describe('agentLine', () => {
-  const task = { title: 'GitHub import: label mapping' };
-
+describe('agentStateWord', () => {
   it('says the agent is waiting whenever it has an open question', () => {
-    expect(agentLine(agent(5_000), task, true, NOW)).toBe('Waiting on your answer');
-    expect(agentLine(agent(40 * MIN), task, 1, NOW)).toBe('Waiting on your answer');
-    expect(agentLine(agent(40 * MIN), null, [{ id: 'q' }], NOW)).toBe('Waiting on your answer');
+    expect(agentStateWord(agent(5_000), true, NOW)).toEqual({ state: 'waiting', word: 'Waiting on you', duration: null });
+    expect(agentStateWord(agent(40 * MIN), [{ id: 'q' }], NOW).word).toBe('Waiting on you');
   });
 
-  it('shows the task title for a live agent and the idle time for an idle one', () => {
-    expect(agentLine(agent(5_000), task, false, NOW)).toBe('GitHub import: label mapping');
-    expect(agentLine(agent(38 * MIN), task, 0, NOW)).toBe('Idle 38m · GitHub import: label mapping');
-    expect(agentLine(agent(5_000), null, false, NOW)).toBe('');
-    expect(agentLine(agent(3 * MIN), undefined, false, NOW)).toBe('Idle 3m');
+  it('is Live for a recent agent and Idle with the idle time otherwise', () => {
+    expect(agentStateWord(agent(5_000), false, NOW)).toEqual({ state: 'live', word: 'Live', duration: null });
+    expect(agentStateWord(agent(38 * MIN), 0, NOW)).toEqual({ state: 'idle', word: 'Idle', duration: '38m' });
   });
 
   it('marks a stale agent since its stale mark and never as waiting', () => {
     const stale = agent(3 * 24 * 60 * MIN, at(2 * 24 * 60 * MIN));
-    expect(agentLine(stale, task, true, NOW)).toBe('Stale 2d 00h · GitHub import: label mapping');
-    expect(agentLine(stale, null, false, NOW)).toBe('Stale 2d 00h');
+    expect(agentStateWord(stale, true, NOW)).toEqual({ state: 'stale', word: 'Stale', duration: '2d 00h' });
   });
 });
 

@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { countLabel } from '@/lib/format';
 import { sprintTasksHref } from '@/lib/nav/hrefs';
+import { cn } from '@/lib/utils';
 import { formatHours, formatSprintRange } from '@/lib/sprints/sprints';
 
 export interface SprintListProps {
@@ -18,22 +19,24 @@ export interface SprintListProps {
   /** A sprint is active: Start is disabled. */
   hasActive: boolean;
   onEdit: (sprint: SprintWithStats) => void;
+  /** Tighter rows for the "Other sprints" card: 13px name, no goal line, no border. */
+  compact?: boolean;
 }
 
-function PlannedRow({ projectId, sprint, hasActive, onEdit }: { projectId: string; sprint: SprintWithStats; hasActive: boolean; onEdit: () => void }) {
+function PlannedRow({ projectId, sprint, hasActive, onEdit, compact }: { projectId: string; sprint: SprintWithStats; hasActive: boolean; onEdit: () => void; compact: boolean }) {
   const start = useStartSprint();
   const remove = useDeleteSprint();
   const confirm = useConfirm();
   const { stats } = sprint;
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5">
+    <li className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3', compact ? 'py-2' : 'py-2.5')}>
       <div className="min-w-0 flex-1 basis-56">
-        <p className="truncate text-sm font-medium">{sprint.name}</p>
+        <p className={cn('truncate font-medium', compact ? 'text-[13px]' : 'text-sm')}>{sprint.name}</p>
         <p className="text-xs text-muted">
           {formatSprintRange(sprint.startDate, sprint.endDate)} · {countLabel(stats.total, 'task')}
           {stats.estimatedMinutes > 0 ? ` · ${formatHours(stats.estimatedMinutes)} estimated` : ''}
         </p>
-        {sprint.goal && <p className="mt-0.5 text-xs text-fg-body">{sprint.goal}</p>}
+        {sprint.goal && !compact && <p className="mt-0.5 text-xs text-fg-body">{sprint.goal}</p>}
         <MutationError error={start.error} size="xs" />
       </div>
       <div className="flex flex-wrap gap-2">
@@ -65,12 +68,12 @@ function PlannedRow({ projectId, sprint, hasActive, onEdit }: { projectId: strin
   );
 }
 
-function CompletedRow({ projectId, sprint }: { projectId: string; sprint: SprintWithStats }) {
+function CompletedRow({ projectId, sprint, compact }: { projectId: string; sprint: SprintWithStats; compact: boolean }) {
   const s = sprint.completedStats ?? { ...sprint.stats, carriedOver: 0 };
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5">
+    <li className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3', compact ? 'py-2' : 'py-2.5')}>
       <div className="min-w-0 flex-1 basis-56">
-        <p className="truncate text-sm font-medium">{sprint.name}</p>
+        <p className={cn('truncate font-medium', compact ? 'text-[13px]' : 'text-sm')}>{sprint.name}</p>
         <p className="text-xs text-muted">
           {formatSprintRange(sprint.startDate, sprint.endDate)} · {s.done} of {s.total} done · {formatHours(s.doneMinutes)} / {formatHours(s.estimatedMinutes)}
           {s.carriedOver > 0 ? ` · ${s.carriedOver} carried over` : ''}
@@ -84,14 +87,14 @@ function CompletedRow({ projectId, sprint }: { projectId: string; sprint: Sprint
 }
 
 /** Planned sprints (Start, Edit, Delete) or completed ones (read-only, frozen stats, "Show tasks"). */
-export function SprintList({ projectId, kind, sprints, hasActive, onEdit }: SprintListProps) {
+export function SprintList({ projectId, kind, sprints, hasActive, onEdit, compact = false }: SprintListProps) {
   return (
-    <ul className="divide-y divide-divider overflow-hidden rounded-board border border-divider">
+    <ul className={cn('divide-y divide-divider overflow-hidden rounded-board border border-divider', compact && 'border-0 rounded-none')}>
       {sprints.map((s) =>
         kind === 'planned' ? (
-          <PlannedRow key={s.id} projectId={projectId} sprint={s} hasActive={hasActive} onEdit={() => onEdit(s)} />
+          <PlannedRow key={s.id} projectId={projectId} sprint={s} hasActive={hasActive} onEdit={() => onEdit(s)} compact={compact} />
         ) : (
-          <CompletedRow key={s.id} projectId={projectId} sprint={s} />
+          <CompletedRow key={s.id} projectId={projectId} sprint={s} compact={compact} />
         ),
       )}
     </ul>

@@ -60,6 +60,13 @@ const render = (ui: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{u
 const footerOf = (html: string) => html.slice(html.lastIndexOf('border-t border-divider'));
 
 describe('ProjectCard', () => {
+  it('shows a right-aligned red "N orphaned" alert chip only above 0', () => {
+    const html = render(<ProjectCard project={project()} now={NOW} orphaned={3} />);
+    expect(html).toContain('3 orphaned');
+    expect(html).toContain('ml-auto');
+    expect(render(<ProjectCard project={project()} now={NOW} />)).not.toContain('orphaned');
+  });
+
   it('links to the project and shows title, path, description, counts, archived and the waiting chip', () => {
     const html = render(<ProjectCard project={project()} now={NOW} />);
     expect(html).toContain('href="/projects/p1"');
