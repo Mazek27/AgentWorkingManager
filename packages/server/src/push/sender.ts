@@ -69,6 +69,11 @@ export interface PushSenderOptions {
   send: PushSendFn;
   /** Project name for the notification body (omitted when unknown). */
   projectName?: (projectId: string) => string | undefined;
+  /**
+   * Whether a subscription may get a notification of `projectId` (CONTRACT "Project access": only users who see the
+   * project); absent = every subscription.
+   */
+  canReceive?: (target: PushTarget, projectId: string) => boolean;
   /** Error sink (default console.error). */
   onError?: (err: unknown) => void;
 }
@@ -109,10 +114,11 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'recordS
     }
   }
 
-  function fanOut(kind: NotifyKind, payload: PushPayload) {
+  function fanOut(kind: NotifyKind, payload: PushPayload, projectId: string) {
     let targets: PushTarget[];
     try {
       targets = push.recipients(kind);
+      if (opts.canReceive) targets = targets.filter((t) => opts.canReceive!(t, projectId));
     } catch (err) {
       onError(err);
       return;
@@ -128,7 +134,7 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'recordS
         const projectName = opts.projectName?.(ev.projectId);
         const spec = classify(ev, projectName === undefined ? {} : { projectName });
         if (!spec) return;
-        fanOut(spec.kind, { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url });
+        fanOut(spec.kind, { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url }, ev.projectId);
       });
     },
 

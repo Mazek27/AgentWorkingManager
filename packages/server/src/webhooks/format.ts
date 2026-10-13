@@ -101,6 +101,9 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.unarchived':
       what = `unarchived${on}`;
       break;
+    case 'task.relations_changed':
+      what = relationsText(d, target);
+      break;
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
       break;
@@ -163,6 +166,30 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = `${env.event}${on}`;
   }
   return `${env.project.name}: ${actor} ${what}`;
+}
+
+/**
+ * `task.relations_changed`: one change reads `marked task "A" as duplicate of "B"` / `related task "A" to "B"` /
+ * `removed the relation between task "A" and "B"`; several read `changed the relations of task "A" (+2, -1)`.
+ */
+function relationsText(d: Record<string, unknown>, target: string): string {
+  const list = (key: string) =>
+    Array.isArray(d[key]) ? (d[key] as unknown[]).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
+  const added = list('added');
+  const removed = list('removed');
+  const subject = target || 'a task';
+  if (added.length + removed.length !== 1) return `changed the relations of ${subject} (+${added.length}, -${removed.length})`;
+  const change = added[0] ?? removed[0]!;
+  const other = `"${str(change, 'title') ?? '?'}"`;
+  if (removed.length === 1) return `removed the relation between ${subject} and ${other}`;
+  switch (change.relation) {
+    case 'duplicates':
+      return `marked ${subject} as duplicate of ${other}`;
+    case 'duplicatedBy':
+      return `marked ${other} as duplicate of ${subject}`;
+    default:
+      return `related ${subject} to ${other}`;
+  }
 }
 
 /** `Tasks: "A", "B" and 3 more` of a `project.restored` envelope; null without affected tasks. */

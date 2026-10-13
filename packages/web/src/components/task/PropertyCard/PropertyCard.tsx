@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type Estimate, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRef } from '@awm/shared';
+import { formatMinutes, type Estimate, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { taskStatusOptions } from '@/components/task/statusOptions';
+import { DueChip } from '@/components/tasks/DueChip';
+import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
@@ -14,6 +16,7 @@ import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
+import { RelationsValue } from '@/components/task/RelationsValue';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
 import { TaskLink } from './TaskLink';
@@ -39,11 +42,17 @@ export interface PropertyCardProps {
   onPriorityChange: (priority: Priority) => void;
   /** The task's new estimate (null clears it). */
   onEstimateChange?: (estimate: Estimate | null) => void;
+  /** The task's new due date (`YYYY-MM-DD`; null clears it). */
+  onDueDateChange?: (dueDate: string | null) => void;
   /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
   reviewRequired?: boolean;
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
+  /** Tasks that can be related to this one (not this task, not already related). */
+  relationCandidates?: readonly TaskRef[];
+  onAddRelation?: (kind: TaskRelationKind, id: string) => void;
+  onRemoveRelation?: (id: string) => void;
   onMilestoneChange: (id: string | null) => void;
   /** Content of the "GitHub issue" row (link + Unlink, or "Create GitHub issue"). */
   github?: ReactNode;
@@ -64,8 +73,9 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
 }
 
 /**
- * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Assignee (+ Unassign), Blocked by
- * (+ Add dependency), Blocks, Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
+ * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Due date
+ * (date input + Clear, with the due chip while open and dated), Assignee (+ Unassign), Blocked by
+ * (+ Add dependency), Blocks, Related (relates to / duplicate chips + add), Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
@@ -80,10 +90,14 @@ export function PropertyCard({
   onStatusChange,
   onPriorityChange,
   onEstimateChange,
+  onDueDateChange,
   reviewRequired = false,
   onUnassign,
   onAddDependency,
   onRemoveDependency,
+  relationCandidates = [],
+  onAddRelation,
+  onRemoveRelation,
   onMilestoneChange,
   onLabelsChange,
   github,
@@ -135,6 +149,19 @@ export function PropertyCard({
         </PropertyRow>
       )}
 
+      <PropertyRow label={label('Due date', 'task-due')} align="start">
+        <div className="flex min-w-0 flex-col items-end gap-1">
+          <DueDateInput
+            id="task-due"
+            size="xs"
+            value={task.dueDate ?? null}
+            disabled={pending || !onDueDateChange}
+            onValueChange={(d) => onDueDateChange?.(d)}
+          />
+          <DueChip task={task} />
+        </div>
+      </PropertyRow>
+
       <PropertyRow label={label('Assignee')}>
         <AssigneeValue agent={task.assignedAgent} now={now} pending={pending} onUnassign={onUnassign} />
       </PropertyRow>
@@ -164,6 +191,16 @@ export function PropertyCard({
           </div>
         </PropertyRow>
       )}
+
+      <PropertyRow label={label('Related')} align="start">
+        <RelationsValue
+          task={task}
+          candidates={relationCandidates}
+          pending={pending}
+          onAdd={(kind, id) => onAddRelation?.(kind, id)}
+          onRemove={(id) => onRemoveRelation?.(id)}
+        />
+      </PropertyRow>
 
       {showMilestone && (
         <PropertyRow label={label('Milestone', 'task-milestone')}>

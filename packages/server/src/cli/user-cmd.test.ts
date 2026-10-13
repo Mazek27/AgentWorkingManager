@@ -2,7 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseRole, runUserCommand, userAdd, userLink, userList, userSetActive } from './user-cmd.js';
+import {
+  parseProjectRole,
+  parseRole,
+  parseVisibility,
+  runServicesCommand,
+  runUserCommand,
+  userAccess,
+  userAdd,
+  userGrant,
+  userLink,
+  userList,
+  userRevoke,
+  userSetActive,
+} from './user-cmd.js';
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -46,5 +59,49 @@ describe('awm user', () => {
 
   it('list without users', () => {
     expect(runUserCommand(dbFile(), (u) => userList(u)).lines).toEqual(['no users yet (`awm user add <name>`)']);
+  });
+});
+
+describe('awm user grant / revoke / access', () => {
+  it('grants, changes a role, revokes and prints access', () => {
+    const db = dbFile();
+    runUserCommand(db, (u) => userAdd(u, 'Ola', 'member', 'x'));
+    runUserCommand(db, (u) => userAdd(u, 'Ewa', 'member', 'x'));
+    runServicesCommand(db, (s) => {
+      s.projects.create({ name: 'Shop' });
+      return { lines: [], exitCode: 0 };
+    });
+
+    expect(runServicesCommand(db, (s) => userGrant(s, 'ola', 'shop', 'member')).lines).toEqual(['granted Ola member on Shop']);
+    expect(runServicesCommand(db, (s) => userGrant(s, 'Ola', 'Shop', 'owner')).lines).toEqual(['granted Ola owner on Shop']);
+    runServicesCommand(db, (s) => userGrant(s, 'Ewa', 'Shop', 'member'));
+    expect(runServicesCommand(db, (s) => userAccess(s, 'Shop')).lines).toEqual([
+      'Shop: open',
+      'Ola\towner\tmember',
+      'Ewa\tmember\tmember',
+    ]);
+
+    expect(runServicesCommand(db, (s) => userAccess(s, 'Shop', 'restricted')).lines[0]).toBe('Shop: restricted');
+    const lastOwner = runServicesCommand(db, (s) => userRevoke(s, 'Ola', 'Shop'));
+    expect(lastOwner.exitCode).toBe(1);
+    expect(lastOwner.lines[0]).toMatch(/at least one owner/);
+    const demote = runServicesCommand(db, (s) => userGrant(s, 'Ola', 'Shop', 'member'));
+    expect(demote.exitCode).toBe(1);
+
+    expect(runServicesCommand(db, (s) => userRevoke(s, 'Ewa', 'Shop')).lines).toEqual(['revoked Ewa from Shop']);
+    expect(runServicesCommand(db, (s) => userAccess(s, 'Shop', 'open')).lines).toEqual(['Shop: open', 'Ola\towner\tmember']);
+  });
+
+  it('unknown project / user exit 1; bad role / visibility throw', () => {
+    const db = dbFile();
+    runUserCommand(db, (u) => userAdd(u, 'Ola', 'member', 'x'));
+    expect(runServicesCommand(db, (s) => userGrant(s, 'Ola', 'nope', 'member'))).toEqual({
+      lines: ['Project not found: nope'],
+      exitCode: 1,
+    });
+    expect(runServicesCommand(db, (s) => userGrant(s, 'nobody', 'nope', 'member')).exitCode).toBe(1);
+    expect(() => parseProjectRole('admin')).toThrow(/owner, member/);
+    expect(parseProjectRole('Owner')).toBe('owner');
+    expect(() => parseVisibility('secret')).toThrow(/open, restricted/);
   });
 });

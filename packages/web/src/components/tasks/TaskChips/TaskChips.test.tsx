@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { Agent, TaskRef } from '@awm/shared';
+import { addDays, type Agent, type TaskRef } from '@awm/shared';
+import { localToday } from '@/lib/tasks/dueDate';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { TaskChips, type ChipTask } from './TaskChips';
@@ -50,6 +51,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   openQuestions: 0,
   prCount: 0,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   labels: [],
   parentId: null,
@@ -63,6 +65,12 @@ const render = (t: ChipTask, opts: { taskIndex?: Map<string, TaskRef>; idleHint?
 describe('TaskChips', () => {
   it('renders nothing for a plain ready task', () => {
     expect(render(task())).toBe('');
+  });
+
+  it('shows the due-date chip for an open task with a due date, never for a done one', () => {
+    const past = addDays(localToday(), -2);
+    expect(render(task({ dueDate: past }))).toContain('2d overdue');
+    expect(render(task({ dueDate: past, status: 'done' }))).not.toContain('overdue');
   });
 
   it('shows the priority badge first for p0 / p1 / p3, nothing for p2', () => {
