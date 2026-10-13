@@ -295,6 +295,11 @@ function describe(a: Activity): string {
       return `disabled schedule "${str(p.name)}" after ${typeof p.failures === 'number' ? p.failures : 'too many'} failed runs${str(p.error) ? `: ${str(p.error)}` : ''}`;
     case 'digest.disabled':
       return `turned off the project digest after ${typeof p.failures === 'number' ? p.failures : 'too many'} failed runs${str(p.error) ? `: ${str(p.error)}` : ''}`;
+    case 'project.imported': {
+      const n = typeof p.tasks === 'number' ? p.tasks : 0;
+      const src = p.source === 'trello' ? 'Trello' : p.source === 'awm-json' ? 'AWM JSON' : 'CSV';
+      return `imported ${countLabel(n, 'task')} from ${src}${str(p.fileName) ? ` (${str(p.fileName)})` : ''}`;
+    }
     case 'project.restored': {
       const n = typeof p.changes === 'number' ? p.changes : 0;
       const at = str(p.at) ? absoluteTime(str(p.at)) : '?';

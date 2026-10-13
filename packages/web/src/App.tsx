@@ -24,6 +24,7 @@ const ListPage = lazy(() => import('@/pages/project/ListPage').then((m) => ({ de
 const GraphPage = lazy(() => import('@/pages/project/GraphPage').then((m) => ({ default: m.GraphPage })));
 const TaskPage = lazy(() => import('@/pages/TaskPage').then((m) => ({ default: m.TaskPage })));
 const MilestonesPage = lazy(() => import('@/pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
+const SprintsPage = lazy(() => import('@/pages/project/SprintsPage').then((m) => ({ default: m.SprintsPage })));
 const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
@@ -90,6 +91,7 @@ export default function App() {
                     <Route path="list" element={page(<ListPage />)} />
                     <Route path="graph" element={page(<GraphPage />)} />
                     <Route path="milestones" element={page(<MilestonesPage />)} />
+                    <Route path="sprints" element={page(<SprintsPage />)} />
                     <Route path="timeline" element={page(<TimelinePage />)} />
                     <Route path="metrics" element={page(<MetricsPage />)} />
                     <Route path="notes" element={page(<NotesPage />)} />
