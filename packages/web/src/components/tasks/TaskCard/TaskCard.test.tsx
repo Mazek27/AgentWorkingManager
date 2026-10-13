@@ -17,6 +17,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   createdAt: ts,
   updatedAt: ts,
   dodCheck: null,
+  gateCheck: null,
   archivedAt: null,
   externalRef: null,
   deletedAt: null,

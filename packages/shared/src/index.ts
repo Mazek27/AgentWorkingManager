@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 33 as const;
+export const AWM_PROTOCOL_VERSION = 34 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -41,6 +41,28 @@ export const MetaSchema = z.object({
     .optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
+
+/** `GET /api/health` `embeddings` (CONTRACT "Search"): state of semantic search; absent on older servers. */
+export const EmbeddingsHealthSchema = z.object({
+  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
+  enabled: z.boolean(),
+  /** `AWM_EMBED_MODEL`. */
+  model: z.string(),
+  /** Vector search is usable (vectors stored, model not failing). */
+  ready: z.boolean(),
+  /** Searchable docs not embedded yet (cached a few seconds). */
+  pending: z.number().int(),
+  /** Docs with a stored vector. */
+  embedded: z.number().int(),
+});
+export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
+
+/** `GET /api/health`: `/api/meta` plus status (and the embeddings state on servers that have it). */
+export const HealthSchema = MetaSchema.extend({
+  status: z.enum(['ok', 'draining']),
+  embeddings: EmbeddingsHealthSchema.optional(),
+});
+export type Health = z.infer<typeof HealthSchema>;
 
 // ---------------------------------------------------------------------------
 // Statuses
@@ -259,6 +281,212 @@ export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: fals
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
 export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
 
+// ---------------------------------------------------------------------------
+// Gates (per-project checks before push / PR / merge, CONTRACT "Gates")
+// ---------------------------------------------------------------------------
+
+/** `warn`: gate findings are shown to the agent; `block`: the plugin denies the step while a gate fails. */
+export const GATE_MODES = ['warn', 'block'] as const;
+export type GateMode = (typeof GATE_MODES)[number];
+
+/** The steps the plugin gates: `git push`, `gh pr create`, `gh pr merge`. */
+export const GATE_STEPS = ['push', 'pr-create', 'pr-merge'] as const;
+export type GateStep = (typeof GATE_STEPS)[number];
+
+/** The step a recorded gate check ran for: a gated step, or `manual` (the `awm-gate.mjs` CLI run by hand). */
+export const GATE_CHECK_STEPS = [...GATE_STEPS, 'manual'] as const;
+export type GateCheckStep = (typeof GATE_CHECK_STEPS)[number];
+
+/**
+ * The gates this release knows. Extension point: #Rk45AcJ2rTZm adds `'review'` (a second-model review of the diff).
+ * `GateResult.gate` is an open name (GATE_NAME_RE), so an older web or server still shows a newer gate.
+ */
+export const GATE_NAMES = ['size', 'protectedPaths', 'testChange', 'build', 'test'] as const;
+export type GateName = (typeof GATE_NAMES)[number];
+
+/** A gate name in a recorded result: camelCase, 1-40 chars (an open set, see GATE_NAMES). */
+export const GATE_NAME_RE = /^[a-z][A-Za-z0-9]{0,39}$/;
+const GateNameSchema = z.string().regex(GATE_NAME_RE, 'gate must be a camelCase name (1-40 chars)');
+
+/** Limits of the gate settings and records. */
+export const GATE_LIMITS = {
+  globMax: 200,
+  globsPerList: 50,
+  commandMax: 1000,
+  baseBranchMax: 200,
+  countMax: 1_000_000,
+  timeoutMinSec: 10,
+  timeoutMaxSec: 3600,
+  resultsMax: 20,
+  detailMax: 500,
+  outputMax: 4000,
+  /** Total chars of the command output tails in one gate note. */
+  noteOutputsMax: 6000,
+} as const;
+
+/** One glob (repo-relative, `/` separated; a pattern without `/` matches the basename at any depth). */
+export const GateGlob = z.string().trim().min(1).max(GATE_LIMITS.globMax);
+const GateGlobList = z.array(GateGlob).max(GATE_LIMITS.globsPerList);
+const GateCount = z.number().int().min(1).max(GATE_LIMITS.countMax).nullable();
+/** A shell command run by `awm-gate.mjs` on the agent's machine; '' is stored as null (off). */
+const GateCommand = z
+  .string()
+  .trim()
+  .max(GATE_LIMITS.commandMax)
+  .nullable()
+  .transform((s) => (s === '' ? null : s));
+
+/**
+ * A project's gate settings (CONTRACT "Gates"). Keys added later (e.g. `review`) MUST be `.optional()` (absent =
+ * off), so the stored JSON never needs a rewrite.
+ */
+export const ProjectGatesSchema = z.object({
+  enabled: z.boolean(),
+  mode: z.enum(GATE_MODES),
+  /** The steps the gates run before. */
+  steps: z.array(z.enum(GATE_STEPS)).max(GATE_STEPS.length),
+  /** The base the diff is taken against; null = auto (origin/HEAD, origin/main, origin/master, main, master). */
+  baseBranch: z
+    .string()
+    .trim()
+    .max(GATE_LIMITS.baseBranchMax)
+    .nullable()
+    .transform((s) => (s === '' ? null : s)),
+  /** Max changed lines (added + deleted) of the non-ignored files; null = off. */
+  maxLines: GateCount,
+  /** Max changed non-ignored files; null = off. */
+  maxFiles: GateCount,
+  /** Left out of the size count (lock files by default). */
+  ignorePaths: GateGlobList,
+  /** A change to a matching file fails the gate; [] = off. */
+  protectedPaths: GateGlobList,
+  /** A source change needs a changed file matching `testPathPatterns`. */
+  requireTestChange: z.boolean(),
+  testPathPatterns: GateGlobList,
+  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  buildCommand: GateCommand,
+  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  testCommand: GateCommand,
+  commandTimeoutSec: z.number().int().min(GATE_LIMITS.timeoutMinSec).max(GATE_LIMITS.timeoutMaxSec),
+});
+export type ProjectGates = z.infer<typeof ProjectGatesSchema>;
+
+/** The gate settings of a project that never changed them: off (deep-frozen). */
+export const DEFAULT_PROJECT_GATES: ProjectGates = Object.freeze({
+  enabled: false,
+  mode: 'warn',
+  steps: Object.freeze(['push', 'pr-create', 'pr-merge']) as GateStep[],
+  baseBranch: null,
+  maxLines: null,
+  maxFiles: null,
+  ignorePaths: Object.freeze(['**/pnpm-lock.yaml', '**/package-lock.json', '**/yarn.lock']) as string[],
+  protectedPaths: Object.freeze<string[]>([]) as string[],
+  requireTestChange: false,
+  testPathPatterns: Object.freeze(['**/*.test.*', '**/*.spec.*', '**/test/**', '**/tests/**', '**/__tests__/**']) as string[],
+  buildCommand: null,
+  testCommand: null,
+  commandTimeoutSec: 600,
+} satisfies ProjectGates);
+
+/** `UpdateProjectInput.gates`: the fields to change, merged into the current settings (arrays replace). */
+export const ProjectGatesPatchInput = ProjectGatesSchema.partial();
+export type ProjectGatesPatchInput = z.infer<typeof ProjectGatesPatchInput>;
+
+export const GATE_RESULT_STATUSES = ['pass', 'fail', 'skip'] as const;
+export type GateResultStatus = (typeof GATE_RESULT_STATUSES)[number];
+
+/** The outcome of one gate. */
+export const GateResultSchema = z.object({
+  gate: GateNameSchema,
+  status: z.enum(GATE_RESULT_STATUSES),
+  detail: z.string().max(GATE_LIMITS.detailMax),
+});
+export type GateResult = z.infer<typeof GateResultSchema>;
+
+/** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
+export const GateCheckSchema = z.object({
+  checkedAt: Timestamp,
+  step: z.enum(GATE_CHECK_STEPS),
+  /** The full HEAD sha the check ran on. */
+  sha: z.string().regex(/^[0-9a-f]{40}$/, 'sha must be a full 40-char lowercase hex SHA'),
+  /** The base ref the diff was taken against (e.g. `origin/main`). */
+  base: z.string().max(GATE_LIMITS.baseBranchMax),
+  /** The worktree had uncommitted changes (a command gate result is then not fresh for `sha`). */
+  dirty: z.boolean(),
+  mode: z.enum(GATE_MODES),
+  /** No result `fail`; computed by the server. */
+  ok: z.boolean(),
+  results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+});
+export type GateCheck = z.infer<typeof GateCheckSchema>;
+
+/**
+ * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate
+ * name -> output tail) go into the note entry only; `subtaskId` puts the note on that subtask.
+ */
+export const RecordGateCheckInput = GateCheckSchema.omit({ checkedAt: true, ok: true }).extend({
+  subtaskId: Id.optional(),
+  outputs: z.record(GateNameSchema, z.string().max(GATE_LIMITS.outputMax)).optional(),
+});
+export type RecordGateCheckInput = z.infer<typeof RecordGateCheckInput>;
+
+export interface GateSummary {
+  passed: number;
+  failed: number;
+  skipped: number;
+  /** Names of the failed gates, in result order. */
+  failedGates: string[];
+}
+
+/** Counts of a gate check; null when no check was recorded. */
+export function gateSummary(check: Pick<GateCheck, 'results'> | null | undefined): GateSummary | null {
+  if (!check) return null;
+  const s: GateSummary = { passed: 0, failed: 0, skipped: 0, failedGates: [] };
+  for (const r of check.results) {
+    if (r.status === 'pass') s.passed++;
+    else if (r.status === 'skip') s.skipped++;
+    else {
+      s.failed++;
+      s.failedGates.push(r.gate);
+    }
+  }
+  return s;
+}
+
+const GATE_NOTE_STATUS: Record<GateResultStatus, string> = { pass: 'ok', fail: 'FAIL', skip: 'skip' };
+
+/** A code fence longer than any backtick run in `text` (at least three). */
+const fenceFor = (text: string) => '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+
+/**
+ * The note entry of a recorded gate check (Markdown): a summary line, one line per result, then the output tail of
+ * each failing gate in `outputs` (fenced; at most GATE_LIMITS.noteOutputsMax chars in total, the end of each kept).
+ */
+export function formatGateNote(
+  check: Pick<GateCheck, 'step' | 'sha' | 'base' | 'dirty' | 'mode' | 'results'>,
+  outputs?: Record<string, string> | null,
+): string {
+  const s = gateSummary(check)!;
+  const counts = `${s.passed} passed, ${s.failed} failed${s.skipped > 0 ? `, ${s.skipped} skipped` : ''}`;
+  const dirty = check.dirty ? ', uncommitted changes' : '';
+  const lines = [
+    `gates: ${counts} — HEAD ${check.sha.slice(0, 7)} vs ${check.base} (${check.step}, mode ${check.mode})${dirty}`,
+    '',
+    ...check.results.map((r) => `- ${GATE_NOTE_STATUS[r.status]} ${r.gate}: ${r.detail}`),
+  ];
+  let budget: number = GATE_LIMITS.noteOutputsMax;
+  for (const r of check.results) {
+    if (r.status !== 'fail' || budget <= 1) continue;
+    const raw = outputs?.[r.gate]?.trimEnd();
+    if (!raw) continue;
+    const tail = raw.length > budget ? `…${raw.slice(raw.length - budget + 1)}` : raw;
+    budget -= tail.length;
+    const fence = fenceFor(tail);
+    lines.push('', `${r.gate} output:`, '', fence, tail, fence);
+  }
+  return lines.join('\n');
+}
+
 /** Max entries in `Project.rootPaths`. */
 export const ROOT_PATHS_MAX = 20;
 
@@ -435,6 +663,8 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /** Gates before push / PR / merge (CONTRACT "Gates"); edited over REST / UI only, commands by an admin only. */
+  gates: ProjectGatesSchema,
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: ProjectVisibilitySchema,
   /**
@@ -442,6 +672,11 @@ export const ProjectSchema = z.object({
    * `done`. Defaults to `none` so payloads of an older server (no field) still parse.
    */
   prMergeAction: PrMergeActionSchema.default('none'),
+  /**
+   * PR linking by task key (CONTRACT "Links"): the server links the project's GitHub PRs whose branch name or title
+   * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
+   */
+  prKeyMatch: z.boolean().default(true),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -686,6 +921,8 @@ export const TaskSchema = z.object({
   priority: PrioritySchema,
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
+  /** The latest gate check recorded by the plugin (CONTRACT "Gates"), else null. MCP results omit it while null. */
+  gateCheck: GateCheckSchema.nullable(),
   /**
    * The parent task (CONTRACT "Parent tasks (epics)"), else null; null while the parent is in the trash (the effective
    * parent). MCP results omit it while null.
@@ -1277,6 +1514,8 @@ export const ACTIVITY_TYPES = [
   'worker.stopped',
   'worker.phase',
   'worker.run_finished',
+  'task.gate_checked',
+  'pr.linked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2408,6 +2647,32 @@ export const ListHandoffsQuery = z.object({
 });
 export type ListHandoffsQuery = z.infer<typeof ListHandoffsQuery>;
 
+/**
+ * How a PR got linked to a task (CONTRACT "Links"): `manual` (a human or agent via add_links / PATCH, also every PR
+ * without a source record), `key-match` (the server's PR sync found the task key in the branch or title), `plugin`
+ * (the plugin's commit / `gh pr` hook resolved the task from a marker, branch or title).
+ */
+export const PR_LINK_SOURCES = ['manual', 'key-match', 'plugin'] as const;
+export const PrLinkSourceSchema = z.enum(PR_LINK_SOURCES);
+export type PrLinkSource = z.infer<typeof PrLinkSourceSchema>;
+
+/** Where a task key matched for a PR link: the head branch name, the PR title, or a `[AWM-12]` commit marker. */
+export const PR_MATCHED_IN = ['branch', 'title', 'marker'] as const;
+export const PrMatchedInSchema = z.enum(PR_MATCHED_IN);
+export type PrMatchedIn = z.infer<typeof PrMatchedInSchema>;
+
+/** `TaskDetail.prSources[]`: the link source of one PR still linked to the task. */
+export const PrSourceSchema = z.object({
+  /** The normalized PR URL, the same string as in `prs`. */
+  url: z.string(),
+  source: PrLinkSourceSchema,
+  /** The task key that matched (`AWM-12`); null for `manual`. */
+  matchedKey: z.string().nullable(),
+  matchedIn: PrMatchedInSchema.nullable(),
+  linkedAt: Timestamp,
+});
+export type PrSource = z.infer<typeof PrSourceSchema>;
+
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** The notes scratchpad (only on the detail; list items carry `hasNotes`). */
   notes: z.string().nullable(),
@@ -2419,6 +2684,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commits: z.array(z.string()),
   /** Pull request URLs linked to the task (task-level only); only on the detail. */
   prs: z.array(z.string()),
+  /**
+   * How the PRs in `prs` were linked (CONTRACT "Links"); a PR without an entry was linked manually. Default `[]`
+   * (absent from an older server).
+   */
+  prSources: z.array(PrSourceSchema).default([]),
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
@@ -2573,8 +2843,15 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /**
+   * Merged into the project's gate settings (CONTRACT "Gates"; arrays replace). Changing `buildCommand` /
+   * `testCommand` needs an admin (or the local owner) and no agent: 403 otherwise.
+   */
+  gates: ProjectGatesPatchInput.optional(),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
   prMergeAction: PrMergeActionSchema.optional(),
+  /** Turns PR linking by task key on / off (CONTRACT "Links"). */
+  prKeyMatch: z.boolean().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -2654,6 +2931,8 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
+  gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
   users: z.array(z.string()),
 });
@@ -4406,9 +4685,16 @@ export const WEBHOOK_ACTIVITY_TYPES = [
 ] as const satisfies readonly ActivityType[];
 export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
 
-/** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
+/** Activity types that are not subscribable (CONTRACT "Gates": `task.gate_checked` repeats on every push attempt). */
+export const UNSUBSCRIBABLE_ACTIVITY_TYPES = ['task.gate_checked'] as const satisfies readonly ActivityType[];
+
+/**
+ * Subscribable webhook events: every activity type except `webhook.*` and UNSUBSCRIBABLE_ACTIVITY_TYPES (one taxonomy
+ * with the activity log).
+ */
 export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
-  (t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'),
+  (t): t is Exclude<ActivityType, WebhookActivityType | (typeof UNSUBSCRIBABLE_ACTIVITY_TYPES)[number]> =>
+    !t.startsWith('webhook.') && !(UNSUBSCRIBABLE_ACTIVITY_TYPES as readonly string[]).includes(t),
 );
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
@@ -5031,6 +5317,27 @@ export const GithubStatusSchema = z.object({
 });
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
 
+/** `POST /api/projects/:id/prs/sync` response (CONTRACT "GitHub integration"): what one PR key sync did. */
+export const SyncPrsResultSchema = z.object({
+  /** PRs read from GitHub (0 when the list was unchanged, HTTP 304). */
+  checked: z.number().int().nonnegative(),
+  /** PR links added, one per (task, PR). */
+  linked: z.array(
+    z.object({
+      taskId: Id,
+      /** The task key that matched (`AWM-12`). */
+      key: z.string(),
+      url: z.string(),
+      matchedIn: PrMatchedInSchema,
+    }),
+  ),
+  /** Matches not linked: the task already has the PR cap, or a human unlinked that PR from it. */
+  skipped: z.number().int().nonnegative(),
+  /** True when the sync did nothing because PR key matching is off for the project. */
+  disabled: z.boolean().optional(),
+});
+export type SyncPrsResult = z.infer<typeof SyncPrsResultSchema>;
+
 // ---------------------------------------------------------------------------
 // Board review (CONTRACT "Board review"): deterministic heuristics over the board, read-only
 // ---------------------------------------------------------------------------
@@ -5572,11 +5879,25 @@ export const SEARCH_DEFAULT_LIMIT = 20;
 export const SEARCH_MAX_LIMIT = 50;
 export const SEARCH_QUERY_MAX = 200;
 
-/** `GET /api/search?q=&limit=&projectId=`: every project unless `projectId` is given. */
+/**
+ * How a search ranks: `fts` (default) = full-text (bm25) only; `hybrid` = full-text and semantic (vector KNN over
+ * the embeddings) fused with Reciprocal Rank Fusion and per-kind weights. `hybrid` falls back to `fts` when no query
+ * vector is available (embeddings off, model down, sqlite-vec not loaded); `SearchResult.mode` says which ran.
+ */
+export const SEARCH_MODES = ['fts', 'hybrid'] as const;
+export const SearchModeSchema = z.enum(SEARCH_MODES);
+export type SearchMode = z.infer<typeof SearchModeSchema>;
+
+/**
+ * `GET /api/search?q=&limit=&projectId=&mode=&kinds=`: every project unless `projectId` is given; every kind unless
+ * `kinds` (one kind or a comma list, `kinds=decision,handoff`) is given.
+ */
 export const SearchQuery = z.object({
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
   limit: IntParam(1, SEARCH_MAX_LIMIT, SEARCH_DEFAULT_LIMIT),
   projectId: z.preprocess(emptyAsAbsent, z.string().min(1).optional()),
+  mode: z.preprocess(emptyAsAbsent, SearchModeSchema.default('fts')),
+  kinds: commaList(SearchKindSchema),
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 
@@ -5600,10 +5921,22 @@ export const SearchHitSchema = z.object({
   snippet: z.string(),
   /** Sender of a `message` (null = the human); null for the other kinds. */
   fromName: z.string().nullable(),
+  /**
+   * When the hit's source was last written (ISO-8601): updated time of a task / handoff (the task), subtask, project
+   * notes, decision, document or field value; created time of a note entry or message. Absent from older servers.
+   */
+  date: z.string().nullish(),
+  /** Fused relevance score (higher = better) of a `hybrid` hit; absent in `fts` mode and on exact key / id hits. */
+  score: z.number().nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
-export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
+export const SearchResultSchema = z.object({
+  query: z.string(),
+  results: z.array(SearchHitSchema),
+  /** The ranking that actually ran (`hybrid` asked but no query vector = `fts`); absent from older servers. */
+  mode: SearchModeSchema.optional(),
+});
 export type SearchResult = z.infer<typeof SearchResultSchema>;
 
 // ---------------------------------------------------------------------------

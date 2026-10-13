@@ -11,6 +11,7 @@ import { ActivityCard } from '@/components/task/ActivityCard';
 import { DocumentsCard } from '@/components/task/DocumentsCard';
 import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
+import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { CommentsSection } from '@/components/task/CommentsSection';
 import { NotesSection } from '@/components/task/NotesSection';
@@ -130,6 +131,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <CommentsSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />
+            <GateCheckSection check={task.gateCheck} project={project.data} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
             {!readOnly && (
               <FooterActions
