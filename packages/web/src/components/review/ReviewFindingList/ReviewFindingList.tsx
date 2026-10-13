@@ -49,10 +49,10 @@ export function ReviewFindingList({ projectId, report }: { projectId: string; re
       {groups.map((g) => (
         <section key={g.kind} aria-label={REVIEW_KIND_LABELS[g.kind]} className="flex flex-col gap-1.5">
           <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-            {REVIEW_KIND_LABELS[g.kind]}
-            <Badge tone={REVIEW_KIND_TONES[g.kind]} semantic>
-              {g.count}
+            <Badge tone={REVIEW_KIND_TONES[g.kind]} semantic className="w-[118px] justify-center">
+              {REVIEW_KIND_LABELS[g.kind]}
             </Badge>
+            <span className="text-xs font-normal text-muted">{g.count}</span>
           </h3>
           <ul className={cardVariants({ className: 'divide-y divide-divider overflow-hidden' })}>
             {g.items.map((f, i) => (
