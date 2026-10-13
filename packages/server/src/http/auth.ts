@@ -147,6 +147,8 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {
       user: current && users ? users.get(current.id) : null,
       authRequired: expected !== null,
       canManageUsers: canManageUsers(),
+      // Wired to the invites service in a later step; until then nobody may invite.
+      canInvite: false,
     };
     return c.json(me);
   });

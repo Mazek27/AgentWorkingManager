@@ -284,7 +284,7 @@ describe('named users', () => {
     const { app, services } = makeApp(AUTH_OFF);
     expect((await login(app, { token: 'whatever-token-123456' })).status).toBe(404);
     const anon = await (await app.request('/api/auth/me')).json();
-    expect(anon).toEqual({ user: null, authRequired: false, canManageUsers: true });
+    expect(anon).toEqual({ user: null, authRequired: false, canManageUsers: true, canInvite: false });
     const created = await (await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola', role: 'admin' }) })).json();
     const res = await login(app, { token: created.token });
     expect(res.status).toBe(204);
