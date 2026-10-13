@@ -41,6 +41,20 @@ describe('ProjectTabs', () => {
     expect(linkOf(html, '/projects/p1/timeline')).toContain('aria-selected="false"');
   });
 
+  it('shows a red Board counter (orphaned tasks) and an amber Milestones counter (at risk), hidden at 0', () => {
+    const quiet = render('board');
+    expect(quiet).not.toContain('h-[18px]');
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ProjectTabs projectId="p1" active="board" orphanedCount={3} atRiskMilestones={1} />
+      </MemoryRouter>,
+    );
+    expect(linkOf(html, '/projects/p1', 'Board')).toContain('bg-red-bg text-red-text');
+    expect(linkOf(html, '/projects/p1', 'Board')).toContain('>3<');
+    expect(linkOf(html, '/projects/p1/milestones')).toContain('bg-amber-chip text-amber-text');
+    expect(linkOf(html, '/projects/p1/list')).not.toContain('h-[18px]');
+  });
+
   it('selects the Graph tab on its route', () => {
     const html = render('graph');
     expect(linkOf(html, '/projects/p1/graph')).toContain('aria-selected="true"');

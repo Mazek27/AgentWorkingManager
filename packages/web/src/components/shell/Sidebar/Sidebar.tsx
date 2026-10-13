@@ -6,7 +6,7 @@ import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { countLabel } from '@/lib/format/text';
 import type { SidebarViews } from '@/lib/nav/views';
-import { Badge } from '@/components/ui/Badge';
+import { Counter } from '@/components/ui/Counter';
 import { Dot } from '@/components/ui/Dot';
 import { Icon } from '@/components/ui/Icon';
 import { navItemVariants } from '@/components/ui/NavItem';
@@ -32,6 +32,8 @@ export interface SidebarProps {
   unreadNotifications?: number;
   /** Agents seen within the live window: the "N live" suffix of the Agents item. */
   liveCount: number;
+  /** Idle agents (seen, but past the live window and not stale): the amber Agents counter (hidden at 0). */
+  idleCount?: number;
   /** Live (WebSocket) connection state of the "Live updates" footer. */
   status: LiveStatus;
   /** Footer controls (search, theme, notifications); omitted in tests and in the mobile sheet copy. */
@@ -65,7 +67,7 @@ function NavLink({ to, active, className, children }: { to: string; active: bool
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
  * questions and "+ New project", the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
-export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCount, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
+export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCount, idleCount = 0, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
   const { pathname } = useLocation();
   const activeProjectId = projectIdFromPath(pathname);
   const live = LIVE_STATUS_UI[status];
@@ -83,13 +85,15 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
           <span>Inbox</span>
           <span className="flex-1" />
           {inboxCount > 0 && (
-            <Badge tone="purple" semantic tip={
+            <Counter
+              tone="inbox"
+              count={inboxCount}
+              tip={
                 unreadNotifications > 0
                   ? `${countLabel(Math.max(inboxCount - unreadNotifications, 0), 'open question')}, ${countLabel(unreadNotifications, 'unread notification')}`
                   : countLabel(inboxCount, 'open question')
-              }>
-              {inboxCount}
-            </Badge>
+              }
+            />
           )}
         </NavLink>
         <NavLink to="/overview" active={isNavActive(pathname, '/overview')}>
@@ -101,6 +105,7 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
           <span>Agents</span>
           <span className="flex-1" />
           <span className="text-xs text-muted">{liveCount} live</span>
+          {idleCount > 0 && <Counter tone="amber" count={idleCount} tip={countLabel(idleCount, 'idle agent')} />}
         </NavLink>
         <NavLink to="/users" active={isNavActive(pathname, '/users')}>
           <Icon name="users" className="size-3.5 text-muted" />

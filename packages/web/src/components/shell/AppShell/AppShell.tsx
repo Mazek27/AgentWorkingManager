@@ -7,7 +7,7 @@ import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
 import { useTick } from '@/hooks/useTick';
-import { activeProjectTab, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav/nav';
+import { activeProjectTab, idleCount, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav/nav';
 import { sidebarViews } from '@/lib/nav/views';
 import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
 import { NotificationSettings } from '@/components/shell/NotificationSettings';
@@ -45,6 +45,7 @@ export function AppShell() {
   const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
+  const idle = idleCount(agents.data ?? [], now);
   const list = projects.data ?? [];
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
   const activeProjectId = projectIdFromPath(pathname);
@@ -67,6 +68,7 @@ export function AppShell() {
         inboxCount={inbox}
         unreadNotifications={unreadNotifications}
         liveCount={live}
+        idleCount={idle}
         views={views}
         status={status}
         account={me.data?.user ? account : undefined}
@@ -84,6 +86,7 @@ export function AppShell() {
           inboxCount={inbox}
           unreadNotifications={unreadNotifications}
           liveCount={live}
+          idleCount={idle}
           views={views}
           status={status}
           account={me.data?.user ? account : undefined}
