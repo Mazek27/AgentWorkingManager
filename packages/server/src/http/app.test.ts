@@ -2140,6 +2140,27 @@ describe('GET /api/search', () => {
     expect((await app.request('/api/search?q=')).status).toBe(400);
     expect((await app.request('/api/search?q=tapir&limit=500')).status).toBe(400);
   });
+
+  it('parses mode and kinds: fts by default, hybrid falls back to fts without a query vector, bad values 400', async () => {
+    const a = services.agents.register({ name: 'alice', project: 'alpha' });
+    services.tasks.create({ projectId: a.project.id, title: 'Tapir task' });
+    services.messages.post({ projectId: a.project.id, text: 'tapir message' }, { agentId: a.agent.id });
+    const embed = vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
+    const get = async (qs: string) => SearchResultSchema.parse(await (await app.request(`/api/search?q=tapir${qs}`)).json());
+
+    const fts = await get('');
+    expect(fts.mode).toBe('fts');
+    expect(fts.results).toHaveLength(2);
+    expect(embed).not.toHaveBeenCalled();
+    expect((await get('&kinds=message')).results.map((h) => h.kind)).toEqual(['message']);
+    expect((await get('&kinds=task,%20message&mode=')).results).toHaveLength(2);
+    const hybrid = await get('&mode=hybrid&kinds=task');
+    expect(embed).toHaveBeenCalledWith('tapir');
+    expect(hybrid.mode).toBe('fts');
+    expect(hybrid.results.map((h) => h.kind)).toEqual(['task']);
+    expect((await app.request('/api/search?q=tapir&mode=semantic')).status).toBe(400);
+    expect((await app.request('/api/search?q=tapir&kinds=task,bogus')).status).toBe(400);
+  });
 });
 
 describe('GET /api/overview', () => {
