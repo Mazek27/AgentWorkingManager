@@ -201,6 +201,18 @@ describe('activityTone', () => {
   });
 });
 
+describe('describeActivity (comments)', () => {
+  it('labels added / edited / deleted / mentioned', () => {
+    expect(describeActivity(row('comment.added', { commentId: 'c1', excerpt: 'Looks good', mentions: [] }))).toBe('commented: "Looks good"');
+    expect(describeActivity(row('comment.edited', { commentId: 'c1', excerpt: 'Fixed', addedMentions: [] }))).toBe('edited a comment: "Fixed"');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: false }))).toBe('deleted a comment');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: true }))).toBe('deleted a comment (as admin)');
+    expect(
+      describeActivity(row('comment.mentioned', { commentId: 'c1', excerpt: 'hi', mentions: [{ kind: 'user', id: 'u1', name: 'ola' }, { kind: 'agent', id: 'a1', name: 'bot' }] })),
+    ).toBe('mentioned @ola, @bot');
+  });
+});
+
 describe('describeActivity (documents)', () => {
   it('names the attached / deleted document', () => {
     expect(describeActivity(row('document.attached', { name: 'spec.md', version: 1, subtaskId: null }))).toBe('attached document "spec.md"');

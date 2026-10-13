@@ -25,7 +25,7 @@ export const keys = {
   /** Prefix of every query of the signed-in user's notifications (`notification.changed` invalidates it). */
   notifications: () => ['notifications'] as const,
   /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
-  notificationFeed: (unread: boolean) => ['notifications', 'feed', unread] as const,
+  notificationFeed: (unread: boolean, kind?: string) => (kind ? (['notifications', 'feed', unread, kind] as const) : (['notifications', 'feed', unread] as const)),
   /** The user's notification settings (`GET /api/me/notification-settings`): child of notifications(). */
   notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */

@@ -59,7 +59,7 @@ const KIND_ORDER = Object.keys(KIND_LABELS) as SearchKind[];
 
 /** Where a hit opens: the task page for task-bound hits, the project's Notes tab (which holds the decision log) for messages, project notes and decisions. */
 export function hitHref(hit: SearchHit): string {
-  if (hit.taskId) return taskPath(hit.projectId, hit.taskId);
+  if (hit.taskId) return `${taskPath(hit.projectId, hit.taskId)}${hit.kind === 'comment' ? `#comment-${hit.id}` : ''}`;
   return `${projectHref(hit.projectId)}/notes`;
 }
 
