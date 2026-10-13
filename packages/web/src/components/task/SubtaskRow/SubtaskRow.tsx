@@ -58,7 +58,7 @@ export function SubtaskRow({
 
   return (
     <div className={inProgress ? 'bg-accent-row' : undefined}>
-      <div className="flex items-center gap-3 px-4 py-[11px]">
+      <div className="flex items-center gap-2.5 px-4 py-2.5">
         <DragHandle className="-ml-2" />
         <Tip content={done ? 'Done - untick to reopen' : `${statusLabel(status)} - tick to mark done`}>
           <input
@@ -82,7 +82,7 @@ export function SubtaskRow({
             onSave={(title) => {
               if (title) onRename(title);
             }}
-            className={cn('break-words text-sm', done ? 'text-muted line-through' : inProgress && 'font-semibold')}
+            className={cn('break-words text-[13px]', done ? 'text-muted line-through' : inProgress && 'font-semibold')}
             inputClassName="py-0.5"
           />
         </div>
