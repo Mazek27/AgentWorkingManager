@@ -170,3 +170,11 @@ describe('personal webhooks', () => {
     expect(toCreateInput(s)).toEqual({ name: 'Mine', url: 'https://x.test/h', format: 'json', personal: true, enabled: true });
   });
 });
+
+describe('webhook field events', () => {
+  it('groups field events under Project with short summary labels', () => {
+    const groups = groupWebhookEvents();
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['field.created', 'field.updated', 'field.deleted']));
+    expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('field.created');
+  });
+});

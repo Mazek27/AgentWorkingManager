@@ -12,15 +12,21 @@ import {
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
+  isChoiceFieldType,
   shortenNotesAndDecisions,
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  type CustomField,
   type DueFilter,
   type ChildCounts,
   type EffortTotals,
+  type FieldBrief,
   type HandoffBrief,
   type Links,
+  type PrChecks,
+  type PrState,
+  type PrStatus,
   type Question,
   type QuestionStatus,
   type Status,
@@ -42,10 +48,12 @@ import type { Db } from '../db/index.js';
 import {
   activity,
   agents,
+  customFields,
   decisions,
   labels,
   milestones,
   noteEntries,
+  prStatuses,
   questions,
   sprints,
   subtasks,
@@ -61,6 +69,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
+import { fieldFilterMatch, fieldValuesByTask, textFieldTermMatch } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
@@ -156,6 +165,22 @@ export function labelNamesOf(db: Db, projectId: string): string[] {
     .orderBy(asc(labels.name))
     .all()
     .map((r) => r.name);
+}
+
+/** The project's live custom fields in position order as `register_agent` lists them (`options` = names, choice types only). */
+export function fieldBriefsOf(db: Db, projectId: string): FieldBrief[] {
+  return db
+    .select()
+    .from(customFields)
+    .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt)))
+    .orderBy(asc(customFields.position), asc(customFields.id))
+    .all()
+    .map((f) => ({
+      name: f.name,
+      type: f.type,
+      required: f.required,
+      ...(isChoiceFieldType(f.type) ? { options: (f.options ?? []).map((o) => o.name) } : {}),
+    }));
 }
 
 /** Labels per task matching `where` (a condition on `tasks`), each list sorted by name case-insensitively. */
@@ -307,17 +332,65 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
   );
 }
 
+/** Cached status of each URL in `prs` that has a `pr_statuses` row, in `prs` order (TaskDetail.prStatuses). */
+export function prStatusesOf(db: Db, prs: readonly string[]): PrStatus[] {
+  if (prs.length === 0) return [];
+  const rows = db.select().from(prStatuses).where(inArray(prStatuses.url, [...prs])).all();
+  const byUrl = new Map(rows.map((r) => [r.url, r]));
+  return prs.flatMap((url) => {
+    const r = byUrl.get(url);
+    if (!r) return [];
+    return [
+      {
+        url: r.url,
+        repo: r.repo,
+        number: r.number,
+        title: r.title,
+        state: r.state,
+        checks: r.checks,
+        mergedAt: r.mergedAt,
+        fetchedAt: r.fetchedAt,
+        checkedAt: r.checkedAt,
+        error: r.error,
+      },
+    ];
+  });
+}
+
+// PR rollup of a list item (CONTRACT "PR status"): only rows fetched successfully at least once count.
+// State: any open -> open, else any draft -> draft, else any merged -> merged, else closed; null without rows.
+// Checks: worst over the open/draft PRs (failure > pending > success > none); null without one.
+const linkedPrRows = sql`FROM json_each(${tasks.prs}) AS j JOIN pr_statuses AS ps ON ps.url = j.value WHERE ps.checked_at IS NOT NULL`;
+const hasPrs = sql`json_valid(${tasks.prs}) AND ${tasks.prs} <> '[]'`;
+const prStateRollup = sql<PrState | null>`CASE WHEN ${hasPrs} THEN (SELECT CASE
+  WHEN SUM(ps.state = 'open') > 0 THEN 'open'
+  WHEN SUM(ps.state = 'draft') > 0 THEN 'draft'
+  WHEN SUM(ps.state = 'merged') > 0 THEN 'merged'
+  WHEN COUNT(*) > 0 THEN 'closed' END ${linkedPrRows}) END`;
+const prChecksRollup = sql<PrChecks | null>`CASE WHEN ${hasPrs} THEN (SELECT CASE
+  MAX(CASE ps.checks WHEN 'failure' THEN 3 WHEN 'pending' THEN 2 WHEN 'success' THEN 1 ELSE 0 END)
+  WHEN 3 THEN 'failure' WHEN 2 THEN 'pending' WHEN 1 THEN 'success' WHEN 0 THEN 'none' END
+  ${linkedPrRows} AND ps.state IN ('open', 'draft')) END`;
+
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts and the
- * effective `parentId`: null while the parent is in the trash) matching `where`,
- * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
- * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, the PR rollup, childCounts, the
+ * effective `parentId`: null while the parent is in the trash, and custom field values) matching `where`, ordered by
+ * position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides whether deleted
+ * tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * `fields`: `'list'` (default) = values of the live fields shown on cards or rows, `'all'` = every live field (detail).
  */
-export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
+export function queryTasks(
+  db: Db,
+  where: SQL | undefined,
+  order: 'board' | 'deleted' = 'board',
+  opts: { fields?: 'list' | 'all' } = {},
+): TaskWithCounts[] {
   const rows = db
     .select({
       task: listColumns,
       prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
+      prState: prStateRollup,
+      prChecks: prChecksRollup,
       agent: agents,
       liveParentId: liveParent.id,
     })
@@ -338,8 +411,9 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
+  const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   const children = childCounts(db, scope);
-  return rows.map(({ task, prCount, agent, liveParentId }) => ({
+  return rows.map(({ task, prCount, prState, prChecks, agent, liveParentId }) => ({
     ...task,
     // The effective parent: null while the parent is in the trash.
     parentId: liveParentId ?? null,
@@ -350,7 +424,10 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
+    prState: prState ?? null,
+    prChecks: prChecks ?? null,
     labels: labelMap.get(task.id) ?? [],
+    fields: fieldMap.get(task.id) ?? {},
     actualMinutes: actual.get(task.id)?.minutes ?? null,
     childCounts: children.get(task.id) ?? { total: 0, done: 0 },
   }));
@@ -683,7 +760,8 @@ const notOnTrashedSubtask = (subtaskId: SQLWrapper): SQL =>
 
 /**
  * One search term: task title/description/notes, the title/notes of any of its subtasks, the body of any of its
- * note entries, or the name/content of any of its documents (rows of trashed subtasks excluded).
+ * note entries, the name/content of any of its documents (rows of trashed subtasks excluded), or a value of one of
+ * its live text custom fields.
  */
 function termMatch(term: string): SQL {
   const p = likePattern(term);
@@ -694,6 +772,7 @@ function termMatch(term: string): SQL {
     sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND ${matchSub.deletedAt} IS NULL AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
     sql`EXISTS (SELECT 1 FROM ${noteEntries} AS ${sql.identifier(MATCH_ENTRY)} WHERE ${matchEntry.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchEntry.subtaskId)} AND ${likeEsc(matchEntry.body, p)})`,
     sql`EXISTS (SELECT 1 FROM ${taskDocuments} AS ${sql.identifier(MATCH_DOC)} WHERE ${matchDoc.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchDoc.subtaskId)} AND (${likeEsc(matchDoc.name, p)} OR ${likeEsc(matchDoc.content, p)}))`,
+    textFieldTermMatch(p),
   )!;
 }
 
@@ -724,9 +803,11 @@ export function dueMatch(due: DueFilter, today: string = utcDay()): SQL {
  * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), due date (`dueMatch`), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
+ * `fields` clauses (ANDed) are checked against `fieldDefs`, the project's custom fields (archived included): an
+ * unknown field id matches nothing, an expression the field's type does not take is an InvalidInputError (400).
  * Values are bound parameters.
  */
-export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
+export function taskFilterWhere(projectId: string, filter: TaskFilter = {}, fieldDefs: readonly CustomField[] = []): SQL {
   const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
   return and(
     eq(tasks.projectId, projectId),
@@ -746,6 +827,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.fields?.length ? fieldFilterMatch(filter.fields, fieldDefs) : undefined,
     filter.parent === undefined
       ? undefined
       : filter.parent === 'none'

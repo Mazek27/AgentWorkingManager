@@ -1,0 +1,30 @@
+{
+  "id": "5f0000000000000000000001",
+  "name": "Roadmap",
+  "lists": [
+    { "id": "l3", "name": "Done", "closed": false, "pos": 3000 },
+    { "id": "l1", "name": "To Do", "closed": false, "pos": 1000 },
+    { "id": "l2", "name": "Doing", "closed": false, "pos": 2000 },
+    { "id": "l4", "name": "Sprint Ideas", "closed": false, "pos": 4000 },
+    { "id": "l5", "name": "Old", "closed": true, "pos": 5000 }
+  ],
+  "labels": [
+    { "id": "b1", "name": "Bug", "color": "red" },
+    { "id": "b2", "name": "", "color": "purple" },
+    { "id": "b3", "name": "", "color": "sky_dark" }
+  ],
+  "cards": [
+    { "id": "5f0000000000000000000012", "name": "Second todo", "desc": "", "idList": "l1", "pos": 2000, "closed": false, "idLabels": ["b2"], "labels": [{ "id": "b2", "name": "", "color": "purple" }], "due": "not a date", "idChecklists": [], "shortUrl": "https://trello.com/c/bbb" },
+    { "id": "5f0000000000000000000011", "name": "First todo", "desc": "Write the thing", "idList": "l1", "pos": 1000, "closed": false, "idLabels": ["b1", "b3"], "labels": [{ "id": "b1", "name": "Bug", "color": "red" }, { "id": "b3", "name": "", "color": "sky_dark" }], "due": "2026-03-01T23:30:00.000Z", "idChecklists": ["c1", "c2"], "idMembers": ["m1"], "shortUrl": "https://trello.com/c/aaa" },
+    { "id": "5f0000000000000000000021", "name": "Working on it", "desc": "", "idList": "l2", "pos": 1000, "closed": false, "labels": [], "idChecklists": [] },
+    { "id": "5f0000000000000000000031", "name": "Shipped", "desc": "", "idList": "l3", "pos": 1000, "closed": false, "labels": [{ "name": "Bug", "color": "red" }], "idChecklists": [] },
+    { "id": "5f0000000000000000000032", "name": "Archived card", "desc": "", "idList": "l3", "pos": 2000, "closed": true, "labels": [], "idChecklists": [] },
+    { "id": "5f0000000000000000000041", "name": "Odd list card", "desc": "", "idList": "l4", "pos": 1000, "closed": false, "labels": [], "idChecklists": [] },
+    { "id": "5f0000000000000000000051", "name": "In closed list", "desc": "", "idList": "l5", "pos": 1000, "closed": false, "labels": [], "idChecklists": [] }
+  ],
+  "checklists": [
+    { "id": "c1", "idCard": "5f0000000000000000000011", "name": "Steps", "checkItems": [{ "name": "Draft", "state": "complete", "pos": 1 }, { "name": "Review", "state": "incomplete", "pos": 2 }] },
+    { "id": "c2", "idCard": "5f0000000000000000000011", "name": "Release", "checkItems": [{ "name": "Tag", "state": "incomplete", "pos": 1 }] }
+  ],
+  "actions": [{ "type": "createCard" }]
+}
