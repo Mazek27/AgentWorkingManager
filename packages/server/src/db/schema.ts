@@ -12,6 +12,8 @@ import {
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
   PR_CHECKS,
+  PR_LINK_SOURCES,
+  PR_MATCHED_IN,
   PR_MERGE_ACTIONS,
   PR_STATES,
   QUESTION_STATUSES,
@@ -24,6 +26,8 @@ import {
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   WATCH_SOURCES,
+  WORKER_OUTCOMES,
+  WORKER_PHASES,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
@@ -77,6 +81,10 @@ export const projects = sqliteTable('projects', {
   visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
   prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
+  /** PR linking by task key (CONTRACT "Links"): the PR sync links PRs whose branch / title holds a task key. */
+  prKeyMatch: integer('pr_key_match', { mode: 'boolean' }).notNull().default(true),
+  /** ETag of the last GitHub PR list response (conditional request of the PR key sync); null = none yet. */
+  prSyncEtag: text('pr_sync_etag'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -634,6 +642,29 @@ export const taskRelations = sqliteTable(
   ],
 );
 
+/**
+ * How each PR in `tasks.prs` got linked (CONTRACT "Links"); a PR without a row counts as `manual` (no backfill).
+ * `removedAt` is set when the PR is unlinked and blocks a relink by key matching; a human re-add clears it.
+ * Removed with the task on purge (CASCADE).
+ */
+export const taskPrSources = sqliteTable(
+  'task_pr_sources',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    /** normalizePrUrl form, the same string as in `tasks.prs`. */
+    url: text('url').notNull(),
+    source: text('source', { enum: PR_LINK_SOURCES }).notNull(),
+    /** The task key that matched (`AWM-12`); null for `manual`. */
+    matchedKey: text('matched_key'),
+    matchedIn: text('matched_in', { enum: PR_MATCHED_IN }),
+    linkedAt: text('linked_at').notNull(),
+    removedAt: text('removed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.url] })],
+);
+
 /** Task <-> label join (CONTRACT "Labels"). Kept while the task is in the trash; cascades on purge / label delete. */
 export const taskLabels = sqliteTable(
   'task_labels',
@@ -1052,3 +1083,63 @@ export const leases = sqliteTable('leases', {
   holder: text('holder').notNull(),
   expiresAt: text('expires_at').notNull(),
 });
+
+/**
+ * `awm worker` slots (CONTRACT "Workers"): each one is a normal agent (`worker-<host>-<slot>`); this row adds host,
+ * slot and display config. `stoppedAt` null = running (or crashed: see the agent's staleness). `labelId` has no FK
+ * (the marker label may be deleted).
+ */
+export const workers = sqliteTable('workers', {
+  agentId: text('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  host: text('host').notNull(),
+  slot: integer('slot').notNull(),
+  pid: integer('pid'),
+  /** AWM version of the worker process. */
+  version: text('version').notNull(),
+  labelId: text('label_id'),
+  config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: text('started_at').notNull(),
+  stoppedAt: text('stopped_at'),
+});
+
+/**
+ * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
+ * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).
+ */
+export const workerRuns = sqliteTable(
+  'worker_runs',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull(),
+    phase: text('phase', { enum: WORKER_PHASES }).notNull(),
+    phaseAt: text('phase_at').notNull(),
+    lastOutputAt: text('last_output_at'),
+    branch: text('branch'),
+    worktree: text('worktree'),
+    sessionId: text('session_id'),
+    prUrl: text('pr_url'),
+    outcome: text('outcome', { enum: WORKER_OUTCOMES }),
+    error: text('error'),
+    escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
+    startedAt: text('started_at').notNull(),
+    finishedAt: text('finished_at'),
+  },
+  (t) => [
+    index('idx_worker_runs_task').on(t.taskId, t.startedAt),
+    index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
+  ],
+);

@@ -154,6 +154,15 @@ function describe(a: Activity): string {
       const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
       return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
     }
+    // Workers (CONTRACT "Workers"): generic texts until the web worker step.
+    case 'worker.started':
+      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}`;
+    case 'worker.stopped':
+      return `worker stopped${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'worker.phase':
+      return `worker phase: ${str(p.phase) || '?'}`;
+    case 'worker.run_finished':
+      return `worker run finished: ${str(p.outcome) || '?'}`;
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'task.due_soon': {
@@ -203,6 +212,13 @@ function describe(a: Activity): string {
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
       return describeLinks(p);
+    case 'pr.linked': {
+      const n = Number(p.number);
+      const key = str(p.matchedKey);
+      const where = str(p.matchedIn);
+      const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
+      return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;

@@ -23,7 +23,9 @@ export type UpstreamCode =
   | 'unreachable'
   | 'upstream';
 
-/** UpstreamError raised by the client, with a machine-readable `code` (per-issue vs fatal errors on import). */
+/**
+ * UpstreamError raised by the client, with a machine-readable `code` (per-issue vs fatal errors on import).
+ */
 export class GitHubError extends UpstreamError {
   constructor(
     message: string,
@@ -79,11 +81,36 @@ export interface ListIssuesOptions {
   limit: number;
 }
 
+/** A pull request as the PR key sync uses it (one item of `listPullRequests`). */
+export interface GhPullListItem {
+  number: number;
+  title: string;
+  /** PR page (`html_url`). */
+  url: string;
+  /** Head branch name (`head.ref`). */
+  headRef: string;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+}
+
+export interface ListPullRequestsOptions {
+  /** ETag of a previous response; sent as `If-None-Match`. */
+  etag?: string;
+  /** Clamped to 1..100. */
+  limit: number;
+}
+
+export type ListPullRequestsResult =
+  | { notModified: true }
+  | { notModified: false; etag: string | null; prs: GhPullListItem[] };
+
 export interface GitHubClient {
   /** Token source and availability; makes no GitHub request. */
   status(): Promise<GithubStatus>;
   listIssues(repo: string, opts: ListIssuesOptions): Promise<GhIssue[]>;
   getIssue(repo: string, number: number): Promise<GhIssue>;
+  /** Newest-updated PRs (all states). With `etag` a 304 answers `{ notModified: true }`. */
+  listPullRequests(repo: string, opts: ListPullRequestsOptions): Promise<ListPullRequestsResult>;
   createIssue(repo: string, input: { title: string; body: string }): Promise<GhIssue>;
   /** `GET /repos/{repo}/pulls/{number}`; with `etag` a 304 answer gives `{ notModified: true }`. */
   getPullRequest(repo: string, number: number, opts?: { etag?: string | null }): Promise<GhPullRequest | GhNotModified>;
@@ -177,6 +204,19 @@ function toIssue(raw: RawIssue, repo: string): GhIssue {
     url: typeof raw.html_url === 'string' ? raw.html_url : `https://github.com/${repo}/issues/${number}`,
     updatedAt: typeof raw.updated_at === 'string' ? raw.updated_at : new Date(0).toISOString(),
     repo: repoOfHtmlUrl(raw.html_url) ?? repo,
+  };
+}
+
+function toPullListItem(data: unknown): GhPullListItem {
+  const raw = data as { number?: unknown; title?: unknown; html_url?: unknown; head?: { ref?: unknown } | null; state?: unknown; merged_at?: unknown; draft?: unknown } | null;
+  if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number)) throw invalidResponse();
+  return {
+    number: raw.number as number,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    url: typeof raw.html_url === 'string' ? raw.html_url : '',
+    headRef: raw.head && typeof raw.head.ref === 'string' ? raw.head.ref : '',
+    state: typeof raw.merged_at === 'string' && raw.merged_at ? 'merged' : raw.state === 'closed' ? 'closed' : 'open',
+    draft: raw.draft === true,
   };
 }
 
@@ -284,18 +324,18 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     if ((res.status === 403 || res.status === 429) && (remaining === '0' || res.headers.has('retry-after'))) {
       const reset = Number(res.headers.get('x-ratelimit-reset'));
       const retryAfter = Number(res.headers.get('retry-after'));
-      const when =
-        remaining === '0' && Number.isFinite(reset) && reset > 0
-          ? `resets at ${new Date(reset * 1000).toISOString()}`
-          : Number.isFinite(retryAfter) && retryAfter > 0
-            ? `retry after ${retryAfter} s`
-            : 'try again later';
       const retryAt =
         remaining === '0' && Number.isFinite(reset) && reset > 0
           ? reset * 1000
           : Number.isFinite(retryAfter) && retryAfter > 0
             ? Date.now() + retryAfter * 1000
             : null;
+      const when =
+        remaining === '0' && Number.isFinite(reset) && reset > 0
+          ? `resets at ${new Date(reset * 1000).toISOString()}`
+          : Number.isFinite(retryAfter) && retryAfter > 0
+            ? `retry after ${retryAfter} s`
+            : 'try again later';
       return new GitHubError(`GitHub rate limit, ${when}`, 'rate_limit', 502, retryAt);
     }
     switch (res.status) {
@@ -398,6 +438,17 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
       const raw = asIssue(await request('GET', `/repos/${repoPath(repo)}/issues/${number}`, repo));
       if (isPullRequest(raw)) throw new GitHubError(`#${number} is a pull request`, 'pull_request');
       return toIssue(raw, repo);
+    },
+
+    async listPullRequests(repo, { etag, limit }) {
+      const perPage = Math.min(100, Math.max(1, Math.trunc(limit) || 1));
+      const q = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: String(perPage) });
+      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/pulls?${q}`, undefined, etag ? { 'If-None-Match': etag } : undefined);
+      if (res.status === 304) return { notModified: true };
+      if (!res.ok) throw await errorFor(res, repo, tok);
+      const data = await json(res);
+      if (!Array.isArray(data)) throw invalidResponse();
+      return { notModified: false, etag: res.headers.get('etag'), prs: data.map(toPullListItem) };
     },
 
     async createIssue(repo, input) {
