@@ -74,6 +74,39 @@ function seedWeek() {
   return { project, agent, bob, shipped, blocked, step, asked, orphan };
 }
 
+describe('digest sprints', () => {
+  it('reports the active sprint and the sprints completed in the window', () => {
+    const { project } = setup();
+    const empty = svc.digest.build(project.id);
+    expect(empty.activeSprint).toBeNull();
+    expect(empty.completedSprints).toEqual({ total: 0, items: [] });
+    at('2026-10-01T09:00:00Z');
+    const s1 = svc.sprints.create(project.id, { name: 'S1', startDate: '2026-10-01', endDate: '2026-10-04' });
+    svc.sprints.start(s1.id);
+    const t = svc.tasks.create({ projectId: project.id, title: 'A', sprintId: s1.id, estimate: 60 });
+    svc.tasks.create({ projectId: project.id, title: 'B', sprintId: s1.id });
+    svc.tasks.update(t.id, { status: 'done' });
+    at('2026-10-04T09:00:00Z');
+    svc.sprints.complete(s1.id, { openTasks: 'backlog' });
+    const s2 = svc.sprints.create(project.id, { name: 'S2', startDate: '2026-10-05', endDate: '2026-10-06' });
+    svc.sprints.start(s2.id);
+    at('2026-10-05T08:00:00Z');
+    const d = svc.digest.build(project.id);
+    expect(ProjectDigestSchema.parse(d)).toEqual(d);
+    expect(d.activeSprint).toMatchObject({ name: 'S2', endDate: '2026-10-06', daysLeft: 2 });
+    expect(d.completedSprints.total).toBe(1);
+    expect(d.completedSprints.items[0]).toMatchObject({ name: 'S1', stats: { done: 1, total: 2, carriedOver: 1 } });
+    const md = renderDigestMarkdown(d);
+    expect(md).toContain('## Sprint S2');
+    expect(md).toContain('ends 2026-10-06 (2 days left): 0/0 tasks, 0h of 0h estimated');
+    expect(md).toContain('## Sprints completed (1)');
+    expect(md).toContain('**S1** — 1/2 tasks done, 1 carried over');
+    expect(md).not.toContain('Nothing to report');
+    const old = svc.digest.build(project.id, { since: '2026-01-01', until: '2026-01-02' });
+    expect(old.completedSprints.total).toBe(0);
+  });
+});
+
 describe('digest.build', () => {
   it('reports closed, opened, blocked, questions, orphaned and agents for the window (fixed clock)', () => {
     const { project } = seedWeek();

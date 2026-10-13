@@ -97,4 +97,39 @@ describe('task keys (CONTRACT "Task keys")', () => {
     expect(svc.tasks.resolveRef('new-1')).toBe(a.id);
     expect(svc.tasks.mustGet(a.id).key).toBe('NEW-1');
   });
+
+  it('parentId: create, update, bulk update, create_tasks and the parent filter accept a task key', () => {
+    const p = svc.projects.create({ name: 'AgentWorkingManager' });
+    const epic = svc.tasks.create({ projectId: p.id, title: 'Epic' }); // AWM-1
+    const other = svc.tasks.create({ projectId: p.id, title: 'Other epic' }); // AWM-2
+    const child = svc.tasks.create({ projectId: p.id, title: 'Child', parentId: 'awm-1' });
+    expect(child.parentId).toBe(epic.id);
+    const created = svc.activity.listForTask(child.id, 10).find((a) => a.type === 'task.created');
+    expect(created?.payload).toMatchObject({ parentId: epic.id });
+
+    expect(svc.tasks.update(child.id, { parentId: 'AWM-2' }).parentId).toBe(other.id);
+    const moved = svc.activity.listForTask(child.id, 10).find((a) => a.type === 'task.updated');
+    expect(moved?.payload).toMatchObject({ parentId: { from: epic.id, to: other.id } });
+    expect(svc.tasks.update(child.id, { parentId: 'AWM-2' }).parentId).toBe(other.id); // unchanged: no-op
+    svc.tasks.bulkUpdate(p.id, { ids: [child.id], patch: { parentId: 'AWM-1' } });
+    expect(svc.tasks.mustGet(child.id).parentId).toBe(epic.id);
+    expect(() => svc.tasks.update(epic.id, { parentId: 'AWM-1' })).toThrow(/cannot be its own parent/);
+    expect(() => svc.tasks.update(child.id, { parentId: 'AWM-99' })).toThrow(/AWM-99/);
+
+    // A batch key wins over an equal task key; otherwise the key resolves.
+    const bulk = svc.tasks.createMany({
+      projectId: p.id,
+      tasks: [
+        { title: 'Batch epic', key: 'AWM-2' },
+        { title: 'Under batch epic', parentId: 'AWM-2' },
+        { title: 'Under AWM-1', parentId: 'awm-1' },
+      ],
+    });
+    const [batchEpic, underBatch, underEpic] = bulk.tasks.map((t) => svc.tasks.mustGet(t.id));
+    expect(underBatch.parentId).toBe(batchEpic.id);
+    expect(underEpic.parentId).toBe(epic.id);
+
+    expect(svc.tasks.list(p.id, { parent: 'awm-1' }).map((t) => t.id).sort()).toEqual([child.id, underEpic.id].sort());
+    expect(svc.tasks.page(p.id, { parent: 'AWM-1', limit: 50 }).items.map((t) => t.id).sort()).toEqual([child.id, underEpic.id].sort());
+  });
 });

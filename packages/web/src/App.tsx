@@ -28,6 +28,8 @@ const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) =>
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
 const SettingsPage = lazy(() => import('@/pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
+const InvitePage = lazy(() => import('@/pages/InvitePage').then((m) => ({ default: m.InvitePage })));
+
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 
 /** `/projects/:id/webhooks` (retired page) → the Settings tab, Webhooks section. */
@@ -52,6 +54,21 @@ const queryClient = new QueryClient({
  * tabs nested in ProjectLayout (index = Board); the task page outside the tab layout.
  */
 export default function App() {
+  // The invite page is public: it runs outside AuthGate, AppShell and LiveProvider (no token gate, no sockets).
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/invite/')) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/invite/:token" element={page(<InvitePage />)} />
+              <Route path="*" element={<EmptyState title="Page not found" />} />
+            </Routes>
+          </BrowserRouter>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

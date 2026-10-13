@@ -4,7 +4,7 @@ import { renderStatic } from '@/test/renderStatic';
 import { AuthGateView } from './AuthGate';
 import { FAILED_LINK_NOTICE, STALE_LINK_NOTICE, resolveLinkFailure } from './login';
 
-const ok = () => Promise.resolve({ user: null, authRequired: false, canManageUsers: true });
+const ok = () => Promise.resolve({ user: null, authRequired: false, canManageUsers: true, canInvite: false });
 const unauthorized = () => Promise.reject(new ApiError(401, 'Unauthorized'));
 const noop = () => {};
 

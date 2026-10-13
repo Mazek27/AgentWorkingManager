@@ -8,6 +8,7 @@ import {
   UpdateViewInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateSprintInput,
   CreateScheduleInput,
   ListDecisionsQuery,
   CreateTasksBody,
@@ -126,6 +127,14 @@ export function projectRoutes(s: Services) {
   app.get('/:id/milestones/page', (c) => {
     const query = parseQuery(c, MilestonesPageQuerySchema);
     return c.json(s.milestones.page(c.req.param('id'), query));
+  });
+
+  /** Sprints of the project with stats: active, planned, completed (CONTRACT "Sprints"). */
+  app.get('/:id/sprints', (c) => c.json(s.sprints.list(c.req.param('id'))));
+
+  app.post('/:id/sprints', async (c) => {
+    const input = await parseBody(c, CreateSprintInput);
+    return c.json(s.sprints.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   app.post('/:id/milestones', async (c) => {

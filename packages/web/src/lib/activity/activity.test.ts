@@ -76,6 +76,33 @@ describe('describeActivity (milestones)', () => {
   });
 });
 
+describe('describeActivity (sprints)', () => {
+  it('describes create, update, start, complete and delete', () => {
+    expect(describeActivity(row('sprint.created', { name: 'S1', startDate: '2026-10-13', endDate: '2026-10-26' }))).toBe(
+      'created sprint "S1" (2026-10-13 to 2026-10-26)',
+    );
+    expect(describeActivity(row('sprint.updated', { name: 'S1', changed: ['goal'] }))).toBe('updated sprint "S1" (goal)');
+    expect(describeActivity(row('sprint.started', { name: 'S1' }))).toBe('started sprint "S1"');
+    const stats = (over: Record<string, unknown>) => ({ total: 5, done: 3, carriedOver: 2, openTasks: 'backlog', ...over });
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({}) }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks moved to the backlog)',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ openTasks: 'keep' }) }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks kept)',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ openTasks: 'move' }), toSprint: 'S2' }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks moved to "S2")',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ done: 5, carriedOver: 0 }) }))).toBe(
+      'completed sprint "S1" (5/5 tasks done)',
+    );
+    expect(describeActivity(row('sprint.deleted', { name: 'S1', detachedTasks: 0 }))).toBe('deleted sprint "S1"');
+    expect(describeActivity(row('sprint.deleted', { name: 'S1', detachedTasks: 1 }))).toBe(
+      'deleted sprint "S1" (1 task moved to the backlog)',
+    );
+  });
+});
+
 describe('describeActivity (decisions)', () => {
   const adr = { number: 3, title: 'Use SQLite' };
 
@@ -249,5 +276,15 @@ describe('describeActivity (project access)', () => {
       'made the project restricted',
     );
     expect(describeActivity(row('project.visibility_changed', { from: 'restricted', to: 'open' }))).toBe('made the project open');
+  });
+});
+
+describe('describeActivity (invites)', () => {
+  it('describes invites and accepted invites', () => {
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'viewer', email: 'ola@example.com' }))).toBe(
+      'invited ola@example.com as viewer',
+    );
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'member', email: null }))).toBe('invited someone as member');
+    expect(describeActivity(row('invite.accepted', { inviteId: 'i', userId: 'u', userName: 'Ola' }))).toBe('Ola accepted the invite');
   });
 });

@@ -48,8 +48,10 @@ const GROUP_OF: Record<string, string> = {
   decision: 'Project',
   label: 'Project',
   view: 'Project',
+  user: 'Users',
+  invite: 'Users',
 };
-const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Other'];
+const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Users', 'Other'];
 
 /** WEBHOOK_EVENT_TYPES (the shared activity enum minus webhook.*) grouped for the picker, in enum order. */
 export function groupWebhookEvents(types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES): Array<{ label: string; types: WebhookEventType[] }> {
@@ -285,12 +287,19 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.removed': 'removed agents',
   'agent.restored': 'restored agents',
   'agent.role_changed': 'agent roles',
+  'agent.paused': 'paused agents',
+  'agent.unpaused': 'resumed (unpaused) agents',
+  'agent.stop_requested': 'stop requests',
+  'agent.stop_cancelled': 'cancelled stop requests',
+  'agent.stop_acknowledged': 'stopped agents',
   'project.notes_updated': 'project notes',
   'project.updated': 'project edits',
   'project.member_added': 'new project members',
   'project.member_removed': 'removed project members',
   'project.member_role_changed': 'project member roles',
   'project.visibility_changed': 'project visibility',
+  'user.invited': 'invites',
+  'invite.accepted': 'accepted invites',
   'project.imported': 'imports',
   'decision.proposed': 'proposed decisions',
   'decision.accepted': 'accepted decisions',
@@ -303,6 +312,11 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'view.created': 'new views',
   'view.updated': 'view edits',
   'view.deleted': 'deleted views',
+  'sprint.created': 'new sprints',
+  'sprint.updated': 'sprint edits',
+  'sprint.started': 'started sprints',
+  'sprint.completed': 'completed sprints',
+  'sprint.deleted': 'deleted sprints',
 };
 
 const STATUS_WORDS: Record<Status, string> = {

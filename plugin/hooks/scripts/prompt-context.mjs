@@ -1,9 +1,24 @@
 // UserPromptSubmit: one compact line per prompt telling Claude which AWM agent it is and what its current task
 // and step are (or that it has none), plus unread messages. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
-// read in parallel; silent when the server is unreachable or there is no agent.
+// read in parallel; silent when the server is unreachable or there is no agent. A paused / stopping agent (the
+// heartbeat answer, CONTRACT "Agent pause and stop") gets the PAUSED / STOP line first.
 import { inboxAdvice } from './agent-types.mjs';
-import { ApiError, FINISHED_STATUSES, agentLiveness, api, emit, ensureRegistered, inbox, loadState, main, saveState } from './lib.mjs';
+import {
+  ApiError,
+  FINISHED_STATUSES,
+  agentLiveness,
+  api,
+  controlLine,
+  emit,
+  ensureRegistered,
+  heartbeatControl,
+  inbox,
+  loadState,
+  main,
+  rememberControl,
+  saveState,
+} from './lib.mjs';
 import { inboxDigestMin } from './settings.mjs';
 
 const TITLE_MAX = 80;
@@ -64,6 +79,10 @@ await main(async (input) => {
     const advice = inboxAdvice(unread, inboxDigestMin(input.cwd || process.cwd()), reg.agentId, current ? current.id : null);
     text += advice.startsWith('Call') ? ` ${unread} unread AWM message(s): read_messages.` : ` ${unread} unread AWM message(s). ${advice}.`;
   }
+
+  const control = reg.agentId === state.agentId ? heartbeatControl(state.agentId) : undefined;
+  if (control !== undefined) rememberControl(sessionId, state.agentId, control);
+  if (control) text = `${controlLine(control)}\n${text}`;
 
   const out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
   if (reg.status === 'registered') out.systemMessage = `AWM: registered as ${reg.agentName} · project ${reg.result.projectName}`;

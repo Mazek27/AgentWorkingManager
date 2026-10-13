@@ -11,6 +11,7 @@ import {
   userAccess,
   userAdd,
   userGrant,
+  userInvite,
   userLink,
   userList,
   userRevoke,
@@ -103,5 +104,31 @@ describe('awm user grant / revoke / access', () => {
     expect(() => parseProjectRole('admin')).toThrow(/owner, member/);
     expect(parseProjectRole('Owner')).toBe('owner');
     expect(() => parseVisibility('secret')).toThrow(/open, restricted/);
+  });
+
+  it('invite prints one link with role and project scope; unknown project exits 1', () => {
+    const db = dbFile();
+    runServicesCommand(db, (s) => {
+      s.projects.create({ name: 'Shop' } as never);
+      return { lines: [], exitCode: 0 };
+    });
+    const r = runServicesCommand(db, (s) =>
+      userInvite(s, { role: 'viewer', projects: ['shop'], email: 'a@b.co' }, 'http://h:1/'),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.lines).toHaveLength(2);
+    expect(r.lines[0]).toMatch(/^invite for viewer in Shop \(a@b.co\), expires /);
+    const link = r.lines[1]!;
+    expect(link).toMatch(/^invite link: http:\/\/h:1\/invite\/[\w-]{40,}$/);
+    expect(r.lines[0]).not.toContain(link.split('/invite/')[1]!);
+
+    const open = runServicesCommand(db, (s) => userInvite(s, { role: 'member', projects: [] }, 'http://h:1'));
+    expect(open.lines[0]).toMatch(/^invite for member, expires /);
+
+    expect(runServicesCommand(db, (s) => userInvite(s, { role: 'member', projects: ['nope'] }, 'x'))).toEqual({
+      lines: ['Project not found: nope'],
+      exitCode: 1,
+    });
+    expect(() => parseRole('boss')).toThrow(/admin, member, viewer/);
   });
 });
