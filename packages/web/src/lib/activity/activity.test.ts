@@ -154,6 +154,15 @@ describe('describeActivity (labels)', () => {
   });
 });
 
+describe('describeActivity (gates)', () => {
+  it('describes a passed and a failed gate check', () => {
+    expect(describeActivity(row('task.gate_checked', { ok: true, sha: 'abc1234', failed: [] }))).toBe('gates passed on abc1234');
+    expect(describeActivity(row('task.gate_checked', { ok: false, sha: 'abc1234', failed: ['size', 'build'] }))).toBe(
+      'gates failed on abc1234: size, build',
+    );
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');
@@ -262,6 +271,13 @@ describe('describeActivity (time travel)', () => {
     expect(actorLabel(row('project.restored', { at, changes: 1 }))).toBe('You');
     expect(describeActivity(row('task.restored', { title: 'A', via: 'restore' }))).toBe('restored task "A" (board restore)');
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
+  });
+});
+
+describe('describeActivity (pr.linked)', () => {
+  it('names the PR, the key and where it matched', () => {
+    expect(describeActivity(row('pr.linked', { url: 'u', number: 12, matchedKey: 'AWM-12', matchedIn: 'branch' }))).toBe('PR #12 linked by key AWM-12 (branch)');
+    expect(describeActivity(row('pr.linked', { url: 'https://x/pull/3', number: 0 }))).toBe('PR https://x/pull/3 linked');
   });
 });
 

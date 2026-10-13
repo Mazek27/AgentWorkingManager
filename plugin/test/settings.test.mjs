@@ -78,10 +78,10 @@ describe('validateSettings', () => {
     expect(JSON.stringify(DEFAULT_SETTINGS)).toBe(
       '{"autoClaim":false,"staleReminderMin":10,"hooks":{"todoSync":true,"stopReminder":true,"commitReminder":true,"commitLinks":true,"notify":true},"defaults":{"template":null,"milestone":null}}',
     );
-    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'pauseGate']);
+    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'pauseGate', 'keyLinks']);
     expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
-    // subagents / pauseGate default to true but are not written by awm init (old default files stay "default" for --remove).
-    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true });
+    // subagents / pauseGate / keyLinks default to true but are not written by awm init (old default files stay "default" for --remove).
+    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true, keyLinks: true });
     expect(Object.keys(HOOK_DEFAULTS)).toEqual(HOOK_SWITCHES);
   });
 
@@ -105,7 +105,7 @@ describe('validateSettings', () => {
       project: 'Other',
       autoClaim: true,
       staleReminderMin: 0,
-      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true, pauseGate: true },
+      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true, pauseGate: true, keyLinks: true },
       defaults: { template: 'feature', milestone: 'M1' },
     });
     expect(validateSettings({ staleReminderMin: 1440, project: null }).warnings).toEqual([]);
@@ -153,6 +153,14 @@ describe('validateSettings', () => {
     expect(settings.dodAutoConfirm).toEqual(['d1']);
     expect(settings.hooks).toMatchObject({ custom: 1, todoSync: false, stopReminder: true });
     expect(settings.defaults).toEqual({ priority: 'high', template: null, milestone: null });
+  });
+});
+
+describe('gateCommands', () => {
+  it('is an optional boolean: kept when valid, one warning when not, none when absent', () => {
+    expect(validateSettings({ gateCommands: false })).toMatchObject({ settings: { gateCommands: false }, warnings: [] });
+    expect(validateSettings({}).warnings).toEqual([]);
+    expect(validateSettings({ gateCommands: 'no' }).warnings).toEqual(['gateCommands must be a boolean (got "no")']);
   });
 });
 

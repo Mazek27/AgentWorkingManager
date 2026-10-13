@@ -5,6 +5,7 @@ import {
   AGENT_ROLES,
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
+  DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
   FIELD_TYPES,
   LABEL_COLORS,
@@ -12,6 +13,8 @@ import {
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
   PR_CHECKS,
+  PR_LINK_SOURCES,
+  PR_MATCHED_IN,
   PR_MERGE_ACTIONS,
   PR_STATES,
   QUESTION_STATUSES,
@@ -29,6 +32,8 @@ import {
   type AgentCleanup,
   type DodCheck,
   type DodItem,
+  type GateCheck,
+  type ProjectGates,
   type Effort,
   type Estimate,
   type FieldOption,
@@ -75,10 +80,19 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Gate settings: JSON ProjectGates (CONTRACT "Gates"); the DDL default is DEFAULT_PROJECT_GATES (off). */
+  gates: text('gates', { mode: 'json' })
+    .$type<ProjectGates>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_PROJECT_GATES })),
   /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
   prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
+  /** PR linking by task key (CONTRACT "Links"): the PR sync links PRs whose branch / title holds a task key. */
+  prKeyMatch: integer('pr_key_match', { mode: 'boolean' }).notNull().default(true),
+  /** ETag of the last GitHub PR list response (conditional request of the PR key sync); null = none yet. */
+  prSyncEtag: text('pr_sync_etag'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -378,6 +392,8 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** The latest gate check (JSON GateCheck, CONTRACT "Gates"); null = none recorded. */
+    gateCheck: text('gate_check', { mode: 'json' }).$type<GateCheck>(),
     /** Per-project number (`12` in `AWM-12`, CONTRACT "Task keys"); null only until healed (written by an older server). */
     number: integer('number'),
     /**
@@ -634,6 +650,29 @@ export const taskRelations = sqliteTable(
     check('task_relations_kind', sql`${t.kind} IN ('relates', 'duplicates')`),
     index('task_relations_related_idx').on(t.relatedTaskId),
   ],
+);
+
+/**
+ * How each PR in `tasks.prs` got linked (CONTRACT "Links"); a PR without a row counts as `manual` (no backfill).
+ * `removedAt` is set when the PR is unlinked and blocks a relink by key matching; a human re-add clears it.
+ * Removed with the task on purge (CASCADE).
+ */
+export const taskPrSources = sqliteTable(
+  'task_pr_sources',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    /** normalizePrUrl form, the same string as in `tasks.prs`. */
+    url: text('url').notNull(),
+    source: text('source', { enum: PR_LINK_SOURCES }).notNull(),
+    /** The task key that matched (`AWM-12`); null for `manual`. */
+    matchedKey: text('matched_key'),
+    matchedIn: text('matched_in', { enum: PR_MATCHED_IN }),
+    linkedAt: text('linked_at').notNull(),
+    removedAt: text('removed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.url] })],
 );
 
 /** Task <-> label join (CONTRACT "Labels"). Kept while the task is in the trash; cascades on purge / label delete. */
