@@ -36,7 +36,7 @@ export interface EntityListSectionProps<T extends { id: string }> {
     /** The form (`item` null = create); call `done()` to close. Remounted per target. */
     render: (item: T | null, done: () => void) => ReactNode;
   };
-  /** Card padding; `none` = full-bleed body (the list brings its own row padding and hairlines). */
+  /** Card padding; `none` = full-bleed body (the list brings its own row padding and hairlines; the loading / error / empty states get `px-5 pb-5`). */
   padding?: SectionCardPadding;
   className?: string;
 }
@@ -63,6 +63,13 @@ export function EntityListSection<T extends { id: string }>({
 }: EntityListSectionProps<T>) {
   const edit = useEditDialog<T>();
   const items = query.data;
+  const states = (
+    <>
+      {query.isPending && <Loading />}
+      <MutationError error={query.error} prefix={loadErrorTitle ? `${loadErrorTitle}: ` : ''} />
+      {items && items.length === 0 && <p className="text-sm text-muted">{emptyText}</p>}
+    </>
+  );
   return (
     <SectionCard
       id={id}
@@ -77,9 +84,7 @@ export function EntityListSection<T extends { id: string }>({
         </Button>
       }
     >
-      {query.isPending && <Loading />}
-      <MutationError error={query.error} prefix={loadErrorTitle ? `${loadErrorTitle}: ` : ''} />
-      {items && items.length === 0 && <p className="text-sm text-muted">{emptyText}</p>}
+      {padding === 'none' ? <div className="flex flex-col gap-3 px-5 pb-5 empty:hidden">{states}</div> : states}
       {items && items.length > 0 && renderList(items, edit.openEdit)}
       {footer}
       <Dialog {...edit.dialogProps}>

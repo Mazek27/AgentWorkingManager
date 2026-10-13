@@ -5,17 +5,24 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Select } from '@/components/ui/Select';
 import { ROLE_LABELS, userState } from '@/lib/agents/users';
 import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
+import { UserEmailEditor } from '@/components/users/UserEmailEditor';
 import { UserProjects } from '@/components/users/UserProjects';
 
+/** Column template shared by the `UsersTable` header and every `UserRow`: Name, Projects, Role, Last seen, actions. */
+export const USER_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_130px_110px_150px] gap-4 px-[18px]';
+
+const menuItem =
+  'flex w-full items-center rounded-ctl px-2.5 py-1.5 text-left text-sm hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50';
+
 /**
- * One row of the Users page: name (+ "you" / "server token" chips), the projects the user can see (a column on wide
- * screens, its own line on phones), role, last seen and, for someone who may manage users, the role select, New login
- * link and Deactivate / Reactivate. The bootstrap user (the server token) has no actions besides renaming elsewhere:
- * it stays an active admin.
+ * One row of the Users table (`USER_GRID`): name (+ "you" / "server token" chips), the projects the user can see, role
+ * (select for someone who may manage users, else a chip), last seen and the actions: Login link and an overflow menu
+ * (Edit email, Deactivate / Reactivate). The email editor opens in a line below the row. The bootstrap user (the
+ * server token) has no actions besides the email: it stays an active admin.
  */
 export function UserRow({
   user,
@@ -38,21 +45,42 @@ export function UserRow({
 }) {
   const update = useUpdateUser();
   const issue = useIssueUserToken();
+  const [emailOpen, setEmailOpen] = useState(false);
   const state = userState(user);
   const editable = canManage && !user.isBootstrap;
+  const deactivated = state === 'deactivated';
   return (
-    <li className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={state === 'deactivated' ? 'truncate text-muted line-through' : 'truncate font-semibold'}>{user.name}</span>
-          {isMe && <Badge tone="accent">you</Badge>}
-          {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
-          {state === 'deactivated' && <Badge tone="red" semantic dot="red">
-              deactivated
-            </Badge>}
+    <li className="border-b border-divider py-3.5 last:border-b-0">
+      <div className={`${USER_GRID} items-center`}>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={deactivated ? 'truncate text-muted line-through' : 'truncate font-semibold'}>{user.name}</span>
+            {isMe && <Badge tone="accent">you</Badge>}
+            {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
+            {deactivated && (
+              <Badge tone="red" semantic dot="red">
+                deactivated
+              </Badge>
+            )}
+          </span>
+          {user.email && <span className="truncate text-xs text-muted">{user.email}</span>}
         </span>
-        <span className="flex min-w-0 max-w-full basis-full items-center sm:basis-auto sm:max-w-[320px]">
+        <span className="flex min-w-0 items-center">
           <UserProjects user={user} memberships={projects} />
+        </span>
+        <span>
+          {editable && !deactivated ? (
+            <Select
+              aria-label={`Role of ${user.name}`}
+              value={user.role}
+              onValueChange={(role: UserRole) => update.mutate({ id: user.id, patch: { role } })}
+              options={ROLE_OPTIONS}
+              disabled={update.isPending}
+              className="w-auto"
+            />
+          ) : (
+            <Badge>{ROLE_LABELS[user.role]}</Badge>
+          )}
         </span>
         <span className="text-xs text-muted">
           {user.lastSeenAt ? (
@@ -63,71 +91,55 @@ export function UserRow({
             'never signed in'
           )}
         </span>
-        {editable && state !== 'deactivated' ? (
-          <Select
-            aria-label={`Role of ${user.name}`}
-            value={user.role}
-            onValueChange={(role: UserRole) => update.mutate({ id: user.id, patch: { role } })}
-            options={ROLE_OPTIONS}
-            disabled={update.isPending}
-            className="w-auto"
-          />
-        ) : (
-          <Badge>{ROLE_LABELS[user.role]}</Badge>
-        )}
-        {editable && state !== 'deactivated' && (
-          <Button size="xs" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
-            New login link
-          </Button>
-        )}
-        {editable &&
-          (state === 'deactivated' ? (
-            <Button size="xs" disabled={update.isPending} onClick={() => update.mutate({ id: user.id, patch: { active: true } })}>
-              Reactivate
+        <span className="flex items-center justify-end gap-1.5">
+          {editable && !deactivated && (
+            <Button size="xs" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
+              Login link
             </Button>
-          ) : (
-            <Button size="xs" variant="danger" onClick={() => onDeactivate(user)}>
-              Deactivate
-            </Button>
-          ))}
+          )}
+          {canManage && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="icon" aria-label={`More actions for ${user.name}`}>
+                  <span aria-hidden="true">⋯</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-44">
+                <PopoverClose asChild>
+                  <button type="button" className={menuItem} onClick={() => setEmailOpen((v) => !v)}>
+                    {emailOpen ? 'Hide email' : 'Edit email'}
+                  </button>
+                </PopoverClose>
+                {editable &&
+                  (deactivated ? (
+                    <PopoverClose asChild>
+                      <button
+                        type="button"
+                        className={menuItem}
+                        disabled={update.isPending}
+                        onClick={() => update.mutate({ id: user.id, patch: { active: true } })}
+                      >
+                        Reactivate
+                      </button>
+                    </PopoverClose>
+                  ) : (
+                    <PopoverClose asChild>
+                      <button type="button" className={`${menuItem} text-red-text`} onClick={() => onDeactivate(user)}>
+                        Deactivate
+                      </button>
+                    </PopoverClose>
+                  ))}
+              </PopoverContent>
+            </Popover>
+          )}
+        </span>
       </div>
-      {canManage ? (
-        <EmailEditor user={user} />
-      ) : (
-        user.email && <span className="text-xs text-muted">{user.email}</span>
+      {canManage && emailOpen && (
+        <div className="px-[18px] pt-2">
+          <UserEmailEditor user={user} />
+        </div>
       )}
       <MutationError error={update.error ?? issue.error} conflict="At least one active admin must remain." />
     </li>
-  );
-}
-
-/** Admin-only inline email edit: Input + Save; an empty field clears the address. */
-function EmailEditor({ user }: { user: User }) {
-  const update = useUpdateUser();
-  const [value, setValue] = useState(user.email ?? '');
-  const next = value.trim() === '' ? null : value.trim();
-  const dirty = next !== user.email;
-  return (
-    <form
-      aria-label={`Email of ${user.name}`}
-      className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (dirty && !update.isPending) update.mutate({ id: user.id, patch: { email: next } });
-      }}
-    >
-      <Input
-        type="email"
-        aria-label={`Email address of ${user.name}`}
-        placeholder="no email"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        className="w-64 max-w-full"
-      />
-      <Button type="submit" size="xs" disabled={!dirty || update.isPending}>
-        Save email
-      </Button>
-      <MutationError error={update.error} conflict="This email is already used by another user." />
-    </form>
   );
 }

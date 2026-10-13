@@ -3,10 +3,12 @@ import { USER_NAME_MAX, UserNameSchema, type InvitePreview } from '@awm/shared';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { Brand } from '@/components/shell/Brand';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { ROLE_HINTS, ROLE_LABELS } from '@/lib/agents/users';
+import { ROLE_LABELS, inviteSummary } from '@/lib/agents/users';
 
 const DEAD: Record<Exclude<InvitePreview['status'], 'pending'>, string> = {
   expired: 'This invite has expired.',
@@ -46,7 +48,7 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
 
   if (loginUrl) {
     return (
-      <Card as="section" aria-label="Invite accepted" className="flex w-full max-w-md flex-col gap-3 p-6">
+      <Card as="section" aria-label="Invite accepted" className="flex w-full max-w-[440px] flex-col gap-3 p-6">
         <h1 className="text-lg font-semibold">Welcome to AWM</h1>
         <p className="text-[13px] text-muted">
           Save this link: it signs you in again on another browser or after the cookie expires (30 days). Shown only now.
@@ -67,55 +69,56 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
     );
   }
 
-  return (
-    <Card className="flex w-full max-w-md flex-col gap-4 p-6">
-      <h1 className="text-lg font-semibold">You are invited to AWM</h1>
-      {preview.status !== 'pending' ? (
-        <p role="alert" className="text-sm text-red-text">
+  if (preview.status !== 'pending') {
+    return (
+      <div role="alert" className="flex w-full max-w-[440px] flex-col gap-1 text-sm text-red-text">
+        <p className="font-medium">This invite link is not valid.</p>
+        <p>
           {DEAD[preview.status]} Ask {preview.invitedBy ?? 'whoever sent it'} for a new link.
         </p>
-      ) : (
-        <>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt>Invited by</dt>
-            <dd>{preview.invitedBy ?? 'the board owner'}</dd>
-            <dt>Role</dt>
-            <dd>
-              {ROLE_LABELS[preview.role]} ({ROLE_HINTS[preview.role]})
-            </dd>
-            {preview.projects.length > 0 && (
-              <>
-                <dt>Projects</dt>
-                <dd>{preview.projects.map((p) => p.name).join(', ')}</dd>
-              </>
-            )}
-            <dt>Expires</dt>
-            <dd>
-              <RelativeTime iso={preview.expiresAt} now={Date.now()} />
-            </dd>
-          </dl>
-          <form onSubmit={submit} aria-label="Accept invite" className="flex flex-col gap-3">
-            <Input
-              aria-label="Your name"
-              placeholder="Your name"
-              maxLength={USER_NAME_MAX}
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <p className="text-xs text-muted">1 to {USER_NAME_MAX} characters, unique on the board.</p>
-            {nameError && (
-              <p role="alert" className="text-sm text-red-text">
-                {nameError}
-              </p>
-            )}
-            <Button type="submit" variant="primary" disabled={pending || name.trim() === ''}>
-              {pending ? 'Joining…' : 'Join'}
-            </Button>
-            <MutationError error={error} conflict="This name is taken or the invite is no longer valid." />
-          </form>
-        </>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <Card className="flex w-full max-w-[440px] flex-col gap-4 p-6">
+      <Brand />
+      <h1 className="text-lg font-semibold">You're invited</h1>
+      <p className="text-sm">{inviteSummary(preview)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="amber" dot="amber" semantic>
+          pending
+        </Badge>
+        <Badge>{ROLE_LABELS[preview.role]}</Badge>
+        <span className="text-xs text-muted">
+          Expires <RelativeTime iso={preview.expiresAt} now={Date.now()} />
+        </span>
+      </div>
+      <form onSubmit={submit} aria-label="Accept invite" className="flex flex-col gap-3">
+        <Input
+          aria-label="Your name"
+          aria-describedby="invite-name-rule"
+          placeholder="Your name"
+          maxLength={USER_NAME_MAX}
+          autoFocus
+          className="w-full"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <p id="invite-name-rule" className="text-xs text-muted">
+          1 to {USER_NAME_MAX} characters, unique on the board.
+        </p>
+        {nameError && (
+          <p role="alert" className="text-sm text-red-text">
+            {nameError}
+          </p>
+        )}
+        <Button type="submit" variant="primary" className="w-full" disabled={pending || name.trim() === ''}>
+          {pending ? 'Accepting…' : 'Accept invite'}
+        </Button>
+        <MutationError error={error} conflict="This name is taken or the invite is no longer valid." />
+      </form>
+      <p className="text-xs text-muted">Signing in creates a user token stored in this browser.</p>
     </Card>
   );
 }

@@ -1142,6 +1142,18 @@ export const SubtaskCountsSchema = z.object({
 export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
 
 /**
+ * Model mix of a task's subtasks (`TaskWithCounts.subtaskModels`, CONTRACT "Task list items"): its live subtasks of
+ * every status per `model`; `none` = subtasks without a model.
+ */
+export const SubtaskModelCountsSchema = z.object({
+  opus: z.number().int(),
+  sonnet: z.number().int(),
+  haiku: z.number().int(),
+  none: z.number().int(),
+});
+export type SubtaskModelCounts = z.infer<typeof SubtaskModelCountsSchema>;
+
+/**
  * Progress of an epic (CONTRACT "Parent tasks (epics)"): its live direct children (archived ones included and counted
  * as done; trashed ones excluded).
  */
@@ -1677,6 +1689,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
   subtaskCounts: SubtaskCountsSchema,
+  /**
+   * Live subtasks (every status) per model, `none` = without a model (CONTRACT "Task list items"); every server
+   * response has it, the default covers older servers / payloads. MCP results omit it while the task has no subtasks.
+   */
+  subtaskModels: SubtaskModelCountsSchema.default({ opus: 0, sonnet: 0, haiku: 0, none: 0 }),
   assignedAgent: AgentSchema.nullable(),
   /** Ids of the tasks this task waits on (its prerequisites), in insertion order. */
   blockedBy: z.array(Id),

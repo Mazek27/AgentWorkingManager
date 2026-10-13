@@ -63,25 +63,25 @@ const question = {
 const render = (node: ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
 
 describe('OverviewTaskList', () => {
-  it('renders the coloured heading with the count and the section anchor, nothing when empty', () => {
+  it('renders the heading with the count and the section anchor, nothing when empty', () => {
     const html = render(
       <OverviewTaskList group="blocked" tasks={[task({ status: 'blocked' }), task({ id: 't2', status: 'blocked' })]} now={NOW} />,
     );
     expect(html).toContain('id="blocked"');
     expect(html).toContain('Blocked · 2');
-    expect(html).toContain('text-amber-text');
+    expect(html).toContain('text-base');
+    expect(html).not.toContain('text-purple-text');
     expect(render(<OverviewTaskList group="in_progress" tasks={[]} now={NOW} />)).toBe('');
   });
 
-  it('resolves the asker of a needs-input row among the overview agents', () => {
+  it('colours the needs-input heading purple and links the chip to the question', () => {
     const questions = new Map([['t1', question]]);
-    const agents = new Map([['a1', agent({ name: 'asker', lastSeenAt: at(40 * MIN) })]]);
     const html = render(
-      <OverviewTaskList group="needs_input" tasks={[task({ openQuestions: 1 })]} questions={questions} agentsById={agents} now={NOW} />,
+      <OverviewTaskList group="needs_input" tasks={[task({ openQuestions: 1 })]} questions={questions} now={NOW} />,
     );
     expect(html).toContain('id="needs-input"');
     expect(html).toContain('Needs input · 1');
-    expect(html).toContain('asker · 4m');
-    expect(html).toContain('aria-label="Idle"');
+    expect(html).toContain('text-purple-text');
+    expect(html).toContain('href="/inbox?question=q1"');
   });
 });
