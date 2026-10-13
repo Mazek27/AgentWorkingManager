@@ -36,6 +36,7 @@ export function KanbanSwimlanes({
   fields,
   sprints,
   columns,
+  mobileColumn,
   totals,
   partial,
   laneIndex,
@@ -62,6 +63,8 @@ export function KanbanSwimlanes({
   sprints?: LaneContext['sprints'];
   /** The visible status columns, in board order. */
   columns: readonly Status[];
+  /** The one status column the phone board shows below `md` (absent = all stack). */
+  mobileColumn?: Status;
   totals?: Partial<Record<Status, number>>;
   partial?: Partial<Record<Status, boolean>>;
   /** The unfiltered task index: row counts are exact over all pages (absent = loaded count, `n+` while partial). */
@@ -106,6 +109,7 @@ export function KanbanSwimlanes({
             onArchive={onArchive}
             wip={status === 'in_progress' ? wip : undefined}
             onHide={onHide ? () => onHide(status) : undefined}
+            className={mobileColumn && status !== mobileColumn ? 'max-md:hidden' : undefined}
           />
         ))}
       </div>
@@ -133,6 +137,7 @@ export function KanbanSwimlanes({
                   count={ids.length}
                   dragging={drag.active !== null}
                   refused={result && 'refuse' in result ? result.refuse : undefined}
+                  className={mobileColumn && status !== mobileColumn ? 'max-md:hidden' : undefined}
                 >
                   {ids.map((taskId) => {
                     const task = shownById.get(taskId)!;
@@ -166,7 +171,7 @@ export function KanbanSwimlanes({
       {columnEnd && (
         <div className={SWIMLANE_GRID} data-swimlane-footer>
           {columns.map((status) => (
-            <div key={status} className="flex flex-col gap-1">
+            <div key={status} className={cn('flex flex-col gap-1', mobileColumn && status !== mobileColumn && 'max-md:hidden')}>
               {partial?.[status] && <p className="px-1 text-xs text-muted md:hidden">{statusLabel(status)}</p>}
               {columnEnd(status)}
             </div>

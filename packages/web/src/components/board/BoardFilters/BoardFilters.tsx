@@ -69,7 +69,7 @@ export function BoardFilters({
     <>
       <TabBarSlot>
         {chipSprint && <SprintProgressChip sprint={chipSprint} today={todayLocal()} />}
-        <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" />
+        <SearchBox value={filters.q} onChange={onChange} className="w-[200px] max-md:min-w-[150px] max-md:flex-1" />
         <Select
           aria-label="Agent"
           variant="button"
@@ -77,13 +77,15 @@ export function BoardFilters({
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}
         />
-        <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />
-        <Button className="rounded-full" aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
+        <div className="max-md:hidden">
+          <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />
+        </div>
+        <Button className="rounded-full max-md:hidden" aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
           More filters{more > 0 ? ` · ${more}` : ''}
         </Button>
       </TabBarSlot>
       {open && (
-        <Card id={BOARD_MORE_FILTERS_ID} className="flex flex-col gap-3 p-3">
+        <Card id={BOARD_MORE_FILTERS_ID} className="flex flex-col gap-3 p-3 max-md:hidden">
           <TaskFilterBar
             filters={filters}
             counts={counts}
