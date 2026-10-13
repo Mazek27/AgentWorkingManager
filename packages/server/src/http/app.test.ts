@@ -673,7 +673,7 @@ describe('agent cleanup over REST', () => {
     services.projects.update(project.id, { agentCleanup: { enabled: true, idleMinutes: 1 } });
     services.agents.sweepRemoved(Date.now() + 90_000); // both idle by then
     // kept holds an open task: its heartbeat restores it.
-    expect((await app.request(`/api/agents/${kept.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
+    expect((await app.request(`/api/agents/${kept.id}/heartbeat`, { method: 'POST' })).status).toBe(200);
     expect(services.agents.get(kept.id)?.removedAt).toBeNull();
 
     expect(await ids('/api/agents')).toEqual([kept.id]);
@@ -683,7 +683,7 @@ describe('agent cleanup over REST', () => {
     expect(await ids('/api/agents?includeRemoved=')).toEqual([kept.id]);
     expect((await app.request('/api/agents?includeRemoved=maybe')).status).toBe(400);
 
-    expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
+    expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(200);
     expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
 
     // A REST mutation by gone without work keeps it removed; claiming a task restores it.
@@ -707,7 +707,7 @@ describe('agent cleanup over REST', () => {
     expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
     expect(await ids(`/api/projects/${project.id}/agents`)).toEqual([]);
 
-    expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(204);
+    expect((await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' })).status).toBe(200);
     expect(services.agents.get(agent.id)?.removedAt).toEqual(expect.any(String));
     expect(await ids(`/api/projects/${project.id}/agents`)).toEqual([]);
   });
@@ -719,12 +719,20 @@ describe('agent staleness over REST', () => {
     return services.agents.get(agentId)?.staleAt;
   };
 
-  it('POST /api/agents/:id/heartbeat returns 204, resumes a stale agent; 404 for unknown', async () => {
+  it('POST /api/agents/:id/heartbeat returns 200 with the AgentControl, resumes a stale agent; 404 for unknown', async () => {
     const { agent } = services.agents.register({ name: 'hb', project: 'demo' });
     expect(markStale(agent.id)).toEqual(expect.any(String));
     const res = await app.request(`/api/agents/${agent.id}/heartbeat`, { method: 'POST' });
-    expect(res.status).toBe(204);
-    expect(await res.text()).toBe('');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      paused: false,
+      pauseReason: null,
+      pausedBy: null,
+      pausedAt: null,
+      stopRequested: false,
+      stopReason: null,
+      stopRequestedAt: null,
+    });
     expect(services.agents.get(agent.id)?.staleAt).toBeNull();
     const acts = (await (await app.request(`/api/projects/${agent.projectId}/activity?limit=1`)).json()) as Act[];
     expect(acts[0]).toMatchObject({ type: 'agent.resumed', agentName: 'hb' });
@@ -838,6 +846,99 @@ describe('agent staleness over REST', () => {
     expect(detail.orphaned).toBe(true);
     expect(detail.assignedAgent.staleAt).toEqual(expect.any(String));
     expect(detail.activity[0]).toMatchObject({ type: 'task.orphaned', agentName: 'gone' });
+  });
+});
+
+describe('agent pause and stop over REST', () => {
+  const json = { 'content-type': 'application/json' };
+  const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    app.request(path, {
+      method,
+      headers: { ...json, ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  it('GET /api/agents/:id returns the agent; 404 for unknown', async () => {
+    const { agent } = services.agents.register({ name: 'one', project: 'ps' });
+    const res = await app.request(`/api/agents/${agent.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: agent.id, name: 'one', pausedAt: null, stopRequestedAt: null });
+    expect((await app.request('/api/agents/ghost')).status).toBe(404);
+  });
+
+  it('PATCH paused pauses and resumes, records activity, refuses claims; agents get 409', async () => {
+    const { agent, project } = services.agents.register({ name: 'worker', project: 'ps' });
+    const task = services.tasks.create({ projectId: project.id, title: 'T' });
+
+    const paused = await send('PATCH', `/api/agents/${agent.id}`, { paused: true, reason: 'wrong branch' });
+    expect(paused.status).toBe(200);
+    expect(await paused.json()).toMatchObject({ pausedAt: expect.any(String), pauseReason: 'wrong branch' });
+    expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.paused',
+      agentId: null,
+      payload: { agentId: agent.id, name: 'worker', reason: 'wrong branch' },
+    });
+    const hb = await send('POST', `/api/agents/${agent.id}/heartbeat`);
+    expect(await hb.json()).toMatchObject({ paused: true, pauseReason: 'wrong branch', stopRequested: false });
+
+    const claim = await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id });
+    expect(claim.status).toBe(409);
+    expect(await claim.json()).toEqual({ error: expect.stringContaining('paused') });
+    const assign = await send('PATCH', `/api/tasks/${task.id}`, { assignedAgentId: agent.id });
+    expect(assign.status).toBe(409);
+
+    const other = services.agents.register({ name: 'other', project: 'ps' }).agent;
+    expect((await send('PATCH', `/api/agents/${agent.id}`, { paused: false }, { 'x-awm-agent-id': other.id })).status).toBe(409);
+
+    const resumed = await send('PATCH', `/api/agents/${agent.id}`, { paused: false });
+    expect(await resumed.json()).toMatchObject({ pausedAt: null, pauseReason: null, pausedBy: null });
+    expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.unpaused' });
+    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(200);
+
+    expect((await send('PATCH', `/api/agents/${agent.id}`, { paused: 'yes' })).status).toBe(400);
+    expect((await send('PATCH', '/api/agents/ghost', { paused: true })).status).toBe(404);
+  });
+
+  it('POST /stop, DELETE /stop and POST /stop-ack', async () => {
+    const { agent, project } = services.agents.register({ name: 'stoppy', project: 'ps' });
+    const task = services.tasks.create({ projectId: project.id, title: 'T', agentId: agent.id });
+
+    const stop = await send('POST', `/api/agents/${agent.id}/stop`, { reason: 'enough' });
+    expect(stop.status).toBe(200);
+    const first = (await stop.json()) as { stopRequestedAt: string; stopReason: string };
+    expect(first).toMatchObject({ stopRequestedAt: expect.any(String), stopReason: 'enough' });
+    const again = (await (await send('POST', `/api/agents/${agent.id}/stop`, {})).json()) as { stopRequestedAt: string };
+    expect(again.stopRequestedAt).toBe(first.stopRequestedAt);
+    expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.stop_requested' });
+
+    // Release stays allowed; a new claim is refused.
+    expect((await send('POST', `/api/tasks/${task.id}/release`, {}, { 'x-awm-agent-id': agent.id })).status).toBe(200);
+    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(409);
+
+    // A re-register keeps the request.
+    const reg = (await (await send('POST', '/api/agents/register', { name: 'stoppy', project: 'ps' })).json()) as {
+      stopRequested: boolean;
+      stopReason: string | null;
+      paused: boolean;
+    };
+    expect(reg).toMatchObject({ stopRequested: true, stopReason: 'enough', paused: false });
+
+    const ack = await send('POST', `/api/agents/${agent.id}/stop-ack`, { releasedTaskIds: [task.id] }, { 'x-awm-agent-id': agent.id });
+    expect(ack.status).toBe(204);
+    expect(services.agents.get(agent.id)?.stopRequestedAt).toBeNull();
+    expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.stop_acknowledged',
+      agentId: agent.id,
+      payload: { releasedTaskIds: [task.id] },
+    });
+    expect((await send('POST', `/api/agents/${agent.id}/stop-ack`, {})).status).toBe(400);
+
+    await send('POST', `/api/agents/${agent.id}/stop`, {});
+    const cancelled = await send('DELETE', `/api/agents/${agent.id}/stop`);
+    expect(await cancelled.json()).toMatchObject({ stopRequestedAt: null });
+    expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.stop_cancelled' });
+    expect((await send('POST', `/api/agents/${agent.id}/stop`, {}, { 'x-awm-agent-id': agent.id })).status).toBe(409);
+    expect((await send('DELETE', '/api/agents/ghost/stop')).status).toBe(404);
   });
 });
 
