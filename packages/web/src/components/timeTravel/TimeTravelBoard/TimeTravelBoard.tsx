@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { Status, TimeTravelBoard as Board, TimeTravelTask } from '@awm/shared';
+import { CheckIcon, DashedCircleIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { PriorityStripe } from '@/components/tasks/PriorityStripe';
@@ -21,7 +22,8 @@ function subtaskText(counts: Record<string, number>): string | null {
 
 /**
  * One read-only card: priority stripe, title (link to the task as it is now), the priority and label chips of the
- * moment (like a board card), what differs from now, what the log cannot tell.
+ * moment (like a board card), what differs from now (Alert chips: `changed` amber, `removed since` red), what the log
+ * cannot tell (Meta chips: `unknown`, `archived`, deleted labels).
  */
 function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTravelTask }) {
   const subs = subtaskText(task.subtaskCounts);
@@ -42,21 +44,21 @@ function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTrav
           {task.title}
         </Link>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          {task.change === 'removed' && (
+            <Badge tone="red" semantic icon={<DashedCircleIcon />} tip="In the trash now; a restore brings it back">
+              removed since
+            </Badge>
+          )}
+          {task.change === 'changed' && (
+            <Badge tone="amber" semantic icon={<WarningIcon />} tip={`Different now: ${fieldsText(task.changedFields)}`}>
+              changed: {fieldsText(task.changedFields)}
+            </Badge>
+          )}
           <PriorityBadge priority={task.priority} />
           <LabelChips labels={task.labels} />
           {task.deletedLabels > 0 && (
             <Badge tip="Labels the task had then that were deleted since; a restore cannot put them back">
               {countLabel(task.deletedLabels, 'deleted label')}
-            </Badge>
-          )}
-          {task.change === 'removed' && (
-            <Badge tone="red" semantic tip="In the trash now; a restore brings it back">
-              removed since
-            </Badge>
-          )}
-          {task.change === 'changed' && (
-            <Badge tone="amber" semantic tip={`Different now: ${fieldsText(task.changedFields)}`}>
-              changed: {fieldsText(task.changedFields)}
             </Badge>
           )}
           {task.archived && <Badge>archived</Badge>}
@@ -105,7 +107,7 @@ export function TimeTravelBoard({ projectId, board }: { projectId: string; board
           <ul className="flex flex-col gap-1 text-sm">
             {board.added.map((t) => (
               <li key={t.id} data-task-id={t.id} className="flex items-center gap-2">
-                <Badge tone="green" semantic>
+                <Badge tone="green" semantic icon={<CheckIcon />}>
                   added
                 </Badge>
                 <Link to={taskPath(projectId, t.id)} className="hover:underline">

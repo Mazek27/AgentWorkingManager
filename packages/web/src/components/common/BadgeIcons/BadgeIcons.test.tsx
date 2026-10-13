@@ -21,6 +21,7 @@ const ICONS = [
   ['WarningIcon', WarningIcon, '0 0 12 12'],
   ['DashedCircleIcon', DashedCircleIcon, '0 0 12 12'],
   ['PauseIcon', PauseIcon, '0 0 12 12'],
+  ['CheckIcon', CheckIcon, '0 0 12 12'],
   ['ClockIcon', ClockIcon, '0 0 12 12'],
   ['FlagIcon', FlagIcon, '0 0 10 12'],
   ['LockIcon', LockIcon, '0 0 12 12'],
