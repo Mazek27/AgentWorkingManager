@@ -173,7 +173,7 @@ await main(async (input) => {
   const reg = await ensureRegistered(input, state, { projects, liveness: liveRes.value });
   const result = reg.status === 'registered' ? reg.result : null;
   const agentId = reg.agentId;
-  const onBoard = Boolean(agentId) && (reg.status === 'registered' || (reg.status === 'kept' && liveRes.value === 'live'));
+  const onBoard = Boolean(agentId) && (reg.status === 'registered' || (reg.status === 'kept' && (reg.adopted || liveRes.value === 'live')));
   const project = result
     ? {
         ...(projects.find((p) => p.id === result.projectId) || {}),

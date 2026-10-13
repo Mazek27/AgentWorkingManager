@@ -3728,6 +3728,14 @@ export const MoveSubtaskInput = z.object({
 });
 export type MoveSubtaskInput = z.infer<typeof MoveSubtaskInput>;
 
+/** `POST /api/tasks/:id/links` only (not MCP): the plugin resolved the task of the one PR from a key marker (CONTRACT "Links"). */
+export const AddLinksPrSourceSchema = z.object({
+  source: z.literal('plugin'),
+  matchedKey: z.string().regex(TASK_KEY_RE),
+  matchedIn: PrMatchedInSchema,
+});
+export type AddLinksPrSource = z.infer<typeof AddLinksPrSourceSchema>;
+
 /** `add_links` / `POST /api/tasks/:id/links`: APPENDS (de-duplicated) to the task, or to `subtaskId`. */
 export const AddLinksInput = z
   .object({
@@ -3736,6 +3744,8 @@ export const AddLinksInput = z
     commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
     /** Pull request URLs; task-level only (400 together with `subtaskId`). */
     prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
+    /** REST only: records the link source `plugin` for the one PR. */
+    prSource: AddLinksPrSourceSchema.optional(),
   })
   .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
     message: 'provide files, commits or prs',
@@ -3743,6 +3753,10 @@ export const AddLinksInput = z
   .refine((v) => !(v.subtaskId && v.prs?.length), {
     message: 'prs are task-level: omit subtaskId',
     path: ['prs'],
+  })
+  .refine((v) => !v.prSource || v.prs?.length === 1, {
+    message: 'prSource needs exactly one PR',
+    path: ['prSource'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 

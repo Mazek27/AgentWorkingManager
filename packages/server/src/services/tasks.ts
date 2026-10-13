@@ -54,6 +54,7 @@ import {
   type Trash,
   type UpdateTaskInput,
   formatTaskKey,
+  parsePrUrl,
   parseTaskKey,
 } from '@awm/shared';
 import {
@@ -306,7 +307,7 @@ export interface PrSourceInput {
   source: Exclude<PrLinkSource, 'manual'>;
   matchedKey: string;
   matchedIn: PrMatchedIn;
-  title: string;
+  title: string | null;
   repo: string;
   number: number;
 }
@@ -531,8 +532,14 @@ export function createTasksService(
    * transaction). With `opts.prSource` the one PR in `input.prs` gets its `task_pr_sources` row and `pr.linked`.
    */
   const addLinksTx = (id: string, input: AddLinksInput, actor: Actor, opts: AddLinksOptions = {}): LinksResult => {
-    if (opts.prSource && (input.prs?.length !== 1 || input.files?.length || input.commits?.length || input.subtaskId)) {
-      throw new InvalidInputError('prSource needs exactly one PR and nothing else');
+    if ((opts.prSource || input.prSource) && (input.prs?.length !== 1 || input.subtaskId)) {
+      throw new InvalidInputError('prSource needs exactly one PR and no subtaskId');
+    }
+    let prSource = opts.prSource;
+    if (!prSource && input.prSource) {
+      // The plugin's source (REST): repo / number from the URL; a PR URL that is not github.com stays a manual link.
+      const parsed = parsePrUrl(input.prs![0]);
+      if (parsed) prSource = { ...input.prSource, title: null, repo: parsed.repo, number: parsed.number };
     }
     const task = mustGetTask(id);
     // Same rule as the AddLinksInput schema, for callers that skip it.
@@ -600,9 +607,9 @@ export function createTasksService(
       },
       createdAt: opts.at,
     });
-    if (opts.prSource && prs.added.length === 1) {
+    if (prSource && prs.added.length === 1) {
       const url = prs.added[0]!;
-      const src = opts.prSource;
+      const src = prSource;
       db.insert(taskPrSources)
         .values({ taskId: id, url, source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null })
         .onConflictDoUpdate({
