@@ -25,11 +25,11 @@ export function githubRoutes(s: Services) {
   });
 
   app.post('/tasks/:id/github/export', async (c) => {
-    return c.json(await s.github.exportTask(c.req.param('id'), actorFrom(c, s)), 201);
+    return c.json(await s.github.exportTask(s.tasks.resolveRef(c.req.param('id')), actorFrom(c, s)), 201);
   });
 
   /** Local only (no GitHub call), so it works while the integration is disabled. */
-  app.delete('/tasks/:id/external-ref', (c) => c.json(s.github.unlink(c.req.param('id'), actorFrom(c, s))));
+  app.delete('/tasks/:id/external-ref', (c) => c.json(s.github.unlink(s.tasks.resolveRef(c.req.param('id')), actorFrom(c, s))));
 
   return app;
 }

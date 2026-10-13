@@ -87,7 +87,7 @@ describe('invalidateForEvent: metrics', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     const prefix = keys.metrics('p');
-    expect(keys.metricsFor('p', '7d', true).slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.metricsFor('p', '7d', true, 8).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 
@@ -171,5 +171,11 @@ describe('invalidateForEvent: note entries and documents', () => {
     expect(keys.noteEntries('t')).toEqual(['note-entries', 't']);
     expect(keys.documents('t')).toEqual(['documents', 't']);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
+  });
+});
+
+describe('invalidateForEvent: project key', () => {
+  it('project.changed refreshes the task lists (task keys carry the project key)', () => {
+    expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));
   });
 });

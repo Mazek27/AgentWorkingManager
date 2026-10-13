@@ -14,11 +14,13 @@ import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
+import { useBoardGroupPref } from '@/hooks/useBoardGroupPref';
 import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { wipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, showReviewColumn } from '@/lib/tasks/status';
+import type { FilterChange } from '@/lib/tasks/taskFilters';
 import { parseAt } from '@/lib/tasks/timeTravel';
 
 /**
@@ -71,6 +73,12 @@ function LiveBoard() {
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
+  // The chosen grouping is remembered per browser and restored on a bare Board entry (useDefaultViewRedirect).
+  const groupPref = useBoardGroupPref(projectId);
+  const changeFilters: FilterChange = (patch, opts) => {
+    if (patch.group) groupPref.save(patch.group);
+    pt.changeFilters(patch, opts);
+  };
   // Per-agent WIP for the In progress header (CONTRACT "Priority and WIP limit"); undefined while the limit is off.
   const wip = useMemo(() => wipStatus(pt.index.data?.tasks, agents, project.wipLimit), [pt.index.data, agents, project.wipLimit]);
 
@@ -84,7 +92,8 @@ function LiveBoard() {
           agents={agents}
           milestones={pt.milestones.data ?? []}
           labels={pt.labels.data ?? []}
-          onChange={pt.changeFilters}
+          epics={pt.epics}
+          onChange={changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
         />
 
@@ -101,7 +110,7 @@ function LiveBoard() {
             {feed.loaded && (
               <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
             )}
-            {!reorderable && visible.length > 1 && (
+            {!reorderable && visible.length > 1 && pt.filters.group === 'none' && (
               <p className="text-xs text-muted">
                 Clear the filters{pt.filters.archived ? ' and hide archived tasks' : ''} to move cards.
               </p>
@@ -123,6 +132,10 @@ function LiveBoard() {
                   onShow={columnsPref.show}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
                   wip={wip}
+                  group={pt.filters.group}
+                  agents={agents}
+                  labels={pt.labels.data}
+                  milestones={pt.milestones.data}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}

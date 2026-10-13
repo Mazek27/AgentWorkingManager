@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { METRICS_EFFORT_STEPS_MAX, METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
+import { METRICS_EFFORT_STEPS_MAX, METRICS_THROUGHPUT_WEEKS_DEFAULT, METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -359,6 +359,105 @@ describe('computeMetrics: agents', () => {
   });
 });
 
+describe('computeMetrics: throughput and byAgent', () => {
+  const D = 24 * 60; // minutes per day; T0 is Thursday 2026-01-01, the next ISO week starts Monday 2026-01-05 (4 * D)
+
+  it('buckets created / completed per UTC ISO week, independent of the window; deleted excluded, archived included', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 't1'),
+          moved(5 * D, 't1', 'todo', 'done', A),
+          // Reopened, then done again: counted once, at the latest done, credited to its last finisher.
+          created(0, 't2'),
+          moved(1 * D, 't2', 'todo', 'done', A),
+          moved(2 * D, 't2', 'done', 'todo', A),
+          moved(5 * D + 60, 't2', 'todo', 'done', B),
+          created(4 * D, 't3'),
+          // Deleted: neither created nor completed.
+          created(1 * D, 't4'),
+          moved(1 * D + 10, 't4', 'todo', 'done', A),
+          row(3 * D, 'task.deleted', UI, { taskId: 't4', payload: { title: 't4' } }),
+          // Archived: still counted.
+          created(1 * D, 't5', UI),
+          moved(2 * D, 't5', 'todo', 'done', UI),
+        ],
+        tasks: [
+          task('t1', 'done'),
+          task('t2', 'done'),
+          { ...task('t3', 'todo', 4 * D), assignedAgentId: 'a1' },
+          task('t5', 'done', 1 * D, at(3 * D)),
+          { ...task('t6', 'in_progress', -30 * D), assignedAgentId: 'b1' }, // created before the span
+          { ...task('t7', 'todo', 0, at(1 * D)), assignedAgentId: 'a1' }, // archived: not open
+          task('t8', 'blocked'), // unassigned: no row
+        ],
+        agents: [{ id: 'a1', name: 'Alice', lastSeenAt: at(0) }],
+        // A window that contains none of it: throughput ignores from/to.
+        from: at(-60 * D),
+        to: at(-59 * D),
+        now: T0 + 6 * D * MIN,
+        weeks: 2,
+      }),
+    );
+    ProjectMetricsSchema.parse(m);
+    expect(m.totals.tasksCompleted).toBe(0);
+    expect(m.throughput).toEqual({
+      weeks: 2,
+      buckets: [
+        { weekStart: '2025-12-29', created: 5, completed: 1, partial: false },
+        { weekStart: '2026-01-05', created: 1, completed: 2, partial: true },
+      ],
+    });
+    expect(m.byAgent).toEqual([
+      { agentId: 'a1', name: 'Alice', open: 1, done: 1 },
+      { agentId: 'b1', name: 'bob', open: 1, done: 1 },
+      { agentId: null, name: METRICS_UI_AGENT_NAME, open: 0, done: 1 },
+    ]);
+  });
+
+  it('byAgent: done only inside the span, review-gate credit, sorted by done then open then name', () => {
+    const m = computeMetrics(
+      input({
+        rows: [
+          created(0, 'old'),
+          moved(1 * D, 'old', 'todo', 'done', UI), // before the 1-week span
+          created(0, 'gated'),
+          moved(4 * D, 'gated', 'todo', 'in_review', B),
+          moved(5 * D, 'gated', 'in_review', 'done', UI), // approval credits bob
+        ],
+        tasks: [
+          task('old', 'done'),
+          task('gated', 'done'),
+          { ...task('a', 'todo'), assignedAgentId: 'a1' },
+          { ...task('b', 'todo'), assignedAgentId: 'a1' },
+          { ...task('c', 'todo'), assignedAgentId: 'z1' },
+        ],
+        agents: [
+          { id: 'a1', name: 'alice', lastSeenAt: at(0) },
+          { id: 'z1', name: 'zed', lastSeenAt: at(0) },
+        ],
+        now: T0 + 6 * D * MIN,
+        to: at(6 * D),
+        weeks: 1,
+      }),
+    );
+    expect(m.throughput.buckets).toEqual([{ weekStart: '2026-01-05', created: 0, completed: 1, partial: true }]);
+    expect(m.byAgent).toEqual([
+      { agentId: 'b1', name: 'bob', open: 0, done: 1 },
+      { agentId: 'a1', name: 'alice', open: 2, done: 0 },
+      { agentId: 'z1', name: 'zed', open: 1, done: 0 },
+    ]);
+  });
+
+  it('defaults to METRICS_THROUGHPUT_WEEKS_DEFAULT zero-filled buckets', () => {
+    const m = computeMetrics(input({}));
+    expect(m.throughput.weeks).toBe(METRICS_THROUGHPUT_WEEKS_DEFAULT);
+    expect(m.throughput.buckets).toHaveLength(METRICS_THROUGHPUT_WEEKS_DEFAULT);
+    expect(m.throughput.buckets.every((b) => b.created === 0 && b.completed === 0)).toBe(true);
+    expect(m.byAgent).toEqual([]);
+  });
+});
+
 describe('computeMetrics: cycle time', () => {
   it('metrics: median cycle time', () => {
     expect(median([5, 1, 3])).toBe(3);
@@ -562,6 +661,20 @@ describe('metrics service', () => {
     expect(m.totals.tasksCompleted).toBe(1);
     expect(m.agents.find((a) => a.agentId === agent.id)).toMatchObject({ name: 'alice', tasksCompleted: 1, sessions: 1 });
     expect(m.tasks.map((x) => x.id)).toEqual([t.id]);
+    expect(m.throughput.buckets.at(-1)).toMatchObject({ created: 1, completed: 1, partial: true });
+  });
+
+  it('byAgent: open tasks by assignee from the task rows; weeks option', () => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const open = svc.tasks.create({ projectId: project.id, title: 'Open' });
+    svc.tasks.claim(open.id, agent.id);
+    svc.tasks.create({ projectId: project.id, title: 'Unassigned' });
+    const m = svc.metrics.forProject(project.id, { ...window(Date.now() + 1000), weeks: 3 });
+    ProjectMetricsSchema.parse(m);
+    expect(m.throughput).toMatchObject({ weeks: 3 });
+    expect(m.throughput.buckets).toHaveLength(3);
+    expect(m.throughput.buckets.at(-1)).toMatchObject({ created: 2, completed: 0 });
+    expect(m.byAgent).toEqual([{ agentId: agent.id, name: 'alice', open: 1, done: 0 }]);
   });
 
   it('effort: live subtasks of the project measured in the window', () => {
