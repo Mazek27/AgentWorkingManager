@@ -67,6 +67,17 @@
   --awm-label-cyan-fg: #0b5470;
   --awm-label-pink-bg: #fbe3f0;
   --awm-label-pink-fg: #8c1d5a;
+  /* Model tones (ModelChip) + data rings. Neutral data ring reuses --awm-border-input (line-input). */
+  --awm-opus-chip: #fde8d7;
+  --awm-opus-text: #8a3d0a;
+  --awm-opus-ring: #f3c6a3;
+  --awm-sonnet-chip: #d6f2ee;
+  --awm-sonnet-text: #0d5c54;
+  --awm-sonnet-ring: #a6dcd3;
+  --awm-haiku-chip: #e9ecf0;
+  --awm-haiku-text: #3d4350;
+  --awm-haiku-ring: #cfd4dc;
+  --awm-amber-ring: #ecd29a;
 }
 :root.dark {
   color-scheme: dark;
@@ -124,6 +135,17 @@
   --awm-label-cyan-fg: #8fd3ec;
   --awm-label-pink-bg: #3a1429;
   --awm-label-pink-fg: #f3a6cf;
+  /* Model tones (ModelChip) + data rings. Neutral data ring reuses --awm-border-input (line-input). */
+  --awm-opus-chip: #3a2212;
+  --awm-opus-text: #f5b88a;
+  --awm-opus-ring: #5e3519;
+  --awm-sonnet-chip: #0f2e2b;
+  --awm-sonnet-text: #8fdcd1;
+  --awm-sonnet-ring: #1d4a45;
+  --awm-haiku-chip: #232833;
+  --awm-haiku-text: #c6cad2;
+  --awm-haiku-ring: #333945;
+  --awm-amber-ring: #5a4218;
 }
 
 @theme inline {
@@ -197,6 +219,18 @@
   --color-label-cyan-fg: var(--awm-label-cyan-fg);
   --color-label-pink-bg: var(--awm-label-pink-bg);
   --color-label-pink-fg: var(--awm-label-pink-fg);
+
+  /* Model tones (ModelChip) + data rings */
+  --color-opus-chip: var(--awm-opus-chip);
+  --color-opus-text: var(--awm-opus-text);
+  --color-opus-ring: var(--awm-opus-ring);
+  --color-sonnet-chip: var(--awm-sonnet-chip);
+  --color-sonnet-text: var(--awm-sonnet-text);
+  --color-sonnet-ring: var(--awm-sonnet-ring);
+  --color-haiku-chip: var(--awm-haiku-chip);
+  --color-haiku-text: var(--awm-haiku-text);
+  --color-haiku-ring: var(--awm-haiku-ring);
+  --color-amber-ring: var(--awm-amber-ring);
 
   /* Radii (section 1.3) */
   --radius-card: 12px;
