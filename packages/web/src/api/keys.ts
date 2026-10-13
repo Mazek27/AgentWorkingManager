@@ -78,6 +78,10 @@ export const keys = {
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
+  /** Paged comments of a task (`GET /api/tasks/:id/comments`): child of task(id), so task events refetch it too. */
+  comments: (taskId: string) => ['task', taskId, 'comments'] as const,
+  /** Who can be @mentioned in a project (`GET /api/projects/:id/mentionables`): child of project(id). */
+  mentionables: (projectId: string) => ['project', projectId, 'mentionables'] as const,
   /** Prefix of every paged note-entry list of a task (`task.changed` invalidates it). */
   noteEntries: (taskId: string) => ['note-entries', taskId] as const,
   /** Paged note entries of the task (all) or of one subtask (`GET /api/tasks/:id/note-entries`): child of noteEntries. */

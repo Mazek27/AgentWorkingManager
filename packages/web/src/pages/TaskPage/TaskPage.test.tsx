@@ -72,6 +72,8 @@ const task = {
   prs: ['https://github.com/owner/AgentWorkingManager/pull/42'],
   noteEntries: [],
   noteEntriesTotal: 0,
+  comments: [],
+  commentsTotal: 0,
   documents: [],
   subtasks: [
     {

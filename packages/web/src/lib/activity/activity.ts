@@ -194,6 +194,15 @@ function describe(a: Activity): string {
     }
     case 'document.deleted':
       return `deleted document "${str(p.name)}"`;
+    // Placeholder labels (task comments, first step); the UI step refines them.
+    case 'comment.added':
+      return `commented: "${truncate(str(p.excerpt))}"`;
+    case 'comment.edited':
+      return `edited a comment: "${truncate(str(p.excerpt))}"`;
+    case 'comment.deleted':
+      return 'deleted a comment';
+    case 'comment.mentioned':
+      return `mentioned someone in a comment: "${truncate(str(p.excerpt))}"`;
     case 'project.member_added':
       return `added ${str(p.userName) || 'a user'} as ${str(p.role) || 'member'}`;
     case 'project.member_removed':

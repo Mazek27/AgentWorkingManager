@@ -119,6 +119,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
     case 'watchers.changed':
       if (ev.taskId) inv(keys.taskWatchers(ev.taskId));
       break;
+    case 'comment.changed':
+      // Add / edit / delete of a comment; the task detail embeds the newest ones and the count.
+      if (ev.taskId) {
+        inv(keys.comments(ev.taskId));
+        inv(keys.task(ev.taskId));
+      }
+      break;
     case 'notification.changed':
       // Feed, unread count and settings of the user (the server sends it only to that user's sockets).
       inv(keys.notifications());
