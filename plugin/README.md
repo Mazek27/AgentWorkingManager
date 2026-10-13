@@ -192,6 +192,7 @@ An optional, committable file in the repository: `<cwd>/.claude/awm.json`. It is
 | `hooks.stopReminder` | `true` | `false` silences all Stop-hook nudges: quiet task, handoff, follow-ups, version check and inbox. The heartbeat is still sent. |
 | `hooks.commitReminder` | `true` | `false` turns off the `git commit` reminder (`pretool-reminder.mjs`). |
 | `hooks.commitLinks` | `true` | `false` turns off `posttool-links.mjs`: the automatic commit linking and the PR capture after `gh pr create` / `gh pr merge`. |
+| `hooks.keyLinks` | `true` | `false` turns off the task key fallbacks of `posttool-links.mjs` (the `[AWM-12]` commit marker, and the key in the branch name or in `gh pr create --title` / `--head`); the `[awm:<id>]` marker and the current task keep linking. Not written by `awm init`. |
 | `hooks.notify` | `true` | `false` turns off the Notification toast hook (and `AWM_NOTIFY=0` does the same from the environment). |
 | `hooks.subagents` | `true` | `false` turns off `subagent-lifecycle.mjs`: no subtask, agent registration or report per subagent (e.g. when an orchestrator gives its subagents their own AWM tasks). Not written by `awm init` (its default file stays the same). |
 | `defaults.template` | `null` | Template name `awm-plan` passes to `create_task` (a string of 1..80 characters, or `null`). |

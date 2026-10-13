@@ -21,7 +21,7 @@ import { createPushSender, webPushSend, type PushSender } from './push/sender.js
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { projectDigestJob, recurringTasksJob, startScheduler } from './scheduler.js';
+import { prKeySyncJob, projectDigestJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -328,6 +328,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         [
           recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
           projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
+          prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
         ],
         { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
       ),

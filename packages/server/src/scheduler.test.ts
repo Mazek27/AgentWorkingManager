@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import { PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
 import type { DigestRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -118,5 +118,44 @@ describe('projectDigestJob', () => {
     runDue.mockReturnValue({ sent: [], skipped: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('prKeySyncJob', () => {
+  const result = { synced: 1, linked: 2, skipped: 0, failed: [], stopped: null } as const;
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('runs syncAll with the tick time, logs links, does not overlap and waits the interval between runs', async () => {
+    const t0 = new Date('2026-10-12T07:00:00.000Z');
+    let release!: () => void;
+    const syncAll = vi.fn(() => new Promise<typeof result>((r) => (release = () => r(result))));
+    const log = vi.fn();
+    const job = prKeySyncJob({ syncAll }, { log, onError: vi.fn() });
+    expect(job.name).toBe('pr-key-sync');
+    job.run(t0);
+    expect(syncAll).toHaveBeenCalledWith(t0.getTime());
+    job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS)); // still in flight
+    expect(syncAll).toHaveBeenCalledTimes(1);
+    release();
+    await flush();
+    expect(log).toHaveBeenCalledWith('[awm] linked 2 pull request(s) to tasks by key');
+    job.run(new Date(t0.getTime() + 60_000)); // too early
+    expect(syncAll).toHaveBeenCalledTimes(1);
+    job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS));
+    expect(syncAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a rejected syncAll and a failed project to the logger and runs again later', async () => {
+    const t0 = new Date('2026-10-12T07:00:00.000Z');
+    const onError = vi.fn();
+    const boom = new Error('boom');
+    const syncAll = vi.fn().mockRejectedValueOnce(boom).mockResolvedValueOnce({ ...result, linked: 0, failed: [{ projectId: 'p1', message: 'bad' }] });
+    const job = prKeySyncJob({ syncAll }, { log: vi.fn(), onError });
+    job.run(t0);
+    await flush();
+    expect(onError).toHaveBeenCalledWith('[awm] PR key sync failed', boom);
+    job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS));
+    await flush();
+    expect(onError).toHaveBeenCalledWith('[awm] PR key sync of project p1 failed: bad', 'bad');
   });
 });
