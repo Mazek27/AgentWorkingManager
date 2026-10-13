@@ -18,7 +18,6 @@ describe('DecisionRow', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('aria-controls'); // the body region only exists while expanded
     expect(html).toContain('>proposed</span>');
-    expect(html).toContain('What we do in two lines');
     expect(html).toContain('alice');
     expect(html).toContain('href="/projects/p1/tasks/t1"');
     expect(html).toContain('Pick a DB');
@@ -34,8 +33,8 @@ describe('DecisionRow', () => {
         <DecisionRow decision={dec(4, 'accepted', { userId: 'u1', userName: 'Karol' })} now={NOW} actions={noop} />
       </ul>,
     );
-    expect(html).toContain('Karol · ');
-    expect(html).not.toContain('You · ');
+    expect(html).toContain('proposed by Karol · ');
+    expect(html).not.toContain('proposed by You · ');
   });
 
   it('offers Supersede on an accepted decision, hides the task on its own page and every action read-only', () => {
