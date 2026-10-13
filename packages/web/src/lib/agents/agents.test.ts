@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_FILTERS,
+  agentInitials,
   agentRowState,
   agentsSummary,
   filterAgents,
@@ -12,6 +13,18 @@ import {
   staleLast,
   sessionDurationMs,
 } from './agents';
+
+describe('agentInitials', () => {
+  it('takes the first letters of the first two words, else the first two characters', () => {
+    expect(agentInitials('claude-code-7ae344')).toBe('CC');
+    expect(agentInitials('claude-code-7ae344/sub-adff8be2')).toBe('CC');
+    expect(agentInitials('docs_writer')).toBe('DW');
+    expect(agentInitials('main agent')).toBe('MA');
+    expect(agentInitials('worker')).toBe('WO');
+    expect(agentInitials('x')).toBe('X');
+    expect(agentInitials('--')).toBe('?');
+  });
+});
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');
 const MIN = 60_000;

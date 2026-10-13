@@ -3,17 +3,19 @@ import { TASK_FILTER_Q_MAX } from '@awm/shared';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { TASK_SEARCH_ID, type FilterChange } from '@/lib/tasks/taskFilters';
 import { Input } from '@/components/ui/Input';
+import { Keycap } from '@/components/ui/Keycap';
+import { cn } from '@/lib/utils';
 
 /**
  * Search box (filter-bar input, `padding 7px 10px; 13px`, spec 1.5): local text, written to the URL 250 ms after
- * the last keystroke (replace, not push). `className` is merged onto the input (default: grows from 200px in the
+ * the last keystroke (replace, not push). `className` is merged onto the wrapper (default: grows from 200px in the
  * filter row; the board passes a fixed width).
  */
 export function SearchBox({
   value,
   onChange,
   className = 'min-w-0 flex-[1_1_200px]',
-  placeholder = 'Search tasks  /',
+  placeholder = 'Search tasks',
 }: {
   value: string;
   onChange: FilterChange;
@@ -36,14 +38,14 @@ export function SearchBox({
   }, [debounced]);
 
   return (
+    <div className={cn('relative', className)}>
     <Input
       size="sm"
-      inline
       id={TASK_SEARCH_ID}
       type="search"
       aria-label="Search tasks"
       placeholder={placeholder}
-      className={className}
+      className="pr-9"
       maxLength={TASK_FILTER_Q_MAX}
       value={text}
       onChange={(e) => setText(e.target.value)}
@@ -57,5 +59,7 @@ export function SearchBox({
         } else e.currentTarget.blur();
       }}
     />
+    <Keycap className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">/</Keycap>
+    </div>
   );
 }

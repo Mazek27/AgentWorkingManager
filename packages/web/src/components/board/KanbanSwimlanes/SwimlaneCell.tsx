@@ -43,7 +43,7 @@ export function SwimlaneCell({
       data-refused={refused ? '' : undefined}
       aria-label={refused ? `${statusLabel(status)}: cannot drop here, ${refused}` : undefined}
       className={cn(
-        'flex min-h-16 min-w-0 flex-col gap-2 rounded-board transition-shadow',
+        'flex min-h-16 min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow',
         highlight && 'outline-2 outline-offset-4 outline-accent',
         refused && 'opacity-50',
       )}
@@ -51,7 +51,7 @@ export function SwimlaneCell({
       <p className="flex items-center gap-2 px-1 text-xs font-semibold text-muted md:hidden">
         <Dot tone={STATUS_STYLE[status].dot} square />
         {statusLabel(status)}
-        <span className="tabular-nums font-normal">{count}</span>
+        <span className="font-mono text-[11px] font-normal tabular-nums">{count}</span>
       </p>
       {refused && <p className="px-1 text-xs text-muted">{refused}</p>}
       {count === 0 && !refused ? <p className="py-4 text-center text-xs text-muted">No tasks</p> : children}
