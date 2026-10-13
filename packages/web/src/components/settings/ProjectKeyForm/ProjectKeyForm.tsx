@@ -20,9 +20,10 @@ export function projectKeyProblem(key: string): string | null {
 /**
  * The project key (`AWM`) -> `PATCH /api/projects/:id` with `{ key }`. Upper-cases while typing; Save is disabled while
  * the key is unchanged, empty or invalid. A 409 (key taken) / 400 shows under the field. `project.key` is null on an
- * older server: the field starts empty and can still be saved.
+ * older server: the field starts empty and can still be saved. `embedded` renders it as a hairline-separated block inside
+ * another section card (General) instead of a card of its own.
  */
-export function ProjectKeyForm({ project }: { project: Project }) {
+export function ProjectKeyForm({ project, embedded = false }: { project: Project; embedded?: boolean }) {
   const update = useUpdateProject();
   const current = project.key ?? '';
   const [draft, setDraft] = useState(current);
@@ -45,44 +46,52 @@ export function ProjectKeyForm({ project }: { project: Project }) {
     );
   };
 
-  return (
-    <SectionCard id="project-key" title="Project key">
-      <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label="Project key">
-        <FormField
+  const form = (
+    <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label="Project key">
+      <FormField
+        id="g-key"
+        label="Key"
+        labelVariant="strong"
+        hint={project.key ? KEY_HINT : `This server has not assigned a key yet. ${KEY_HINT}`}
+        error={dirty && problem ? problem : undefined}
+      >
+        <Input
           id="g-key"
-          label="Key"
-          labelVariant="strong"
-          hint={project.key ? KEY_HINT : `This server has not assigned a key yet. ${KEY_HINT}`}
-          error={dirty && problem ? problem : undefined}
-        >
-          <Input
-            id="g-key"
-            mono
-            className="w-40"
-            value={draft}
-            maxLength={10}
-            placeholder="AWM"
-            autoCapitalize="characters"
-            onChange={(e) => {
-              setSaved(false);
-              update.reset();
-              setDraft(e.target.value.toUpperCase().trim());
-            }}
-            aria-invalid={(dirty && !!problem) || !!update.error || undefined}
-          />
-        </FormField>
-        <MutationError error={update.error} />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" variant="primary" disabled={!canSave}>
-            {update.isPending ? 'Saving...' : 'Save key'}
-          </Button>
-          {saved && !dirty && (
-            <span role="status" className="text-[13px] text-muted">
-              Saved.
-            </span>
-          )}
-        </div>
-      </form>
-    </SectionCard>
+          mono
+          className="w-40"
+          value={draft}
+          maxLength={10}
+          placeholder="AWM"
+          autoCapitalize="characters"
+          onChange={(e) => {
+            setSaved(false);
+            update.reset();
+            setDraft(e.target.value.toUpperCase().trim());
+          }}
+          aria-invalid={(dirty && !!problem) || !!update.error || undefined}
+        />
+      </FormField>
+      <MutationError error={update.error} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary" disabled={!canSave}>
+          {update.isPending ? 'Saving...' : 'Save key'}
+        </Button>
+        {saved && !dirty && (
+          <span role="status" className="text-[13px] text-muted">
+            Saved.
+          </span>
+        )}
+      </div>
+    </form>
   );
+
+  if (embedded) {
+    return (
+      <div id="project-key" className="flex flex-col gap-3 border-t border-divider pt-4">
+        <h3 className="text-[15px] font-semibold">Project key</h3>
+        {form}
+      </div>
+    );
+  }
+  return <SectionCard id="project-key" title="Project key">{form}</SectionCard>;
 }
