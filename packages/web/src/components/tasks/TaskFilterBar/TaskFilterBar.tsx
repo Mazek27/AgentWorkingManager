@@ -1,4 +1,4 @@
-import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import type { Agent, Label as ProjectLabel, Milestone, Priority, SprintWithStats, Status, TaskSort } from '@awm/shared';
 import { roleFilterOptions } from '@/lib/agents/agentRoles';
 import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
@@ -14,6 +14,7 @@ import {
   type UiFilters,
 } from '@/lib/tasks/taskFilters';
 import { showTrashToggle } from '@/lib/tasks/trash';
+import { SprintSelect } from '@/components/sprints/SprintSelect';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -54,7 +55,7 @@ const DUE_OPTIONS: { value: UiDueFilter; label: string }[] = [
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
  * archived", which lists archived tasks too; "Epics only", while the project has epics; "Trash N"); row 2 = text
- * search, agent, milestone (when the project has any), epic (All tasks / Top-level only / each epic; when the project
+ * search, agent, milestone (when the project has any), sprint (when the project has any or the URL names one), epic (All tasks / Top-level only / each epic; when the project
  * has epics, CONTRACT "Parent tasks (epics)"), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
  * names one), the assignee's role (when an agent has a role or the URL names one), the due date (any / overdue / due
  * soon / none), the sort (board order / priority / due date), last-updated date range and "Clear filters"
@@ -69,6 +70,7 @@ export function TaskFilterBar({
   counts,
   agents,
   milestones = [],
+  sprints = [],
   labels = [],
   epics = [],
   onChange,
@@ -84,6 +86,8 @@ export function TaskFilterBar({
   agents: Agent[];
   /** The project's milestones; the select is shown only when there are any (or the URL names one). */
   milestones?: Milestone[];
+  /** The project's sprints; the select is shown only when there are any (or the URL names one). */
+  sprints?: SprintWithStats[];
   /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
   labels?: ProjectLabel[];
   /** The project's epics; the "Epic" select and "Epics only" are shown only when there are any (or the URL names one). */
@@ -195,6 +199,17 @@ export function TaskFilterBar({
             value={filters.milestone}
             onValueChange={(milestone) => onChange({ milestone })}
             options={milestoneOptions}
+          />
+        )}
+        {(sprints.length > 0 || filters.sprint) && (
+          <SprintSelect
+            mode="filter"
+            aria-label="Sprint"
+            size="sm"
+            className={FILTER_SELECT}
+            sprints={sprints}
+            value={filters.sprint}
+            onValueChange={(sprint) => onChange({ sprint })}
           />
         )}
         {(epics.length > 0 || filters.parent) && (

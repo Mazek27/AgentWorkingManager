@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useProjectQuestions } from '@/api/queries';
+import { useProjectQuestions, useSprints } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -70,6 +70,7 @@ function LiveBoard() {
   };
   // The In review column shows with the review gate, or while tasks are still in review (CONTRACT "Review gate").
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
+  const sprints = useSprints(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
@@ -91,6 +92,7 @@ function LiveBoard() {
           counts={counts}
           agents={agents}
           milestones={pt.milestones.data ?? []}
+          sprints={sprints.data ?? []}
           labels={pt.labels.data ?? []}
           epics={pt.epics}
           onChange={changeFilters}

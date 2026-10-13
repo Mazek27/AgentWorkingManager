@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef, TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
@@ -45,6 +45,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const [closeAfter, setCloseAfter] = useState(true);
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
+  const sprints = useSprints(task.projectId);
   const labels = useLabels(task.projectId);
   const tasks = useTasks(task.projectId);
   const now = useTick();
@@ -142,6 +143,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               now={now}
               pending={update.isPending}
               milestones={milestones.data ?? []}
+              sprints={sprints.data ?? []}
+              onSprintChange={(sprintId) => patch({ sprintId })}
               dependencyCandidates={candidates}
               parentCandidates={parents}
               onParentChange={(parentId) => patch({ parentId })}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMoveTask, useProjectQuestions } from '@/api/queries';
+import { useMoveTask, useProjectQuestions, useSprints } from '@/api/queries';
 import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LoadMore } from '@/components/common/LoadMore';
@@ -42,6 +42,7 @@ export function ListPage() {
   const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
+  const sprints = useSprints(projectId);
   const archive = useDisclosure();
   // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
   const [moveNotice, setMoveNotice] = useState('');
@@ -61,6 +62,7 @@ export function ListPage() {
             counts={counts}
             agents={agents}
             milestones={pt.milestones.data ?? []}
+            sprints={sprints.data ?? []}
             labels={pt.labels.data ?? []}
             epics={pt.epics}
             onChange={pt.changeFilters}
@@ -138,6 +140,7 @@ export function ListPage() {
                   tasks={selectedTasks}
                   agents={agents}
                   milestones={pt.milestones.data ?? []}
+                  sprints={sprints.data ?? []}
                   labels={pt.labels.data ?? []}
                   epics={pt.epics}
                   showReview={project.reviewRequired}
