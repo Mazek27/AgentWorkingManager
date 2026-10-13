@@ -394,6 +394,25 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
   });
 
+  it('get_task and list_tasks omit gateCheck while null; get_task carries it after a record', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'gate-agent', project: 'gate-lean' });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Gated' });
+    expect(await call<TaskDetail>('get_task', { taskId: t.id, agentId })).not.toHaveProperty('gateCheck');
+    const sha = 'a'.repeat(40);
+    services.gates.recordCheck(t.id, {
+      step: 'push',
+      sha,
+      base: 'origin/main',
+      dirty: false,
+      mode: 'warn',
+      results: [{ gate: 'size', status: 'pass', detail: 'ok' }],
+    });
+    expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).gateCheck).toMatchObject({ ok: true, sha });
+    const other = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Plain' });
+    const { tasks } = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, agentId });
+    expect(tasks.find((x) => x.id === other.id)).not.toHaveProperty('gateCheck');
+  });
+
   it('list_tasks hides done tasks by default and returns lean items (short description, {id, name} agent)', async () => {
     const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'list-agent', project: 'lean-list' });
     const long = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Long', description: 'd'.repeat(400) });

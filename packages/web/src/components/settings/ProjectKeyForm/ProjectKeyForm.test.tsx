@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type Project } from '@awm/shared';
 import { renderStatic } from '@/test/renderStatic';
 import { ProjectKeyForm, projectKeyProblem } from './ProjectKeyForm';
 
@@ -17,6 +17,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   requireCriteria: false,
+  gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',

@@ -1,5 +1,5 @@
 import type BetterSqlite3 from 'better-sqlite3';
-import { canonicalTimeZone } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, canonicalTimeZone } from '@awm/shared';
 import { healTaskKeys } from './task-keys.js';
 
 /**
@@ -1282,9 +1282,19 @@ END;
 `,
   },
   {
+    // Gates (CONTRACT "Gates"): per-project gate settings (JSON, the DDL default is DEFAULT_PROJECT_GATES so existing
+    // projects read as gates off) and the latest gate check of a task (JSON GateCheck, NULL = none recorded).
+    // Additive (expand-safe): an old server ignores both columns and the DDL default covers its inserts.
+    id: '0058_gates',
+    sql: `
+ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
+ALTER TABLE tasks ADD COLUMN gate_check TEXT;
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
-    id: '0058_task_criteria',
+    id: '0059_task_criteria',
     sql: `
 CREATE TABLE IF NOT EXISTS task_criteria (
   id TEXT PRIMARY KEY,

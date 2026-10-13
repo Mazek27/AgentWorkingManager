@@ -5,6 +5,7 @@ import {
   AGENT_ROLES,
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
+  DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
   FIELD_TYPES,
   LABEL_COLORS,
@@ -31,6 +32,8 @@ import {
   type AgentCleanup,
   type DodCheck,
   type DodItem,
+  type GateCheck,
+  type ProjectGates,
   type Effort,
   type Estimate,
   type FieldOption,
@@ -79,6 +82,11 @@ export const projects = sqliteTable('projects', {
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   /** Acceptance criteria gate (CONTRACT "Acceptance criteria"): agents cannot finish while criteria are unticked; false = warn only. */
   requireCriteria: integer('require_criteria', { mode: 'boolean' }).notNull().default(false),
+  /** Gate settings: JSON ProjectGates (CONTRACT "Gates"); the DDL default is DEFAULT_PROJECT_GATES (off). */
+  gates: text('gates', { mode: 'json' })
+    .$type<ProjectGates>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_PROJECT_GATES })),
   /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
@@ -386,6 +394,8 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** The latest gate check (JSON GateCheck, CONTRACT "Gates"); null = none recorded. */
+    gateCheck: text('gate_check', { mode: 'json' }).$type<GateCheck>(),
     /** Per-project number (`12` in `AWM-12`, CONTRACT "Task keys"); null only until healed (written by an older server). */
     number: integer('number'),
     /**
