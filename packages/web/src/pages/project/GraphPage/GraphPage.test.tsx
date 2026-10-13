@@ -109,4 +109,31 @@ describe('GraphPage', () => {
     expect(html).not.toContain('No dependencies yet');
     expect(html).not.toContain('Unlinked tasks');
   });
+
+  describe('relations', () => {
+    const relations = [{ taskId: 'lone', relatedTaskId: 'c', kind: 'relates', createdAt: '2026-10-09T00:00:00.000Z' }];
+    const data = [
+      [keys.tasks('p1'), tasks],
+      [keys.taskRelations('p1'), relations],
+    ] as const;
+
+    it('draws relation edges and the toggle by default; a related task is a node, not unlinked', () => {
+      const html = page('/projects/p1/graph', data);
+      expect(html).toContain('data-relation="lone-&gt;c"');
+      expect(html).toContain('aria-label="Dependency graph with relations"');
+      expect(html).toMatch(/aria-pressed="true"[^>]*>Relations</);
+      expect(html).not.toContain('Unlinked tasks');
+    });
+
+    it('hides them with ?rel=0 (toggle stays, off)', () => {
+      const html = page('/projects/p1/graph?rel=0', data);
+      expect(html).not.toContain('data-relation=');
+      expect(html).toMatch(/aria-pressed="false"[^>]*>Relations</);
+      expect(html).toContain('Unlinked tasks');
+    });
+
+    it('has no toggle without relations', () => {
+      expect(page('/projects/p1/graph', [[keys.tasks('p1'), tasks]])).not.toContain('>Relations<');
+    });
+  });
 });

@@ -18,12 +18,17 @@
 // Timing: the fetches take at most 2 s each, the git calls share a ~4 s budget with short per-call timeouts and the
 // record POST gets at most 1 s, all inside an 8.5 s budget (hook timeout 10 s). Writes no session state, also in a
 // subagent.
+// While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the push / PR step is
+// denied in any mode, with or without a task (the control the pause gate and the other hooks cached; no extra
+// request).
 import {
   GATE_SCRIPT_PATH,
   GATE_STEP_LABELS,
   agentHeaders,
   api,
   debug,
+  cachedControl,
+  controlDenyReason,
   emit,
   gateCommand,
   ghPrMergeTarget,
@@ -223,6 +228,13 @@ await main(async (input) => {
   if (!sessionId || !kind) return;
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
+  const control = cachedControl(state, actor.agentId, Date.now(), Infinity);
+  if (control) {
+    emit({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: controlDenyReason(control) },
+    });
+    return;
+  }
   let { taskId } = actor;
   // No current task: a PR step may still belong to the task just finished (e.g. waiting in review).
   const fallback = !taskId && kind !== 'push';

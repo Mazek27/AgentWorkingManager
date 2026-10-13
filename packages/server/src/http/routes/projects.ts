@@ -224,6 +224,9 @@ export function projectRoutes(s: Services) {
   /** The project's trash (CONTRACT "Soft delete"): deleted tasks and deleted subtasks of live tasks, newest first. */
   app.get('/:id/trash', (c) => c.json(s.tasks.trash(c.req.param('id'))));
 
+  /** Relations between live tasks of the project (CONTRACT "Task relations"; the Graph tab), oldest first. */
+  app.get('/:id/relations', (c) => c.json(s.relations.forProject(c.req.param('id'))));
+
   /** Archives the project's done tasks untouched for `olderThanDays` days (0 = all); returns { archived }. */
   app.post('/:id/archive-done', async (c) => {
     const { olderThanDays } = await parseBody(c, ArchiveDoneInput);

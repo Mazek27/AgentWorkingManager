@@ -3,8 +3,9 @@
 // commit to the task. Registered but no current task: a one-time tip. No network, never blocks or asks:
 // the output is only `hookSpecificOutput.additionalContext` (no permissionDecision / decision).
 // Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
-// (never "finish the task"), an unknown one nothing.
-import { emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
+// (never "finish the task"), an unknown one nothing. Nothing while the agent is paused or asked to stop (the cached
+// control of the pause gate): it should not be committing at all.
+import { cachedControl, emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const REMIND_EVERY_MS = 10 * 60 * 1000;
@@ -19,6 +20,7 @@ await main(async (input) => {
   const command = input.tool_input && input.tool_input.command;
   if (!sessionId || !isGitCommit(command)) return;
   const state = loadState(sessionId);
+  if (cachedControl(state, sessionActor(input, state).agentId, Date.now(), Infinity)) return;
 
   if (input.agent_id) {
     const actor = sessionActor(input, state);

@@ -20,6 +20,7 @@ import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
+import { createRelationsService } from './relations.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSubtasksService } from './subtasks.js';
@@ -54,6 +55,7 @@ export type { OverviewService } from './overview.js';
 export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
+export type { RelationsService } from './relations.js';
 export type { SearchService } from './search.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
@@ -113,6 +115,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     messages,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
+  const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
@@ -132,6 +135,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     agents,
     tasks,
     subtasks,
+    relations,
     questions,
     messages,
     templates,
