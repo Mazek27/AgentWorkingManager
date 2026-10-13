@@ -11,7 +11,7 @@
 // Exit 0 = every gate passed or was skipped (or gates off), 1 = bad usage (nothing sent), 2 = server, network or git
 // error (also: no base branch found), 3 = a gate failed (the check is recorded all the same).
 // Dependency-free Node >= 20 ESM; shares the REST helpers and the gate logic with the hooks.
-import { GitError, diffStats, headSha, isDirty, resolveGateBase, runCommandGate, staticGateResults } from '../hooks/scripts/gates.mjs';
+import { GitError, diffStats, gateCommands, headSha, isDirty, resolveGateBase, runCommandGate, staticGateResults } from '../hooks/scripts/gates.mjs';
 import { agentHeaders, api, readRepoSettings } from '../hooks/scripts/lib.mjs';
 import { UsageError, fetchProject, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
 import { repoRoot } from './lib/git.mjs';
@@ -86,7 +86,7 @@ async function run(argv) {
   const lines = report(results, outputs, base.ref, sha);
   let recorded = false;
   if (!args['no-record']) {
-    const body = { step, sha, base: base.ref, dirty, mode: gates.mode, results };
+    const body = { step, sha, base: base.ref, dirty, mode: gates.mode, results, commands: gateCommands(gates) };
     if (Object.keys(outputs).length > 0) body.outputs = outputs;
     try {
       await api('/api/tasks/' + encodeURIComponent(args.task) + '/gate-check', { method: 'POST', body, headers: agentHeaders(agentId), timeoutMs: 10000 });
