@@ -32,6 +32,7 @@ import {
   type FieldOption,
   type NotificationReason,
   type NotifyKind,
+  type ReviewReport,
   type SprintCompletedStats,
   type Status,
   type ViewQuery,
@@ -846,6 +847,20 @@ export const taskWatchers = sqliteTable(
   ],
 );
 
+/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due dates", Notifications). */
+export const taskDueNotifications = sqliteTable(
+  'task_due_notifications',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    state: text('state').notNull(),
+    dueDate: text('due_date').notNull(),
+    notifiedAt: text('notified_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.state, t.dueDate] })],
+);
+
 /**
  * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
  * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).
@@ -969,6 +984,39 @@ export const projectDigestNotices = sqliteTable('project_digest_notices', {
   webhookName: text('webhook_name').notNull(),
   createdAt: text('created_at').notNull(),
 });
+
+/**
+ * Board review settings of a project (CONTRACT "Board review"): heuristic thresholds, the review's own schedule
+ * (`enabled` + cron, independent of the digest) and the last stored result. No row = defaults, schedule off.
+ */
+export const projectReviews = sqliteTable(
+  'project_reviews',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    staleDays: integer('stale_days').notNull().default(3),
+    questionDays: integer('question_days').notNull().default(2),
+    minSteps: integer('min_steps').notNull().default(2),
+    duplicateThreshold: real('duplicate_threshold').notNull().default(0.8),
+    allowProposals: integer('allow_proposals', { mode: 'boolean' }).notNull().default(false),
+    postMessage: integer('post_message', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** JSON ReviewReport of the last run (each kind cut to REVIEW_LIMITS.listMax). */
+    lastResult: text('last_result', { mode: 'json' }).$type<ReviewReport>(),
+    /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-saving. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_reviews_due_idx').on(t.nextRunAt)],
+);
 
 /**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-

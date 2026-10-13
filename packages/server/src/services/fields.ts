@@ -7,17 +7,20 @@ import {
   type CustomField,
   type CustomFieldWithCount,
   type DefineFieldInput,
+  type FieldFilterClause,
   type FieldOption,
+  type FieldValue,
   type UpdateFieldInput,
 } from '@awm/shared';
 import { customFields, taskFieldValues, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { firstUnusedColor } from './labels.js';
 import type { ProjectsService } from './projects.js';
+import { fieldClauseMatch } from './task-fields.js';
 import { liveTask } from './task-queries.js';
 
 export type FieldsService = ReturnType<typeof createFieldsService>;
@@ -97,6 +100,52 @@ export function createFieldsService(
     err.message = `Field not found: ${name} (${names.length ? `available: ${names.join(', ')}` : 'none defined'})`;
     throw err;
   };
+
+  /**
+   * Resolves the MCP `list_tasks` `fields` filter (by field name, option names, any case; archived fields allowed)
+   * to REST-style clauses. NotFoundError for an unknown field / option, InvalidInputError for an expression the
+   * field's type does not take (CONTRACT "Custom fields").
+   */
+  const filterClausesByName = (
+    projectId: string,
+    byName: Record<string, string | number | boolean | string[]>,
+  ): FieldFilterClause[] =>
+    Object.entries(byName).map(([name, raw]) => {
+      const field = mustGetByName(projectId, name);
+      const bad = (why: string) => new InvalidInputError(`Field ${field.name} (${field.type}): ${why}`);
+      let clause: FieldFilterClause;
+      const word = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined;
+      if (word === 'none' || word === 'any') clause = { fieldId: field.id, op: word };
+      else if (isChoiceFieldType(field.type)) {
+        const refs = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : null;
+        if (!refs || refs.length === 0) throw bad('expected an option name, a list of option names, "none" or "any"');
+        const values = refs.map((ref) => {
+          const opt = field.options.find((o) => o.name.toLowerCase() === ref.trim().toLowerCase());
+          if (!opt) {
+            const err = new NotFoundError('Option', ref);
+            err.message = `Field ${field.name}: unknown option "${ref}" (options: ${field.options.map((o) => o.name).join(', ')})`;
+            throw err;
+          }
+          return opt.id;
+        });
+        clause = { fieldId: field.id, op: 'in', values: [...new Set(values)] };
+      } else if (field.type === 'boolean') {
+        const b = typeof raw === 'boolean' ? raw : word === 'true' ? true : word === 'false' ? false : undefined;
+        if (b === undefined) throw bad('expected true, false, "none" or "any"');
+        clause = { fieldId: field.id, op: 'bool', bool: b };
+      } else if (field.type === 'number' || field.type === 'date') {
+        if (typeof raw === 'number') clause = { fieldId: field.id, op: 'range', min: String(raw), max: String(raw) };
+        else if (typeof raw === 'string' && raw.includes('..')) {
+          const [min = '', max = ''] = raw.split('..').map((x) => x.trim());
+          if ((min === '' && max === '') || max.includes('..')) throw bad('a range needs a lower or an upper bound ("min..max")');
+          clause = { fieldId: field.id, op: 'range', ...(min === '' ? {} : { min }), ...(max === '' ? {} : { max }) };
+        } else if (typeof raw === 'string' && field.type === 'date' && raw.trim() !== '') {
+          clause = { fieldId: field.id, op: 'range', min: raw.trim(), max: raw.trim() };
+        } else throw bad(`expected ${field.type === 'number' ? 'a number or "min..max"' : '"YYYY-MM-DD" or "min..max"'}, "none" or "any"`);
+      } else throw bad('only "none" or "any" are supported');
+      fieldClauseMatch(clause, field); // type / bound validation (throws InvalidInputError)
+      return clause;
+    });
 
   /** Live (not archived) fields of the project in position order. */
   const liveOf = (projectId: string): CustomField[] => listPlain(projectId, false);
@@ -197,16 +246,20 @@ export function createFieldsService(
         projectId,
         agentId: actor?.agentId,
         type: 'field.created',
-        payload: { name: row.name, type: row.type },
+        payload: { fieldId: row.id, name: row.name, type: row.type },
       });
       emit(projectId);
       return toField(row);
     });
   }
 
-  /** Drops removed option ids from the field's values; returns the live tasks that lost a value / an option. */
-  function detachOptions(field: CustomField, removed: string[]): number {
-    if (removed.length === 0) return 0;
+  /**
+   * Drops removed option ids from the field's values. Returns how many live tasks lost a value / an option and, for
+   * time travel, the replaced stored value of every task that did (deleted tasks included), by task id.
+   */
+  function detachOptions(field: CustomField, removed: string[]): { live: number; before: Record<string, FieldValue> } {
+    const before: Record<string, FieldValue> = {};
+    if (removed.length === 0) return { live: 0, before };
     const gone = new Set(removed);
     const live = new Set(
       db
@@ -226,17 +279,19 @@ export function createFieldsService(
         if (r.valueText !== null && gone.has(r.valueText)) {
           db.delete(taskFieldValues).where(where).run();
           affected.add(r.taskId);
+          before[r.taskId] = r.valueText;
         }
       } else {
         const cur = r.valueJson ?? [];
         const next = cur.filter((id) => !gone.has(id));
         if (next.length === cur.length) continue;
         affected.add(r.taskId);
+        before[r.taskId] = cur;
         if (next.length === 0) db.delete(taskFieldValues).where(where).run();
         else db.update(taskFieldValues).set({ valueJson: next, updatedAt: ts }).where(where).run();
       }
     }
-    return [...affected].filter((id) => live.has(id)).length;
+    return { live: [...affected].filter((id) => live.has(id)).length, before };
   }
 
   function updateIn(id: string, input: UpdateFieldInput, actor?: Actor): CustomField {
@@ -311,7 +366,8 @@ export function createFieldsService(
       if (changed.length === 0) return cur;
 
       const ts = now();
-      const detachedTasks = detachOptions(cur, removedIds);
+      const detached = detachOptions(cur, removedIds);
+      const detachedTasks = detached.live;
       const hadValues = liveValueCount(id) > 0 || detachedTasks > 0;
 
       const sets = Object.keys(patch).length > 0 ? patch : null;
@@ -327,10 +383,12 @@ export function createFieldsService(
       if (reorder) renumber(reorder, ts);
       const row = toField(getRow(id)!);
 
-      const payload: Record<string, unknown> = { name: row.name, changed };
+      const payload: Record<string, unknown> = { fieldId: id, name: row.name, changed };
       if (archivedNow !== undefined) payload.archived = archivedNow;
       if (removedNames.length > 0) payload.removedOptions = removedNames;
       if (detachedTasks > 0) payload.detachedTasks = detachedTasks;
+      // Undo data (CONTRACT "Time travel"): the replaced stored value of every task that lost a value / an option.
+      if (Object.keys(detached.before).length > 0) payload.before = { values: detached.before };
       deps.activity.record({ projectId: cur.projectId, agentId: actor?.agentId, type: 'field.updated', payload });
       emit(cur.projectId);
       const visible = changed.some((c) => ['name', 'options', 'archived', 'onCard', 'inList'].includes(c));
@@ -355,7 +413,7 @@ export function createFieldsService(
         projectId: cur.projectId,
         agentId: actor?.agentId,
         type: 'field.deleted',
-        payload: { name: cur.name, type: cur.type, valueCount },
+        payload: { fieldId: cur.id, name: cur.name, type: cur.type, valueCount },
       });
       emit(cur.projectId);
       if (valueCount > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });
@@ -378,6 +436,8 @@ export function createFieldsService(
     getByName,
     /** NotFoundError listing the available names for an unknown name. */
     mustGetByName,
+    /** MCP list_tasks `fields` filter: names -> clauses (see the function). */
+    filterClausesByName,
     /** Live (not archived) fields of the project in position order. */
     liveOf,
     /** Every field of the project (archived included) in position order, without counts (no project check). */

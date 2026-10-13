@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   TIME_TRAVEL_SUBTASK_FIELDS,
   TIME_TRAVEL_TASK_FIELDS,
@@ -9,6 +9,9 @@ import {
   TIME_TRAVEL_UNRECOVERABLE_MAX,
   isDodStatus,
   type ActivityType,
+  type CustomField,
+  type FieldType,
+  type FieldValue,
   type Links,
   type ProjectRestoredWebhookData,
   type RestoreKindCounts,
@@ -24,12 +27,24 @@ import {
   type TimeTravelUnrecoverable,
 } from '@awm/shared';
 import { backupDb, backupDir, timestampForFile, uniquePath } from '../db/maintenance.js';
-import { activity, agents, labels, milestones, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import {
+  activity,
+  agents,
+  customFields,
+  labels,
+  milestones,
+  subtasks,
+  taskDependencies,
+  taskFieldValues,
+  taskLabels,
+  tasks,
+} from '../db/schema.js';
 import type { Db } from '../db/index.js';
 import { ConflictError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { FieldsService } from './fields.js';
 import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
 import { diffLinks } from './links.js';
@@ -38,6 +53,14 @@ import { undoData, type NoteVersionsService } from './note-versions.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { dependentIds } from './task-queries.js';
+import {
+  applyFieldChanges,
+  decodeFieldValue,
+  fieldDiffPayload,
+  sameFieldValue,
+  storedFieldValues,
+  type FieldChange,
+} from './task-fields.js';
 import { dodOnStatusChange, dodSummary } from './tasks.js';
 
 // Time travel (CONTRACT "Time travel"): the board of a project at a past moment, rebuilt by undoing the activity
@@ -79,6 +102,8 @@ export interface TaskState {
   priority: string;
   /** Label ids, sorted. */
   labels: string[];
+  /** Stored custom field values of the project's live (not archived) fields, by field id (keys sorted; unset = absent). */
+  fields: Record<string, FieldValue>;
   subtasks: Map<string, SubtaskState>;
   unknown: Set<TimeTravelTaskField>;
 }
@@ -115,6 +140,7 @@ export const UNDO_TYPES = [
   'subtask.restored',
   'milestone.deleted',
   'label.deleted',
+  'field.updated',
 ] as const satisfies readonly ActivityType[];
 
 /**
@@ -127,6 +153,11 @@ const UPDATED_SUBTASK_FIELDS = ['title', 'notes', 'position'] as const;
 const sorted = (ids: Iterable<string>) => [...new Set(ids)].sort();
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+/** `values` with its keys sorted: the canonical form of `TaskState.fields` (compared and hashed as JSON). */
+const canonFields = (values: Record<string, FieldValue>): Record<string, FieldValue> =>
+  Object.fromEntries(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+const isFieldValue = (v: unknown): v is FieldValue =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
 
 /** Reads the project's current state: the starting point of the undo, and "now" of every diff. */
 export function loadBoardState(db: Db, projectId: string): BoardState {
@@ -150,6 +181,7 @@ export function loadBoardState(db: Db, projectId: string): BoardState {
       blockedBy: [],
       priority: t.priority,
       labels: [],
+      fields: {},
       subtasks: new Map(),
       unknown: new Set(),
     });
@@ -189,9 +221,30 @@ export function loadBoardState(db: Db, projectId: string): BoardState {
     .where(eq(tasks.projectId, projectId))
     .all();
   for (const l of tagged) state.get(l.taskId)?.labels.push(l.labelId);
+  // Values of live (not archived) fields only: archived fields hide their values, deleted ones took them along.
+  const values = db
+    .select({
+      taskId: taskFieldValues.taskId,
+      fieldId: taskFieldValues.fieldId,
+      type: customFields.type,
+      valueText: taskFieldValues.valueText,
+      valueNum: taskFieldValues.valueNum,
+      valueJson: taskFieldValues.valueJson,
+    })
+    .from(taskFieldValues)
+    .innerJoin(tasks, eq(tasks.id, taskFieldValues.taskId))
+    .innerJoin(customFields, eq(customFields.id, taskFieldValues.fieldId))
+    .where(and(eq(tasks.projectId, projectId), isNull(customFields.archivedAt)))
+    .all();
+  for (const v of values) {
+    const value = decodeFieldValue(v.type, v);
+    const t = state.get(v.taskId);
+    if (t && value !== null) t.fields[v.fieldId] = value;
+  }
   for (const t of state.values()) {
     t.blockedBy = sorted(t.blockedBy);
     t.labels = sorted(t.labels);
+    t.fields = canonFields(t.fields);
   }
   return state;
 }
@@ -283,14 +336,43 @@ function undoUpdated(
   }
 }
 
+/** Puts a replaced custom field value back on `task` (null / not a value = unset); fields not in `live` are ignored. */
+function undoFieldValue(task: TaskState, fieldId: string, value: unknown, live: ReadonlySet<string> | undefined): void {
+  if (live && !live.has(fieldId)) return;
+  const next = { ...task.fields };
+  if (isFieldValue(value) && !(Array.isArray(value) && value.length === 0)) next[fieldId] = value;
+  else delete next[fieldId];
+  task.fields = canonFields(next);
+}
+
 /**
  * Undoes `rows` (newest first) on `state` in place. Rows about tasks / subtasks missing from the state (purged, or
  * detached by `awm purge`) are skipped. Afterwards edges to tasks outside the state are dropped. `noteBody` resolves
- * the `notesVersionId` of replaced notes (none: such notes become unknown).
+ * the `notesVersionId` of replaced notes (none: such notes become unknown). `liveFieldIds` = the project's live (not
+ * archived) custom fields: values of other fields are never put back (undefined: every field counts).
  */
-export function undoActivity(state: BoardState, rows: Iterable<UndoRow>, noteBody: NoteBodyLookup = () => undefined): void {
+export function undoActivity(
+  state: BoardState,
+  rows: Iterable<UndoRow>,
+  noteBody: NoteBodyLookup = () => undefined,
+  liveFieldIds?: ReadonlySet<string>,
+): void {
   for (const r of rows) {
     const p = r.payload;
+    if (r.type === 'field.updated') {
+      // An option removal cleared values without a task row: `before.values` holds the replaced value per task.
+      const before = isRecord(p.before) && isRecord(p.before.values) ? p.before.values : undefined;
+      if (before && typeof p.fieldId === 'string') {
+        for (const [taskId, value] of Object.entries(before)) {
+          const t = state.get(taskId);
+          if (t) undoFieldValue(t, p.fieldId, value, liveFieldIds);
+        }
+      } else if (typeof p.fieldId !== 'string' && strings(p.removedOptions).length > 0) {
+        // Legacy row (no `fieldId`, no undo data): any task may have lost a value.
+        for (const t of state.values()) t.unknown.add('fields');
+      }
+      continue;
+    }
     if (r.type === 'milestone.deleted') {
       if (typeof p.milestoneId === 'string' && Array.isArray(p.taskIds)) {
         for (const id of strings(p.taskIds)) {
@@ -340,6 +422,12 @@ export function undoActivity(state: BoardState, rows: Iterable<UndoRow>, noteBod
         break;
       case 'task.updated':
         undoUpdated(task, state, UPDATED_TASK_FIELDS, p, noteBody);
+        if (strings(p.changed).includes('fields')) {
+          // `before.fields` names only the changed fields, so it never makes an unknown value set known again.
+          const before = isRecord(p.before) && isRecord(p.before.fields) ? p.before.fields : undefined;
+          if (before) for (const [fieldId, value] of Object.entries(before)) undoFieldValue(task, fieldId, value, liveFieldIds);
+          else task.unknown.add('fields');
+        }
         break;
       case 'task.claimed':
         task.assignedAgentId = typeof p.previousAgentId === 'string' ? p.previousAgentId : null;
@@ -392,8 +480,15 @@ export function undoActivity(state: BoardState, rows: Iterable<UndoRow>, noteBod
 const byOrder = (a: { position: number; createdAt: string; id: string }, b: typeof a) =>
   a.position - b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
-const same = (a: unknown, b: unknown): boolean =>
-  Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b;
+/** Equality of tracked values: arrays element-wise, records (`fields`) key by key with their values compared like that. */
+const same = (a: unknown, b: unknown): boolean => {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => x === b[i]);
+  if (isRecord(a) && isRecord(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]));
+  }
+  return a === b;
+};
 
 type TaskValues = Pick<TaskState, TimeTravelTaskField>;
 type SubtaskValues = Pick<SubtaskState, TimeTravelSubtaskField>;
@@ -419,6 +514,43 @@ export interface RestoreRefs {
   agentIds: ReadonlySet<string>;
   labelIds: ReadonlySet<string>;
   reviewRequired?: boolean;
+  /**
+   * The project's live (not archived) custom fields by id, with their type and current option ids. Absent: every
+   * value is written as it is (no option check).
+   */
+  fields?: ReadonlyMap<string, { type: FieldType; optionIds: ReadonlySet<string> }>;
+}
+
+/**
+ * The custom field values a restore can write for a task whose values were `target` and are `current`: values of
+ * fields that are not live now stay as they are (never written); a value naming an option deleted since cannot come
+ * back (`lost`): a multi_choice value keeps its surviving options (none = unset), a choice field keeps its current
+ * value.
+ */
+function restorableFields(
+  target: Record<string, FieldValue>,
+  current: Record<string, FieldValue>,
+  live: RestoreRefs['fields'],
+): { values: Record<string, FieldValue>; lost: boolean } {
+  if (!live) return { values: target, lost: false };
+  const out: Record<string, FieldValue> = {};
+  let lost = false;
+  for (const [id, value] of Object.entries(current)) if (!live.has(id)) out[id] = value;
+  for (const [id, value] of Object.entries(target)) {
+    const def = live.get(id);
+    if (!def) continue;
+    if (def.type === 'choice' && typeof value === 'string' && !def.optionIds.has(value)) {
+      lost = true;
+      if (current[id] !== undefined) out[id] = current[id];
+    } else if (def.type === 'multi_choice' && Array.isArray(value)) {
+      const survivors = value.filter((o) => def.optionIds.has(o));
+      if (survivors.length < value.length) lost = true;
+      if (survivors.length > 0) out[id] = survivors;
+    } else {
+      out[id] = value;
+    }
+  }
+  return { values: canonFields(out), lost };
 }
 
 /** One entity a restore writes: the fields to set, with their target values. */
@@ -439,9 +571,11 @@ export interface RestorePlan {
  * trash (never hard-deleted); the others get every differing recoverable field back. A field is unrecoverable when
  * the log cannot tell its value at the moment (`unknown`) or that value names something gone (`refs`: a milestone or
  * an agent deleted since); it is left as it is and listed in `unrecoverable`. A label set naming a label deleted since
- * is written back without it (the surviving labels) and listed as `labels` in `unrecoverable` too. Deterministic, so `token` (a hash of the moment,
- * the writes and the current values they overwrite) changes exactly when the planned writes or the values they
- * replace do: an edit made after the preview to a field the restore reverts invalidates the token too.
+ * is written back without it (the surviving labels) and listed as `labels` in `unrecoverable` too; custom field
+ * values naming an option deleted since likewise (`restorableFields`, listed as `fields`). Deterministic, so `token`
+ * (a hash of the moment, the writes and the current values they overwrite) changes exactly when the planned writes
+ * or the values they replace do: an edit made after the preview to a field the restore reverts invalidates the token
+ * too.
  */
 export function planRestore(at: string, target: BoardState, current: BoardState, refs: RestoreRefs): RestorePlan {
   const changes: RestoreChange[] = [];
@@ -463,9 +597,13 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     // `in_review` without the review gate is a status that is gone: the restore never writes it (the task keeps its
     // current status, listed as unrecoverable).
     if (tgt.status === 'in_review' && !refs.reviewRequired && cur.status !== 'in_review') skip.add('status');
+    // Custom field values: an option deleted since cannot come back either (see `restorableFields`).
+    const fieldValues = skip.has('fields') ? null : restorableFields(tgt.fields, cur.fields, refs.fields);
     const listed = lostLabel && !skip.has('labels') ? [...skip, 'labels'] : [...skip];
+    if (fieldValues?.lost) listed.push('fields');
     if (listed.length > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: listed.sort() });
-    const fields = diffFields<TimeTravelTaskField>(lostLabel ? { ...tgt, labels: survivors } : tgt, cur, TIME_TRAVEL_TASK_FIELDS, skip);
+    const writable = { ...tgt, labels: lostLabel ? survivors : tgt.labels, fields: fieldValues?.values ?? tgt.fields };
+    const fields = diffFields<TimeTravelTaskField>(writable, cur, TIME_TRAVEL_TASK_FIELDS, skip);
     if (Object.keys(fields).length > 0) changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
     for (const curSub of [...cur.subtasks.values()].sort(byOrder)) {
       const tgtSub = tgt.subtasks.get(curSub.id);
@@ -593,6 +731,7 @@ export function createTimeTravelService(
   deps: {
     activity: ActivityService;
     agents: AgentsService;
+    fields: FieldsService;
     messages: MessagesService;
     projects: ProjectsService;
     noteVersions: NoteVersionsService;
@@ -633,9 +772,10 @@ export function createTimeTravelService(
   /** The project's state at `at` (target) and now (current), and what a restore can point at, read in one transaction. */
   function states(projectId: string, at: string): { target: BoardState; current: BoardState; refs: RestoreRefs } {
     return db.$client.transaction(() => {
+      const liveFields = deps.fields.liveOf(projectId);
       const current = loadBoardState(db, projectId);
       const target = loadBoardState(db, projectId);
-      undoActivity(target, rowsAfter(projectId, at), deps.noteVersions.body);
+      undoActivity(target, rowsAfter(projectId, at), deps.noteVersions.body, new Set(liveFields.map((f) => f.id)));
       const refs: RestoreRefs = {
         milestoneIds: new Set(
           db.select({ id: milestones.id }).from(milestones).where(eq(milestones.projectId, projectId)).all().map((m) => m.id),
@@ -645,6 +785,7 @@ export function createTimeTravelService(
           db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, projectId)).all().map((l) => l.id),
         ),
         reviewRequired: deps.projects.mustGet(projectId).reviewRequired,
+        fields: new Map(liveFields.map((f) => [f.id, { type: f.type, optionIds: new Set(f.options.map((o) => o.id)) }])),
       };
       return { target, current, refs };
     })();
@@ -751,11 +892,33 @@ export function createTimeTravelService(
   }
 
   /**
+   * The custom field value changes that make the task's values of the live fields `live` equal `target` (stored
+   * form; a field missing from `target` is unset), written inside `ctx.mutate`. Values of other fields are untouched.
+   */
+  function writeFieldValues(taskId: string, target: Record<string, FieldValue>, live: readonly CustomField[], ts: string): FieldChange[] {
+    const stored = storedFieldValues(db, taskId, live.map((f) => f.id));
+    const changes: FieldChange[] = [];
+    for (const field of live) {
+      const row = stored.get(field.id);
+      const from = row ? decodeFieldValue(field.type, row) : null;
+      const to = target[field.id] ?? null;
+      if (!sameFieldValue(from, to)) changes.push({ field, from, to });
+    }
+    applyFieldChanges(db, taskId, changes, ts);
+    return changes;
+  }
+
+  /**
    * Writes one task change (inside `ctx.mutate`); see `restore`. Queues the events of the regular services:
    * `task.changed` for the task, `question.changed` for its open questions when it goes to / comes back from the
    * trash, and `task.changed` for the tasks waiting on it when it enters / leaves the trash or crosses `done`.
    */
-  function applyTask(projectId: string, change: Extract<RestoreChange, { kind: 'task' }>, ts: string): void {
+  function applyTask(
+    projectId: string,
+    change: Extract<RestoreChange, { kind: 'task' }>,
+    liveFields: readonly CustomField[],
+    ts: string,
+  ): void {
     const f = change.fields;
     const cur = db.select().from(tasks).where(eq(tasks.id, change.id)).get()!;
     const rec = (type: ActivityType, payload: Record<string, unknown>) =>
@@ -776,7 +939,10 @@ export function createTimeTravelService(
       rec('task.status_changed', { from: cur.status, to: f.status, ...dodSummary(dodCheck) });
     }
     const updated = UPDATED_TASK_FIELDS.filter((k) => f[k] !== undefined);
-    if (updated.length > 0) {
+    // Custom field values, like a PATCH of `fieldValues`: in the same `task.updated` row (`'fields'`, display diff,
+    // `before.fields`). No required-field check: a restore may clear a required value (like readiness, not checked).
+    const fieldChanges = f.fields !== undefined ? writeFieldValues(cur.id, f.fields, liveFields, ts) : [];
+    if (updated.length > 0 || fieldChanges.length > 0) {
       // Columns of the task row; the label set lives in task_labels (`writeLabels`).
       const columns = updated.filter((k) => k !== 'labels');
       for (const k of columns) Object.assign(set, { [k]: f[k] });
@@ -788,8 +954,17 @@ export function createTimeTravelService(
         labelsPayload = { labels: { added: written.added, removed: written.removed } };
         undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: written.before };
       }
+      let fieldsPayload = {};
+      if (fieldChanges.length > 0) {
+        fieldsPayload = { fields: fieldDiffPayload(fieldChanges) };
+        undo.before = {
+          ...(undo.before as Record<string, unknown> | undefined),
+          fields: Object.fromEntries(fieldChanges.map((c) => [c.field.id, c.from])),
+        };
+      }
       const milestonePayload = f.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: f.milestoneId } } : {};
-      rec('task.updated', { changed: updated, ...labelsPayload, ...milestonePayload, ...undo });
+      const changed: string[] = fieldChanges.length > 0 ? [...updated, 'fields'] : [...updated];
+      rec('task.updated', { changed, ...labelsPayload, ...fieldsPayload, ...milestonePayload, ...undo });
     }
     const links = linksWrite(cur, f);
     if (links) {
@@ -968,8 +1143,9 @@ export function createTimeTravelService(
         check(plan);
         const held = liveAgentTasks(plan, current);
         const ts = now();
+        const liveFields = deps.fields.liveOf(projectId);
         for (const change of plan.changes) {
-          if (change.kind === 'task') applyTask(projectId, change, ts);
+          if (change.kind === 'task') applyTask(projectId, change, liveFields, ts);
           else applySubtask(projectId, change, ts);
         }
         const result: RestoreBoardResult = {
