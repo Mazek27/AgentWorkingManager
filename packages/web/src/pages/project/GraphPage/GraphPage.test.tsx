@@ -21,6 +21,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   requireCriteria: false,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',

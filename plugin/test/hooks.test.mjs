@@ -2079,6 +2079,13 @@ describe('--awm-url', () => {
 });
 
 describe('hooks.json', () => {
+  it('may carry a function-hooks `modules` key next to `hooks` (monitor pane); the module file exists', () => {
+    const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
+    expect(json.modules).toEqual(['./monitor/register.tsx']);
+    expect(existsSync(join(SCRIPTS, '..', json.modules[0]))).toBe(true);
+    expect(Object.keys(json.hooks).length).toBeGreaterThan(0);
+  });
+
   it('every command matches node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs" (awm init template form)', () => {
     const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
     const re = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([\w-]+\.mjs)"$/;
@@ -3099,6 +3106,124 @@ describe('posttool-links PR capture', () => {
 // ---------------------------------------------------------------------------
 // subagent-lifecycle: a subtask + agentId per subagent
 // ---------------------------------------------------------------------------
+
+describe('posttool-links task key fallback', () => {
+  let repoN = 0;
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const PR = 'https://github.com/o/r/pull/12';
+  let repo;
+  let commitOut;
+  let sha;
+
+  /** A temp repo on `branch` with one commit with `message`. */
+  function makeRepo(branch, message = 'feat: add files') {
+    repo = join(awmHome, `keyrepo${++repoN}`);
+    mkdirSync(repo, { recursive: true });
+    git(repo, 'init', '-q', '-b', branch);
+    git(repo, 'config', 'user.email', 'test@example.com');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git(repo, 'add', '.');
+    commitOut = git(repo, 'commit', '-m', message);
+    sha = git(repo, 'rev-parse', 'HEAD');
+  }
+  const commitPayload = (sid, over = {}) => ({
+    session_id: sid,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tu1',
+    cwd: repo,
+    tool_input: { command: 'git commit -m "feat: add files"' },
+    tool_response: { stdout: commitOut, stderr: '', interrupted: false, isImage: false },
+    ...over,
+  });
+  const prPayload = (sid, command, over = {}) => ({
+    session_id: sid,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tu2',
+    cwd: repo,
+    tool_input: { command },
+    tool_response: { stdout: `${PR}\n`, stderr: '', interrupted: false, isImage: false },
+    ...over,
+  });
+
+  it('commit on a key branch without a session task links to the key', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('k1', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', commitPayload('k1'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
+    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt'] });
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: linked commit ${sha.slice(0, 7)} and 1 file(s) to task AWM-12 (no add_links needed for it).`,
+    );
+  });
+
+  it('a [AWM-12] marker in the commit message wins over the branch key', async () => {
+    makeRepo('feat/awm-99-x', 'fix: thing [AWM-12]');
+    writeState('k2', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', commitPayload('k2'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
+  });
+
+  it('gh pr create: key from --title, from --head, and from the branch', async () => {
+    makeRepo('main');
+    writeState('k3', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    routes['POST /api/tasks/ORB-7/links'] = () => [200, task()];
+    const res = await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --title "AWM-12: x" --body y'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: linked PR #12 to task AWM-12.');
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --fill --head feat/orb-7-y'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/ORB-7/links']);
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('k3', "gh pr create -t 'AWM-12 fix' -b y"));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
+  });
+
+  it('boundary negatives: no key -> no request', async () => {
+    makeRepo('main');
+    writeState('k4', { agentId: 'a1' });
+    await runHook('posttool-links.mjs', prPayload('k4', 'gh pr create --title "fooAWM-12x" --body AWM-12'));
+    await runHook('posttool-links.mjs', prPayload('k4', 'gh pr create --title "AWM-012: x"'));
+    expect(requests).toHaveLength(0);
+    makeRepo('feat/awm-12x');
+    await runHook('posttool-links.mjs', commitPayload('k4'));
+    expect(requests).toHaveLength(0);
+  });
+
+  it('an unknown key (404) is swallowed', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('k5', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [404, { error: 'Task not found' }];
+    const res = await runHook('posttool-links.mjs', commitPayload('k5'));
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+
+  it('the session task wins over the branch key', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('k6', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', commitPayload('k6'));
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+  });
+
+  it('hooks.keyLinks false turns the fallback off', async () => {
+    makeRepo('feat/awm-12-x');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { keyLinks: false } }));
+    writeState('k7', { agentId: 'a1' });
+    await runHook('posttool-links.mjs', commitPayload('k7'));
+    await runHook('posttool-links.mjs', prPayload('k7', 'gh pr create --title "AWM-12: x"'));
+    expect(requests).toHaveLength(0);
+  });
+});
 
 describe('subagent-lifecycle', () => {
   const SUB = 'agent-0123456789abcdef';

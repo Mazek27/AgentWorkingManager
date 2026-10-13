@@ -56,6 +56,10 @@ import {
   SprintCarryOverSchema,
   SetScheduleInput,
   STATUSES,
+  SEARCH_KINDS,
+  SEARCH_MARK_END,
+  SEARCH_MARK_START,
+  SearchQuery,
   SetTemplateInput,
   type Schedule,
   TEMPLATE_STEPS_MAX,
@@ -195,6 +199,9 @@ const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, crea
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
+
+/** recall: characters kept of each handoff / decision text in a hit's context. */
+const RECALL_CONTEXT_CHARS = 600;
 
 const ok = (data: Record<string, unknown>): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(data) }],
@@ -1317,6 +1324,58 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             decidedAt: d.decidedAt,
           })),
         };
+      }),
+  );
+
+  register(
+    'recall',
+    {
+      title: 'Recall earlier work',
+      description:
+        'Searches the whole board (tasks, handoffs, notes, decisions, documents, messages) for earlier work on a topic: use it to find ' +
+        'what was done, decided or left open before, instead of reading through messages. Semantic + keyword search; falls back to ' +
+        'keyword-only search when embeddings are off (mode "fts"). Returns { mode, hits: [{ kind, taskKey, taskId, taskTitle, taskStatus, ' +
+        'projectName, title, snippet, date, fromName?, context? }] }; context holds the handoff { changed, remaining } or the decision { number, title, status, decision }.',
+      inputSchema: {
+        query: z.string().trim().min(1).max(200).describe('What to look for, in plain words (a topic, a question, a keyword, a task key).'),
+        projectId: Id.optional().describe('Only this project; omit to search every project you can access.'),
+        kinds: z.array(z.enum(SEARCH_KINDS)).optional().describe(`Only these kinds (${SEARCH_KINDS.join(', ')}); omit for all.`),
+        limit: z.number().int().min(1).max(20).optional().describe('Max hits (default 8).'),
+        ...agentIdField,
+      },
+    },
+    ({ query, projectId, kinds, limit, agentId }) =>
+      runAsync(async () => {
+        touch(agentId);
+        if (projectId) access.assertResource('project', projectId);
+        const q = SearchQuery.parse({ q: query, mode: 'hybrid', ...(kinds?.length ? { kinds } : {}), ...(projectId ? { projectId } : {}), limit: limit ?? 8 });
+        const result = await services.search.searchHybrid(q, access.visibleProjectIds());
+        const clean = (t: string) => t.replaceAll(SEARCH_MARK_START, '**').replaceAll(SEARCH_MARK_END, '**');
+        const cut = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+        const hits = result.results.map((h) => {
+          let context: Record<string, unknown> | undefined;
+          if (h.kind === 'handoff' && h.taskId) {
+            const s = tasks.get(h.taskId, { activityLimit: 0 })?.summary;
+            if (s) context = { changed: cut(s.changed, RECALL_CONTEXT_CHARS), remaining: cut(s.remaining, RECALL_CONTEXT_CHARS) };
+          } else if (h.kind === 'decision') {
+            const d = decisions.get(h.id);
+            if (d) context = { number: d.number, title: d.title, status: d.status, decision: cut(d.decision, RECALL_CONTEXT_CHARS) };
+          }
+          return {
+            kind: h.kind,
+            taskKey: h.taskKey ?? null,
+            taskId: h.taskId,
+            taskTitle: h.taskTitle,
+            taskStatus: h.taskStatus,
+            projectName: h.projectName,
+            title: clean(h.title),
+            snippet: clean(h.snippet),
+            date: h.date ?? null,
+            ...(h.fromName ? { fromName: h.fromName } : {}),
+            ...(context ? { context } : {}),
+          };
+        });
+        return { mode: result.mode, hits };
       }),
   );
 

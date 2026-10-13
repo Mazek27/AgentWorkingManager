@@ -24,6 +24,7 @@ const project: Project = {
   requireCriteria: false,
   visibility: 'open',
   prMergeAction: 'none',
+  prKeyMatch: true,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };

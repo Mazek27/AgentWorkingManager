@@ -24,7 +24,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -781,7 +781,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromAgentId null = a human, fromName = their user name or null: follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
-    '11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them (projectNotes / decisions in register_agent or the session context; get_project_notes / list_decisions when truncated). Project-wide decisions (architecture, technology, a convention chosen over alternatives): propose_decision (title, context, decision, consequences, taskId; supersedes = number of the accepted ADR it replaces), the human accepts or rejects it; do not wait, never contradict an accepted one (propose a superseding one). Smaller conventions: set_project_notes mode "append" (one or two sentences; not task progress).',
+    '11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them (projectNotes / decisions in register_agent or the session context; get_project_notes / list_decisions when truncated). Project-wide decisions (architecture, technology, a convention chosen over alternatives): propose_decision (title, context, decision, consequences, taskId; supersedes = number of the accepted ADR it replaces), the human accepts or rejects it; do not wait, never contradict an accepted one (propose a superseding one). Smaller conventions: set_project_notes mode "append" (one or two sentences; not task progress). Before planning, designing or deciding (and when you need earlier context), call recall with the topic (query, optional kinds) instead of reading through messages, and re-use what earlier handoffs and decisions say.',
     '12. Descriptions, notes (task, subtask, add_note), summary changed/remaining and release_task notes are Markdown (GFM, rendered on the board): short paragraphs, "-" lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths/commands/ids/SHAs, fenced code blocks for multi-line code/output; titles stay plain text.',
     `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
     "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
@@ -1170,9 +1170,13 @@ export function prNumberFrom(text) {
   return m ? m[1] : '';
 }
 
-/** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
+/**
+ * Task reference from a marker in a commit message or command: `[awm:<taskId>]` (the id) or `[AWM-12]` (a task key,
+ * returned as written; the server resolves id or key), or ''.
+ */
 export function commitMarker(message) {
-  const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(String(message ?? ''));
+  const text = String(message ?? '');
+  const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(text) || /\[([A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8})\]/.exec(text);
   return m ? m[1] : '';
 }
 

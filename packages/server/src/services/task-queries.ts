@@ -27,6 +27,7 @@ import {
   type HandoffBrief,
   type Links,
   type PrChecks,
+  type PrSource,
   type PrState,
   type PrStatus,
   type Question,
@@ -64,6 +65,7 @@ import {
   taskDocuments,
   taskLabels,
   taskRelations,
+  taskPrSources,
   taskTemplates,
   tasks,
   users,
@@ -396,6 +398,30 @@ const prChecksRollup = sql<PrChecks | null>`CASE WHEN ${hasPrs} THEN (SELECT CAS
   MAX(CASE ps.checks WHEN 'failure' THEN 3 WHEN 'pending' THEN 2 WHEN 'success' THEN 1 ELSE 0 END)
   WHEN 3 THEN 'failure' WHEN 2 THEN 'pending' WHEN 1 THEN 'success' WHEN 0 THEN 'none' END
   ${linkedPrRows} AND ps.state IN ('open', 'draft')) END`;
+
+/**
+ * Link sources of the PRs still linked to the task (CONTRACT "Links"): rows without `removed_at` whose URL is in
+ * `prs`, in `prs` order. A PR without a row is `manual` and has no entry.
+ */
+export function prSourcesOf(db: Db, taskId: string, prs: string[]): PrSource[] {
+  if (prs.length === 0) return [];
+  const rows = db
+    .select({
+      url: taskPrSources.url,
+      source: taskPrSources.source,
+      matchedKey: taskPrSources.matchedKey,
+      matchedIn: taskPrSources.matchedIn,
+      linkedAt: taskPrSources.linkedAt,
+    })
+    .from(taskPrSources)
+    .where(and(eq(taskPrSources.taskId, taskId), isNull(taskPrSources.removedAt)))
+    .all();
+  const byUrl = new Map(rows.map((r) => [r.url, r]));
+  return prs.flatMap((url) => {
+    const row = byUrl.get(url);
+    return row ? [row] : [];
+  });
+}
 
 /**
  * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, the PR rollup, childCounts, the
