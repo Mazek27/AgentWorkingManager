@@ -307,6 +307,11 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'view.created': 'new views',
   'view.updated': 'view edits',
   'view.deleted': 'deleted views',
+  'sprint.created': 'new sprints',
+  'sprint.updated': 'sprint edits',
+  'sprint.started': 'started sprints',
+  'sprint.completed': 'completed sprints',
+  'sprint.deleted': 'deleted sprints',
 };
 
 const STATUS_WORDS: Record<Status, string> = {

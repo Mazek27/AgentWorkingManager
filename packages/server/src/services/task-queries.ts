@@ -47,6 +47,7 @@ import {
   milestones,
   noteEntries,
   questions,
+  sprints,
   subtasks,
   taskDependencies,
   taskDocuments,
@@ -753,6 +754,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.epic
       ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
       : undefined,
+    filter.sprint === undefined
+      ? undefined
+      : filter.sprint === 'none'
+        ? isNull(tasks.sprintId)
+        : filter.sprint === 'active'
+          ? // No active sprint: the subquery is NULL and `=` matches nothing.
+            sql`${tasks.sprintId} = (SELECT ${sprints.id} FROM ${sprints} WHERE ${sprints.projectId} = ${projectId} AND ${sprints.state} = 'active')`
+          : eq(tasks.sprintId, filter.sprint),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.due === undefined ? undefined : dueMatch(filter.due, filter.today),
