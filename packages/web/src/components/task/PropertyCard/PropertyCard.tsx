@@ -1,26 +1,33 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, SUBTASK_MODELS, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
-import { ModelChip } from '@/components/common/ModelChip';
+import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { LabelChip } from '@/components/labels/LabelChip';
+import { ModelsValue } from '@/components/task/ModelsValue';
 import { taskStatusOptions } from '@/components/task/statusOptions';
 import { SprintSelect } from '@/components/sprints/SprintSelect';
 import { DueChip } from '@/components/tasks/DueChip';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
+import { MilestoneChip } from '@/components/tasks/MilestoneChip';
+import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
+import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { liveFields, valueOf } from '@/lib/fields/fields';
 import { localToday, shortDate } from '@/lib/tasks/dueDate';
 import { labelOptions } from '@/lib/tasks/labels';
+import { modelMix } from '@/lib/tasks/modelMix';
+import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
+import { EditableValue } from './EditableValue';
 import { RelationsValue } from '@/components/task/RelationsValue';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
@@ -79,6 +86,17 @@ function milestoneOptions(milestones: readonly Milestone[], current: string | nu
   return options;
 }
 
+/** Name of the task's sprint (null = backlog); a sprint the project no longer lists is "Unknown sprint". */
+function sprintName(sprints: readonly SprintWithStats[], id: string | null): string | null {
+  if (!id) return null;
+  return sprints.find((s) => s.id === id)?.name ?? 'Unknown sprint';
+}
+
+/** Muted resting text of an empty property. */
+function None({ children = 'none' }: { children?: ReactNode }) {
+  return <span className="text-muted">{children}</span>;
+}
+
 /** Label options: the project's labels (by name) and the task's own labels when they are not among them. */
 function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelRef[]) {
   const extra = current.filter((l) => !labels.some((p) => p.id === l.id));
@@ -86,10 +104,11 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
 }
 
 /**
- * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Due date
- * (date input + Clear, with the due chip while open and dated), Assignee (+ Unassign), Blocked by
- * (+ Add dependency), Blocks, Related (relates to / duplicate chips + add), Milestone, Sprint, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
- * change goes through a callback, so it renders statically in tests.
+ * Task properties in the aside of the task page (spec 3.6, design V04): Status, Priority, Estimate (+ Actual time), Due,
+ * Assignee (+ Unassign), Blocked by (+ Add dependency), Parent, Blocks, Related, Milestone, Sprint, Labels, custom
+ * fields, Models, GitHub issue and Updated, as rows divided by hairlines. Status .. Labels rest as their chips (status
+ * badge, `P1` + High, `est L · 3h40`, due chip + date, milestone / sprint / label chips) and open their editor on
+ * click (`EditableValue`). Pure: every change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
   task,
@@ -120,9 +139,9 @@ export function PropertyCard({
   github,
   error,
 }: PropertyCardProps) {
-  // One chip per model with subtasks (`opus ×2`); subtasks without a model are not listed.
-  const modelCounts = SUBTASK_MODELS.map((m) => [m, task.subtasks.filter((st) => st.model === m).length] as const).filter(([, n]) => n > 0);
-  const dueDate = task.status !== 'done' ? task.dueDate : null;
+  const showModels = modelMix(task.subtasks).length > 0;
+  const milestone = task.milestoneId ? (milestones.find((m) => m.id === task.milestoneId)?.name ?? 'Unknown milestone') : null;
+  const sprint = sprintName(sprints, task.sprintId);
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
   const showSprint = !!onSprintChange && (sprints.length > 0 || !!task.sprintId);
   const showLabels = labels.length > 0 || task.labels.length > 0;
@@ -138,22 +157,48 @@ export function PropertyCard({
   return (
     <Card className="px-4 py-1.5" data-testid="property-card">
       <PropertyRow label={label('Status', 'task-status')}>
-        <Select
+        <EditableValue
           id="task-status"
-          className={`font-semibold ${STATUS_STYLE[task.status].text}`}
-          value={task.status}
-          options={taskStatusOptions(reviewRequired || task.status === 'in_review')}
+          name="status"
           disabled={pending}
-          onValueChange={onStatusChange}
-        />
+          editor={
+            <Select
+              id="task-status"
+              className={`font-semibold ${STATUS_STYLE[task.status].text}`}
+              value={task.status}
+              options={taskStatusOptions(reviewRequired || task.status === 'in_review')}
+              disabled={pending}
+              onValueChange={onStatusChange}
+            />
+          }
+        >
+          <StatusBadge status={task.status} />
+        </EditableValue>
       </PropertyRow>
 
       <PropertyRow label={label('Priority', 'task-priority')}>
-        <PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />
+        <EditableValue
+          id="task-priority"
+          name="priority"
+          disabled={pending}
+          editor={<PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />}
+        >
+          <PriorityBadge priority={task.priority} showNormal />
+          <span className="ml-1 text-[12px] text-fg-body">{PRIORITY_STYLE[task.priority].label}</span>
+        </EditableValue>
       </PropertyRow>
 
       <PropertyRow label={label('Estimate', 'task-estimate')}>
-        <EstimateSelect id="task-estimate" value={task.estimate ?? null} disabled={pending || !onEstimateChange} onValueChange={(e) => onEstimateChange?.(e)} />
+        <EditableValue
+          id="task-estimate"
+          name="estimate"
+          disabled={pending || !onEstimateChange}
+          editor={
+            <EstimateSelect id="task-estimate" value={task.estimate ?? null} disabled={pending} onValueChange={(e) => onEstimateChange?.(e)} />
+          }
+        >
+          {task.estimate != null ? <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes ?? null} /> : <None />}
+        </EditableValue>
       </PropertyRow>
 
       {/* `!= null`: a server from before 0033_estimates (blue/green overlap) omits the field. */}
@@ -170,30 +215,34 @@ export function PropertyCard({
         </PropertyRow>
       )}
 
-      {modelCounts.length > 0 && (
-        <PropertyRow label={label('Models')} align="start">
-          <span className="flex flex-wrap justify-end gap-1" data-testid="task-models">
-            {modelCounts.map(([m, n]) => (
-              <ModelChip key={m} model={m} count={n} />
-            ))}
-          </span>
-        </PropertyRow>
-      )}
-
-      <PropertyRow label={label('Due date', 'task-due')} align="start">
-        <div className="flex min-w-0 flex-col items-end gap-1">
-          <DueDateInput
-            id="task-due"
-            size="xs"
-            value={task.dueDate ?? null}
-            disabled={pending || !onDueDateChange}
-            onValueChange={(d) => onDueDateChange?.(d)}
-          />
-          <span className="flex items-center gap-1.5">
-            <DueChip task={task} />
-            {dueDate && <span className="text-xs text-muted">{shortDate(dueDate, localToday(now))}</span>}
-          </span>
-        </div>
+      <PropertyRow label={label('Due', 'task-due')}>
+        <EditableValue
+          id="task-due"
+          name="due date"
+          disabled={pending || !onDueDateChange}
+          editor={(done) => (
+            <DueDateInput
+              id="task-due"
+              size="xs"
+              value={task.dueDate ?? null}
+              disabled={pending}
+              onValueChange={(d) => {
+                onDueDateChange?.(d);
+                // Clear removes the focused button: nothing would blur, so end editing here.
+                if (d === null) done();
+              }}
+            />
+          )}
+        >
+          {task.dueDate ? (
+            <>
+              <DueChip task={task} />
+              <span className="ml-1 text-[12px] text-muted">{shortDate(task.dueDate, localToday(now))}</span>
+            </>
+          ) : (
+            <None />
+          )}
+        </EditableValue>
       </PropertyRow>
 
       <PropertyRow label={label('Assignee')}>
@@ -238,54 +287,78 @@ export function PropertyCard({
 
       {showMilestone && (
         <PropertyRow label={label('Milestone', 'task-milestone')}>
-          <Select
+          <EditableValue
             id="task-milestone"
-            className="max-w-[14rem]"
-            value={task.milestoneId ?? ''}
-            options={milestoneOptions(milestones, task.milestoneId)}
+            name="milestone"
             disabled={pending}
-            onValueChange={(v) => onMilestoneChange(v || null)}
-          />
+            editor={
+              <Select
+                id="task-milestone"
+                className="max-w-[14rem]"
+                value={task.milestoneId ?? ''}
+                options={milestoneOptions(milestones, task.milestoneId)}
+                disabled={pending}
+                onValueChange={(v) => onMilestoneChange(v || null)}
+              />
+            }
+          >
+            {milestone ? <MilestoneChip name={milestone} /> : <None />}
+          </EditableValue>
         </PropertyRow>
       )}
 
       {showSprint && (
         <PropertyRow label={label('Sprint', 'task-sprint')}>
-          <SprintSelect
+          <EditableValue
             id="task-sprint"
-            mode="assign"
-            className="max-w-[14rem]"
-            sprints={sprints}
-            value={task.sprintId ?? ''}
+            name="sprint"
             disabled={pending}
-            onValueChange={(v) => onSprintChange?.(v || null)}
-          />
+            editor={
+              <SprintSelect
+                id="task-sprint"
+                mode="assign"
+                className="max-w-[14rem]"
+                sprints={sprints}
+                value={task.sprintId ?? ''}
+                disabled={pending}
+                onValueChange={(v) => onSprintChange?.(v || null)}
+              />
+            }
+          >
+            {sprint ? (
+              <Badge tone="neutral" className="max-w-[10rem] truncate">
+                {sprint}
+              </Badge>
+            ) : (
+              <None>Backlog</None>
+            )}
+          </EditableValue>
         </PropertyRow>
       )}
 
       {showLabels && (
         <PropertyRow label={label('Labels', 'task-labels')} align="start">
-          <div className="flex min-w-0 flex-col items-end gap-1.5">
-            {task.labels.length > 0 && (
-              <div className="flex flex-wrap justify-end gap-1">
-                {task.labels.map((l) => (
-                  <LabelChip key={l.id} label={l} />
-                ))}
-              </div>
-            )}
-            <MultiSelect
-              id="task-labels"
-              aria-label="Labels"
-              size="sm"
-              className="w-auto max-w-[14rem]"
-              options={taskLabelOptions(labels, task.labels).map((o) => ({ ...o, disabled: pending }))}
-              value={task.labels.map((l) => l.id)}
-              onValueChange={onLabelsChange}
-              placeholder="Add labels"
-              summary={() => 'Edit labels'}
-              disabled={pending}
-            />
-          </div>
+          <EditableValue
+            id="task-labels"
+            name="labels"
+            disabled={pending}
+            editor={
+              <MultiSelect
+                id="task-labels"
+                aria-label="Labels"
+                size="sm"
+                className="w-auto max-w-[14rem]"
+                options={taskLabelOptions(labels, task.labels).map((o) => ({ ...o, disabled: pending }))}
+                value={task.labels.map((l) => l.id)}
+                onValueChange={onLabelsChange}
+                placeholder="Add labels"
+                summary={() => 'Edit labels'}
+                disabled={pending}
+              />
+            }
+          >
+            {task.labels.length > 0 ? task.labels.map((l) => <LabelChip key={l.id} label={l} />) : <None />}
+          </EditableValue>
         </PropertyRow>
       )}
 
@@ -314,10 +387,16 @@ export function PropertyCard({
         </PropertyRow>
       ))}
 
+      {showModels && (
+        <PropertyRow label={label('Models')} align="start">
+          <ModelsValue subtasks={task.subtasks} />
+        </PropertyRow>
+      )}
+
       {github !== undefined && <PropertyRow label={label('GitHub issue')}>{github}</PropertyRow>}
 
       <PropertyRow label={label('Updated')}>
-        <RelativeTime iso={task.updatedAt} now={now} />
+        <RelativeTime iso={task.updatedAt} now={now} className="text-[12px] text-muted" />
       </PropertyRow>
 
       <MutationError error={error} className="py-2" />
