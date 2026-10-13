@@ -41,6 +41,8 @@ describe('UserProjects', () => {
     expect(html).toContain('href="/projects/p-alpha/settings#access"');
     expect(html).toContain('href="/projects/p-beta/settings#access"');
     expect(html).toContain('owner</span>');
+    expect(html).toContain('opacity-70');
+    expect(html).toContain('bg-accent-chip');
     expect(html.indexOf('Alpha')).toBeLessThan(html.indexOf('Beta'));
   });
 
@@ -48,6 +50,8 @@ describe('UserProjects', () => {
     const list = ['A', 'B', 'C', 'D', 'E'].map((n) => membership(n));
     const html = renderStatic(<UserProjects user={user('member')} memberships={list} />);
     expect(html).toContain('+2');
+    expect(html).toContain('text-muted');
+    expect(html).not.toContain('shadow-[inset');
     expect(html).toContain('data-tip="D, E"');
     expect(html).not.toContain('href="/projects/p-d/settings#access"');
   });

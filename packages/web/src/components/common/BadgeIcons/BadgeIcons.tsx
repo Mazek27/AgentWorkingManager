@@ -66,6 +66,35 @@ export function FlagIcon({ className }: IconProps) {
   );
 }
 
+/** Restricted project. */
+export function LockIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <rect x="2.2" y="5.4" width="7.6" height="5" rx="1.2" stroke="currentColor" strokeWidth="1.3" fill="none" />
+      <path d="M4 5.4V4a2 2 0 0 1 4 0v1.4" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Open project. */
+export function GlobeIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <circle cx="6" cy="6" r="4.8" stroke="currentColor" strokeWidth="1.3" fill="none" />
+      <path d="M1.2 6h9.6M6 1.2c1.6 1.5 1.6 7.1 0 9.6M6 1.2c-1.6 1.5-1.6 7.1 0 9.6" stroke="currentColor" strokeWidth="1.1" fill="none" />
+    </svg>
+  );
+}
+
+/** Accepted. */
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M2.4 6.3l2.4 2.4 4.8-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Filled bars (of 3) per model tier. */
 export const MODEL_TIER_BARS: Record<SubtaskModel, 1 | 2 | 3> = { opus: 3, sonnet: 2, haiku: 1 };
 
