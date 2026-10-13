@@ -148,6 +148,7 @@ function LiveBoard() {
                   labels={pt.labels.data}
                   milestones={pt.milestones.data}
                   fields={pt.fields.data}
+                  sprints={sprints.data}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}
