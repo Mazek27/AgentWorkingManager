@@ -111,7 +111,8 @@ export function GraphPage() {
   });
 
   const title = (id: string) => all?.find((t) => t.id === id)?.title ?? pending?.titles[id] ?? '';
-  const ref = (id: string) => `'#${id} ${title(id)}'`;
+  const keyOf = (id: string) => all?.find((t) => t.id === id)?.key ?? null;
+  const ref = (id: string) => `'${keyOf(id) ?? `#${id}`} ${title(id)}'`;
   const save = () => {
     if (!pending) return;
     // From the current list, not the drop-time snapshot: an SSE refresh may have changed the dependent's blockedBy.
@@ -191,14 +192,14 @@ export function GraphPage() {
         />
       )}
       {all && layout.nodes.length > 0 && (
-        <Card className="p-3">
+        <Card className="p-0">
           <div aria-busy={stale} className={stale ? 'opacity-50' : undefined}>
-          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} onPick={pick} />
+          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} pickFromKey={picking ? keyOf(picking.from) : null} onPick={pick} />
           </div>
         </Card>
       )}
       {layout.unlinked.length > 0 && (
-        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} onPick={pick} />
+        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} pickFromKey={picking ? keyOf(picking.from) : null} onPick={pick} />
       )}
       <DragLine drag={drag} />
 
