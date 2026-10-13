@@ -32,6 +32,8 @@ The base covers all linked work of the task, also the commits of earlier session
 
 4. **Definition of Done.** Use `dod` from the script; when it is empty, use the project's `definitionOfDone` (`register_agent` / `get_task` result or the "Definition of done" lines of the session-start context). List every item as `- [ ] <text> #<id>` and say which ones were actually verified in this session and how (a test run, a command, a file you read). Only those ids go into `dodConfirmed`; never confirm an item you did not verify. Test evidence from the AWM hooks counts as verified: when this session got `AWM: tests green (...). Definition-of-Done item(s) #a, #b can be confirmed ...` (test hook) or `Test evidence: ...; confirm #a, #b in dodConfirmed.` (Stop hook) for this task, put those ids in `dodConfirmed`, unless a later test run of the task failed. For the unverified ones, offer to verify them now.
 
+   **Acceptance criteria.** List `openCriteria` (unticked texts from the script) as `- [ ] <text>`. Tick each one you verified in this session with `update_criterion` (`done: true`; the ids come from `get_task`'s `criteria`), and never tick one you did not check. Explain the others in `remaining` or with `add_note`. An empty `openCriteria` means nothing to do.
+
 5. **Uncommitted changes.** If `uncommitted` is non-empty, warn the user ("N files are not committed: ...") and offer to commit first (then `add_links` the commit and run the script again). The summary should describe committed work.
 
 6. **Approval.** Show the draft (`changed`, `files`, `remaining`, the DoD checklist with the ids you will confirm) and wait for the user's approval or edits. With `--yes`, skip this question and continue.
