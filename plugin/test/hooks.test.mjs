@@ -1745,6 +1745,46 @@ describe('todo-sync', () => {
 // ---------------------------------------------------------------------------
 
 describe('stop-reminder', () => {
+  describe('review gate hint on the handoff reminder', () => {
+    const allDone = { subtaskCounts: { total: 2, todo: 0, in_progress: 0, done: 2, blocked: 0 } };
+    const on = { enabled: true, review: { enabled: true, steps: ['push', 'pr'] } };
+    const stopAt = (sid, extra = {}) => runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, cwd: tmpdir(), ...extra });
+
+    it('adds the hint when the review is required and not ok', async () => {
+      writeState('rg1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', gates: on });
+      routes['GET /api/tasks/t1'] = () => [200, task({ ...allDone, gateCheck: { review: { verdict: 'fail', sha: 'a'.repeat(40), dirty: false } } })];
+      const r = await stopAt('rg1');
+      expect(r.json.reason).toContain("The project's review gate is on: run /awm:awm-review first (state: failed), fix the review: subtasks, then write the handoff.");
+    });
+
+    it('state none without a recorded review; still once per task', async () => {
+      writeState('rg2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', gates: on });
+      routes['GET /api/tasks/t1'] = () => [200, task(allDone)];
+      const first = await stopAt('rg2');
+      expect(first.json.reason).toContain('(state: none)');
+      const second = await stopAt('rg2');
+      expect(second.json?.reason ?? '').not.toContain('review gate');
+    });
+
+    it('no hint when the review is ok, off, or the gates are off or unknown', async () => {
+      const okRecord = { review: { verdict: 'pass', sha: 'a'.repeat(40), dirty: false } };
+      const cases = [
+        ['rg3', on, okRecord],
+        ['rg4', { enabled: true, review: { enabled: false } }, undefined],
+        ['rg5', { enabled: false, review: { enabled: true } }, undefined],
+        ['rg6', { enabled: true }, undefined],
+        ['rg7', undefined, undefined],
+      ];
+      for (const [sid, gates, gateCheck] of cases) {
+        writeState(sid, { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', ...(gates ? { gates } : {}) });
+        routes['GET /api/tasks/t1'] = () => [200, task({ ...allDone, ...(gateCheck ? { gateCheck } : {}) })];
+        const r = await stopAt(sid);
+        expect(r.json.reason, sid).toContain('are done but the task is still in_progress');
+        expect(r.json.reason, sid).not.toContain('review gate');
+      }
+    });
+  });
+
   it('blocks once for a stale in_progress task, then stays quiet', async () => {
     writeState('s8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
     routes['GET /api/tasks/t1'] = () => [200, task({ activity: [{ createdAt: minutesAgo(25) }, { createdAt: minutesAgo(40) }] })];

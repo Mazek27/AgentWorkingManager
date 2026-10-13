@@ -36,6 +36,7 @@ import {
   versionChanges,
 } from './lib.mjs';
 import { inboxAdvice } from './agent-types.mjs';
+import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
 import { inboxDigestMin, loadSettings } from './settings.mjs';
 import { digest, fileList } from './lib/transcript-digest.mjs';
 
@@ -95,7 +96,7 @@ async function currentTask(sessionId, state, inSubagent) {
 }
 
 /** Sentence asking for the handoff when every subtask is done but the task is still open (once per task), or ''. */
-function handoffReason(sessionId, state, task, turn = null) {
+function handoffReason(sessionId, state, task, turn = null, cwd = process.cwd()) {
   const c = task.subtaskCounts;
   if (!c || !(c.total > 0) || c.done !== c.total) return '';
   if (state.handoffRemindedTaskId === task.id) return '';
@@ -104,8 +105,32 @@ function handoffReason(sessionId, state, task, turn = null) {
     `AWM: all ${c.total} subtasks of task #${task.id} '${task.title}' are done but the task is still in_progress. ` +
     'If it is finished, call update_task status "done" with summary {changed, files, remaining} (and dodConfirmed for the ' +
     'Definition-of-Done items you verified; status "in_review" instead of "done" when the project requires review); ' +
-    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}${uncommitted(turn)}`
+    `otherwise add_subtasks for the remaining work. Then stop.${testEvidence(state, task.id)}${uncommitted(turn)}${reviewHint(state, task, cwd)}`
   );
+}
+
+/**
+ * ` The project's review gate is on: run /awm:awm-review first (state: <s>), ...` when the cached gates require the
+ * second-model review and the task's recorded review is not ok; '' otherwise (no gates, git unavailable: fail-open).
+ */
+function reviewHint(state, task, cwd) {
+  try {
+    const gates = state.gates;
+    if (!gates || gates.enabled !== true || !gates.review || gates.review.enabled !== true) return '';
+    let sha = null;
+    let dirty = false;
+    try {
+      sha = headSha(cwd);
+      dirty = isDirty(cwd);
+    } catch {
+      sha = null;
+    }
+    const rs = reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty);
+    if (rs === 'ok') return '';
+    return ` The project's review gate is on: run /awm:awm-review first (state: ${rs}), fix the review: subtasks, then write the handoff.`;
+  } catch {
+    return '';
+  }
 }
 
 /** ` Uncommitted edits this turn (a, b): commit them or list them in remaining.` from the digest, or ''. */
@@ -192,11 +217,11 @@ async function versionReason(sessionId, state, cwd) {
 }
 
 /** The task reason: the handoff request first, else the no-step reminder, else the quiet-task reminder, or ''. */
-async function taskReason(sessionId, state, staleMs, inSubagent, turn) {
+async function taskReason(sessionId, state, staleMs, inSubagent, turn, cwd) {
   const task = await currentTask(sessionId, state, inSubagent);
   if (!task) return '';
   return (
-    handoffReason(sessionId, state, task, turn) ||
+    handoffReason(sessionId, state, task, turn, cwd) ||
     noStepReason(sessionId, state, task, turn) ||
     staleReason(sessionId, state, task, staleMs, turn)
   );
@@ -309,7 +334,7 @@ await main(async (input) => {
 
   const turn = turnDigest(sessionId, state, input, input.cwd || process.cwd());
   const reasons = [
-    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id), turn),
+    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id), turn, input.cwd || process.cwd()),
     await followUpReason(sessionId, state, live),
     await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state, input.cwd || process.cwd()),
