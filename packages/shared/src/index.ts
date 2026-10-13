@@ -2131,6 +2131,8 @@ export const CreatedTaskRefSchema = z.object({
   /** The item's `key`, when it had one. */
   key: z.string().optional(),
   id: Id,
+  /** The created task's key (`AWM-12`, CONTRACT "Task keys"); `key` above is the batch-local item key. */
+  taskKey: z.string().nullish(),
   title: z.string(),
   status: StatusSchema,
   position: z.number().int(),
