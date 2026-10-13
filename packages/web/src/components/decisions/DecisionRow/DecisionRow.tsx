@@ -51,7 +51,7 @@ export function DecisionRow({
 
   return (
     <li id={decisionAnchor(d.number)} className="scroll-mt-5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-[11px]">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 py-2.5 text-[13px]">
         <Badge tone="neutral" mono ring>
           {decisionLabel(d.number)}
         </Badge>
