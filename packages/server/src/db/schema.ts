@@ -1,4 +1,4 @@
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
@@ -6,6 +6,7 @@ import {
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
+  FIELD_TYPES,
   LABEL_COLORS,
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
@@ -25,6 +26,7 @@ import {
   type DodItem,
   type Effort,
   type Estimate,
+  type FieldOption,
   type NotificationReason,
   type NotifyKind,
   type SprintCompletedStats,
@@ -180,6 +182,64 @@ export const labels = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('labels_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Per-project custom field definitions (CONTRACT "Custom fields"). `name` is COLLATE NOCASE in the DDL (unique per
+ * project case-insensitively). `type` is immutable; `options` (JSON FieldOption[]) is set for choice types only.
+ * `archived_at` set = archived (values kept, hidden, not settable).
+ */
+export const customFields = sqliteTable(
+  'custom_fields',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: FIELD_TYPES }).notNull(),
+    options: text('options', { mode: 'json' }).$type<FieldOption[]>().notNull().$defaultFn(() => []),
+    onCard: integer('on_card', { mode: 'boolean' }).notNull().default(false),
+    inList: integer('in_list', { mode: 'boolean' }).notNull().default(false),
+    filterable: integer('filterable', { mode: 'boolean' }).notNull().default(false),
+    required: integer('required', { mode: 'boolean' }).notNull().default(false),
+    /** 1-based order inside the project. */
+    position: integer('position').notNull(),
+    archivedAt: text('archived_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_fields_project_name_uq').on(t.projectId, t.name),
+    index('custom_fields_project_pos_idx').on(t.projectId, t.position),
+  ],
+);
+
+/**
+ * One set custom field value of a task (no row = unset). Exactly one value column per type: `value_text` for text,
+ * date (`YYYY-MM-DD`) and choice (the option id); `value_num` for number and boolean (0 / 1); `value_json` for
+ * multi-choice (JSON option ids, in option order). Kept while the task is in the trash; cascades on purge / field
+ * delete. Text values of live fields are indexed for search by triggers (kind `field`).
+ */
+export const taskFieldValues = sqliteTable(
+  'task_field_values',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    fieldId: text('field_id')
+      .notNull()
+      .references(() => customFields.id, { onDelete: 'cascade' }),
+    valueText: text('value_text'),
+    valueNum: real('value_num'),
+    valueJson: text('value_json', { mode: 'json' }).$type<string[]>(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.fieldId] }),
+    index('task_field_values_text_idx').on(t.fieldId, t.valueText),
+    index('task_field_values_num_idx').on(t.fieldId, t.valueNum),
+  ],
 );
 
 export const agents = sqliteTable(

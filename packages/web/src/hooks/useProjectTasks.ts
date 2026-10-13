@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Status } from '@awm/shared';
-import { useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
+import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   NO_COUNTS,
@@ -76,6 +76,7 @@ export function useProjectTasks({
   };
   const milestones = useMilestones(projectId);
   const labels = useLabels(projectId);
+  const fields = useFields(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
     [milestones.data],
@@ -156,6 +157,8 @@ export function useProjectTasks({
     archivableCount: archivable,
     milestones,
     milestoneNames,
+    /** The project's custom field definitions (card / row chips via `FieldDefsContext`). */
+    fields,
     /** The project's labels (the "Labels" filter). */
     labels,
     trash,

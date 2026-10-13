@@ -9,6 +9,7 @@ import { EditorSection } from '@/components/settings/EditorSection';
 import { ExportSection } from '@/components/settings/ExportSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
+import { FieldsSection } from '@/components/settings/FieldsSection';
 import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { LabelsSection } from '@/components/settings/LabelsSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
@@ -52,6 +53,7 @@ export function SettingsPage() {
         <AgentCleanupSection key={project.id} project={project} />
         <TemplatesSection projectId={project.id} />
         <LabelsSection projectId={project.id} />
+        <FieldsSection projectId={project.id} />
         <SchedulesSection projectId={project.id} />
         <WebhooksSection projectId={project.id} />
         <NotificationsSection projectId={project.id} />

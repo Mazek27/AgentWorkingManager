@@ -48,6 +48,7 @@ const GROUP_OF: Record<string, string> = {
   decision: 'Project',
   label: 'Project',
   view: 'Project',
+  field: 'Project',
   user: 'Users',
   invite: 'Users',
 };
@@ -323,6 +324,9 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'label.created': 'new labels',
   'label.updated': 'label edits',
   'label.deleted': 'deleted labels',
+  'field.created': 'new fields',
+  'field.updated': 'field edits',
+  'field.deleted': 'deleted fields',
   'view.created': 'new views',
   'view.updated': 'view edits',
   'view.deleted': 'deleted views',

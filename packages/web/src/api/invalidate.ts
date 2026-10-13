@@ -109,6 +109,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Open task pages show label names / colours (a rename, recolour or delete makes them stale).
       inv(['task']);
       break;
+    case 'field.changed':
+      inv(keys.fields(ev.projectId));
+      break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
       inv(keys.webhooks(ev.projectId));
