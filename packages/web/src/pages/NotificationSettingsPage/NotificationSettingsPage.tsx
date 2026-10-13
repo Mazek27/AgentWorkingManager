@@ -2,7 +2,6 @@ import { useMe, useNotificationSettings } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { PageHeader } from '@/components/common/PageHeader';
-import { SectionCard } from '@/components/common/SectionCard';
 import { BrowserNotificationSettings } from '@/components/notifications/BrowserNotificationSettings';
 import { EmailAddressCard } from '@/components/notifications/EmailAddressCard';
 import { GlobalNotificationCard } from '@/components/notifications/GlobalNotificationCard';
@@ -35,13 +34,11 @@ export function NotificationSettingsPage() {
         </>
       )}
       {!me.isPending && (
-        <SectionCard
-          id="browser"
-          title="This browser"
+        <BrowserNotificationSettings
+          showKinds={!signedIn}
+          variant="card"
           intro={signedIn ? 'Desktop notifications, sound and Web Push on this device. Which events notify is chosen above.' : undefined}
-        >
-          <BrowserNotificationSettings showKinds={!signedIn} />
-        </SectionCard>
+        />
       )}
       {signedIn && <EmailAddressCard />}
     </div>
