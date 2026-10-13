@@ -109,6 +109,7 @@ awm backup   [-o, --out <file>] [--db <path>] [--force]
 awm import   <file> [--db <path>] [-p, --port <n>] [-y, --yes]
 awm purge    (--older-than <days> | --all) [--project <name|id>] [--dry-run] [--db <path>]
 awm user add <name> [--role admin|member|viewer] [--url <board>] [--db <path>]   (prints the login link once)
+awm user invite [--role admin|member|viewer] [--project <name...>] [--email <addr>] [--url <board>] [--db <path>]   (prints a single-use invite link once)
 awm user list | link <name> | deactivate <name> | activate <name>   [--db <path>]
 awm user grant <name> <project> [--role member|owner] | revoke <name> <project> | access <project> [--visibility open|restricted]   [--db <path>]
 awm task list    [--status <s>] [--all] [--json]          [--project <name|id>] [--url <url>]
