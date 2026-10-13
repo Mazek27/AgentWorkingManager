@@ -44,4 +44,30 @@ describe('NotificationSettingsPage', () => {
     expect(html).toContain('This browser');
     expect(html).toContain('<legend');
   });
+
+  describe('Webhook column availability', () => {
+    const render = (s: MyNotificationSettings) =>
+      renderStatic(<NotificationSettingsPage />, {
+        data: [
+          [keys.me(), signedIn],
+          [keys.notificationSettings(), s],
+          [keys.projects(), [{ id: 'p1', name: 'Alpha' }]],
+        ],
+      });
+    const webhookBtn = (html: string) => /<button[^>]*aria-label="Task done via Webhook"[^>]*>/.exec(html)?.[0] ?? '';
+
+    it('is disabled with the reason when the user has no personal webhook', () => {
+      const html = render({ ...settings, personalWebhookProjectIds: [] });
+      expect(webhookBtn(html)).toContain('disabled=""');
+      expect(html).toContain('No personal webhook yet');
+    });
+
+    it('is enabled when the user has one, or when the server omits the field', () => {
+      for (const s of [{ ...settings, personalWebhookProjectIds: ['p1'] }, settings]) {
+        const html = render(s);
+        expect(webhookBtn(html)).not.toContain('disabled=""');
+        expect(html).not.toContain('No personal webhook yet');
+      }
+    });
+  });
 });
