@@ -61,6 +61,8 @@ const task = {
   actualSource: null,
   subtaskActualMinutes: {},
   subtaskCounts: { total: 2, todo: 0, in_progress: 1, done: 1, blocked: 0 },
+  criteria: [],
+  criteriaCounts: { total: 0, done: 0 },
   assignedAgent: agent,
   blockedBy: ['a'],
   isReady: true,
@@ -262,7 +264,7 @@ describe('TaskPage (static)', () => {
   it('offers Duplicate next to Edit, not in the trash', () => {
     const html = render(task);
     expect(html).toContain(' Duplicate</button>');
-    expect(html).toContain('data-tip="Create a todo copy of this task with its subtasks (no notes, links or assignee)"');
+    expect(html).toContain('data-tip="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)"');
     expect(render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail)).not.toContain('Duplicate');
   });
 

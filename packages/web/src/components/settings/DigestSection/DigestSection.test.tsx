@@ -17,6 +17,7 @@ const project: Project = {
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
   reviewRequired: false,
+  requireCriteria: false,
   gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   visibility: 'open',

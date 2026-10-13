@@ -21,6 +21,7 @@ const project: Project = {
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
+  requireCriteria: false,
   visibility: 'open',
   prMergeAction: 'none',
   gates: DEFAULT_PROJECT_GATES,
