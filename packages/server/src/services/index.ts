@@ -15,6 +15,7 @@ import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -42,6 +43,7 @@ export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -121,7 +123,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
   const push = createPushService(ctx);
-  const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
+  const githubClient = config.github ?? createGitHubClient();
+  const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
+  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient);
   return {
     projects,
     agents,
@@ -149,6 +153,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    prKeySync,
     users,
     push,
   };

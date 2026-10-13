@@ -17,6 +17,7 @@ import {
   type EffortTotals,
   type HandoffBrief,
   type Links,
+  type PrSource,
   type Question,
   type QuestionStatus,
   type Status,
@@ -44,6 +45,7 @@ import {
   taskDependencies,
   taskDocuments,
   taskLabels,
+  taskPrSources,
   taskTemplates,
   tasks,
   users,
@@ -296,6 +298,30 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
       .where(eq(tasks.id, taskId))
       .get() ?? { files: [], commits: [], prs: [] }
   );
+}
+
+/**
+ * Link sources of the PRs still linked to the task (CONTRACT "Links"): rows without `removed_at` whose URL is in
+ * `prs`, in `prs` order. A PR without a row is `manual` and has no entry.
+ */
+export function prSourcesOf(db: Db, taskId: string, prs: string[]): PrSource[] {
+  if (prs.length === 0) return [];
+  const rows = db
+    .select({
+      url: taskPrSources.url,
+      source: taskPrSources.source,
+      matchedKey: taskPrSources.matchedKey,
+      matchedIn: taskPrSources.matchedIn,
+      linkedAt: taskPrSources.linkedAt,
+    })
+    .from(taskPrSources)
+    .where(and(eq(taskPrSources.taskId, taskId), isNull(taskPrSources.removedAt)))
+    .all();
+  const byUrl = new Map(rows.map((r) => [r.url, r]));
+  return prs.flatMap((url) => {
+    const row = byUrl.get(url);
+    return row ? [row] : [];
+  });
 }
 
 /**

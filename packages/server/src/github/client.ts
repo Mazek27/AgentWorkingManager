@@ -23,12 +23,16 @@ export type UpstreamCode =
   | 'unreachable'
   | 'upstream';
 
-/** UpstreamError raised by the client, with a machine-readable `code` (per-issue vs fatal errors on import). */
+/**
+ * UpstreamError raised by the client, with a machine-readable `code` (per-issue vs fatal errors on import).
+ * `retryAt` (epoch ms): for `rate_limit`, when GitHub said the limit resets (`x-ratelimit-reset` / `retry-after`).
+ */
 export class GitHubError extends UpstreamError {
   constructor(
     message: string,
     readonly code: UpstreamCode,
     status: 502 | 503 = 502,
+    readonly retryAt?: number,
   ) {
     super(message, status);
     this.name = 'GitHubError';
@@ -241,13 +245,19 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     if ((res.status === 403 || res.status === 429) && (remaining === '0' || res.headers.has('retry-after'))) {
       const reset = Number(res.headers.get('x-ratelimit-reset'));
       const retryAfter = Number(res.headers.get('retry-after'));
+      const retryAt =
+        remaining === '0' && Number.isFinite(reset) && reset > 0
+          ? reset * 1000
+          : Number.isFinite(retryAfter) && retryAfter > 0
+            ? Date.now() + retryAfter * 1000
+            : undefined;
       const when =
         remaining === '0' && Number.isFinite(reset) && reset > 0
           ? `resets at ${new Date(reset * 1000).toISOString()}`
           : Number.isFinite(retryAfter) && retryAfter > 0
             ? `retry after ${retryAfter} s`
             : 'try again later';
-      return new GitHubError(`GitHub rate limit, ${when}`, 'rate_limit');
+      return new GitHubError(`GitHub rate limit, ${when}`, 'rate_limit', 502, retryAt);
     }
     switch (res.status) {
       case 401:

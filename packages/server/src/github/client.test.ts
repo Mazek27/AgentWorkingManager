@@ -244,7 +244,12 @@ describe('GitHub client', () => {
       const limited = fakeFetch(() => jsonRes({ message: `rate ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }));
       const e1 = (await client({ fetch: limited.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
       expect(e1.code).toBe('rate_limit');
+      expect(e1.retryAt).toBe(1_800_000_000_000);
       expect(e1.message).not.toContain(TOKEN);
+      const slow = fakeFetch(() => jsonRes({ message: 'slow down' }, 429, { 'retry-after': '60' }));
+      const before = Date.now();
+      const e3 = (await client({ fetch: slow.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      expect(e3.retryAt).toBeGreaterThanOrEqual(before + 60_000);
       const missing = fakeFetch(() => jsonRes({ message: 'Not Found' }, 404));
       const e2 = (await client({ fetch: missing.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
       expect(e2.code).toBe('not_found');
