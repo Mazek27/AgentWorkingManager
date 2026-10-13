@@ -10,6 +10,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'fields', label: 'Custom fields' },
   { id: 'schedules', label: 'Recurring tasks' },
   { id: 'webhooks', label: 'Webhooks' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'digest', label: 'Project digest' },
   { id: 'github', label: 'GitHub' },
   { id: 'export', label: 'Export and trash' },

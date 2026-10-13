@@ -24,7 +24,7 @@ const render = (me: AuthMe, list: User[] = [admin, ola, gone]) =>
 
 describe('UsersPage', () => {
   it('an admin gets the add form and row actions; the bootstrap user has none', () => {
-    const html = render({ user: admin, authRequired: true, canManageUsers: true });
+    const html = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false });
     expect(html).toContain('aria-label="Add user"');
     expect(html).toContain('aria-label="Role of Ola"');
     expect(html).not.toContain('aria-label="Role of admin"');
@@ -36,7 +36,7 @@ describe('UsersPage', () => {
   });
 
   it('a member sees the list read-only', () => {
-    const html = render({ user: ola, authRequired: true, canManageUsers: false });
+    const html = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
     expect(html).not.toContain('aria-label="Add user"');
     expect(html).not.toContain('New login link');
     expect(html).not.toContain('Deactivate');
@@ -47,7 +47,7 @@ describe('UsersPage', () => {
     const html = renderStatic(<UsersPage />, {
       data: [
         [keys.users(), [admin, ola]],
-        [keys.me(), { user: admin, authRequired: true, canManageUsers: true }],
+        [keys.me(), { user: admin, authRequired: true, canManageUsers: true, canInvite: false }],
         [
           keys.memberships(),
           [{ userId: 'u2', projectId: 'p9', projectName: 'Beta', role: 'owner' }],
@@ -61,8 +61,16 @@ describe('UsersPage', () => {
   });
 
   it('shows the empty state without users', () => {
-    const html = render({ user: null, authRequired: false, canManageUsers: true }, []);
+    const html = render({ user: null, authRequired: false, canManageUsers: true, canInvite: false }, []);
     expect(html).toContain('No named users yet');
     expect(html).toContain('aria-label="Add user"');
+  });
+
+  it('shows the Invites section only when the caller can invite', () => {
+    const off = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
+    expect(off).not.toContain('aria-label="Invites"');
+    const on = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: true });
+    expect(on).toContain('aria-label="Invites"');
+    expect(on).toContain('aria-label="Invite user"');
   });
 });

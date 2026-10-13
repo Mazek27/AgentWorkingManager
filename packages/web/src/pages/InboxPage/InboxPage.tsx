@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAgents, useMe, useOverview, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
+import { useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
+import { NotificationFeed } from '@/components/notifications/NotificationFeed';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
@@ -25,7 +29,12 @@ export function InboxPage() {
   const projectFilter = params.get('project');
   const me = useMe();
   const meId = me.data?.user?.id ?? null;
-  const forMe = params.get('for') === 'me' && meId !== null;
+  const signedIn = meId !== null;
+  const forMe = params.get('for') === 'me' && signedIn;
+  const [view, setView] = useSearchParamState<'questions' | 'notifications'>('tab', (raw) => (raw === 'notifications' ? 'notifications' : 'questions'), {
+    default: 'questions',
+  });
+  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
@@ -84,8 +93,8 @@ export function InboxPage() {
   const allowReview = reviewTasks.length > 0 || tab === 'review' || allProjects.some((p) => p.reviewRequired === true);
 
 
-  return (
-    <div className="-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen">
+  const questionsView = (
+    <div className={signedIn ? 'flex flex-wrap' : '-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen'}>
       <QuestionList
         tab={tab}
         onTab={setTab}
@@ -163,6 +172,30 @@ export function InboxPage() {
             </div>
           )}
         </section>
+      )}
+    </div>
+  );
+
+  // Anonymous viewers keep the two-pane question inbox as it was: no tab strip, no notifications.
+  if (!signedIn) return questionsView;
+  return (
+    <div className="-mx-4 -my-5 md:-mx-7 md:-my-6 md:min-h-screen">
+      <Tabs value={view} onValueChange={(v) => setView(v === 'notifications' ? 'notifications' : 'questions')} className="px-5 pt-5 md:px-8">
+        <TabsList variant="underline" aria-label="Inbox">
+          <TabsTrigger variant="underline" value="questions">
+            Questions
+          </TabsTrigger>
+          <TabsTrigger variant="underline" value="notifications">
+            {unreadNotifications > 0 ? `Notifications · ${unreadNotifications}` : 'Notifications'}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {view === 'notifications' ? (
+        <div className="pt-5">
+          <NotificationFeed />
+        </div>
+      ) : (
+        questionsView
       )}
     </div>
   );
