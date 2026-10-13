@@ -37,4 +37,5 @@ export * from './notifications';
 export * from './invites';
 export * from './mail';
 export * from './meta';
+export * from './comments';
 export * from './workers';
