@@ -421,6 +421,60 @@ for (const [cmd, active] of [
     .action(async (name: string, opts: { db?: string }) => runUser(opts.db, (m, users) => m.userSetActive(users, name, active)));
 }
 
+/** Runs an access command (grant / revoke / access) on the database file. */
+async function runAccess(dbOpt: string | undefined, fn: (m: typeof import('./cli/user-cmd.js'), s: import('./services/index.js').Services) => import('./cli/user-cmd.js').UserCmdResult) {
+  const m = await import('./cli/user-cmd.js');
+  const { defaultDbPath } = await import('./db/index.js');
+  const result = m.runServicesCommand(dbOpt ?? defaultDbPath(), (s) => fn(m, s));
+  for (const line of result.lines) (result.exitCode === 0 ? console.log : console.error)(line);
+  process.exitCode = result.exitCode;
+}
+
+user
+  .command('grant')
+  .description('Add a user to a project or change their project role (CONTRACT "Project access")')
+  .argument('<name>', 'user name')
+  .argument('<project>', 'project name')
+  .option('--role <role>', 'member | owner', 'member')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (name: string, project: string, opts: { role: string; db?: string }) => {
+    let role;
+    try {
+      role = (await import('./cli/user-cmd.js')).parseProjectRole(opts.role);
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 2;
+      return;
+    }
+    await runAccess(opts.db, (m, s) => m.userGrant(s, name, project, role));
+  });
+
+user
+  .command('revoke')
+  .description("Remove a user's membership of a project")
+  .argument('<name>', 'user name')
+  .argument('<project>', 'project name')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (name: string, project: string, opts: { db?: string }) => runAccess(opts.db, (m, s) => m.userRevoke(s, name, project)));
+
+user
+  .command('access')
+  .description('Show a project\'s visibility and members; --visibility switches it')
+  .argument('<project>', 'project name')
+  .option('--visibility <visibility>', 'open | restricted')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (project: string, opts: { visibility?: string; db?: string }) => {
+    let visibility: import('@awm/shared').ProjectVisibility | undefined;
+    try {
+      if (opts.visibility !== undefined) visibility = (await import('./cli/user-cmd.js')).parseVisibility(opts.visibility);
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 2;
+      return;
+    }
+    await runAccess(opts.db, (m, s) => m.userAccess(s, project, visibility));
+  });
+
 /** REST-client commands: usage errors exit 2 (not commander's 1), like an unreachable server. */
 const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 : 2);
 

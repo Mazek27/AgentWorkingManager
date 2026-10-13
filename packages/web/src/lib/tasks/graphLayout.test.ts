@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DEPENDENCIES } from '@awm/shared';
+import { MAX_DEPENDENCIES, type TaskRelationEdge } from '@awm/shared';
 import { graphTask as task } from '@/test/graphFixtures';
 import {
   GRAPH_PAD,
@@ -17,6 +17,7 @@ import {
   keyConnectStep,
   layoutGraph,
   orderLayers,
+  relationPath,
 } from './graphLayout';
 
 /** Edge crossings between consecutive layers (edges spanning more layers are ignored). */
@@ -300,5 +301,57 @@ describe('keyConnectStep', () => {
 
   it('cancels when the picked task is picked again', () => {
     expect(keyConnectStep({ from: 'a' }, 'a')).toEqual({ next: null });
+  });
+});
+
+describe('layoutGraph relations', () => {
+  const rel = (taskId: string, relatedTaskId: string, kind: TaskRelationEdge['kind'] = 'relates'): TaskRelationEdge => ({
+    taskId,
+    relatedTaskId,
+    kind,
+    createdAt: '2026-10-09T00:00:00.000Z',
+  });
+  const tasks = [task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('x'), task('y')];
+
+  it('leaves layers, dependency edges and the critical path unchanged', () => {
+    const plain = layoutGraph(tasks, { showDone: false });
+    const withRel = layoutGraph(tasks, { showDone: false, relations: [rel('a', 'c'), rel('c', 'x', 'duplicates')] });
+    const strip = (l: typeof plain) => ({
+      layers: l.nodes.filter((n) => ['a', 'b', 'c'].includes(n.id)).map((n) => [n.id, n.layer, n.critical]),
+      edges: l.edges,
+    });
+    expect(strip(withRel)).toEqual(strip(plain));
+    expect(withRel.relationEdges.map((r) => [r.from, r.to, r.kind])).toEqual([
+      ['a', 'c', 'relates'],
+      ['c', 'x', 'duplicates'],
+    ]);
+  });
+
+  it('makes a relation-only task a node in layer 0 instead of an unlinked row', () => {
+    const l = layoutGraph(tasks, { showDone: false, relations: [rel('x', 'a')] });
+    expect(l.nodes.find((n) => n.id === 'x')?.layer).toBe(0);
+    expect(l.unlinked.map((t) => t.id)).toEqual(['y']);
+    expect(layoutGraph(tasks, { showDone: false }).unlinked.map((t) => t.id)).toEqual(['x', 'y']);
+  });
+
+  it('does not draw a relation to a hidden task nor count it as a hidden edge', () => {
+    const list = [task('a'), task('d', { status: 'done' }), task('b', { blockedBy: ['a'] })];
+    const g = buildGraph(list, { showDone: false, relations: [rel('a', 'd')] });
+    expect(g.hidden.size).toBe(0);
+    const l = layoutGraph(list, { showDone: false, relations: [rel('a', 'd')] });
+    expect(l.relationEdges).toEqual([]);
+    expect(l.nodes.find((n) => n.id === 'a')?.hiddenEdges).toBe(0);
+  });
+
+  it('uses an arc inside one layer and a curve between layers', () => {
+    const cross = relationPath({ x: 12, y: 12 }, { x: 316, y: 12 });
+    expect(cross).toBe(`M ${12 + NODE_W} ${12 + NODE_H / 2} C ${12 + NODE_W + 48} ${12 + NODE_H / 2}, ${316 - 48} ${12 + NODE_H / 2}, 316 ${12 + NODE_H / 2}`);
+    expect(relationPath({ x: 316, y: 12 }, { x: 12, y: 12 })).toBe(cross);
+    const x = 12 + NODE_W;
+    const arc = relationPath({ x: 12, y: 100 }, { x: 12, y: 12 });
+    expect(arc).toBe(`M ${x} ${12 + NODE_H / 2} C ${x + 40} ${12 + NODE_H / 2}, ${x + 40} ${100 + NODE_H / 2}, ${x} ${100 + NODE_H / 2}`);
+    const l = layoutGraph(tasks, { showDone: false, relations: [rel('x', 'a'), rel('a', 'c')] });
+    expect(l.relationEdges[0]!.path).toMatch(new RegExp(`C ${GRAPH_PAD + NODE_W + 40} `));
+    expect(l.relationEdges[1]!.path).not.toBe(l.relationEdges[0]!.path);
   });
 });

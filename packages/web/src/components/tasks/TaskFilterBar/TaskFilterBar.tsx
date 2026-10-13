@@ -10,6 +10,7 @@ import {
   hasLabelFilter,
   type FilterChange,
   type FilterCounts,
+  type UiDueFilter,
   type UiFilters,
 } from '@/lib/tasks/taskFilters';
 import { showTrashToggle } from '@/lib/tasks/trash';
@@ -40,6 +41,13 @@ const ROLE_FILTER_OPTIONS = roleFilterOptions();
 const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
   { value: 'position', label: 'Sort: board order' },
   { value: 'priority', label: 'Sort: priority' },
+  { value: 'due', label: 'Sort: due date' },
+];
+const DUE_OPTIONS: { value: UiDueFilter; label: string }[] = [
+  { value: '', label: 'Any due date' },
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'soon', label: 'Due soon' },
+  { value: 'none', label: 'No due date' },
 ];
 
 /**
@@ -48,7 +56,8 @@ const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
  * archived", which lists archived tasks too; "Epics only", while the project has epics; "Trash N"); row 2 = text
  * search, agent, milestone (when the project has any), epic (All tasks / Top-level only / each epic; when the project
  * has epics, CONTRACT "Parent tasks (epics)"), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
- * names one), the assignee's role (when an agent has a role or the URL names one), the sort (board order / priority), last-updated date range and "Clear filters"
+ * names one), the assignee's role (when an agent has a role or the URL names one), the due date (any / overdue / due
+ * soon / none), the sort (board order / priority / due date), last-updated date range and "Clear filters"
  * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
@@ -230,6 +239,14 @@ export function TaskFilterBar({
             options={ROLE_FILTER_OPTIONS}
           />
         )}
+        <Select
+          aria-label="Due"
+          size="sm"
+          className={FILTER_SELECT}
+          value={filters.due}
+          onValueChange={(due) => onChange({ due })}
+          options={DUE_OPTIONS}
+        />
         {!hideSort && (
           <Select
             aria-label="Sort"

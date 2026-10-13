@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 30 as const;
+export const AWM_PROTOCOL_VERSION = 31 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -74,8 +74,11 @@ export type Priority = z.infer<typeof PrioritySchema>;
 export const DEFAULT_PRIORITY: Priority = 'p2';
 /** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
 export const WIP_LIMIT_MAX = 100;
-/** Paged task list order: board order (`position`) or `priority`, then board order. */
-export const TASK_SORTS = ['position', 'priority'] as const;
+/**
+ * Paged task list order: board order (`position`), `priority` (then board order) or `due` (due date ascending, tasks
+ * without one last, then board order).
+ */
+export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
@@ -272,6 +275,14 @@ export function projectRoots(p: { rootPath: string | null; rootPaths?: readonly 
   return out;
 }
 
+/**
+ * Project access (CONTRACT "Project access"): `open` = every user of the board sees the project (the default and the
+ * behaviour before per-project access); `restricted` = only its members (`project_members`) and admins.
+ */
+export const PROJECT_VISIBILITIES = ['open', 'restricted'] as const;
+export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
+export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
+
 // ---------------------------------------------------------------------------
 // Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
 // ---------------------------------------------------------------------------
@@ -381,6 +392,8 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: ProjectVisibilitySchema,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -564,6 +577,23 @@ export type ChildCounts = z.infer<typeof ChildCountsSchema>;
 export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
 export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Task and milestone due dates. */
+export const DueDate = z.iso.date();
+/**
+ * A task is "due soon" when it is open and `today <= dueDate <= today + DUE_SOON_DAYS` (CONTRACT "Due dates");
+ * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
+ */
+export const DUE_SOON_DAYS = 2;
+
+const DUE_DAY_MS = 86_400_000;
+/** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
+export const utcDay = (nowMs: number = Date.now()): string => new Date(nowMs).toISOString().slice(0, 10);
+/** `date` (`YYYY-MM-DD`) plus `days` calendar days (negative = back); UTC arithmetic, no DST effects. */
+export const addDays = (date: string, days: number): string => utcDay(Date.parse(`${date}T00:00:00Z`) + days * DUE_DAY_MS);
+/** Whole calendar days from `from` to `to` (`YYYY-MM-DD`; positive when `to` is later). */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DUE_DAY_MS);
+
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
@@ -605,6 +635,8 @@ export const TaskSchema = z.object({
    * parent). MCP results omit it while null.
    */
   parentId: Id.nullable(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
+  dueDate: DueDate.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -682,6 +714,7 @@ export const VIEW_QUERY_KEYS = [
   'archived',
   'parent',
   'epic',
+  'due',
   'sort',
   'group',
 ] as const;
@@ -740,6 +773,24 @@ export const MAX_DEPENDENCIES = 20;
 
 /** Max nesting of parent tasks (CONTRACT "Parent tasks (epics)"), in levels: a top-level task is level 1. */
 export const MAX_TASK_DEPTH = 5;
+
+/**
+ * Kinds of a non-blocking task relation (CONTRACT "Task relations"): `relates` (symmetric) or `duplicates` (stored from
+ * the duplicate to the original).
+ */
+export const TASK_RELATION_KINDS = ['relates', 'duplicates'] as const;
+export const TaskRelationKindSchema = z.enum(TASK_RELATION_KINDS);
+export type TaskRelationKind = z.infer<typeof TaskRelationKindSchema>;
+
+/** A relation as seen from one task: `relates`, `duplicates` (this task is the duplicate) or `duplicatedBy`. */
+export const TASK_RELATION_SIDES = ['relates', 'duplicates', 'duplicatedBy'] as const;
+export const TaskRelationSideSchema = z.enum(TASK_RELATION_SIDES);
+export type TaskRelationSide = z.infer<typeof TaskRelationSideSchema>;
+
+/** Max live relations per task (either direction, any kind). */
+export const MAX_RELATIONS_PER_TASK = 50;
+/** Max targets per `link_tasks` / `unlink_tasks` call. */
+export const MAX_RELATION_TARGETS = 20;
 
 /**
  * A task list item (REST task lists, the trash, MCP `list_tasks`, `register_agent` claimableTasks): the task without
@@ -849,6 +900,11 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'project.member_added',
+  'project.member_removed',
+  'project.member_role_changed',
+  'project.visibility_changed',
+  'task.relations_changed',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -971,6 +1027,13 @@ export const TaskRefSchema = z.object({
 });
 export type TaskRef = z.infer<typeof TaskRefSchema>;
 
+/** A related task on the detail (CONTRACT "Task relations"): the other task plus the relation seen from this task. */
+export const TaskRelationRefSchema = TaskRefSchema.extend({
+  relation: TaskRelationSideSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationRef = z.infer<typeof TaskRelationRefSchema>;
+
 // ---------------------------------------------------------------------------
 // Project notes (durable project memory, CONTRACT "Project notes")
 // ---------------------------------------------------------------------------
@@ -1085,8 +1148,8 @@ export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
 /** Milestone name: free text, trimmed; unique per project case-insensitively. */
 export const MilestoneName = z.string().trim().min(1).max(80);
-/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. */
-export const MilestoneDueDate = z.iso.date();
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Same schema as the task `DueDate`. */
+export const MilestoneDueDate = DueDate;
 
 export const MilestoneSchema = z.object({
   id: Id,
@@ -1687,6 +1750,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   blockedByTasks: z.array(TaskRefSchema),
   /** Dependents: tasks that wait on this one. */
   blocks: z.array(TaskRefSchema),
+  /**
+   * Non-blocking relations with live tasks (CONTRACT "Task relations"): relates first, then duplicates (the original),
+   * then duplicatedBy; by createdAt within each.
+   */
+  relations: z.array(TaskRelationRefSchema),
   /** Questions to the human about this task, newest first. */
   questions: z.array(QuestionSchema),
   /**
@@ -1716,6 +1784,78 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   children: z.array(TaskRefSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Task relations (CONTRACT "Task relations")
+// ---------------------------------------------------------------------------
+
+/**
+ * One stored relation (`GET /api/projects/:id/relations`, the Graph tab). `relates`: taskId is the side it was created
+ * from; `duplicates`: taskId is the duplicate and relatedTaskId the original.
+ */
+export const TaskRelationEdgeSchema = z.object({
+  taskId: Id,
+  relatedTaskId: Id,
+  kind: TaskRelationKindSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationEdge = z.infer<typeof TaskRelationEdgeSchema>;
+
+/**
+ * `POST /api/tasks/:id/relations` / MCP `link_tasks`: relate the task to each target. `duplicates` takes exactly one
+ * target (the original); `close: true` (only with `duplicates`) also sets the task to done.
+ */
+export const LinkTasksInput = z
+  .object({
+    kind: TaskRelationKindSchema,
+    targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+    close: z.boolean().optional(),
+  })
+  .refine((v) => v.kind !== 'duplicates' || v.targets.length === 1, {
+    message: 'duplicates takes exactly one target (the original)',
+    path: ['targets'],
+  })
+  .refine((v) => v.close === undefined || v.kind === 'duplicates', {
+    message: 'close is only allowed with kind "duplicates"',
+    path: ['close'],
+  });
+export type LinkTasksInput = z.infer<typeof LinkTasksInput>;
+
+/** MCP `unlink_tasks` (REST: `DELETE /api/tasks/:id/relations/:otherId`): remove the relation with each target. */
+export const UnlinkTasksInput = z.object({
+  targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+});
+export type UnlinkTasksInput = z.infer<typeof UnlinkTasksInput>;
+
+/** Result of link / unlink: the task's relations after the call and what changed. */
+export const LinkTasksResultSchema = z.object({
+  taskId: Id,
+  relations: z.array(TaskRelationRefSchema),
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  /** True when this call moved the task to done (`close: true`). */
+  closed: z.boolean(),
+});
+export type LinkTasksResult = z.infer<typeof LinkTasksResultSchema>;
+
+/** One changed relation in a `task.relations_changed` payload, seen from the activity row's own task. */
+export const RelationChangeSchema = z.object({
+  taskId: Id,
+  title: z.string(),
+  relation: TaskRelationSideSchema,
+});
+export type RelationChange = z.infer<typeof RelationChangeSchema>;
+
+/**
+ * Payload of `task.relations_changed`. `mirror: true` marks the copy on the other task of the change (not delivered to
+ * webhooks: one action, one delivery).
+ */
+export const TaskRelationsChangedPayloadSchema = z.object({
+  added: z.array(RelationChangeSchema),
+  removed: z.array(RelationChangeSchema),
+  mirror: z.literal(true).optional(),
+});
+export type TaskRelationsChangedPayload = z.infer<typeof TaskRelationsChangedPayloadSchema>;
 
 // ---------------------------------------------------------------------------
 // Inputs (shared by MCP tools and REST)
@@ -1882,6 +2022,12 @@ export const ListTasksInput = z.object({
     .max(50)
     .optional()
     .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+  due: z
+    .enum(['overdue', 'soon', 'none', 'any'])
+    .optional()
+    .describe(
+      'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1993,6 +2139,10 @@ const LabelFilter = z.preprocess(
     .optional(),
 );
 
+export const DUE_FILTERS = ['overdue', 'soon', 'none', 'any'] as const;
+export const DueFilterSchema = z.enum(DUE_FILTERS);
+export type DueFilter = z.infer<typeof DueFilterSchema>;
+
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
@@ -2029,6 +2179,13 @@ export const TaskFilterBaseSchema = z.object({
   parent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** true = only epics (tasks with live children); false = no filter. */
   epic: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /**
+   * Due date (CONTRACT "Due dates"): `overdue` / `soon` (open, not archived, past due / due within `DUE_SOON_DAYS`),
+   * `none` (no due date), `any` (has one).
+   */
+  due: z.preprocess(emptyAsAbsent, DueFilterSchema.optional()),
+  /** The caller's calendar day for `due=overdue|soon` (`YYYY-MM-DD`); default the server's UTC date. */
+  today: z.preprocess(emptyAsAbsent, DueDate.optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -2063,7 +2220,7 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
   sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
@@ -2202,6 +2359,8 @@ export const CreateTaskInput = z.object({
   estimate: EstimateSchema.optional(),
   /** Parent task (an epic, CONTRACT "Parent tasks (epics)") by id; same project. */
   parentId: Id.optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
+  dueDate: DueDate.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -2303,6 +2462,8 @@ export const UpdateTaskInput = z.object({
   estimate: EstimateSchema.nullable().optional(),
   /** Moves the task under this parent task (CONTRACT "Parent tasks (epics)"); `null` makes it top-level. */
   parentId: Id.nullable().optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
+  dueDate: DueDate.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -3203,6 +3364,8 @@ export const ChangelogEntrySchema = z.object({
   archived: z.boolean(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
+  /** The task's due date `YYYY-MM-DD`, else null. */
+  dueDate: DueDate.nullable(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -3563,6 +3726,8 @@ export const WS_RESUME_BUFFER_MAX = 1000;
 export const WS_RESUME_BUFFER_MS = 5 * 60_000;
 /** Heartbeat interval (server ping frames, client app-level `ping`). */
 export const WS_HEARTBEAT_MS = 25_000;
+/** How long a socket caches the project ids its user may see (cleared at once by any `project.changed`). */
+export const WS_ACCESS_TTL_MS = 10_000;
 
 /** Reads over WebSocket (`req` / `res`): max requests one socket may have in flight; more get `res` 429. */
 export const WS_RPC_MAX_INFLIGHT = 16;
@@ -3892,6 +4057,19 @@ export const ProjectDigestSchema = z.object({
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /**
+   * Open (not done), live, non-archived tasks past their due date (CONTRACT "Due dates"; today = the UTC date of
+   * `generatedAt`), most overdue first; `agentName` = the assignee.
+   */
+  overdue: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      dueDate: DueDate,
+      daysOverdue: z.number().int().positive(),
+      agentName: z.string().nullable(),
+    }),
+  ),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
@@ -4025,6 +4203,58 @@ export const AuthMeSchema = z.object({
   canManageUsers: z.boolean(),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+/**
+ * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,
+ * members); a `member` only gains visibility of a restricted project. The instance role still decides writes.
+ */
+export const PROJECT_MEMBER_ROLES = ['owner', 'member'] as const;
+export const ProjectMemberRoleSchema = z.enum(PROJECT_MEMBER_ROLES);
+export type ProjectMemberRole = z.infer<typeof ProjectMemberRoleSchema>;
+
+/** One member of a project, joined with the user. */
+export const ProjectMemberSchema = z.object({
+  projectId: Id,
+  userId: Id,
+  userName: z.string(),
+  /** The user's instance role (admin / member / viewer). */
+  userRole: UserRoleSchema,
+  /** false while the user is deactivated. */
+  active: z.boolean(),
+  role: ProjectMemberRoleSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
+
+/** `GET /api/projects/:id/access`: visibility, members (owners first) and what the caller may do. */
+export const ProjectAccessSchema = z.object({
+  projectId: Id,
+  visibility: ProjectVisibilitySchema,
+  members: z.array(ProjectMemberSchema),
+  /** The caller's role in the project; null = not a member (an admin, the anonymous local owner, or an open project). */
+  myRole: ProjectMemberRoleSchema.nullable(),
+  /** Whether the caller may change visibility and members (an admin, the anonymous local owner or a project owner). */
+  canManage: z.boolean(),
+});
+export type ProjectAccess = z.infer<typeof ProjectAccessSchema>;
+
+/** `PATCH /api/projects/:id/access`. */
+export const SetProjectVisibilityInput = z.object({ visibility: ProjectVisibilitySchema });
+export type SetProjectVisibilityInput = z.infer<typeof SetProjectVisibilityInput>;
+
+/** `PUT /api/projects/:id/members/:userId`: adds the user or changes the role. */
+export const SetProjectMemberInput = z.object({ role: ProjectMemberRoleSchema.default('member') });
+export type SetProjectMemberInput = z.input<typeof SetProjectMemberInput>;
+
+/** `GET /api/users/memberships`: one row per (user, project) the caller can see. */
+export const UserMembershipSchema = z.object({
+  userId: Id,
+  projectId: Id,
+  projectName: z.string(),
+  role: ProjectMemberRoleSchema,
+});
+export type UserMembership = z.infer<typeof UserMembershipSchema>;
 
 // ---------------------------------------------------------------------------
 // Search (CONTRACT "Search")

@@ -43,6 +43,9 @@ describe('taskPageQueryString', () => {
       '?priority=p0%2Cp1&sort=priority&limit=50&cursor=c',
     );
     expect(taskPageQueryString({ sort: 'position', limit: 50 })).toBe('?limit=50');
+    expect(taskPageQueryString({ due: 'overdue', today: '2026-10-13', sort: 'due', limit: 50 })).toBe(
+      '?due=overdue&today=2026-10-13&sort=due&limit=50',
+    );
   });
 
   it('starts without a cursor (first page) and leaves default toggles out', () => {

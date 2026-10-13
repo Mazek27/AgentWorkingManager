@@ -1,6 +1,7 @@
 import type { Db } from '../db/index.js';
 import { healTaskKeys } from '../db/task-keys.js';
 import type { EventBus } from '../events.js';
+import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
@@ -18,6 +19,7 @@ import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
+import { createRelationsService } from './relations.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSubtasksService } from './subtasks.js';
@@ -34,6 +36,7 @@ import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
+export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
@@ -51,6 +54,7 @@ export type { OverviewService } from './overview.js';
 export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
+export type { RelationsService } from './relations.js';
 export type { SearchService } from './search.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
@@ -83,7 +87,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const ctx = createContext(db, bus);
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);
-  const projects = createProjectsService(ctx, { activity });
+  const access = createAccessService(ctx, { activity });
+  const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
@@ -108,6 +113,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
@@ -127,6 +133,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     agents,
     tasks,
     subtasks,
+    relations,
     questions,
     messages,
     templates,
@@ -150,6 +157,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     webhooks,
     github,
     users,
+    access,
     push,
   };
 }
