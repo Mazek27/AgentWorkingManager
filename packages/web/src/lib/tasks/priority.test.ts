@@ -9,6 +9,7 @@ const entry = (over: Partial<TaskIndexEntry>): TaskIndexEntry => ({
   archivedAt: null,
   priority: 'p2',
   assignedAgentId: null,
+  parentId: null,
   ...over,
 });
 

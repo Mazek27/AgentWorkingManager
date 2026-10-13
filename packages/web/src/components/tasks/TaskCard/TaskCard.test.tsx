@@ -29,6 +29,8 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   actualMinutes: null,
   hasNotes: false,
   labels: [],
+  parentId: null,
+  childCounts: { total: 0, done: 0 },
   ...extra,
 });
 

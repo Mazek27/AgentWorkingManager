@@ -77,6 +77,8 @@ export const FILTER_PARAMS = [
   'orphaned',
   'needsInput',
   'archived',
+  'parent',
+  'epic',
   'sort',
 ] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
