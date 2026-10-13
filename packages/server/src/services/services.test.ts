@@ -2700,6 +2700,98 @@ describe('milestones', () => {
   });
 });
 
+describe('task sprints', () => {
+  // The sprints service comes later: rows go in directly (CONTRACT "Sprints").
+  const insertSprint = (projectId: string, id: string, name: string, state: 'planned' | 'active' | 'completed') => {
+    const ts = new Date().toISOString();
+    sqlite
+      .prepare(
+        'INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(id, projectId, name, '2026-10-01', '2026-10-14', state, ts, ts);
+    return id;
+  };
+  const lastUpdated = (taskId: string) => svc.tasks.mustGet(taskId).activity.find((a) => a.type === 'task.updated')?.payload;
+  const setup = () => {
+    const { project } = register();
+    const planned = insertSprint(project.id, 'sp-planned', 'Sprint 2', 'planned');
+    const active = insertSprint(project.id, 'sp-active', 'Sprint 1', 'active');
+    const completed = insertSprint(project.id, 'sp-done', 'Sprint 0', 'completed');
+    return { project, planned, active, completed };
+  };
+
+  it('create plans a task by sprintId, by name (case-insensitive) or `active`; the backlog by default', () => {
+    const { project, planned, active } = setup();
+    expect(svc.tasks.create({ projectId: project.id, title: 'A' }).sprintId).toBeNull();
+    expect(svc.tasks.create({ projectId: project.id, title: 'B', sprintId: planned }).sprintId).toBe(planned);
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', sprint: 'sprint 2' });
+    expect(c.sprintId).toBe(planned);
+    expect(svc.tasks.create({ projectId: project.id, title: 'D', sprint: 'ACTIVE' }).sprintId).toBe(active);
+    // `sprint` wins over `sprintId`.
+    expect(svc.tasks.create({ projectId: project.id, title: 'E', sprintId: planned, sprint: 'active' }).sprintId).toBe(active);
+    expect(c.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ sprint: 'Sprint 2' });
+    const many = svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'F', sprint: 'active' }] });
+    expect(svc.tasks.mustGet(many.tasks[0]!.id).sprintId).toBe(active);
+  });
+
+  it('update moves a task between sprints and to the backlog, recording sprintId {from, to} and before.sprintId', () => {
+    const { project, planned, active } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'A' });
+    events.length = 0;
+    expect(svc.tasks.update(t.id, { sprint: 'Sprint 2' }).sprintId).toBe(planned);
+    expect(lastUpdated(t.id)).toEqual({ changed: ['sprintId'], sprintId: { from: null, to: planned }, before: { sprintId: null } });
+    expect(events.some((e) => e.type === 'task.changed' && e.taskId === t.id)).toBe(true);
+    expect(svc.tasks.update(t.id, { sprintId: active }).sprintId).toBe(active);
+    expect(lastUpdated(t.id)).toMatchObject({ sprintId: { from: planned, to: active }, before: { sprintId: planned } });
+    expect(svc.tasks.update(t.id, { sprint: null }).sprintId).toBeNull();
+    expect(lastUpdated(t.id)).toMatchObject({ sprintId: { from: active, to: null } });
+    // Same sprint again: a no-op, nothing recorded.
+    const n = svc.tasks.mustGet(t.id).activity.length;
+    svc.tasks.update(t.id, { sprintId: null });
+    expect(svc.tasks.mustGet(t.id).activity.length).toBe(n);
+  });
+
+  it('rejects an unknown sprint, a missing active one, another project\'s and a completed (read-only) target', () => {
+    const { project, completed } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'A' });
+    expect(() => svc.tasks.update(t.id, { sprint: 'nope' })).toThrow('Sprint not found: nope (available: Sprint 1, Sprint 2)');
+    expect(() => svc.tasks.update(t.id, { sprintId: 'missing' })).toThrow(NotFoundError);
+    const other = register('bob', 'other').project;
+    const foreign = insertSprint(other.id, 'sp-other', 'Foreign', 'planned');
+    expect(() => svc.tasks.update(t.id, { sprintId: foreign })).toThrow('Sprint Foreign belongs to another project');
+    expect(() => svc.tasks.create({ projectId: other.id, title: 'X', sprint: 'active' })).toThrow('No active sprint in this project');
+    expect(() => svc.tasks.update(t.id, { sprintId: completed })).toThrow(ConflictError);
+    expect(() => svc.tasks.update(t.id, { sprint: 'sprint 0' })).toThrow('Sprint Sprint 0 is completed (read-only)');
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'B', sprintId: completed })).toThrow(ConflictError);
+    expect(svc.tasks.mustGet(t.id).sprintId).toBeNull();
+  });
+
+  it('a task in a completed sprint may leave it, and naming its own sprint again is a no-op', () => {
+    const { project, planned, completed } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'A' });
+    sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run(completed, t.id);
+    expect(svc.tasks.update(t.id, { sprintId: completed, priority: 'p1' }).priority).toBe('p1');
+    expect(svc.tasks.update(t.id, { sprintId: planned }).sprintId).toBe(planned);
+    expect(lastUpdated(t.id)).toMatchObject({ sprintId: { from: completed, to: planned } });
+  });
+
+  it('tasks.list filters by sprint: none (backlog), active, an id; active without an active sprint matches nothing', () => {
+    const { project, planned, active } = setup();
+    svc.tasks.create({ projectId: project.id, title: 'backlog' });
+    svc.tasks.create({ projectId: project.id, title: 'now', sprintId: active });
+    svc.tasks.create({ projectId: project.id, title: 'next', sprintId: planned });
+    const titles = (filter: Parameters<Services['tasks']['list']>[1]) =>
+      svc.tasks.list(project.id, filter).map((t) => t.title).sort();
+    expect(titles({ sprint: 'none' })).toEqual(['backlog']);
+    expect(titles({ sprint: 'active' })).toEqual(['now']);
+    expect(titles({ sprint: planned })).toEqual(['next']);
+    expect(titles({})).toEqual(['backlog', 'next', 'now']);
+    sqlite.prepare("UPDATE sprints SET state = 'completed' WHERE id = ?").run(active);
+    expect(titles({ sprint: 'active' })).toEqual([]);
+    expect(svc.tasks.page(project.id, TaskPageQuerySchema.parse({ sprint: 'none' })).items.map((t) => t.title)).toEqual(['backlog']);
+  });
+});
+
 describe('definition of done', () => {
   const dodActivity = (taskId: string) =>
     svc.activity

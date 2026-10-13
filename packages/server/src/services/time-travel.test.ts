@@ -242,6 +242,29 @@ describe('reconstruct', () => {
     expect(svc.timeTravel.reconstruct(projectId, iso(T0 - 60_000)).size).toBe(0);
   });
 
+  it('leaves sprintId untracked: a sprint move neither changes the reconstruction nor marks a field unknown', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const task = svc.tasks.create({ projectId: project.id, title: 'plan me' });
+    // No sprints service yet in this test's scope: the row goes in directly (CONTRACT "Sprints").
+    const ts = iso(clock);
+    sqlite
+      .prepare(
+        "INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES ('s1', ?, 'S1', '2026-05-01', '2026-05-14', 'planned', ?, ?)",
+      )
+      .run(project.id, ts, ts);
+    tick();
+    const at = iso(clock);
+    const then = plain(loadBoardState(db, project.id));
+    tick();
+    svc.tasks.update(task.id, { sprintId: 's1' });
+    const row = sqlite
+      .prepare("SELECT payload FROM activity WHERE type = 'task.updated' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get() as { payload: string };
+    expect(JSON.parse(row.payload)).toEqual({ changed: ['sprintId'], sprintId: { from: null, to: 's1' }, before: { sprintId: null } });
+    expect(plain(svc.timeTravel.reconstruct(project.id, at))).toEqual(then);
+    expect(plain(svc.timeTravel.reconstruct(project.id, iso(clock + 60_000)))).toEqual(plain(loadBoardState(db, project.id)));
+  });
+
   it('throws NotFoundError for an unknown project', () => {
     expect(() => svc.timeTravel.reconstruct('nope', iso(T0))).toThrow(NotFoundError);
   });
@@ -444,6 +467,21 @@ describe('undoActivity on legacy rows (no undo data)', () => {
     expect(state.get(u!.id)!.labels).not.toContain('zz');
     undoActivity(state, [{ type: 'label.deleted', taskId: null, subtaskId: null, agentId: null, payload: { name: 'x', detachedTasks: 2 } }]);
     for (const task of state.values()) expect(task.unknown.has('labels')).toBe(true);
+  });
+
+  it('ignores a sprint move (`sprintId` is not tracked): nothing changes, nothing becomes unknown', () => {
+    const state = base();
+    const [t] = state.values();
+    const before = plain(state);
+    const row: UndoRow = {
+      type: 'task.updated',
+      taskId: t!.id,
+      subtaskId: null,
+      agentId: null,
+      payload: { changed: ['sprintId'], sprintId: { from: 's1', to: 's2' }, before: { sprintId: 's1' } },
+    };
+    undoActivity(state, [row]);
+    expect(plain(state)).toEqual(before);
   });
 
   it('skips rows of tasks it does not know (purged)', () => {

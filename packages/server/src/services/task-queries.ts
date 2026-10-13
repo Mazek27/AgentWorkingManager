@@ -38,6 +38,7 @@ import {
   milestones,
   noteEntries,
   questions,
+  sprints,
   subtasks,
   taskDependencies,
   taskDocuments,
@@ -590,6 +591,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.sprint === undefined
+      ? undefined
+      : filter.sprint === 'none'
+        ? isNull(tasks.sprintId)
+        : filter.sprint === 'active'
+          ? // No active sprint: the subquery is NULL and `=` matches nothing.
+            sql`${tasks.sprintId} = (SELECT ${sprints.id} FROM ${sprints} WHERE ${sprints.projectId} = ${projectId} AND ${sprints.state} = 'active')`
+          : eq(tasks.sprintId, filter.sprint),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,
