@@ -88,6 +88,11 @@ export function liveCount(agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'stal
   return agents.filter((a) => agentState(a, now) === 'live').length;
 }
 
+/** The amber Agents counter in the sidebar: agents that are idle (seen, but not live and not stale). */
+export function idleCount(agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'staleAt'>>, now: number = Date.now()): number {
+  return agents.filter((a) => agentState(a, now) === 'idle').length;
+}
+
 /** `github.com/owner/repo` from a repository URL (scheme stripped, trailing `/` and `.git` dropped). */
 export function repoDisplay(repoUrl: string): string {
   return repoUrl
