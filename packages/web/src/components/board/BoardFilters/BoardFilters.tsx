@@ -69,7 +69,7 @@ export function BoardFilters({
     <>
       <TabBarSlot>
         {chipSprint && <SprintProgressChip sprint={chipSprint} today={todayLocal()} />}
-        <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" placeholder="Search tasks  /" />
+        <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" />
         <Select
           aria-label="Agent"
           variant="button"
@@ -78,7 +78,7 @@ export function BoardFilters({
           options={agentOptions}
         />
         <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />
-        <Button aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
+        <Button className="rounded-full" aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
           More filters{more > 0 ? ` · ${more}` : ''}
         </Button>
       </TabBarSlot>

@@ -78,6 +78,17 @@ describe('TaskCard board variant', () => {
     }
   });
 
+  it('key row: key + avatar of the assigned agent; title alone; done cards slightly faded', () => {
+    const agent = { id: 'a1', name: 'claude-code-1', lastSeenAt: new Date().toISOString(), staleAt: null } as unknown as CardTask['assignedAgent'];
+    const html = renderStatic(<TaskCard task={task({ key: 'AWM-9', assignedAgent: agent, assignedAgentId: 'a1' })} variant="board" />);
+    expect(html).toContain('data-agent-avatar');
+    expect(html).toContain('>CC<');
+    expect(html).toMatch(/<h3 class="text-sm font-semibold break-words">Priority stripe<\/h3>/);
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('data-agent-avatar');
+    expect(renderStatic(<TaskCard task={task({ status: 'done' })} variant="board" />)).toContain('opacity-[.92]');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('opacity-[.92]');
+  });
+
   it('shows the epic progress below the steps for a task with child tasks', () => {
     const epic = renderStatic(<TaskCard task={task({ childCounts: { total: 5, done: 2 } })} variant="board" />);
     expect(epic).toContain('aria-label="2 of 5 child tasks done"');

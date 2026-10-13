@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { cardVariants } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { EpicProgress } from '@/components/tasks/EpicProgress';
+import { AgentAvatar } from '@/components/common/AgentAvatar';
 import { DragHandle } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
@@ -64,20 +65,29 @@ export function TaskCard({
       <div
         className={cardVariants({
           radius: 'board',
-          className: cn('relative flex items-stretch transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60'),
+          className: cn(
+            'group relative flex items-stretch transition-shadow hover:shadow-md',
+            task.status === 'done' && 'opacity-[.92]',
+            task.archivedAt && 'opacity-60',
+          ),
         })}
       >
         {/* Board cards: a decorative left stripe in the priority colour (none for p2); the chip row carries the label. */}
         <PriorityStripe priority={task.priority} />
+        {/* Hidden until the card is hovered or the handle focused; absolutely placed in the key row. */}
         <DragHandle
-          className="my-2.5 ml-1 self-start py-0.5 text-dot-idle"
+          className={cn(
+            'absolute top-2 z-10 py-0.5 text-dot-idle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100',
+            task.assignedAgent ? 'right-9' : 'right-2',
+          )}
           tip="Drag to move (or focus, press Space, then the arrow keys)"
         />
-        <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-          <h3 className="text-sm font-semibold break-words">
-            <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
-            {task.title}
-          </h3>
+        <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-col gap-2 p-3 pl-4">
+          <div className="flex min-h-[18px] items-center justify-between gap-2">
+            <TaskKey task={task} />
+            {task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />}
+          </div>
+          <h3 className="text-sm font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           {c.total > 0 && <ProgressBar counts={c} />}
           {task.childCounts && <EpicProgress counts={task.childCounts} />}
