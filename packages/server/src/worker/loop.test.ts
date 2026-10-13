@@ -201,11 +201,13 @@ describe('runWorker --once', () => {
     expect(await runWorker(opts({ once: true }), f.deps)).toBe(1);
   });
 
-  it('releases the task and exits 1 when runTask throws (the stub runner)', async () => {
+  it('releases the task and exits 1 when runTask throws', async () => {
     const f = fake({ tasks: [task('t1')] });
-    f.deps.runTask = (await import('./runner.js')).runTask;
+    f.deps.runTask = async () => {
+      throw new Error('POST /api/workers/A1/runs: 409 open run exists');
+    };
     expect(await runWorker(opts({ once: true }), f.deps)).toBe(1);
-    expect(f.api.release).toHaveBeenCalledWith('A1', 't1', expect.stringContaining('not implemented'));
+    expect(f.api.release).toHaveBeenCalledWith('A1', 't1', expect.stringContaining('the run failed before it finished: POST /api/workers/A1/runs'));
     expect(f.api.stopped).toHaveBeenCalledWith('A1', '--once: failed');
   });
 
