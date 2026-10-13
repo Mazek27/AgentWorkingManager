@@ -15,6 +15,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/questions\/([^/]+)/, 'question'],
   [/^\/api\/decisions\/([^/]+)/, 'decision'],
   [/^\/api\/labels\/([^/]+)/, 'label'],
+  [/^\/api\/fields\/([^/]+)/, 'field'],
   [/^\/api\/milestones\/([^/]+)/, 'milestone'],
   [/^\/api\/sprints\/([^/]+)/, 'sprint'],
   [/^\/api\/schedules\/([^/]+)/, 'schedule'],

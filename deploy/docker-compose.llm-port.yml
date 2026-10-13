@@ -1,0 +1,6 @@
+# Override added by `node scripts/deploy.mjs --llm` only when AWM_LLM_PORT is set: publishes Ollama on loopback.
+# Paths resolve relative to docker-compose.yml (the first -f file), so no build/context here.
+services:
+  llm:
+    ports:
+      - "127.0.0.1:${AWM_LLM_PORT}:11434"

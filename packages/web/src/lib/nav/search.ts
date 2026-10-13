@@ -53,6 +53,7 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   decision: 'Decisions',
   document: 'Documents',
   comment: 'Comments',
+  field: 'Fields',
 };
 const KIND_ORDER = Object.keys(KIND_LABELS) as SearchKind[];
 

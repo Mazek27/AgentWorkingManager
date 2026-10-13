@@ -94,6 +94,15 @@ describe('invalidateForEvent: labels', () => {
   });
 });
 
+describe('invalidateForEvent: fields', () => {
+  it('field.changed refreshes both field list variants of the project; the prefix covers them', () => {
+    expect(invalidatedBy({ type: 'field.changed', projectId: 'p' })).toEqual([['fields', 'p']]);
+    const prefix = keys.fields('p');
+    expect(keys.fieldsList('p', true).slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.fieldsList('p', false).slice(0, prefix.length)).toEqual([...prefix]);
+  });
+});
+
 describe('invalidateForEvent: views', () => {
   it('view.changed refreshes the saved views of the project only', () => {
     expect(invalidatedBy({ type: 'view.changed', projectId: 'p' })).toEqual([['views', 'p']]);
@@ -144,10 +153,10 @@ describe('invalidateForEvent: trash', () => {
 describe('invalidateForEvent: webhooks', () => {
   it('webhook.changed refreshes the project list of webhooks and every delivery log of that webhook', () => {
     const calls = invalidatedBy({ type: 'webhook.changed', projectId: 'p', webhookId: 'w' });
-    expect(calls).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['webhookDeliveries', 'w']]);
+    expect(calls).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings'], ['webhookDeliveries', 'w']]);
     const prefix = keys.webhookDeliveries('w');
     expect(keys.webhookDeliveriesFor('w', 'failed').slice(0, prefix.length)).toEqual([...prefix]);
-    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings']]);
+    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings']]);
   });
 });
 
