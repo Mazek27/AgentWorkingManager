@@ -242,3 +242,65 @@ describe('invites service', () => {
     expect(svc.invites.preview(res.token).status).toBe('pending');
   });
 });
+
+describe('invites.deliver (e-mail)', () => {
+  const mails = () =>
+    sqlite.prepare(`SELECT to_email AS "to", kind, payload FROM mail_deliveries ORDER BY rowid`).all() as Array<{ to: string; kind: string; payload: string }>;
+  const withMail = (enabled: boolean) => {
+    svc = createServices(openDbShared(), new EventBus(), {
+      invites: { now: () => t, publicUrl: () => 'https://awm.example.com/' },
+      mail: { enabled },
+    });
+  };
+  function openDbShared() {
+    sqlite.close();
+    const o = openDb(':memory:');
+    sqlite = o.sqlite;
+    return o.db;
+  }
+
+  it('queues the link mail and reports emailed', () => {
+    withMail(true);
+    const admin = mkUser('Ada <b>', 'admin');
+    const p = svc.projects.create({ name: 'Rock & Roll' });
+    const issued = runAsUser(asUser(admin), () => svc.invites.create({ role: 'member', projectIds: [p.id], email: 'ola@example.com' }));
+    expect(svc.invites.deliver(issued, 'http://ignored')).toEqual({ emailed: true });
+    const [row] = mails();
+    expect(mails()).toHaveLength(1);
+    expect(row).toMatchObject({ to: 'ola@example.com', kind: 'message' });
+    const body = JSON.parse(row!.payload) as { subject: string; text: string; html: string };
+    expect(body.subject).toBe('Ada <b> invited you to AWM');
+    expect(body.text).toContain(`https://awm.example.com/invite/${issued.token}`);
+    expect(body.text).toContain('Rock & Roll');
+    expect(body.html).toContain('Ada &lt;b&gt;');
+    expect(body.html).toContain('Rock &amp; Roll');
+    expect(JSON.stringify(inviteActivity())).not.toContain(issued.token);
+  });
+
+  it('keeps the invite and returns emailError when queuing fails', () => {
+    withMail(true);
+    const issued = svc.invites.create({ role: 'member', email: 'not-an-email' });
+    const res = svc.invites.deliver(issued);
+    expect(res.emailed).toBe(false);
+    expect(res.emailError).toMatch(/Invalid email/);
+    expect(svc.invites.list()).toHaveLength(1);
+    expect(mails()).toHaveLength(0);
+  });
+
+  it('is a no-op without SMTP or without an address', () => {
+    withMail(false);
+    const a = svc.invites.create({ role: 'member', email: 'ola@example.com' });
+    expect(svc.invites.deliver(a)).toEqual({ emailed: false });
+    withMail(true);
+    const b = svc.invites.create({ role: 'member' });
+    expect(svc.invites.deliver(b)).toEqual({ emailed: false });
+    expect(mails()).toHaveLength(0);
+  });
+
+  it('falls back to the request origin without a public URL', () => {
+    svc = createServices(openDbShared(), new EventBus(), { mail: { enabled: true } });
+    const issued = svc.invites.create({ role: 'member', email: 'ola@example.com' });
+    svc.invites.deliver(issued, 'http://board.local:4000');
+    expect(JSON.parse(mails()[0]!.payload).text).toContain(`http://board.local:4000/invite/${issued.token}`);
+  });
+});

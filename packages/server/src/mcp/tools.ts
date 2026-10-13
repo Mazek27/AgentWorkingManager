@@ -575,7 +575,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
-        template: CreateTaskInput.shape.template.describe('Template name; its steps are appended after your own subtasks.'),
+        template: CreateTaskInput.shape.template.describe(
+          'Template name; its steps are appended after your own subtasks, and its description, acceptance criteria (appended), priority and estimate fill what you did not give.',
+        ),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId; the task is assigned to you.'),
         priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
@@ -619,7 +621,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
                 'Keys of other items in this batch (earlier or later) and/or existing task ids that must be done first.',
               ),
               subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
-              template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
+              template: CreateTasksItem.shape.template.describe(
+                'Template name; its steps are appended after the subtasks, and its description, acceptance criteria (appended), priority and estimate fill what the item did not give.',
+              ),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
               sprint: CreateTasksItem.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
@@ -1462,7 +1466,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       title: 'List templates',
       description:
         "Shows the project's task templates (named standard step lists, by name). Pass a name as create_task template " +
-        'to append its steps after your own subtasks (and add its labels). Returns { templates: [{ name, description, subtasks, labels }] }.',
+        'to append its steps after your own subtasks (and add its labels), and to fill the description, acceptance criteria, priority ' +
+        'and estimate you did not give. Returns { templates: [{ name, description, subtasks, labels, taskDescription?, criteria?, priority?, estimate? }] } ' +
+        '(the last four are left out when unset).',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
@@ -1471,7 +1477,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         return {
           templates: templates
             .list(projectId)
-            .map((t) => ({ name: t.name, description: t.description, subtasks: t.subtasks, labels: t.labels })),
+            .map((t) => ({
+              name: t.name,
+              description: t.description,
+              subtasks: t.subtasks,
+              labels: t.labels,
+              ...(t.taskDescription !== null ? { taskDescription: t.taskDescription } : {}),
+              ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
+              ...(t.priority !== null ? { priority: t.priority } : {}),
+              ...(t.estimate !== null ? { estimate: t.estimate } : {}),
+            })),
         };
       }),
   );
@@ -1482,8 +1497,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       title: 'Set template',
       description:
         'Creates or replaces a project task template by name (case-insensitive): its ordered step titles, and the ' +
-        'description and labels unless omitted. Only when the user asks to define one. Tasks already created from it are unchanged. ' +
-        'Returns { name, subtasks, labels, created }.',
+        'description and labels unless omitted. It can also carry the task fields copied into tasks created from it ' +
+        '(taskDescription, criteria, priority, estimate; an explicit create_task value wins). Only when the user asks to define one. ' +
+        'Tasks already created from it are unchanged. Returns { name, subtasks, labels, taskDescription, criteria, priority, estimate, created }.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName.describe('Template name, e.g. "feature" (unique per project, case-insensitive).'),
@@ -1492,6 +1508,14 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         labels: SetTemplateInput.shape.labels.describe(
           'Label names (existing, case-insensitive) added to tasks created from the template; [] clears, omitted keeps them.',
         ),
+        taskDescription: SetTemplateInput.shape.taskDescription.describe(
+          `Markdown description given to tasks created from the template when they have none; null clears, omitted keeps it. ${MARKDOWN_TEXT}`,
+        ),
+        criteria: SetTemplateInput.shape.criteria.describe(
+          'Acceptance criteria added (unticked) to tasks created from the template; [] clears, omitted keeps them.',
+        ),
+        priority: SetTemplateInput.shape.priority.describe(`Priority for tasks created from the template unless they set one. ${PRIORITY_TEXT} null clears, omitted keeps it.`),
+        estimate: SetTemplateInput.shape.estimate.describe(`Estimate for tasks created from the template unless they set one. ${ESTIMATE_TEXT} null clears, omitted keeps it.`),
         ...agentIdField,
       },
     },
@@ -1499,7 +1523,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         const input = SetTemplateInput.parse(rest);
         const { template, created } = templates.upsertByName(input, actorOf(agentId));
-        return { name: template.name, subtasks: template.subtasks, labels: template.labels, created };
+        return {
+          name: template.name,
+          subtasks: template.subtasks,
+          labels: template.labels,
+          taskDescription: template.taskDescription,
+          criteria: template.criteria,
+          priority: template.priority,
+          estimate: template.estimate,
+          created,
+        };
       }),
   );
 

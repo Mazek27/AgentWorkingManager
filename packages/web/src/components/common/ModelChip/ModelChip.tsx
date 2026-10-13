@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { ModelMeter } from '@/components/common/BadgeIcons';
 import { isSubtaskModel } from '@/lib/tasks/models';
@@ -6,18 +6,23 @@ import { cn } from '@/lib/utils';
 
 /**
  * Model chip (Data family): mono + ring in the model tone with the tier meter in the icon slot, weight 500.
- * An unknown model string renders as a plain neutral data chip (no meter).
+ * An unknown model string renders as a plain neutral data chip (no meter). Extra span props (`aria-label`, ...) go to the Badge.
  */
-export function ModelChip({ model, tip, className }: { model: string; tip?: ReactNode; className?: string }) {
+export function ModelChip({
+  model,
+  tip,
+  className,
+  ...rest
+}: { model: string; tip?: ReactNode; className?: string } & Omit<ComponentProps<'span'>, 'title' | 'className' | 'children'>) {
   if (isSubtaskModel(model)) {
     return (
-      <Badge mono ring tone={model} icon={<ModelMeter model={model} />} tip={tip} className={cn('font-medium', className)}>
+      <Badge mono ring tone={model} icon={<ModelMeter model={model} />} tip={tip} className={cn('font-medium', className)} {...rest}>
         {model}
       </Badge>
     );
   }
   return (
-    <Badge mono ring tone="neutral" tip={tip} className={className}>
+    <Badge mono ring tone="neutral" tip={tip} className={className} {...rest}>
       {model}
     </Badge>
   );
