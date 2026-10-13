@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared';
@@ -9,7 +12,7 @@ import { createServices, type Services } from '../services/index.js';
 import { type CliContext, CliError, createApi, resolveBaseUrl, resolveToken } from './client.js';
 import { pickProject, resolveTask } from './resolve.js';
 import { runStatus } from './status-cmd.js';
-import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
+import { inferImportSource, runCliCommand, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
 
 let app: Hono;
 let services: Services;
@@ -332,6 +335,96 @@ describe('awm task', () => {
     expect(await runCliCommand(v.ctx, () => taskList(v.ctx, { status: 'nope' }))).toBe(1);
     expect(v.err()).toMatch(/^Validation failed: status(\.0)?: Invalid option/);
     expect(new CliError('x').exitCode).toBe(1);
+  });
+});
+
+describe('awm task import', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'awm-import-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const file = (name: string, content: string): string => {
+    const path = join(dir, name);
+    writeFileSync(path, content);
+    return path;
+  };
+  const titles = (projectId: string) => services.tasks.list(projectId).map((t) => t.title);
+
+  it('--dry-run prints the preview and writes nothing', async () => {
+    const { project } = seed();
+    const csv = file('tasks.csv', 'title,status,labels\nImported one,done,ui\nImported two,todo,ui;api\n');
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, csv, { dryRun: true }))).toBe(0);
+    expect(c.out()).toContain('preview csv (awm) into demo: 2 rows, 2 tasks, 0 subtasks');
+    expect(c.out()).toContain('new labels: ui, api');
+    expect(c.out()).toContain('dry run: nothing written');
+    expect(sent.filter((r) => r.path.endsWith('/import')).every((r) => (r.body as { dryRun: boolean }).dryRun)).toBe(true);
+    expect(titles(project.id)).not.toContain('Imported one');
+  });
+
+  it('writes after a clean preview and prints the created counts', async () => {
+    const { project } = seed();
+    const csv = file('tasks.csv', 'title,status\nImported one,done\nImported two,todo\n');
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, csv, {}))).toBe(0);
+    expect(c.out()).toContain('imported 2 tasks, 0 subtasks into demo (0 new labels, 0 new milestones)');
+    expect(titles(project.id)).toEqual(expect.arrayContaining(['Imported one', 'Imported two']));
+    expect(sent.filter((r) => r.path.endsWith('/import')).map((r) => (r.body as { dryRun: boolean }).dryRun)).toEqual([true, false]);
+  });
+
+  it('--map and --status-map override the detected columns and values', async () => {
+    const { project } = seed();
+    const csv = file('odd.csv', 'Thing,Stage,Tag\nMapped task,Doing,x\n');
+    const c = cli({ cwd: '/work/demo' });
+    const code = await runCliCommand(c.ctx, () =>
+      taskImport(c.ctx, csv, { map: 'Thing=title, Stage=status, Tag=labels', statusMap: 'Doing=in_progress' }),
+    );
+    expect(code).toBe(0);
+    const t = services.tasks.list(project.id).find((x) => x.title === 'Mapped task')!;
+    expect(t.status).toBe('in_progress');
+    const real = sent.filter((r) => r.path.endsWith('/import')).at(-1)!.body as { options: { columns: unknown[] } };
+    expect(real.options.columns).toEqual(['title', 'status', 'labels']);
+  });
+
+  it('exits 1 without writing when the file has errors', async () => {
+    const { project } = seed();
+    const csv = file('bad.csv', 'status,labels\ntodo,x\n');
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, csv, {}))).toBe(1);
+    expect(c.out()).toContain('errors (1):');
+    expect(c.err()).toContain('Nothing imported');
+    expect(sent.filter((r) => r.path.endsWith('/import'))).toHaveLength(1);
+    expect(services.tasks.list(project.id)).toHaveLength(4);
+  });
+
+  it('usage errors exit 2 before any request', async () => {
+    seed();
+    const csv = file('tasks.csv', 'title\nA\n');
+    const cases: Array<[string, Parameters<typeof taskImport>[2]]> = [
+      [csv, { format: 'xml' }],
+      [csv, { map: 'Title' }],
+      [csv, { map: 'title=nonsense' }],
+      [csv, { statusMap: 'Doing=started' }],
+      [csv, { delimiter: 'x' }],
+      [join(dir, 'missing.csv'), {}],
+      [csv, { map: 'Nope=title' }],
+    ];
+    for (const [path, opts] of cases) {
+      const c = cli({ cwd: '/work/demo' });
+      expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, path, opts))).toBe(2);
+      expect(c.err()).not.toBe('');
+    }
+    const json = file('t.json', '{"cards":[]}');
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, json, { map: 'a=title' }))).toBe(2);
+  });
+
+  it('infers the source from the extension and content', () => {
+    expect(inferImportSource('b.json', '{"cards":[],"lists":[]}')).toBe('trello');
+    expect(inferImportSource('b.json', '{"format":"awm-export"}')).toBe('awm-json');
+    expect(inferImportSource('export.txt', '  {"format": "awm-export"}')).toBe('awm-json');
+    expect(inferImportSource('t.csv', 'title\nA')).toBe('csv');
   });
 });
 

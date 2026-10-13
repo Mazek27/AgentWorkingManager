@@ -317,6 +317,11 @@ export const MyNotificationSettingsSchema = z.object({
   global: NotificationSettingsSchema,
   projects: z.array(z.object({ projectId: z.string(), override: ProjectNotificationOverrideSchema })),
   defaults: NotificationSettingsSchema,
+  /**
+   * Ids of the projects (that the user currently sees) where they have at least one enabled personal webhook, i.e.
+   * where the `webhook` channel can deliver. Optional: an older server omits it (the UI then treats the channel as available).
+   */
+  personalWebhookProjectIds: z.array(z.string()).optional(),
 });
 export type MyNotificationSettings = z.output<typeof MyNotificationSettingsSchema>;
 

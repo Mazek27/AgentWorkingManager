@@ -318,6 +318,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'project.visibility_changed': 'project visibility',
   'user.invited': 'invites',
   'invite.accepted': 'accepted invites',
+  'project.imported': 'imports',
   'decision.proposed': 'proposed decisions',
   'decision.accepted': 'accepted decisions',
   'decision.rejected': 'rejected decisions',

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { CreateWebhookInput, UpdateWebhookInput } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, runAsUser, type NotificationEvent, type Services } from './index.js';
@@ -208,6 +209,38 @@ describe('notification feed and settings', () => {
     expect(() => svc.notifications.feed(ola.id, { before: 'nope' })).toThrow('Unknown notification id');
   });
 
+  it('feed and unreadCount hide projects the user no longer sees; rows return with access', () => {
+    const { project, ola, bo, task } = setup();
+    runAsUser(ola, () => svc.watchers.watch(task.id));
+    svc.notifications.notify(event(project.id, task.id));
+    svc.notifications.notify(event(project.id, task.id));
+    expect(svc.notifications.feed(ola.id)).toMatchObject({ unreadCount: 2 });
+
+    svc.access.addMember(project.id, bo.id, 'owner');
+    svc.access.setVisibility(project.id, 'restricted');
+    const hidden = svc.notifications.feed(ola.id);
+    expect(hidden.notifications).toEqual([]);
+    expect(hidden.unreadCount).toBe(0);
+    expect(svc.notifications.unreadCount(ola.id)).toBe(0);
+    expect(svc.notifications.markRead(ola.id, { all: true })).toEqual({ unreadCount: 0 });
+
+    svc.access.addMember(project.id, ola.id, 'member');
+    const back = svc.notifications.feed(ola.id);
+    expect(back.notifications).toHaveLength(2);
+    expect(back.unreadCount).toBe(0); // marked read while hidden
+  });
+
+  it('hidden rows stay out while still unread, and come back unread', () => {
+    const { project, ola, bo, task } = setup();
+    runAsUser(ola, () => svc.watchers.watch(task.id));
+    svc.notifications.notify(event(project.id, task.id));
+    svc.access.addMember(project.id, bo.id, 'owner');
+    svc.access.setVisibility(project.id, 'restricted');
+    expect(svc.notifications.feed(ola.id, { unread: true }).notifications).toEqual([]);
+    svc.access.addMember(project.id, ola.id, 'member');
+    expect(svc.notifications.feed(ola.id)).toMatchObject({ unreadCount: 1 });
+  });
+
   it('settings round trip: global, project override (404 unknown project), defaults', () => {
     const { project, ola } = setup();
     const empty = svc.notifications.getSettings(ola.id);
@@ -220,6 +253,34 @@ describe('notification feed and settings', () => {
     expect(withOverride.projects).toEqual([{ projectId: project.id, override: { kinds: {}, muted: true } }]);
     expect(() => svc.notifications.setProjectOverride(ola.id, 'nope', { kinds: {}, muted: false })).toThrow('Project not found');
     expect(svc.notifications.deleteProjectOverride(ola.id, project.id).projects).toEqual([]);
+  });
+
+  it('personalWebhookProjectIds lists enabled personal webhooks of visible projects only', () => {
+    const { project, ola, bo } = setup();
+    const other = svc.projects.create({ name: 'other' });
+    const hidden = svc.projects.create({ name: 'hidden' });
+    const mk = (projectId: string, extra: Record<string, unknown> = {}) =>
+      svc.webhooks.create(projectId, CreateWebhookInput.parse({ name: 'h', url: 'https://example.com/h', ...(extra.personal ? {} : { events: ['task.status_changed'] }), ...extra }));
+    expect(svc.notifications.getSettings(ola.id).personalWebhookProjectIds).toEqual([]);
+
+    mk(project.id); // project-wide webhook: does not count
+    runAsUser(bo, () => mk(other.id, { personal: true })); // somebody else's
+    expect(svc.notifications.getSettings(ola.id).personalWebhookProjectIds).toEqual([]);
+
+    const mine = runAsUser(ola, () => mk(project.id, { personal: true }));
+    runAsUser(ola, () => mk(project.id, { personal: true })); // second one in the same project: listed once
+    const off = runAsUser(ola, () => mk(other.id, { personal: true }));
+    svc.webhooks.update(off.id, UpdateWebhookInput.parse({ enabled: false }));
+    runAsUser(ola, () => mk(hidden.id, { personal: true }));
+    expect(svc.notifications.getSettings(ola.id).personalWebhookProjectIds).toEqual([project.id, hidden.id].sort());
+
+    svc.access.addMember(hidden.id, bo.id, 'owner');
+    svc.access.setVisibility(hidden.id, 'restricted');
+    expect(svc.notifications.setGlobal(ola.id, { kinds: {} }).personalWebhookProjectIds).toEqual([project.id]);
+    expect(svc.notifications.deleteProjectOverride(ola.id, project.id).personalWebhookProjectIds).toEqual([project.id]);
+
+    svc.webhooks.update(mine.id, UpdateWebhookInput.parse({ enabled: false }));
+    expect(svc.notifications.getSettings(ola.id).personalWebhookProjectIds).toEqual([project.id]); // the second one is still on
   });
 
   it('prune drops read rows older than 30 days and keeps the newest 500 per user', () => {
