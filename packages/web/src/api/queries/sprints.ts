@@ -1,5 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CompleteSprintInput, CompleteSprintResult, CreateSprintInput, Sprint, SprintWithStats, UpdateSprintInput } from '@awm/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CompleteSprintInput,
+  CompleteSprintResult,
+  CreateSprintInput,
+  Sprint,
+  SprintWithStats,
+  Status,
+  TaskWithCounts,
+  UpdateSprintInput,
+} from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -64,5 +73,26 @@ export function useDeleteSprint() {
       invalidateSprints(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
     },
+  });
+}
+
+/** Which tasks a planning panel lists: `sprint` = `none` (backlog) or a sprint id; `statuses` empty = every status. */
+export interface SprintTasksParams {
+  sprint: string;
+  statuses?: readonly Status[];
+}
+
+/**
+ * Tasks of one planning panel (`GET /tasks?sprint=..&status=..`; archived ones are excluded by the server default).
+ * The key extends keys.tasks(projectId), so task events and the update / bulk mutations refetch it.
+ */
+export function useSprintTasks(projectId: string, { sprint, statuses = [] }: SprintTasksParams, { enabled = true }: { enabled?: boolean } = {}) {
+  const params = new URLSearchParams({ sprint });
+  if (statuses.length > 0) params.set('status', statuses.join(','));
+  return useQuery({
+    queryKey: [...keys.tasks(projectId), 'sprint-plan', sprint, statuses.join(',')],
+    queryFn: () => apiFetch<TaskWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
