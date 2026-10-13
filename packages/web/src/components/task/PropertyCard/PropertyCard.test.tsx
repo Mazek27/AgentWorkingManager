@@ -1,6 +1,7 @@
-import type { Agent, TaskDetail } from '@awm/shared';
+import { addDays, type Agent, type TaskDetail } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
+import { localToday } from '@/lib/tasks/dueDate';
 import { PropertyCard } from './PropertyCard';
 import { parentCandidates } from './ParentValue';
 
@@ -39,6 +40,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     milestoneId: null,
     priority: 'p2',
     estimate: null,
+    dueDate: null,
     actualMinutes: null,
     actualSource: null,
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
@@ -103,6 +105,19 @@ describe('PropertyCard', () => {
     expect(html).toMatch(/role="combobox"[^>]*id="task-priority"|id="task-priority"[^>]*role="combobox"/);
     expect(html).toContain('P0 Urgent');
     expect(card(task(), { pending: true })).toMatch(/id="task-priority"[^>]*disabled=""|disabled=""[^>]*id="task-priority"/);
+  });
+
+  it('renders the Due date row: date input (disabled without a callback), Clear and the chip while set', () => {
+    const none = card(task());
+    expect(none).toContain('for="task-due"');
+    expect(none).toMatch(/id="task-due"[^>]*disabled=""|disabled=""[^>]*id="task-due"/);
+    expect(none).not.toContain('Clear due date');
+    const past = addDays(localToday(), -2);
+    const html = card(task({ dueDate: past }), { onDueDateChange: noop });
+    expect(html).toContain(`value="${past}"`);
+    expect(html).not.toMatch(/id="task-due"[^>]*disabled=""/);
+    expect(html).toContain('Clear due date');
+    expect(html).toContain('2d overdue');
   });
 
   it('renders the Estimate select and the Actual time row with its source', () => {

@@ -435,6 +435,30 @@ describe('subtask model', () => {
   });
 });
 
+describe('due dates', () => {
+  it('stores dueDate on create and update; null clears; no-op writes nothing; logged with before', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', dueDate: '2026-10-20' }, { agentId: agent.id });
+    expect(t.dueDate).toBe('2026-10-20');
+    expect(t.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ dueDate: '2026-10-20' });
+    const plain = svc.tasks.create({ projectId: project.id, title: 'U' });
+    expect(plain.dueDate).toBeNull();
+    expect(plain.activity.find((a) => a.type === 'task.created')?.payload).not.toHaveProperty('dueDate');
+
+    const updated = svc.tasks.update(t.id, { dueDate: '2026-11-01' }, { agentId: agent.id });
+    expect(updated.dueDate).toBe('2026-11-01');
+    expect(updated.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } } });
+    const count = updated.activity.length;
+    expect(svc.tasks.update(t.id, { dueDate: '2026-11-01' }).activity).toHaveLength(count);
+    const cleared = svc.tasks.update(t.id, { dueDate: null });
+    expect(cleared.dueDate).toBeNull();
+    expect(cleared.activity[0]).toMatchObject({ payload: { changed: ['dueDate'], before: { dueDate: '2026-11-01' } } });
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)!.dueDate).toBeNull();
+    expect(() => UpdateTaskInput.parse({ dueDate: '2026-02-30' })).toThrow();
+    expect(() => UpdateTaskInput.parse({ dueDate: 'abc' })).toThrow();
+  });
+});
+
 describe('estimates and actual time', () => {
   const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 
