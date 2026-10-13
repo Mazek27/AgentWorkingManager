@@ -902,8 +902,8 @@ describe('task dependencies', () => {
     const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [b.id, a.id, b.id] });
     expect(c).toMatchObject({ blockedBy: [b.id, a.id], isReady: false });
     expect(c.blockedByTasks).toEqual([
-      { id: b.id, title: 'B', status: 'todo' },
-      { id: a.id, title: 'A', status: 'todo' },
+      { id: b.id, key: expect.any(String), title: 'B', status: 'todo' },
+      { id: a.id, key: expect.any(String), title: 'A', status: 'todo' },
     ]);
     expect(depActs(c.id).map((x) => x.payload)).toEqual([{ added: [b.id, a.id], removed: [] }]);
     const listed = svc.tasks.list(project.id);
@@ -1045,10 +1045,10 @@ describe('task dependencies', () => {
     svc.tasks.update(b.id, { blockedBy: [a.id] });
     svc.tasks.update(a.id, { status: 'done' });
     expect(svc.tasks.get(a.id)?.blocks).toEqual([
-      { id: b.id, title: 'B', status: 'todo' },
-      { id: c.id, title: 'C', status: 'todo' },
+      { id: b.id, key: expect.any(String), title: 'B', status: 'todo' },
+      { id: c.id, key: expect.any(String), title: 'C', status: 'todo' },
     ]);
-    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, title: 'A', status: 'done' }]);
+    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'A', status: 'done' }]);
   });
 });
 
@@ -2495,8 +2495,8 @@ describe('templates', () => {
     const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
     const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
     const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
-    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
-    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1, status: 'todo', priority: 'p2' });
+    expect(created(a.id)).toEqual({ title: 'A', key: 'DEM-1', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
+    expect(created(b.id)).toEqual({ title: 'B', key: 'DEM-2', subtaskCount: 1, status: 'todo', priority: 'p2' });
   });
 
   it('editing or deleting a template leaves tasks created from it unchanged', () => {
@@ -2645,6 +2645,7 @@ describe('milestones', () => {
     expect([a.milestoneId, b.milestoneId, c.milestoneId]).toEqual([v1.id, v1.id, null]);
     expect(svc.activity.listForTask(a.id).find((x) => x.type === 'task.created')!.payload).toEqual({
       title: 'A',
+      key: 'DEM-1',
       subtaskCount: 0,
       status: 'todo',
       priority: 'p2',
