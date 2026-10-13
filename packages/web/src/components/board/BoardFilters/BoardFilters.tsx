@@ -76,6 +76,7 @@ export function BoardFilters({
           value={filters.agent}
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}
+          className="max-md:max-w-[140px] max-md:shrink-0"
         />
         <div className="max-md:hidden">
           <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />
