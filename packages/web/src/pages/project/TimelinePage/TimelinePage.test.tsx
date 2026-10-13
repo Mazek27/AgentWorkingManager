@@ -41,7 +41,7 @@ const render = (timeline: Timeline) =>
     route: '/projects/p1/timeline',
     data: [
       [keys.timelineFor('p1', 'today'), timeline],
-      [[...keys.tasks('p1'), { includeArchived: true }], tasks],
+      [[...keys.tasks('p1'), { includeArchived: true, view: 'graph' }], tasks],
     ],
   });
 

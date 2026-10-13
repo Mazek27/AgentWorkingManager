@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, decisionLabel, type Decision } from '@awm/shared';
-import { useCreateDecision, useTasks, useUpdateDecision } from '@/api/queries';
+import { useCreateDecision, useTaskIndex, useUpdateDecision } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -47,13 +47,13 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
   const [decision, setDecision] = useState(editing?.decision ?? '');
   const [consequences, setConsequences] = useState(editing?.consequences ?? '');
   const [status, setStatus] = useState<NewStatus>('accepted');
-  const tasks = useTasks(projectId);
+  const tasks = useTaskIndex(projectId, false);
   const [taskId, setTaskId] = useState(editing?.taskId ?? NO_TASK);
   const taskOptions = [
     { value: NO_TASK, label: 'No task' },
-    ...(tasks.data ?? []).map((t) => ({ value: t.id, label: t.title })),
+    ...(tasks.data?.tasks ?? []).map((t) => ({ value: t.id, label: t.title })),
     // A linked task that is not in the list (yet): keep it selectable instead of silently clearing it.
-    ...(editing?.taskId && !(tasks.data ?? []).some((t) => t.id === editing.taskId)
+    ...(editing?.taskId && !(tasks.data?.tasks ?? []).some((t) => t.id === editing.taskId)
       ? [{ value: editing.taskId, label: editing.taskTitle ?? 'Linked task' }]
       : []),
   ];
