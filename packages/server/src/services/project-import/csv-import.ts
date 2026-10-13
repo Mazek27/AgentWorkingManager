@@ -28,7 +28,8 @@ const SAMPLE_CHARS = 100;
 /** Fields several columns may feed (merged in column order). */
 const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs']);
 /** Recognised, but stored by a later ticket: counted in `ignoredFields`. */
-const isLaterField = (f: string): boolean => f === 'sprint' || f === 'criteria' || f.startsWith('field:');
+const isLaterField = (f: string): boolean => f === 'sprint' || f === 'criteria';
+const FIELD_PREFIX = 'field:';
 
 const SUBTASK_MARKS: Record<string, SubtaskStatus> = { ' ': 'todo', '~': 'in_progress', x: 'done', X: 'done', '!': 'blocked' };
 
@@ -88,6 +89,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
         .map((v) => v.slice(0, SAMPLE_CHARS)),
     })),
     detected: { preset },
+    fieldCells: isAwm ? 'awm' : 'loose',
     statusValues: [],
     rows: dataRows.length,
   };
@@ -110,6 +112,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const single = new Map<string, string>();
     const multi = new Map<string, string[]>();
     const laterSeen = new Set<string>();
+    const fieldCells = new Map<string, string>();
     let seconds = false;
 
 
@@ -119,6 +122,12 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
       if (raw.trim() === '') return;
       const { field } = spec;
       if (field === 'key') return;
+      if (field.startsWith(FIELD_PREFIX)) {
+        // Custom field column: the first non-empty cell per field name wins; the service resolves it by type.
+        const name = field.slice(FIELD_PREFIX.length).trim();
+        if (name !== '' && !fieldCells.has(name)) fieldCells.set(name, text(raw));
+        return;
+      }
       if (isLaterField(field)) {
         laterSeen.add(field);
         return;
@@ -146,6 +155,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     for (const f of laterSeen) ignoreField(draft, f);
 
     const task: DraftTask = draftTask(row, title);
+    task.fields = Object.fromEntries(fieldCells);
     const orNull = (v: string | undefined): string | null => {
       const t = text(v ?? '').trim();
       return t === '' ? null : t;
