@@ -885,4 +885,23 @@ CREATE TABLE IF NOT EXISTS project_digest_notices (
 ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
+  {
+    // Project access (CONTRACT "Project access"): per-project visibility (`open` = every user, today's behaviour;
+    // `restricted` = only members and admins) and the members table (owner | member). Additive (expand-safe): a
+    // defaulted column and a new table, no backfill. During a deploy the old colour ignores both and serves every
+    // project, which is harmless until a project is restricted.
+    id: '0042_project_access',
+    sql: `
+ALTER TABLE projects ADD COLUMN visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted'));
+CREATE TABLE IF NOT EXISTS project_members (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
+`,
+  },
 ];
