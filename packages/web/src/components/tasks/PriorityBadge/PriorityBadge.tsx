@@ -6,12 +6,22 @@ export interface PriorityBadgeProps {
   priority: Priority;
 }
 
-/** Small `P0` / `P1` / `P3` chip (red / amber / neutral, weight 600) with the label as tooltip; nothing for `p2`. */
+/**
+ * Priority family: square `P0` (red solid) / `P1` (amber tint) / `P3` (neutral ring, muted text), weight 600, label as
+ * tooltip; nothing for `p2`.
+ */
 export function PriorityBadge({ priority }: PriorityBadgeProps) {
   const style = PRIORITY_STYLE[priority];
   if (!style.badge) return null;
   return (
-    <Badge tone={style.badge} semantic tip={`Priority: ${style.label}`} aria-label={`Priority: ${style.label}`}>
+    <Badge
+      shape="square"
+      tone={style.badge}
+      solid={priority === 'p0'}
+      ring={priority === 'p3'}
+      className={priority === 'p3' ? 'text-muted' : undefined}
+      tip={`Priority: ${style.label}`} aria-label={`Priority: ${style.label}`}
+    >
       {style.short}
     </Badge>
   );

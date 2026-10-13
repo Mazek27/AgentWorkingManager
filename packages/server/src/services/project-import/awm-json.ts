@@ -154,6 +154,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
       author: e.author ?? null,
       ...(e.subtaskIndex !== undefined ? { subtaskIndex: e.subtaskIndex } : {}),
     })),
+    comments: (t.comments ?? []).map((c) => ({ body: c.body, author: c.author, createdAt: c.createdAt })),
     summary: t.summary ? { changed: t.summary.changed, remaining: t.summary.remaining } : null,
     links: { files: t.links?.files ?? [], commits: t.links?.commits ?? [], prs: t.links?.prs ?? [] },
     subtasks: (t.subtasks ?? []).map((s) =>

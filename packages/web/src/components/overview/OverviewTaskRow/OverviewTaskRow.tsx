@@ -1,11 +1,11 @@
 import type { Agent, OverviewGroup, OverviewTask, Question } from '@awm/shared';
 import { Link } from 'react-router';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
+import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
+import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { agentState } from '@/lib/agents/agents';
-import { shortAgo } from '@/lib/format';
 import { inboxQuestionHref, taskHref } from '@/lib/nav/hrefs';
 import { AgentMeta } from './AgentMeta';
 
@@ -17,7 +17,8 @@ export type RowAgent = Pick<Agent, 'name' | 'lastSeenAt' | 'staleAt'>;
 /**
  * One row of an Overview section (`padding 12px 16px`, wraps at narrow widths): project name / title (/ the quoted
  * question), then the group's extras: the "Answer" ghost button → `/inbox?question=<id>` on needs-input rows,
- * the `agent idle` chip on blocked rows, a 140px progress bar on in-progress rows; `agent dot + name · age` on all.
+ * the `agent idle` chip (AgentIdleBadge) on blocked rows, a 140px progress bar on in-progress rows, the `orphaned`
+ * chip (OrphanedPill) on orphaned tasks; `agent dot + name · age` on all.
  * Hook-free so it renders statically (tests).
  */
 export function OverviewTaskRow({
@@ -54,19 +55,8 @@ export function OverviewTaskRow({
         )}
       </Link>
       {group === 'in_progress' && c.total > 0 && <ProgressBar counts={c} className="w-[140px]" />}
-      {idle && (
-        <Badge tone="amber" tip={`${idle.name} has not called the server for ${shortAgo(idle.lastSeenAt, now)}`}>
-          agent idle
-        </Badge>
-      )}
-      {task.orphaned && (
-        <Badge
-          tone="red"
-          tip={`${assignedAgent?.name ?? 'The assigned agent'} stopped responding; another agent may claim this task.`}
-        >
-          orphaned
-        </Badge>
-      )}
+      {idle && <AgentIdleBadge agent={idle} now={now} />}
+      <OrphanedPill task={task} />
       {needsInput ? (
         <AgentMeta
           agent={rowAgent}
