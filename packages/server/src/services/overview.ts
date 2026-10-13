@@ -1,6 +1,7 @@
 import { and, desc, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   AGENT_LIVE_WINDOW_MS,
+  METRICS_THROUGHPUT_WEEKS_DEFAULT,
   OVERVIEW_GROUPS,
   OVERVIEW_STATUSES,
   overviewGroupOf,
@@ -9,6 +10,7 @@ import {
 } from '@awm/shared';
 import { agents, projects, questions, tasks } from '../db/schema.js';
 import type { VisibleProjects } from './access.js';
+import { computeThroughput, throughputSpanStart } from './throughput.js';
 import type { ServiceContext } from './context.js';
 import type { MilestonesService } from './milestones.js';
 import { queryTasks } from './task-queries.js';
@@ -19,7 +21,11 @@ const rank = (t: OverviewTask) => OVERVIEW_GROUPS.indexOf(overviewGroupOf(t) ?? 
 
 /**
  * Cross-project attention list (CONTRACT "Global overview"). Pure read: no activity, no events. `visible` limits it
- * to the projects the caller sees (CONTRACT "Project access"; default every project).
+ * to the projects the caller sees (CONTRACT "Project access"; default every project), throughput included.
+ *
+ * `throughput` (weekly created/completed over the last 8 weeks, all visible projects) is an approximation of the Metrics
+ * replay: created = live tasks by `created_at`; completed = live `done` tasks at their latest `-> done` status change.
+ * No review-gate credit and no creation-in-done, so it can differ slightly from a project's Metrics view.
  */
 export function createOverviewService(ctx: ServiceContext, deps: { milestones: MilestonesService }) {
   const { db } = ctx;
@@ -57,8 +63,30 @@ export function createOverviewService(ctx: ServiceContext, deps: { milestones: M
         .filter((a) => sees(a.projectId))
         .map((a) => ({ ...a, projectName: names.get(a.projectId) ?? '' }));
 
+      const spanCutoff = new Date(throughputSpanStart(METRICS_THROUGHPUT_WEEKS_DEFAULT, nowMs)).toISOString();
+      const created = db
+        .select({ at: tasks.createdAt, projectId: tasks.projectId })
+        .from(tasks)
+        .where(and(isNull(tasks.deletedAt), gte(tasks.createdAt, spanCutoff)))
+        .all()
+        .filter((r) => sees(r.projectId))
+        .map((r) => r.at);
+      const completed = (
+        db.$client
+          .prepare(
+            `select max(a.created_at) as at, t.project_id as projectId from activity a join tasks t on t.id = a.task_id
+             where t.deleted_at is null and t.status = 'done' and a.type = 'task.status_changed'
+               and json_extract(a.payload, '$.to') = 'done'
+             group by a.task_id having max(a.created_at) >= ?`,
+          )
+          .all(spanCutoff) as { at: string; projectId: string }[]
+      )
+        .filter((r) => sees(r.projectId))
+        .map((r) => r.at);
+      const throughput = computeThroughput(created, completed, METRICS_THROUGHPUT_WEEKS_DEFAULT, nowMs);
+
       const atRiskMilestones = deps.milestones.atRisk(names, nowMs).filter((m) => sees(m.projectId));
-      return { atRiskMilestones, agents: overviewAgents, tasks: overviewTasks };
+      return { throughput, atRiskMilestones, agents: overviewAgents, tasks: overviewTasks };
     })();
   }
 

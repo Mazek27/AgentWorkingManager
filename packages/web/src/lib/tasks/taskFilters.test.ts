@@ -116,3 +116,22 @@ describe('taskFilters: Clear filters', () => {
     expect(clearFiltersPatch()).not.toHaveProperty('archived');
   });
 });
+
+describe('taskFilters: epics', () => {
+  it('round-trips parent (id / none) and epic=1 through the URL, the API query and the query string', () => {
+    const f = parseFilters(new URLSearchParams('parent=e1&epic=1'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, parent: 'e1', epic: true });
+    expect(toSearchParams(f).toString()).toBe('parent=e1&epic=1');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, parent: 'none' })).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, epic: true })).toBe(true);
+    expect(toApiQuery(f)).toEqual({ parent: 'e1', epic: true });
+    expect(toPageFilter({ ...EMPTY_FILTERS, parent: 'none' })).toEqual({ parent: 'none' });
+    expect(taskFilterQueryString({ parent: 'none', epic: true })).toBe('?parent=none&epic=true');
+    expect(parseFilters(new URLSearchParams('epic=true')).epic).toBe(false);
+  });
+
+  it('Clear filters resets the epic filters', () => {
+    const next = applyFilterPatch(new URLSearchParams('parent=e1&epic=1&archived=1'), clearFiltersPatch());
+    expect(next.toString()).toBe('archived=1');
+  });
+});

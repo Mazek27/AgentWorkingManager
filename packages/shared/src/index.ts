@@ -435,6 +435,16 @@ export const SubtaskCountsSchema = z.object({
 });
 export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
 
+/**
+ * Progress of an epic (CONTRACT "Parent tasks (epics)"): its live direct children (archived ones included and counted
+ * as done; trashed ones excluded).
+ */
+export const ChildCountsSchema = z.object({
+  total: z.number().int(),
+  done: z.number().int(),
+});
+export type ChildCounts = z.infer<typeof ChildCountsSchema>;
+
 /** Task counts per status (project `taskCounts`): the subtask counts plus `in_review`. */
 export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
 export type TaskCounts = z.infer<typeof TaskCountsSchema>;
@@ -473,6 +483,11 @@ export const TaskSchema = z.object({
   priority: PrioritySchema,
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
+  /**
+   * The parent task (CONTRACT "Parent tasks (epics)"), else null; null while the parent is in the trash (the effective
+   * parent). MCP results omit it while null.
+   */
+  parentId: Id.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -548,6 +563,8 @@ export const VIEW_QUERY_KEYS = [
   'orphaned',
   'needsInput',
   'archived',
+  'parent',
+  'epic',
   'sort',
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
@@ -599,6 +616,9 @@ const LabelIds = z.array(Id).max(MAX_LABELS_PER_TASK);
 /** Max prerequisites (`blockedBy`) per task. */
 export const MAX_DEPENDENCIES = 20;
 
+/** Max nesting of parent tasks (CONTRACT "Parent tasks (epics)"), in levels: a top-level task is level 1. */
+export const MAX_TASK_DEPTH = 5;
+
 /**
  * A task list item (REST task lists, the trash, MCP `list_tasks`, `register_agent` claimableTasks): the task without
  * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
@@ -626,6 +646,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * of its subtasks; null when neither exists. MCP results omit it while null.
    */
   actualMinutes: z.number().int().nonnegative().nullable(),
+  /**
+   * Epic progress (CONTRACT "Parent tasks (epics)"): live direct children, archived ones counted as done; `{0, 0}` for
+   * a task without children. MCP results omit it while `total` is 0.
+   */
+  childCounts: ChildCountsSchema,
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -1555,6 +1580,13 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
    * spent `in_progress`. Subtasks without either are absent.
    */
   subtaskActualMinutes: z.record(z.string(), z.number().int().nonnegative()),
+  /**
+   * The parent chain (CONTRACT "Parent tasks (epics)"): root first, the last one is the direct parent; stops at an
+   * ancestor in the trash. Empty for a top-level task.
+   */
+  ancestors: z.array(TaskRefSchema),
+  /** Live direct children (archived ones included), in board order. Empty when the task is not an epic. */
+  children: z.array(TaskRefSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -1703,6 +1735,13 @@ export const ListTasksInput = z.object({
     .optional()
     .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
   role: AgentRoleSchema.optional().describe("Only tasks whose assigned agent has this role (register_agent's role)."),
+  parentId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1843,6 +1882,13 @@ export const TaskFilterBaseSchema = z.object({
   includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only deleted tasks (the trash), newest deleted first; archived ones included. Default false. */
   deleted: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /**
+   * A task id (its direct children), or `none` for top-level tasks (no parent, or a parent in the trash); CONTRACT
+   * "Parent tasks (epics)".
+   */
+  parent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** true = only epics (tasks with live children); false = no filter. */
+  epic: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -1913,6 +1959,8 @@ export const TaskIndexEntrySchema = z.object({
   priority: PrioritySchema,
   /** The assignee (per-agent WIP counts in the web), else null. */
   assignedAgentId: Id.nullable(),
+  /** The effective parent task (CONTRACT "Parent tasks (epics)"), else null. */
+  parentId: Id.nullable(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -2012,6 +2060,8 @@ export const CreateTaskInput = z.object({
   labelIds: LabelIds.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes (CONTRACT "Estimates and actual time"). */
   estimate: EstimateSchema.optional(),
+  /** Parent task (an epic, CONTRACT "Parent tasks (epics)") by id; same project. */
+  parentId: Id.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -2026,6 +2076,8 @@ export const CreateTasksItem = CreateTaskInput.omit({ projectId: true, agentId: 
   key: z.string().trim().min(1).max(BULK_TASK_KEY_MAX).optional(),
   /** Task ids (same project) or `key`s of other items of the batch (earlier or later) that must be done first. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
+  /** Parent task: an existing task id (same project) or the `key` of another item of the batch (earlier or later). */
+  parentId: Id.optional(),
 });
 export type CreateTasksItem = z.infer<typeof CreateTasksItem>;
 
@@ -2107,6 +2159,8 @@ export const UpdateTaskInput = z.object({
   labelIds: LabelIds.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
   estimate: EstimateSchema.nullable().optional(),
+  /** Moves the task under this parent task (CONTRACT "Parent tasks (epics)"); `null` makes it top-level. */
+  parentId: Id.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -2129,6 +2183,8 @@ export const BulkTaskPatch = z
     addLabelIds: LabelIds.optional(),
     /** Label ids to remove from every task (absent ones are ignored). */
     removeLabelIds: LabelIds.optional(),
+    /** Moves every task under this parent task (id); `null` makes them top-level. */
+    parentId: Id.nullable().optional(),
   })
   .refine((p) => Object.values(p).some((v) => v !== undefined), { message: 'patch must set at least one field' })
   .refine((p) => !(p.addLabelIds ?? []).some((id) => (p.removeLabelIds ?? []).includes(id)), {
@@ -2410,6 +2466,41 @@ export const OverviewMilestoneSchema = MilestoneForecastSummarySchema.extend({
 });
 export type OverviewMilestone = z.infer<typeof OverviewMilestoneSchema>;
 
+/** Default and largest number of weekly buckets of the throughput chart (CONTRACT "Metrics"). */
+export const METRICS_THROUGHPUT_WEEKS_DEFAULT = 8;
+export const METRICS_THROUGHPUT_WEEKS_MAX = 26;
+
+/** One ISO week (Monday 00:00 UTC) of created vs completed tasks (CONTRACT "Metrics"). */
+export const ThroughputWeekSchema = z.object({
+  /** Monday of the week, `YYYY-MM-DD` (UTC). */
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  created: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+  /** True for the current, unfinished week. */
+  partial: z.boolean(),
+});
+export type ThroughputWeek = z.infer<typeof ThroughputWeekSchema>;
+
+/** Weekly created/completed buckets of a project, oldest first (CONTRACT "Metrics"). */
+export const ProjectThroughputSchema = z.object({
+  weeks: z.number().int().positive(),
+  buckets: z.array(ThroughputWeekSchema),
+});
+export type ProjectThroughput = z.infer<typeof ProjectThroughputSchema>;
+
+/**
+ * Open and done task counts of one actor (CONTRACT "Metrics"): `open` = live, non-archived, non-done tasks assigned to
+ * the agent; `done` = completions credited to it in the throughput span. Null `agentId` = completions made in the UI
+ * (name METRICS_UI_AGENT_NAME); unassigned open tasks have no row.
+ */
+export const AgentOpenDoneSchema = z.object({
+  agentId: Id.nullable(),
+  name: z.string(),
+  open: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+});
+export type AgentOpenDone = z.infer<typeof AgentOpenDoneSchema>;
+
 /** `GET /api/overview`: cross-project attention list (archived tasks excluded). */
 export const OverviewSchema = z.object({
   /** Milestones with an open task and a risk of `at_risk` or `late`, late first, then by due date. */
@@ -2418,6 +2509,8 @@ export const OverviewSchema = z.object({
   agents: z.array(OverviewAgentSchema),
   /** Open-question tasks and tasks in OVERVIEW_STATUSES, ordered by overviewGroupOf rank, then updatedAt desc. */
   tasks: z.array(OverviewTaskSchema),
+  /** Created vs completed tasks per week over all projects, oldest first (METRICS_THROUGHPUT_WEEKS_DEFAULT weeks). */
+  throughput: z.array(ThroughputWeekSchema),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
@@ -2456,6 +2549,8 @@ export const MetricsQuery = z.object({
   includeSubtasks: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Keep archived tasks in the per-task list (default false; totals always include them). */
   includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** Weekly throughput buckets, 1..METRICS_THROUGHPUT_WEEKS_MAX (default METRICS_THROUGHPUT_WEEKS_DEFAULT). */
+  weeks: z.preprocess(emptyAsAbsent, z.coerce.number().int().min(1).max(METRICS_THROUGHPUT_WEEKS_MAX).optional()),
 });
 export type MetricsQuery = z.output<typeof MetricsQuery>;
 
@@ -2626,6 +2721,10 @@ export const ProjectMetricsSchema = z.object({
     templates: z.array(EstimateErrorGroupSchema),
     agents: z.array(EstimateErrorGroupSchema),
   }),
+  /** Created vs completed tasks per ISO week, independent of the window (CONTRACT "Metrics"). */
+  throughput: ProjectThroughputSchema,
+  /** Open and done tasks per assignee (CONTRACT "Metrics"). */
+  byAgent: z.array(AgentOpenDoneSchema),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 

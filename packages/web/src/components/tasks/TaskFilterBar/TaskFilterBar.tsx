@@ -1,5 +1,6 @@
 import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
 import { roleFilterOptions } from '@/lib/agents/agentRoles';
+import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
 import { PRIORITY_STYLE, priorityOptions } from '@/lib/tasks/priority';
 import { statusLabel } from '@/lib/tasks/status';
@@ -44,8 +45,9 @@ const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
 /**
  * Filter bar of the project task list (spec 3.10): row 1 = status segmented control with counts (`All 8 · Todo 3
  * ...`) and the outline pills (Orphaned / Needs input, shown when any task qualifies or the toggle is on; "Show
- * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
- * has any), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
+ * archived", which lists archived tasks too; "Epics only", while the project has epics; "Trash N"); row 2 = text
+ * search, agent, milestone (when the project has any), epic (All tasks / Top-level only / each epic; when the project
+ * has epics, CONTRACT "Parent tasks (epics)"), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
  * names one), the assignee's role (when an agent has a role or the URL names one), the sort (board order / priority), last-updated date range and "Clear filters"
  * (which keeps "Show archived" and the sort).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
@@ -59,6 +61,7 @@ export function TaskFilterBar({
   agents,
   milestones = [],
   labels = [],
+  epics = [],
   onChange,
   hideStatus = false,
   hideSearch = false,
@@ -74,6 +77,8 @@ export function TaskFilterBar({
   milestones?: Milestone[];
   /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
   labels?: ProjectLabel[];
+  /** The project's epics; the "Epic" select and "Epics only" are shown only when there are any (or the URL names one). */
+  epics?: EpicOption[];
   onChange: FilterChange;
   hideStatus?: boolean;
   hideSearch?: boolean;
@@ -88,6 +93,13 @@ export function TaskFilterBar({
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
   const unknownMilestone =
     filters.milestone && filters.milestone !== 'none' && !milestones.some((m) => m.id === filters.milestone);
+  const unknownEpic = filters.parent && filters.parent !== 'none' && !epics.some((e) => e.id === filters.parent);
+  const epicOptions = [
+    { value: '', label: 'All tasks' },
+    { value: 'none', label: 'Top-level only' },
+    ...epics.map((e) => ({ value: e.id, label: `Epic: ${e.title}` })),
+    ...(unknownEpic ? [{ value: filters.parent, label: 'Unknown epic' }] : []),
+  ];
   const reviewTab = showReview || (counts.in_review ?? 0) > 0 || filters.status === 'in_review';
   const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.filter((s) => s !== 'in_review' || reviewTab).map((s) => ({
     id: s,
@@ -132,6 +144,13 @@ export function TaskFilterBar({
               </Toggle>
             </Tip>
           )}
+          {(epics.length > 0 || filters.epic) && (
+            <Tip content="Only tasks with child tasks (epics)">
+              <Toggle pressed={filters.epic} onPressedChange={(on) => onChange({ epic: on })}>
+                Epics only
+              </Toggle>
+            </Tip>
+          )}
           <Tip content="Also list archived tasks (done tasks hidden after some days, or with Archive done)">
             <Toggle pressed={filters.archived} onPressedChange={(on) => onChange({ archived: on })}>
               Show archived{filters.archived ? ` ${counts.archived}` : ''}
@@ -167,6 +186,16 @@ export function TaskFilterBar({
             value={filters.milestone}
             onValueChange={(milestone) => onChange({ milestone })}
             options={milestoneOptions}
+          />
+        )}
+        {(epics.length > 0 || filters.parent) && (
+          <Select
+            aria-label="Epic"
+            size="sm"
+            className={FILTER_SELECT}
+            value={filters.parent}
+            onValueChange={(parent) => onChange({ parent })}
+            options={epicOptions}
           />
         )}
         <MultiSelect
