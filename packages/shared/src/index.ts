@@ -4477,6 +4477,24 @@ export const ListQuestionsQuery = z.object({
 });
 export type ListQuestionsQuery = z.infer<typeof ListQuestionsQuery>;
 
+/** `GET /api/questions` default / max `limit`. */
+export const ALL_QUESTIONS_LIMIT_DEFAULT = 200;
+export const ALL_QUESTIONS_LIMIT_MAX = 500;
+
+/** `GET /api/questions?status=&limit=`: the questions of every visible project (CONTRACT "Questions"). */
+export const AllQuestionsQuery = z.object({
+  status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['open', 'answered']).default('open')),
+  limit: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(1).max(ALL_QUESTIONS_LIMIT_MAX).default(ALL_QUESTIONS_LIMIT_DEFAULT),
+  ),
+});
+export type AllQuestionsQuery = z.infer<typeof AllQuestionsQuery>;
+
+/** A question joined with the name of its project (Inbox, Overview "Needs input", Agents "Waiting on you"). */
+export const QuestionWithProjectSchema = QuestionSchema.extend({ projectName: z.string() });
+export type QuestionWithProject = z.infer<typeof QuestionWithProjectSchema>;
+
 /**
  * `post_message` / `POST /api/messages`. `toAgentId` omitted = everyone. `agentId` is the sender
  * (required over MCP; over REST the `x-awm-agent-id` header is the sender and the body field is ignored).
