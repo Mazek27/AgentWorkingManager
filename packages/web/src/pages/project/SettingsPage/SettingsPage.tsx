@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '@/api/queries';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
+import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
 import { DigestSection } from '@/components/settings/DigestSection';
@@ -21,7 +22,7 @@ import { legacySettingsRedirect } from '@/lib/nav/nav';
 import { disabledCount } from '@/lib/projects/webhooks';
 
 /**
- * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Editor, Definition of
+ * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Access, Editor, Definition of
  * Done, Review gate, Agents, Templates, Labels, Recurring tasks, Webhooks, Project digest, Board review, GitHub and "Export and trash" sections. `#<section>` (also from the
  * retired /webhooks route) scrolls to the section; the old
  * `#milestones` anchor redirects to the Milestones tab.
@@ -44,6 +45,7 @@ export function SettingsPage() {
       <div className="flex min-w-0 max-w-[860px] flex-[999_1_520px] flex-col gap-5">
         <GeneralSection key={project.id} project={project} />
         <ProjectKeyForm key={`${project.id}:${project.key ?? ''}`} project={project} />
+        <AccessSection project={project} />
         <EditorSection project={project} />
         <DodSection project={project} />
         <ReviewSection project={project} />

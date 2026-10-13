@@ -550,6 +550,50 @@ describe('task dependencies over REST', () => {
   });
 });
 
+describe('task relations over REST', () => {
+  type Result = { taskId: string; relations: Array<{ id: string; relation: string }>; added: number; removed: number; closed: boolean };
+
+  it('POST links, GET task / project relations show it, DELETE unlinks', async () => {
+    const p = await createProject();
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const b = services.tasks.create({ projectId: p.id, title: 'B' });
+    const res = await app.request(`/api/tasks/${a.id}/relations`, json('POST', { kind: 'duplicates', targets: [b.id], close: true }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ taskId: a.id, added: 1, removed: 0, closed: true, relations: [{ id: b.id, relation: 'duplicates' }] });
+    const detail = (await (await app.request(`/api/tasks/${b.id}`)).json()) as { relations: Result['relations'] };
+    expect(detail.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'duplicatedBy']]);
+    const edges = await app.request(`/api/projects/${p.id}/relations`);
+    expect(await edges.json()).toMatchObject([{ taskId: a.id, relatedTaskId: b.id, kind: 'duplicates' }]);
+
+    const del = await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' });
+    expect(del.status).toBe(200);
+    expect(await del.json()).toMatchObject({ taskId: b.id, relations: [], removed: 1 });
+    const again = (await (await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' })).json()) as Result;
+    expect(again.removed).toBe(0);
+  });
+
+  it('400 invalid body, 404 unknown task / project, 409 self and kind conflict', async () => {
+    const p = await createProject();
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const b = services.tasks.create({ projectId: p.id, title: 'B' });
+    const post = (id: string, body: unknown) => app.request(`/api/tasks/${id}/relations`, json('POST', body));
+    expect((await post(a.id, { kind: 'duplicates', targets: [a.id, b.id] })).status).toBe(400);
+    expect((await post(a.id, { kind: 'relates', targets: [b.id], close: true })).status).toBe(400);
+    const unknown = await post(a.id, { kind: 'relates', targets: ['nope'] });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'Task not found: nope' });
+    expect((await app.request(`/api/tasks/nope/relations/${a.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await app.request('/api/projects/nope/relations')).status).toBe(404);
+    const self = await post(a.id, { kind: 'relates', targets: [a.id] });
+    expect(self.status).toBe(409);
+    expect(await self.json()).toEqual({ error: `Task #${a.id} cannot be related to itself` });
+    expect((await post(a.id, { kind: 'relates', targets: [b.id] })).status).toBe(200);
+    const conflict = await post(b.id, { kind: 'duplicates', targets: [a.id] });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: `#${b.id} and #${a.id} are already related (#${b.id} relates to #${a.id}); unlink_tasks first` });
+  });
+});
+
 describe('PUT /api/tasks/:id/subtasks/sync', () => {
   it('mirrors items end-to-end: update, create, prune', async () => {
     const { agent, project } = services.agents.register({ name: 'hook-agent', project: 'demo' });
