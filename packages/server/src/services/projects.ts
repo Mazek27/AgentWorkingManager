@@ -112,7 +112,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const patch: Partial<
         Pick<
           Project,
-          'name' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
+          'name' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'requireCriteria' | 'wipLimit'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -148,6 +148,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
+      }
+      if (input.requireCriteria !== undefined && input.requireCriteria !== cur.requireCriteria) {
+        patch.requireCriteria = input.requireCriteria;
       }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;

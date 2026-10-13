@@ -316,6 +316,8 @@ export function createTasksService(
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
       subtasks: subs,
+      // Placeholder until the criteria service lands (CONTRACT "Acceptance criteria").
+      criteria: [],
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
