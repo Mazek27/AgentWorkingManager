@@ -459,7 +459,9 @@ describe('planRestore', () => {
     const { projectId, checkpoints } = buildHistory();
     const current = loadBoardState(db, projectId);
     const target = loadBoardState(db, projectId);
-    const [t] = [...target.values()];
+    // A task without labels (refs.labelIds is empty, so a labelled one would also get a `labels` write); not the
+    // first row: the row order follows whichever index SQLite picks.
+    const t = [...target.values()].find((x) => x.title === 'B');
     t!.title = 'was';
     t!.notes = 'unknowable';
     t!.unknown.add('notes');
