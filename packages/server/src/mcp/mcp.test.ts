@@ -1384,6 +1384,28 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       for (const t of items) expect(t).not.toHaveProperty('fields');
     });
 
+    it('list_tasks fields filters by field and option names (ANDed), errors name the problem', async () => {
+      const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'f3', project: 'fld-c' });
+      await call('define_field', { projectId, agentId, name: 'Area', type: 'choice', options: ['web', 'api', 'cli'] });
+      await call('define_field', { projectId, agentId, name: 'Points', type: 'number' });
+      await call('define_field', { projectId, agentId, name: 'Note', type: 'text' });
+      const mk = (title: string, fields?: Record<string, unknown>) => call<Named>('create_task', { projectId, agentId, title, fields });
+      await mk('A', { Area: 'web', Points: 3 });
+      await mk('B', { Area: 'api', Points: 8 });
+      await mk('C');
+      const titles = async (fields: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, fields })).tasks.map((t) => t.title).sort();
+      expect(await titles({ area: ['WEB', 'cli'] })).toEqual(['A']);
+      expect(await titles({ Area: 'any' })).toEqual(['A', 'B']);
+      expect(await titles({ Area: 'none' })).toEqual(['C']);
+      expect(await titles({ Points: '5..' })).toEqual(['B']);
+      expect(await titles({ Points: 3 })).toEqual(['A']);
+      expect(await titles({ Area: 'api', Points: '..5' })).toEqual([]);
+      expect(await errorText('list_tasks', { projectId, fields: { Nope: 'any' } })).toMatch(/Field not found: Nope/);
+      expect(await errorText('list_tasks', { projectId, fields: { Area: 'zzz' } })).toMatch(/Field Area: unknown option "zzz" \(options: web, api, cli\)/);
+      expect(await errorText('list_tasks', { projectId, fields: { Note: 'x' } })).toMatch(/Note \(text\)/);
+    });
+
     it('a required field missing on create_task is an error listing it', async () => {
       const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'f2', project: 'fld-b' });
       await call('define_field', { projectId, agentId, name: 'Team', type: 'choice', options: ['x', 'y'], required: true });
