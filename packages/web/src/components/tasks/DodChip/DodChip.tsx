@@ -2,7 +2,7 @@ import { dodSummary, type DodCheck } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 
 /**
- * Definition-of-Done chip of a done task. Data chip (`mono ring`): neutral `DoD c/t` when the check has unconfirmed items (never blocks the
+ * Definition-of-Done chip of a done task. Data chip (`mono ring`): amber `DoD c/t` when the check has unconfirmed items (never blocks the
  * task; the tooltip lists what is missing), green-tint `DoD checked` when every item was confirmed. Renders nothing
  * without a check.
  */
@@ -17,7 +17,7 @@ export function DodChip({ check, className }: { check: DodCheck | null; classNam
     );
   }
   return (
-    <Badge tone="neutral" mono ring className={className} tip={`Definition of done not confirmed: ${s.missing.join('; ')}`}>
+    <Badge tone="amber" mono ring className={className} tip={`Definition of done not confirmed: ${s.missing.join('; ')}`}>
       DoD {s.confirmed}/{s.total}
     </Badge>
   );

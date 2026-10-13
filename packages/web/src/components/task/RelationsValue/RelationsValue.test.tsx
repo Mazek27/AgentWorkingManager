@@ -33,6 +33,13 @@ describe('RelationsValue', () => {
     expect(out).not.toContain('>none<');
   });
 
+  it('shows the side as a muted chip, then the related task status as a State chip', () => {
+    const out = html([{ ...rel('a', 'Alpha', 'relates'), status: 'in_progress' }]);
+    expect(out).toMatch(/<span class="[^"]*text-muted[^"]*"[^>]*>relates to<\/span>/);
+    expect(out).toMatch(/relates to<\/span>.*In progress<\/span>/);
+    expect(out).toMatch(/<span class="[^"]*font-semibold[^"]*"[^>]*><span aria-hidden="true"[^>]*><\/span>In progress<\/span>/);
+  });
+
   it('offers Add relation only with candidates', () => {
     expect(html([])).toContain('aria-label="Add relation"');
     expect(html([], [])).not.toContain('Add relation');
