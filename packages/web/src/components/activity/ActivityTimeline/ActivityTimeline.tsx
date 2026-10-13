@@ -17,6 +17,7 @@ export function ActivityTimeline({
   activity,
   linkTasks = false,
   taskTitles,
+  compact = false,
   dense = false,
 }: {
   activity: Activity[];
@@ -24,12 +25,47 @@ export function ActivityTimeline({
   linkTasks?: boolean;
   /** Task titles by id for the links (the unfiltered task list); unknown ids (trashed, archived) fall back to `#<id>`. */
   taskTitles?: ReadonlyMap<string, { title: string }>;
+  /** Task-page aside: one 12px row per entry (dot, one-line truncated text, short time right-aligned). */
+  compact?: boolean;
   /** Aside rows (List tab, V03): 12px / 17px text with a 6px dot instead of 14px text and the 8px dot. */
   dense?: boolean;
 }) {
   const now = useTick(30_000);
   if (activity.length === 0) {
     return <p className="text-sm text-muted">No activity yet.</p>;
+  }
+  if (compact) {
+    return (
+      <ol className="flex flex-col">
+        {activity.map((a) => {
+          const chip = protocolChip(a);
+          const taskId = linkTasks ? a.taskId : null;
+          return (
+            <li key={a.id} className="flex items-start gap-2.5 py-2 text-xs leading-[17px] text-fg-body">
+              <Dot tone={activityTone(a)} className="mt-[5px]" />
+              <span className="min-w-0 flex-1 truncate">
+                <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}
+                {chip && (
+                  <>
+                    {' '}
+                    <Badge tone="amber">{chip}</Badge>
+                  </>
+                )}
+                {taskId && (
+                  <>
+                    {' on '}
+                    <Link to={taskPath(a.projectId, taskId)} className="text-accent-text hover:underline">
+                      {taskTitles?.get(taskId)?.title ?? `#${taskId}`}
+                    </Link>
+                  </>
+                )}
+              </span>
+              <RelativeTime iso={a.createdAt} now={now} format="compact" className="shrink-0 text-xs text-muted" />
+            </li>
+          );
+        })}
+      </ol>
+    );
   }
   return (
     <ol className="flex flex-col gap-3.5">

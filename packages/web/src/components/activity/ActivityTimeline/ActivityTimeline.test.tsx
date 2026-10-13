@@ -47,6 +47,15 @@ describe('ActivityTimeline', () => {
     expect(html).toContain('bg-amber-chip');
   });
 
+  it('compact: one truncated flex row per entry with the short time', () => {
+    const html = renderStatic(<ActivityTimeline compact activity={[entry()]} />);
+    expect(html).toContain('<ol class="flex flex-col">');
+    expect(html).toContain('min-w-0 flex-1 truncate');
+    expect(html).toContain('<strong class="font-semibold">main</strong>');
+    expect(html).toContain('>5m<');
+    expect(html).not.toContain('5m ago');
+  });
+
   it('renders dense rows (12px / 17px, 6px dot) only with dense', () => {
     const dense = renderStatic(<ActivityTimeline activity={[entry()]} dense />);
     expect(dense).toContain('text-[12px] leading-[17px]');

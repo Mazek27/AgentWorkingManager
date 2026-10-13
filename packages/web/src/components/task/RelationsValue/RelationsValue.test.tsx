@@ -40,6 +40,15 @@ describe('RelationsValue', () => {
     expect(out).toMatch(/<span class="[^"]*font-semibold[^"]*"[^>]*><span aria-hidden="true"[^>]*><\/span>In progress<\/span>/);
   });
 
+  it('shows the task key as the link with the title in the tooltip, and falls back to the title', () => {
+    const out = html([{ ...rel('a', 'Alpha', 'relates'), key: 'AWM-262' }, rel('b', 'Beta', 'duplicates')]);
+    expect(out).toContain('>AWM-262<');
+    expect(out).toContain('data-tip="Alpha"');
+    expect(out).toContain('data-tip="Beta"');
+    expect(out).toContain('>Beta');
+    expect(out.indexOf('AWM-262')).toBeLessThan(out.indexOf('relates to'));
+  });
+
   it('offers Add relation only with candidates', () => {
     expect(html([])).toContain('aria-label="Add relation"');
     expect(html([], [])).not.toContain('Add relation');

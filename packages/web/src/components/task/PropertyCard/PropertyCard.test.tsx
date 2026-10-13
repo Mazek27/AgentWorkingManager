@@ -73,6 +73,9 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
 
 const noop = () => {};
 
+/** The resting `Edit <name>` button's start tag ('' when missing). */
+const editButton = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="Edit ${name}"[^>]*>`))?.[0] ?? '';
+
 
 function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> = {}) {
   return renderStatic(
@@ -107,54 +110,76 @@ describe('PropertyCard', () => {
     expect(assigned).not.toContain('Unassigned');
   });
 
-  it('renders the Priority row with the task priority (disabled while pending)', () => {
-    const html = card(task({ priority: 'p0' }));
-    expect(html).toContain('for="task-priority"');
-    expect(html).toMatch(/role="combobox"[^>]*id="task-priority"|id="task-priority"[^>]*role="combobox"/);
-    expect(html).toContain('P0 Urgent');
-    expect(card(task(), { pending: true })).toMatch(/id="task-priority"[^>]*disabled=""|disabled=""[^>]*id="task-priority"/);
+  it('rests Status as its badge in an Edit status button (label points at it; disabled while pending)', () => {
+    const html = card(task());
+    expect(html).toContain('for="task-status"');
+    const btn = editButton(html, 'status');
+    expect(btn).toContain('id="task-status"');
+    expect(btn).toContain('type="button"');
+    expect(btn).not.toContain('disabled=""');
+    // Resting: the State badge, no select trigger.
+    expect(html).not.toContain('role="combobox"');
+    expect(html).toMatch(/aria-label="Edit status"[^>]*>.*?font-semibold[^>]*>.*?In progress</);
+    expect(editButton(card(task(), { pending: true }), 'status')).toContain('disabled=""');
+    expect(card(task({ status: 'done' }))).toContain('>Done<');
   });
 
-  it('renders the Due date row: date input (disabled without a callback), Clear and the chip while set', () => {
-    const none = card(task());
-    expect(none).toContain('for="task-due"');
-    expect(none).toMatch(/id="task-due"[^>]*disabled=""|disabled=""[^>]*id="task-due"/);
-    expect(none).not.toContain('Clear due date');
-    const past = addDays(localToday(), -2);
-    const html = card(task({ dueDate: past }), { onDueDateChange: noop });
-    expect(html).toContain(`value="${past}"`);
-    expect(html).not.toMatch(/id="task-due"[^>]*disabled=""/);
-    expect(html).toContain('Clear due date');
-    expect(html).toContain('2d overdue');
+  it('rests Priority as the square chip plus its label (P2 drawn too)', () => {
+    const urgent = card(task({ priority: 'p0' }));
+    expect(urgent).toContain('for="task-priority"');
+    expect(editButton(urgent, 'priority')).toContain('id="task-priority"');
+    expect(urgent).toContain('data-tip="Priority: Urgent"');
+    expect(urgent).toMatch(/>P0<\/span>.*?text-\[12px\] text-fg-body">Urgent</);
+    const normal = card(task());
+    expect(normal).toContain('data-tip="Priority: Normal"');
+    expect(normal).toContain('>Normal<');
+    expect(editButton(card(task(), { pending: true }), 'priority')).toContain('disabled=""');
   });
 
-  it('renders the Estimate select and the Actual time row with its source', () => {
+  it('rests Estimate as `est L · 3h40` (or none), editable only with a callback', () => {
     const none = card(task(), { onEstimateChange: noop });
     expect(none).toContain('for="task-estimate"');
-    expect(none).toMatch(/<span style="pointer-events:none">None<\/span>/);
-    expect(none).not.toContain('Actual time');
+    expect(none).toMatch(/aria-label="Edit estimate"[^>]*><span class="text-muted">none</);
+    expect(editButton(none, 'estimate')).not.toContain('disabled=""');
+    expect(editButton(card(task()), 'estimate')).toContain('disabled=""');
+    expect(editButton(card(task(), { onEstimateChange: noop, pending: true }), 'estimate')).toContain('disabled=""');
+    const html = card(task({ estimate: 'L', actualMinutes: 220, actualSource: 'activity' }), { onEstimateChange: noop });
+    expect(html).toMatch(/aria-label="Edit estimate"[^>]*>.*?est L · 3h40</);
+  });
 
-    const html = card(task({ estimate: 'S', actualMinutes: 45, actualSource: 'activity' }), { onEstimateChange: noop });
-    expect(html).toMatch(/<span style="pointer-events:none">S ~30m<\/span>/);
+  it('renders the Actual time row with its source', () => {
+    expect(card(task())).not.toContain('Actual time');
+    const html = card(task({ estimate: 'S', actualMinutes: 45, actualSource: 'activity' }));
     expect(html).toContain('Actual time');
     expect(html).toContain('est S · 45m');
     expect(html).toContain('in progress');
-
-    const effort = card(task({ estimate: 90, actualMinutes: 12, actualSource: 'effort' }), { onEstimateChange: noop });
+    const effort = card(task({ estimate: 90, actualMinutes: 12, actualSource: 'effort' }));
     expect(effort).toContain('1h30');
     expect(effort).toContain('measured effort');
     expect(card(task({ actualMinutes: 130, actualSource: 'activity' }))).toContain('2h10');
   });
 
-  it('renders the status select in the status colour and the updated time', () => {
-    const html = card(task());
-    expect(html).toMatch(/<button[^>]*role="combobox"[^>]*class="[^"]*font-semibold text-accent-text"[^>]*id="task-status"/);
-    expect(html).toContain('>In progress<');
-    expect(html).toContain('4m ago');
-    expect(card(task({ status: 'done' }))).toContain('text-green-text');
+  it('rests Due as the due chip plus the date in muted 12px (or none), editable only with a callback', () => {
+    const none = card(task());
+    expect(none).toContain('for="task-due"');
+    expect(none).toContain('>Due<');
+    expect(editButton(none, 'due date')).toContain('id="task-due"');
+    expect(editButton(none, 'due date')).toContain('disabled=""');
+    expect(none).toMatch(/aria-label="Edit due date"[^>]*><span class="text-muted">none</);
+    expect(none).not.toContain('type="date"');
+    const past = addDays(localToday(), -2);
+    const html = card(task({ dueDate: past }), { onDueDateChange: noop });
+    expect(editButton(html, 'due date')).not.toContain('disabled=""');
+    expect(html).toContain('2d overdue');
+    expect(html).toMatch(/2d overdue<\/span>.*?text-\[12px\] text-muted">[A-Z][a-z]{2} \d{1,2}(, \d{4})?<\/span>/);
+    expect(editButton(card(task({ dueDate: past }), { onDueDateChange: noop, pending: true }), 'due date')).toContain('disabled=""');
   });
 
-  it('lists prerequisites with a check for done ones and offers Add dependency only with candidates', () => {
+  it('renders the updated time in 12px muted text', () => {
+    expect(card(task())).toMatch(/<time[^>]*class="text-\[12px\] text-muted"[^>]*>4m ago</);
+  });
+
+  it('renders the Blocked by row and offers Add dependency only with candidates', () => {
     const t = task({
       blockedBy: ['a', 'b'],
       blockedByTasks: [
@@ -164,10 +189,9 @@ describe('PropertyCard', () => {
       blocks: [{ id: 'c', title: 'Import templates from a repo file', status: 'todo' }],
     });
     const html = card(t, { dependencyCandidates: [{ id: 'd', title: 'Other', status: 'todo' }] });
-    expect(html).toContain('✓');
+    expect(html).toContain('>Blocked by<');
     expect(html).toContain('href="/projects/p1/tasks/a"');
     expect(html).toContain('Remove dependency Label cache');
-    expect(html).toContain('Add dependency');
     // "Add dependency" is a link-styled Select (combobox) showing its placeholder.
     const addDep = html.match(/<button[^>]*aria-label="Add dependency"[^>]*>/)?.[0] ?? '';
     expect(addDep).toContain('role="combobox"');
@@ -178,44 +202,47 @@ describe('PropertyCard', () => {
     expect(card(task())).not.toContain('Blocks<');
   });
 
-  it('shows the milestone select only when the project has milestones (or the task keeps an unknown one)', () => {
+  it('shows the Milestone row only when the project has milestones (or the task keeps one); rests as the flag chip', () => {
     expect(card(task())).not.toContain('task-milestone');
     const milestones = [{ id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never];
     const withList = card(task(), { milestones });
-    expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-milestone"/);
-    // The Select trigger shows the selected option's label (the options are portalled, not in static markup).
-    expect(withList).toMatch(/id="task-milestone">.*?<span class="col-start-1 row-start-1 min-w-0 truncate"><span[^>]*>None</);
-    expect(card(task({ milestoneId: 'm1' }), { milestones })).toContain('v1.0');
-    expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
+    expect(editButton(withList, 'milestone')).toContain('id="task-milestone"');
+    expect(withList).toMatch(/aria-label="Edit milestone"[^>]*><span class="text-muted">none</);
+    const set = card(task({ milestoneId: 'm1' }), { milestones });
+    expect(set).toContain('data-tip="Milestone: v1.0"');
+    expect(set).toMatch(/aria-label="Edit milestone"[^>]*>.*?<svg.*?v1\.0</);
+    expect(card(task({ milestoneId: 'gone' }))).toContain('data-tip="Milestone: Unknown milestone"');
+    expect(editButton(card(task(), { milestones, pending: true }), 'milestone')).toContain('disabled=""');
   });
 
 const sprint = (id: string, name: string, state: 'planned' | 'active' | 'completed') =>
   ({ id, projectId: 'p1', name, goal: null, startDate: '2026-10-01', endDate: '2026-10-14', state, stats: {} }) as never;
 
-  it('shows the Sprint row only with onSprintChange and sprints (or a sprint on the task); completed sprints are not choosable', () => {
+  it('shows the Sprint row only with onSprintChange and sprints (or a sprint on the task); rests as a meta chip or Backlog', () => {
     const sprints = [sprint('s1', 'Sprint 1', 'active'), sprint('s0', 'Sprint 0', 'completed')];
     expect(card(task())).not.toContain('task-sprint');
     expect(card(task(), { sprints })).not.toContain('task-sprint');
     const withList = card(task(), { sprints, onSprintChange: noop });
-    expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-sprint"/);
-    expect(withList).toContain('Backlog (no sprint)');
-    expect(card(task({ sprintId: 's1' }), { sprints, onSprintChange: noop })).toContain('Sprint 1 (active)');
-    expect(card(task({ sprintId: 's0' }), { sprints, onSprintChange: noop })).toContain('Sprint 0 (completed)');
-    expect(card(task({ sprintId: 'gone' }), { onSprintChange: noop })).toContain('Unknown sprint');
+    expect(editButton(withList, 'sprint')).toContain('id="task-sprint"');
+    expect(withList).toMatch(/aria-label="Edit sprint"[^>]*><span class="text-muted">Backlog</);
+    expect(card(task({ sprintId: 's1' }), { sprints, onSprintChange: noop })).toMatch(/aria-label="Edit sprint"[^>]*><span class="[^"]*rounded-full[^"]*">Sprint 1</);
+    expect(card(task({ sprintId: 's0' }), { sprints, onSprintChange: noop })).toContain('>Sprint 0<');
+    expect(card(task({ sprintId: 'gone' }), { onSprintChange: noop })).toContain('>Unknown sprint<');
+    expect(editButton(card(task(), { sprints, onSprintChange: noop, pending: true }), 'sprint')).toContain('disabled=""');
   });
 
-  it('shows the Labels row (chips + multi-select) only when the project has labels or the task carries some', () => {
+  it('shows the Labels row only when the project has labels or the task carries some; rests as label chips', () => {
     expect(card(task())).not.toContain('task-labels');
     const labels = [{ id: 'l1', projectId: 'p1', name: 'bug', color: 'red' as const, createdAt: '', updatedAt: '' }];
     const empty = card(task(), { labels });
     expect(empty).toContain('for="task-labels"');
-    expect(empty).toMatch(/id="task-labels"[^>]*>.*Add labels/);
+    expect(editButton(empty, 'labels')).toContain('id="task-labels"');
+    expect(empty).toMatch(/aria-label="Edit labels"[^>]*><span class="text-muted">none</);
     const tagged = card(task({ labels: [{ id: 'l1', name: 'bug', color: 'red' }] }), { labels });
-    expect(tagged).toContain('aria-label="Label: bug"');
-    expect(tagged).toMatch(/id="task-labels"[^>]*>.*Edit labels/);
+    expect(tagged).toMatch(/aria-label="Edit labels"[^>]*>.*?aria-label="Label: bug"/);
     // A label the project no longer lists still shows (the task carries it).
     expect(card(task({ labels: [{ id: 'l9', name: 'old', color: 'teal' }] }))).toContain('aria-label="Label: old"');
-    expect(card(task(), { labels, pending: true })).toMatch(/id="task-labels"[^>]*disabled=""|disabled=""[^>]*id="task-labels"/);
+    expect(editButton(card(task(), { labels, pending: true }), 'labels')).toContain('disabled=""');
   });
 
   it('renders the GitHub row from the slot', () => {
@@ -295,13 +322,17 @@ describe('PropertyCard custom fields', () => {
 describe('PropertyCard chips', () => {
   const sub = (id: string, model: string | null) => ({ id, model, status: 'todo' }) as never;
 
-  it('lists one model chip per model with its subtask count, nothing without models', () => {
-    const html = card(task({ subtasks: [sub('a', 'opus'), sub('b', 'opus'), sub('c', 'sonnet'), sub('d', null)] }));
+  it('lists one model chip per model with its subtask count before the GitHub issue row, nothing without models', () => {
+    const html = card(task({ subtasks: [sub('a', 'opus'), sub('b', 'opus'), sub('c', 'sonnet'), sub('d', null)] }), {
+      github: <span>owner/repo#138</span>,
+    });
     expect(html).toContain('data-testid="task-models"');
     expect(html).toContain('opus ×2');
     expect(html).toContain('sonnet ×1');
     expect(html).not.toContain('haiku ×');
-    expect(card(task({ subtasks: [sub('a', null)] }))).not.toContain('task-models');
+    expect(html.indexOf('>Models<')).toBeGreaterThan(html.indexOf('>Related<'));
+    expect(html.indexOf('>Models<')).toBeLessThan(html.indexOf('>GitHub issue<'));
+    expect(card(task({ subtasks: [sub('a', null)] }))).not.toContain('>Models<');
     expect(card(task())).not.toContain('task-models');
   });
 
