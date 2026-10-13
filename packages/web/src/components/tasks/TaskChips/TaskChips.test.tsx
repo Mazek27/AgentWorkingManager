@@ -52,6 +52,8 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   orphaned: false,
   openQuestions: 0,
   prCount: 0,
+  prState: null,
+  prChecks: null,
   estimate: null,
   dueDate: null,
   actualMinutes: null,
@@ -118,6 +120,13 @@ describe('TaskChips', () => {
     expect(one).toContain('data-tip="1 linked PR"');
     expect(one).toContain('<svg');
     expect(render(task({ prCount: 3 }))).toContain('aria-label="3 linked PRs"');
+    expect(render(task({ prCount: 1 }))).not.toContain('Pull requests:');
+    const rollup = render(task({ prCount: 2, prState: 'open', prChecks: 'pending' }));
+    expect(rollup).toContain('aria-label="2 linked PRs"');
+    expect(rollup).toContain('aria-label="Pull requests: open, checks pending"');
+    expect(rollup.indexOf('2 linked PRs')).toBeLessThan(rollup.indexOf('Pull requests: open'));
+    // an older server without the rollup fields
+    expect(render(task({ prCount: 1, prState: undefined, prChecks: undefined } as unknown as Partial<ChipTask>))).not.toContain('Pull requests:');
   });
 
   it('shows a notes icon only when the task has notes', () => {

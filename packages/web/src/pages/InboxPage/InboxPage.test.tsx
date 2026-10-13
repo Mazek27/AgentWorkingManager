@@ -76,6 +76,13 @@ function seeded(questions: Question[], answered: Question[] = []) {
   return qc;
 }
 
+const signIn = (qc: QueryClient) =>
+  qc.setQueryData(keys.me(), {
+    user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
+    authRequired: true,
+    canManageUsers: false,
+  });
+
 const render = (qc: QueryClient, url: string) =>
   renderToStaticMarkup(
     <QueryClientProvider client={qc}>
@@ -130,6 +137,7 @@ describe('InboxPage', () => {
       user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
       authRequired: true,
       canManageUsers: false,
+      canInvite: false,
     });
     const all = render(qc, '/inbox');
     expect(all).toContain('aria-label="Questions for"');
@@ -172,6 +180,35 @@ describe('InboxPage', () => {
     expect(tab).toContain('Waiting for your review');
     expect(tab).toContain('>Approve</button>');
     expect(tab).not.toContain('Nothing waiting for you');
+  });
+
+  it('a signed-in user gets Questions | Notifications tabs (with the unread count); anonymous gets none', () => {
+    const qc = seeded([question('q', iso(1000))]);
+    const anon = render(qc, '/inbox?tab=notifications');
+    expect(anon).not.toContain('Notifications');
+    expect(anon).toContain('Question q?');
+    signIn(qc);
+    qc.setQueryData(keys.notificationFeed(true), { pages: [{ notifications: [], unreadCount: 3, nextBefore: null }], pageParams: [undefined] });
+    const html = render(qc, '/inbox');
+    expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Questions<\/button>/);
+    expect(html).toContain('>Notifications · 3</button>');
+    expect(html).toContain('Question q?');
+  });
+
+  it('?tab=notifications shows the feed instead of the question panes', () => {
+    const qc = seeded([question('q', iso(1000))]);
+    signIn(qc);
+    const notification = {
+      id: 'n1', projectId: 'p1', taskId: 't1', subtaskId: null, activityId: null, kind: 'blocked', reason: 'watching',
+      title: 'Task blocked', body: 'Fix login', url: '/projects/p1/tasks/t1', actorName: 'claude-code', createdAt: iso(60_000), readAt: null,
+    };
+    const page = { pages: [{ notifications: [notification], unreadCount: 1, nextBefore: null }], pageParams: [undefined] };
+    qc.setQueryData(keys.notificationFeed(false), page);
+    qc.setQueryData(keys.notificationFeed(true), page);
+    const html = render(qc, '/inbox?tab=notifications');
+    expect(html).toContain('Task blocked');
+    expect(html).toContain('Mark all read');
+    expect(html).not.toContain('Question q?');
   });
 
   it('has no "To review" tab without the review gate or tasks in review', () => {

@@ -157,6 +157,35 @@ describe('taskFilters: Clear filters', () => {
   });
 });
 
+describe('taskFilters: custom fields', () => {
+  const url = 'fields=f1:o1,o2;f2:true;f3:1..5;f4:none';
+  it('round-trips the fields param through the URL, the API query and the list query string', () => {
+    const f = parseFilters(new URLSearchParams(url));
+    expect(f.fields).toEqual([
+      { fieldId: 'f1', op: 'in', values: ['o1', 'o2'] },
+      { fieldId: 'f2', op: 'bool', bool: true },
+      { fieldId: 'f3', op: 'range', min: '1', max: '5' },
+      { fieldId: 'f4', op: 'none' },
+    ]);
+    expect(toSearchParams(f).get('fields')).toBe('f1:o1,o2;f2:true;f3:1..5;f4:none');
+    expect(toApiQuery(f)).toEqual({ fields: f.fields });
+    expect(toPageFilter(f).fields).toEqual(f.fields);
+    expect(taskFilterQueryString(toApiQuery(f))).toBe('?fields=' + encodeURIComponent('f1:o1,o2;f2:true;f3:1..5;f4:none'));
+    expect(hasActiveFilters(f)).toBe(true);
+  });
+
+  it('ignores an invalid fields param and keeps other params', () => {
+    expect(parseFilters(new URLSearchParams('fields=garbage&status=todo'))).toEqual({ ...EMPTY_FILTERS, status: 'todo' });
+    expect(parseFilters(new URLSearchParams('fields=a:1;b:1;c:1;d:1;e:1;f:1')).fields).toEqual([]);
+    expect(toSearchParams(EMPTY_FILTERS).has('fields')).toBe(false);
+  });
+
+  it('Clear filters drops the clauses', () => {
+    const next = applyFilterPatch(new URLSearchParams(url + '&archived=1'), clearFiltersPatch());
+    expect(next.toString()).toBe('archived=1');
+  });
+});
+
 describe('taskFilters: epics', () => {
   it('round-trips parent (id / none) and epic=1 through the URL, the API query and the query string', () => {
     const f = parseFilters(new URLSearchParams('parent=e1&epic=1'));

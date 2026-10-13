@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import {
   ArchiveDoneInput,
   CreateDecisionInput,
+  CreateFieldInput,
   CreateLabelInput,
   CreateViewInput,
   UpdateViewInput,
@@ -10,6 +11,7 @@ import {
   CreateSprintInput,
   CreateScheduleInput,
   ListDecisionsQuery,
+  ListFieldsQuery,
   CreateTasksBody,
   BulkDeleteTasksInput,
   BulkUpdateTasksInput,
@@ -157,6 +159,14 @@ export function projectRoutes(s: Services) {
   });
 
   /** Labels of the project, by name, with live task counts (CONTRACT "Labels"). */
+  /** Custom field definitions of the project in position order (CONTRACT "Custom fields"). */
+  app.get('/:id/fields', (c) => c.json(s.fields.list(c.req.param('id'), parseQuery(c, ListFieldsQuery))));
+
+  app.post('/:id/fields', async (c) => {
+    const input = await parseBody(c, CreateFieldInput);
+    return c.json(s.fields.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.get('/:id/labels', (c) => c.json(s.labels.list(c.req.param('id'))));
 
   app.post('/:id/labels', async (c) => {

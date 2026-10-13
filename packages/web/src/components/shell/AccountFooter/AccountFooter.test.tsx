@@ -10,6 +10,7 @@ describe('AccountFooter', () => {
           user: { id: 'u1', name: 'Ola', role: 'viewer', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null },
           authRequired: true,
           canManageUsers: false,
+          canInvite: false,
         }}
         onSignOut={() => {}}
       />,
@@ -17,9 +18,10 @@ describe('AccountFooter', () => {
     expect(html).toContain('Ola');
     expect(html).toContain('Viewer');
     expect(html).toContain('Sign out');
+    expect(html).toMatch(/<a[^>]*href="\/settings\/notifications"[^>]*>Notifications<\/a>/);
   });
 
   it('renders nothing when anonymous', () => {
-    expect(renderStatic(<AccountFooter me={{ user: null, authRequired: false, canManageUsers: true }} onSignOut={() => {}} />)).toBe('');
+    expect(renderStatic(<AccountFooter me={{ user: null, authRequired: false, canManageUsers: true, canInvite: false }} onSignOut={() => {}} />)).toBe('');
   });
 });
