@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { useMilestones, useTasks, useUpdateTask } from '@/api/queries';
+import { useMilestones, useTaskRelations, useTasks, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
@@ -16,6 +16,7 @@ import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConn
 
 const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
+const parseRel = (raw: string | null): '' | '0' => (raw === '0' ? '0' : '');
 
 /** A proposed edge: `to` waits for `from`; the titles as at the drop (the dialog shows the current ones). */
 interface PendingEdge {
@@ -26,7 +27,7 @@ interface PendingEdge {
 
 /**
  * `/projects/:id/graph` (tab after List): the `blockedBy` dependency graph of the project's live, non-archived tasks
- * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, tasks without any dependency listed below it. A
+ * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, task relations drawn dashed / dotted unless `?rel=0`, tasks without any dependency listed below it. A
  * dependency is dragged from a task's handle (graph node or unlinked row) onto another task, or picked with the
  * keyboard (Enter on the handle, then Enter on the dependent, see `keyConnectStep`); after the client checks
  * and a confirmation, the dependent's `blockedBy` is saved (`PATCH /api/tasks/:id`, built from the tasks as they are at
@@ -37,8 +38,14 @@ export function GraphPage() {
   const [milestone, setMilestone] = useSearchParamState('milestone', parseMilestone, { default: '' });
   const [done, setDone] = useSearchParamState('done', parseDone, { default: '' });
   const showDone = done === '1';
+  const [rel, setRel] = useSearchParamState('rel', parseRel, { default: '' });
+  const showRelations = rel !== '0';
   const tasks = useTasks(project.id, milestone ? { milestone } : undefined);
   const milestones = useMilestones(project.id);
+  const relations = useTaskRelations(project.id);
+  // A failed query (an older server answers 404) means no relation edges.
+  const relationEdges = relations.isError ? undefined : relations.data;
+  const hasRelations = (relationEdges?.length ?? 0) > 0;
   const update = useUpdateTask();
   const [pending, setPending] = useState<PendingEdge | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -52,7 +59,10 @@ export function GraphPage() {
   // `useTasks` keeps the previous milestone's rows while the new filter loads: they are stale, not to be dragged on.
   const stale = tasks.isPlaceholderData;
   const all = tasks.data;
-  const layout = useMemo(() => layoutGraph(all ?? [], { showDone }), [all, showDone]);
+  const layout = useMemo(
+    () => layoutGraph(all ?? [], { showDone, relations: showRelations ? relationEdges : undefined }),
+    [all, showDone, showRelations, relationEdges],
+  );
   const shownCount = layout.nodes.length + layout.unlinked.length;
 
   const propose = (from: string, to: string) => {
@@ -138,6 +148,9 @@ export function GraphPage() {
         onMilestoneChange={setMilestone}
         showDone={showDone}
         onShowDoneChange={(on) => setDone(on ? '1' : '')}
+        showRelations={showRelations}
+        onShowRelationsChange={(on) => setRel(on ? '' : '0')}
+        hasRelations={hasRelations}
         counts={{ tasks: shownCount, dependencies: layout.edges.length, unlinked: layout.unlinked.length }}
       />
 

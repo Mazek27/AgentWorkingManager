@@ -32,6 +32,15 @@ describe('invalidateForEvent: notes history', () => {
   });
 });
 
+describe('invalidateForEvent: project access', () => {
+  it('project.changed refreshes the project access and the memberships; task.changed does not', () => {
+    const calls = invalidatedBy({ type: 'project.changed', projectId: 'p' });
+    expect(calls).toContainEqual(['project', 'p', 'access']);
+    expect(calls).toContainEqual(['users', 'memberships']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['project', 'p', 'access']);
+  });
+});
+
 describe('invalidateForEvent: milestones', () => {
   it('milestone.changed refreshes the milestone list; task.changed refreshes its counts', () => {
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).toContainEqual(['milestones', 'p']);

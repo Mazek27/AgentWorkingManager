@@ -138,6 +138,25 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.relations_changed': {
+      const list = (v: unknown): { title: string; relation: string }[] =>
+        Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
+      const added = list(p.added);
+      const removed = list(p.removed);
+      if (added.length + removed.length === 0) return 'changed relations';
+      if (added.length + removed.length === 1) {
+        if (removed.length === 1) return `removed relation to "${removed[0]!.title}"`;
+        const a = added[0]!;
+        if (a.relation === 'duplicates') return `marked as duplicate of "${a.title}"`;
+        if (a.relation === 'duplicatedBy') return `"${a.title}" marked as a duplicate of this task`;
+        return `related to "${a.title}"`;
+      }
+      const parts = [
+        added.length > 0 ? `added ${countLabel(added.length, 'relation')}` : '',
+        removed.length > 0 ? `removed ${removed.length}` : '',
+      ].filter(Boolean);
+      return parts.join(', ');
+    }
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
@@ -148,6 +167,14 @@ function describe(a: Activity): string {
     }
     case 'document.deleted':
       return `deleted document "${str(p.name)}"`;
+    case 'project.member_added':
+      return `added ${str(p.userName) || 'a user'} as ${str(p.role) || 'member'}`;
+    case 'project.member_removed':
+      return `removed ${str(p.userName) || 'a user'} (${str(p.role) || 'member'})`;
+    case 'project.member_role_changed':
+      return `changed ${str(p.userName) || 'a user'} from ${str(p.from)} to ${str(p.to)}`;
+    case 'project.visibility_changed':
+      return `made the project ${str(p.to)}`;
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
