@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { ImportGithubIssuesInput, ListGithubIssuesQuery } from '@awm/shared';
+import { ImportGithubIssuesInput, ListGithubIssuesQuery, RefreshPrsInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
@@ -26,6 +26,16 @@ export function githubRoutes(s: Services) {
 
   app.post('/tasks/:id/github/export', async (c) => {
     return c.json(await s.github.exportTask(c.req.param('id'), actorFrom(c, s)), 201);
+  });
+
+  /**
+   * Refetches the status of the task's linked github.com PRs now (or the one `url`), CONTRACT "PR status". Any actor;
+   * 400 for a URL the task does not link, 409 when it links no github.com PR, 502 / 503 from GitHub.
+   */
+  app.post('/tasks/:id/prs/refresh', async (c) => {
+    // The body is optional: no Content-Type = refresh every linked PR.
+    const input = c.req.header('content-type') ? await parseBody(c, RefreshPrsInput) : {};
+    return c.json(await s.prStatus.refreshTask(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Local only (no GitHub call), so it works while the integration is disabled. */
