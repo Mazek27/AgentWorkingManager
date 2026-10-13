@@ -96,17 +96,18 @@ function SimpleVelocityChart({ sprints }: { sprints: SprintWithStats[] }) {
   if (series.length === 0) return <p className="m-0 text-sm text-muted">Velocity appears after the first sprint</p>;
   const max = Math.max(...series.map((p) => p.doneHours), 0);
   const label = `Sprint velocity, estimated hours done per sprint: ${series.map(sprintLabel).join('; ')}.`;
-  const row = 'flex justify-center gap-7';
-  const col = 'min-w-0 max-w-14 flex-1';
+  // V09: one equal column per sprint across the card (`flex: 1`), the bar at most 56px wide centred in it.
+  const row = 'flex gap-7 px-2';
+  const col = 'min-w-0 flex-1';
   return (
     <div role="img" aria-label={label} className="flex flex-col gap-2">
       <div className={`${row} h-[150px] items-end border-b border-line`}>
         {series.map((p) => (
-          <div key={p.id} data-sprint={p.id} className={`${col} flex h-full flex-col justify-end`}>
+          <div key={p.id} data-sprint={p.id} className={`${col} flex h-full flex-col items-center justify-end`}>
             <span className="pb-1 text-center font-mono text-[11px] text-muted">{formatHours(Math.round(p.doneHours * 60))}</span>
             <div
               data-series="done"
-              className="rounded-t bg-green"
+              className="w-full max-w-14 rounded-t bg-green"
               style={{ height: `${max > 0 ? Math.max(2, Math.round((p.doneHours / max) * 80)) : 2}%` }}
             />
           </div>
