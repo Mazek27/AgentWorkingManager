@@ -47,6 +47,27 @@ export interface DraftOriginal {
   assignee?: string;
 }
 
+/** A custom field definition of the file (awm-json `customFields`); `type` is unchecked (an unknown one is dropped). */
+export interface DraftFieldDef {
+  name: string;
+  type: string;
+  options: { name: string; color?: LabelColor }[];
+  required: boolean;
+  onCard: boolean;
+  inList: boolean;
+  filterable: boolean;
+  archived: boolean;
+}
+
+/** A sprint of the file (awm-json `sprints`); `state` is unchecked (the importer always creates it planned). */
+export interface DraftSprint {
+  name: string;
+  goal: string | null;
+  startDate: string;
+  endDate: string;
+  state: string;
+}
+
 export interface DraftTask {
   /** 1-based source row for issues (CSV file line, JSON task / card index + 1). */
   row: number;
@@ -63,6 +84,8 @@ export interface DraftTask {
   labels: string[];
   /** Milestone name; null = none. */
   milestone: string | null;
+  /** Sprint name (matched case-insensitively against the project's, then the file's `sprints`); null = backlog. */
+  sprint: string | null;
   /** Refs of other draft tasks. */
   blockedBy: string[];
   /** Ref of the parent draft task (CONTRACT "Parent tasks"); null = none. Unknown ref = warning, dropped. */
@@ -77,6 +100,11 @@ export interface DraftTask {
   subtasks: DraftSubtask[];
   /** Task documents (`*.md` name, content). */
   documents: { name: string; content: string }[];
+  /**
+   * Custom field values by field NAME, raw (awm-json: typed values with option names; CSV: the cell text, see
+   * `ImportDraft.fieldCells`). The service resolves them with `parseFieldValue(field, raw, 'name')`.
+   */
+  fields: Record<string, unknown>;
   original: DraftOriginal;
 }
 
@@ -106,6 +134,15 @@ export interface ImportDraft {
   relations: DraftRelation[];
   labels: DraftLabel[];
   milestones: DraftMilestone[];
+  /** Sprints of the file (awm-json); the service creates the missing ones (planned). CSV has none. */
+  sprints: DraftSprint[];
+  /** Custom field definitions of the file (awm-json); the service creates the missing ones. */
+  fieldDefs: DraftFieldDef[];
+  /**
+   * CSV only: task field values are raw cell strings. `awm` = an AWM export (lists `; `-joined with escapes,
+   * `splitList`), `loose` = any other CSV (lists split on `,` / `;`). Absent = values are typed (awm-json).
+   */
+  fieldCells?: 'awm' | 'loose';
   warnings: ImportIssue[];
   errors: ImportIssue[];
   /** Field name -> number of tasks carrying it (top-level fields count 1). */
@@ -122,6 +159,8 @@ export const emptyDraft = (): ImportDraft => ({
   relations: [],
   labels: [],
   milestones: [],
+  sprints: [],
+  fieldDefs: [],
   warnings: [],
   errors: [],
   ignoredFields: {},
@@ -141,6 +180,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   archived: false,
   labels: [],
   milestone: null,
+  sprint: null,
   blockedBy: [],
   parentRef: null,
   dueDate: null,
@@ -150,6 +190,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   links: { files: [], commits: [], prs: [] },
   subtasks: [],
   documents: [],
+  fields: {},
   original: {},
   ...fields,
 });
