@@ -1,4 +1,13 @@
-import { METRICS_MAX_WINDOW_MS, METRICS_THROUGHPUT_WEEKS_DEFAULT, STATUSES, type Status, type StatusMs } from '@awm/shared';
+import {
+  ESTIMATE_RATIO_BUCKETS,
+  METRICS_MAX_WINDOW_MS,
+  METRICS_THROUGHPUT_WEEKS_DEFAULT,
+  STATUSES,
+  type EstimateErrorGroup,
+  type Status,
+  type StatusMs,
+  type ThroughputWeek,
+} from '@awm/shared';
 import { countLabel, formatDuration } from '@/lib/format';
 import { STATUS_ORDER, statusLabel } from '@/lib/tasks/status';
 
@@ -104,4 +113,25 @@ export function barTitle(ms: StatusMsLike): string {
   return STATUS_ORDER.filter((s) => msIn(ms, s) > 0)
     .map((s) => `${statusLabel(s)}: ${formatDuration(msIn(ms, s))}`)
     .join(' · ');
+}
+
+/** Mean tasks completed per full week (the partial, current week is left out), one decimal; null without a full week. */
+export function donePerWeek(buckets: readonly Pick<ThroughputWeek, 'completed' | 'partial'>[]): number | null {
+  const full = buckets.filter((b) => !b.partial);
+  if (full.length === 0) return null;
+  const mean = full.reduce((sum, b) => sum + b.completed, 0) / full.length;
+  return Math.round(mean * 10) / 10;
+}
+
+const ON_TARGET_BUCKET = ESTIMATE_RATIO_BUCKETS.findIndex((b) => b.key === '0.8-1.25');
+
+/** Whole percent of estimated tasks whose actual time was within 0.8-1.25x of the estimate; null without any. */
+export function estimateAccuracyPct(total: Pick<EstimateErrorGroup, 'count' | 'buckets'>): number | null {
+  if (!(total.count > 0)) return null;
+  return Math.round(((total.buckets[ON_TARGET_BUCKET] ?? 0) / total.count) * 100);
+}
+
+/** `2.1d` (one decimal of days); an en dash for null. */
+export function formatDays(ms: number | null | undefined): string {
+  return ms == null ? '–' : `${(Math.max(0, ms) / (24 * HOUR)).toFixed(1)}d`;
 }

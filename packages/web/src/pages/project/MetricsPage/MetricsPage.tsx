@@ -21,12 +21,13 @@ const RANGE_TITLES: Record<MetricsRange, string> = {
 };
 
 /**
- * `/projects/:id/metrics` (CONTRACT "Metrics"): window control in the tab bar (URL `?range=`), four stat tiles,
- * the Time-in-status card and the Agents card, then the Effort-per-step card. The query refetches every 60 s and on `activity.added` /
+ * `/projects/:id/metrics` (CONTRACT "Metrics"): window + throughput-weeks controls in the tab bar (URL `?range=`,
+ * `?weeks=`), five KPI tiles, the full-width Throughput card, then two 2-column grids (one column below `lg`):
+ * Time-in-status | Agents and Effort-per-step | Estimate-accuracy. The query refetches every 60 s and on `activity.added` /
  * `agent.changed`.
  */
 export function MetricsPage() {
-  const { project } = useProjectLayout();
+  const { project, agents } = useProjectLayout();
   const [range, setRange] = useSearchParamState('range', parseMetricsRange, { default: DEFAULT_METRICS_RANGE });
   const [weeks, setWeeks] = useSearchParamState('weeks', parseMetricsWeeks, { default: DEFAULT_METRICS_WEEKS });
   const metrics = useProjectMetrics(project.id, range, false, true, Number(weeks));
@@ -57,14 +58,16 @@ export function MetricsPage() {
       {metrics.error && !data && <EmptyState title="Could not load metrics" description={metrics.error.message} />}
       {data && (
         <>
-          <MetricsTiles totals={data.totals} />
+          <MetricsTiles totals={data.totals} throughput={data.throughput} estimates={data.estimates} />
           <ThroughputCard buckets={data.throughput.buckets} />
-          <div className="flex flex-wrap items-start gap-5">
-            <TimeInStatusCard projectId={project.id} range={range} data={data} />
-            <AgentsCard agents={data.agents} byAgent={data.byAgent} now={now} />
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <TimeInStatusCard projectId={project.id} data={data} />
+            <AgentsCard agents={data.agents} projectAgents={agents} byAgent={data.byAgent} now={now} />
           </div>
-          <StepEffortCard effort={data.effort} />
-          <EstimateAccuracyCard estimates={data.estimates} />
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <StepEffortCard effort={data.effort} />
+            <EstimateAccuracyCard estimates={data.estimates} projectId={project.id} />
+          </div>
         </>
       )}
     </div>
