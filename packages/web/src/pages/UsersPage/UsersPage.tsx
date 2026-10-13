@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { InvitesSection } from '@/components/invites/InvitesSection';
 import { AddUserForm } from '@/components/users/AddUserForm';
+import { MailPanel } from '@/components/users/MailPanel';
 import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -55,6 +56,7 @@ export function UsersPage() {
         <LoginLinkCard name={issued.user.name} url={loginUrl(window.location.origin, issued.loginPath)} onDismiss={() => setIssued(null)} />
       )}
       <InvitesSection />
+      {canManage && <MailPanel now={now} />}
       {users.isPending && <Loading />}
       <MutationError error={users.error} />
       {!users.isPending && !users.error && list.length === 0 && (
