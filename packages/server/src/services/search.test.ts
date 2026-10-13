@@ -350,3 +350,169 @@ describe('hybrid search', () => {
 function docKeyOf(h: { kind: string; id: string }) {
   return `${h.kind}:${h.id}`;
 }
+
+/**
+ * Hybrid ranking probe set (AWM-275): a fixed corpus in an 8-axis toy vector space (one axis per topic) and paraphrase
+ * queries that share no word with the doc that answers them. Each probe records the 1-based rank of its target in the
+ * hybrid results (0 = absent). `PROBE_EXPECTED_RANKS` / `PROBE_EXPECTED_SUMMARY` hold the recorded behaviour: after
+ * tuning the ranking, update those two constants (the diff is the improvement) and keep the sanity checks green.
+ */
+describe('hybrid ranking probe set', () => {
+  const DIMS = 8;
+  const AX = { deploy: 0, db: 1, auth: 2, ui: 3, search: 4, backup: 5, tests: 6, notify: 7 } as const;
+  type Axis = keyof typeof AX;
+  /** Unit axis with a small offset on the next axis: a larger `off` is slightly farther from the pure-axis query. */
+  const vec = (axis: Axis, off = 0): Float32Array => {
+    const x = new Float32Array(DIMS);
+    x[AX[axis]] = 1;
+    x[(AX[axis] + 1) % DIMS] = off;
+    return x;
+  };
+  const putVec = (kind: string, refId: string, v: Float32Array) =>
+    sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run(`${kind}:${refId}`, Buffer.from(v.buffer));
+
+  type Probe = { q: string; axis: Axis | null; target: string; kind: string; why: string };
+  type Ref = { kind: string; id: string };
+  let targets: Record<string, Ref>;
+  let probes: Probe[];
+
+  const seed = () => {
+    const { project, actor } = setup();
+    const { project: other } = svc.agents.register({ name: 'bob', project: 'beacon' });
+    const t: Record<string, Ref> = {};
+    const handoff = (title: string, changed: string, axis: Axis, off: number) => {
+      const task = svc.tasks.create({ projectId: project.id, title });
+      svc.tasks.update(task.id, { summary: { changed, files: [], remaining: '' } }, actor);
+      putVec('task', task.id, vec(axis, off + 0.3));
+      putVec('handoff', task.id, vec(axis, off));
+    };
+
+    // Targets: the semantically right doc for each paraphrase probe (closest to its query, no shared words).
+    const noteHost = svc.tasks.create({ projectId: project.id, title: 'Infrastructure upkeep' });
+    const note = (key: string, text: string, axis: Axis) => {
+      const n = svc.noteEntries.add(noteHost.id, { text }, actor);
+      putVec('note', n.id, vec(axis));
+      t[key] = { kind: 'note', id: n.id };
+    };
+    note('rollout', 'Swap the colours, then drain the old container once health checks pass', 'deploy');
+    note('restore', 'Nightly snapshot copies the sqlite volume; undo damage by replacing the file', 'backup');
+    note('debounce', 'Debounce keystrokes in the filter box before querying', 'ui');
+    const adr = (key: string, title: string, decision: string, axis: Axis) => {
+      const d = svc.decisions.create(project.id, { title, decision }, actor);
+      putVec('decision', d.id, vec(axis));
+      t[key] = { kind: 'decision', id: d.id };
+    };
+    adr('access', 'Bearer tokens per agent', 'Sessions expire after a day; every request carries a token', 'auth');
+    adr('engine', 'Use SQLite with WAL', 'Embedded, zero setup, one file to copy', 'db');
+    const slow = svc.tasks.create({ projectId: project.id, title: 'Vector scan takes 400ms on a cold cache', description: 'Profile the index walk' });
+    putVec('task', slow.id, vec('search'));
+    t.latency = { kind: 'task', id: slow.id };
+    const toast = svc.documents.attach(noteHost.id, { name: 'toasts.md', content: 'Desktop pings fire on every answered question' }, actor);
+    putVec('document', toast.id, vec('notify'));
+    t.ping = { kind: 'document', id: toast.id };
+    const ci = svc.tasks.create({ projectId: project.id, title: 'CI gate', subtasks: ['run vitest related on changed files before the pull request'] });
+    const ciStep = svc.tasks.get(ci.id).subtasks[0]!.id;
+    putVec('subtask', ciStep, vec('tests'));
+    t.gate = { kind: 'subtask', id: ciStep };
+    const keyed = svc.tasks.create({ projectId: project.id, title: 'Tune the quantizer' });
+    putVec('task', keyed.id, vec('search', 0.9));
+    t.keyed = { kind: 'task', id: keyed.id };
+
+    // Distractors: a handoff (kind weight 1) from another topic that shares ONE common word with a query.
+    handoff('Header redesign', 'Reworked the site navigation and spacing', 'ui', 0.1);
+    handoff('Column layout', 'Board layout polish, columns collapse on narrow screens', 'ui', 0.2);
+    handoff('CSV import', 'Imported records from CSV into the importer', 'db', 0.3);
+    handoff('Card animation', 'Slow animation on cards fixed', 'ui', 0.4);
+    handoff('Message threads', 'Replies are grouped in the messages panel', 'ui', 0.5);
+    handoff('Table columns', 'Merging two columns in the board table', 'ui', 0.6);
+    handoff('Badge palette', 'Picked colours for the storage badge', 'ui', 0.7);
+    handoff('Shared package', 'Typing fixes in the shared package', 'tests', 0.8);
+    // Neutral filler across kinds and a second project.
+    const msg = svc.messages.post({ projectId: project.id, text: 'Heads up: the proxy gets a new certificate on Friday' }, actor);
+    putVec('message', msg.id, vec('deploy', 0.5));
+    const fill = svc.tasks.create({ projectId: other.id, title: 'Onboarding copy', description: 'Words for the first-run screen' });
+    putVec('task', fill.id, vec('ui', 0.9));
+    const otherNote = svc.noteEntries.add(fill.id, { text: 'Colour tokens live in one stylesheet' }, actor);
+    putVec('note', otherNote.id, vec('ui', 0.8));
+    const otherAdr = svc.decisions.create(other.id, { title: 'Monorepo', decision: 'One workspace for every package' }, actor);
+    putVec('decision', otherAdr.id, vec('tests', 0.9));
+    return { t, key: svc.tasks.get(keyed.id).key! };
+  };
+
+  const buildProbes = (key: string): Probe[] => [
+    // Paraphrases: the target shares no word with the query; a handoff from another topic shares one.
+    { q: 'keep the site online while releasing', axis: 'deploy', target: 'rollout', kind: 'note', why: 'note vs handoff "site"' },
+    { q: 'who may open the board after logging in', axis: 'auth', target: 'access', kind: 'decision', why: 'decision vs handoff "board"' },
+    { q: 'recovering lost records', axis: 'backup', target: 'restore', kind: 'note', why: 'note vs handoff "records"' },
+    { q: 'why are results slow to appear', axis: 'search', target: 'latency', kind: 'task', why: 'task vs handoff "slow"' },
+    { q: 'alert me when someone replies', axis: 'notify', target: 'ping', kind: 'document', why: 'document vs handoff "replies"' },
+    { q: 'automated checks before merging', axis: 'tests', target: 'gate', kind: 'subtask', why: 'subtask vs handoff "merging"' },
+    { q: 'which storage engine did we pick', axis: 'db', target: 'engine', kind: 'decision', why: 'decision vs handoff "storage"' },
+    { q: 'narrow the list by typing', axis: 'ui', target: 'debounce', kind: 'note', why: 'note vs handoff "typing"' },
+    // Controls: the target also matches by words; it must stay first.
+    { q: 'nightly snapshot', axis: 'backup', target: 'restore', kind: 'note', why: 'control: words and meaning agree' },
+    { q: 'vitest related', axis: 'tests', target: 'gate', kind: 'subtask', why: 'control: words and meaning agree' },
+    // Exact task key: the exact hit stays first whatever the vectors say.
+    { q: key, axis: null, target: 'keyed', kind: 'task', why: 'exact key hit stays first' },
+  ];
+  const PARAPHRASES = 8;
+
+  /**
+   * RECORDED CURRENT BEHAVIOUR (before tuning). One line per probe, in `buildProbes` order: the 1-based rank of the
+   * target in the hybrid results (0 = absent). Edit these after changing the ranking.
+   */
+  const PROBE_EXPECTED_RANKS: readonly number[] = [
+    7, // keep the site online while releasing
+    1, // who may open the board after logging in
+    8, // recovering lost records
+    11, // why are results slow to appear
+    4, // alert me when someone replies
+    2, // automated checks before merging
+    2, // which storage engine did we pick
+    8, // narrow the list by typing
+    1, // control: nightly snapshot
+    1, // control: vitest related
+    1, // exact key
+  ];
+  /** Recorded summary over the probes above: mean reciprocal rank (4 decimals) and the number of rank-1 targets. */
+  const PROBE_EXPECTED_SUMMARY = { mrr: 0.5213, hitsAt1: 4 };
+
+  beforeEach(() => {
+    expect(ensureVecTable(sqlite, DIMS)).toBe(true);
+    const seeded = seed();
+    targets = seeded.t;
+    probes = buildProbes(seeded.key);
+    const queryVectors = new Map<string, Float32Array>();
+    for (const p of probes) queryVectors.set(p.q, p.axis ? vec(p.axis) : vec('db', 0.5)); // key query: unrelated vector
+    vi.spyOn(svc.embeddings, 'embedQuery').mockImplementation(async (q: string) => queryVectors.get(q) ?? null);
+  });
+
+  const rankOf = async (p: Probe): Promise<number> => {
+    const res = await svc.search.searchHybrid(SearchQuery.parse({ q: p.q, mode: 'hybrid', limit: 50 }));
+    expect(res.mode).toBe('hybrid');
+    const { kind, id } = targets[p.target]!;
+    expect(kind).toBe(p.kind);
+    return res.results.findIndex((h) => h.kind === kind && h.id === id) + 1;
+  };
+
+  it('paraphrase probes share no query word with their target, and a handoff distractor matches by one word', () => {
+    for (const p of probes.slice(0, PARAPHRASES)) {
+      const { kind, id } = targets[p.target]!;
+      const stop = new Set(['the', 'a', 'are', 'to', 'me', 'by', 'in', 'of', 'did', 'we', 'who', 'may', 'when', 'why', 'after', 'before', 'which', 'while']);
+      const byWord = p.q.split(' ').filter((w) => !stop.has(w)).map((w) => svc.search.search(SearchQuery.parse({ q: w, limit: 50 })).results);
+      expect(byWord.some((res) => res.some((h) => h.kind === kind && h.id === id)), `${p.q}: target must not match by words`).toBe(false);
+      expect(byWord.some((res) => res.some((h) => h.kind === 'handoff')), `${p.q}: needs a handoff distractor`).toBe(true);
+    }
+  });
+
+  it('records the target rank of every probe and the MRR / hits@1 summary', async () => {
+    const ranks: number[] = [];
+    for (const p of probes) ranks.push(await rankOf(p));
+    const mrr = ranks.reduce((s, r) => s + (r > 0 ? 1 / r : 0), 0) / ranks.length;
+    const hitsAt1 = ranks.filter((r) => r === 1).length;
+    if (process.env.PROBE_DEBUG) console.log(JSON.stringify({ ranks, mrr, hitsAt1 }));
+    expect(ranks).toEqual([...PROBE_EXPECTED_RANKS]);
+    expect({ mrr: Number(mrr.toFixed(4)), hitsAt1 }).toEqual(PROBE_EXPECTED_SUMMARY);
+    expect(ranks.slice(PARAPHRASES)).toEqual([1, 1, 1]); // controls and the exact key never regress
+  });
+});
