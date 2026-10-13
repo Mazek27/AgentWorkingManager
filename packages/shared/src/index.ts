@@ -3343,6 +3343,11 @@ export const ChangelogEntrySchema = z.object({
   /** Subtasks that are not done. */
   openSubtasks: z.number().int().nonnegative(),
   archived: z.boolean(),
+  /**
+   * Custom field values in portable form (CONTRACT "Custom fields"): by field name, option names, live fields with a
+   * value only; omitted when none.
+   */
+  fields: z.record(z.string(), FieldValueSchema).optional(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
 });

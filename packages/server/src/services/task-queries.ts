@@ -12,6 +12,7 @@ import {
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  type CustomField,
   type EffortTotals,
   type HandoffBrief,
   type Links,
@@ -50,6 +51,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
+import { fieldFilterMatch, fieldValuesByTask, textFieldTermMatch } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
@@ -266,11 +268,17 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions and prCount) matching `where`,
- * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
- * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount and custom field
+ * values) matching `where`, ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the
+ * trash). `where` decides whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * `fields`: `'list'` (default) = values of the live fields shown on cards or rows, `'all'` = every live field (detail).
  */
-export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
+export function queryTasks(
+  db: Db,
+  where: SQL | undefined,
+  order: 'board' | 'deleted' = 'board',
+  opts: { fields?: 'list' | 'all' } = {},
+): TaskWithCounts[] {
   const rows = db
     .select({ task: listColumns, prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`, agent: agents })
     .from(tasks)
@@ -289,6 +297,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
+  const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   return rows.map(({ task, prCount, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
@@ -299,6 +308,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
+    fields: fieldMap.get(task.id) ?? {},
     actualMinutes: actual.get(task.id)?.minutes ?? null,
   }));
 }
@@ -541,7 +551,8 @@ const notOnTrashedSubtask = (subtaskId: SQLWrapper): SQL =>
 
 /**
  * One search term: task title/description/notes, the title/notes of any of its subtasks, the body of any of its
- * note entries, or the name/content of any of its documents (rows of trashed subtasks excluded).
+ * note entries, the name/content of any of its documents (rows of trashed subtasks excluded), or a value of one of
+ * its live text custom fields.
  */
 function termMatch(term: string): SQL {
   const p = likePattern(term);
@@ -552,6 +563,7 @@ function termMatch(term: string): SQL {
     sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND ${matchSub.deletedAt} IS NULL AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
     sql`EXISTS (SELECT 1 FROM ${noteEntries} AS ${sql.identifier(MATCH_ENTRY)} WHERE ${matchEntry.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchEntry.subtaskId)} AND ${likeEsc(matchEntry.body, p)})`,
     sql`EXISTS (SELECT 1 FROM ${taskDocuments} AS ${sql.identifier(MATCH_DOC)} WHERE ${matchDoc.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchDoc.subtaskId)} AND (${likeEsc(matchDoc.name, p)} OR ${likeEsc(matchDoc.content, p)}))`,
+    textFieldTermMatch(p),
   )!;
 }
 
@@ -568,9 +580,11 @@ function labelMatch(label: 'none' | string[]): SQL {
  * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
+ * `fields` clauses (ANDed) are checked against `fieldDefs`, the project's custom fields (archived included): an
+ * unknown field id matches nothing, an expression the field's type does not take is an InvalidInputError (400).
  * Values are bound parameters.
  */
-export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
+export function taskFilterWhere(projectId: string, filter: TaskFilter = {}, fieldDefs: readonly CustomField[] = []): SQL {
   const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
   return and(
     eq(tasks.projectId, projectId),
@@ -590,6 +604,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.fields?.length ? fieldFilterMatch(filter.fields, fieldDefs) : undefined,
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,

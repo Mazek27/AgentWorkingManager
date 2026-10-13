@@ -103,6 +103,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     templates,
     milestones,
     labels,
+    fields,
     noteVersions,
     noteEntries,
     documents,
