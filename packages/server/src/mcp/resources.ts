@@ -47,7 +47,7 @@ function readOrFail(uri: URL, read: () => unknown): ReadResourceResult {
  * activity, emit no events and do not touch any agent's last-seen time.
  */
 export function registerResources(server: McpServer, services: Services): void {
-  const { projects, tasks } = services;
+  const { projects, tasks, fields } = services;
 
   server.registerResource(
     'project-tasks',
@@ -95,7 +95,7 @@ export function registerResources(server: McpServer, services: Services): void {
       const taskId = variable(vars, 'taskId');
       return readOrFail(uri, () => {
         const detail = tasks.mustGet(taskId);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       });
     },
   );
