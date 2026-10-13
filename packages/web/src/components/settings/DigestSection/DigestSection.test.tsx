@@ -112,6 +112,8 @@ describe('DigestSection', () => {
   it('saved: enabled chip, summary row with Send test, cron form hidden behind Edit', () => {
     const html = render(saved, [hook()], null, false);
     expect(html).toContain('>enabled<');
+    // V14: the chip sits beside the heading, not with the Get digest action.
+    expect(html).toMatch(/<h2 id="h-digest"[^>]*>Project digest<span[^>]*>.*enabled<\/span><\/h2>/);
     expect(html).toContain('Every Monday 09:00');
     expect(html).toContain('>Send test</button>');
     expect(html).toContain('>Edit</button>');
