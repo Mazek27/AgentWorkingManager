@@ -44,4 +44,17 @@ describe('GateChip', () => {
     expect(html).toContain('bg-chip');
     expect(renderToStaticMarkup(<GateChip check={null} />)).toBe('');
   });
+
+  it('is amber "gates stale" when nothing failed but a command changed since the check; red still wins', () => {
+    const commands = { build: 'pnpm build', test: 'pnpm test' };
+    const passed = gateCheck([{ gate: 'build', status: 'pass', detail: 'exit 0' }], { commands });
+    const gates = { buildCommand: 'pnpm build --prod', testCommand: 'pnpm test' };
+    const html = renderToStaticMarkup(<GateChip check={passed} gates={gates} />);
+    expect(html).toContain('gates stale');
+    expect(html).toContain('The build command changed since the gate check at abcdef1');
+    expect(renderToStaticMarkup(<GateChip check={passed} gates={{ buildCommand: 'pnpm build', testCommand: 'pnpm test' }} />)).toContain('gates ok');
+    expect(renderToStaticMarkup(<GateChip check={passed} />)).toContain('gates ok');
+    const failed = gateCheck([{ gate: 'build', status: 'fail', detail: 'exit 1' }], { commands });
+    expect(renderToStaticMarkup(<GateChip check={failed} gates={gates} />)).toContain('gates 1 failed');
+  });
 });

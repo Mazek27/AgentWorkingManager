@@ -2677,10 +2677,10 @@ const GIT_ENV = {
 };
 
 /** A temp repository at `dir`: one commit on `main`, then branch `feature` checked out. Returns git(...args). */
-function gateRepo(dir) {
+function gateRepo(dir, { objectFormat } = {}) {
   mkdirSync(dir, { recursive: true });
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
-  git('init', '-q', '-b', 'main');
+  git('init', '-q', '-b', 'main', ...(objectFormat ? [`--object-format=${objectFormat}`] : []));
   git('config', 'commit.gpgsign', 'false');
   writeFileSync(join(dir, 'README.md'), '# repo\n');
   git('add', '-A');
@@ -2747,6 +2747,7 @@ describe('push-gate project gates', () => {
       dirty: false,
       mode: 'warn',
       results: [{ gate: 'size', status: 'fail', detail: '6 changed lines > 3 max (2 files)' }],
+      commands: { build: null, test: null },
     });
   });
 
@@ -2800,6 +2801,44 @@ describe('push-gate project gates', () => {
     serve(clean({ gateCheck }), { ...GATES_ON, testCommand: 'pnpm test' });
     expect((await run('git push')).stdout).toBe('');
     expect(posts()[0].body.results).toEqual([{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }]);
+  });
+
+  it('a SHA-256 repository: the 64-hex HEAD is recorded and a fresh check for it counts', async () => {
+    repo = join(awmHome, 'gate repo sha256');
+    git = gateRepo(repo, { objectFormat: 'sha256' });
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    const sha = head();
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    serve(clean(), { ...GATES_ON, testCommand: 'pnpm test' });
+    expect(out(await run('git push')).additionalContext).toContain(`gate test: not run for HEAD ${sha.slice(0, 7)}`);
+    expect(posts()[0].body).toMatchObject({ step: 'push', sha, results: [{ gate: 'test', status: 'fail' }] });
+    const gateCheck = { checkedAt: minutesAgo(1), step: 'manual', sha, base: 'main', dirty: false, mode: 'warn', ok: true, results: [{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }] };
+    serve(clean({ gateCheck }), { ...GATES_ON, testCommand: 'pnpm test' });
+    expect((await run('git push')).stdout).toBe('');
+    expect(posts().at(-1).body).toMatchObject({ sha, results: [{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }] });
+  });
+
+  it('a gateCheck recorded with another test command is stale: finding, recorded as failed with the current commands', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    const sha = head();
+    const gateCheck = {
+      checkedAt: minutesAgo(1),
+      step: 'manual',
+      sha,
+      base: 'main',
+      dirty: false,
+      mode: 'warn',
+      ok: true,
+      results: [{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }],
+      commands: { build: null, test: 'pnpm test:old' },
+    };
+    serve(clean({ gateCheck }), { ...GATES_ON, testCommand: 'pnpm test' });
+    expect(out(await run('git push')).additionalContext).toContain('gate test: command changed since the check; run node "');
+    expect(posts()[0].body.results).toEqual([{ gate: 'test', status: 'fail', detail: 'command changed since the check' }]);
+    expect(posts()[0].body.commands).toEqual({ build: null, test: 'pnpm test' });
+    // the same commands: fresh
+    serve(clean({ gateCheck: { ...gateCheck, commands: { build: null, test: 'pnpm test' } } }), { ...GATES_ON, testCommand: 'pnpm test' });
+    expect((await run('git push')).stdout).toBe('');
   });
 
   it('a gateCheck for another sha is stale', async () => {
