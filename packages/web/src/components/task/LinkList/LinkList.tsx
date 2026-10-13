@@ -1,6 +1,7 @@
 import type { Links } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
+import { cn } from '@/lib/utils';
 import { linkRows } from '@/lib/links/links';
 import type { LinkInput, LinkProject } from '@/lib/links/links';
 import { AddLinksForm } from './AddLinksForm';
@@ -55,13 +56,14 @@ export function LinkList({
       {rows.length === 0 ? (
         <p className="text-sm text-muted">{EMPTY_TEXT[kind ?? 'all']}</p>
       ) : (
-        <Card as="ul" className="overflow-hidden font-mono text-xs">
+        <Card as="ul" className={cn('overflow-hidden font-mono text-xs', kind === 'files' && 'flex flex-col gap-1.5 px-4 py-3')}>
           {rows.map((r) => (
             <LinkRowItem
               key={`${r.kind}:${r.value}`}
               row={r}
               removing={removing}
               showKind={!kind}
+              plain={kind === 'files'}
               onRemove={onRemove ? () => onRemove(r.kind, r.value) : undefined}
             />
           ))}

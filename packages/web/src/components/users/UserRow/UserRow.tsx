@@ -13,7 +13,7 @@ import { UserEmailEditor } from '@/components/users/UserEmailEditor';
 import { UserProjects } from '@/components/users/UserProjects';
 
 /** Column template shared by the `UsersTable` header and every `UserRow`: Name, Projects, Role, Last seen, actions. */
-export const USER_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_130px_110px_150px] gap-4 px-[18px]';
+export const USER_GRID = 'grid grid-cols-[180px_minmax(0,1fr)_120px_100px_120px] gap-3 px-4';
 
 const menuItem =
   'flex w-full items-center rounded-ctl px-2.5 py-1.5 text-left text-sm hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50';
@@ -50,19 +50,21 @@ export function UserRow({
   const editable = canManage && !user.isBootstrap;
   const deactivated = state === 'deactivated';
   return (
-    <li className="border-b border-divider py-3.5 last:border-b-0">
+    <li className="border-b border-divider py-3 last:border-b-0">
       <div className={`${USER_GRID} items-center`}>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className={deactivated ? 'truncate text-muted line-through' : 'truncate font-semibold'}>{user.name}</span>
-            {isMe && <Badge tone="accent">you</Badge>}
-            {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
-            {deactivated && (
-              <Badge tone="red" semantic dot="red">
-                deactivated
-              </Badge>
-            )}
-          </span>
+        <span className="flex min-w-0 flex-col items-start gap-1">
+          <span className={deactivated ? 'max-w-full truncate font-bold text-muted line-through' : 'max-w-full truncate font-bold'}>{user.name}</span>
+          {(isMe || user.isBootstrap || deactivated) && (
+            <span className="flex flex-wrap items-center gap-1.5">
+              {isMe && <Badge tone="accent">you</Badge>}
+              {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
+              {deactivated && (
+                <Badge tone="red" semantic dot="red">
+                  deactivated
+                </Badge>
+              )}
+            </span>
+          )}
           {user.email && <span className="truncate text-xs text-muted">{user.email}</span>}
         </span>
         <span className="flex min-w-0 items-center">
@@ -76,7 +78,8 @@ export function UserRow({
               onValueChange={(role: UserRole) => update.mutate({ id: user.id, patch: { role } })}
               options={ROLE_OPTIONS}
               disabled={update.isPending}
-              className="w-auto"
+              size="xs"
+              className="w-[110px]"
             />
           ) : (
             <Badge>{ROLE_LABELS[user.role]}</Badge>
@@ -84,16 +87,14 @@ export function UserRow({
         </span>
         <span className="text-xs text-muted">
           {user.lastSeenAt ? (
-            <>
-              seen <RelativeTime iso={user.lastSeenAt} now={now} />
-            </>
+            <RelativeTime iso={user.lastSeenAt} now={now} />
           ) : (
             'never signed in'
           )}
         </span>
         <span className="flex items-center justify-end gap-1.5">
           {editable && !deactivated && (
-            <Button size="xs" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
+            <Button size="xs" className="py-[5px] px-2.5" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
               Login link
             </Button>
           )}
@@ -135,7 +136,7 @@ export function UserRow({
         </span>
       </div>
       {canManage && emailOpen && (
-        <div className="px-[18px] pt-2">
+        <div className="px-4 pt-2">
           <UserEmailEditor user={user} />
         </div>
       )}

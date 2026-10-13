@@ -11,7 +11,16 @@ export type ProgressCounts = Partial<Record<Status, number>> & { done: number; t
  * per-status breakdown as its tooltip, `done / total` label to the right. Width comes from the parent (`className`,
  * e.g. `w-[140px]`); the bar itself fills it.
  */
-export function ProgressBar({ counts, className = '' }: { counts: ProgressCounts; className?: string }) {
+export function ProgressBar({
+  counts,
+  className = '',
+  bare = false,
+}: {
+  counts: ProgressCounts;
+  className?: string;
+  /** Just a thin 4px bar, no `done / total` label (the List row); the tooltip and aria stay. */
+  bare?: boolean;
+}) {
   const { total, ...values } = counts;
   const { done } = counts;
   return (
@@ -22,10 +31,18 @@ export function ProgressBar({ counts, className = '' }: { counts: ProgressCounts
       aria-valuemax={total}
       aria-valuenow={done}
     >
-      <StatusStackBar values={values} palette="projects" size="sm" label={taskCountsRow(values).join(', ')} className="min-w-16" />
-      <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
-        {done} / {total}
-      </span>
+      <StatusStackBar
+        values={values}
+        palette="projects"
+        size={bare ? 'xs' : 'sm'}
+        label={taskCountsRow(values).join(', ')}
+        className={bare ? 'h-1' : 'min-w-16'}
+      />
+      {!bare && (
+        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
+          {done} / {total}
+        </span>
+      )}
     </div>
   );
 }

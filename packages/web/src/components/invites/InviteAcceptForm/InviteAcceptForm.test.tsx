@@ -27,6 +27,13 @@ describe('InviteAcceptView', () => {
     expect(html).toContain('Signing in creates a user token stored in this browser.');
   });
 
+  it('expiry reads as a future time, not "just now"', () => {
+    const expiresAt = new Date(Date.now() + 3 * 86_400_000 + 3_600_000).toISOString();
+    const html = renderStatic(<InviteAcceptView preview={preview({ expiresAt })} onAccept={() => {}} />);
+    expect(html).toContain('>in 3 days</time>');
+    expect(html).not.toContain('just now');
+  });
+
   it('accepted: shows the personal login link and Open the board', () => {
     const html = renderStatic(<InviteAcceptView preview={preview()} loginUrl="http://x/#token=abc" onAccept={() => {}} />);
     expect(html).toContain('http://x/#token=abc');
