@@ -66,6 +66,14 @@ export function parseAwmJson(content: string, _options: ImportOptions = {}): Imp
   }));
   draft.milestones = (head.data.milestones ?? []).map((m) => ({ name: m.name, description: m.description ?? null, dueDate: m.dueDate ?? null }));
 
+  draft.sprints = (head.data.sprints ?? []).map((x) => ({
+    name: x.name,
+    goal: emptyAsNull(x.goal),
+    startDate: x.startDate,
+    endDate: x.endDate,
+    state: x.state,
+  }));
+
   draft.fieldDefs = (head.data.customFields ?? []).flatMap((f, i) => {
     if (!(FIELD_TYPES as readonly string[]).includes(f.type)) {
       warn(draft, `Custom field ${i + 1} "${f.name}": unknown type "${f.type}": dropped`);
@@ -136,6 +144,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
     archived: t.archived ?? false,
     labels: t.labels ?? [],
     milestone: emptyAsNull(t.milestone),
+    sprint: emptyAsNull(t.sprint),
     blockedBy: t.blockedBy ?? [],
     parentRef: emptyAsNull(t.parentRef),
     dueDate: emptyAsNull(t.dueDate),

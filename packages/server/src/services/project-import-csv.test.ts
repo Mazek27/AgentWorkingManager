@@ -63,7 +63,7 @@ describe('csv import: presets', () => {
     expect(login.original.createdAt).toBeTruthy();
     expect(byTitle(d, 'Add dark mode')).toMatchObject({ priority: 'p2', estimate: 1440, parentRef: 'PROJ-1', labels: ['ui'] });
     expect(byTitle(d, 'Release notes')).toMatchObject({ status: 'done', priority: 'p3' });
-    expect(d.ignoredFields).toEqual({ sprint: 1 });
+    expect(d.ignoredFields).toEqual({});
     expect(d.columns.filter((c) => c.field === 'labels').map((c) => c.index)).toEqual([10, 11, 12]);
     expect(d.columns.find((c) => c.header === 'Assignee')?.field).toBeNull();
   });
@@ -177,7 +177,8 @@ describe('csv import: mapping and values', () => {
   it('counts later-ticket columns as ignored fields and the key column silently; field: columns carry raw cells', () => {
     const csv = 'title,key,sprint,criteria,field:Size\nA,X-1,S1,[ ] c,L\nB,X-2,,,\n';
     const d = parse(csv);
-    expect(d.ignoredFields).toEqual({ sprint: 1, criteria: 1 });
+    expect(d.ignoredFields).toEqual({ criteria: 1 });
+    expect(d.tasks.map((t) => t.sprint)).toEqual(['S1', null]);
     expect(d.tasks.map((t) => t.fields)).toEqual([{ Size: 'L' }, {}]);
   });
 
@@ -302,5 +303,35 @@ describe('csv import through the service', () => {
     expect(result.warnings).toEqual([]);
     const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
     expect(env.tasks[0].fields).toEqual({ Note: '=1+1', Areas: ['ui', 'a;b'] });
+  });
+
+  it('creates a planned sprint (default dates, one warning) for a sprint column value found nowhere, and reuses existing ones', () => {
+    const dest = svc.projects.getOrCreateByName('target');
+    svc.sprints.create(dest.id, { name: 'Existing', startDate: '2026-04-01', endDate: '2026-04-14' });
+    const csv = 'title,sprint\nA,Sprint X\nB,sprint x\nC,existing\nD,\n';
+    const dry = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: true });
+    expect(dry.counts.sprintsNew).toEqual(['Sprint X']);
+    expect(dry.warnings.map((w) => w.message)).toEqual(['Sprint "Sprint X" not found in the project or the file: created as planned with default dates']);
+    expect(svc.sprints.list(dest.id)).toHaveLength(1);
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result.warnings).toEqual(dry.warnings);
+    const sprints = svc.sprints.list(dest.id);
+    expect(sprints.map((x) => [x.name, x.state])).toEqual(expect.arrayContaining([['Sprint X', 'planned'], ['Existing', 'planned']]));
+    const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
+    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([['A', 'Sprint X'], ['B', 'Sprint X'], ['C', 'Existing'], ['D', null]]);
+  });
+
+  it('round-trips an AWM CSV export with the sprint column', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    svc.sprints.create(project.id, { name: 'Sprint 1', startDate: '2026-01-01', endDate: '2026-01-14' });
+    svc.tasks.create({ projectId: project.id, title: 'In sprint', sprint: 'Sprint 1' });
+    svc.tasks.create({ projectId: project.id, title: 'In backlog' });
+    const csv = svc.projectExport.render(project.id, 'csv');
+    const dest = svc.projects.getOrCreateByName('target');
+    svc.sprints.create(dest.id, { name: 'sprint 1', startDate: '2026-06-01', endDate: '2026-06-14' });
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result.warnings).toEqual([]);
+    const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
+    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([['In sprint', 'sprint 1'], ['In backlog', null]]);
   });
 });

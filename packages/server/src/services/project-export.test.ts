@@ -278,6 +278,57 @@ describe('projectExport', () => {
     expect(taskKeys[taskKeys.length - 1]).toBe('fields');
   });
 
+  /** Three sprints (completed / active / planned, created out of date order) and tasks in two of them. */
+  function seedSprints(projectId: string, a: { id: string }, b: { id: string }) {
+    const old = svc.sprints.create(projectId, { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14' });
+    const now = svc.sprints.create(projectId, { name: 'Sprint 2', startDate: '2026-02-01', endDate: '2026-02-14' });
+    svc.sprints.create(projectId, { name: 'Sprint 3', goal: '=cmd', startDate: '2026-03-01', endDate: '2026-03-14' });
+    svc.tasks.update(b.id, { sprintId: old.id });
+    svc.sprints.start(old.id);
+    svc.sprints.complete(old.id, { openTasks: 'keep' });
+    svc.sprints.start(now.id);
+    svc.tasks.update(a.id, { sprintId: now.id });
+  }
+
+  it('exports sprints (all states, by start date) and each task sprint name; omits both keys without sprints', () => {
+    const { project, a, b } = seedBoard();
+    const plain = json(project.id);
+    expect(Object.keys(plain)).not.toContain('sprints');
+    expect(plain.tasks.every((t) => !('sprint' in t))).toBe(true);
+    expect(parseCsv(svc.projectExport.render(project.id, 'csv'))[0]).toEqual([...EXPORT_CSV_COLUMNS]);
+
+    seedSprints(project.id, a, b);
+    const text = svc.projectExport.render(project.id, 'json');
+    const keys = Object.keys(JSON.parse(text));
+    expect(keys.indexOf('sprints')).toBe(keys.indexOf('relations') + 1);
+    expect(keys[keys.length - 1]).toBe('tasks');
+    const env = json(project.id);
+    expect(env.sprints).toEqual([
+      { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed' },
+      { name: 'Sprint 2', goal: null, startDate: '2026-02-01', endDate: '2026-02-14', state: 'active' },
+      { name: 'Sprint 3', goal: '=cmd', startDate: '2026-03-01', endDate: '2026-03-14', state: 'planned' },
+    ]);
+    const byTitle = (t: string) => env.tasks.find((x) => x.title === t)!;
+    expect(byTitle('A open').sprint).toBe('Sprint 2');
+    expect(byTitle('B done').sprint).toBe('Sprint 1');
+    expect(byTitle('C archived').sprint).toBeNull();
+    const taskKeys = Object.keys(JSON.parse(text).tasks[0]);
+    expect(taskKeys[taskKeys.length - 1]).toBe('sprint');
+  });
+
+  it('appends one sprint CSV column after the base columns and before the field: columns', () => {
+    const { project, a, b } = seedBoard();
+    svc.fields.create(project.id, { name: 'Note', type: 'text' });
+    seedSprints(project.id, a, b);
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    expect(rows[0]!.slice(EXPORT_CSV_COLUMNS.length)).toEqual(['sprint', 'field:Note']);
+    const sprintOf = (title: string) => rows.find((r) => r[1] === title)![EXPORT_CSV_COLUMNS.length];
+    expect(sprintOf('A open')).toBe('Sprint 2');
+    expect(sprintOf('B done')).toBe('Sprint 1');
+    expect(sprintOf('C archived')).toBe('');
+    expect(rows.every((r) => r.length === EXPORT_CSV_COLUMNS.length + 2)).toBe(true);
+  });
+
   it('appends one field:<name> CSV column per definition after the base columns', () => {
     const { project, a } = seedBoard();
     svc.fields.create(project.id, { name: 'Note', type: 'text' });
