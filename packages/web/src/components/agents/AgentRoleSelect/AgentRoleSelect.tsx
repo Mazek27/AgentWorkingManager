@@ -2,8 +2,10 @@ import { AGENT_ROLES, type Agent, type AgentRole } from '@awm/shared';
 import { useUpdateAgentRole } from '@/api/queries';
 import { AGENT_ROLE_UI } from '@/lib/agents/agentRoles';
 import { MutationError } from '@/components/common/MutationError';
-import { Badge } from '@/components/ui/Badge';
 import { Select, type SelectOption } from '@/components/ui/Select';
+
+/** Role control tag (canvas): 1px border, 6px radius, regular weight. A control, not a Badge, so no chip classes. */
+const ROLE_TAG_CLASS = 'inline-block rounded-md border border-line-input px-2 py-px text-xs font-normal text-fg-body';
 
 /** "No role" ('') and one option per role, shown as the role's badge (CONTRACT "Agent roles"). */
 export function agentRoleOptions(): SelectOption<AgentRole | ''>[] {
@@ -11,7 +13,7 @@ export function agentRoleOptions(): SelectOption<AgentRole | ''>[] {
     { value: '', label: <span className="text-xs text-muted">no role</span>, textValue: 'No role' },
     ...AGENT_ROLES.map((r) => ({
       value: r,
-      label: <Badge tone={AGENT_ROLE_UI[r].tone}>{AGENT_ROLE_UI[r].label}</Badge>,
+      label: <span className={ROLE_TAG_CLASS}>{AGENT_ROLE_UI[r].label}</span>,
       textValue: AGENT_ROLE_UI[r].label,
     })),
   ];

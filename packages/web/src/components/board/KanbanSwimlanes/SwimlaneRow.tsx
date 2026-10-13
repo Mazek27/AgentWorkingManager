@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { isFieldRef, type BoardGrouping, type Priority } from '@awm/shared';
 import { LabelChip } from '@/components/labels/LabelChip';
-import { Badge } from '@/components/ui/Badge';
+import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PRIORITY_STYLE } from '@/lib/tasks/priority';
@@ -24,9 +24,7 @@ function LaneTitle({ group, lane }: { group: BoardGrouping; lane: Lane }) {
     const style = PRIORITY_STYLE[lane.value as Priority];
     return (
       <span className="flex items-center gap-2">
-        <Badge tone={style.badge ?? 'neutral'} semantic>
-          {style.short}
-        </Badge>
+        <PriorityBadge priority={lane.value as Priority} showNormal />
         {style.label}
       </span>
     );

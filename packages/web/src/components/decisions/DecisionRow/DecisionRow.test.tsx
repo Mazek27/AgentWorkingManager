@@ -84,3 +84,23 @@ describe('DecisionRow', () => {
     expect(html).not.toContain('would supersede');
   });
 });
+
+describe('DecisionRow chips', () => {
+  const row = (status: 'proposed' | 'accepted' | 'rejected' | 'superseded') =>
+    renderStatic(
+      <ul>
+        <DecisionRow decision={dec(4, status)} now={NOW} actions={noop} />
+      </ul>,
+    );
+
+  it('shows ADR-n as a Data ring', () => {
+    expect(row('proposed')).toMatch(/font-mono[^>]*>ADR-4<\/span>/);
+  });
+
+  it('proposed / rejected get a dot, accepted a check icon, superseded is muted', () => {
+    expect(row('accepted')).toContain('<svg');
+    expect(row('accepted')).not.toContain('size-1.5');
+    expect(row('rejected')).toContain('size-1.5');
+    expect(row('superseded')).toContain('text-muted');
+  });
+});
