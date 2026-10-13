@@ -1,3 +1,5 @@
+import type { CustomField } from '@awm/shared';
+import { FieldDefsContext } from '@/components/tasks/TaskChips';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
 import { localToday } from '@/lib/tasks/dueDate';
@@ -28,6 +30,8 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   orphaned: false,
   openQuestions: 0,
   prCount: 0,
+  prState: null,
+  prChecks: null,
   estimate: null,
   dueDate: null,
   actualMinutes: null,
@@ -75,5 +79,44 @@ describe('TaskCard board variant', () => {
     expect(epic).toContain('aria-label="2 of 5 child tasks done"');
     expect(epic).toContain('Child tasks');
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('child tasks done');
+  });
+});
+
+const fts = '2026-10-08T00:00:00.000Z';
+const fbase = { projectId: 'p1', filterable: false, required: false, archivedAt: null, createdAt: fts, updatedAt: fts };
+const sevField: CustomField = {
+  ...fbase,
+  id: 'f1',
+  name: 'Severity',
+  type: 'choice',
+  position: 1,
+  onCard: true,
+  inList: false,
+  options: [
+    { id: 'o1', name: 'low', color: 'green' },
+    { id: 'o2', name: 'high', color: 'red' },
+  ],
+};
+const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
+const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+
+describe('TaskCard custom fields', () => {
+  const withFields = (variant: 'board' | 'card') =>
+    renderStatic(
+      <FieldDefsContext.Provider value={[sevField, dueField]}>
+        <TaskCard task={task({ fields: { f1: 'o2', f3: 'soon' } })} variant={variant} />
+      </FieldDefsContext.Provider>,
+    );
+
+  it('shows the values of onCard fields only', () => {
+    for (const variant of ['board', 'card'] as const) {
+      const html = withFields(variant);
+      expect(html).toContain('aria-label="Severity: high"');
+      expect(html).not.toContain('Due: soon');
+    }
+  });
+
+  it('shows nothing without field definitions in context', () => {
+    expect(renderStatic(<TaskCard task={task({ fields: { f1: 'o2' } })} variant="board" />)).not.toContain('Severity');
   });
 });

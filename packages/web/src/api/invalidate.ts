@@ -109,12 +109,22 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Open task pages show label names / colours (a rename, recolour or delete makes them stale).
       inv(['task']);
       break;
+    case 'field.changed':
+      inv(keys.fields(ev.projectId));
+      break;
     case 'webhook.changed':
       // Config, enqueue, attempt results and auto-disable (the timeline entry comes via activity.added).
       inv(keys.webhooks(ev.projectId));
       // Deleting a webhook cascades away its digest schedule (no event of its own).
       inv(keys.digestSettings(ev.projectId));
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
+      break;
+    case 'watchers.changed':
+      if (ev.taskId) inv(keys.taskWatchers(ev.taskId));
+      break;
+    case 'notification.changed':
+      // Feed, unread count and settings of the user (the server sends it only to that user's sockets).
+      inv(keys.notifications());
       break;
     case 'agent.changed':
       inv(keys.agents());
