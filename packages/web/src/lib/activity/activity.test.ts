@@ -358,3 +358,16 @@ describe('describeActivity (custom fields)', () => {
     expect(activityTone(soon)).toBe('amber');
   });
 });
+
+describe('describeActivity (workers)', () => {
+  it('describes the worker lifecycle with attempt, phase change and outcome', () => {
+    expect(describeActivity(row('worker.started', { host: 'box', slot: 2 }))).toBe('started worker on box (slot 2)');
+    expect(describeActivity(row('worker.phase', { phase: 'gates', from: 'agent', attempt: 2 }))).toBe('worker attempt 2: agent → gates');
+    expect(describeActivity(row('worker.run_finished', { outcome: 'in_review', attempt: 1, prUrl: 'https://x/pr/1' }))).toBe(
+      'worker run 1 finished: in_review (https://x/pr/1)',
+    );
+    expect(describeActivity(row('worker.run_finished', { outcome: 'failed', attempt: 3, escalated: true, error: 'boom' }))).toBe(
+      'worker run 3 finished: failed, escalated: boom',
+    );
+  });
+});
