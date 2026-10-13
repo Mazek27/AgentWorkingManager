@@ -27,15 +27,11 @@ export function EstimateAccuracyCard({ estimates, projectId }: { estimates: Proj
   const shown = showAll ? rows : topN(rows, METRICS_TOP_TASKS);
 
   return (
-    <SectionCard title="Estimate accuracy" headingId="metrics-estimates" padding="sm" className="min-w-0 flex-[2_1_360px] gap-2">
+    <SectionCard title="Estimate accuracy" headingId="metrics-estimates" padding="sm" className="min-w-0 flex-[2_1_360px] gap-0 pb-1.5">
       {total.count === 0 ? (
         <p className="text-[13px] text-muted">No estimated tasks completed in this window</p>
       ) : (
         <>
-          <p className="text-xs text-muted" data-testid="estimate-total">
-            <span className="tabular-nums">{total.count}</span> tasks · median <span className="tabular-nums">{total.medianRatio}×</span> · estimated{' '}
-            {formatMinutes(total.estimateMinutes)}, actual {formatMinutes(total.actualMinutes)}
-          </p>
           {shown.length > 0 && (
             <ul className="flex flex-col">
               {shown.map((t) => (
@@ -52,13 +48,17 @@ export function EstimateAccuracyCard({ estimates, projectId }: { estimates: Proj
             </ul>
           )}
           {rows.length > METRICS_TOP_TASKS && (
-            <Button variant="link" className="self-start" onClick={() => setShowAll((v) => !v)}>
+            <Button variant="link" className="mt-1.5 self-start" onClick={() => setShowAll((v) => !v)}>
               {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
             </Button>
           )}
-          <details className="flex flex-col gap-2.5">
+          <details className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
             <summary className="cursor-pointer text-[13px] font-semibold">Distribution, per template and per agent</summary>
             <div className="mt-2 flex flex-col gap-2.5">
+              <p className="text-xs text-muted" data-testid="estimate-total">
+                <span className="tabular-nums">{total.count}</span> tasks · median <span className="tabular-nums">{total.medianRatio}×</span> · estimated{' '}
+                {formatMinutes(total.estimateMinutes)}, actual {formatMinutes(total.actualMinutes)}
+              </p>
               <p className="text-xs text-muted">Actual time / estimate of the tasks completed in this window (1× = on target).</p>
               <RatioBar buckets={total.buckets} size="lg" />
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Legend">
