@@ -195,3 +195,25 @@ describe('TaskCard narrow variant', () => {
     expect(narrow({ milestoneId: null, labels: [] })).not.toContain('more detail');
   });
 });
+
+describe('TaskCard board narrow', () => {
+  const t = () =>
+    task({
+      key: 'AWM-9',
+      status: 'in_progress',
+      assignedAgentId: 'a1',
+      assignedAgent: { id: 'a1', name: 'agent-zed', projectId: 'p1', role: 'implementer', lastSeenAt: ts, createdAt: ts } as never,
+    });
+  it('puts the status chip beside the key, drops the avatar and the footer', () => {
+    const html = renderStatic(<TaskCard task={t()} variant="board" narrow />);
+    expect(html).toContain('data-narrow');
+    expect(html).toContain('In progress');
+    expect(html).toContain('>AWM-9<');
+    expect(html).not.toContain('agent-zed');
+  });
+  it('keeps the desktop board card unchanged', () => {
+    const html = renderStatic(<TaskCard task={t()} variant="board" narrow={false} />);
+    expect(html).not.toContain('data-narrow');
+    expect(html).not.toContain('In progress');
+  });
+});
