@@ -117,18 +117,18 @@ export function ColumnHeader({
           </Tip>
         )}
         {!archiveLink && wip && (
-              <Badge
-                shape="square"
-                tone={wip.max > wip.limit ? 'red' : wip.max === wip.limit ? 'amber' : 'neutral'}
-                ring={wip.max < wip.limit}
-                data-wip={wip.max > wip.limit ? 'over' : wip.max === wip.limit ? 'at' : 'under'}
-                className="tabular-nums"
-                tip={wipTip(wip)}
-                aria-label={`WIP ${wip.max} of ${wip.limit} per agent`}
-              >
-                {wip.max} / {wip.limit}
-              </Badge>
-            )}
+          <Badge
+            shape="square"
+            tone={wip.max > wip.limit ? 'red' : wip.max === wip.limit ? 'amber' : 'neutral'}
+            ring={wip.max < wip.limit}
+            data-wip={wip.max > wip.limit ? 'over' : wip.max === wip.limit ? 'at' : 'under'}
+            className="tabular-nums"
+            tip={wipTip(wip)}
+            aria-label={`WIP ${wip.max} of ${wip.limit} per agent`}
+          >
+            {wip.max} / {wip.limit}
+          </Badge>
+        )}
         {onHide && (
           <Tip content={`Hide the ${statusLabel(status)} column`}>
             <Button
