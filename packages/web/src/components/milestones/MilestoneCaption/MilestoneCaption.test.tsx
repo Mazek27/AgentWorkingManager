@@ -46,7 +46,7 @@ describe('MilestoneCaption', () => {
 
   it('says "no forecast" in muted text for a milestone without a due date', () => {
     const html = renderStatic(<MilestoneCaption milestone={milestone({ dueDate: null })} />);
-    expect(html).toContain('no forecast');
+    expect(html).toContain('done · no forecast');
     expect(html).not.toContain('ETA');
     expect(html).toContain('text-muted');
   });
