@@ -4,6 +4,8 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
+import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
+import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { agentState } from '@/lib/agents/agents';
 import { inboxQuestionHref, taskHref } from '@/lib/nav/hrefs';
@@ -17,8 +19,8 @@ export type RowAgent = Pick<Agent, 'name' | 'lastSeenAt' | 'staleAt'>;
 /**
  * One row of an Overview section (`padding 12px 16px`, wraps at narrow widths): project name / title (/ the quoted
  * question), then the group's extras: the "Answer" ghost button → `/inbox?question=<id>` on needs-input rows,
- * the `agent idle` chip (AgentIdleBadge) on blocked rows, a 140px progress bar on in-progress rows, the `orphaned`
- * chip (OrphanedPill) on orphaned tasks; `agent dot + name · age` on all.
+ * a 140px progress bar on in-progress rows, at most one Alert chip (`orphaned` > `needs input` > `agent idle`, blocked
+ * rows only for idle), then the PR rollup State chip; `agent dot + name · age` on all.
  * Hook-free so it renders statically (tests).
  */
 export function OverviewTaskRow({
@@ -43,6 +45,14 @@ export function OverviewTaskRow({
   const needsInput = group === 'needs_input';
   const rowAgent = agent === undefined ? assignedAgent : agent;
   const idle = group === 'blocked' && rowAgent && agentState(rowAgent, now) === 'idle' ? rowAgent : null;
+  // One Alert per row: orphaned > needs input > agent idle.
+  const alert = task.orphaned ? (
+    <OrphanedPill task={task} />
+  ) : needsInput ? (
+    <NeedsInputBadge count={task.openQuestions} />
+  ) : idle ? (
+    <AgentIdleBadge agent={idle} now={now} />
+  ) : null;
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <Link to={taskHref(task)} className="group flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
@@ -55,8 +65,8 @@ export function OverviewTaskRow({
         )}
       </Link>
       {group === 'in_progress' && c.total > 0 && <ProgressBar counts={c} className="w-[140px]" />}
-      {idle && <AgentIdleBadge agent={idle} now={now} />}
-      <OrphanedPill task={task} />
+      {alert}
+      {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       {needsInput ? (
         <AgentMeta
           agent={rowAgent}

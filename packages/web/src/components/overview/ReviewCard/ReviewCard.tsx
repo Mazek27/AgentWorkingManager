@@ -33,7 +33,7 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
       <ul className={cardVariants({ className: 'divide-y divide-divider overflow-hidden' })}>
         {top.map((f, i) => (
           <li key={`${f.kind}-${f.taskId ?? f.milestoneId ?? ''}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5">
-            <Badge tone={REVIEW_KIND_TONES[f.kind]} semantic>
+            <Badge tone={REVIEW_KIND_TONES[f.kind]} semantic className="w-[118px] justify-center">
               {REVIEW_KIND_LABELS[f.kind]}
             </Badge>
             {f.taskId ? (
