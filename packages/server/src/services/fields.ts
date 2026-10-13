@@ -380,6 +380,8 @@ export function createFieldsService(
     mustGetByName,
     /** Live (not archived) fields of the project in position order. */
     liveOf,
+    /** Every field of the project (archived included) in position order, without counts (no project check). */
+    allOf: (projectId: string): CustomField[] => listPlain(projectId, true),
 
     /**
      * ConflictError when the name is taken (case-insensitively) or the project has MAX_FIELDS_PER_PROJECT fields
