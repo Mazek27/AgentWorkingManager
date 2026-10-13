@@ -32,6 +32,7 @@ describe('LaneLabel', () => {
     const html = renderToStaticMarkup(<LaneLabel lane={lane} nowMs={now} />);
     expect(html).toContain('bg-green');
     expect(html).toContain('main');
+    expect(html).toMatch(/data-lane-state=""[^>]*>.*bg-green.*live</s);
     expect(html).toContain('1 session · 2h 34m');
   });
 
@@ -39,6 +40,7 @@ describe('LaneLabel', () => {
     const ui: TimelineLane = { ...lane, agentId: null, name: 'You (UI)', live: false, lastSeenAt: null, sessions: [session, session] };
     const html = renderToStaticMarkup(<LaneLabel lane={ui} nowMs={now} />);
     expect(html).not.toContain('bg-green');
+    expect(html).not.toContain('data-lane-state');
     expect(html).toContain('You (UI)');
     expect(html).toContain('2 sessions<');
   });
