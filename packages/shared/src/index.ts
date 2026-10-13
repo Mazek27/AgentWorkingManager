@@ -2549,6 +2549,13 @@ export const ListTasksInput = z.object({
     .describe(
       'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
     ),
+  fields: z
+    .record(z.string().trim().min(1).max(60), z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(100)).min(1).max(MAX_FIELD_OPTIONS)]))
+    .refine((r) => Object.keys(r).length <= FIELD_FILTER_MAX, { message: `at most ${FIELD_FILTER_MAX} field filters` })
+    .optional()
+    .describe(
+      'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -3816,6 +3823,11 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'priority',
   /** The task's label ids, sorted. */
   'labels',
+  /**
+   * The task's stored custom field values (`FieldValue`, option ids) of the project's live (not archived) fields, by
+   * field id (unset = absent). One tracked unit: unknown / unrecoverable as a whole.
+   */
+  'fields',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
 
@@ -3864,7 +3876,11 @@ export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
 export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
 export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
 
-/** A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels come back). */
+/**
+ * A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels
+ * come back; `fields`: custom field values naming an option deleted since keep the surviving options (multi_choice) or
+ * the current value (choice)).
+ */
 export const TimeTravelUnrecoverableSchema = z.object({
   taskId: Id,
   subtaskId: Id.nullable(),
