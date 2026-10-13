@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { SprintWithStats } from '@awm/shared';
 import { useSprints } from '@/api/queries';
+import { useSprintTasks } from '@/api/queries/sprints';
 import { CompleteSprintDialog } from '@/components/sprints/CompleteSprintDialog';
 import { SprintForm } from '@/components/sprints/SprintForm';
 import { SprintHeader } from '@/components/sprints/SprintHeader';
 import { SprintList } from '@/components/sprints/SprintList';
+import { SprintTaskSection } from '@/components/sprints/SprintTaskSection';
 import { SprintPlanning } from '@/components/sprints/SprintPlanning';
 import { SprintVelocityChart } from '@/components/sprints/SprintVelocityChart';
 import { Loading } from '@/components/common/Loading';
@@ -12,12 +14,13 @@ import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useEditDialog } from '@/hooks/useEditDialog';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { DEFAULT_SPRINT_MODE, parseSprintMode, todayLocal, type SprintMode } from '@/lib/sprints/sprints';
+import { DEFAULT_SPRINT_MODE, formatHours, parseSprintMode, plannedHoursFooter, sprintTaskSplit, todayLocal, type SprintMode } from '@/lib/sprints/sprints';
 
 const MODES: ReadonlyArray<{ id: SprintMode; label: string; tip: string }> = [
   { id: 'overview', label: 'Overview', tip: 'The active sprint, planned and completed sprints' },
@@ -26,8 +29,9 @@ const MODES: ReadonlyArray<{ id: SprintMode; label: string; tip: string }> = [
 
 /**
  * `/projects/:id/sprints` (CONTRACT "Sprints"): Overview | Planning in the tab bar (URL `?mode=planning`) and "New
- * sprint". Overview: the active sprint with progress (Complete opens the carry-over dialog), planned sprints (Start,
- * Edit, Delete) and completed ones (read-only, frozen stats). Live via `sprint.changed` / `task.changed`.
+ * sprint". Overview: the active sprint with its tasks / hours bars (Complete opens the carry-over dialog), its open
+ * (Planned) and done (Completed) tasks, the other sprints (planned: Start, Edit, Delete; completed: read-only, frozen
+ * stats) and the velocity bars. Live via `sprint.changed` / `task.changed`.
  */
 export function SprintsPage() {
   const { project } = useProjectLayout();
@@ -41,9 +45,12 @@ export function SprintsPage() {
   const active = all.find((s) => s.state === 'active');
   const planned = all.filter((s) => s.state === 'planned');
   const completed = all.filter((s) => s.state === 'completed');
+  const sprintTasks = useSprintTasks(project.id, { sprint: active?.id ?? '' }, { enabled: active !== undefined });
+  const split = sprintTaskSplit(sprintTasks.data ?? []);
+  const footer = plannedHoursFooter(split.planned);
 
   return (
-    <div className="flex min-w-0 max-w-[860px] flex-col gap-[18px]">
+    <div className="flex min-w-0 max-w-[860px] flex-col gap-4">
       <TabBarSlot>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl aria-label="Sprints view" options={MODES} value={mode} onChange={setMode} />
@@ -51,17 +58,40 @@ export function SprintsPage() {
         </div>
       </TabBarSlot>
 
-      <p className="text-[13px] text-muted">Sprints are time boxes; milestones group tasks by outcome. A task can be in both.</p>
+      <p className="text-[13px] text-muted">Sprints are time boxes; tasks carry over to the next sprint when you complete this one.</p>
 
       {sprints.isPending && <Loading />}
       <MutationError error={sprints.error} prefix="Could not load sprints: " />
+      {mode === 'overview' && <MutationError error={sprintTasks.error} prefix="Could not load the sprint's tasks: " />}
 
       {sprints.data && mode === 'planning' && <SprintPlanning projectId={project.id} sprints={all} />}
 
       {sprints.data && mode === 'overview' && (
         <>
           {active ? (
-            <SprintHeader sprint={active} today={today} onEdit={() => edit.openEdit(active)} onComplete={() => setCompleting(active)} />
+            <>
+              <SprintHeader sprint={active} today={today} onEdit={() => edit.openEdit(active)} onComplete={() => setCompleting(active)} inProgress={split.inProgress} />
+              <SprintTaskSection
+                title="Planned"
+                tasks={split.planned}
+                loading={sprintTasks.isPending}
+                emptyText="Nothing left to do in this sprint."
+                footer={
+                  <>
+                    <span>Planned:</span>
+                    <Badge tone="neutral" mono ring>
+                      {formatHours(footer.estimatedMinutes)}
+                    </Badge>
+                    {footer.unestimated > 0 && (
+                      <Badge tone="amber" mono ring>
+                        {footer.unestimated} unestimated
+                      </Badge>
+                    )}
+                  </>
+                }
+              />
+              <SprintTaskSection title="Completed" tasks={split.completed} loading={sprintTasks.isPending} emptyText="No tasks done in this sprint yet." />
+            </>
           ) : (
             <SectionCard title="No active sprint">
               <p className="text-sm text-muted">
@@ -70,24 +100,25 @@ export function SprintsPage() {
             </SectionCard>
           )}
 
-          <SectionCard title="Planned" intro="Tasks are planned into a sprint in the Planning view.">
-            {planned.length === 0 ? (
-              <p className="text-sm text-muted">No planned sprints.</p>
-            ) : (
-              <SprintList projectId={project.id} kind="planned" sprints={planned} hasActive={active !== undefined} onEdit={edit.openEdit} />
-            )}
-          </SectionCard>
+          {(planned.length > 0 || completed.length > 0) && (
+            <SectionCard title="Other sprints">
+              {planned.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Planned</p>
+                  <SprintList compact projectId={project.id} kind="planned" sprints={planned} hasActive={active !== undefined} onEdit={edit.openEdit} />
+                </div>
+              )}
+              {completed.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Completed</p>
+                  <SprintList compact projectId={project.id} kind="completed" sprints={completed} hasActive={active !== undefined} onEdit={edit.openEdit} />
+                </div>
+              )}
+            </SectionCard>
+          )}
 
-          <SectionCard title="Completed">
-            {completed.length === 0 ? (
-              <p className="text-sm text-muted">No completed sprints yet.</p>
-            ) : (
-              <SprintList projectId={project.id} kind="completed" sprints={completed} hasActive={active !== undefined} onEdit={edit.openEdit} />
-            )}
-          </SectionCard>
-
-          <SectionCard title="Velocity" intro="Estimated hours of done tasks per completed sprint.">
-            <SprintVelocityChart sprints={completed} />
+          <SectionCard title="Velocity">
+            <SprintVelocityChart sprints={all} variant="simple" />
           </SectionCard>
         </>
       )}

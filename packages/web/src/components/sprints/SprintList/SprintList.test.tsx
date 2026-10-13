@@ -60,4 +60,12 @@ describe('SprintList', () => {
     expect(html).not.toContain('>Delete</button>');
     expect(html).not.toContain('>Start</button>');
   });
+
+  it('compact rows hide the goal line', () => {
+    const list = [sprint({ goal: 'Ship it' })];
+    expect(renderStatic(<SprintList projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />)).toContain('Ship it');
+    const html = renderStatic(<SprintList compact projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />);
+    expect(html).not.toContain('Ship it');
+    expect(html).toContain('>Edit</button>');
+  });
 });
