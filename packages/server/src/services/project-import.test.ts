@@ -402,9 +402,9 @@ describe('projectImport awm-json', () => {
     expect(a.labels.map((l) => l.name)).toEqual(['Bug']);
   });
 
-  it('csv and trello are not supported yet', () => {
+  it('rejects files the csv and trello parsers cannot read', () => {
     const dest = target();
-    expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: 'a,b', dryRun: true })).toThrow(InvalidInputError);
+    expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: '', dryRun: true })).toThrow(InvalidInputError);
     expect(() => svc.projectImport.run(dest.id, { source: 'trello', content: '{}', dryRun: true })).toThrow(InvalidInputError);
   });
 });

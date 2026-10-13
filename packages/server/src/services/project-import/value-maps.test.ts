@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapPriority, mapStatus, normaliseValue, parseBool, parseEstimate } from './value-maps.js';
+import { mapPriority, mapStatus, normaliseValue, parseBool, parseDateOnly, parseEstimate, parseTimestamp } from './value-maps.js';
 
 describe('normaliseValue', () => {
   it('lower-cases, trims and collapses _ - and spaces', () => {
@@ -88,5 +88,19 @@ describe('parseBool', () => {
     for (const v of ['true', 'TRUE', 'yes', 'Y', '1', 'x', 'X']) expect(parseBool(v)).toBe(true);
     for (const v of ['false', 'no', 'N', '0', '', '  ']) expect(parseBool(v)).toBe(false);
     expect(parseBool('maybe')).toBeNull();
+  });
+});
+
+describe('parseDateOnly / parseTimestamp', () => {
+  it('reads ISO dates and date-times, blank and invalid values', () => {
+    expect(parseDateOnly('2026-10-12')).toBe('2026-10-12');
+    expect(parseDateOnly('2026-10-12T23:59:00.000Z')).toBe('2026-10-12');
+    expect(parseDateOnly('  ')).toBeNull();
+    expect(parseDateOnly('2026-02-31')).toBeUndefined();
+    expect(parseDateOnly('soon')).toBeUndefined();
+    expect(parseDateOnly('Oct 12, 2026')).toBe('2026-10-12');
+    expect(parseTimestamp('2026-10-12T10:00:00Z')).toBe('2026-10-12T10:00:00.000Z');
+    expect(parseTimestamp('')).toBeNull();
+    expect(parseTimestamp('nope')).toBeUndefined();
   });
 });
