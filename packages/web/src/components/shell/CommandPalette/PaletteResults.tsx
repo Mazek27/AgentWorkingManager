@@ -45,8 +45,15 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
       ) : (
         <>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm">
-              <MarkedText text={hitHeading(hit!)} />
+            <div className="flex items-baseline gap-1.5 truncate text-sm">
+              {hit!.taskKey && (
+                <span data-task-key className="shrink-0 font-mono text-xs text-muted">
+                  {hit!.taskKey}
+                </span>
+              )}
+              <span className="min-w-0 truncate">
+                <MarkedText text={hitHeading(hit!)} />
+              </span>
             </div>
             {hit!.snippet && (
               <div className="truncate text-xs text-fg-body">

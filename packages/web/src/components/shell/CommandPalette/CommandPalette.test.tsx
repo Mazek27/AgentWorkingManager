@@ -54,6 +54,19 @@ describe('PaletteResults (field hits)', () => {
   });
 });
 
+describe('PaletteResults task key', () => {
+  it('shows the task key on a hit and keeps the server order (exact key hit first)', () => {
+    const groups = paletteGroups([], [
+      hit({ id: 't2', taskId: 't2', taskKey: 'AWM-12', title: 'Exact' }),
+      hit({ id: 't3', taskId: 't3', taskKey: null, title: 'Other' }),
+    ]);
+    const html = renderStatic(<PaletteResults groups={groups} activeKey="task:t2" onPick={() => {}} onHover={() => {}} />);
+    expect(html).toContain('>AWM-12<');
+    expect(html.indexOf('Exact')).toBeLessThan(html.indexOf('Other'));
+    expect(html.match(/data-task-key/g)).toHaveLength(1);
+  });
+});
+
 describe('TaskActionsView', () => {
   it('lists the task actions with the current state checked', () => {
     const task = { id: 't1', projectId: 'p1', status: 'in_progress', milestoneId: null, labels: [{ id: 'l1', name: 'bug', color: 'red' }] };

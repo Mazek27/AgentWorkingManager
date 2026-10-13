@@ -5,6 +5,7 @@ import { useCreateTask, useFields, useLabels, useMilestones, useTasks, useTempla
 import { FormField } from '@/components/common/FormField';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
+import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -16,7 +17,7 @@ import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
 import { labelOptions } from '@/lib/tasks/labels';
 
 /**
- * The "New task" form (title, description, priority, template, milestone, labels, subtasks, blocked by); shown in the
+ * The "New task" form (title, description, priority, due date, template, milestone, labels, subtasks, blocked by); shown in the
  * project layout's dialog. "Labels" (when the project has any) and "Blocked by" are `MultiSelect`s (Q-1); a template's
  * labels are added by the server.
  */
@@ -26,6 +27,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
+  const [dueDate, setDueDate] = useState<string | null>(null);
   const [subtasks, setSubtasks] = useState('');
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
   const templates = useTemplates(projectId);
@@ -55,6 +57,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         title: t,
         ...(description.trim() ? { description: description.trim() } : {}),
         priority,
+        ...(dueDate ? { dueDate } : {}),
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
         ...(template ? { template: template.name } : {}),
@@ -103,6 +106,9 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       </FormField>
       <FormField id="t-priority" label="Priority">
         <PrioritySelect id="t-priority" value={priority} onValueChange={setPriority} />
+      </FormField>
+      <FormField id="t-due" label="Due date (optional)">
+        <DueDateInput id="t-due" value={dueDate} onValueChange={setDueDate} />
       </FormField>
       {templates.data && templates.data.length > 0 && (
         <FormField id="t-template" label="Template">

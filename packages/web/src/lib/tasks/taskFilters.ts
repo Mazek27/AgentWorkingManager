@@ -1,5 +1,6 @@
 import {
   AGENT_ROLES,
+  BoardGroupSchema,
   MAX_LABELS_PER_TASK,
   PRIORITIES,
   STATUSES,
@@ -7,7 +8,8 @@ import {
   encodeFieldFilters,
   parseFieldFilters,
 } from '@awm/shared';
-import type { AgentRole, FieldFilterClause, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import type { AgentRole, BoardGroup, FieldFilterClause, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import { localToday } from './dueDate';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the task search box. */
@@ -17,10 +19,13 @@ export const TASK_SEARCH_ID = 'task-search';
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
  * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
- * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
+ * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
+ * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `due` (`overdue` / `soon` / `none`, judged
+ * against the viewer's local day, sent as `today`; CONTRACT "Due dates"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `fields` (`<fieldId>:<expr>;...`, CONTRACT "Custom fields") filters by custom field values;
  * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
- * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
+ * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone`
+ * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
 export interface UiFilters {
   status: Status | null;
@@ -34,17 +39,29 @@ export interface UiFilters {
   label: string[] | 'none';
   /** Only tasks whose assigned agent has this role; '' = all. */
   role: AgentRole | '';
+  /** Due-date filter: overdue / due soon / without a due date; '' = all. */
+  due: UiDueFilter;
   from: string;
   to: string;
   /** Custom field clauses (ANDed, at most FIELD_FILTER_MAX); [] = none. */
   fields: FieldFilterClause[];
+  /** An epic's id (its direct child tasks), `none` (top-level tasks) or '' (all). */
+  parent: string;
+  /** Only epics (tasks with live child tasks). */
+  epic: boolean;
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
   archived: boolean;
-  /** List order: board order (`position`, the default) or `priority` first. */
+  /** List order: board order (`position`, the default), `priority` first or `due` date first. */
   sort: TaskSort;
+  /** Board swimlane grouping; `none` = no lanes. A view option: the List ignores it. */
+  group: BoardGroup;
 }
+
+/** The List / Board due-date filter values (the server also knows `any`, unused by the UI). */
+export const UI_DUE_FILTERS = ['overdue', 'soon', 'none'] as const;
+export type UiDueFilter = (typeof UI_DUE_FILTERS)[number] | '';
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
 export type FilterCounts = Record<'all' | Exclude<Status, 'in_review'>, number> & {
@@ -66,13 +83,17 @@ export const EMPTY_FILTERS: UiFilters = {
   priority: [],
   label: [],
   role: '',
+  due: '',
   from: '',
   to: '',
   fields: [],
+  parent: '',
+  epic: false,
   orphaned: false,
   needsInput: false,
   archived: false,
   sort: 'position',
+  group: 'none',
 };
 
 /** Every URL param the List / Board filters own (others in the query string are kept). */
@@ -90,12 +111,19 @@ export const FILTER_PARAMS = [
   'orphaned',
   'needsInput',
   'archived',
+  'parent',
+  'epic',
+  'due',
   'sort',
+  'group',
 ] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as readonly string[]).includes(v);
 const dateOrEmpty = (v: string | null) => (v && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+const dueOrEmpty = (v: string | null): UiDueFilter =>
+  v !== null && (UI_DUE_FILTERS as readonly string[]).includes(v) ? (v as UiDueFilter) : '';
+const sortOf = (v: string | null): TaskSort => (v === 'priority' || v === 'due' ? v : 'position');
 const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
 const roleOrEmpty = (v: string | null): AgentRole | '' =>
   v !== null && (AGENT_ROLES as readonly string[]).includes(v.trim()) ? (v.trim() as AgentRole) : '';
@@ -146,23 +174,27 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     priority: priorityList(params.get('priority')),
     label: labelFilter(params.get('label')),
     role: roleOrEmpty(params.get('role')),
+    due: dueOrEmpty(params.get('due')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
     fields: fieldClauses(params.get('fields')),
+    parent: (params.get('parent') ?? '').trim(),
+    epic: params.get('epic') === '1',
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
-    sort: params.get('sort') === 'priority' ? 'priority' : 'position',
+    sort: sortOf(params.get('sort')),
+    group: BoardGroupSchema.safeParse(params.get('group')).data ?? 'none',
   };
 }
 
 /**
- * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`) left out, so
+ * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`, `group`) left out, so
  * `applyFilterPatch` keeps them as they are in the URL (the board, which forces `sort: 'position'` in its effective
- * filters, must not drop the List's `sort=priority`).
+ * filters, must not drop the List's `sort=priority` / `sort=due`).
  */
 export function clearFiltersPatch(): Partial<UiFilters> {
-  const { archived: _archived, sort: _sort, ...narrowing } = EMPTY_FILTERS;
+  const { archived: _archived, sort: _sort, group: _group, ...narrowing } = EMPTY_FILTERS;
   return narrowing;
 }
 
@@ -182,17 +214,21 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
   if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
   if (filters.role) out.set('role', filters.role);
+  if (filters.due) out.set('due', filters.due);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
   if (filters.fields.length > 0) out.set('fields', encodeFieldFilters(filters.fields));
+  if (filters.parent) out.set('parent', filters.parent);
+  if (filters.epic) out.set('epic', '1');
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
-  if (filters.sort === 'priority') out.set('sort', 'priority');
+  if (filters.sort !== 'position') out.set('sort', filters.sort);
+  if (filters.group !== 'none') out.set('group', filters.group);
   return out;
 }
 
-/** Whether any narrowing filter is set (`archived` only widens the list and `sort` only orders it: neither counts). */
+/** Whether any narrowing filter is set (`archived` only widens the list and `sort` / `group` only order or arrange it: none counts). */
 export function hasActiveFilters(f: UiFilters): boolean {
   return !!(
     f.status ||
@@ -202,9 +238,12 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.priority.length > 0 ||
     hasLabelFilter(f.label) ||
     f.role ||
+    f.due ||
     f.from ||
     f.to ||
     f.fields.length > 0 ||
+    f.parent ||
+    f.epic ||
     f.orphaned ||
     f.needsInput
   );
@@ -229,8 +268,11 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(f.role ? { role: f.role } : {}),
     ...(f.fields.length > 0 ? { fields: f.fields } : {}),
+    ...(f.due ? { due: f.due, today: localToday() } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
+    ...(f.parent ? { parent: f.parent } : {}),
+    ...(f.epic ? { epic: true } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
   };
   return Object.keys(q).length > 0 ? q : undefined;
@@ -242,7 +284,7 @@ export function toPageFilter(f: UiFilters): TaskPageFilter {
     ...toApiQuery(f),
     ...(f.orphaned ? { orphaned: true } : {}),
     ...(f.needsInput ? { needsInput: true } : {}),
-    ...(f.sort === 'priority' ? { sort: 'priority' as const } : {}),
+    ...(f.sort !== 'position' ? { sort: f.sort } : {}),
   };
 }
 
@@ -258,8 +300,12 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.role) p.set('role', filter.role);
   if (filter.fields?.length) p.set('fields', encodeFieldFilters(filter.fields));
+  if (filter.due) p.set('due', filter.due);
+  if (filter.today) p.set('today', filter.today);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
+  if (filter.parent) p.set('parent', filter.parent);
+  if (filter.epic) p.set('epic', 'true');
   if (filter.includeArchived) p.set('includeArchived', 'true');
   if (filter.deleted) p.set('deleted', 'true');
   return p;

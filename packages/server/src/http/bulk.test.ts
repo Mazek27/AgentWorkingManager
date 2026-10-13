@@ -87,4 +87,37 @@ describe('REST bulk update / delete and clone', () => {
     expect((await req(`/api/projects/${p.id}/tasks?fields=${pts.id}:true`, 'GET')).status).toBe(400);
     expect((await req(`/api/projects/${p.id}/tasks?fields=nocolon`, 'GET')).status).toBe(400);
   });
+
+  it('PATCH bulk sets / clears parentId; the parent itself in the ids is 409 and nothing is written', async () => {
+    const p = services.projects.create({ name: 'demo' });
+    const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const b = services.tasks.create({ projectId: p.id, title: 'B' });
+    const bad = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, epic.id, b.id], patch: { parentId: epic.id } });
+    expect(bad.status).toBe(409);
+    expect(services.tasks.mustGet(a.id).parentId).toBeNull();
+    const ok = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, b.id], patch: { parentId: epic.id } });
+    expect(ok.status).toBe(200);
+    expect(services.tasks.mustGet(a.id).parentId).toBe(epic.id);
+    expect(services.tasks.mustGet(b.id).parentId).toBe(epic.id);
+    const clear = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, b.id], patch: { parentId: null } });
+    expect(clear.status).toBe(200);
+    expect(services.tasks.mustGet(a.id).parentId).toBeNull();
+  });
+
+  it('POST bulk create takes parentId as a batch key and as an existing id', async () => {
+    const p = services.projects.create({ name: 'demo' });
+    const existing = services.tasks.create({ projectId: p.id, title: 'Existing' });
+    const res = await req(`/api/projects/${p.id}/tasks/bulk`, 'POST', {
+      tasks: [
+        { key: 'e', title: 'Epic' },
+        { title: 'Kid', parentId: 'e' },
+        { title: 'Kid 2', parentId: existing.id },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const { tasks } = (await res.json()) as { tasks: { id: string }[] };
+    expect(services.tasks.mustGet(tasks[1].id).parentId).toBe(tasks[0].id);
+    expect(services.tasks.mustGet(tasks[2].id).parentId).toBe(existing.id);
+  });
 });

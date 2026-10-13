@@ -435,6 +435,30 @@ describe('subtask model', () => {
   });
 });
 
+describe('due dates', () => {
+  it('stores dueDate on create and update; null clears; no-op writes nothing; logged with before', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', dueDate: '2026-10-20' }, { agentId: agent.id });
+    expect(t.dueDate).toBe('2026-10-20');
+    expect(t.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ dueDate: '2026-10-20' });
+    const plain = svc.tasks.create({ projectId: project.id, title: 'U' });
+    expect(plain.dueDate).toBeNull();
+    expect(plain.activity.find((a) => a.type === 'task.created')?.payload).not.toHaveProperty('dueDate');
+
+    const updated = svc.tasks.update(t.id, { dueDate: '2026-11-01' }, { agentId: agent.id });
+    expect(updated.dueDate).toBe('2026-11-01');
+    expect(updated.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } } });
+    const count = updated.activity.length;
+    expect(svc.tasks.update(t.id, { dueDate: '2026-11-01' }).activity).toHaveLength(count);
+    const cleared = svc.tasks.update(t.id, { dueDate: null });
+    expect(cleared.dueDate).toBeNull();
+    expect(cleared.activity[0]).toMatchObject({ payload: { changed: ['dueDate'], before: { dueDate: '2026-11-01' } } });
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)!.dueDate).toBeNull();
+    expect(() => UpdateTaskInput.parse({ dueDate: '2026-02-30' })).toThrow();
+    expect(() => UpdateTaskInput.parse({ dueDate: 'abc' })).toThrow();
+  });
+});
+
 describe('estimates and actual time', () => {
   const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 
@@ -878,8 +902,8 @@ describe('task dependencies', () => {
     const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [b.id, a.id, b.id] });
     expect(c).toMatchObject({ blockedBy: [b.id, a.id], isReady: false });
     expect(c.blockedByTasks).toEqual([
-      { id: b.id, title: 'B', status: 'todo' },
-      { id: a.id, title: 'A', status: 'todo' },
+      { id: b.id, key: expect.any(String), title: 'B', status: 'todo' },
+      { id: a.id, key: expect.any(String), title: 'A', status: 'todo' },
     ]);
     expect(depActs(c.id).map((x) => x.payload)).toEqual([{ added: [b.id, a.id], removed: [] }]);
     const listed = svc.tasks.list(project.id);
@@ -1021,10 +1045,10 @@ describe('task dependencies', () => {
     svc.tasks.update(b.id, { blockedBy: [a.id] });
     svc.tasks.update(a.id, { status: 'done' });
     expect(svc.tasks.get(a.id)?.blocks).toEqual([
-      { id: b.id, title: 'B', status: 'todo' },
-      { id: c.id, title: 'C', status: 'todo' },
+      { id: b.id, key: expect.any(String), title: 'B', status: 'todo' },
+      { id: c.id, key: expect.any(String), title: 'C', status: 'todo' },
     ]);
-    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, title: 'A', status: 'done' }]);
+    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'A', status: 'done' }]);
   });
 });
 
@@ -2471,8 +2495,8 @@ describe('templates', () => {
     const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
     const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
     const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
-    expect(created(a.id)).toEqual({ title: 'A', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
-    expect(created(b.id)).toEqual({ title: 'B', subtaskCount: 1, status: 'todo', priority: 'p2' });
+    expect(created(a.id)).toEqual({ title: 'A', key: 'DEM-1', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
+    expect(created(b.id)).toEqual({ title: 'B', key: 'DEM-2', subtaskCount: 1, status: 'todo', priority: 'p2' });
   });
 
   it('editing or deleting a template leaves tasks created from it unchanged', () => {
@@ -2621,6 +2645,7 @@ describe('milestones', () => {
     expect([a.milestoneId, b.milestoneId, c.milestoneId]).toEqual([v1.id, v1.id, null]);
     expect(svc.activity.listForTask(a.id).find((x) => x.type === 'task.created')!.payload).toEqual({
       title: 'A',
+      key: 'DEM-1',
       subtaskCount: 0,
       status: 'todo',
       priority: 'p2',
@@ -3504,7 +3529,10 @@ describe('overview', () => {
   });
 
   it('is empty for an empty database', () => {
-    expect(svc.overview.get()).toEqual({ atRiskMilestones: [], agents: [], tasks: [] });
+    const o = svc.overview.get();
+    expect(o).toMatchObject({ atRiskMilestones: [], agents: [], tasks: [] });
+    expect(o.throughput).toHaveLength(8);
+    expect(o.throughput.every((w) => w.created === 0 && w.completed === 0)).toBe(true);
   });
 });
 

@@ -1,5 +1,6 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { canonicalTimeZone } from '@awm/shared';
+import { healTaskKeys } from './task-keys.js';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
@@ -946,10 +947,44 @@ ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
   {
+    // Parent tasks (CONTRACT "Parent tasks (epics)"): a task's parent task. Additive (expand-safe): a nullable column +
+    // index; old servers ignore it (their purge still works: the FK clears children's parent_id).
+    id: '0042_task_parent',
+    sql: `
+ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
+`,
+  },
+  {
+    // Task keys (CONTRACT "Task keys"): a board-wide unique project key (`AWM`) and a per-project task number that is
+    // never reused (`AWM-12`), backfilled in creation order. Additive (expand-safe): nullable / defaulted columns and
+    // partial unique indexes; an old server inserts rows without them, and the new one fills those at boot.
+    id: '0043_task_keys',
+    sql: `
+ALTER TABLE projects ADD COLUMN key TEXT;
+ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD COLUMN number INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS projects_key_uq ON projects(key COLLATE NOCASE) WHERE key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, number) WHERE number IS NOT NULL;
+`,
+    run: (sqlite) => {
+      healTaskKeys(sqlite);
+    },
+  },
+  {
+    // Task due dates (CONTRACT "Due dates"): a calendar date `YYYY-MM-DD`, null = none. Additive (expand-safe): a
+    // nullable column plus a partial index; old servers ignore them (explicit selects). No backfill.
+    id: '0044_task_due_date',
+    sql: `
+ALTER TABLE tasks ADD COLUMN due_date TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL;
+`,
+  },
+  {
     // Custom fields (CONTRACT "Custom fields"): per-project typed field definitions and one row per set task value,
     // plus search triggers indexing live text values (kind `field`). Additive (expand-safe): new tables, indexes and
     // triggers on the new tables only, no backfill; an older server ignores them (and the new search kind).
-    id: '0042_custom_fields',
+    id: '0045_custom_fields',
     sql: CUSTOM_FIELDS_SQL,
   },
 ];

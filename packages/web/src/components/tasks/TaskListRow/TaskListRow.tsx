@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
+import { TaskKey } from '@/components/tasks/TaskKey';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
 import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
@@ -72,7 +73,10 @@ export function TaskListRow({
       )}
       <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
         <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
-          <span className={cn('break-words font-semibold', done && 'text-fg-body')}>{task.title}</span>
+          <span className={cn('break-words font-semibold', done && 'text-fg-body')}>
+            <TaskKey task={task} className="mr-2 align-baseline font-normal" />
+            {task.title}
+          </span>
           {c.total > 0 && <ProgressBar counts={c} className="max-w-[220px]" />}
         </span>
         <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
