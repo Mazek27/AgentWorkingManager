@@ -104,6 +104,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.digestSettings(ev.projectId));
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
       break;
+    case 'watchers.changed':
+      if (ev.taskId) inv(keys.taskWatchers(ev.taskId));
+      break;
+    case 'notification.changed':
+      // Feed, unread count and settings of the user (the server sends it only to that user's sockets).
+      inv(keys.notifications());
+      break;
     case 'agent.changed':
       inv(keys.agents());
       inv(keys.agentsFor(ev.projectId));

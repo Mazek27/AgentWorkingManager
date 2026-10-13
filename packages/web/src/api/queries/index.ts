@@ -26,3 +26,5 @@ export * from './github';
 export * from './timeTravel';
 export * from './users';
 export * from './push';
+export * from './watchers';
+export * from './notifications';
