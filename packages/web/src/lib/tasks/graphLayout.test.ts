@@ -189,12 +189,18 @@ describe('layoutGraph', () => {
     expect(g.unlinked.map((t) => t.id)).toEqual(['lone']);
   });
 
+  it('counts the dependents of a node (blocks) and flags edges behind a blocked prerequisite', () => {
+    const g = layoutGraph([task('a', { status: 'blocked' }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['a', 'b'] })], { showDone: false });
+    expect(Object.fromEntries(g.nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 2, b: 1, c: 0 });
+    expect(g.edges.filter((e) => e.blocked).map((e) => `${e.from}->${e.to}`).sort()).toEqual(['a->b', 'a->c']);
+  });
+
   it('draws edges from the right side of the prerequisite to the left side of the dependent', () => {
     const g = layoutGraph([task('a'), task('b', { blockedBy: ['a'] })], { showDone: false });
     const sx = GRAPH_PAD + NODE_W;
     const tx = GRAPH_PAD + NODE_W + LAYER_GAP;
     const y = GRAPH_PAD + NODE_H / 2;
-    expect(g.edges).toEqual([{ from: 'a', to: 'b', critical: true, broken: false, path: `M ${sx} ${y} C ${sx + 48} ${y}, ${tx - 48} ${y}, ${tx} ${y}` }]);
+    expect(g.edges).toEqual([{ from: 'a', to: 'b', critical: true, blocked: false, broken: false, path: `M ${sx} ${y} C ${sx + 48} ${y}, ${tx - 48} ${y}, ${tx} ${y}` }]);
     expect(g.nodes.every((n) => n.critical)).toBe(true);
   });
 

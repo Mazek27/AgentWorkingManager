@@ -8,21 +8,21 @@ const LEGEND_MARKERS = [
   { kind: 'in_review', label: 'In review' },
 ] as const;
 
-/** Legend line of the timeline: blue bar "Agent session", grey bar "UI edits", diamonds Done / Blocked / Question / In review. */
+/** Legend line of the timeline: a dot and a word per entry (never chips): blue Agent session, grey UI edits, Done / Blocked / Question / In review. */
 export function TimelineLegend() {
   return (
     <span className="flex flex-wrap gap-3.5">
       <span className="flex items-center gap-1.5">
-        <span className="inline-block h-2 w-3.5 rounded-[2px] bg-accent" />
+        <span className="inline-block size-2 rounded-full bg-accent" />
         Agent session
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="inline-block h-2 w-3.5 rounded-[2px] bg-dot-idle" />
+        <span className="inline-block size-2 rounded-full bg-dot-idle" />
         UI edits
       </span>
       {LEGEND_MARKERS.map((m) => (
         <span key={m.kind} className="flex items-center gap-1.5">
-          <span className={cn('inline-block size-2 rotate-45', MARKER_CLASSES[m.kind])} />
+          <span className={cn('inline-block size-2 rounded-full', MARKER_CLASSES[m.kind])} />
           {m.label}
         </span>
       ))}
