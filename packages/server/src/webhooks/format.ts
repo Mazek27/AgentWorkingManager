@@ -105,6 +105,9 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.relations_changed':
       what = relationsText(d, target);
       break;
+    case 'task.gate_checked':
+      what = gateCheckedText(d, on);
+      break;
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
       break;
@@ -167,6 +170,18 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = `${env.event}${on}`;
   }
   return `${env.project.name}: ${actor} ${what}`;
+}
+
+/**
+ * `task.gate_checked`: `gates passed on task "A" at abc1234 (push)` / `gates failed (size, test) on task "A" at abc1234
+ * (push)`.
+ */
+function gateCheckedText(d: Record<string, unknown>, on: string): string {
+  const failed = Array.isArray(d.failed) ? d.failed.filter((g): g is string => typeof g === 'string') : [];
+  const result = d.ok === false ? `gates failed${failed.length > 0 ? ` (${failed.join(', ')})` : ''}` : 'gates passed';
+  const sha = str(d, 'sha');
+  const step = str(d, 'step');
+  return `${result} on${on}${sha ? ` at ${sha}` : ''}${step ? ` (${step})` : ''}`;
 }
 
 /**
@@ -267,6 +282,7 @@ function ntfyTags(env: WebhookEnvelope): string | null {
     return 'arrows_counterclockwise';
   }
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
+  if (env.event === 'task.gate_checked') return env.data.ok === false ? 'no_entry' : 'white_check_mark';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
   return null;
