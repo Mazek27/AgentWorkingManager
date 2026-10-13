@@ -18,7 +18,7 @@ import {
   type ProjectNotificationOverride,
   type Status,
 } from '@awm/shared';
-import { notifications, projects, subtasks, tasks, userNotificationSettings, users } from '../db/schema.js';
+import { notifications, projects, subtasks, tasks, userNotificationSettings, users, webhooks } from '../db/schema.js';
 import { InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { AccessService } from './access.js';
@@ -241,7 +241,7 @@ export function createNotificationsService(
    * WHERE part limiting the user's rows to projects they currently see (rows of hidden projects are kept, so they
    * come back if access returns). undefined = no filter; the request's own user keeps an OAuth token's projectScope.
    */
-  function visibleFilter(userId: string) {
+  function visibleFilter(userId: string, column: typeof notifications.projectId | typeof webhooks.projectId = notifications.projectId) {
     const me = currentUser();
     let principal = me && me.id === userId ? me : null;
     if (!principal) {
@@ -251,7 +251,7 @@ export function createNotificationsService(
     }
     const visible = deps.access.visibleProjectIds(principal);
     if (visible === '*') return undefined;
-    return visible.size === 0 ? sql`0` : inArray(notifications.projectId, [...visible]);
+    return visible.size === 0 ? sql`0` : inArray(column, [...visible]);
   }
 
   function unreadCount(userId: string): number {
@@ -290,7 +290,14 @@ export function createNotificationsService(
       else projectOverrides.push({ projectId: row.scope, override: parsed });
     }
     projectOverrides.sort((a, b) => a.projectId.localeCompare(b.projectId));
-    return { global, projects: projectOverrides, defaults: defaultNotificationSettings() };
+    const personalWebhookProjectIds = db
+      .selectDistinct({ projectId: webhooks.projectId })
+      .from(webhooks)
+      .where(and(eq(webhooks.userId, userId), eq(webhooks.enabled, true), visibleFilter(userId, webhooks.projectId)))
+      .all()
+      .map((r) => r.projectId)
+      .sort();
+    return { global, projects: projectOverrides, defaults: defaultNotificationSettings(), personalWebhookProjectIds };
   }
 
   function upsertSettings(userId: string, scope: string, settings: unknown) {
