@@ -11,6 +11,9 @@ describe('StatusBadge', () => {
     const todo = renderToStaticMarkup(<StatusBadge status="todo" />);
     expect(todo).toContain('bg-chip');
     expect(todo).toContain('font-semibold');
+    expect(todo).toContain('size-1.5 shrink-0 rounded-full bg-col-todo');
+    expect(renderToStaticMarkup(<StatusBadge status="blocked" />)).toContain('rounded-full bg-amber');
+    expect(renderToStaticMarkup(<StatusBadge status="done" />)).toContain('rounded-full bg-green');
     expect(todo).toContain('To do');
   });
 });

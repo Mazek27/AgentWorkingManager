@@ -37,11 +37,16 @@ describe('PrStatusChip', () => {
     expect(failed).toContain('aria-label="PR #12 open, checks failed"');
     expect(failed).toContain('bg-red');
     expect(failed).toContain('data-tip="Open · Checks failed, updated 3m ago"');
-    expect(renderStatic(<PrStatusChip status={status({ checks: 'pending', state: 'draft' })} />)).toContain('bg-amber');
+    const pending = renderStatic(<PrStatusChip status={status({ checks: 'pending', state: 'draft' })} />);
+    expect(pending).toContain('bg-amber');
+    expect(pending).toContain('outline-1 outline-offset-[1.5px] outline-amber');
+    expect(failed).not.toContain('outline-1');
     expect(renderStatic(<PrStatusChip status={status({ checks: 'success' })} />)).toContain('aria-label="PR #12 open, checks passed"');
     const none = renderStatic(<PrStatusChip status={status()} />);
     expect(none).toContain('aria-label="PR #12 open"');
-    expect(none).not.toContain('rounded-full bg-');
+    // no CI result: the dot takes the state's own colour, never ringed
+    expect(none).toContain('rounded-full bg-green');
+    expect(none).not.toContain('outline-1');
     // merged: no CI dot even with a stored result
     expect(renderStatic(<PrStatusChip status={status({ state: 'merged', checks: 'failure' })} />)).toContain('aria-label="PR #12 merged"');
   });
@@ -65,6 +70,8 @@ describe('PrRollupChip', () => {
     const html = renderStatic(<PrRollupChip state="open" checks="failure" />);
     expect(html).toContain('aria-label="Pull requests: open, checks failed"');
     expect(html).toContain('bg-red');
+    expect(html).toContain('font-semibold');
+    expect(renderStatic(<PrRollupChip state="open" checks="pending" />)).toContain('outline-1');
     expect(renderStatic(<PrRollupChip state="merged" checks={null} />)).toContain('aria-label="Pull requests: merged"');
   });
 });

@@ -23,16 +23,18 @@ describe('KanbanColumn WIP chip', () => {
     const chip = chipOf(render({ max: 2, limit: 2, over: [] }));
     expect(chip).toContain('>2 / 2<');
     expect(chip).toContain('aria-label="WIP 2 of 2 per agent"');
-    expect(chip).toContain('bg-chip');
-    expect(chip).not.toContain('text-red-text');
+    expect(chip).toContain('font-mono');
+    expect(chip).toContain('bg-transparent');
+    expect(chip).toContain('--color-line-input');
+    expect(chip).not.toContain('amber');
     expect(chip).toContain('data-tip="WIP limit per agent: 2 (most held by one agent: 2)"');
   });
 
-  it('is red above the limit and lists the agents over it in the tooltip', () => {
+  it('is an amber ring above the limit and lists the agents over it in the tooltip', () => {
     const html = render({ max: 3, limit: 2, over: [{ name: 'claude-x', count: 3 }] });
     const chip = chipOf(html);
     expect(chip).toContain('>3 / 2<');
-    expect(chip).toContain('bg-red-bg text-red-text');
+    expect(chip).toContain('--color-amber-ring');
     expect(chip).toContain('data-tip="Over the WIP limit (2 per agent):\nclaude-x: 3 / 2"');
     expect(html).toContain('>5</span>');
   });
