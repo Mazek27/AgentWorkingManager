@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
-import { PrStatusChip } from '@/components/task/PrStatusChip';
+import { PrStatusCaption, PrStatusChip } from '@/components/task/PrStatusChip';
 import { RemoveButton } from '@/components/task/RemoveButton';
 import { prLabel, prSourceText } from '@/lib/links/prs';
 
@@ -15,8 +15,8 @@ function tipFor(url: string, prSources: PrSource[], now: number): string {
 
 /**
  * "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip plus how it was
- * linked when that was automatic, from `prSources`), opening in a new tab, followed by its status chip when `statuses`
- * has one (state + CI, see PrStatusChip), with an unlink `x` after each chip when `onRemove` is set. `onRefresh` adds an icon-only Refresh button to the heading (refetch from GitHub).
+ * linked when that was automatic, from `prSources`), opening in a new tab, followed by its state chip (CI dot, see PrStatusChip) and a muted caption (CI text, updated age) when `statuses`
+ * has one, with an unlink `x` after each chip when `onRemove` is set. `onRefresh` adds an icon-only Refresh button to the heading (refetch from GitHub).
  */
 export function PrChips({
   prs,
@@ -73,7 +73,12 @@ export function PrChips({
                   {prLabel(url)}
                 </a>
               </Badge>
-              {status && <PrStatusChip status={status} />}
+              {status && (
+                <>
+                  <PrStatusChip status={status} />
+                  <PrStatusCaption status={status} />
+                </>
+              )}
               {onRemove && <RemoveButton label={`Unlink ${url}`} tip="Unlink" className="text-xs" disabled={removing} onClick={() => onRemove(url)} />}
             </li>
           );

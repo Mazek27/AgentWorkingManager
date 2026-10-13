@@ -44,6 +44,26 @@ describe('PaletteResults', () => {
   });
 });
 
+describe('PaletteResults task row chips', () => {
+  const html = (h: SearchHit) =>
+    renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+
+  it('puts the State chip on the right edge, with a Meta `archived` chip before it for an archived task', () => {
+    const live = html(hit({ taskKey: 'AWM-7' }));
+    expect(live).toContain('In progress');
+    expect(live).not.toContain('>archived<');
+    expect(live).toContain('data-task-key');
+
+    const archived = html(hit({ archived: true, taskStatus: 'done' }));
+    expect(archived).toContain('>archived</span>');
+    expect(archived.indexOf('>archived</span>')).toBeLessThan(archived.indexOf('>Done</span>'));
+    // Meta family: a plain neutral tint, no ring.
+    expect(archived).toContain('bg-chip text-fg-body');
+    // The chip replaces the `· archived` suffix of the context line.
+    expect(archived).not.toContain('AWM · archived');
+  });
+});
+
 describe('PaletteResults (field hits)', () => {
   it('labels a field value hit "Field on <task>" with the value as snippet', () => {
     const groups = paletteGroups([], [hit({ kind: 'field', id: 'f1', title: 'Severity', snippet: `${S}high${E} impact` })]);

@@ -31,6 +31,17 @@ describe('VelocityChart', () => {
     expect(html).toContain('text-accent');
   });
 
+  it('plain: bars and W<isoWeek> labels only, no legend or average line', () => {
+    const html = renderStatic(<VelocityChart buckets={buckets} plain />);
+    expect(html.match(/data-bar=/g)).toHaveLength(2);
+    expect(html).toContain('W40');
+    expect(html).toContain('W41');
+    expect(html).toContain('h-[70px]');
+    expect(html).not.toContain('data-series="average"');
+    expect(html).not.toContain('4-week average');
+    expect(html).not.toContain('<figcaption');
+  });
+
   it('compact is shorter', () => {
     const full = renderStatic(<VelocityChart buckets={buckets} />);
     const compact = renderStatic(<VelocityChart buckets={buckets} compact />);

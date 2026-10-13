@@ -1,35 +1,38 @@
 import type { TimelineLane } from '@awm/shared';
 import { AgentDot } from '@/components/common/AgentDot';
+import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
-import { agentState } from '@/lib/agents/agents';
 import { countLabel } from '@/lib/format';
-import { laneSummary } from '@/lib/activity/timeline';
+import { LANE_STATE_WORD, laneState, laneSummary, type LaneState } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
-const STATE_WORD = { live: 'live', idle: 'idle', stale: 'stale' } as const;
+const STATE_TEXT: Record<LaneState, string> = {
+  live: 'text-green-deep',
+  idle: 'text-amber-text',
+  stale: 'text-red-text',
+  ui: 'text-muted',
+};
 
 /**
- * Label cell of a timeline lane (150px column): name at weight 600, then the agent dot (live green, idle amber, stale red) + the state
- * word, over `4 sessions · 5h 40m` (see `laneSummary`). The UI lane has no dot.
+ * Label cell of a timeline lane (200px column): name at 13px / 600 over the state line (8px dot + `Live` / `Idle` /
+ * `Stale` / `UI edits` at 12px / 600, coloured per state). The state word's tooltip carries `4 sessions · 5h 40m`
+ * and the write count; the dot keeps the agent state tooltip.
  */
 export function LaneLabel({ lane, nowMs, className }: { lane: TimelineLane; nowMs: number; className?: string }) {
+  const state = laneState(lane, nowMs);
   const agent = lane.agentId !== null && lane.lastSeenAt ? { lastSeenAt: lane.lastSeenAt, staleAt: lane.staleAt } : null;
+  const fallbackTone = state === 'stale' ? 'stale' : state === 'ui' ? 'idle' : 'idle-attention';
   return (
-    <div className={cn('flex min-w-0 flex-col justify-center px-4 py-[18px]', className)}>
-      <span className="flex items-center gap-2 font-semibold">
-        <Tip content={lane.name}>
-          <span className="min-w-0 truncate">{lane.name}</span>
-        </Tip>
-        {agent && (
-          <span data-lane-state="" className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted">
-            <AgentDot agent={agent} now={nowMs} emphasis />
-            {STATE_WORD[agentState(agent, nowMs)]}
-          </span>
-        )}
-      </span>
-      <Tip content={`${countLabel(lane.eventCount, 'write')} in this range`}>
-        <span className="text-xs text-muted">{laneSummary(lane, nowMs)}</span>
+    <div className={cn('flex min-w-0 flex-col justify-center gap-0.5', className)}>
+      <Tip content={lane.name}>
+        <span className="truncate text-[13px] font-semibold">{lane.name}</span>
       </Tip>
+      <span data-lane-state={state} className={cn('flex items-center gap-1.5 text-xs font-semibold', STATE_TEXT[state])}>
+        {agent ? <AgentDot agent={agent} now={nowMs} emphasis /> : <Dot tone={fallbackTone} />}
+        <Tip content={`${laneSummary(lane, nowMs)} · ${countLabel(lane.eventCount, 'write')} in this range`}>
+          <span className="truncate">{LANE_STATE_WORD[state]}</span>
+        </Tip>
+      </span>
     </div>
   );
 }

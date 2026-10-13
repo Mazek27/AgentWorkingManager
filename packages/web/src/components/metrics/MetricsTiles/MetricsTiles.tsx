@@ -1,21 +1,31 @@
 import type { ProjectMetrics } from '@awm/shared';
 import { StatTile } from '@/components/ui/StatTile';
-import { formatDuration } from '@/lib/format';
+import { donePerWeek, estimateAccuracyPct, formatDays } from '@/lib/projects/metrics';
 
-/** Duration tile value: `formatDuration`, or an en dash when the window has no completed cycle. */
-const cycleText = (ms: number | null | undefined) => (ms != null ? formatDuration(ms) : '–');
+const DASH = '–';
 
 /**
- * The four stat tiles of the Metrics tab (auto-fit `minmax(200px)` grid): tasks and subtasks completed in the
- * window, median and average cycle time (claim to done).
+ * The five KPI tiles of the Metrics tab: done per week, median cycle time, lead time and WIP (not provided by the
+ * server yet, so an en dash) and estimate accuracy. Five columns from `lg`, wrapping on narrower widths.
  */
-export function MetricsTiles({ totals }: { totals: ProjectMetrics['totals'] }) {
+export function MetricsTiles({
+  totals,
+  throughput,
+  estimates,
+}: {
+  totals: ProjectMetrics['totals'];
+  throughput: ProjectMetrics['throughput'];
+  estimates: ProjectMetrics['estimates'];
+}) {
+  const perWeek = donePerWeek(throughput.buckets);
+  const accuracy = estimateAccuracyPct(estimates.total);
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-3">
-      <StatTile value={totals.tasksCompleted} label="Tasks completed" />
-      <StatTile value={totals.subtasksCompleted} label="Subtasks completed" />
-      <StatTile value={cycleText(totals.cycleMs.medianMs)} label="Median cycle" />
-      <StatTile value={cycleText(totals.cycleMs.avgMs)} label="Average cycle" />
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <StatTile value={perWeek ?? DASH} label="done / week" />
+      <StatTile value={formatDays(totals.cycleMs.medianMs)} label="cycle time" />
+      <StatTile value={DASH} label="lead time" />
+      <StatTile value={DASH} label="WIP" />
+      <StatTile value={accuracy === null ? DASH : `${accuracy}%`} label="estimate accuracy" />
     </div>
   );
 }

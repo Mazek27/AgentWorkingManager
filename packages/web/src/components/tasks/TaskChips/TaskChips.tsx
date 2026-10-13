@@ -80,6 +80,7 @@ export function TaskChips({
   taskIndex,
   idleHint = false,
   fieldSurface = 'card',
+  narrow = false,
 }: {
   task: ChipTask;
   taskIndex?: ReadonlyMap<string, TaskRef>;
@@ -87,6 +88,11 @@ export function TaskChips({
   idleHint?: boolean;
   /** Which custom fields to show: those flagged `onCard` (default) or `inList` (List rows). */
   fieldSurface?: FieldSurface;
+  /**
+   * Narrow (mobile) card: the estimate drops its `est ` prefix, and the milestone, the parent and the labels fold into
+   * one Meta `+N` chip whose tip lists them.
+   */
+  narrow?: boolean;
 }) {
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
@@ -108,6 +114,11 @@ export function TaskChips({
   if (idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle') {
     alerts.push({ name: 'agent idle', node: <AgentIdleBadge agent={agent} now={now} /> });
   }
+  // Narrow card: what folds into the `+N` Meta chip (one entry per parent / milestone / label).
+  const folded: string[] = [];
+  if (parent) folded.push(`Parent: ${parent.title}`);
+  if (milestoneName) folded.push(`Milestone: ${milestoneName}`);
+  for (const l of task.labels) folded.push(`Label: ${l.name}`);
   const hiddenAlerts = alerts.slice(ALERT_CHIPS_SHOWN);
 
   return (
@@ -132,7 +143,7 @@ export function TaskChips({
       <GateChip check={task.gateCheck} gates={projectGates} />
       <ReviewVerdictChip check={task.gateCheck} />
       {/* Data */}
-      <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+      <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} short={narrow} />
       <ModelMixChip models={task.subtaskModels} status={task.status} />
       <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
@@ -171,13 +182,23 @@ export function TaskChips({
           Epic {children.done}/{children.total}
         </Badge>
       )}
-      {parent && (
-        <Badge tone="neutral" className="max-w-[14rem] truncate" tip={`Parent task: ${parent.title}`}>
-          {parentChipText(parent.title)}
-        </Badge>
+      {narrow ? (
+        folded.length > 0 && (
+          <Badge tone="neutral" aria-label={countLabel(folded.length, 'more detail')} tip={folded.join(' · ')}>
+            +{folded.length}
+          </Badge>
+        )
+      ) : (
+        <>
+          {parent && (
+            <Badge tone="neutral" className="max-w-[14rem] truncate" tip={`Parent task: ${parent.title}`}>
+              {parentChipText(parent.title)}
+            </Badge>
+          )}
+          {milestoneName && <MilestoneChip name={milestoneName} />}
+          <LabelChips labels={task.labels} />
+        </>
       )}
-      {milestoneName && <MilestoneChip name={milestoneName} />}
-      <LabelChips labels={task.labels} />
       <FieldChips items={fieldItems} />
       {waiting && task.status === 'in_progress' && (
         <Badge tone="amber" tip="Started before all of its dependencies were done">

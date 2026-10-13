@@ -15,6 +15,12 @@ describe('WatchButtonView', () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it('draws the watcher count as a Data square ring, not a semantic pill', () => {
+    const html = renderStatic(<WatchButtonView watchers={[w('ann'), w('bob'), w('cy')]} watching={false} signedIn onToggle={noop} />);
+    expect(html).toMatch(/<span class="[^"]*rounded-\[4px\][^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*>3<\/span>/);
+    expect(html).not.toMatch(/<span class="[^"]*rounded-full[^"]*>3<\/span>/);
+  });
+
   it('shows Watching when the user watches', () => {
     const html = renderStatic(<WatchButtonView watchers={[w('ann'), w('bob')]} watching signedIn onToggle={noop} />);
     expect(html).toContain('Watching');

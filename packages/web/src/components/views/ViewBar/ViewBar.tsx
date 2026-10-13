@@ -36,9 +36,10 @@ export function ViewBar({ projectId, tab }: { projectId: string; tab: ViewTab })
         <span className="text-muted">
           View: <span className="font-semibold text-fg">{active.name}</span>
           {active.isDefault && <span> (default)</span>}
+          <span aria-hidden="true"> · </span>
         </span>
       )}
-      <Button size="sm" onClick={save.onOpen}>
+      <Button variant="link" onClick={save.onOpen}>
         Save view
       </Button>
       {active && (

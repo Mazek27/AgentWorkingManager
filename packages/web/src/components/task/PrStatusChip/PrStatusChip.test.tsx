@@ -3,7 +3,7 @@ import type { PrStatus } from '@awm/shared';
 import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { prStatusTip } from '@/lib/links/prStatus';
 import { renderStatic } from '@/test/renderStatic';
-import { PrStatusChip } from './PrStatusChip';
+import { PrStatusCaption, PrStatusChip } from './PrStatusChip';
 
 const NOW = Date.now();
 const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -56,6 +56,10 @@ describe('PrStatusChip', () => {
     expect(html).toContain('>unknown</span>');
     expect(html).toContain('aria-label="PR #12 status unknown"');
     expect(html).toContain('data-tip="Last refresh failed: Pull request not found (or token lacks access): o/r#12"');
+    // Data ring (mono) in muted text
+    expect(html).toContain('font-mono');
+    expect(html).toContain('text-muted');
+    expect(html).toContain('shadow-[inset');
   });
 
   it('keeps the last good state and adds the error to the tooltip', () => {
@@ -73,5 +77,23 @@ describe('PrRollupChip', () => {
     expect(html).toContain('font-semibold');
     expect(renderStatic(<PrRollupChip state="open" checks="pending" />)).toContain('outline-1');
     expect(renderStatic(<PrRollupChip state="merged" checks={null} />)).toContain('aria-label="Pull requests: merged"');
+  });
+});
+
+describe('PrStatusCaption', () => {
+  it('says the CI result and the age in muted text, failed checks in red', () => {
+    const passed = renderStatic(<PrStatusCaption status={status({ checks: 'success' })} />);
+    expect(passed).toContain('Checks passed · updated 3m ago');
+    expect(passed).toContain('text-muted');
+    const failed = renderStatic(<PrStatusCaption status={status({ checks: 'failure' })} />);
+    expect(failed).toContain('Checks failed · updated 3m ago');
+    expect(failed).toContain('text-red-text');
+  });
+
+  it('shows only the age once merged, and the error for an unknown row', () => {
+    const merged = renderStatic(<PrStatusCaption status={status({ state: 'merged', checks: 'failure' })} />);
+    expect(merged).toContain('>updated 3m ago<');
+    expect(merged).not.toContain('text-red-text');
+    expect(renderStatic(<PrStatusCaption status={status({ checkedAt: null, error: 'not found' })} />)).toContain('>not found<');
   });
 });

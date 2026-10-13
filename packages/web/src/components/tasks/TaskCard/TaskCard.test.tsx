@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
 import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
+import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TaskCard, type CardTask } from './TaskCard';
 
 const ts = '2026-10-08T00:00:00.000Z';
@@ -77,6 +78,17 @@ describe('TaskCard board variant', () => {
     }
   });
 
+  it('key row: key + avatar of the assigned agent; title alone; done cards slightly faded', () => {
+    const agent = { id: 'a1', name: 'claude-code-1', lastSeenAt: new Date().toISOString(), staleAt: null } as unknown as CardTask['assignedAgent'];
+    const html = renderStatic(<TaskCard task={task({ key: 'AWM-9', assignedAgent: agent, assignedAgentId: 'a1' })} variant="board" />);
+    expect(html).toContain('data-agent-avatar');
+    expect(html).toContain('>CC<');
+    expect(html).toMatch(/<h3 class="text-sm font-semibold break-words">Priority stripe<\/h3>/);
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('data-agent-avatar');
+    expect(renderStatic(<TaskCard task={task({ status: 'done' })} variant="board" />)).toContain('opacity-[.92]');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('opacity-[.92]');
+  });
+
   it('shows the epic progress below the steps for a task with child tasks', () => {
     const epic = renderStatic(<TaskCard task={task({ childCounts: { total: 5, done: 2 } })} variant="board" />);
     expect(epic).toContain('aria-label="2 of 5 child tasks done"');
@@ -121,5 +133,65 @@ describe('TaskCard custom fields', () => {
 
   it('shows nothing without field definitions in context', () => {
     expect(renderStatic(<TaskCard task={task({ fields: { f1: 'o2' } })} variant="board" />)).not.toContain('Severity');
+  });
+});
+
+describe('TaskCard narrow variant', () => {
+  const rich = (): CardTask =>
+    task({
+      key: 'AWM-9',
+      status: 'in_progress',
+      estimate: 'M',
+      actualMinutes: 220,
+      milestoneId: 'm1',
+      labels: [
+        { id: 'l1', name: 'web', color: 'blue' },
+        { id: 'l2', name: 'ux', color: 'green' },
+      ],
+      subtaskModels: { opus: 1, sonnet: 2, haiku: 0, none: 0 },
+    });
+  const narrow = (extra: Partial<CardTask> = {}) =>
+    renderStatic(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskCard task={{ ...rich(), ...extra }} narrow />
+      </MilestoneNamesContext.Provider>,
+    );
+  const wide = () =>
+    renderStatic(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskCard task={rich()} narrow={false} />
+      </MilestoneNamesContext.Provider>,
+    );
+
+  it('moves the status chip to the top right beside the key', () => {
+    const html = narrow();
+    const head = /data-narrow[^>]*><div class="flex items-center justify-between[^>]*>(.*?)<\/div><h3/s.exec(html)?.[1] ?? '';
+    expect(head).toContain('>AWM-9<');
+    expect(head).toContain('In progress');
+    expect(wide()).not.toContain('data-narrow');
+  });
+
+  it('drops the `est ` prefix of the estimate and keeps the model mix chip', () => {
+    const html = narrow();
+    expect(html).toContain('M · 3h40');
+    expect(html).not.toContain('est M');
+    expect(wide()).toContain('est M · 3h40');
+    expect(html).toContain('opus');
+  });
+
+  it('folds milestone and labels into one Meta `+N` chip whose tip lists them', () => {
+    const html = narrow();
+    expect(html).toContain('>+3<');
+    expect(html).toContain('data-tip="Milestone: v1.0 · Label: web · Label: ux"');
+    expect(html).not.toContain('>v1.0<');
+    expect(html).not.toContain('>web<');
+    const desktop = wide();
+    expect(desktop).toContain('>v1.0<');
+    expect(desktop).toContain('>web<');
+    expect(desktop).not.toContain('>+3<');
+  });
+
+  it('shows no fold chip when nothing folds', () => {
+    expect(narrow({ milestoneId: null, labels: [] })).not.toContain('more detail');
   });
 });

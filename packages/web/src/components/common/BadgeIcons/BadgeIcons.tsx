@@ -125,6 +125,25 @@ export function StopIcon({ className }: IconProps) {
   );
 }
 
+/** Archived task. */
+export function ArchiveIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <rect x="1.5" y="2" width="9" height="2.4" rx="0.6" stroke="currentColor" strokeWidth="1.2" fill="none" />
+      <path d="M2.5 4.4V10h7V4.4M4.8 6.6h2.4" stroke="currentColor" strokeWidth="1.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Started early (ahead of its blockers). */
+export function ArrowIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M2 6h7.5M6.5 3l3 3-3 3" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Worker run failed. */
 export function CrossIcon({ className }: IconProps) {
   return (
