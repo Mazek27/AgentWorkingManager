@@ -539,8 +539,13 @@ export const VIEW_QUERY_KEYS = [
   'needsInput',
   'archived',
   'sort',
+  'group',
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
+/** Board swimlane grouping, stored in a view's query as `group`; `none` is the default and never stored. */
+export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
+export const BoardGroupSchema = z.enum(BOARD_GROUPS);
+export type BoardGroup = z.infer<typeof BoardGroupSchema>;
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;

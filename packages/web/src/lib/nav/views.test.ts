@@ -51,6 +51,13 @@ describe('sameView / matchingView', () => {
     expect(sameView(urgent, null, params('priority=p0&sort=priority'))).toBe(false);
     expect(sameView(all, 'board', params('sort=position'))).toBe(true);
   });
+  it('group is part of a view: ?group=priority matches a board view with group priority, and round-trips', () => {
+    const lanes = view('v3', 'Lanes', 'board', { group: 'priority' });
+    expect(sameView(lanes, 'board', params('group=priority'))).toBe(true);
+    expect(sameView(lanes, 'board', params(''))).toBe(false);
+    expect(matchingView([all, lanes], 'board', params('group=priority'))).toBe(lanes);
+    expect(viewHref('p1', lanes)).toBe('/projects/p1?group=priority');
+  });
 
   it('finds the matching view or undefined', () => {
     const views = [urgent, all];
