@@ -17,6 +17,7 @@ import { checkLines, initLines, removeLines } from './cli/init-output.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
 import { runCliCommand, type ImportCliOptions, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
+import { type WorkerCmdFlags, workerCommand } from './cli/worker-cmd.js';
 import { serverVersion } from './util.js';
 
 /** `awm init --token [value]` / `--token-env [var]` / `--no-token` -> the token header option (at most one). */
@@ -635,6 +636,40 @@ program
   .action(async (opts: { url?: string; project?: string; token?: string; json?: boolean; verbose?: boolean }) => {
     process.exitCode = await runStatus(defaultCliContext(), opts);
   });
+
+withCommon(
+  program
+    .command('worker')
+    .description(
+      'Run Claude Code on tasks a human approved with the marker label: claim, worktree, headless claude -p, PR; stops at in_review (never merges or deploys)',
+    )
+    .option('--label <name>', 'marker label of approved tasks (default ready-for-agent)')
+    .option('--root <dir>', 'repository the worktrees branch from (default: the current directory)')
+    .option('--base <branch>', 'base branch on origin (default main)')
+    .option('--concurrency <n>', 'parallel slots, 1-8 (default 1); each slot is its own agent worker-<host>-<n>')
+    .option('--model <model>', 'Claude model of the headless run')
+    .option('--permission-mode <mode>', 'auto (default), acceptEdits, default, plan, dontAsk or bypassPermissions')
+    .option('--allowed-tools <list>', 'comma list passed as --allowedTools (default: none)')
+    .option('--disallowed-tools <list>', 'comma list passed as --disallowedTools (default: Bash(gh pr merge:*),Bash(node scripts/deploy.mjs:*))')
+    .option('--max-turns <n>', 'max agent turns per run (default 200)')
+    .option('--max-budget-usd <usd>', 'max spend per run')
+    .option('--max-attempts <n>', 'failed attempts before the task is escalated to blocked (default 3)')
+    .option('--step-timeout <min>', 'minutes without progress before a run times out (default 30)')
+    .option('--run-timeout <min>', 'minutes of wall time per run (default 90)')
+    .option('--poll <sec>', 'seconds between polls for new tasks (default 30)')
+    .option('--pr <mode>', 'github (default: gh pr create) or none')
+    .option('--setup <cmd>', 'shell command run in each fresh worktree before the agent starts')
+    .option('--plugin-dir <dir>', 'AWM plugin directory (default: the installed awm@awm plugin)')
+    .option('--claude-bin <path>', 'Claude Code binary (default claude)')
+    .option('--gh-bin <path>', 'GitHub CLI binary (default gh)')
+    .option('--once', 'take one task, run it and exit (0 when it reached in_review, else 1)')
+    .option('--dry-run', 'run the checks, print the candidate tasks and exit (writes nothing)')
+    .option('--set-review-gate', "turn the project's review gate on if it is off (as a human)")
+    .exitOverride(usageExit),
+  false,
+).action(async (opts: WorkerCmdFlags) => {
+  process.exitCode = await workerCommand(defaultCliContext(), opts);
+});
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : err);

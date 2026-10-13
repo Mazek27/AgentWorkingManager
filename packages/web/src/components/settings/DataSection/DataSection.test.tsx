@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type Project } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DataSection } from './DataSection';
@@ -14,10 +14,12 @@ const project: Project = {
   description: null,
   definitionOfDone: [],
   reviewRequired: false,
+  requireCriteria: false,
   visibility: 'open',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
   prMergeAction: 'none',
+  gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

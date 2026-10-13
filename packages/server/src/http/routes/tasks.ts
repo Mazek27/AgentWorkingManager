@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import {
+  AddCriteriaInput,
   AddLinksInput,
   AddNoteInput,
   AddSubtasksInput,
@@ -12,6 +13,7 @@ import {
   ListNoteEntriesQuery,
   ListNoteVersionsQuery,
   MoveTaskInput,
+  RecordGateCheckInput,
   ReleaseTaskBody,
   ReturnTaskInput,
   SyncSubtasksInput,
@@ -127,6 +129,12 @@ export function taskRoutes(s: Services) {
     return c.json(s.subtasks.add(taskId(c), input, actorFrom(c, s)), 201);
   });
 
+  /** Appends acceptance criteria (CONTRACT "Acceptance criteria"); 201 with the created ones, 409 over the cap. */
+  app.post('/:id/criteria', async (c) => {
+    const input = await parseBody(c, AddCriteriaInput);
+    return c.json(s.criteria.add(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
     return c.json(s.subtasks.sync(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
@@ -135,6 +143,15 @@ export function taskRoutes(s: Services) {
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
     return c.json(s.tasks.addNote(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+  });
+
+  /**
+   * Records a gate check (CONTRACT "Gates"): 200 with `{gateCheck, unchanged, noteEntryId}`; 404 unknown or deleted
+   * task / subtask, 400 invalid body.
+   */
+  app.post('/:id/gate-check', async (c) => {
+    const input = await parseBody(c, RecordGateCheckInput);
+    return c.json(s.gates.recordCheck(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */

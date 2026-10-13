@@ -35,6 +35,14 @@ describe('collapsed swimlanes', () => {
     expect(readCollapsedLanes('p1', 'label', at('["label:x",3,null]'))).toEqual(['label:x']);
   });
 
+  it('keeps one set per field: awm.collapsedLanes.<projectId>.field:<fieldId>', () => {
+    const s = fake();
+    expect(collapsedLanesKey('p1', 'field:f1')).toBe('awm.collapsedLanes.p1.field:f1');
+    writeCollapsedLanes('p1', 'field:f1', ['field.f1:none'], s);
+    expect(readCollapsedLanes('p1', 'field:f1', s)).toEqual(['field.f1:none']);
+    expect(readCollapsedLanes('p1', 'field:f2', s)).toEqual([]);
+  });
+
   it('survives blocked storage', () => {
     expect(readCollapsedLanes('p1', 'agent', throwing)).toEqual([]);
     expect(writeCollapsedLanes('p1', 'agent', ['agent:a1'], throwing)).toBe(false);

@@ -1,5 +1,5 @@
 import type BetterSqlite3 from 'better-sqlite3';
-import { canonicalTimeZone } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, canonicalTimeZone } from '@awm/shared';
 import { healTaskKeys } from './task-keys.js';
 
 /**
@@ -1282,12 +1282,40 @@ END;
 `,
   },
   {
+    // Gates (CONTRACT "Gates"): per-project gate settings (JSON, the DDL default is DEFAULT_PROJECT_GATES so existing
+    // projects read as gates off) and the latest gate check of a task (JSON GateCheck, NULL = none recorded).
+    // Additive (expand-safe): an old server ignores both columns and the DDL default covers its inserts.
+    id: '0058_gates',
+    sql: `
+ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
+ALTER TABLE tasks ADD COLUMN gate_check TEXT;
+`,
+  },
+  {
+    // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
+    // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
+    id: '0059_task_criteria',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_criteria (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_criteria_task_idx ON task_criteria(task_id, position);
+ALTER TABLE projects ADD COLUMN require_criteria INTEGER NOT NULL DEFAULT 0;
+`,
+  },
+  {
     // Email channel (CONTRACT "Email"): a nullable `users.email` and the `mail_deliveries` outbox (notification mails,
     // digest mails, test mails, pre-rendered `message` mails to any address; rendered at send time from `payload`).
     // `user_id` is null for a message to a non-user (invite); `kind` has no CHECK (the app validates, so a new kind
     // needs no table rebuild). Additive (expand-safe): one nullable column + a new table; the old colour ignores both.
     // No backfill. The column is added in `run` only when missing, so a rerun on a DB that already has it is a no-op.
-    id: '0058_user_email_mail',
+    id: '0060_user_email_mail',
     sql: `
 CREATE TABLE IF NOT EXISTS mail_deliveries (
   id TEXT PRIMARY KEY,

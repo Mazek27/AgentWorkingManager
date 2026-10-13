@@ -24,11 +24,15 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
 export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs', import.meta.url)).replace(/\\/g, '/');
+/** Script path of awm-gate.mjs in protocol text (machine-independent). */
+export const GATE_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs';
+/** Absolute path of this plugin's awm-gate.mjs with `/` separators (works in bash and PowerShell). */
+export const GATE_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-gate.mjs', import.meta.url)).replace(/\\/g, '/');
 export const API_TIMEOUT_MS = 3000;
 
 /**
@@ -625,7 +629,8 @@ export function sessionActor(input, state = {}) {
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
  * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
- * the Stop hook already asked about), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
+ * the Stop hook already asked about), gates (the project's gate settings from register_agent / session start:
+ * push-gate's fallback when it cannot fetch the project), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
  * files (`<sid>.timers/`, see trackSubtaskTransitions); the legacy key subtaskTimers is migrated there.
  */
 export function loadState(sessionId) {
@@ -747,6 +752,51 @@ export function reviewGateLine(project) {
   return 'Review gate: this project requires human review. Finish tasks with update_task status "in_review" (never "done"); a human approves them or sends them back to in_progress with a note and a direct message to you.';
 }
 
+/** The command a gated step runs, by `gateCommand` kind (`Project.gates.steps`). */
+export const GATE_STEP_LABELS = Object.freeze({ push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' });
+
+const GATES_LINE_PATHS = 5;
+const GATES_LINE_COMMAND_MAX = 120;
+
+/**
+ * `Gates (<mode>) before <steps>: <checks>. Run node "<awm-gate.mjs>" --task <id> --agent <agentId> before pushing.`
+ * for the project's gate settings (`Project.gates`, CONTRACT "Gates"), shown at session start. '' when the gates
+ * are off, apply to no step, or the server sends none (older servers). `taskId` / `agentId` fill the command when
+ * known; `script` is the awm-gate.mjs path to show (default: the machine-independent template).
+ */
+export function gatesLine(gates, { taskId = '', agentId = '', script = GATE_SCRIPT_TEMPLATE } = {}) {
+  if (!gates || typeof gates !== 'object' || gates.enabled !== true) return '';
+  const steps = (Array.isArray(gates.steps) ? gates.steps : []).map((s) => GATE_STEP_LABELS[s]).filter(Boolean);
+  if (steps.length === 0) return '';
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : null);
+  const command = (v) => {
+    if (typeof v !== 'string' || v.trim() === '') return null;
+    const c = v.trim().replace(/\s+/g, ' ');
+    return c.length > GATES_LINE_COMMAND_MAX ? `${c.slice(0, GATES_LINE_COMMAND_MAX - 1)}…` : c;
+  };
+  const parts = [];
+  if (count(gates.maxLines) !== null) parts.push(`max ${count(gates.maxLines)} lines`);
+  if (count(gates.maxFiles) !== null) parts.push(`max ${count(gates.maxFiles)} files`);
+  const protectedPaths = (Array.isArray(gates.protectedPaths) ? gates.protectedPaths : []).filter((g) => typeof g === 'string' && g.trim() !== '');
+  if (protectedPaths.length > 0) {
+    const more = protectedPaths.length > GATES_LINE_PATHS ? ', …' : '';
+    parts.push(`protected ${protectedPaths.slice(0, GATES_LINE_PATHS).join(', ')}${more}`);
+  }
+  if (gates.requireTestChange === true) parts.push('tests required');
+  const build = command(gates.buildCommand);
+  const test = command(gates.testCommand);
+  if (build) parts.push(`build \`${build}\``);
+  if (test) parts.push(`tests \`${test}\``);
+  const mode = gates.mode === 'block' ? 'block' : 'warn';
+  const checks = parts.length > 0 ? parts.join(', ') : 'no gate configured';
+  const timeout = count(gates.commandTimeoutSec) ?? 600;
+  const bash = build || test ? ` (Bash timeout >= ${timeout} s)` : '';
+  return (
+    `Gates (${mode}) before ${steps.join(', ')}: ${checks}. ` +
+    `Run node "${script}" --task ${taskId || '<taskId>'} --agent ${agentId || '<agentId>'}${bash} before pushing.`
+  );
+}
+
 /** `In review (waiting for the human, not claimable): #a, #b` for the project's tasks in review, or ''. */
 export function inReviewLine(tasks, max = 10) {
   const ids = (Array.isArray(tasks) ? tasks : []).filter((t) => t && t.status === 'in_review').map((t) => `#${t.id}`);
@@ -772,12 +822,12 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). If register_agent returns fields (project custom fields), pass values as fields: {name: value} on create_task / create_tasks / update_task, or set one with set_field (choice values by option name; list_fields shows them); required fields must be given on create_task. Call define_field only when the user asks to define a field. Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model.',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). If register_agent returns fields (project custom fields), pass values as fields: {name: value} on create_task / create_tasks / update_task, or set one with set_field (choice values by option name; list_fields shows them); required fields must be given on create_task. Call define_field only when the user asks to define a field. Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model. Conditions for done stated in the request: criteria (acceptance criteria) on create_task / create_tasks, or add_criteria.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?, toUser? = a name from register_agent users to ask one person), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',
     '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId; the plugin links commits and the PRs of gh pr create / gh pr merge itself. A PR opened or merged another way (e.g. the GitHub MCP): add_links with prs: [url] on the task (task-level, never with subtaskId).',
-    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes). Review gate (register_agent reviewRequired: true, the "Review gate" line): status "in_review" instead of "done" ("done" from an agent is rejected); a human approves it or sends it back (in_progress + a note and a direct message to you: read_messages, rework, in_review again). Leave tasks in review alone. Follow-ups in your remaining that need work: file them with ONE create_tasks call (no agentId = unassigned; description references the finished task id; skip ones already on the board), and tell the user the ids. New work that overlaps an existing task: link_tasks (relates; duplicates + close: true for the same work) instead of filing it twice or blockedBy (only for order).',
+    '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes). Acceptance criteria (get_task criteria): tick each one you verified with update_criterion done: true before finishing, never one you did not check; unticked ones warn (criteriaWarning: tick or explain in add_note), and with register_agent requireCriteria: true done / in_review is rejected until they are ticked. Review gate (register_agent reviewRequired: true, the "Review gate" line): status "in_review" instead of "done" ("done" from an agent is rejected); a human approves it or sends it back (in_progress + a note and a direct message to you: read_messages, rework, in_review again). Leave tasks in review alone. Follow-ups in your remaining that need work: file them with ONE create_tasks call (no agentId = unassigned; description references the finished task id; skip ones already on the board), and tell the user the ids. New work that overlaps an existing task: link_tasks (relates; duplicates + close: true for the same work) instead of filing it twice or blockedBy (only for order).',
     '8. Stopping unfinished: release_task with a note.',
     '9. Messages: read_messages when register_agent shows unreadMessages > 0 (and before a new task; fromAgentId null = a human, fromName = their user name or null: follow it); post_message (no toAgentId = everyone) to tell others what you change/finish.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
@@ -818,6 +868,66 @@ export function metaFromSettled(settled) {
 /** Root of the running plugin: $CLAUDE_PLUGIN_ROOT, else two levels above this script (hooks/scripts -> plugin). */
 export function pluginRoot() {
   return process.env.CLAUDE_PLUGIN_ROOT || fileURLToPath(new URL('../..', import.meta.url));
+}
+
+// ---------------------------------------------------------------------------
+// Hooks installed by `awm init --hooks` (<cwd>/.claude/settings.local.json, `--awm-source=init` marker)
+
+const INIT_MARKER_RE = /(?:^|\s)--awm-source=init(?:\s|$)/;
+const HOOK_SCRIPT_RE = /\/hooks\/scripts\/([\w-]+\.mjs)"/;
+const plainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** `{ <script>: <timeout s> }` of the handlers in a hooks.json-shaped object (`{hooks: {<event>: [{hooks: [...]}]}}`). */
+function handlerTimeouts(settings, { initOnly }) {
+  const out = {};
+  if (!plainObject(settings) || !plainObject(settings.hooks)) return out;
+  for (const groups of Object.values(settings.hooks)) {
+    if (!Array.isArray(groups)) continue;
+    for (const g of groups) {
+      if (!plainObject(g) || !Array.isArray(g.hooks)) continue;
+      for (const h of g.hooks) {
+        if (!plainObject(h) || typeof h.command !== 'string' || typeof h.timeout !== 'number') continue;
+        if (initOnly && !INIT_MARKER_RE.test(h.command)) continue;
+        const m = HOOK_SCRIPT_RE.exec(h.command.replace(/\\/g, '/'));
+        if (m) out[m[1]] = Math.min(out[m[1]] ?? Infinity, h.timeout);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * `awm init --hooks` entries whose `timeout` is below the plugin's hooks.json one (e.g. push-gate 5 s before the
+ * gates raised it to 10 s), as `[{script, timeout, expected}]`. Entries without a timeout (Claude Code's default of
+ * 60 s) and foreign hooks are ignored. Pure; never throws.
+ */
+export function lowInitHookTimeouts(localSettings, template) {
+  const expected = handlerTimeouts(template, { initOnly: false });
+  const installed = handlerTimeouts(localSettings, { initOnly: true });
+  return Object.entries(installed)
+    .filter(([script, timeout]) => typeof expected[script] === 'number' && timeout < expected[script])
+    .map(([script, timeout]) => ({ script, timeout, expected: expected[script] }));
+}
+
+/**
+ * Session-start line for `lowInitHookTimeouts` of `<cwd>/.claude/settings.local.json` against `<root>/hooks/hooks.json`,
+ * or '' (none, files missing or unreadable).
+ */
+export function initHookTimeoutLine(cwd, root = pluginRoot()) {
+  if (!cwd) return '';
+  const readJson = (file) => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      return null;
+    }
+  };
+  const local = readJson(join(String(cwd), '.claude', 'settings.local.json'));
+  if (!local) return '';
+  const low = lowInitHookTimeouts(local, readJson(join(root, 'hooks', 'hooks.json')));
+  if (low.length === 0) return '';
+  const list = low.map((l) => `${l.script} ${l.timeout} s (needs ${l.expected} s)`).join(', ');
+  return `AWM: .claude/settings.local.json has AWM hooks from \`awm init --hooks\` with a timeout below the plugin's: ${list}. Tell the user to run \`awm init\` in this repository to refresh them (gates can be cut off otherwise).`;
 }
 
 /** `version` of `<root>/.claude-plugin/plugin.json` (the plugin this session runs), or '' when unreadable. */
@@ -1047,6 +1157,19 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const sessionId = input.session_id;
   const cwd = input.cwd || process.cwd();
   const identity = projectIdentity(cwd);
+  // Worker mode (README "Worker mode"): `awm worker` pre-registered this session's agent and passes it in
+  // AWM_AGENT_ID. Adopt it (instead of registering `claude-code-<id>`) when the board still knows it.
+  const envId = (process.env.AWM_AGENT_ID || '').trim();
+  if (envId && state.agentId !== envId && sessionId) {
+    const envLive = await agentLiveness(envId);
+    if (envLive === 'live' || envLive === 'error') {
+      const agentName = (process.env.AWM_AGENT_NAME || '').trim() || envId;
+      const projectId = (process.env.AWM_PROJECT_ID || '').trim() || null;
+      saveState(sessionId, { agentId: envId, projectId, agentName });
+      return { status: 'kept', identity, agentId: envId, projectId, agentName, adopted: true };
+    }
+    if (envLive === 'unknown') debug(`AWM_AGENT_ID ${envId} is unknown to the board: registering normally`);
+  }
   const live = liveness ?? (await agentLiveness(state.agentId));
   if (live === 'unreachable') return { status: 'unreachable', identity };
   const kept = { status: 'kept', identity, agentId: state.agentId, projectId: state.projectId, agentName: state.agentName };

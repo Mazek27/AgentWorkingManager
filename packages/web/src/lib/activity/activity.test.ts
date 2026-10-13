@@ -154,6 +154,15 @@ describe('describeActivity (labels)', () => {
   });
 });
 
+describe('describeActivity (gates)', () => {
+  it('describes a passed and a failed gate check', () => {
+    expect(describeActivity(row('task.gate_checked', { ok: true, sha: 'abc1234', failed: [] }))).toBe('gates passed on abc1234');
+    expect(describeActivity(row('task.gate_checked', { ok: false, sha: 'abc1234', failed: ['size', 'build'] }))).toBe(
+      'gates failed on abc1234: size, build',
+    );
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');
@@ -265,6 +274,16 @@ describe('describeActivity (time travel)', () => {
   });
 });
 
+describe('describeActivity (criteria)', () => {
+  it('describes added, ticked, unticked, edited and removed criteria', () => {
+    expect(describeActivity(row('criterion.added', { text: 'Works' }))).toBe('added criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: true }))).toBe('ticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: false }))).toBe('unticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['text'] }))).toBe('edited criterion "Works"');
+    expect(describeActivity(row('criterion.removed', { text: 'Works' }))).toBe('removed criterion "Works"');
+  });
+});
+
 describe('describeActivity (pr.linked)', () => {
   it('names the PR, the key and where it matched', () => {
     expect(describeActivity(row('pr.linked', { url: 'u', number: 12, matchedKey: 'AWM-12', matchedIn: 'branch' }))).toBe('PR #12 linked by key AWM-12 (branch)');
@@ -347,5 +366,18 @@ describe('describeActivity (custom fields)', () => {
     expect(actorLabel(soon)).toBe('AWM');
     expect(actorLabel(row('task.overdue', { dueDate: '2026-10-12', daysOverdue: 1 }))).toBe('AWM');
     expect(activityTone(soon)).toBe('amber');
+  });
+});
+
+describe('describeActivity (workers)', () => {
+  it('describes the worker lifecycle with attempt, phase change and outcome', () => {
+    expect(describeActivity(row('worker.started', { host: 'box', slot: 2 }))).toBe('started worker on box (slot 2)');
+    expect(describeActivity(row('worker.phase', { phase: 'gates', from: 'agent', attempt: 2 }))).toBe('worker attempt 2: agent → gates');
+    expect(describeActivity(row('worker.run_finished', { outcome: 'in_review', attempt: 1, prUrl: 'https://x/pr/1' }))).toBe(
+      'worker run 1 finished: in_review (https://x/pr/1)',
+    );
+    expect(describeActivity(row('worker.run_finished', { outcome: 'failed', attempt: 3, escalated: true, error: 'boom' }))).toBe(
+      'worker run 3 finished: failed, escalated: boom',
+    );
   });
 });

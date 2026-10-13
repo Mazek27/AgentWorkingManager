@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GithubStatus, Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type GithubStatus, type Project } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { mergeActionHint, mergeActionOptions, PrMergeSection } from './PrMergeSection';
@@ -16,8 +16,10 @@ const project = (extra: Partial<Project> = {}): Project => ({
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
+  requireCriteria: false,
   visibility: 'open',
   prMergeAction: 'none',
+  gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

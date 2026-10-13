@@ -15,7 +15,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 33 as const;
+export const AWM_PROTOCOL_VERSION = 34 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -106,6 +106,22 @@ export const WIP_LIMIT_MAX = 100;
 export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
+
+/**
+ * A custom field named in a `sort` / `group` URL value: `field:<fieldId>` (CONTRACT "Custom fields", "Sort and group
+ * by a field"). Field ids are nanoids.
+ */
+export type FieldRef = `field:${string}`;
+const FIELD_REF_RE = /^field:[A-Za-z0-9_-]{1,64}$/;
+export const isFieldRef = (v: unknown): v is FieldRef => typeof v === 'string' && FIELD_REF_RE.test(v);
+export const FieldRefSchema = z.custom<FieldRef>(isFieldRef, { message: 'expected field:<fieldId>' });
+export const fieldRef = (fieldId: string): FieldRef => `field:${fieldId}`;
+/** The field id of a `field:<fieldId>` value, else null. */
+export const fieldRefId = (v: string | null | undefined): string | null => (isFieldRef(v) ? v.slice('field:'.length) : null);
+
+/** `GET /tasks/page` `sort`: a built-in order or `field:<fieldId>` (a custom field's value, see "Pagination"). */
+export type TaskPageSort = TaskSort | FieldRef;
+export const TaskPageSortSchema = z.union([TaskSortSchema, FieldRefSchema]);
 
 // ---------------------------------------------------------------------------
 // Estimates (CONTRACT "Estimates and actual time")
@@ -284,6 +300,254 @@ export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: fals
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
 export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
 
+// ---------------------------------------------------------------------------
+// Gates (per-project checks before push / PR / merge, CONTRACT "Gates")
+// ---------------------------------------------------------------------------
+
+/** `warn`: gate findings are shown to the agent; `block`: the plugin denies the step while a gate fails. */
+export const GATE_MODES = ['warn', 'block'] as const;
+export type GateMode = (typeof GATE_MODES)[number];
+
+/** The steps the plugin gates: `git push`, `gh pr create`, `gh pr merge`. */
+export const GATE_STEPS = ['push', 'pr-create', 'pr-merge'] as const;
+export type GateStep = (typeof GATE_STEPS)[number];
+
+/** The step a recorded gate check ran for: a gated step, or `manual` (the `awm-gate.mjs` CLI run by hand). */
+export const GATE_CHECK_STEPS = [...GATE_STEPS, 'manual'] as const;
+export type GateCheckStep = (typeof GATE_CHECK_STEPS)[number];
+
+/**
+ * The gates this release knows. Extension point: #Rk45AcJ2rTZm adds `'review'` (a second-model review of the diff).
+ * `GateResult.gate` is an open name (GATE_NAME_RE), so an older web or server still shows a newer gate.
+ */
+export const GATE_NAMES = ['size', 'protectedPaths', 'testChange', 'build', 'test'] as const;
+export type GateName = (typeof GATE_NAMES)[number];
+
+/** A gate name in a recorded result: camelCase, 1-40 chars (an open set, see GATE_NAMES). */
+export const GATE_NAME_RE = /^[a-z][A-Za-z0-9]{0,39}$/;
+const GateNameSchema = z.string().regex(GATE_NAME_RE, 'gate must be a camelCase name (1-40 chars)');
+
+/** Limits of the gate settings and records. */
+export const GATE_LIMITS = {
+  globMax: 200,
+  globsPerList: 50,
+  commandMax: 1000,
+  baseBranchMax: 200,
+  countMax: 1_000_000,
+  timeoutMinSec: 10,
+  timeoutMaxSec: 3600,
+  resultsMax: 20,
+  detailMax: 500,
+  outputMax: 4000,
+  /** Total chars of the command output tails in one gate note. */
+  noteOutputsMax: 6000,
+} as const;
+
+/** One glob (repo-relative, `/` separated; a pattern without `/` matches the basename at any depth). */
+export const GateGlob = z.string().trim().min(1).max(GATE_LIMITS.globMax);
+const GateGlobList = z.array(GateGlob).max(GATE_LIMITS.globsPerList);
+const GateCount = z.number().int().min(1).max(GATE_LIMITS.countMax).nullable();
+/** A shell command run by `awm-gate.mjs` on the agent's machine; '' is stored as null (off). */
+const GateCommand = z
+  .string()
+  .trim()
+  .max(GATE_LIMITS.commandMax)
+  .nullable()
+  .transform((s) => (s === '' ? null : s));
+
+/**
+ * A project's gate settings (CONTRACT "Gates"). Keys added later (e.g. `review`) MUST be `.optional()` (absent =
+ * off), so the stored JSON never needs a rewrite.
+ */
+export const ProjectGatesSchema = z.object({
+  enabled: z.boolean(),
+  mode: z.enum(GATE_MODES),
+  /** The steps the gates run before. */
+  steps: z.array(z.enum(GATE_STEPS)).max(GATE_STEPS.length),
+  /** The base the diff is taken against; null = auto (origin/HEAD, origin/main, origin/master, main, master). */
+  baseBranch: z
+    .string()
+    .trim()
+    .max(GATE_LIMITS.baseBranchMax)
+    .nullable()
+    .transform((s) => (s === '' ? null : s)),
+  /** Max changed lines (added + deleted) of the non-ignored files; null = off. */
+  maxLines: GateCount,
+  /** Max changed non-ignored files; null = off. */
+  maxFiles: GateCount,
+  /** Left out of the size count (lock files by default). */
+  ignorePaths: GateGlobList,
+  /** A change to a matching file fails the gate; [] = off. */
+  protectedPaths: GateGlobList,
+  /** A source change needs a changed file matching `testPathPatterns`. */
+  requireTestChange: z.boolean(),
+  testPathPatterns: GateGlobList,
+  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  buildCommand: GateCommand,
+  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  testCommand: GateCommand,
+  commandTimeoutSec: z.number().int().min(GATE_LIMITS.timeoutMinSec).max(GATE_LIMITS.timeoutMaxSec),
+});
+export type ProjectGates = z.infer<typeof ProjectGatesSchema>;
+
+/** The gate settings of a project that never changed them: off (deep-frozen). */
+export const DEFAULT_PROJECT_GATES: ProjectGates = Object.freeze({
+  enabled: false,
+  mode: 'warn',
+  steps: Object.freeze(['push', 'pr-create', 'pr-merge']) as GateStep[],
+  baseBranch: null,
+  maxLines: null,
+  maxFiles: null,
+  ignorePaths: Object.freeze(['**/pnpm-lock.yaml', '**/package-lock.json', '**/yarn.lock']) as string[],
+  protectedPaths: Object.freeze<string[]>([]) as string[],
+  requireTestChange: false,
+  testPathPatterns: Object.freeze(['**/*.test.*', '**/*.spec.*', '**/test/**', '**/tests/**', '**/__tests__/**']) as string[],
+  buildCommand: null,
+  testCommand: null,
+  commandTimeoutSec: 600,
+} satisfies ProjectGates);
+
+/** `UpdateProjectInput.gates`: the fields to change, merged into the current settings (arrays replace). */
+export const ProjectGatesPatchInput = ProjectGatesSchema.partial();
+export type ProjectGatesPatchInput = z.infer<typeof ProjectGatesPatchInput>;
+
+export const GATE_RESULT_STATUSES = ['pass', 'fail', 'skip'] as const;
+export type GateResultStatus = (typeof GATE_RESULT_STATUSES)[number];
+
+/** The outcome of one gate. */
+export const GateResultSchema = z.object({
+  gate: GateNameSchema,
+  status: z.enum(GATE_RESULT_STATUSES),
+  detail: z.string().max(GATE_LIMITS.detailMax),
+});
+export type GateResult = z.infer<typeof GateResultSchema>;
+
+/** A full lowercase commit id: 40 hex (SHA-1) or 64 hex (SHA-256 object format). */
+export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** The command gates (`GateResult.gate` names) with a project command: `build` = `buildCommand`, `test` = `testCommand`. */
+export const GATE_COMMAND_GATES = ['build', 'test'] as const;
+export type GateCommandGate = (typeof GATE_COMMAND_GATES)[number];
+
+/**
+ * The commands a gate check ran with (`GateCheck.commands`): the project's trimmed `buildCommand` / `testCommand` at
+ * check time, null = off. A check run with other commands than the current ones is stale (CONTRACT "Gates").
+ */
+export const GateCommandsSchema = z.object({
+  build: z.string().max(GATE_LIMITS.commandMax).nullable(),
+  test: z.string().max(GATE_LIMITS.commandMax).nullable(),
+});
+export type GateCommands = z.infer<typeof GateCommandsSchema>;
+
+/** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
+export const GateCheckSchema = z.object({
+  checkedAt: Timestamp,
+  step: z.enum(GATE_CHECK_STEPS),
+  /** The full HEAD sha the check ran on: 40 hex (SHA-1) or 64 hex (a SHA-256 repository). */
+  sha: z.string().regex(FULL_SHA_RE, 'sha must be a full 40- or 64-char lowercase hex SHA'),
+  /** The base ref the diff was taken against (e.g. `origin/main`). */
+  base: z.string().max(GATE_LIMITS.baseBranchMax),
+  /** The worktree had uncommitted changes (a command gate result is then not fresh for `sha`). */
+  dirty: z.boolean(),
+  mode: z.enum(GATE_MODES),
+  /** No result `fail`; computed by the server. */
+  ok: z.boolean(),
+  results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+  /** The commands the command gates ran with; absent on checks of an older plugin (then not judged). */
+  commands: GateCommandsSchema.optional(),
+});
+export type GateCheck = z.infer<typeof GateCheckSchema>;
+
+/** The project's current command of a command gate (trimmed; null = off). */
+export function gateCommandOf(gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'>, gate: GateCommandGate): string | null {
+  const v = gate === 'build' ? gates.buildCommand : gates.testCommand;
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+}
+
+/**
+ * The command gates whose command changed since `check` ran: configured now (`gates`) and recorded with another
+ * command (or none) in `check.commands`. [] without a check, without `gates`, or for a check without `commands`
+ * (recorded by an older plugin: not judged).
+ */
+export function staleCommandGates(
+  check: Pick<GateCheck, 'commands'> | null | undefined,
+  gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'> | null | undefined,
+): GateCommandGate[] {
+  const recorded = check?.commands;
+  if (!recorded || !gates) return [];
+  return GATE_COMMAND_GATES.filter((g) => {
+    const current = gateCommandOf(gates, g);
+    return current !== null && (recorded[g] ?? null) !== current;
+  });
+}
+
+/**
+ * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate
+ * name -> output tail) go into the note entry only; `subtaskId` puts the note on that subtask.
+ */
+export const RecordGateCheckInput = GateCheckSchema.omit({ checkedAt: true, ok: true }).extend({
+  subtaskId: Id.optional(),
+  outputs: z.record(GateNameSchema, z.string().max(GATE_LIMITS.outputMax)).optional(),
+});
+export type RecordGateCheckInput = z.infer<typeof RecordGateCheckInput>;
+
+export interface GateSummary {
+  passed: number;
+  failed: number;
+  skipped: number;
+  /** Names of the failed gates, in result order. */
+  failedGates: string[];
+}
+
+/** Counts of a gate check; null when no check was recorded. */
+export function gateSummary(check: Pick<GateCheck, 'results'> | null | undefined): GateSummary | null {
+  if (!check) return null;
+  const s: GateSummary = { passed: 0, failed: 0, skipped: 0, failedGates: [] };
+  for (const r of check.results) {
+    if (r.status === 'pass') s.passed++;
+    else if (r.status === 'skip') s.skipped++;
+    else {
+      s.failed++;
+      s.failedGates.push(r.gate);
+    }
+  }
+  return s;
+}
+
+const GATE_NOTE_STATUS: Record<GateResultStatus, string> = { pass: 'ok', fail: 'FAIL', skip: 'skip' };
+
+/** A code fence longer than any backtick run in `text` (at least three). */
+const fenceFor = (text: string) => '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+
+/**
+ * The note entry of a recorded gate check (Markdown): a summary line, one line per result, then the output tail of
+ * each failing gate in `outputs` (fenced; at most GATE_LIMITS.noteOutputsMax chars in total, the end of each kept).
+ */
+export function formatGateNote(
+  check: Pick<GateCheck, 'step' | 'sha' | 'base' | 'dirty' | 'mode' | 'results'>,
+  outputs?: Record<string, string> | null,
+): string {
+  const s = gateSummary(check)!;
+  const counts = `${s.passed} passed, ${s.failed} failed${s.skipped > 0 ? `, ${s.skipped} skipped` : ''}`;
+  const dirty = check.dirty ? ', uncommitted changes' : '';
+  const lines = [
+    `gates: ${counts} — HEAD ${check.sha.slice(0, 7)} vs ${check.base} (${check.step}, mode ${check.mode})${dirty}`,
+    '',
+    ...check.results.map((r) => `- ${GATE_NOTE_STATUS[r.status]} ${r.gate}: ${r.detail}`),
+  ];
+  let budget: number = GATE_LIMITS.noteOutputsMax;
+  for (const r of check.results) {
+    if (r.status !== 'fail' || budget <= 1) continue;
+    const raw = outputs?.[r.gate]?.trimEnd();
+    if (!raw) continue;
+    const tail = raw.length > budget ? `…${raw.slice(raw.length - budget + 1)}` : raw;
+    budget -= tail.length;
+    const fence = fenceFor(tail);
+    lines.push('', `${r.gate} output:`, '', fence, tail, fence);
+  }
+  return lines.join('\n');
+}
+
 /** Max entries in `Project.rootPaths`. */
 export const ROOT_PATHS_MAX = 20;
 
@@ -460,6 +724,13 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /**
+   * Acceptance criteria gate (CONTRACT "Acceptance criteria"): true = an agent's update_task done / in_review is
+   * rejected while the task has unticked criteria; false = only criteriaWarning. Edited over REST / UI only; absent (older payloads) = false.
+   */
+  requireCriteria: z.boolean().default(false),
+  /** Gates before push / PR / merge (CONTRACT "Gates"); edited over REST / UI only, commands by an admin only. */
+  gates: ProjectGatesSchema,
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: ProjectVisibilitySchema,
   /**
@@ -632,6 +903,48 @@ export const SubtaskSchema = z.object({
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
+// ---------------------------------------------------------------------------
+// Acceptance criteria (CONTRACT "Acceptance criteria")
+
+/** Max length of an acceptance criterion's text. */
+export const CRITERION_TEXT_MAX = 500;
+/** Max acceptance criteria per task. */
+export const MAX_CRITERIA_PER_TASK = 50;
+/** The text of one acceptance criterion (trimmed). */
+export const CriterionText = z.string().trim().min(1).max(CRITERION_TEXT_MAX);
+/** Acceptance criteria texts of a create input (also reused by template criteria). */
+export const CriteriaTexts = z.array(CriterionText).max(MAX_CRITERIA_PER_TASK);
+
+/** One acceptance criterion of a task: an observable condition that must hold for the task to be done. */
+export const CriterionSchema = z.object({
+  id: Id,
+  taskId: Id,
+  text: z.string().min(1),
+  /** Ticked: verified to hold. */
+  done: z.boolean(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Criterion = z.infer<typeof CriterionSchema>;
+
+/** Acceptance criteria ticked / total of a task; `{total: 0, done: 0}` when it has none. */
+export const CriteriaCountsSchema = z.object({
+  total: z.number().int(),
+  done: z.number().int(),
+});
+export type CriteriaCounts = z.infer<typeof CriteriaCountsSchema>;
+
+/** `POST /api/tasks/:id/criteria`: appends unticked criteria after the existing ones. */
+export const AddCriteriaInput = z.object({ texts: CriteriaTexts.min(1) });
+export type AddCriteriaInput = z.infer<typeof AddCriteriaInput>;
+
+/** `PATCH /api/criteria/:id`: edits the text and / or ticks / unticks (at least one field). */
+export const UpdateCriterionInput = z
+  .object({ text: CriterionText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
+export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
+
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
   todo: z.number().int(),
@@ -716,6 +1029,8 @@ export const TaskSchema = z.object({
   priority: PrioritySchema,
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
+  /** The latest gate check recorded by the plugin (CONTRACT "Gates"), else null. MCP results omit it while null. */
+  gateCheck: GateCheckSchema.nullable(),
   /**
    * The parent task (CONTRACT "Parent tasks (epics)"), else null; null while the parent is in the trash (the effective
    * parent). MCP results omit it while null.
@@ -803,6 +1118,13 @@ export const MAX_FIELD_OPTIONS = 50;
 export const FIELD_TEXT_MAX = 2000;
 /** Max options picked in one multi-choice value. */
 export const MAX_MULTI_CHOICE = 20;
+/** Field types the paged list can sort by (`sort=field:<id>`); a multi-choice value has no single sort key. */
+export const SORTABLE_FIELD_TYPES = ['text', 'number', 'date', 'choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isSortableFieldType = (type: FieldType): boolean => (SORTABLE_FIELD_TYPES as readonly string[]).includes(type);
+/** Field types the board can group by (`group=field:<id>`, one swimlane per option / true / false + one for no value). */
+export const GROUPABLE_FIELD_TYPES = ['choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isGroupableFieldType = (type: FieldType): type is (typeof GROUPABLE_FIELD_TYPES)[number] =>
+  type === 'choice' || type === 'boolean';
 /** Max clauses of the `fields` task filter. */
 export const FIELD_FILTER_MAX = 5;
 
@@ -1082,6 +1404,12 @@ export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
+/**
+ * A `group` URL value: a built-in grouping or `field:<fieldId>` (a live choice / boolean custom field,
+ * `GROUPABLE_FIELD_TYPES`; the web falls back to `none` for an unknown, archived or other-typed field).
+ */
+export type BoardGrouping = BoardGroup | FieldRef;
+export const BoardGroupingSchema = z.union([BoardGroupSchema, FieldRefSchema]);
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;
@@ -1193,6 +1521,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * of its subtasks; null when neither exists. MCP results omit it while null.
    */
   actualMinutes: z.number().int().nonnegative().nullable(),
+  /** Acceptance criteria ticked / total; {0,0} when none (CONTRACT "Acceptance criteria"). */
+  criteriaCounts: CriteriaCountsSchema,
   /**
    * Epic progress (CONTRACT "Parent tasks (epics)"): live direct children, archived ones counted as done; `{0, 0}` for
    * a task without children. MCP results omit it while `total` is 0.
@@ -1274,6 +1604,9 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'criterion.added',
+  'criterion.updated',
+  'criterion.removed',
   'field.created',
   'field.updated',
   'field.deleted',
@@ -1303,6 +1636,7 @@ export const ACTIVITY_TYPES = [
   'worker.stopped',
   'worker.phase',
   'worker.run_finished',
+  'task.gate_checked',
   'pr.linked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
@@ -2319,6 +2653,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
+  /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
+  criteria: z.array(CriterionSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -2466,6 +2802,13 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** Turns the acceptance criteria gate on / off (CONTRACT "Acceptance criteria"). */
+  requireCriteria: z.boolean().optional(),
+  /**
+   * Merged into the project's gate settings (CONTRACT "Gates"; arrays replace). Changing `buildCommand` /
+   * `testCommand` needs an admin (or the local owner) and no agent: 403 otherwise.
+   */
+  gates: ProjectGatesPatchInput.optional(),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
   prMergeAction: PrMergeActionSchema.optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
@@ -2549,6 +2892,13 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /**
+   * The project's acceptance criteria gate: true = update_task done / in_review is rejected while the task has
+   * unticked criteria (tick verified ones with update_criterion first).
+   */
+  requireCriteria: z.boolean().default(false),
+  /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
+  gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
   users: z.array(z.string()),
 });
@@ -2927,8 +3277,11 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
-  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
+  /**
+   * `position` (board order, default), `priority` or `due` (then board order), or `field:<fieldId>` (the value of a
+   * live, sortable custom field ascending, tasks without one last, then board order); the cursor is bound to the sort.
+   */
+  sort: z.preprocess(emptyAsAbsent, TaskPageSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -3127,6 +3480,11 @@ export const TaskIndexEntrySchema = z.object({
   milestoneId: Id.nullable(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
+  /**
+   * Values of the live groupable custom fields (`GROUPABLE_FIELD_TYPES`: choice = option id, boolean) by field id,
+   * only fields with a value (field swimlane row counts in the web). Absent on servers older than field grouping.
+   */
+  fields: z.record(Id, z.union([z.string(), z.boolean()])).optional(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -3209,6 +3567,8 @@ export const CreateTaskInput = z.object({
   status: StatusSchema.optional(),
   /** Step titles, or `{title, estimate, model}` for a step with an estimate and / or a model. */
   subtasks: z.array(SubtaskSpecSchema).max(100).optional(),
+  /** Acceptance criteria texts, created unticked, before a template's. */
+  criteria: CriteriaTexts.optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
@@ -3476,6 +3836,14 @@ export const MoveSubtaskInput = z.object({
 });
 export type MoveSubtaskInput = z.infer<typeof MoveSubtaskInput>;
 
+/** `POST /api/tasks/:id/links` only (not MCP): the plugin resolved the task of the one PR from a key marker (CONTRACT "Links"). */
+export const AddLinksPrSourceSchema = z.object({
+  source: z.literal('plugin'),
+  matchedKey: z.string().regex(TASK_KEY_RE),
+  matchedIn: PrMatchedInSchema,
+});
+export type AddLinksPrSource = z.infer<typeof AddLinksPrSourceSchema>;
+
 /** `add_links` / `POST /api/tasks/:id/links`: APPENDS (de-duplicated) to the task, or to `subtaskId`. */
 export const AddLinksInput = z
   .object({
@@ -3484,6 +3852,8 @@ export const AddLinksInput = z
     commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
     /** Pull request URLs; task-level only (400 together with `subtaskId`). */
     prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
+    /** REST only: records the link source `plugin` for the one PR. */
+    prSource: AddLinksPrSourceSchema.optional(),
   })
   .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
     message: 'provide files, commits or prs',
@@ -3491,6 +3861,10 @@ export const AddLinksInput = z
   .refine((v) => !(v.subtaskId && v.prs?.length), {
     message: 'prs are task-level: omit subtaskId',
     path: ['prs'],
+  })
+  .refine((v) => !v.prSource || v.prs?.length === 1, {
+    message: 'prSource needs exactly one PR',
+    path: ['prSource'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 
@@ -4302,9 +4676,7 @@ export const WEBHOOK_ACTIVITY_TYPES = [
 export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
 
 /** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
-export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
-  (t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'),
-);
+export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter((t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'));
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 

@@ -21,6 +21,7 @@ import { mailChannelAdapter } from './mail-channel.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
+import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
@@ -35,6 +36,7 @@ import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
+import { createCriteriaService } from './criteria.js';
 import { createTasksService } from './tasks.js';
 import { createFieldsService } from './fields.js';
 import { createLabelsService } from './labels.js';
@@ -84,6 +86,7 @@ export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
 export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
+export type { CriteriaService } from './criteria.js';
 export type { TasksService } from './tasks.js';
 export type { FieldsService } from './fields.js';
 export type { LabelsService } from './labels.js';
@@ -175,6 +178,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  const gates = createGatesService(ctx, { activity, agents, noteEntries });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -183,6 +187,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   );
   const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
+  const criteria = createCriteriaService(ctx, { activity, agents });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
   const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
@@ -227,6 +232,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     agents,
     tasks,
     subtasks,
+    criteria,
     relations,
     questions,
     messages,
@@ -245,6 +251,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     embeddings,
     noteVersions,
     noteEntries,
+    gates,
     documents,
     metrics,
     timeline,

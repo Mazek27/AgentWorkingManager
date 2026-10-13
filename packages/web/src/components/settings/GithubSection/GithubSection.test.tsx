@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GithubStatus, Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type GithubStatus, type Project } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { GithubSection } from './GithubSection';
@@ -17,7 +17,9 @@ const project: Project = {
   visibility: 'open',
   wipLimit: 0,
   reviewRequired: false,
+  requireCriteria: false,
   prKeyMatch: true,
+  gates: DEFAULT_PROJECT_GATES,
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',

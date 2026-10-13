@@ -156,6 +156,14 @@ describe('validateSettings', () => {
   });
 });
 
+describe('gateCommands', () => {
+  it('is an optional boolean: kept when valid, one warning when not, none when absent', () => {
+    expect(validateSettings({ gateCommands: false })).toMatchObject({ settings: { gateCommands: false }, warnings: [] });
+    expect(validateSettings({}).warnings).toEqual([]);
+    expect(validateSettings({ gateCommands: 'no' }).warnings).toEqual(['gateCommands must be a boolean (got "no")']);
+  });
+});
+
 describe('inboxDigestMin', () => {
   it('defaults to 10, reads 0..10000 from the file and ignores invalid values', () => {
     expect(inboxDigestMin(join(dir, 'nope'))).toBe(10);

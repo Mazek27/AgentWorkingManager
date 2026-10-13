@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_PROJECT_GATES,
   GITHUB_BODY_MAX,
   GITHUB_TITLE_MAX,
   GithubRepoSchema,
@@ -176,6 +177,7 @@ describe('shared GitHub helpers', () => {
       wipLimit: 0,
       reviewRequired: false,
       visibility: 'open',
+      gates: DEFAULT_PROJECT_GATES,
       createdAt: 'x',
       updatedAt: 'x',
     };
