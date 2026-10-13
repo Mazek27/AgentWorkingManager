@@ -25,7 +25,7 @@ const off: MailStatus = { enabled: false, from: null, host: null, port: null, se
 
 const render = (status: MailStatus, deliveries: MailDelivery[]) => {
   const page: MailDeliveriesPage = { deliveries, nextBefore: null };
-  return renderStatic(<MailPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, {
+  return renderStatic(<MailPanel defaultOpen now={Date.parse('2026-10-02T00:00:00.000Z')} />, {
     data: [
       [keys.mail(), status],
       [keys.mailDeliveries(), page],
@@ -61,5 +61,15 @@ describe('MailPanel', () => {
     expect(html).toContain('>guest@example.com<');
     expect(html).toContain('>message<');
     expect(html).toContain('You are invited');
+  });
+});
+
+describe('MailPanel collapsed', () => {
+  it('is closed by default: heading and Show toggle only', () => {
+    const html = renderStatic(<MailPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, { data: [[keys.mail(), on]] });
+    expect(html).toContain('>Email<');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('>Show<');
+    expect(html).not.toContain('Email on:');
   });
 });
