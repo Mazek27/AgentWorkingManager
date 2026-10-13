@@ -71,3 +71,11 @@ export function maxAttempts(config: Worker['config']): number {
   const v = config.maxAttempts;
   return typeof v === 'number' && v > 0 ? v : WORKER_DEFAULTS.maxAttempts;
 }
+
+/** Icon of a finished run's outcome chip: success a check, a hard failure a cross; the rest keep the plain dot. */
+export const OUTCOME_ICON: Partial<Record<WorkerOutcome, 'check' | 'cross'>> = {
+  in_review: 'check',
+  failed: 'cross',
+  timeout: 'cross',
+  abandoned: 'cross',
+};
