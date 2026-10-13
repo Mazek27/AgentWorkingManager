@@ -1,5 +1,6 @@
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General' },
+  { id: 'access', label: 'Access' },
   { id: 'editor', label: 'Editor' },
   { id: 'dod', label: 'Definition of Done' },
   { id: 'review', label: 'Review gate' },
