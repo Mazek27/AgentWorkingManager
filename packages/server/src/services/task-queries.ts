@@ -2,7 +2,11 @@ import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull
 import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import {
+  DUE_SOON_DAYS,
   HANDOFF_BRIEF_TEXT_MAX,
+  addDays,
+  utcDay,
+  MAX_TASK_DEPTH,
   PrioritySchema,
   NOT_ORPHANABLE_STATUSES,
   TASK_FILTER_MAX_TERMS,
@@ -12,6 +16,8 @@ import {
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  type DueFilter,
+  type ChildCounts,
   type EffortTotals,
   type HandoffBrief,
   type Links,
@@ -26,6 +32,9 @@ import {
   type TaskLabelRef,
   type TaskPage,
   type TaskRef,
+  type TaskRelationEdge,
+  type TaskRelationRef,
+  type TaskRelationSide,
   type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
@@ -42,6 +51,7 @@ import {
   taskDependencies,
   taskDocuments,
   taskLabels,
+  taskRelations,
   taskTemplates,
   tasks,
   users,
@@ -234,6 +244,30 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
   return new Map(rows.map((r) => [r.taskId, r.n]));
 }
 
+const child = alias(tasks, 'child');
+/** The parent row of a task when it is live (the effective parent, CONTRACT "Parent tasks (epics)"). */
+const liveParent = alias(tasks, 'live_parent');
+const liveParentJoin = and(eq(liveParent.id, tasks.parentId), isNull(liveParent.deletedAt));
+
+/**
+ * Epic progress per task matching `where` (a condition on `tasks`, the parent): its live direct children, archived
+ * ones included and counted as done (CONTRACT "Parent tasks (epics)"). Tasks without children are absent.
+ */
+function childCounts(db: Db, where: SQL): Map<string, ChildCounts> {
+  const rows = db
+    .select({
+      parentId: tasks.id,
+      total: count(),
+      done: sql<number>`sum(CASE WHEN ${child.status} = 'done' OR ${child.archivedAt} IS NOT NULL THEN 1 ELSE 0 END)`,
+    })
+    .from(child)
+    .innerJoin(tasks, eq(tasks.id, child.parentId))
+    .where(and(where, isNull(child.deletedAt)))
+    .groupBy(tasks.id)
+    .all();
+  return new Map(rows.map((r) => [r.parentId, { total: r.total, done: Number(r.done) || 0 }]));
+}
+
 // Task lists never carry the handoff summary or the linked files/commits/PRs (TaskDetail only); they get `prCount`.
 // List items carry no notes text (CONTRACT "Task list items"): only whether there are any.
 const {
@@ -244,8 +278,15 @@ const {
   notes: _notes,
   ...taskColumns
 } = getTableColumns(tasks);
+/**
+ * The task key (`AWM-12`, CONTRACT "Task keys"): the project's key + the task's number; NULL while either is missing
+ * (a row an older server wrote, until the boot heal). Correlated on the outer `tasks` row.
+ */
+export const taskKeySql = sql<string | null>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`;
+
 const listColumns = {
   ...taskColumns,
+  key: taskKeySql,
   hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
 };
 
@@ -266,15 +307,22 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions and prCount) matching `where`,
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts and the
+ * effective `parentId`: null while the parent is in the trash) matching `where`,
  * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
  * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
  */
 export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
   const rows = db
-    .select({ task: listColumns, prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`, agent: agents })
+    .select({
+      task: listColumns,
+      prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
+      agent: agents,
+      liveParentId: liveParent.id,
+    })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+    .leftJoin(liveParent, liveParentJoin)
     .where(where)
     .orderBy(
       ...(order === 'deleted'
@@ -289,8 +337,11 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
-  return rows.map(({ task, prCount, agent }) => ({
+  const children = childCounts(db, scope);
+  return rows.map(({ task, prCount, agent, liveParentId }) => ({
     ...task,
+    // The effective parent: null while the parent is in the trash.
+    parentId: liveParentId ?? null,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
     assignedAgent: agent,
     blockedBy: deps.get(task.id)?.blockedBy ?? [],
@@ -300,6 +351,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
     actualMinutes: actual.get(task.id)?.minutes ?? null,
+    childCounts: children.get(task.id) ?? { total: 0, done: 0 },
   }));
 }
 
@@ -415,7 +467,7 @@ export function questionsOf(db: Db, taskId: string, status?: QuestionStatus): Qu
   return queryQuestions(db, and(eq(questions.taskId, taskId), status ? eq(questions.status, status) : undefined));
 }
 
-const refColumns = { id: tasks.id, title: tasks.title, status: tasks.status };
+const refColumns = { id: tasks.id, key: taskKeySql, title: tasks.title, status: tasks.status };
 
 /**
  * Prerequisites (`blockedByTasks`, insertion order) and dependents (`blocks`) of a task, for TaskDetail. Deleted
@@ -437,6 +489,95 @@ export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRe
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   return { blockedByTasks, blocks };
+}
+
+const RELATION_SIDE_ORDER: Record<TaskRelationSide, number> = { relates: 0, duplicates: 1, duplicatedBy: 2 };
+
+/**
+ * The task's relations for TaskDetail (CONTRACT "Task relations"), each seen from `taskId`: rows it owns give their
+ * kind (`relates` / `duplicates`), rows pointing at it give `relates` or `duplicatedBy`. Relations whose other task is
+ * in the trash are left out. Order: relates, then duplicates (the original), then duplicatedBy; within each by
+ * createdAt, then insertion order.
+ */
+export function relationRefs(db: Db, taskId: string): TaskRelationRef[] {
+  const columns = {
+    ...refColumns,
+    kind: taskRelations.kind,
+    createdAt: taskRelations.createdAt,
+    rowid: sql<number>`${taskRelations}.rowid`,
+  };
+  const outgoing = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.relatedTaskId))
+    .where(and(eq(taskRelations.taskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: r.kind as TaskRelationSide }));
+  const incoming = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .where(and(eq(taskRelations.relatedTaskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: (r.kind === 'duplicates' ? 'duplicatedBy' : 'relates') as TaskRelationSide }));
+  return [...outgoing, ...incoming]
+    .sort(
+      (a, b) =>
+        RELATION_SIDE_ORDER[a.relation] - RELATION_SIDE_ORDER[b.relation] ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.rowid - b.rowid,
+    )
+    .map(({ id, title, status, relation, createdAt }) => ({ id, title, status, relation, createdAt }));
+}
+
+/** Every relation between two live tasks of the project (`GET /api/projects/:id/relations`), oldest first. */
+export function projectRelations(db: Db, projectId: string): TaskRelationEdge[] {
+  const other = alias(tasks, 'related_task');
+  return db
+    .select({
+      taskId: taskRelations.taskId,
+      relatedTaskId: taskRelations.relatedTaskId,
+      kind: taskRelations.kind,
+      createdAt: taskRelations.createdAt,
+    })
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .innerJoin(other, eq(other.id, taskRelations.relatedTaskId))
+    .where(and(eq(tasks.projectId, projectId), liveTask, eq(other.projectId, projectId), isNull(other.deletedAt)))
+    .orderBy(asc(taskRelations.createdAt), asc(sql`${taskRelations}.rowid`))
+    .all();
+}
+
+/**
+ * The task's parent chain (CONTRACT "Parent tasks (epics)", `TaskDetail.ancestors`): root first, the last one is the
+ * direct parent. Stops at an ancestor in the trash (or missing), and after MAX_TASK_DEPTH ancestors.
+ */
+export function ancestorsOf(db: Db, taskId: string): TaskRef[] {
+  const chain: TaskRef[] = [];
+  const seen = new Set([taskId]);
+  let parentId = db.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, taskId)).get()?.parentId ?? null;
+  while (parentId && !seen.has(parentId) && chain.length < MAX_TASK_DEPTH) {
+    seen.add(parentId);
+    const row = db
+      .select({ ...refColumns, parentId: tasks.parentId, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, parentId))
+      .get();
+    if (!row || row.deletedAt) break;
+    chain.push({ id: row.id, title: row.title, status: row.status });
+    parentId = row.parentId;
+  }
+  return chain.reverse();
+}
+
+/** The task's live direct children (archived ones included), in board order (`TaskDetail.children`). */
+export function childrenOf(db: Db, taskId: string): TaskRef[] {
+  return db
+    .select(refColumns)
+    .from(tasks)
+    .where(and(eq(tasks.parentId, taskId), liveTask))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .all();
 }
 
 /** Live prerequisites of `taskId` that are not `done` (insertion order); deleted ones never block. */
@@ -564,8 +705,22 @@ function labelMatch(label: 'none' | string[]): SQL {
 }
 
 /**
+ * Condition on `tasks` for the due-date filter (CONTRACT "Due dates"): `none` / `any` = without / with a due date;
+ * `overdue` = open (not `done`), not archived and `dueDate < today`; `soon` = open, not archived and
+ * `today <= dueDate <= today + DUE_SOON_DAYS`. `today` defaults to the UTC date.
+ */
+export function dueMatch(due: DueFilter, today: string = utcDay()): SQL {
+  if (due === 'none') return isNull(tasks.dueDate);
+  if (due === 'any') return isNotNull(tasks.dueDate);
+  const open = and(ne(tasks.status, 'done'), isNull(tasks.archivedAt), isNotNull(tasks.dueDate));
+  return due === 'overdue'
+    ? and(open, lt(tasks.dueDate, today))!
+    : and(open, gte(tasks.dueDate, today), lte(tasks.dueDate, addDays(today, DUE_SOON_DAYS)))!;
+}
+
+/**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list, priority
- * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), due date (`dueMatch`), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * Values are bound parameters.
@@ -590,8 +745,17 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.parent === undefined
+      ? undefined
+      : filter.parent === 'none'
+        ? sql`(${tasks.parentId} IS NULL OR NOT EXISTS (SELECT 1 FROM ${tasks} AS par WHERE par.id = ${tasks.parentId} AND par.deleted_at IS NULL))`
+        : eq(tasks.parentId, filter.parent),
+    filter.epic
+      ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
+      : undefined,
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
+    filter.due === undefined ? undefined : dueMatch(filter.due, filter.today),
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,
     filter.includeArchived || filter.deleted ? undefined : isNull(tasks.archivedAt),
     ...terms.map(termMatch),
@@ -613,12 +777,14 @@ export const needsInputTask: SQL = sql`EXISTS (SELECT 1 FROM ${questions} WHERE 
 
 /**
  * Keyset position after the last row of a page: its sort key in `board` order (`position, createdAt, id`), in
- * `priority` order (`priority, position, createdAt, id`) or in `deleted` order (`deletedAt` desc, rowid desc).
+ * `priority` order (`priority, position, createdAt, id`), in `due` order (`dueDate` asc with nulls last, then board
+ * order; `d` null = the row has no due date) or in `deleted` order (`deletedAt` desc, rowid desc).
  * Opaque to clients (base64url JSON).
  */
 const TaskCursorSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('board'), p: z.number().int(), c: z.string(), i: z.string() }),
   z.object({ k: z.literal('priority'), r: PrioritySchema, p: z.number().int(), c: z.string(), i: z.string() }),
+  z.object({ k: z.literal('due'), d: z.string().nullable(), p: z.number().int(), c: z.string(), i: z.string() }),
   z.object({ k: z.literal('deleted'), d: z.string(), r: z.number().int() }),
 ]);
 type TaskCursor = z.infer<typeof TaskCursorSchema>;
@@ -657,6 +823,12 @@ function afterCursor(cursor: TaskCursor): SQL {
   if (cursor.k === 'priority') {
     return or(gt(tasks.priority, cursor.r), and(eq(tasks.priority, cursor.r), boardAfter(cursor)))!;
   }
+  if (cursor.k === 'due') {
+    // Dated rows first (ascending), then the undated ones; within one date (or among the undated) board order.
+    return cursor.d === null
+      ? and(isNull(tasks.dueDate), boardAfter(cursor))!
+      : or(gt(tasks.dueDate, cursor.d), isNull(tasks.dueDate), and(eq(tasks.dueDate, cursor.d), boardAfter(cursor)))!;
+  }
   return boardAfter(cursor);
 }
 
@@ -666,10 +838,13 @@ const orderByOf = (order: TaskOrder) =>
     ? [desc(tasks.deletedAt), desc(taskRowid)]
     : order === 'priority'
       ? [asc(tasks.priority), ...boardOrderBy]
-      : boardOrderBy;
+      : order === 'due'
+        ? [sql`${tasks.dueDate} IS NULL`, asc(tasks.dueDate), ...boardOrderBy]
+        : boardOrderBy;
 
 /**
- * One page of the tasks matching `where` in `order` (`board` = queryTasks order; `priority` = priority first): a lean keyset query picks the page's ids (`limit` + 1
+ * One page of the tasks matching `where` in `order` (`board` = queryTasks order; `priority` = priority first; `due` =
+ * due date first, undated last): a lean keyset query picks the page's ids (`limit` + 1
  * to know whether more follow), then only those rows get the list enrichment. `total` counts every matching task.
  */
 export function queryTaskPage(
@@ -682,6 +857,7 @@ export function queryTaskPage(
     .select({
       id: tasks.id,
       priority: tasks.priority,
+      dueDate: tasks.dueDate,
       position: tasks.position,
       createdAt: tasks.createdAt,
       deletedAt: tasks.deletedAt,
@@ -701,7 +877,9 @@ export function queryTaskPage(
             ? { k: 'deleted', d: last.deletedAt!, r: last.rowid }
             : opts.order === 'priority'
               ? { k: 'priority', r: last.priority, p: last.position, c: last.createdAt, i: last.id }
-              : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
+              : opts.order === 'due'
+                ? { k: 'due', d: last.dueDate, p: last.position, c: last.createdAt, i: last.id }
+                : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor, total };
@@ -711,7 +889,7 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId, with counts.
+ * assignedAgentId/parentId (effective: null while the parent is in the trash), with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -722,10 +900,12 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       archivedAt: tasks.archivedAt,
       priority: tasks.priority,
       assignedAgentId: tasks.assignedAgentId,
+      parentId: liveParent.id,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
     .from(tasks)
+    .leftJoin(liveParent, liveParentJoin)
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
@@ -738,13 +918,14 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId }) => ({
       id,
       title,
       status,
       archivedAt,
       priority,
       assignedAgentId,
+      parentId: parentId ?? null,
     })),
     counts,
   };

@@ -46,3 +46,12 @@ describe('DELETED_BANNER_NOTE', () => {
     expect(DELETED_BANNER_NOTE).toBe('It is hidden from the board and from agents; restore it to edit it again.');
   });
 });
+
+describe('deleteTaskText with child tasks', () => {
+  it('mentions the cascade', () => {
+    expect(deleteTaskText('X', { total: 0, done: 0 }, 3)).toContain(
+      'Its 3 child tasks (and their children) move to the trash with it; restoring it brings them back.',
+    );
+    expect(deleteTaskText('X', { total: 0, done: 0 })).not.toContain('child');
+  });
+});

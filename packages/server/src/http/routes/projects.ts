@@ -30,7 +30,9 @@ import {
   SESSION_GAP_MS,
   SendDigestInput,
   SetProjectDigestInput,
+  SetProjectMemberInput,
   SetProjectNotesInput,
+  SetProjectVisibilityInput,
   TaskFilterSchema,
   TaskIndexQuerySchema,
   TaskPageQuerySchema,
@@ -51,7 +53,8 @@ import { parseBody, parseQuery } from '../validate.js';
 export function projectRoutes(s: Services) {
   const app = new Hono();
 
-  app.get('/', (c) => c.json(s.projects.list()));
+  /** Only the projects the caller sees (CONTRACT "Project access"). */
+  app.get('/', (c) => c.json(s.access.filterVisible(s.projects.list())));
 
   // The projects service has no agents dependency, so the acting agent's lastSeenAt is refreshed here.
   const touch = (actor: Actor) => {
@@ -67,6 +70,26 @@ export function projectRoutes(s: Services) {
   });
 
   app.get('/:id', (c) => c.json(s.projects.mustGet(c.req.param('id'))));
+
+  /** Visibility, members and what the caller may do (CONTRACT "Project access"). */
+  app.get('/:id/access', (c) => c.json(s.access.get(c.req.param('id'))));
+
+  /** Open / restricted: 403 for a non-owner, 409 restricted without an active owner. */
+  app.patch('/:id/access', async (c) => {
+    const { visibility } = await parseBody(c, SetProjectVisibilityInput);
+    return c.json(s.access.setVisibility(c.req.param('id'), visibility, actorFrom(c, s)));
+  });
+
+  /** Grant or change a role (idempotent); 400 viewer as owner / deactivated user, 404 user, 409 last owner. */
+  app.put('/:id/members/:userId', async (c) => {
+    const { role } = await parseBody(c, SetProjectMemberInput);
+    return c.json(s.access.setMember(c.req.param('id'), c.req.param('userId'), role, actorFrom(c, s)));
+  });
+
+  /** 404 when not a member, 409 for the last active owner of a restricted project. */
+  app.delete('/:id/members/:userId', (c) =>
+    c.json(s.access.removeMember(c.req.param('id'), c.req.param('userId'), actorFrom(c, s))),
+  );
 
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateProjectInput);
@@ -202,6 +225,9 @@ export function projectRoutes(s: Services) {
 
   /** The project's trash (CONTRACT "Soft delete"): deleted tasks and deleted subtasks of live tasks, newest first. */
   app.get('/:id/trash', (c) => c.json(s.tasks.trash(c.req.param('id'))));
+
+  /** Relations between live tasks of the project (CONTRACT "Task relations"; the Graph tab), oldest first. */
+  app.get('/:id/relations', (c) => c.json(s.relations.forProject(c.req.param('id'))));
 
   /** Archives the project's done tasks untouched for `olderThanDays` days (0 = all); returns { archived }. */
   app.post('/:id/archive-done', async (c) => {
