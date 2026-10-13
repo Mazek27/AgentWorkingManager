@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardGroupKey, readBoardGroup, writeBoardGroup, type GroupStorage } from './boardGroupPref';
+import { boardGroupKey, boardGroupRestoreHref, readBoardGroup, writeBoardGroup, type GroupStorage } from './boardGroupPref';
 
 const fake = (initial: Record<string, string> = {}): GroupStorage & { data: Record<string, string> } => {
   const data = { ...initial };
@@ -31,6 +31,16 @@ describe('board group preference', () => {
 
   it('ignores unknown values', () => {
     expect(readBoardGroup('p1', fake({ [boardGroupKey('p1')]: 'sprint' }))).toBeNull();
+  });
+
+  it('restores the saved grouping only on a bare Board without a default view', () => {
+    const board = { tab: 'board' as const, search: '' };
+    expect(boardGroupRestoreHref('p1', false, board, 'priority')).toBe('/projects/p1?group=priority');
+    expect(boardGroupRestoreHref('p1', true, board, 'priority')).toBeNull();
+    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '?agent=a1' }, 'priority')).toBeNull();
+    expect(boardGroupRestoreHref('p1', false, { tab: 'list', search: '' }, 'priority')).toBeNull();
+    expect(boardGroupRestoreHref('p1', false, board, 'none')).toBeNull();
+    expect(boardGroupRestoreHref('p1', false, board, null)).toBeNull();
   });
 
   it('survives blocked storage', () => {
