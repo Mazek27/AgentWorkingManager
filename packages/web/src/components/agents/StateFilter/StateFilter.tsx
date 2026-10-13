@@ -1,7 +1,7 @@
 import { AGENT_FILTERS, type AgentFilter } from '@/lib/agents/agents';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
-/** The Agents page segmented filter: `All · 5 / Live · 2 / Idle · 2 / Stale · 1`. */
+/** The Agents page segmented filter: `All · 5 / Live / Idle / Stale / Paused` (the count only on All). */
 export function StateFilter({
   value,
   counts,
@@ -13,7 +13,7 @@ export function StateFilter({
 }) {
   return (
     <SegmentedControl
-      options={AGENT_FILTERS.map((f) => ({ id: f.id, label: `${f.label} · ${counts[f.id]}` }))}
+      options={AGENT_FILTERS.map((f) => ({ id: f.id, label: f.id === 'all' ? `${f.label} · ${counts.all}` : f.label }))}
       value={value}
       onChange={onChange}
       aria-label="Filter by state"
