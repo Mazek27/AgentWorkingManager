@@ -7,6 +7,7 @@ import { absoluteTime, countLabel, truncate } from '@/lib/format';
 import { effortChipText } from '@/lib/tasks/effort';
 import { externalRefLabel } from '@/lib/links/github';
 import { statusLabel } from '@/lib/tasks/status';
+import { localToday, shortDate } from '@/lib/tasks/dueDate';
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -155,6 +156,16 @@ function describe(a: Activity): string {
     }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
+    case 'task.due_soon': {
+      const days = Number(p.daysLeft);
+      const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : str(p.dueDate) ? shortDate(str(p.dueDate), localToday()) : '';
+      return `due soon${when ? `: due ${when}` : ''}`;
+    }
+    case 'task.overdue': {
+      const n = Number(p.daysOverdue);
+      const date = str(p.dueDate) ? ` (${shortDate(str(p.dueDate), localToday())})` : '';
+      return n > 0 ? `overdue: ${countLabel(n, 'day')} past due${date}` : `overdue${date}`;
+    }
     case 'question.asked':
       return `asked: "${truncate(str(p.question))}"`;
     case 'question.answered':
@@ -411,7 +422,9 @@ export function actorLabel(a: Activity): string {
     a.type === 'schedule.disabled' ||
     a.type === 'digest.disabled' ||
     a.type === 'review.disabled' ||
-    a.type === 'trash.purged'
+    a.type === 'trash.purged' ||
+    a.type === 'task.due_soon' ||
+    a.type === 'task.overdue'
     ? 'AWM'
     : 'You';
 }
@@ -456,6 +469,8 @@ export function activityTone(a: Pick<Activity, 'type' | 'payload'>): ActivityTon
     case 'task.returned':
       return 'purple';
     case 'task.orphaned':
+    case 'task.due_soon':
+    case 'task.overdue':
     case 'agent.stale':
     case 'agent.paused':
     case 'agent.stop_requested':

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import { dueNotificationsJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
 import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -138,6 +138,22 @@ describe('projectReviewJob', () => {
     expect(log).toHaveBeenCalledWith('[awm] ran 1 board review(s)');
     expect(onError).toHaveBeenCalledWith('[awm] board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
     runDue.mockReturnValue({ ran: [], failed: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('dueNotificationsJob', () => {
+  it('runs the scanner at the tick time and logs counts only when something was recorded', () => {
+    const at = new Date('2026-10-13T07:00:00.000Z');
+    const runDue = vi.fn(() => ({ soon: ['t1', 't2'], overdue: ['t3'] }));
+    const log = vi.fn();
+    const job = dueNotificationsJob({ runDue }, { log });
+    expect(job.name).toBe('due-notifications');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] due notifications: 2 due soon, 1 overdue');
+    runDue.mockReturnValue({ soon: [], overdue: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
   });

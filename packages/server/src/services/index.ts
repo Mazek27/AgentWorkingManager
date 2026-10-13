@@ -7,6 +7,7 @@ import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createDigestService, type DigestConfig } from './digest.js';
 import { createReviewService, type ReviewConfig } from './review.js';
+import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
@@ -52,6 +53,7 @@ export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
+export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
@@ -114,6 +116,8 @@ export type ServicesConfig = AgentsConfig & {
   invites?: { now?: () => number };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
+  /** Due-soon / overdue scanner (clock injectable for tests). */
+  dueNotifications?: DueNotificationsConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -179,6 +183,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
+  // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
+  const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
   const githubClient = config.github ?? createGitHubClient();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
@@ -212,6 +218,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     projectImport,
     digest,
     review,
+    dueNotifications,
     trash,
     timeTravel,
     webhooks,

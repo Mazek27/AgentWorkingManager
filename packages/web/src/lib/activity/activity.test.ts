@@ -330,4 +330,15 @@ describe('describeActivity (custom fields)', () => {
       'added label "a"; set Done to Yes',
     );
   });
+
+  it('describes the due scanner rows and shows them as AWM', () => {
+    const soon = row('task.due_soon', { dueDate: '2026-10-15', daysLeft: 2 });
+    expect(describeActivity(soon)).toMatch(/^due soon: due [A-Z][a-z]{2} 15/);
+    expect(describeActivity(row('task.due_soon', { dueDate: '2026-10-15', daysLeft: 0 }))).toBe('due soon: due today');
+    expect(describeActivity(row('task.due_soon', { dueDate: '2026-10-15', daysLeft: 1 }))).toBe('due soon: due tomorrow');
+    expect(describeActivity(row('task.overdue', { dueDate: '2026-10-12', daysOverdue: 3 }))).toMatch(/^overdue: 3 days past due \(Oct 12/);
+    expect(actorLabel(soon)).toBe('AWM');
+    expect(actorLabel(row('task.overdue', { dueDate: '2026-10-12', daysOverdue: 1 }))).toBe('AWM');
+    expect(activityTone(soon)).toBe('amber');
+  });
 });
