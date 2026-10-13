@@ -15,6 +15,7 @@ import {
   RecordGateCheckInput,
   ReleaseTaskBody,
   ReturnTaskInput,
+  ReviewRecordInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   UpdateTaskInput,
@@ -145,6 +146,15 @@ export function taskRoutes(s: Services) {
   app.post('/:id/gate-check', async (c) => {
     const input = await parseBody(c, RecordGateCheckInput);
     return c.json(s.gates.recordCheck(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /**
+   * Records a second-model review (CONTRACT "Gates", "Second-model review"): 200 with `{gateCheck, unchanged,
+   * noteEntryId}`; 404 unknown or deleted task, 400 invalid body.
+   */
+  app.post('/:id/review-record', async (c) => {
+    const input = await parseBody(c, ReviewRecordInput);
+    return c.json(s.gates.recordReview(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
