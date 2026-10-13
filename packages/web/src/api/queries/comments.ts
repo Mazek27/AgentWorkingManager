@@ -13,7 +13,7 @@ import { commentsQuery, nextCommentsParam, type CommentsParam } from '@/lib/comm
 
 /**
  * Comments of a task, newest first (`GET /api/tasks/:id/comments`, `beforeId` = the oldest comment loaded). Lazy:
- * fetched only while `enabled`. Lives under `keys.comments(taskId)` (a child of the task key), which `comment.changed`
+ * fetched only while `enabled`. Lives under `keys.comments(taskId)` (its own root, not the task key), which `comment.changed`
  * invalidates; a refetch reloads the loaded pages from the newest one.
  */
 export function useCommentPages(taskId: string, { first, enabled }: { first: CommentsParam; enabled: boolean }) {

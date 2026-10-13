@@ -1,10 +1,24 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { ServerEvent } from '@awm/shared';
-import { keys } from './keys';
+import { keys, taskListPrefixes, taskRowPrefixes } from './keys';
 
 /**
- * Maps a server event to the query keys it invalidates (see docs/CONTRACT.md). Pure, so the live stream can
- * collect the keys of many events and invalidate each one once (createInvalidationBatcher).
+ * The task-list families that carry full task rows (`TaskWithCounts`: key, subtask counts, open questions): the full
+ * and filtered lists, the paged lists, the sprint-planning panels and the expanded milestone rows. The index, the
+ * relations and the time-travel boards are left out (they hold no such row fields).
+ */
+const fullRowPrefixes = (projectId: string) => [
+  keys.tasks(projectId),
+  keys.taskPagesOf(projectId),
+  keys.sprintPlansOf(projectId),
+  keys.milestoneTasksOf(projectId),
+];
+
+/**
+ * Maps a server event to the query keys it invalidates (see docs/CONTRACT.md). Each event names only the families it
+ * changes (every family has its own root in keys.ts), so one task.changed does not refetch every list shape twice
+ * and a heartbeat does not refetch the board. Pure, so the live stream can collect the keys of many events and
+ * invalidate each one once (createInvalidationBatcher).
  */
 export function keysForEvent(ev: ServerEvent): QueryKey[] {
   const out: QueryKey[] = [];
@@ -14,8 +28,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projects());
       inv(keys.project(ev.projectId));
       inv(keys.overview());
-      // A project key change renames every task key on cards and lists.
-      inv(keys.tasks(ev.projectId));
+      // A project key change renames every task key on full rows (the index, relations and time travel have no key).
+      for (const prefix of fullRowPrefixes(ev.projectId)) inv(prefix);
       // The digest notice (webhook deleted) is emitted as project.changed.
       inv(keys.digestNotice(ev.projectId));
       // Visibility and members change with project.changed (CONTRACT "Project access").
@@ -25,10 +39,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'task.changed':
       inv(keys.projects());
-      inv(keys.tasks(ev.projectId));
+      // Every list shape: rows, index (status / counts / orphaned), relations (link / unlink emit task.changed),
+      // time travel (difference to now), sprint-planning panels and milestone rows.
+      for (const prefix of taskListPrefixes(ev.projectId)) inv(prefix);
       if (ev.taskId) inv(keys.task(ev.taskId));
-      // Status / milestone changes move the milestones' task counts.
+      // Status / milestone changes move the milestones' task counts (list + page) and their forecasts.
       inv(keys.milestones(ev.projectId));
+      inv(keys.milestoneForecastsOf(ev.projectId));
       // Status / sprint / estimate changes move the sprints' stats.
       inv(keys.sprints(ev.projectId));
       // The task page's own decisions show its title; the project-wide log refetches on decision.changed (the server
@@ -43,9 +60,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
         inv(keys.noteEntries(ev.taskId));
         inv(keys.documents(ev.taskId));
       }
-      // A deleted or finished task removes its open questions.
-      inv(keys.questions(ev.projectId));
-      inv(keys.questionsAcross());
+      // Not the question lists: they carry no task fields, and closing / trashing / restoring a task with open
+      // questions emits question.changed for each of them (cancelOpenForTask / emitOpenForTask on the server).
       inv(keys.overview());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
@@ -55,14 +71,19 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'question.changed':
       inv(keys.projects());
-      inv(keys.tasks(ev.projectId));
+      // Rows show openQuestions, the index counts needsInput; relations and time travel do not change. (The server
+      // pairs it with task.changed, so in a batch these keys are deduped; mutations invalidate it alone.)
+      for (const prefix of taskRowPrefixes(ev.projectId)) inv(prefix);
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.questions(ev.projectId));
       inv(keys.questionsAcross());
       inv(keys.overview());
       break;
     case 'subtask.changed':
-      inv(keys.tasks(ev.projectId));
+      // Full rows carry subtask counts; time travel counts subtasks in its restore preview. Not the index (no subtask
+      // data; a promotion of the parent comes with its own task.changed) nor the relations (task-level only).
+      for (const prefix of fullRowPrefixes(ev.projectId)) inv(prefix);
+      inv(keys.timeTravelOf(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       inv(keys.overview());
@@ -71,7 +92,10 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projectCounts(ev.projectId));
       break;
     case 'activity.added':
-      if (ev.taskId) inv(keys.task(ev.taskId));
+      if (ev.taskId) {
+        inv(keys.task(ev.taskId));
+        inv(keys.taskActivityOf(ev.taskId));
+      }
       inv(keys.activity(ev.projectId));
       // Every state change writes activity, so metrics (time in status, sessions, completions) follow it.
       inv(keys.metrics(ev.projectId));
@@ -87,14 +111,20 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       break;
     case 'milestone.changed':
       inv(keys.milestones(ev.projectId));
+      // A due date change moves the forecast's ideal line and risk.
+      inv(keys.milestoneForecastsOf(ev.projectId));
       // A due date change moves the "milestones at risk" tile.
       inv(keys.overview());
       inv(keys.schedules(ev.projectId));
       break;
     case 'sprint.changed':
       inv(keys.sprints(ev.projectId));
-      // Completing (carry-over) or deleting a sprint moves tasks; task lists filter by sprint (`sprint=active`).
+      // Starting / completing a sprint changes which tasks a sprint filter (`sprint=active`) matches. Rows hold only
+      // `sprintId`, and moved / detached tasks come with their own task.changed, so the index, relations, time travel
+      // and milestone rows stay.
       inv(keys.tasks(ev.projectId));
+      inv(keys.taskPagesOf(ev.projectId));
+      inv(keys.sprintPlansOf(ev.projectId));
       break;
     case 'schedule.changed':
       // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.
@@ -115,8 +145,10 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.labels(ev.projectId));
       // Schedules show their labels by name (a rename / delete changes them).
       inv(keys.schedules(ev.projectId));
-      // Open task pages show label names / colours (a rename, recolour or delete makes them stale).
-      inv(['task']);
+      // Open task details show label names / colours (a rename, recolour or delete makes them stale). Only the
+      // details: their watchers, activity, comments and worker runs live under other roots. Rows refresh through the
+      // task.changed the server sends when a used label changes.
+      inv(keys.taskDetails());
       break;
     case 'field.changed':
       inv(keys.fields(ev.projectId));
@@ -145,17 +177,17 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.notifications());
       break;
     case 'agent.changed':
+      // Only the small agent lists. A heartbeat (throttled, one per agent) must not refetch the board, overview,
+      // workers, metrics or timeline: each fresh list is copied into the agents embedded in task rows, task details,
+      // overview and workers (api/patchAgents.ts); stale / resume / pause / stop also send task.changed for the
+      // agent's open tasks (`orphaned`); metrics and timeline poll every 60 s (lastSeenAt only extends an open bar).
       inv(keys.agents());
+      inv(keys.agentsWithRemoved());
       inv(keys.agentsFor(ev.projectId));
-      inv(keys.tasks(ev.projectId));
-      inv(keys.overview());
-      // lastSeenAt extends the latest session (and decides whether a timeline bar is still open).
-      inv(keys.metrics(ev.projectId));
-      inv(keys.timeline(ev.projectId));
       break;
     case 'worker.changed':
-      // Workers lists (Agents page, board cards): ['agents', 'workers', ...].
-      inv(['agents', 'workers']);
+      // Workers lists (Agents page, board cards) only.
+      inv(keys.allWorkers());
       if (ev.taskId) inv(keys.taskWorkerRuns(ev.taskId));
       break;
   }
@@ -216,7 +248,7 @@ export function createInvalidationBatcher(qc: QueryClient, options: Invalidation
     const queued = [...pending.values()];
     pending.clear();
     for (const key of queued) {
-      // A prefix key (e.g. ['agents']) already refetches its children (['agents', projectId]).
+      // A prefix key (e.g. ['task']) already refetches its children (['task', taskId]).
       if (queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key))) continue;
       void qc.invalidateQueries({ queryKey: key });
     }

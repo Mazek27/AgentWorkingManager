@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { openReviewSubtaskCount, type TaskDetail as TaskDetailData, type TaskRef, type TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTaskIndex, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { CriteriaSection } from '@/components/task/CriteriaSection';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
@@ -54,14 +54,14 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const sprints = useSprints(task.projectId);
   const labels = useLabels(task.projectId);
   const fields = useFields(task.projectId);
-  const tasks = useTasks(task.projectId);
+  const tasks = useTaskIndex(task.projectId, false);
   const now = useTick();
   const [editing, setEditing] = useState(false);
   // A task in the trash is shown read-only: the fieldset below disables every control; Restore sits outside it.
   const readOnly = task.deletedAt !== null;
   const editingHeader = editing && !readOnly;
   const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ id: task.id, projectId: task.projectId, patch: p });
-  const candidates: TaskRef[] = (tasks.data ?? [])
+  const candidates: TaskRef[] = (tasks.data?.tasks ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
     .map((t) => ({ id: t.id, title: t.title, status: t.status }));
   const relatedIds = new Set((task.relations ?? []).map((r) => r.id));
@@ -71,7 +71,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
     setCloseAfter(task.status !== 'done');
     setDupTarget(candidates.find((t) => t.id === id) ?? { id, title: id, status: 'todo' });
   };
-  const parents = parentCandidates(task.id, task.parentId ?? null, tasks.data ?? []);
+  const parents = parentCandidates(task.id, task.parentId ?? null, tasks.data?.tasks ?? []);
   const boardHref = projectHref(task.projectId);
 
   return (
