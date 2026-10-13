@@ -12,7 +12,7 @@ import {
   isSortableFieldType,
   parseFieldFilters,
 } from '@awm/shared';
-import type { AgentRole, BoardGrouping, CustomField, FieldFilterClause, Priority, Status, TaskFilter, TaskPageSort } from '@awm/shared';
+import type { AgentRole, BoardGrouping, CustomField, FieldFilterClause, Priority, Status, TaskFilter, TaskListView, TaskPageSort } from '@awm/shared';
 import { localToday } from './dueDate';
 import type { TaskPageFilter } from './taskPages';
 
@@ -326,9 +326,10 @@ export function toPageFilter(f: UiFilters): TaskPageFilter {
 }
 
 /** The task list filters as query params (shared by `GET /tasks` and `GET /tasks/page`). */
-export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParams {
+export function taskFilterParams(filter: (TaskFilter & { view?: TaskListView }) | undefined): URLSearchParams {
   const p = new URLSearchParams();
   if (!filter) return p;
+  if (filter.view) p.set('view', filter.view);
   if (filter.status?.length) p.set('status', filter.status.join(','));
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
@@ -350,7 +351,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
 }
 
 /** `?status=a,b&q=...` for `GET /api/projects/:id/tasks`. */
-export function taskFilterQueryString(filter: TaskFilter | undefined): string {
+export function taskFilterQueryString(filter: (TaskFilter & { view?: TaskListView }) | undefined): string {
   const s = taskFilterParams(filter).toString();
   return s ? `?${s}` : '';
 }

@@ -11,14 +11,14 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskCard } from '@awm/shared';
 import { COLUMN_PREFIX } from '@/components/board/KanbanColumn';
 import { boardMove, columnOf, placeIn, safeDrop, type BoardColumns, type IsPartial } from '@/lib/tasks/board';
 import { boardAccessibility, collisionDetection, containerOf, type NeedMore, type SubmitMove } from './dnd';
 
 /** Local board order while a drag runs (and until the optimistic update of the drop lands in `base`). */
 interface Override {
-  base: TaskWithCounts[];
+  base: TaskCard[];
   columns: BoardColumns;
 }
 
@@ -39,7 +39,7 @@ export function useBoardDrag({
   isPartial,
   onNeedMore,
 }: {
-  tasks: TaskWithCounts[];
+  tasks: TaskCard[];
   /** `groupByStatus(tasks)`. */
   grouped: BoardColumns;
   titleOf: (id: UniqueIdentifier) => string;

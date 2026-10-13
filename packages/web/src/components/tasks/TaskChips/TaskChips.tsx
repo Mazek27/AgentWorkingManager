@@ -1,5 +1,5 @@
 import { Fragment, useContext, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import type { TaskRef, TaskWithCounts } from '@awm/shared';
+import type { TaskAgentRef, TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
 import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { FieldChips } from '@/components/fields/FieldValue';
@@ -31,8 +31,11 @@ import { waitingOn } from './waitingOn';
 
 export { LABEL_CHIPS_SHOWN } from '@/components/labels/LabelChips';
 
-/** What the chips need: a task list item; description / notes are never shown (overview items omit them). */
-export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes'>;
+/**
+ * What the chips need: a task list item; description / notes are never shown (overview and card items omit them) and
+ * the assignee is the compact `TaskAgentRef` (a card item's; a full item's `Agent` fits it).
+ */
+export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes' | 'assignedAgent'> & { assignedAgent: TaskAgentRef | null };
 
 /** Parent chip text cap: `↑ ` + at most this many characters of the parent title (then `…`). */
 const PARENT_CHIP_CHARS = 24;

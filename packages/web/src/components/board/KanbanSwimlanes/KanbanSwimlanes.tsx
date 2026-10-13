@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import type { BoardGrouping, Status, TaskRef, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
+import type { BoardGrouping, Status, TaskRef, TaskCard as TaskCardItem, WorkerCurrentRun } from '@awm/shared';
 import { ColumnHeader } from '@/components/board/KanbanColumn';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
@@ -50,7 +50,7 @@ export function KanbanSwimlanes({
 }: {
   projectId: string;
   group: BoardGrouping;
-  tasks: TaskWithCounts[];
+  tasks: TaskCardItem[];
   /** Open worker run per task id (`runsByTask`): the card shows its phase chip. */
   workerRuns?: ReadonlyMap<string, WorkerCurrentRun>;
   taskIndex?: Map<string, TaskRef>;

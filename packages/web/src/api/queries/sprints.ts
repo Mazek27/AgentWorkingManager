@@ -6,7 +6,7 @@ import type {
   Sprint,
   SprintWithStats,
   Status,
-  TaskWithCounts,
+  TaskCard,
   UpdateSprintInput,
 } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
@@ -87,11 +87,11 @@ export interface SprintTasksParams {
  * The key extends keys.tasks(projectId), so task events and the update / bulk mutations refetch it.
  */
 export function useSprintTasks(projectId: string, { sprint, statuses = [] }: SprintTasksParams, { enabled = true }: { enabled?: boolean } = {}) {
-  const params = new URLSearchParams({ sprint });
+  const params = new URLSearchParams({ sprint, view: 'card' });
   if (statuses.length > 0) params.set('status', statuses.join(','));
   return useQuery({
-    queryKey: [...keys.tasks(projectId), 'sprint-plan', sprint, statuses.join(',')],
-    queryFn: () => apiFetch<TaskWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
+    queryKey: [...keys.tasks(projectId), 'sprint-plan', sprint, statuses.join(','), 'card'],
+    queryFn: () => apiFetch<TaskCard[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
     enabled,
     placeholderData: keepPreviousData,
   });
