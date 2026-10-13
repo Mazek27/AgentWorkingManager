@@ -16,6 +16,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   wipLimit: 0,
   definitionOfDone: [],
   reviewRequired: false,
+  requireCriteria: false,
   gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   visibility: 'open',

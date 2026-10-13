@@ -1291,4 +1291,22 @@ ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DE
 ALTER TABLE tasks ADD COLUMN gate_check TEXT;
 `,
   },
+  {
+    // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
+    // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
+    id: '0059_task_criteria',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_criteria (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_criteria_task_idx ON task_criteria(task_id, position);
+ALTER TABLE projects ADD COLUMN require_criteria INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];
