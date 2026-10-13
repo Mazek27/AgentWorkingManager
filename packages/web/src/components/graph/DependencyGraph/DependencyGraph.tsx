@@ -66,12 +66,12 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
               key={`${e.from}->${e.to}`}
               data-edge={`${e.from}->${e.to}`}
               data-critical={e.critical || undefined}
-              data-blocked={e.blocked || undefined}
+              data-blocked={e.blockedChain || undefined}
               d={e.path}
               strokeWidth={e.critical ? 2.5 : 1.25}
               strokeDasharray={e.broken ? '4 3' : undefined}
-              markerEnd={`url(#${e.blocked ? ARROW_BLOCKED : e.critical ? ARROW_CRITICAL : ARROW})`}
-              className={e.blocked ? 'stroke-red' : e.critical ? 'stroke-fg' : 'stroke-col-todo'}
+              markerEnd={`url(#${e.blockedChain ? ARROW_BLOCKED : e.critical ? ARROW_CRITICAL : ARROW})`}
+              className={e.blockedChain ? 'stroke-red' : e.critical ? 'stroke-fg' : 'stroke-col-todo'}
             />
           ))}
         </g>
