@@ -2,6 +2,7 @@ import type { GithubIssueSummary } from '@awm/shared';
 import { Link } from 'react-router';
 import { taskPath } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/Badge';
 
 /** One issue of the picker: checkbox (checked and disabled once imported), number, title, labels, task link. */
 export function IssueRow({
@@ -37,9 +38,7 @@ export function IssueRow({
         {issue.labels.length > 0 && (
           <div className="mt-0.5 flex flex-wrap gap-1">
             {issue.labels.map((l) => (
-              <span key={l} className="rounded-full bg-chip px-1.5 text-xs text-fg-body">
-                {l}
-              </span>
+              <Badge key={l}>{l}</Badge>
             ))}
           </div>
         )}
