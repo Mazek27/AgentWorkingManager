@@ -16,19 +16,19 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
-  it('0042_agent_pause_stop adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
+  it('the agent_pause_stop migration adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_agent_pause_stop'))!;
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
       .run('a', 'alice', 'p', ts, ts);
 
-    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
-    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_agent_pause_stop']);
-    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+    expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
+    expect(runMigrations(sqlite, [mine])).toEqual([]);
     const cols = sqlite.pragma('table_info(agents)') as { name: string; type: string; notnull: number }[];
     for (const name of ['paused_at', 'pause_reason', 'paused_by', 'stop_requested_at', 'stop_reason']) {
       expect(cols.find((c) => c.name === name)).toMatchObject({ name, type: 'TEXT', notnull: 0 });
@@ -1199,5 +1199,49 @@ describe('migration 0032_project_root_paths', () => {
     const reg = services.agents.register({ name: 'linux', project: 'demo', rootPath: '/home/me/repo' });
     expect(reg.project).toMatchObject({ rootPath: 'C:\\repo', rootPaths: ['/home/me/repo'] });
     sqlite.close();
+  });
+});
+
+describe('migration 0042_task_parent', () => {
+  it('adds tasks.parent_id (existing tasks top-level) + its index to a DB at 0041; FK to tasks ON DELETE SET NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
+    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_task_parent']);
+    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, parent_id FROM tasks').get()).toEqual({ title: 'Existing', parent_id: null });
+
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'parent_id');
+    expect(col).toMatchObject({ name: 'parent_id', notnull: 0 });
+    const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; to: string; on_delete: string }[];
+    expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', to: 'id', on_delete: 'SET NULL' });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_parent_idx');
+
+    // The old server's INSERT (no parent_id column) still works during a blue/green overlap.
+    addTask.run('t1', 'p', 'Older code', 'todo', 2, ts, ts);
+    sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('t0', 't1');
+    expect(() => sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('nope', 't1')).toThrow(/FOREIGN KEY/);
+    // Purging the parent clears its children's parent_id.
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t0');
+    expect(sqlite.prepare('SELECT parent_id FROM tasks WHERE id = ?').pluck().get('t1')).toBeNull();
+    sqlite.close();
+  });
+
+  it('a fresh DB has tasks.parent_id and tasks_parent_idx', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0042_task_parent')).toBeTruthy();
+    const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; on_delete: string }[];
+    expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', on_delete: 'SET NULL' });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_parent_idx');
   });
 });

@@ -1,5 +1,6 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { canonicalTimeZone } from '@awm/shared';
+import { healTaskKeys } from './task-keys.js';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
@@ -886,10 +887,35 @@ ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
   {
+    // Parent tasks (CONTRACT "Parent tasks (epics)"): a task's parent task. Additive (expand-safe): a nullable column +
+    // index; old servers ignore it (their purge still works: the FK clears children's parent_id).
+    id: '0042_task_parent',
+    sql: `
+ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
+`,
+  },
+  {
+    // Task keys (CONTRACT "Task keys"): a board-wide unique project key (`AWM`) and a per-project task number that is
+    // never reused (`AWM-12`), backfilled in creation order. Additive (expand-safe): nullable / defaulted columns and
+    // partial unique indexes; an old server inserts rows without them, and the new one fills those at boot.
+    id: '0043_task_keys',
+    sql: `
+ALTER TABLE projects ADD COLUMN key TEXT;
+ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD COLUMN number INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS projects_key_uq ON projects(key COLLATE NOCASE) WHERE key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, number) WHERE number IS NOT NULL;
+`,
+    run: (sqlite) => {
+      healTaskKeys(sqlite);
+    },
+  },
+  {
     // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
     // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
     // nullable columns, no backfill; old servers ignore them.
-    id: '0042_agent_pause_stop',
+    id: '0044_agent_pause_stop',
     sql: `
 ALTER TABLE agents ADD COLUMN paused_at TEXT;
 ALTER TABLE agents ADD COLUMN pause_reason TEXT;

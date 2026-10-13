@@ -2,6 +2,7 @@ import type { Agent, TaskDetail } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { PropertyCard } from './PropertyCard';
+import { parentCandidates } from './ParentValue';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 
@@ -187,5 +188,26 @@ describe('PropertyCard', () => {
   it('renders the GitHub row from the slot', () => {
     expect(card(task(), { github: <span>owner/repo#138</span> })).toContain('owner/repo#138');
     expect(card(task())).not.toContain('GitHub issue');
+  });
+
+  it('renders the Parent row: parent link with remove, or none, plus Set parent', () => {
+    const none = card(task({ ancestors: [] }), { onParentChange: noop, parentCandidates: [{ id: 'x', title: 'Other', status: 'todo' }] });
+    expect(none).toContain('>Parent<');
+    expect(none).toContain('aria-label="Set parent"');
+    const withParent = card(task({ ancestors: [{ id: 'root', title: 'Big epic', status: 'in_progress' }] }), { onParentChange: noop });
+    expect(withParent).toContain('Big epic');
+    expect(withParent).toContain('Remove parent Big epic');
+    expect(card(task())).not.toContain('>Parent<');
+  });
+
+  it('parentCandidates excludes the task, its descendants and the current parent', () => {
+    const all = [
+      { id: 'a', title: 'A', status: 'todo' as const, parentId: null },
+      { id: 'me', title: 'Me', status: 'todo' as const, parentId: 'a' },
+      { id: 'kid', title: 'Kid', status: 'todo' as const, parentId: 'me' },
+      { id: 'grandkid', title: 'Grandkid', status: 'todo' as const, parentId: 'kid' },
+      { id: 'other', title: 'Other', status: 'todo' as const, parentId: null },
+    ];
+    expect(parentCandidates('me', 'a', all).map((t) => t.id)).toEqual(['other']);
   });
 });
