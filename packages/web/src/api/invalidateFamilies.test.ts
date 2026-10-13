@@ -45,7 +45,7 @@ const FAMILIES = {
   messages: keys.messages('p'),
   templates: keys.templates('p'),
   schedules: keys.schedules('p'),
-  review: keys.reviewReport('p'),
+  review: keys.reviewSettings('p'),
   decisions: keys.decisionsFor('p'),
   views: keys.views('p'),
   fields: keys.fieldsList('p', false),

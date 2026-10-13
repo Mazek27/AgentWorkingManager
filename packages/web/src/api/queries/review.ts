@@ -1,18 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReviewReport, ReviewSettings, RunReviewResult, SetReviewSettingsInput } from '@awm/shared';
+import type { ReviewSettings, RunReviewResult, SetReviewSettingsInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateReview } from '@/api/queries/invalidation';
 
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}`;
-
-/** Live board review of the project (`GET /api/projects/:id/review`, CONTRACT "Board review"); read-only. */
-export function useReviewReport(projectId: string) {
-  return useQuery({
-    queryKey: keys.reviewReport(projectId),
-    queryFn: () => apiFetch<ReviewReport>(`${base(projectId)}/review`),
-  });
-}
 
 /** The project's review settings; always an object (no stored row = defaults, `enabled` false). */
 export function useReviewSettings(projectId: string) {

@@ -161,11 +161,9 @@ describe('invalidateForEvent: webhooks', () => {
 });
 
 describe('invalidateForEvent: board review', () => {
-  it('review.changed refreshes the report and the settings of that project only', () => {
+  it('review.changed refreshes the review settings of that project only', () => {
     expect(invalidatedBy({ type: 'review.changed', projectId: 'p' })).toEqual([['review', 'p']]);
-    expect(keys.reviewReport('p')).toEqual(['review', 'p', 'report']);
     expect(keys.reviewSettings('p')).toEqual(['review', 'p', 'settings']);
-    expect(keys.reviewReport('p').slice(0, 2)).toEqual([...keys.review('p')]);
     expect(keys.reviewSettings('p').slice(0, 2)).toEqual([...keys.review('p')]);
   });
 });
