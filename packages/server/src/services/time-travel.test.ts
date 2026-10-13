@@ -242,6 +242,29 @@ describe('reconstruct', () => {
     expect(svc.timeTravel.reconstruct(projectId, iso(T0 - 60_000)).size).toBe(0);
   });
 
+  it('leaves sprintId untracked: a sprint move neither changes the reconstruction nor marks a field unknown', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const task = svc.tasks.create({ projectId: project.id, title: 'plan me' });
+    // No sprints service yet in this test's scope: the row goes in directly (CONTRACT "Sprints").
+    const ts = iso(clock);
+    sqlite
+      .prepare(
+        "INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES ('s1', ?, 'S1', '2026-05-01', '2026-05-14', 'planned', ?, ?)",
+      )
+      .run(project.id, ts, ts);
+    tick();
+    const at = iso(clock);
+    const then = plain(loadBoardState(db, project.id));
+    tick();
+    svc.tasks.update(task.id, { sprintId: 's1' });
+    const row = sqlite
+      .prepare("SELECT payload FROM activity WHERE type = 'task.updated' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get() as { payload: string };
+    expect(JSON.parse(row.payload)).toEqual({ changed: ['sprintId'], sprintId: { from: null, to: 's1' }, before: { sprintId: null } });
+    expect(plain(svc.timeTravel.reconstruct(project.id, at))).toEqual(then);
+    expect(plain(svc.timeTravel.reconstruct(project.id, iso(clock + 60_000)))).toEqual(plain(loadBoardState(db, project.id)));
+  });
+
   it('ignores a dueDate change (not a tracked field), like estimate', () => {
     const { project } = svc.agents.register({ name: 'tt-due', project: 'tt-due' });
     const t = svc.tasks.create({ projectId: project.id, title: 'Due', dueDate: '2026-05-10' });
@@ -460,6 +483,21 @@ describe('undoActivity on legacy rows (no undo data)', () => {
     for (const task of state.values()) expect(task.unknown.has('labels')).toBe(true);
   });
 
+  it('ignores a sprint move (`sprintId` is not tracked): nothing changes, nothing becomes unknown', () => {
+    const state = base();
+    const [t] = state.values();
+    const before = plain(state);
+    const row: UndoRow = {
+      type: 'task.updated',
+      taskId: t!.id,
+      subtaskId: null,
+      agentId: null,
+      payload: { changed: ['sprintId'], sprintId: { from: 's1', to: 's2' }, before: { sprintId: 's1' } },
+    };
+    undoActivity(state, [row]);
+    expect(plain(state)).toEqual(before);
+  });
+
   it('skips rows of tasks it does not know (purged)', () => {
     const state = base();
     const before = plain(state);
@@ -473,7 +511,9 @@ describe('planRestore', () => {
     const { projectId, checkpoints } = buildHistory();
     const current = loadBoardState(db, projectId);
     const target = loadBoardState(db, projectId);
-    const [t] = [...target.values()];
+    // A task without labels (refs.labelIds is empty, so a labelled one would also get a `labels` write); not the
+    // first row: the row order follows whichever index SQLite picks.
+    const t = [...target.values()].find((x) => x.title === 'B');
     t!.title = 'was';
     t!.notes = 'unknowable';
     t!.unknown.add('notes');

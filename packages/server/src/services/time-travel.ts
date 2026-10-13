@@ -117,7 +117,10 @@ export const UNDO_TYPES = [
   'label.deleted',
 ] as const satisfies readonly ActivityType[];
 
-/** Fields a `task.updated` / `subtask.updated` row may carry in `before` (`labels` = the label ids, sorted). */
+/**
+ * Fields a `task.updated` / `subtask.updated` row may carry in `before` (`labels` = the label ids, sorted). Not tracked
+ * (planning metadata, CONTRACT "Time travel"): `estimate` and `sprintId`; their rows are skipped.
+ */
 const UPDATED_TASK_FIELDS = ['title', 'description', 'notes', 'assignedAgentId', 'milestoneId', 'position', 'priority', 'labels'] as const;
 const UPDATED_SUBTASK_FIELDS = ['title', 'notes', 'position'] as const;
 
