@@ -298,6 +298,9 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
+    // Placeholder until the PR status rollup subquery lands (task 20cXnd0qRXBM, pr-status service step).
+    prState: null,
+    prChecks: null,
     labels: labelMap.get(task.id) ?? [],
     actualMinutes: actual.get(task.id)?.minutes ?? null,
   }));

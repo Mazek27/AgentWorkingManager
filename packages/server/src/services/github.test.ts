@@ -8,6 +8,10 @@ import {
   formatGithubRef,
   githubRepoFromUrl,
   parseExternalRef,
+  parsePrUrl,
+  PrStatusSchema,
+  ProjectSchema,
+  RefreshPrsInput,
   type ServerEvent,
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
@@ -119,6 +123,71 @@ describe('shared GitHub helpers', () => {
     expect(effectiveGithubRepo({ githubRepo: null, repoUrl: 'https://github.com/a/b' })).toBe('a/b');
     expect(effectiveGithubRepo({ githubRepo: 'x/y', repoUrl: 'https://github.com/a/b' })).toBe('x/y');
     expect(effectiveGithubRepo({ githubRepo: null, repoUrl: null })).toBeNull();
+  });
+
+  it('parsePrUrl reads owner/repo and number of github.com pull URLs only', () => {
+    expect(parsePrUrl('https://github.com/Octo/Demo/pull/42')).toEqual({ repo: 'Octo/Demo', number: 42 });
+    for (const ok of [
+      'https://github.com/octo/demo/pull/42/',
+      'https://github.com/octo/demo/pull/42/files',
+      'https://github.com/octo/demo/pull/42?w=1',
+      'https://github.com/octo/demo/pull/42#issuecomment-1',
+      '  https://www.github.com/octo/demo/pull/42  ',
+    ]) {
+      expect(parsePrUrl(ok)).toEqual({ repo: 'octo/demo', number: 42 });
+    }
+    for (const bad of [
+      null,
+      undefined,
+      '',
+      'not a url',
+      'http://github.com/octo/demo/pull/42',
+      'https://gitlab.com/octo/demo/pull/42',
+      'https://github.example.com/octo/demo/pull/42',
+      'https://github.com/octo/demo/issues/42',
+      'https://github.com/octo/demo/pulls',
+      'https://github.com/octo/demo/pull/0',
+      'https://github.com/octo/demo/pull/4x',
+      'https://github.com/octo/pull/42',
+    ]) {
+      expect(parsePrUrl(bad)).toBeNull();
+    }
+  });
+
+  it('PR status schemas: prMergeAction defaults to none for older payloads; refresh input url is optional', () => {
+    const older = {
+      id: 'p',
+      name: 'demo',
+      rootPath: null,
+      rootPaths: [],
+      repoUrl: null,
+      githubRepo: null,
+      description: null,
+      definitionOfDone: [],
+      agentCleanup: { enabled: false, idleMinutes: 60, onTaskDone: true },
+      wipLimit: 0,
+      reviewRequired: false,
+      createdAt: 'x',
+      updatedAt: 'x',
+    };
+    expect(ProjectSchema.parse(older).prMergeAction).toBe('none');
+    expect(ProjectSchema.safeParse({ ...older, prMergeAction: 'merge' }).success).toBe(false);
+    expect(RefreshPrsInput.parse({})).toEqual({});
+    expect(RefreshPrsInput.parse({ url: ' https://github.com/o/r/pull/1 ' })).toEqual({ url: 'https://github.com/o/r/pull/1' });
+    const row = {
+      url: 'https://github.com/o/r/pull/1',
+      repo: 'o/r',
+      number: 1,
+      title: null,
+      state: 'draft',
+      checks: 'pending',
+      mergedAt: null,
+      fetchedAt: 'x',
+      checkedAt: null,
+      error: null,
+    };
+    expect(PrStatusSchema.parse(row)).toEqual(row);
+    expect(PrStatusSchema.safeParse({ ...row, state: 'unknown' }).success).toBe(false);
   });
 });
 
