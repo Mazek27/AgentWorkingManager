@@ -15,4 +15,12 @@ describe('ProgressBar', () => {
     expect(html).toContain('>2 / 6</span>');
     expect(html).toContain('font-mono text-[11px]');
   });
+
+  it('bare: a thin bar without the label, keeping the tooltip and aria', () => {
+    const html = renderToStaticMarkup(<ProgressBar bare counts={{ total: 4, todo: 1, done: 3 }} />);
+    expect(html).not.toContain('3 / 4');
+    expect(html).toContain('h-1');
+    expect(html).toContain('aria-valuenow="3"');
+    expect(html).toContain('data-tip="1 todo, 3 done"');
+  });
 });
