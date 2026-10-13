@@ -142,6 +142,7 @@ export function ListPage() {
                   milestones={pt.milestones.data ?? []}
                   labels={pt.labels.data ?? []}
                   epics={pt.epics}
+                  fields={pt.fields.data ?? NO_FIELDS}
                   showReview={project.reviewRequired}
                   onClear={() => setSelection(EMPTY_SELECTION)}
                 />
