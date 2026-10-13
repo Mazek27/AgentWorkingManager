@@ -38,6 +38,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
     agentStale: false,
     // Router-only (signed-in users); `classify` never produces it, so the browser path keeps it off.
     statusChanged: false,
+    mentioned: false,
     // Router-only too: the server's due scanner writes it, `classify` never produces it.
     due: false,
   },

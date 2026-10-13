@@ -24,8 +24,8 @@ export function meRoutes(s: Services) {
 
   app.get('/notifications', (c) => {
     const id = userId();
-    const { unread, limit, before } = parseQuery(c, NotificationFeedQuery);
-    return c.json(s.notifications.feed(id, { limit, ...(unread !== undefined ? { unread } : {}), ...(before !== undefined ? { before } : {}) }));
+    const { unread, limit, before, kind } = parseQuery(c, NotificationFeedQuery);
+    return c.json(s.notifications.feed(id, { limit, ...(unread !== undefined ? { unread } : {}), ...(before !== undefined ? { before } : {}), ...(kind !== undefined ? { kind } : {}) }));
   });
 
   app.post('/notifications/read', async (c) => {

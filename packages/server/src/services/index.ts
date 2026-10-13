@@ -5,6 +5,7 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
+import { createCommentsService } from './comments.js';
 import { createDigestService, type DigestConfig } from './digest.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
@@ -57,6 +58,7 @@ export type { AccessKind, AccessService, Principal, VisibleProjects } from './ac
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { CommentsService } from './comments.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
@@ -158,6 +160,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
+  const comments = createCommentsService(ctx, { activity, agents, messages, access });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -169,6 +172,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     fields,
     noteVersions,
     noteEntries,
+    comments,
     documents,
     messages,
   });
@@ -237,6 +241,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     embeddings,
     noteVersions,
     noteEntries,
+    comments,
     gates,
     documents,
     metrics,
