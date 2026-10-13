@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
 import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
+import { AgentControls } from '@/components/agents/AgentControls';
+import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { AgentRoleSelect } from '@/components/agents/AgentRoleSelect';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -38,7 +40,8 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
 
 /**
  * One agents-table row: a stretched `Link` (`absolute inset-0`, so the whole row navigates) under the cells, and the
- * role select above it (`relative z-10`; a select cannot sit inside a link). Cells: name (+ role select, session label), project, state (dot + coloured label), current task
+ * role select and the Pause / Stop controls above it (`relative z-10`; a control cannot sit inside a link). A paused
+ * or stopping agent gets a badge next to its name (CONTRACT "Agent pause and stop"). Cells: name (+ role select, session label), project, state (dot + coloured label), current task
  * (title, `orphaned` / `blocked` chip, `Asked: ...` line or the subtask progress), session length, last seen.
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
@@ -63,6 +66,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           <span className="relative z-10">
             <AgentRoleSelect agent={agent} />
           </span>
+          <AgentPauseBadge agent={agent} now={now} />
           {agent.removedAt && (
             <Badge tone="neutral" tip={`Removed from the list ${timeAgo(agent.removedAt, now)}`}>
               removed
@@ -72,9 +76,12 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
         {agent.sessionLabel && <span className="block truncate font-mono text-xs text-muted">{agent.sessionLabel}</span>}
       </span>
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
-      <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-        <LiveDot state={state} label={agentStateTitle(agent, now)} emphasis />
-        {ui.label}
+      <span className="flex min-w-0 flex-col items-start gap-1.5">
+        <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
+          <LiveDot state={state} label={agentStateTitle(agent, now)} emphasis />
+          {ui.label}
+        </span>
+        <AgentControls agent={agent} compact className="relative z-10" />
       </span>
       <span className="flex min-w-0 flex-col gap-1">
         {task ? (

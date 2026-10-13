@@ -19,6 +19,7 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     externalRef: null,
     deletedAt: null,
     milestoneId: null,
+    sprintId: null,
     priority: 'p2',
     hasNotes: false,
     subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 },

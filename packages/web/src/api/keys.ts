@@ -44,6 +44,8 @@ export const keys = {
   schedules: (projectId: string) => ['schedules', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
+  /** Sprints of a project with stats (`GET /api/projects/:id/sprints`). */
+  sprints: (projectId: string) => ['sprints', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
   /** Saved filter views of a project (`GET /api/projects/:id/views`). */

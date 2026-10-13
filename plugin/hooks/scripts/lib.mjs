@@ -24,7 +24,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -173,7 +173,9 @@ export async function heartbeat(agentId) {
 export async function agentLiveness(agentId) {
   if (!agentId) return 'none';
   try {
-    await api(`/api/agents/${encodeURIComponent(agentId)}/heartbeat`, { method: 'POST' });
+    const body = await api(`/api/agents/${encodeURIComponent(agentId)}/heartbeat`, { method: 'POST' });
+    // Protocol 30+: the heartbeat answers the AgentControl; an older server answers 204 (null = unknown).
+    if (body && typeof body === 'object') lastHeartbeat = { agentId, control: normalizeControl(body) };
     return 'live';
   } catch (err) {
     debug(`heartbeat failed: ${err && err.message ? err.message : String(err)}`);
@@ -181,6 +183,108 @@ export async function agentLiveness(agentId) {
     return err instanceof ApiError ? 'error' : 'unreachable';
   }
 }
+
+// The control state of the last successful heartbeat in this process ({agentId, control}), see heartbeatControl.
+let lastHeartbeat = null;
+
+/**
+ * The pause / stop state the last heartbeat of `agentId` in this process answered (CONTRACT "Agent pause and stop"):
+ * a control (see normalizeControl), null = working normally, undefined = no heartbeat with a body (none yet, or an
+ * older server).
+ */
+export function heartbeatControl(agentId) {
+  return lastHeartbeat && lastHeartbeat.agentId === agentId ? lastHeartbeat.control : undefined;
+}
+
+/** Re-check interval of the pause gate: the board is asked at most this often per agent. */
+export const CONTROL_RECHECK_MS = 5000;
+/** Timeout of the pause gate's GET /api/agents/:id (the PreToolUse hook must stay fast). */
+export const CONTROL_TIMEOUT_MS = 1500;
+
+const strOrNull = (v) => (typeof v === 'string' && v ? v : null);
+
+/**
+ * The pause / stop state `{paused, pauseReason, pausedBy, stopRequested, stopReason}` from an `Agent`
+ * (`pausedAt` / `stopRequestedAt`), an `AgentControl` (heartbeat) or an MCP result's `agentControl`; null when the
+ * agent works normally or `src` is not an object.
+ */
+export function normalizeControl(src) {
+  if (!src || typeof src !== 'object') return null;
+  const paused = src.paused === true || Boolean(src.pausedAt);
+  const stopRequested = src.stopRequested === true || Boolean(src.stopRequestedAt);
+  if (!paused && !stopRequested) return null;
+  return {
+    paused,
+    pauseReason: strOrNull(src.pauseReason),
+    pausedBy: strOrNull(src.pausedBy),
+    stopRequested,
+    stopReason: strOrNull(src.stopReason),
+  };
+}
+
+/**
+ * The cached control of `agentId` in the session state (`agentControls[agentId] = {control, checkedAt}`): the
+ * control or null when checked within `maxAgeMs`, else undefined (unknown / too old).
+ */
+export function cachedControl(state, agentId, now = Date.now(), maxAgeMs = CONTROL_RECHECK_MS) {
+  const entry = state && state.agentControls && agentId ? state.agentControls[agentId] : null;
+  if (!entry || typeof entry !== 'object') return undefined;
+  const at = Date.parse(entry.checkedAt || '');
+  if (!Number.isFinite(at) || now - at > maxAgeMs) return undefined;
+  return entry.control ?? null;
+}
+
+/** Stores the control of `agentId` (null = normal) with the check time in the session state. */
+export function rememberControl(sessionId, agentId, control, now = Date.now()) {
+  if (!sessionId || !agentId) return;
+  const controls = { ...(loadState(sessionId).agentControls || {}) };
+  controls[agentId] = { control: control ?? null, checkedAt: new Date(now).toISOString() };
+  saveState(sessionId, { agentControls: controls });
+}
+
+/**
+ * The control of `agentId`: the cached one when checked within CONTROL_RECHECK_MS, else `GET /api/agents/:id`
+ * (CONTROL_TIMEOUT_MS), remembered in the session state. Fail-open: null when the board cannot tell (unreachable,
+ * unknown agent, an older server).
+ */
+export async function agentControlOf(sessionId, state, agentId, now = Date.now()) {
+  if (!agentId) return null;
+  const cached = cachedControl(state, agentId, now);
+  if (cached !== undefined) return cached;
+  try {
+    const agent = await api(`/api/agents/${encodeURIComponent(agentId)}`, { timeoutMs: CONTROL_TIMEOUT_MS });
+    const control = normalizeControl(agent);
+    rememberControl(sessionId, agentId, control, now);
+    return control;
+  } catch (err) {
+    debug(`agent control check failed: ${err && err.message ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+const withReason = (reason) => (reason ? ` (${reason})` : '');
+
+/** One context line for a paused / stopping agent (session start, every prompt); '' when `control` is null. */
+export function controlLine(control) {
+  if (!control) return '';
+  if (control.stopRequested) {
+    return `AWM: STOP requested${withReason(control.stopReason)}. Record your state (update_subtask / add_note), release_task with a note and end your turn; start nothing new.`;
+  }
+  const by = control.pausedBy ? ` by ${control.pausedBy}` : '';
+  return `AWM: PAUSED${by}${withReason(control.pauseReason)}. Do not start or continue work until a human resumes you: only AWM tools work (add_note, release_task); tell the user you are paused.`;
+}
+
+/** The pause gate's deny reason for a non-AWM tool while paused / stopping. */
+export function controlDenyReason(control) {
+  if (control.stopRequested) {
+    return `AWM: a human asked you to stop${withReason(control.stopReason)}. Do not continue: record your state with add_note / update_subtask, release_task with a note and end your turn. Only AWM tools work.`;
+  }
+  const by = control.pausedBy ? ` by ${control.pausedBy}` : '';
+  return `AWM: you were paused${by}${withReason(control.pauseReason)}. Do not continue; AWM tools still work (add_note, release_task). Tell the user and wait for a human to resume you.`;
+}
+
+/** True for an AWM MCP tool name (`mcp__awm__*`, `mcp__plugin_awm_awm__*`): allowed while paused. */
+export const isAwmTool = (name) => /^mcp__(plugin_awm_)?awm__/.test(String(name || ''));
 
 /**
  * `GET /api/agents/:id/inbox`: `{ unread, latest }` (latest = newest unread message or null). Does not mark
@@ -661,6 +765,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
     "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
     '15. Roles and delegation: register_agent takes an optional role (planner | implementer | reviewer | other; omitted = keep the stored one). Hand work to a subagent with /awm:awm-delegate (its own task or a subtask of yours, a role and a brief; read its handoff with get_task when it is done; a subtask\'s subagent runs on the subtask\'s model). A whole planned task can go to one awm:orchestrator agent that runs a subagent per subtask. Delegated to you (an "AWM-Delegate:" line in your prompt): work only on that task or subtask and finish it as your brief says.',
+    '16. Pause and stop: a human can pause you or ask you to stop on the board. Results of calls with your agentId then carry agentControl (an "AWM: PAUSED" / "AWM: STOP requested" line in the context too) and the plugin denies every non-AWM tool. Paused: finish the current call, start no new work, claim nothing, tell the user and wait for a human to resume you. Stop requested: record your state (update_subtask / add_note), release_task with a note and end your turn.',
   ];
 }
 
