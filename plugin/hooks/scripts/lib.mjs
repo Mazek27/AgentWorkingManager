@@ -787,6 +787,11 @@ export function gatesLine(gates, { taskId = '', agentId = '', script = GATE_SCRI
   const test = command(gates.testCommand);
   if (build) parts.push(`build \`${build}\``);
   if (test) parts.push(`tests \`${test}\``);
+  const review = gates.review;
+  if (review && typeof review === 'object' && review.enabled === true) {
+    const reviewSteps = (Array.isArray(review.steps) ? review.steps : []).filter((s) => typeof s === 'string');
+    parts.push(`review (${[typeof review.focus === 'string' ? review.focus : 'any', ...reviewSteps].join(', ')})`);
+  }
   const mode = gates.mode === 'block' ? 'block' : 'warn';
   const checks = parts.length > 0 ? parts.join(', ') : 'no gate configured';
   const timeout = count(gates.commandTimeoutSec) ?? 600;

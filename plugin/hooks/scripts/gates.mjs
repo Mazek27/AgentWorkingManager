@@ -346,7 +346,7 @@ function testChangeGate(gates, stats) {
 /**
  * The gates, in evaluation order. `static` gates are evaluated from the diff (`evaluate(gates, stats)` → GateResult or
  * null when off); `command` gates run a configured shell command (`command(gates)` → the command or null when off).
- * Extension point: #Rk45AcJ2rTZm adds {name:'review', kind:'record'} evaluated from the task's review record.
+ * `record` gates (review) are evaluated from the task's recorded result (`reviewGateFindings`), not from the diff.
  */
 export const GATES = Object.freeze([
   Object.freeze({ name: 'size', kind: 'static', evaluate: sizeGate }),
@@ -354,7 +354,62 @@ export const GATES = Object.freeze([
   Object.freeze({ name: 'testChange', kind: 'static', evaluate: testChangeGate }),
   Object.freeze({ name: 'build', kind: 'command', command: (g) => commandOf(g?.buildCommand) }),
   Object.freeze({ name: 'test', kind: 'command', command: (g) => commandOf(g?.testCommand) }),
+  Object.freeze({ name: 'review', kind: 'record' }),
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Second-model review gate (`gates.review`, CONTRACT "Second-model review")
+
+/** Number of the task's open `review:` subtasks (title starts with `review: `, status not done). */
+export function openReviewSubtasks(task) {
+  const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : [];
+  return subtasks.filter((s) => s && typeof s.title === 'string' && s.title.startsWith('review: ') && s.status !== 'done' && !s.deletedAt).length;
+}
+
+/**
+ * Freshness of a recorded review: 'none' | 'failed' | 'dirty' | 'stale' | 'open-findings' | 'ok' (checked in this
+ * order). Plugin-local copy of `reviewState` in @awm/shared (hooks are dependency-free); one test table pins both.
+ * `dirty` = the current worktree has uncommitted tracked changes; `sha` = HEAD or null to skip the current-tree checks.
+ */
+export function reviewState(record, openReviewCount, sha, dirty) {
+  if (!record || typeof record !== 'object') return 'none';
+  if (record.verdict === 'fail') return 'failed';
+  if (record.dirty === true || (dirty === true && sha !== null && sha !== undefined)) return 'dirty';
+  if (sha !== null && sha !== undefined && sha !== record.sha) return 'stale';
+  if (openReviewCount > 0) return 'open-findings';
+  return 'ok';
+}
+
+const short7 = (sha) => String(sha ?? '').slice(0, 7);
+
+/**
+ * The review gate's findings (strings starting `gate review:`) for `task` before `kind`: [] when the project's
+ * `gates.review` is off or does not cover `kind`. `ahead` = commits ahead of the base: 0 (merge from main) skips the
+ * sha / worktree checks, so only the verdict and the open `review:` subtasks count.
+ */
+export function reviewGateFindings(gates, task, { sha = null, dirty = false, kind, ahead } = {}) {
+  const review = gates?.review;
+  if (!review || review.enabled !== true || !Array.isArray(review.steps) || !review.steps.includes(kind)) return [];
+  const record = task?.gateCheck?.review ?? null;
+  const open = openReviewSubtasks(task);
+  const head = ahead === 0 || typeof sha !== 'string' || sha === '' ? null : sha.toLowerCase();
+  switch (reviewState(record, open, head, dirty === true)) {
+    case 'none':
+      return [`gate review: no review recorded for HEAD ${short7(sha)} (run /awm:awm-review)`];
+    case 'failed': {
+      const n = Number(record?.counts?.confirmed) || 0;
+      return [`gate review: failed at ${short7(record.sha)}: ${n} confirmed findings`];
+    }
+    case 'dirty':
+      return ['gate review: the review ran on uncommitted changes (commit, then review)'];
+    case 'stale':
+      return [`gate review: reviewed ${short7(record.sha)} but HEAD is ${short7(sha)} (run /awm:awm-review again)`];
+    case 'open-findings':
+      return [`gate review: ${open} open review: subtasks`];
+    default:
+      return [];
+  }
+}
 
 /**
  * The static gates' results (`[{gate, status: 'pass'|'fail', detail}]`) for the diff `stats` (from diffStats). Only
