@@ -26,6 +26,9 @@ import {
   type FieldBrief,
   type HandoffBrief,
   type Links,
+  type PrChecks,
+  type PrState,
+  type PrStatus,
   type Question,
   type QuestionStatus,
   type Status,
@@ -52,6 +55,7 @@ import {
   labels,
   milestones,
   noteEntries,
+  prStatuses,
   questions,
   sprints,
   subtasks,
@@ -353,8 +357,48 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
   );
 }
 
+/** Cached status of each URL in `prs` that has a `pr_statuses` row, in `prs` order (TaskDetail.prStatuses). */
+export function prStatusesOf(db: Db, prs: readonly string[]): PrStatus[] {
+  if (prs.length === 0) return [];
+  const rows = db.select().from(prStatuses).where(inArray(prStatuses.url, [...prs])).all();
+  const byUrl = new Map(rows.map((r) => [r.url, r]));
+  return prs.flatMap((url) => {
+    const r = byUrl.get(url);
+    if (!r) return [];
+    return [
+      {
+        url: r.url,
+        repo: r.repo,
+        number: r.number,
+        title: r.title,
+        state: r.state,
+        checks: r.checks,
+        mergedAt: r.mergedAt,
+        fetchedAt: r.fetchedAt,
+        checkedAt: r.checkedAt,
+        error: r.error,
+      },
+    ];
+  });
+}
+
+// PR rollup of a list item (CONTRACT "PR status"): only rows fetched successfully at least once count.
+// State: any open -> open, else any draft -> draft, else any merged -> merged, else closed; null without rows.
+// Checks: worst over the open/draft PRs (failure > pending > success > none); null without one.
+const linkedPrRows = sql`FROM json_each(${tasks.prs}) AS j JOIN pr_statuses AS ps ON ps.url = j.value WHERE ps.checked_at IS NOT NULL`;
+const hasPrs = sql`json_valid(${tasks.prs}) AND ${tasks.prs} <> '[]'`;
+const prStateRollup = sql<PrState | null>`CASE WHEN ${hasPrs} THEN (SELECT CASE
+  WHEN SUM(ps.state = 'open') > 0 THEN 'open'
+  WHEN SUM(ps.state = 'draft') > 0 THEN 'draft'
+  WHEN SUM(ps.state = 'merged') > 0 THEN 'merged'
+  WHEN COUNT(*) > 0 THEN 'closed' END ${linkedPrRows}) END`;
+const prChecksRollup = sql<PrChecks | null>`CASE WHEN ${hasPrs} THEN (SELECT CASE
+  MAX(CASE ps.checks WHEN 'failure' THEN 3 WHEN 'pending' THEN 2 WHEN 'success' THEN 1 ELSE 0 END)
+  WHEN 3 THEN 'failure' WHEN 2 THEN 'pending' WHEN 1 THEN 'success' WHEN 0 THEN 'none' END
+  ${linkedPrRows} AND ps.state IN ('open', 'draft')) END`;
+
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts, the
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, the PR rollup, childCounts, the
  * effective `parentId`: null while the parent is in the trash, and custom field values) matching `where`, ordered by
  * position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides whether deleted
  * tasks are included: callers add `liveTask` (or a `deletedAt` condition).
@@ -370,6 +414,8 @@ export function queryTasks(
     .select({
       task: listColumns,
       prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
+      prState: prStateRollup,
+      prChecks: prChecksRollup,
       agent: agents,
       liveParentId: liveParent.id,
     })
@@ -393,7 +439,7 @@ export function queryTasks(
   const criteria = criteriaCountsByTask(db, scope);
   const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   const children = childCounts(db, scope);
-  return rows.map(({ task, prCount, agent, liveParentId }) => ({
+  return rows.map(({ task, prCount, prState, prChecks, agent, liveParentId }) => ({
     ...task,
     // The effective parent: null while the parent is in the trash.
     parentId: liveParentId ?? null,
@@ -404,6 +450,8 @@ export function queryTasks(
     orphaned: isTaskOrphaned({ status: task.status, assignedAgent: agent }),
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
+    prState: prState ?? null,
+    prChecks: prChecks ?? null,
     labels: labelMap.get(task.id) ?? [],
     fields: fieldMap.get(task.id) ?? {},
     actualMinutes: actual.get(task.id)?.minutes ?? null,

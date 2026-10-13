@@ -194,6 +194,10 @@ function describe(a: Activity): string {
       ].filter(Boolean);
       return parts.join(', ');
     }
+    case 'pr.merged': {
+      const pr = str(p.repo) && typeof p.number === 'number' ? `${str(p.repo)}#${p.number}` : str(p.url) || 'a linked PR';
+      return `pull request ${pr} merged${str(p.movedTo) ? `; moved the task to ${statusText(p.movedTo)}` : ''}`;
+    }
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
@@ -297,6 +301,11 @@ function describe(a: Activity): string {
       return `disabled schedule "${str(p.name)}" after ${typeof p.failures === 'number' ? p.failures : 'too many'} failed runs${str(p.error) ? `: ${str(p.error)}` : ''}`;
     case 'digest.disabled':
       return `turned off the project digest after ${typeof p.failures === 'number' ? p.failures : 'too many'} failed runs${str(p.error) ? `: ${str(p.error)}` : ''}`;
+    case 'project.imported': {
+      const n = typeof p.tasks === 'number' ? p.tasks : 0;
+      const src = p.source === 'trello' ? 'Trello' : p.source === 'awm-json' ? 'AWM JSON' : 'CSV';
+      return `imported ${countLabel(n, 'task')} from ${src}${str(p.fileName) ? ` (${str(p.fileName)})` : ''}`;
+    }
     case 'project.restored': {
       const n = typeof p.changes === 'number' ? p.changes : 0;
       const at = str(p.at) ? absoluteTime(str(p.at)) : '?';

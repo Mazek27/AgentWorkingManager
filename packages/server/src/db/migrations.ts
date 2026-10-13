@@ -1133,9 +1133,32 @@ ALTER TABLE webhooks ADD COLUMN user_id TEXT REFERENCES users(id);
     sql: CUSTOM_FIELDS_SQL,
   },
   {
+    // PR status (CONTRACT "PR status"): cached state + CI result per linked pull request, keyed by the normalised URL
+    // stored in `tasks.prs` (two tasks may link one PR), and the project's merge action. Additive (expand-safe): a new
+    // table and a defaulted column; old servers ignore both. No backfill: the poller fills the table.
+    id: '0052_pr_statuses',
+    sql: `
+CREATE TABLE IF NOT EXISTS pr_statuses (
+  url TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT,
+  state TEXT NOT NULL,
+  checks TEXT NOT NULL DEFAULT 'none',
+  head_sha TEXT,
+  merged_at TEXT,
+  etag TEXT,
+  error TEXT,
+  fetched_at TEXT NOT NULL,
+  checked_at TEXT
+);
+ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
-    id: '0052_task_criteria',
+    id: '0053_task_criteria',
     sql: `
 CREATE TABLE IF NOT EXISTS task_criteria (
   id TEXT PRIMARY KEY,

@@ -2,6 +2,8 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   DEFAULT_PRIORITY,
+  IMPORT_MAX_TASKS,
+  MAX_BULK_TASKS,
   subtaskSpecOf,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
@@ -10,6 +12,7 @@ import {
   MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
   isDodStatus,
+  utf8Bytes,
   formatFieldValue,
   type Activity,
   type AddLinksInput,
@@ -32,6 +35,7 @@ import {
   type DodItem,
   type FieldValue,
   type Status,
+  type SubtaskStatus,
   type SummaryInput,
   type Task,
   type TaskActivityQuery,
@@ -48,7 +52,19 @@ import {
   formatTaskKey,
   parseTaskKey,
 } from '@awm/shared';
-import { decisions, labels, projects, sprints, subtasks, taskCriteria, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import {
+  decisions,
+  labels,
+  noteEntries,
+  projects,
+  sprints,
+  subtasks,
+  taskCriteria,
+  taskDependencies,
+  taskDocuments,
+  taskLabels,
+  tasks,
+} from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -80,6 +96,7 @@ import type { TemplatesService } from './templates.js';
 import { humanUserColumns } from './request-user.js';
 import {
   assertReady,
+  authorOf,
   deletedSubtasksInProject,
   deletedTasksInProject,
   dependencyHandoffs,
@@ -109,7 +126,59 @@ import {
   taskFilterWhere,
   taskIndexOf,
   taskLinksOf,
+  prStatusesOf,
 } from './task-queries.js';
+
+/**
+ * Import-only data of one `createMany` item (`internal.extras`, never reachable from REST / MCP; CONTRACT "Export and
+ * import"): written by direct inserts right after the task, in the same transaction, without activity of their own
+ * (except `task.archived`). The importer has validated and capped every value.
+ */
+export interface ImportExtras {
+  /** Archived at import time (applied to done tasks only). */
+  archived?: boolean;
+  notes?: string | null;
+  /** Handoff; stored with the importing actor as author. */
+  summary?: { changed: string; remaining: string } | null;
+  /** Index-aligned with the item's `subtasks`. */
+  subtasks?: Array<{ status?: SubtaskStatus; notes?: string | null; files?: string[]; commits?: string[] } | undefined>;
+  /** Created at import time in this order; `author` = the original author name (null = the importing actor). */
+  noteEntries?: Array<{ body: string; author: string | null; subtaskIndex?: number }>;
+  links?: { files?: string[]; commits?: string[]; prs?: string[] };
+  /** Task documents, version 1. */
+  documents?: Array<{ name: string; content: string }>;
+  /** `task.created` payload `imported` (the timestamps are not preserved; the originals go here). */
+  imported: { source: string; originalCreatedAt?: string; originalCompletedAt?: string; externalRef?: string; assignee?: string };
+}
+
+/** Internal options of `createMany` (the importer); never exposed through REST / MCP schemas. */
+export interface CreateManyInternal {
+  /** Skip the review gate (imported done / in_review tasks, like closed GitHub issues). */
+  skipReviewGate?: boolean;
+  /** Index-aligned with `input.tasks`. */
+  extras?: Array<ImportExtras | undefined>;
+}
+
+/** Task columns an import sets on insert (`ImportExtras`): handoff, links and `archivedAt` (done tasks only). */
+function importedTaskColumns(
+  extras: ImportExtras,
+  status: Status,
+  root: string[],
+  author: { agentId: string | null; agentName: string | null; userId: string | null; userName: string | null },
+  ts: string,
+): Partial<typeof tasks.$inferInsert> {
+  const links = extras.links ?? {};
+  const summary = extras.summary?.changed.trim()
+    ? ({ changed: extras.summary.changed.trim(), files: [], remaining: extras.summary.remaining.trim(), ...author, createdAt: ts } satisfies TaskSummary)
+    : null;
+  return {
+    ...(summary ? { summary: JSON.stringify(summary) } : {}),
+    ...(links.files?.length ? { files: mergeFiles([], links.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) } : {}),
+    ...(links.commits?.length ? { commits: mergeCommits([], links.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) } : {}),
+    ...(links.prs?.length ? { prs: mergePrs([], links.prs).next.slice(0, LINK_LIMITS.prsPerEntity) } : {}),
+    ...(extras.archived && status === 'done' ? { archivedAt: ts } : {}),
+  };
+}
 
 /** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
 export const ARCHIVE_CHUNK = 500;
@@ -446,11 +515,13 @@ export function createTasksService(
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
+    const links = taskLinksOf(db, id);
     return {
       ...task,
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
-      ...taskLinksOf(db, id),
+      ...links,
+      prStatuses: prStatusesOf(db, links.prs),
       subtasks: subs,
       criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
@@ -494,37 +565,40 @@ export function createTasksService(
       .all()
       .map((r) => r.id);
 
-  /**
-   * First cycle the edges `task -> ids` would close, as a path starting and ending at `task.id`, or null.
-   * Walks every edge in the task's project (edges of deleted tasks too, so a restore can never close a cycle),
-   * with the task's own live edges replaced by `ids`.
-   */
-  const findCycle = (task: Task, ids: string[]): string[] | null => {
+  /** Every dependency edge of the project (edges of deleted tasks too): task id -> prerequisite ids. */
+  const projectEdges = (projectId: string): Map<string, string[]> => {
     const edges = new Map<string, string[]>();
     const rows = db
       .select({ from: taskDependencies.taskId, to: taskDependencies.dependsOnTaskId })
       .from(taskDependencies)
       .innerJoin(tasks, eq(tasks.id, taskDependencies.taskId))
-      .where(eq(tasks.projectId, task.projectId))
+      .where(eq(tasks.projectId, projectId))
       .all();
     for (const { from, to } of rows) edges.set(from, [...(edges.get(from) ?? []), to]);
+    return edges;
+  };
+
+  /**
+   * First cycle the edges `task -> ids` would close, as a path starting and ending at `task.id`, or null.
+   * Walks every edge in the task's project (edges of deleted tasks too, so a restore can never close a cycle),
+   * with the task's own live edges replaced by `ids`. `edges` = a caller-kept `projectEdges` map (bulk create).
+   */
+  const findCycle = (task: Task, ids: string[], edges: Map<string, string[]> = projectEdges(task.projectId)): string[] | null => {
     const live = new Set(prerequisiteIds(task.id));
-    edges.set(task.id, [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids]);
+    const own = [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids];
     const visited = new Set<string>();
-    const walk = (node: string, path: string[]): string[] | null => {
-      if (node === task.id) return path;
-      if (visited.has(node)) return null;
-      visited.add(node);
-      for (const next of edges.get(node) ?? []) {
-        const found = walk(next, [...path, next]);
-        if (found) return found;
+    const path = [task.id];
+    const walk = (node: string): boolean => {
+      path.push(node);
+      if (node === task.id) return true;
+      if (!visited.has(node)) {
+        visited.add(node);
+        for (const next of edges.get(node) ?? []) if (walk(next)) return true;
       }
-      return null;
+      path.pop();
+      return false;
     };
-    for (const id of ids) {
-      const found = walk(id, [task.id, id]);
-      if (found) return found;
-    }
+    for (const id of ids) if (walk(id)) return path;
     return null;
   };
 
@@ -532,9 +606,15 @@ export function createTasksService(
    * Replaces the task's prerequisites with `ids` (deduped). Must run inside `ctx.mutate`.
    * Unknown id -> NotFoundError; self, other project, too many, cycle -> ConflictError (nothing written).
    * Records `task.dependencies_changed {added, removed}`; an unchanged set writes nothing. `emit: false` (bulk create)
-   * writes the row without its `activity.added` / `task.changed` events.
+   * writes the row without its `activity.added` / `task.changed` events. `edges` (bulk create): a `projectEdges` map
+   * the cycle check reads instead of the database; it is updated with the task's new prerequisites.
    */
-  const setDependencies = (task: Task, ids: string[], actor: Actor, opts: { emit?: boolean } = {}): void => {
+  const setDependencies = (
+    task: Task,
+    ids: string[],
+    actor: Actor,
+    opts: { emit?: boolean; edges?: Map<string, string[]> } = {},
+  ): void => {
     // Entries may be task keys (`AWM-12`, CONTRACT "Task keys").
     const wanted = [...new Set(ids.map(resolveRef))];
     if (wanted.includes(task.id)) throw new ConflictError(`Task #${task.id} cannot depend on itself`);
@@ -552,8 +632,9 @@ export function createTasksService(
     const added = wanted.filter((id) => !current.includes(id));
     const removed = current.filter((id) => !wanted.includes(id));
     if (added.length === 0 && removed.length === 0) return;
-    const cycle = added.length > 0 ? findCycle(task, wanted) : null;
+    const cycle = added.length > 0 ? findCycle(task, wanted, opts.edges) : null;
     if (cycle) throw new ConflictError(`Dependency cycle: ${cycle.map((id) => `#${id}`).join(' -> ')}`);
+    opts.edges?.set(task.id, [...(opts.edges.get(task.id) ?? []).filter((id) => !removed.includes(id)), ...added]);
 
     const ts = now();
     if (removed.length > 0) {
@@ -989,6 +1070,8 @@ export function createTasksService(
       emit: boolean;
       /** The original's id when the task is a clone (`clonedFrom` in `task.created`); its field values are copied. */
       clonedFrom?: string;
+      /** Import-only data (`createMany` internal). */
+      extras?: ImportExtras;
       /** Enforce the project's required custom fields (REST / MCP creates; schedules, imports and clones are exempt). */
       requireFields?: boolean;
       /** Prefix of the required-fields error (names the item of a bulk create). */
@@ -1011,6 +1094,10 @@ export function createTasksService(
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
     const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
+    const extras = opts.extras;
+    const root = extras ? rootPathOf(db, project.id) : [];
+    const author = extras ? authorOf(db, actorId ? { agentId: actorId } : undefined) : null;
+    const status = input.status ?? 'todo';
     const number = nextTaskNumber(project.id);
     const task = db
       .insert(tasks)
@@ -1019,9 +1106,9 @@ export function createTasksService(
         projectId: project.id,
         title: input.title,
         description: input.description ?? null,
-        status: input.status ?? 'todo',
+        status,
         assignedAgentId: input.agentId ?? null,
-        notes: null,
+        notes: extras?.notes || null,
         position,
         createdAt: ts,
         updatedAt: ts,
@@ -1034,6 +1121,7 @@ export function createTasksService(
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
+        ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()
       .get();
@@ -1072,14 +1160,29 @@ export function createTasksService(
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
           ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
+          ...(extras ? { imported: extras.imported } : {}),
         },
       },
       { emit: opts.emit },
     );
     const subtaskIds = steps.map(({ title, estimate, model }, i) => {
+      const x = extras?.subtasks?.[i];
       const sub = db
         .insert(subtasks)
-        .values({ id: newId(), taskId: task.id, title, status: 'todo', notes: null, position: i + 1, createdAt: ts, updatedAt: ts, estimate, model })
+        .values({
+          id: newId(),
+          taskId: task.id,
+          title,
+          status: x?.status ?? 'todo',
+          notes: x?.notes || null,
+          position: i + 1,
+          createdAt: ts,
+          updatedAt: ts,
+          estimate,
+          model,
+          ...(x?.files?.length ? { files: mergeFiles([], x.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) } : {}),
+          ...(x?.commits?.length ? { commits: mergeCommits([], x.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) } : {}),
+        })
         .returning()
         .get();
       deps.activity.record(
@@ -1091,7 +1194,51 @@ export function createTasksService(
     criteriaTexts.forEach((text, i) => {
       db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done: false, position: i + 1, createdAt: ts, updatedAt: ts }).run();
     });
+    if (extras) insertImportedRows(task, subtaskIds, extras, author!, ts, base, opts.emit);
     return { task, subtaskIds };
+  };
+
+  /** Note entries, documents and the `task.archived` row of an imported task (`ImportExtras`); inside `insertTask`. */
+  const insertImportedRows = (
+    task: TaskRow,
+    subtaskIds: string[],
+    extras: ImportExtras,
+    author: ReturnType<typeof authorOf>,
+    ts: string,
+    base: { projectId: string; taskId: string; agentId: string | undefined },
+    emit: boolean,
+  ): void => {
+    for (const e of extras.noteEntries ?? []) {
+      const subtaskId = e.subtaskIndex !== undefined ? (subtaskIds[e.subtaskIndex] ?? null) : null;
+      db.insert(noteEntries)
+        .values({
+          id: newId(),
+          taskId: task.id,
+          subtaskId,
+          body: e.body,
+          ...(e.author !== null ? { agentId: null, agentName: e.author, userId: null, userName: null } : author),
+          createdAt: ts,
+        })
+        .run();
+    }
+    for (const d of extras.documents ?? []) {
+      db.insert(taskDocuments)
+        .values({
+          id: newId(),
+          projectId: task.projectId,
+          taskId: task.id,
+          subtaskId: null,
+          name: d.name,
+          content: d.content,
+          size: utf8Bytes(d.content),
+          version: 1,
+          ...author,
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .run();
+    }
+    if (task.archivedAt !== null) deps.activity.record({ ...base, type: 'task.archived', payload: { auto: false } }, { emit });
   };
 
   return {
@@ -1242,17 +1389,24 @@ export function createTasksService(
      * parent rules of `create` (a cyclic batch -> ConflictError); these items' `task.created` rows carry no `parentId`.
      * Records the same activity rows as `create` but emits only one `task.changed {projectId}` + one
      * `activity.added {projectId}`. Returns lean refs in input order.
+     * `internal` (the importer only; never reachable from REST / MCP): `skipReviewGate`, index-aligned `extras`
+     * (`ImportExtras`, written with each task) and a cap of IMPORT_MAX_TASKS instead of MAX_BULK_TASKS.
      */
-    createMany(input: CreateTasksInput, actor?: Actor): CreateTasksResult {
+    createMany(input: CreateTasksInput, actor?: Actor, internal?: CreateManyInternal): CreateTasksResult {
       const actorId = actor?.agentId ?? input.agentId;
+      // REST / MCP validate MAX_BULK_TASKS at the boundary; the importer (internal) may pass up to IMPORT_MAX_TASKS.
+      const cap = internal ? IMPORT_MAX_TASKS : MAX_BULK_TASKS;
+      if (input.tasks.length > cap) throw new InvalidInputError(`Too many tasks (max ${cap})`);
       const keys = input.tasks.flatMap((t) => (t.key === undefined ? [] : [t.key]));
       if (new Set(keys).size !== keys.length) throw new ConflictError('Task keys must be unique within the batch');
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
-        for (const item of input.tasks) {
-          assertReviewGate(project, item.status, actor);
-          assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
+        if (!internal?.skipReviewGate) {
+          for (const item of input.tasks) {
+            assertReviewGate(project, item.status, actor);
+            assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
+          }
         }
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
@@ -1262,17 +1416,21 @@ export function createTasksService(
             { ...item, projectId: project.id, agentId: input.agentId },
             actorId,
             ++position,
-            { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": ` },
+            internal
+              ? { emit: false, extras: internal.extras?.[i] }
+              : { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": ` },
           );
           if (key !== undefined) keyToId.set(key, row.task.id);
           return { key, ...row };
         });
         // After every insert, so a key may name a later item; a key wins over an equal task id.
         const creator = actorId ? { agentId: actorId } : undefined;
+        // One edge map for the whole batch: the cycle check would otherwise read every edge of the project per task.
+        const edges = input.tasks.some((t) => t.blockedBy?.length) ? projectEdges(project.id) : undefined;
         rows.forEach(({ task }, i) => {
           const refs = input.tasks[i].blockedBy;
           if (refs && refs.length > 0) {
-            setDependencies(task, refs.map((ref) => keyToId.get(ref) ?? ref), creator, { emit: false });
+            setDependencies(task, refs.map((ref) => keyToId.get(ref) ?? ref), creator, { emit: false, edges });
           }
         });
         // Parents likewise (a key or an existing task id), one link at a time: the last link of a chain sees it whole.
