@@ -16,6 +16,27 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
+  it('0044_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0044 = MIGRATIONS.filter((m) => m.id < '0045');
+    expect(runMigrations(sqlite, upTo0044)).toEqual(['0044_task_due_date']);
+    expect(runMigrations(sqlite, upTo0044)).toEqual([]);
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'due_date');
+    expect(col).toMatchObject({ name: 'due_date', notnull: 0 });
+    expect(sqlite.prepare('SELECT due_date FROM tasks WHERE id = ?').get('t0')).toEqual({ due_date: null });
+    const idx = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'tasks_project_due_idx'").pluck().get();
+    expect(idx).toMatch(/WHERE due_date IS NOT NULL/);
+    sqlite.close();
+  });
+
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
     const tables = sqlite
@@ -89,11 +110,11 @@ describe('openDb / migrations', () => {
   });
 });
 
-describe('migration 0042_watch_notifications', () => {
-  it('adds task_watchers, user_notification_settings, notifications and webhooks.user_id to a DB at 0041 with data; idempotent', () => {
+describe('migration 0046_watch_notifications', () => {
+  it('adds task_watchers, user_notification_settings, notifications and webhooks.user_id to a DB at 0045 with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0046'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
@@ -104,9 +125,9 @@ describe('migration 0042_watch_notifications', () => {
       .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
 
-    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
-    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_watch_notifications']);
-    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+    const upTo0046 = MIGRATIONS.filter((m) => m.id < '0047');
+    expect(runMigrations(sqlite, upTo0046)).toEqual(['0046_watch_notifications']);
+    expect(runMigrations(sqlite, upTo0046)).toEqual([]);
 
     // Existing webhook kept, now a project webhook (user_id NULL); the column references users.
     expect(sqlite.prepare('SELECT id, user_id FROM webhooks').all()).toEqual([{ id: 'w', user_id: null }]);
@@ -1231,6 +1252,97 @@ describe('migration 0032_project_root_paths', () => {
     expect(services.projects.get('q')).toMatchObject({ rootPaths: [] });
     const reg = services.agents.register({ name: 'linux', project: 'demo', rootPath: '/home/me/repo' });
     expect(reg.project).toMatchObject({ rootPath: 'C:\\repo', rootPaths: ['/home/me/repo'] });
+    sqlite.close();
+  });
+});
+
+describe('migration 0042_task_parent', () => {
+  it('adds tasks.parent_id (existing tasks top-level) + its index to a DB at 0041; FK to tasks ON DELETE SET NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
+    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_task_parent']);
+    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+    expect(sqlite.prepare('SELECT title, parent_id FROM tasks').get()).toEqual({ title: 'Existing', parent_id: null });
+
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'parent_id');
+    expect(col).toMatchObject({ name: 'parent_id', notnull: 0 });
+    const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; to: string; on_delete: string }[];
+    expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', to: 'id', on_delete: 'SET NULL' });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_parent_idx');
+
+    // The old server's INSERT (no parent_id column) still works during a blue/green overlap.
+    addTask.run('t1', 'p', 'Older code', 'todo', 2, ts, ts);
+    sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('t0', 't1');
+    expect(() => sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('nope', 't1')).toThrow(/FOREIGN KEY/);
+    // Purging the parent clears its children's parent_id.
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t0');
+    expect(sqlite.prepare('SELECT parent_id FROM tasks WHERE id = ?').pluck().get('t1')).toBeNull();
+    sqlite.close();
+  });
+
+  it('a fresh DB has tasks.parent_id and tasks_parent_idx', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0042_task_parent')).toBeTruthy();
+    const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; on_delete: string }[];
+    expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', on_delete: 'SET NULL' });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(indexes).toContain('tasks_parent_idx');
+  });
+});
+
+describe('migration 0045_project_access', () => {
+  it('adds projects.visibility (default open, CHECKed) and project_members (PK, role CHECK, cascades); additive and idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0045'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('u', 'alice', 'hash-u', 'member', ts);
+
+    const upTo0045 = MIGRATIONS.filter((m) => m.id < '0046');
+    expect(runMigrations(sqlite, upTo0045)).toEqual(['0045_project_access']);
+    expect(runMigrations(sqlite, upTo0045)).toEqual([]);
+    expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('p')).toBe('open');
+    // The old server's INSERT (no visibility column) still works during a blue/green overlap.
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'older-code', ts, ts);
+    expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('q')).toBe('open');
+    expect(() => sqlite.prepare("UPDATE projects SET visibility = 'secret' WHERE id = 'p'").run()).toThrow(/CHECK/);
+    sqlite.prepare("UPDATE projects SET visibility = 'restricted' WHERE id = 'p'").run();
+
+    const addMember = sqlite.prepare(
+      'INSERT INTO project_members (project_id, user_id, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    addMember.run('p', 'u', 'owner', ts, ts);
+    expect(() => addMember.run('p', 'u', 'member', ts, ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() => addMember.run('q', 'u', 'admin', ts, ts)).toThrow(/CHECK/);
+    expect(() => addMember.run('q', 'nobody', 'member', ts, ts)).toThrow(/FOREIGN KEY/);
+    addMember.run('q', 'u', 'member', ts, ts);
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'project_members'")
+      .pluck()
+      .all();
+    expect(indexes).toContain('project_members_user_idx');
+
+    sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
+    expect(sqlite.prepare('SELECT project_id FROM project_members').pluck().all()).toEqual(['q']);
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.get('q')).toMatchObject({ visibility: 'open' });
+    const reg = services.agents.register({ name: 'a1', project: 'fresh' });
+    expect(reg.project.visibility).toBe('open');
     sqlite.close();
   });
 });

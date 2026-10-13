@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '@awm/shared';
+import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskCard, type CardTask } from './TaskCard';
 
@@ -26,9 +28,12 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   openQuestions: 0,
   prCount: 0,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   hasNotes: false,
   labels: [],
+  parentId: null,
+  childCounts: { total: 0, done: 0 },
   ...extra,
 });
 
@@ -46,8 +51,28 @@ describe('TaskCard board variant', () => {
     expect(normal).not.toContain('>P2<');
   });
 
+  it('shows an overdue chip on the card of an open task past its due date', () => {
+    const past = addDays(localToday(), -1);
+    expect(renderStatic(<TaskCard task={task({ dueDate: past })} variant="board" />)).toContain('1d overdue');
+    expect(renderStatic(<TaskCard task={task({ dueDate: past, status: 'done' })} variant="board" />)).not.toContain('overdue');
+  });
+
   it('shows the notes icon on the card when the task has notes', () => {
     expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain('aria-label="Has notes"');
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('Has notes');
+  });
+
+  it('shows the task key on every variant, the short id without one', () => {
+    for (const variant of ['board', 'card', 'row'] as const) {
+      expect(renderStatic(<TaskCard task={task({ key: 'AWM-12' })} variant={variant} />)).toContain('>AWM-12<');
+      expect(renderStatic(<TaskCard task={task({ id: 'abcdefghijkl' })} variant={variant} />)).toContain('>abcdefgh<');
+    }
+  });
+
+  it('shows the epic progress below the steps for a task with child tasks', () => {
+    const epic = renderStatic(<TaskCard task={task({ childCounts: { total: 5, done: 2 } })} variant="board" />);
+    expect(epic).toContain('aria-label="2 of 5 child tasks done"');
+    expect(epic).toContain('Child tasks');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('child tasks done');
   });
 });

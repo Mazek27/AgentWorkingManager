@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { ProjectVisibility } from '@awm/shared';
 import { Link, useLocation } from 'react-router';
 import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
@@ -10,6 +11,7 @@ import { Dot } from '@/components/ui/Dot';
 import { navItemVariants } from '@/components/ui/NavItem';
 import { Tip } from '@/components/ui/Tooltip';
 import type { DotTone } from '@/lib/common/tones';
+import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Brand } from '@/components/shell/Brand';
 
 /** A project row of the sidebar: the name and whether it has open questions (purple dot). */
@@ -17,6 +19,8 @@ export interface SidebarProject {
   id: string;
   name: string;
   openQuestions: number;
+  /** `restricted` shows a lock after the name. */
+  visibility?: ProjectVisibility;
 }
 
 export interface SidebarProps {
@@ -112,6 +116,7 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
                   aria-current={p.id === activeProjectId ? 'page' : undefined}
                 >
                   <span className="truncate">{p.name}</span>
+                  {p.visibility && <ProjectVisibilityBadge visibility={p.visibility} />}
                   {p.openQuestions > 0 && <Dot tone="purple" label={countLabel(p.openQuestions, 'open question')} />}
                 </Link>
               </Tip>

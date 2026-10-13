@@ -78,12 +78,19 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
   section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`, 'tasks');
   section(
     lines,
+    'Overdue',
+    d.overdue,
+    (o) => `**${oneLine(o.title)}** — due ${o.dueDate} (${plural(o.daysOverdue, 'day')} overdue)${o.agentName ? ` (${oneLine(o.agentName)})` : ''}`,
+    'tasks',
+  );
+  section(
+    lines,
     'Agents',
     d.agents,
     (a) => `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
     'agents',
   );
-  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.agents];
+  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents];
   if (sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
 
   const text = lines.join('\n');

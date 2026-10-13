@@ -243,6 +243,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       pushSender = createPushSender(services.push, bus, {
         send: webPushSend(vapid),
         projectName: (id) => services.projects.get(id)?.name,
+        canReceive: (target, projectId) => services.access.userCanSee(target.userId, projectId),
       });
       // Signed-in users' subscriptions get what the notification router sends them (CONTRACT "Web Push").
       services.notifications.registerChannel(pushChannelAdapter(pushSender, services.notifications.afterCommit));

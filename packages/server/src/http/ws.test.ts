@@ -438,3 +438,71 @@ describe('reads over the socket (req / res)', () => {
     expect(rpcPath('/api\\..\\x')).toBeNull();
   });
 });
+
+describe('live events per socket user (Project access)', () => {
+  function fakeSocket() {
+    const sent: WsServerMessage[] = [];
+    const ws = { readyState: 1, OPEN: 1, send: (d: string) => sent.push(JSON.parse(d)), on: () => {}, close: () => {}, ping: () => {}, terminate: () => {} };
+    return { sent, ws: ws as unknown as WebSocket };
+  }
+  const user = (id: string, role: 'admin' | 'member' = 'member') => ({ id, name: id, role }) as never;
+  const types = (sent: WsServerMessage[]) => sent.filter((m) => m.type === 'event').map((m) => (m as { event: ServerEvent }).event.type);
+
+  it('drops events of hidden projects, picks up membership changes via project.changed, honours the TTL', () => {
+    const bus = new EventBus();
+    let clock = 0;
+    const members = new Map<string, Set<string>>([['alice', new Set()]]);
+    const visibility = (u: { id: string } | null) => (u === null || u.id === 'root' ? '*' : new Set(members.get(u.id) ?? []));
+    const hub = new WsHub(bus, { visibility: visibility as never, accessTtlMs: 1000, now: () => clock });
+    const a = fakeSocket();
+    const anon = fakeSocket();
+    const root = fakeSocket();
+    const ca = hub.open(a.ws, 'a', undefined, user('alice'))!;
+    const cn = hub.open(anon.ws, 'n')!;
+    const cr = hub.open(root.ws, 'r', undefined, user('root', 'admin'))!;
+    for (const c of [ca, cn, cr]) hub.message(c, JSON.stringify({ type: 'subscribe', projects: '*', hints: true }));
+    const task = { type: 'task.changed' as const, projectId: 'p1', taskId: 't1' };
+
+    bus.emit(task);
+    bus.emit({ type: 'activity.added', projectId: 'p1', activity: { type: 'task.created', agentName: null } } as never);
+    expect(types(a.sent)).toEqual([]);
+    expect(types(anon.sent)).toEqual(['task.changed', 'activity.added']);
+    expect(types(root.sent)).toEqual(['task.changed', 'activity.added']);
+
+    // direct change: not seen until project.changed clears the cache
+    members.get('alice')!.add('p1');
+    bus.emit(task);
+    expect(types(a.sent)).toEqual([]);
+    bus.emit({ type: 'project.changed', projectId: 'p1' });
+    bus.emit(task);
+    expect(types(a.sent)).toEqual(['project.changed', 'task.changed']);
+
+    // removal: project.changed (passes everywhere) then nothing
+    members.get('alice')!.delete('p1');
+    bus.emit({ type: 'project.changed', projectId: 'p1' });
+    bus.emit(task);
+    expect(types(a.sent)).toEqual(['project.changed', 'task.changed', 'project.changed']);
+
+    // TTL expiry picks up a silent change
+    members.get('alice')!.add('p1');
+    bus.emit(task);
+    expect(types(a.sent)).toHaveLength(3);
+    clock += 1000;
+    bus.emit(task);
+    expect(types(a.sent)).toHaveLength(4);
+    hub.dispose();
+  });
+
+  it('applies the check to the replay on the first subscribe', () => {
+    const bus = new EventBus();
+    const hub = new WsHub(bus, { visibility: () => new Set(['p2']) });
+    const s = fakeSocket();
+    const c = hub.open(s.ws, 'k', undefined, user('bob'))!;
+    bus.emit({ type: 'task.changed', projectId: 'p1' });
+    bus.emit({ type: 'task.changed', projectId: 'p2' });
+    hub.message(c, JSON.stringify({ type: 'subscribe', projects: '*', hints: false }));
+    const events = s.sent.filter((m) => m.type === 'event') as { event: ServerEvent }[];
+    expect(events.map((m) => m.event.projectId)).toEqual(['p2']);
+    hub.dispose();
+  });
+});

@@ -14,8 +14,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projects());
       inv(keys.project(ev.projectId));
       inv(keys.overview());
+      // A project key change renames every task key on cards and lists.
+      inv(keys.tasks(ev.projectId));
       // The digest notice (webhook deleted) is emitted as project.changed.
       inv(keys.digestNotice(ev.projectId));
+      // Visibility and members change with project.changed (CONTRACT "Project access").
+      inv(keys.projectAccess(ev.projectId));
+      inv(keys.memberships());
       break;
     case 'task.changed':
       inv(keys.projects());

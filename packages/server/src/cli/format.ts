@@ -3,6 +3,8 @@ import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared'
 /** Output is ASCII only (Windows consoles). */
 
 export const SHORT_ID_LENGTH = 8;
+/** Width of the task key column (`AWM-12`); longer keys push the line right. */
+export const KEY_COLUMN = 8;
 export const DEFAULT_COLUMNS = 100;
 const CLI_NOTE_ENTRIES = 5;
 
@@ -19,7 +21,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 export const agentLabel = (task: Pick<TaskWithCounts, 'assignedAgent'>): string =>
   task.assignedAgent ? `@${task.assignedAgent.name}` : '-';
 
-/** `<id8>  <status>  <done>/<total>  <@agent|->  <title>`, the agent padded to `agentWidth`, the title cut to fit `columns`. */
+/** `[<key>]  <id8>  <status>  <done>/<total>  <@agent|->  <title>` (the key column only when the task has one), the agent padded to `agentWidth`, the title cut to fit `columns`. */
 export function taskLine(task: TaskWithCounts, columns = DEFAULT_COLUMNS, agentWidth = 0): string {
   const counts = `${task.subtaskCounts.done}/${task.subtaskCounts.total}`;
   const agent = agentLabel(task).padEnd(agentWidth);
@@ -27,7 +29,8 @@ export function taskLine(task: TaskWithCounts, columns = DEFAULT_COLUMNS, agentW
     .filter(Boolean)
     .map((f) => `[${f}]`)
     .join(' ');
-  const head = `${shortId(task.id).padEnd(SHORT_ID_LENGTH)}  ${task.status.padEnd(11)}  ${counts.padStart(5)}  ${agent}  ${flags ? `${flags} ` : ''}`;
+  const key = task.key ? `${task.key.padEnd(KEY_COLUMN)}  ` : '';
+  const head = `${key}${shortId(task.id).padEnd(SHORT_ID_LENGTH)}  ${task.status.padEnd(11)}  ${counts.padStart(5)}  ${agent}  ${flags ? `${flags} ` : ''}`;
   return head + truncate(oneLine(task.title), Math.max(20, columns - head.length - 1));
 }
 
@@ -48,13 +51,13 @@ const SUBTASK_MARK: Record<string, string> = { todo: ' ', in_progress: '~', done
 /** Multi-line human view of one task for `awm task show`. */
 export function taskDetailText(task: TaskDetail): string {
   const lines = [
-    `${task.id}  ${task.status}  ${oneLine(task.title)}`,
+    `${task.key ? `${task.key}  ` : ''}${task.id}  ${task.status}  ${oneLine(task.title)}`,
     `assignee: ${task.assignedAgent ? task.assignedAgent.name : '-'}${task.orphaned ? ' (orphaned)' : ''}`,
     `subtasks: ${task.subtaskCounts.done}/${task.subtaskCounts.total} done`,
   ];
   if (task.archivedAt) lines.push(`archived: ${task.archivedAt}`);
   if (task.blockedByTasks.length) {
-    lines.push(`blocked by: ${task.blockedByTasks.map((t) => `${shortId(t.id)} (${t.status}) ${oneLine(t.title)}`).join('; ')}`);
+    lines.push(`blocked by: ${task.blockedByTasks.map((t) => `${t.key ?? shortId(t.id)} (${t.status}) ${oneLine(t.title)}`).join('; ')}`);
   }
   if (task.openQuestions > 0) lines.push(`open questions: ${task.openQuestions}`);
   if (task.description) lines.push('', task.description.trim());

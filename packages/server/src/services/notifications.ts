@@ -21,6 +21,7 @@ import {
 import { notifications, projects, subtasks, tasks, userNotificationSettings, users } from '../db/schema.js';
 import { InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
+import type { AccessService } from './access.js';
 import type { ActivityService, RecordActivityOptions } from './activity.js';
 import type { ServiceContext } from './context.js';
 import type { WatchersService } from './watchers.js';
@@ -96,7 +97,10 @@ export interface FeedQuery {
 
 export type NotificationsService = ReturnType<typeof createNotificationsService>;
 
-export function createNotificationsService(ctx: ServiceContext, deps: { activity: ActivityService; watchers: WatchersService }) {
+export function createNotificationsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; watchers: WatchersService; access: Pick<AccessService, 'userCanSee' | 'assertProject'> },
+) {
   const { db } = ctx;
   const adapters = new Map<NotificationChannel, NotificationChannelAdapter>();
 
@@ -149,6 +153,8 @@ export function createNotificationsService(ctx: ServiceContext, deps: { activity
             ? 'subscribed'
             : null;
       if (!reason) continue;
+      // Project access: a user who cannot see the project (restricted, not a member) is never notified about it.
+      if (!deps.access.userCanSee(user.id, event.projectId)) continue;
       out.push({ userId: user.id, userName: user.name, reason, channels: effective.channels });
     }
     return out;
@@ -276,9 +282,11 @@ export function createNotificationsService(ctx: ServiceContext, deps: { activity
       .run();
   }
 
+  /** 404 for an unknown project or one the request's user cannot see (CONTRACT "Project access"). */
   function mustProject(projectId: string) {
     const p = db.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).get();
     if (!p) throw new NotFoundError('Project', projectId);
+    deps.access.assertProject(projectId);
   }
 
   /** Any project id for `notification.changed` of a global change (the WS hub routes it by user, not project). */

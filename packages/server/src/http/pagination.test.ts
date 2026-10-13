@@ -74,6 +74,22 @@ const titlesOf = (pages: TaskPage[]) => pages.flatMap((p) => p.items.map((t) => 
 const listTitles = async (projectId: string, qs = '') =>
   (await getJson<TaskWithCounts[]>(`/api/projects/${projectId}/tasks${qs}`)).map((t) => t.title);
 
+describe('GET /tasks/page sort=due and due filter', () => {
+  it('pages by due date (undated last), filters overdue with today, 400 on a bad due value', async () => {
+    const p = project();
+    services.tasks.create({ projectId: p.id, title: 'none' });
+    services.tasks.create({ projectId: p.id, title: 'late', dueDate: '2026-01-02' });
+    services.tasks.create({ projectId: p.id, title: 'later', dueDate: '2099-01-01' });
+    services.tasks.create({ projectId: p.id, title: 'early', dueDate: '2026-01-01' });
+    expect(titlesOf(await allPages(p.id, '?sort=due', 1))).toEqual(['early', 'late', 'later', 'none']);
+    expect(titlesOf(await allPages(p.id, '?sort=due&due=overdue&today=2026-06-01', 1))).toEqual(['early', 'late']);
+    expect(await listTitles(p.id, '?due=none')).toEqual(['none']);
+    expect((await get(`/api/projects/${p.id}/tasks/page?due=foo`)).status).toBe(400);
+    expect((await get(`/api/projects/${p.id}/tasks?due=foo`)).status).toBe(400);
+    expect((await get(`/api/projects/${p.id}/tasks?due=overdue&today=2026-02-30`)).status).toBe(400);
+  });
+});
+
 describe('GET /api/projects/:id/tasks/page', () => {
   it('pages through the list in /tasks order without duplicates or gaps', async () => {
     const p = project();
@@ -249,7 +265,7 @@ describe('GET /api/projects/:id/tasks/index', () => {
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id });
+    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null });
     expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
 
     const withArchived = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index?includeArchived=true`));

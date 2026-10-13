@@ -78,7 +78,7 @@ describe('resolveChangelogRange', () => {
 describe('changelog service', () => {
   it('lists only done tasks, newest completion first, with agent and handoff summary', () => {
     const { agent, project } = setup();
-    const a = svc.tasks.create({ projectId: project.id, title: 'A' });
+    const a = svc.tasks.create({ projectId: project.id, title: 'A', dueDate: '2026-03-05' });
     const b = svc.tasks.create({ projectId: project.id, title: 'B' });
     svc.tasks.create({ projectId: project.id, title: 'open' });
     at('2026-03-02T09:00:00Z');
@@ -96,7 +96,9 @@ describe('changelog service', () => {
       summarySource: 'handoff',
       remaining: 'docs',
       files: ['a.ts'],
+      dueDate: '2026-03-05',
     });
+    expect(c.entries[0]!.dueDate).toBeNull();
     // Completed from the UI: no agent, no summary.
     expect(c.entries[0]).toMatchObject({ completedBy: null, summary: null, summarySource: null });
     expect(c.entries[0]).not.toHaveProperty('subtasks');
@@ -287,6 +289,7 @@ describe('renderChangelogMarkdown', () => {
     files: [],
     openSubtasks: 0,
     archived: false,
+    dueDate: null,
     ...over,
   });
 
@@ -307,7 +310,7 @@ describe('renderChangelogMarkdown', () => {
             commits: ['abcdef1234567890', 'fedcba9'],
             subtasks: [{ title: 'Wire toggle', status: 'done' }],
           }),
-          entry({ taskId: 'b', title: 'Fix SSE reconnect', completedAt: '2026-03-03T01:00:00.000Z', openSubtasks: 2 }),
+          entry({ taskId: 'b', title: 'Fix SSE reconnect', completedAt: '2026-03-03T01:00:00.000Z', openSubtasks: 2, dueDate: '2026-03-04' }),
           entry({ taskId: 'c', title: 'Older', openSubtasks: 1 }),
         ],
       }),
@@ -326,7 +329,7 @@ describe('renderChangelogMarkdown', () => {
         '  Toggle in header.',
         '  Commits: `abcdef1`, `fedcba9`',
         '  - [x] Wire toggle',
-        '- **Fix SSE reconnect**',
+        '- **Fix SSE reconnect** _(due 2026-03-04)_',
         '  _(2 subtasks not done)_',
         '',
         '## 2026-03-02',
