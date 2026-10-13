@@ -18,9 +18,10 @@ export function staleCommandsText(stale: readonly string[]): string {
 }
 
 /**
- * Chip of the task's latest gate check (CONTRACT "Gates"): green `gates ok`, red `gates N failed` (the tooltip lists
- * the failed gates with their details), amber `gates stale` when nothing failed but the project's build / test command
- * changed since the check (`gates`, see `staleCommandGates`), neutral `gates skipped` when every gate was skipped.
+ * Data chip (`mono ring`) of the task's latest gate check (CONTRACT "Gates"): neutral ring `gates ok`, red ring `gates N failed` (the tooltip lists
+ * the failed gates with their details), neutral ring `gates stale` when nothing failed but the project's build / test command
+ * changed since the check (`gates`, see `staleCommandGates`), neutral ring `gates skipped` when every gate was skipped.
+ * Only a failure is coloured; ok / skipped / stale are the same neutral ring (the label and tooltip tell them apart).
  * Nothing without a check.
  */
 export function GateChip({ check, gates, className }: { check: GateCheck | null | undefined; gates?: GateCommandsSource; className?: string }) {
@@ -29,7 +30,7 @@ export function GateChip({ check, gates, className }: { check: GateCheck | null 
   const sha7 = check.sha.slice(0, 7);
   if (s.failed > 0) {
     return (
-      <Badge tone="red" className={className} tip={`Gates failed at ${sha7}: ${failedGateText(check)}`}>
+      <Badge tone="red" mono ring className={className} tip={`Gates failed at ${sha7}: ${failedGateText(check)}`}>
         gates {s.failed} failed
       </Badge>
     );
@@ -37,20 +38,20 @@ export function GateChip({ check, gates, className }: { check: GateCheck | null 
   const stale = staleCommandGates(check, gates);
   if (stale.length > 0) {
     return (
-      <Badge tone="amber" className={className} tip={`The ${staleCommandsText(stale)} changed since the gate check at ${sha7}; run awm-gate again`}>
+      <Badge tone="neutral" mono ring className={className} tip={`The ${staleCommandsText(stale)} changed since the gate check at ${sha7}; run awm-gate again`}>
         gates stale
       </Badge>
     );
   }
   if (s.passed === 0) {
     return (
-      <Badge tone="neutral" className={className} tip={`Gates skipped at ${sha7}`}>
+      <Badge tone="neutral" mono ring className={className} tip={`Gates skipped at ${sha7}`}>
         gates skipped
       </Badge>
     );
   }
   return (
-    <Badge tone="green" className={className} tip={`Gates passed at ${sha7} vs ${check.base}`}>
+    <Badge tone="neutral" mono ring className={className} tip={`Gates passed at ${sha7} vs ${check.base}`}>
       gates ok
     </Badge>
   );
