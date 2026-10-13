@@ -28,11 +28,15 @@ export interface CommonOptions {
   token?: string;
 }
 
-/** A user-facing failure: `message` goes to stderr, `exitCode` 1 = domain/HTTP error, 2 = usage or server unreachable. */
+/**
+ * A user-facing failure: `message` goes to stderr, `exitCode` 1 = domain/HTTP error, 2 = usage or server unreachable.
+ * `status` is the HTTP status of a failed request (`apiCall`), so callers can tell a 404 / 409 apart.
+ */
 export class CliError extends Error {
   constructor(
     message: string,
     readonly exitCode: 1 | 2 = 1,
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'CliError';
@@ -69,7 +73,7 @@ export function resolveToken(opts: Pick<CommonOptions, 'token'>, env: CliContext
 }
 
 export interface ApiRequest {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
   agentId?: string;
@@ -119,9 +123,9 @@ export async function apiCall<T>(ctx: CliContext, baseUrl: string, req: ApiReque
   const text = await res.text().catch(() => '');
   if (res.status === 401) {
     const why = req.token ? 'rejected the token' : 'requires a token';
-    throw new CliError(`AWM server at ${baseUrl} ${why}: set AWM_TOKEN or pass --token (the server keeps it in ~/.awm/token)`, 1);
+    throw new CliError(`AWM server at ${baseUrl} ${why}: set AWM_TOKEN or pass --token (the server keeps it in ~/.awm/token)`, 1, 401);
   }
-  if (!res.ok) throw new CliError(errorMessage(res.status, text), 1);
+  if (!res.ok) throw new CliError(errorMessage(res.status, text), 1, res.status);
   if (!text) return undefined as T;
   try {
     return JSON.parse(text) as T;
