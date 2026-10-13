@@ -28,6 +28,7 @@ import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
+import { daysLeftUtc, type SprintsService } from './sprints.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
 
@@ -88,7 +89,7 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
  */
 export function createDigestService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; projects: ProjectsService; changelog: ChangelogService; webhooks: WebhooksService },
+  deps: { activity: ActivityService; projects: ProjectsService; changelog: ChangelogService; webhooks: WebhooksService; sprints: SprintsService },
   config: DigestConfig = {},
 ) {
   const { db } = ctx;
@@ -157,9 +158,27 @@ export function createDigestService(
         inReview: inReviewSection(projectId),
         orphaned: orphanedSection(projectId),
         overdue: overdueSection(projectId, nowMs),
+        ...sprintSections(projectId, since, until, nowMs),
         agents: agentsSection(projectId, since, until, closedAll),
       };
     })();
+  }
+
+  /** Active sprint now and the sprints completed in `[since, until)` (CONTRACT "Project digest"). */
+  function sprintSections(projectId: string, since: string, until: string, nowMs: number): Pick<ProjectDigest, 'activeSprint' | 'completedSprints'> {
+    const all = deps.sprints.list(projectId);
+    const active = all.find((s) => s.state === 'active');
+    // `list` orders completed sprints newest first.
+    const done = all.filter((s) => s.state === 'completed' && s.completedAt && s.completedAt >= since && s.completedAt < until && s.completedStats);
+    return {
+      activeSprint: active
+        ? { name: active.name, startDate: active.startDate, endDate: active.endDate, daysLeft: daysLeftUtc(active.endDate, nowMs), stats: active.stats }
+        : null,
+      completedSprints: {
+        total: done.length,
+        items: done.slice(0, listMax).map((s) => ({ name: s.name, completedAt: s.completedAt!, stats: s.completedStats! })),
+      },
+    };
   }
 
   function blockedSection(projectId: string): ProjectDigest['blocked'] {
