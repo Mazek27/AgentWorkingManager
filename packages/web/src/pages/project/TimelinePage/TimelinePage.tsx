@@ -5,7 +5,7 @@ import { useTasks, useTimeline } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
-import { SessionPanel } from '@/components/timeline/SessionPanel';
+import { SessionCard } from '@/components/timeline/SessionCard';
 import { TimelineChart } from '@/components/timeline/TimelineChart';
 import { TimelineLegend } from '@/components/timeline/TimelineLegend';
 import { TimeTravelScrubber } from '@/components/timeTravel/TimeTravelScrubber';
@@ -20,7 +20,7 @@ import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTim
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
- * legend line, chart card and the selected-session panel below it, then the time-travel slider over the same window.
+ * legend line, chart card, then the selected-session card beside the time-travel card over the same window.
  */
 export function TimelinePage() {
   const { projectId = '' } = useParams();
@@ -79,22 +79,26 @@ export function TimelinePage() {
         <EmptyState title="No agent activity in this range" description="Pick a longer range to see earlier sessions." />
       )}
       {data && win && data.lanes.length > 0 && (
-        <>
-          <Card className="overflow-hidden">
-            <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} keys={keys} active={active} onActiveChange={setActive} />
-          </Card>
-          <SessionPanel
-            lane={activeLane ?? null}
-            session={activeSession ?? null}
-            win={win}
-            projectId={projectId}
-            titles={titles}
-            pinned={!!active?.pinned}
-            onClose={() => setActive(null)}
-          />
-        </>
+        <Card className="overflow-hidden">
+          <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} keys={keys} active={active} onActiveChange={setActive} />
+        </Card>
       )}
-      {data && win && <TimeTravelScrubber projectId={projectId} fromMs={win.fromMs} toMs={win.toMs} />}
+      {data && win && (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          {data.lanes.length > 0 && (
+            <SessionCard
+              lane={activeLane ?? null}
+              session={activeSession ?? null}
+              win={win}
+              projectId={projectId}
+              titles={titles}
+              pinned={!!active?.pinned}
+              onClose={() => setActive(null)}
+            />
+          )}
+          <TimeTravelScrubber projectId={projectId} fromMs={win.fromMs} toMs={win.toMs} />
+        </div>
+      )}
     </div>
   );
 }

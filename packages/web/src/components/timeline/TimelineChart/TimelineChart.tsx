@@ -11,7 +11,7 @@ const labelShift = (left: number) => (left < 5 ? '0' : left > 95 ? '-100%' : '-5
  * Gantt-style lanes (one per agent, the UI lane last) over a time axis: a `200px minmax(0, 1fr)` grid with a 10px
  * gap, 44px lanes with 28px session bars (`SessionBar`) at percentage positions, idle gaps hatched, the red
  * `NowLine` across the lanes. Hover / focus selects a session, click pins it, Esc clears; the selection is
- * controlled by the page, which renders the `SessionPanel` below the chart. `win` is the displayed window (see
+ * controlled by the page, which renders the `SessionCard` below the chart. `win` is the displayed window (see
  * `chartWindow`), `titles` resolves task ids, `keys` maps task ids to keys (`AWM-277`). Markers (diamonds) are
  * drawn only with `showMarkers`.
  */
