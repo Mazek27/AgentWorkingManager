@@ -1157,6 +1157,19 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const sessionId = input.session_id;
   const cwd = input.cwd || process.cwd();
   const identity = projectIdentity(cwd);
+  // Worker mode (README "Worker mode"): `awm worker` pre-registered this session's agent and passes it in
+  // AWM_AGENT_ID. Adopt it (instead of registering `claude-code-<id>`) when the board still knows it.
+  const envId = (process.env.AWM_AGENT_ID || '').trim();
+  if (envId && state.agentId !== envId && sessionId) {
+    const envLive = await agentLiveness(envId);
+    if (envLive === 'live' || envLive === 'error') {
+      const agentName = (process.env.AWM_AGENT_NAME || '').trim() || envId;
+      const projectId = (process.env.AWM_PROJECT_ID || '').trim() || null;
+      saveState(sessionId, { agentId: envId, projectId, agentName });
+      return { status: 'kept', identity, agentId: envId, projectId, agentName, adopted: true };
+    }
+    if (envLive === 'unknown') debug(`AWM_AGENT_ID ${envId} is unknown to the board: registering normally`);
+  }
   const live = liveness ?? (await agentLiveness(state.agentId));
   if (live === 'unreachable') return { status: 'unreachable', identity };
   const kept = { status: 'kept', identity, agentId: state.agentId, projectId: state.projectId, agentName: state.agentName };
