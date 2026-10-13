@@ -37,6 +37,65 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM task_criteria').pluck().get()).toBe(0);
   });
 
+  it('0060_template_task_fields adds task_templates.task_description / criteria / priority / estimate to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0060'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('old', 'p', 'Bug', '["Fix"]', ts, ts);
+
+    const upTo0060 = MIGRATIONS.filter((m) => m.id < '0061');
+    expect(runMigrations(sqlite, upTo0060)).toEqual(['0060_template_task_fields']);
+    expect(runMigrations(sqlite, upTo0060)).toEqual([]);
+
+    const cols = sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number }[];
+    for (const name of ['task_description', 'criteria', 'priority', 'estimate']) {
+      expect(cols.find((c) => c.name === name)).toBeTruthy();
+    }
+    const blank = { task_description: null, criteria: '[]', priority: null, estimate: null };
+    const read = sqlite.prepare('SELECT task_description, criteria, priority, estimate FROM task_templates WHERE id = ?');
+    expect(read.get('old')).toEqual(blank);
+    // An insert that leaves the new columns out (an old server) reads as not set.
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('new', 'p', 'Feature', '["Build"]', ts, ts);
+    expect(read.get('new')).toEqual(blank);
+  });
+
+  it('task_templates rich fields round-trip through drizzle', () => {
+    const { db } = openDb(':memory:');
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.projects).values({ id: 'p', name: 'demo', createdAt: ts, updatedAt: ts }).run();
+    db.insert(schema.taskTemplates)
+      .values({ id: 'a', projectId: 'p', name: 'Bare', subtasks: ['x'], createdAt: ts, updatedAt: ts })
+      .run();
+    db.insert(schema.taskTemplates)
+      .values({
+        id: 'b',
+        projectId: 'p',
+        name: 'Rich',
+        subtasks: ['x'],
+        taskDescription: '## Steps',
+        criteria: ['works offline'],
+        priority: 'p1',
+        estimate: 'M',
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .run();
+    const rows = db.select().from(schema.taskTemplates).all();
+    expect(rows.find((r) => r.id === 'a')).toMatchObject({ taskDescription: null, criteria: [], priority: null, estimate: null });
+    expect(rows.find((r) => r.id === 'b')).toMatchObject({
+      taskDescription: '## Steps',
+      criteria: ['works offline'],
+      priority: 'p1',
+      estimate: 'M',
+    });
+  });
+
   it('the agent_pause_stop migration adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
