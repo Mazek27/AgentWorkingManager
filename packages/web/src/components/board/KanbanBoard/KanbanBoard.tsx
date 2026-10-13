@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
-import type { BoardGroup, Status, TaskRef, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
+import type { BoardGrouping, Status, TaskRef, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
@@ -52,15 +52,17 @@ export function KanbanBoard({
   agents,
   labels,
   milestones,
+  fields,
   workerRuns,
 }: {
   projectId: string;
-  /** Swimlane rows (`?group=`); `none` = the flat board. */
-  group?: BoardGroup;
-  /** Lane titles and order of the swimlane rows (agents / labels / milestones of the project). */
+  /** Swimlane rows (`?group=`, a built-in group or `field:<fieldId>`); `none` = the flat board. */
+  group?: BoardGrouping;
+  /** Lane titles and order of the swimlane rows (agents / labels / milestones / custom fields of the project). */
   agents?: LaneContext['agents'];
   labels?: NonNullable<LaneContext['labels']>;
   milestones?: LaneContext['milestones'];
+  fields?: LaneContext['fields'];
   tasks: TaskWithCounts[];
   /** Open worker run per task id (`runsByTask`): the card shows its phase chip. */
   workerRuns?: ReadonlyMap<string, WorkerCurrentRun>;
@@ -164,6 +166,7 @@ export function KanbanBoard({
           agents={agents}
           labels={labels}
           milestones={milestones}
+          fields={fields}
           columns={columns}
           totals={totals}
           partial={partial}
