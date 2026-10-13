@@ -35,7 +35,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs\"",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       },

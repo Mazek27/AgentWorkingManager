@@ -1,4 +1,5 @@
-// PostToolUse on AWM MCP tools: remember agentId / projectId / current task for this session (and, when the current
+// PostToolUse on AWM MCP tools: remember agentId / projectId / the project's gate settings (`gates`, from
+// register_agent) / current task for this session (and, when the current
 // task is finished, `lastFinishedTask` {id, title, at} for push-gate's PR checks), flag a
 // version check (versionCheckDue) when update_task finishes a task, and record its handoff's open follow-ups
 // (followUpsDue) for the Stop hook. Inside a subagent (`input.agent_id`) the session's current task and identity
@@ -41,6 +42,7 @@ const SESSION_ONLY_KEYS = [
   'agentName',
   'projectId',
   'projectName',
+  'gates',
 ];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -131,6 +133,8 @@ await main(async (input) => {
     patch.agentId = result.agentId;
     patch.projectId = result.projectId;
     patch.projectName = result.projectName;
+    // The project's gate settings (push-gate's fallback when it cannot fetch the project); older servers send none.
+    if (isObj(result.gates)) patch.gates = result.gates;
   } else if (TASK_TOOLS.has(tool) && result && result.id && result.title) {
     if (result.projectId) patch.projectId = result.projectId;
     // done, or in_review (finished, waiting for the human's review: CONTRACT "Review gate").

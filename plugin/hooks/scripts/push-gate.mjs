@@ -3,12 +3,27 @@
 // handoff summary, unconfirmed Definition-of-Done items, a red last test run from test-result). For a PR step
 // without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
 // most 24 h old), so a merge while that task waits in review (`in_review`) is flagged; a `gh pr merge <number|URL>`
-// only when that PR is linked to the task (its `prs`). Default mode "warn": the
-// findings go to Claude as additionalContext; `{"gate": "block"}` in <cwd>/.claude/awm.json denies the command
-// instead. No task, an unreachable server or any error: no output (never blocks). Writes no session state, also
-// in a subagent.
+// only when that PR is linked to the task (its `prs`).
+// Project gates (`Project.gates`, CONTRACT "Gates"): the project is fetched in parallel with the task
+// (`state.projectId`; else after it via `task.projectId`); `state.gates` (session-start / capture-state) stands in
+// when that fetch fails. Only when `gates.enabled` and the step is in `gates.steps`: the static gates (size,
+// protectedPaths, testChange) run on `git diff <base>...HEAD` in the hook's cwd and the command gates (build, test)
+// are checked against `task.gateCheck` (recorded by awm-gate.mjs) for HEAD. With commits ahead of the base the check
+// is recorded (POST /api/tasks/:id/gate-check; the server dedupes identical checks); with none (e.g. `gh pr merge 12`
+// on main) the task's last recorded check decides. Gate findings start with `gate`.
+// Mode: "warn" by default (the findings go to Claude as additionalContext). Denied instead: `{"gate": "block"}` in
+// <cwd>/.claude/awm.json (any finding, as before the gates) or project gates mode "block" (at least one gate finding).
+// Fail-open: no task, an unreachable server or any error: no output (never blocks). Gates off or missing (older
+// server), a failed project fetch, not a git repository, git missing or any git error / timeout: no gate finding.
+// Timing: the fetches take at most 2 s each, the git calls share a ~4 s budget with short per-call timeouts and the
+// record POST gets at most 1 s, all inside an 8.5 s budget (hook timeout 10 s). Writes no session state, also in a
+// subagent.
 import {
+  GATE_SCRIPT_PATH,
+  GATE_STEP_LABELS,
+  agentHeaders,
   api,
+  debug,
   emit,
   gateCommand,
   ghPrMergeTarget,
@@ -19,13 +34,37 @@ import {
   readRepoSettings,
   sessionActor,
 } from './lib.mjs';
+import {
+  GATES,
+  GitError,
+  aheadCount,
+  commandGateFindings,
+  diffStats,
+  gateFindingLines,
+  headSha,
+  isDirty,
+  resolveGateBase,
+  staticGateResults,
+} from './gates.mjs';
 
-const LABEL = { push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' };
+const HOOK_STARTED_AT = Date.now();
+const LABEL = GATE_STEP_LABELS;
 const MAX_TITLES = 3;
-// Two sequential fetches (task, project) must fit the 5 s hook timeout.
+// Task and project are fetched in parallel; a second project fetch only when state.projectId is not the task's.
 const GATE_TIMEOUT_MS = 2000;
 /** How long after finishing a task its PR steps are still checked against it (no current task). */
 const LAST_FINISHED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Everything (fetches, git, the record POST) stays inside this; the hook timeout is 10 s. */
+const HOOK_BUDGET_MS = 8500;
+/** All git calls of one gate evaluation together. */
+const GIT_BUDGET_MS = 4000;
+/** Per git call: a `rev-parse` while resolving the base (up to 7 of them), any other call. */
+const BASE_GIT_TIMEOUT_MS = 400;
+const GIT_CALL_TIMEOUT_MS = 1500;
+const RECORD_TIMEOUT_MS = 1000;
+const DETAIL_MAX = 500;
+const RESULT_STATUSES = new Set(['pass', 'fail', 'skip']);
+const DEFAULT_COMMAND_TIMEOUT_SEC = 600;
 
 /** Findings (short strings) for `kind`. Add new rules here, one `if` each. */
 function gateFindings(kind, task, dodItems, lastTestRun) {
@@ -85,47 +124,190 @@ function recentFinishedTaskId(state) {
   return Number.isFinite(at) && Date.now() - at < LAST_FINISHED_MAX_AGE_MS ? last.id : null;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Project gates
+
+/** `{ok: true, value}` / `{ok: false, error}`: a promise that never rejects. */
+const settle = (promise) => promise.then((value) => ({ ok: true, value }), (error) => ({ ok: false, error }));
+const sha7 = (sha) => String(sha ?? '').slice(0, 7);
+const budgetLeft = () => HOOK_STARTED_AT + HOOK_BUDGET_MS - Date.now();
+
+/** True when the project gates run before `kind`. */
+function gatesApply(gates, kind) {
+  return Boolean(gates && typeof gates === 'object' && gates.enabled === true && Array.isArray(gates.steps) && gates.steps.includes(kind));
+}
+
+/**
+ * Timeout options for the next git call: at most `cap` ms and what is left of the git budget (which also leaves room
+ * for the record POST). Throws GitError when the budget is spent, so the gates are skipped (fail-open).
+ */
+function gitBudget() {
+  const deadline = Math.min(Date.now() + GIT_BUDGET_MS, HOOK_STARTED_AT + HOOK_BUDGET_MS - RECORD_TIMEOUT_MS);
+  return (cap) => {
+    const left = deadline - Date.now();
+    if (left < 50) throw new GitError('gate git budget spent');
+    return { timeoutMs: Math.min(cap, left) };
+  };
+}
+
+/**
+ * The command gate results to record for HEAD `sha`: those of `gateCheck` when it ran on `sha` (a check made on
+ * uncommitted changes counts as failed), else `fail: not run for HEAD <sha7>`. One per configured command gate.
+ */
+function commandResultsFor(gates, gateCheck, sha) {
+  const fresh = Boolean(gateCheck) && typeof gateCheck.sha === 'string' && gateCheck.sha.toLowerCase() === sha && Array.isArray(gateCheck.results);
+  const out = [];
+  for (const g of GATES) {
+    if (g.kind !== 'command' || !g.command(gates)) continue;
+    const r = fresh ? gateCheck.results.find((x) => x && x.gate === g.name) : null;
+    if (!r) out.push({ gate: g.name, status: 'fail', detail: `not run for HEAD ${sha7(sha)}` });
+    else if (gateCheck.dirty === true) out.push({ gate: g.name, status: 'fail', detail: 'ran on uncommitted changes' });
+    else {
+      const status = RESULT_STATUSES.has(r.status) ? r.status : 'fail';
+      out.push({ gate: g.name, status, detail: String(r.detail ?? '').slice(0, DETAIL_MAX) });
+    }
+  }
+  return out;
+}
+
+/** The base branch the gates look for, for a "not found" finding. */
+const baseLabel = (gates) =>
+  typeof gates.baseBranch === 'string' && gates.baseBranch.trim() ? gates.baseBranch.trim() : '(auto: origin/HEAD, origin/main, origin/master, main, master)';
+
+/**
+ * Evaluates the project gates for `kind` in the repository at `cwd`: `{findings, commandFindings, record}` where
+ * `record` is the RecordGateCheckInput body to POST (null: nothing to record). Throws GitError on any git problem
+ * (not a repository, git missing, timeout): the caller skips the gates.
+ */
+function evaluateGates(kind, gates, task, cwd) {
+  const budget = gitBudget();
+  // HEAD first: outside a repository (or without git) this throws, instead of a "base not found" finding.
+  const sha = headSha(cwd, budget(GIT_CALL_TIMEOUT_MS)).toLowerCase();
+  const base = resolveGateBase(cwd, gates.baseBranch, budget(BASE_GIT_TIMEOUT_MS));
+  if (!base) return { findings: [`gate: base branch ${baseLabel(gates)} not found`], commandFindings: 0, record: null };
+  const ahead = aheadCount(cwd, base.ref, budget(GIT_CALL_TIMEOUT_MS));
+  const check = task.gateCheck && typeof task.gateCheck === 'object' ? task.gateCheck : null;
+
+  if (ahead === 0) {
+    // Nothing of this branch to measure (e.g. `gh pr merge 12` from main): the task's last recorded check decides.
+    if (!check) return { findings: ['gate: no gate check recorded for this task'], commandFindings: 0, record: null };
+    if (check.ok === false) {
+      const failed = (Array.isArray(check.results) ? check.results : []).filter((r) => r && r.status === 'fail').map((r) => r.gate);
+      return { findings: [`gate: last check failed at ${sha7(check.sha)}: ${failed.join(', ') || 'unknown gates'}`], commandFindings: 0, record: null };
+    }
+    return { findings: [], commandFindings: 0, record: null };
+  }
+
+  const stats = diffStats(cwd, base.ref, budget(GIT_CALL_TIMEOUT_MS));
+  const dirty = isDirty(cwd, budget(GIT_CALL_TIMEOUT_MS));
+  const staticResults = staticGateResults(gates, stats);
+  const commandFindings = commandGateFindings(gates, check, sha);
+  const results = [...staticResults, ...commandResultsFor(gates, check, sha)];
+  const record =
+    results.length > 0 && /^[0-9a-f]{40}$/.test(sha)
+      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results }
+      : null;
+  return { findings: [...gateFindingLines(staticResults), ...commandFindings], commandFindings: commandFindings.length, record };
+}
+
+/** `run node "<awm-gate.mjs>" --task <id> --agent <agentId> (Bash timeout >= N s)`: how to refresh the command gates. */
+function gateScriptHint(gates, taskId, agentId) {
+  const sec = typeof gates.commandTimeoutSec === 'number' && gates.commandTimeoutSec > 0 ? Math.ceil(gates.commandTimeoutSec) : DEFAULT_COMMAND_TIMEOUT_SEC;
+  const agent = agentId ? ` --agent ${agentId}` : '';
+  return `run node "${GATE_SCRIPT_PATH}" --task ${taskId}${agent} (Bash timeout >= ${sec} s)`;
+}
+
 await main(async (input) => {
   const sessionId = input.session_id;
   const kind = gateCommand(input.tool_input && input.tool_input.command);
   if (!sessionId || !kind) return;
   const state = loadState(sessionId);
-  let { taskId } = sessionActor(input, state);
+  const actor = sessionActor(input, state);
+  let { taskId } = actor;
   // No current task: a PR step may still belong to the task just finished (e.g. waiting in review).
   const fallback = !taskId && kind !== 'push';
   if (fallback) taskId = recentFinishedTaskId(state);
   if (!taskId) return;
 
-  const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { timeoutMs: GATE_TIMEOUT_MS });
+  // The project (gates, Definition of Done) is fetched alongside the task; its failure is handled below.
+  const stateProjectId = typeof state.projectId === 'string' && state.projectId ? state.projectId : null;
+  const fetchProject = (id) => settle(api(`/api/projects/${encodeURIComponent(id)}`, { timeoutMs: GATE_TIMEOUT_MS }));
+  const [task, stateProject] = await Promise.all([
+    api(`/api/tasks/${encodeURIComponent(taskId)}`, { timeoutMs: GATE_TIMEOUT_MS }),
+    stateProjectId ? fetchProject(stateProjectId) : Promise.resolve(null),
+  ]);
   if (!task) return;
   // A merge of a PR named by number / URL is checked against the finished task only when that PR is linked to it.
   if (fallback && kind === 'pr-merge') {
     const target = ghPrMergeTarget(input.tool_input.command);
     if (target && target.arg && !mergeTargetsTask(target.arg, task)) return;
   }
+  const taskProjectId = typeof task.projectId === 'string' && task.projectId ? task.projectId : null;
+  const projectRes = taskProjectId && taskProjectId !== stateProjectId ? await fetchProject(taskProjectId) : stateProject;
   let dodItems = [];
-  if (kind === 'pr-merge' && task.projectId) {
-    const project = await api(`/api/projects/${encodeURIComponent(task.projectId)}`, { timeoutMs: GATE_TIMEOUT_MS });
+  if (kind === 'pr-merge' && taskProjectId) {
+    // As before the gates: a failed project fetch ends a merge gate without output.
+    if (!projectRes.ok) throw projectRes.error;
+    const project = projectRes.value;
     if (project && Array.isArray(project.definitionOfDone)) dodItems = project.definitionOfDone;
   }
+  const project = projectRes && projectRes.ok ? projectRes.value : null;
+  const sameProject = !taskProjectId || !stateProjectId || taskProjectId === stateProjectId;
+  const gates = (project && project.gates) || (sameProject && state.gates) || null;
 
   const findings = gateFindings(kind, task, dodItems, state.lastTestRun);
-  if (findings.length === 0) return;
-  const msg = `AWM gate (${LABEL[kind]}) for task #${task.id} '${task.title}': ${findings.join('; ')}.`;
-  if (readRepoSettings(input.cwd || process.cwd()).gate === 'block') {
-    emit({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: `${msg} (gate: "block" in .claude/awm.json)`,
-      },
-    });
-  } else {
-    emit({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        additionalContext: `${msg} Resolve these or tell the user why it is fine.`,
-      },
-    });
+  const cwd = input.cwd || process.cwd();
+  let gateFound = false;
+  let recording = null;
+  if (gatesApply(gates, kind)) {
+    try {
+      process.env.GIT_OPTIONAL_LOCKS = '0'; // no index refresh lock next to the user's own git command
+      const evaluated = evaluateGates(kind, gates, task, cwd);
+      if (evaluated.findings.length > 0) {
+        gateFound = true;
+        findings.push(...evaluated.findings);
+        if (evaluated.commandFindings > 0) findings.push(gateScriptHint(gates, task.id, actor.agentId));
+      }
+      const timeoutMs = Math.min(RECORD_TIMEOUT_MS, budgetLeft());
+      if (evaluated.record && timeoutMs >= 100) {
+        recording = settle(
+          api(`/api/tasks/${encodeURIComponent(task.id)}/gate-check`, {
+            method: 'POST',
+            body: evaluated.record,
+            headers: agentHeaders(actor.agentId),
+            timeoutMs,
+          }),
+        );
+      }
+    } catch (err) {
+      debug(`gates skipped: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+
+  if (findings.length > 0) {
+    const msg = `AWM gate (${LABEL[kind]}) for task #${task.id} '${task.title}': ${findings.join('; ')}.`;
+    const repoBlock = readRepoSettings(cwd).gate === 'block';
+    const projectBlock = gateFound && gates.mode === 'block';
+    if (repoBlock || projectBlock) {
+      const source = repoBlock ? '(gate: "block" in .claude/awm.json)' : '(gates mode "block" in the project settings)';
+      emit({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: `${msg} ${source}`,
+        },
+      });
+    } else {
+      emit({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext: `${msg} Resolve these or tell the user why it is fine.`,
+        },
+      });
+    }
+  }
+  if (recording) {
+    const res = await recording;
+    if (!res.ok) debug(`gate check not recorded: ${res.error && res.error.message ? res.error.message : String(res.error)}`);
   }
 });
