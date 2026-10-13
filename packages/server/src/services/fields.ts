@@ -7,17 +7,19 @@ import {
   type CustomField,
   type CustomFieldWithCount,
   type DefineFieldInput,
+  type FieldFilterClause,
   type FieldOption,
   type UpdateFieldInput,
 } from '@awm/shared';
 import { customFields, taskFieldValues, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { firstUnusedColor } from './labels.js';
 import type { ProjectsService } from './projects.js';
+import { fieldClauseMatch } from './task-fields.js';
 import { liveTask } from './task-queries.js';
 
 export type FieldsService = ReturnType<typeof createFieldsService>;
@@ -97,6 +99,52 @@ export function createFieldsService(
     err.message = `Field not found: ${name} (${names.length ? `available: ${names.join(', ')}` : 'none defined'})`;
     throw err;
   };
+
+  /**
+   * Resolves the MCP `list_tasks` `fields` filter (by field name, option names, any case; archived fields allowed)
+   * to REST-style clauses. NotFoundError for an unknown field / option, InvalidInputError for an expression the
+   * field's type does not take (CONTRACT "Custom fields").
+   */
+  const filterClausesByName = (
+    projectId: string,
+    byName: Record<string, string | number | boolean | string[]>,
+  ): FieldFilterClause[] =>
+    Object.entries(byName).map(([name, raw]) => {
+      const field = mustGetByName(projectId, name);
+      const bad = (why: string) => new InvalidInputError(`Field ${field.name} (${field.type}): ${why}`);
+      let clause: FieldFilterClause;
+      const word = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined;
+      if (word === 'none' || word === 'any') clause = { fieldId: field.id, op: word };
+      else if (isChoiceFieldType(field.type)) {
+        const refs = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : null;
+        if (!refs || refs.length === 0) throw bad('expected an option name, a list of option names, "none" or "any"');
+        const values = refs.map((ref) => {
+          const opt = field.options.find((o) => o.name.toLowerCase() === ref.trim().toLowerCase());
+          if (!opt) {
+            const err = new NotFoundError('Option', ref);
+            err.message = `Field ${field.name}: unknown option "${ref}" (options: ${field.options.map((o) => o.name).join(', ')})`;
+            throw err;
+          }
+          return opt.id;
+        });
+        clause = { fieldId: field.id, op: 'in', values: [...new Set(values)] };
+      } else if (field.type === 'boolean') {
+        const b = typeof raw === 'boolean' ? raw : word === 'true' ? true : word === 'false' ? false : undefined;
+        if (b === undefined) throw bad('expected true, false, "none" or "any"');
+        clause = { fieldId: field.id, op: 'bool', bool: b };
+      } else if (field.type === 'number' || field.type === 'date') {
+        if (typeof raw === 'number') clause = { fieldId: field.id, op: 'range', min: String(raw), max: String(raw) };
+        else if (typeof raw === 'string' && raw.includes('..')) {
+          const [min = '', max = ''] = raw.split('..').map((x) => x.trim());
+          if ((min === '' && max === '') || max.includes('..')) throw bad('a range needs a lower or an upper bound ("min..max")');
+          clause = { fieldId: field.id, op: 'range', ...(min === '' ? {} : { min }), ...(max === '' ? {} : { max }) };
+        } else if (typeof raw === 'string' && field.type === 'date' && raw.trim() !== '') {
+          clause = { fieldId: field.id, op: 'range', min: raw.trim(), max: raw.trim() };
+        } else throw bad(`expected ${field.type === 'number' ? 'a number or "min..max"' : '"YYYY-MM-DD" or "min..max"'}, "none" or "any"`);
+      } else throw bad('only "none" or "any" are supported');
+      fieldClauseMatch(clause, field); // type / bound validation (throws InvalidInputError)
+      return clause;
+    });
 
   /** Live (not archived) fields of the project in position order. */
   const liveOf = (projectId: string): CustomField[] => listPlain(projectId, false);
@@ -378,6 +426,8 @@ export function createFieldsService(
     getByName,
     /** NotFoundError listing the available names for an unknown name. */
     mustGetByName,
+    /** MCP list_tasks `fields` filter: names -> clauses (see the function). */
+    filterClausesByName,
     /** Live (not archived) fields of the project in position order. */
     liveOf,
     /** Every field of the project (archived included) in position order, without counts (no project check). */

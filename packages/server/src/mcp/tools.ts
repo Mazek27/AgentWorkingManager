@@ -439,7 +439,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
+        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent), due (overdue | soon | none | any) and fields ({"<field name>": "none" | "any" | option name(s) | true/false | "min..max"}, ANDed). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
         'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
@@ -482,6 +482,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               role: input.role,
               parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
               due: input.due,
+              fields: input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
             })
             .map(listItem),
         };

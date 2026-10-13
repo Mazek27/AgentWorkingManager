@@ -2530,6 +2530,13 @@ export const ListTasksInput = z.object({
     .describe(
       'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
     ),
+  fields: z
+    .record(z.string().trim().min(1).max(60), z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(100)).min(1).max(MAX_FIELD_OPTIONS)]))
+    .refine((r) => Object.keys(r).length <= FIELD_FILTER_MAX, { message: `at most ${FIELD_FILTER_MAX} field filters` })
+    .optional()
+    .describe(
+      'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
