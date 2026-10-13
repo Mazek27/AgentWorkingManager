@@ -46,6 +46,11 @@ import {
   ScheduleName,
   SetLabelInput,
   SetMilestoneInput,
+  SetSprintInput,
+  SprintName,
+  SprintRef,
+  CompleteSprintInput,
+  SprintCarryOverSchema,
   SetScheduleInput,
   STATUSES,
   SetTemplateInput,
@@ -59,10 +64,14 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  isChoiceFieldType,
   isDodStatus,
   type DocumentChunk,
   type DodCheck,
   type Question,
+  type TaskDetail,
+  DefineFieldInput,
+  SetFieldValueInput,
   type TaskRef,
   ESTIMATE_SIZES,
   SUBTASK_MODELS,
@@ -72,7 +81,7 @@ import {
   formatMinutes,
 } from '@awm/shared';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
-import { registerAgentResult, type Services } from '../services/index.js';
+import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
 import {
   MCP_LIST_DESCRIPTION_CHARS,
   MCP_TASK_ACTIVITY_LIMIT,
@@ -143,6 +152,10 @@ const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' lo
 /** create_task / create_tasks `labels` (CONTRACT "Labels"). */
 const LABELS_TEXT = 'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
 const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
+/** create_task / create_tasks / update_task `fields` (CONTRACT "Custom fields"). */
+const FIELDS_TEXT =
+  'Custom field values by field name (list_fields / register_agent fields): text, number, YYYY-MM-DD, option name, ' +
+  '[option names], true/false; null clears; only the named fields change.';
 /** `dueDate` of tasks (CONTRACT "Due dates"). */
 const DUE_DATE_TEXT = 'Due date, a calendar date YYYY-MM-DD.';
 /** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
@@ -217,6 +230,13 @@ const scheduleResult = (s: Schedule) => ({
   lastTaskId: s.lastTaskId,
   consecutiveFailures: s.consecutiveFailures,
   lastError: s.lastError,
+});
+
+/** list_tasks input: the shared filters plus `sprint` (a name here; resolved to an id / `none` / `active` for the service). */
+const ListTasksToolInput = ListTasksInput.extend({
+  sprint: SprintRef.optional().describe(
+    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
+  ),
 });
 
 /** Arg name -> the access kind of the id it carries. */
@@ -306,8 +326,10 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services);
-  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions, relations } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations } =
     services;
+  /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
+  const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -391,7 +413,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        return registerAgentResult(agents.register(input), input.protocolVersion);
+        const result = registerAgentResult(agents.register(input), input.protocolVersion);
+        // claimableTasks are list items: no custom field values (get_task has them).
+        return { ...result, claimableTasks: result.claimableTasks.map(({ fields: _f, ...t }) => t) };
       }),
   );
 
@@ -415,15 +439,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
+        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
         'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
-      inputSchema: { ...ListTasksInput.shape, ...agentIdField },
+      inputSchema: { ...ListTasksToolInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
       run(() => {
-        const input = ListTasksInput.parse(rest);
+        const input = ListTasksToolInput.parse(rest);
         touch(agentId);
         const milestone =
           input.milestone === undefined
@@ -431,6 +455,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             : input.milestone.toLowerCase() === 'none'
               ? ('none' as const)
               : milestones.mustGetByName(input.projectId, input.milestone).id;
+        const sprint =
+          input.sprint === undefined
+            ? undefined
+            : ['none', 'active'].includes(input.sprint.toLowerCase())
+              ? (input.sprint.toLowerCase() as 'none' | 'active')
+              : sprints.mustGetByName(input.projectId, input.sprint).id;
         const label =
           input.label === undefined
             ? undefined
@@ -447,6 +477,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               includeArchived: input.includeArchived,
               deleted: input.deleted,
               milestone,
+              sprint,
               label,
               role: input.role,
               parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
@@ -476,7 +507,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -491,10 +522,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
         "template's labels are added). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
-        '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). Returns the task with subtask ids.',
+        '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). ' +
+        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
+        sprint: CreateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+        sprintId: CreateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
         milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
@@ -507,12 +541,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
         parentId: CreateTaskInput.shape.parentId.describe('Id or task key (AWM-12) of the parent task (an epic); same project.'),
         dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
+        fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
     (args) =>
       run(() => {
         const input = CreateTaskInput.parse(args);
-        const detail = trim(tasks.create(input, actorOf(input.agentId)));
+        const detail = trim(tasks.create(input, actorOf(input.agentId)), fields.liveOf(input.projectId));
         const warning = modelWarning(unmodelled(input.subtasks));
         return warning ? { ...detail, modelWarning: warning } : detail;
       }),
@@ -525,7 +560,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels, estimate, parentId, dueDate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, sprint, priority, labels, estimate, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -544,12 +579,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
+              sprint: CreateTasksItem.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+              sprintId: CreateTasksItem.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
               priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
               parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).'),
               dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
+              fields: CreateTasksItem.shape.fields.describe(FIELDS_TEXT),
             }),
           )
           .min(1)
@@ -571,7 +609,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate, parentId, dueDate). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, sprint, priority, labels, estimate, parentId, dueDate, fields). "fields" MERGES custom field values by name (null clears one). "sprint" (a name, or "active"; null = back to the backlog) plans the task into a sprint; a completed sprint is read-only. "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -606,18 +644,21 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ),
         milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
         milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
+        sprint: UpdateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into; null moves it back to the backlog.'),
+        sprintId: UpdateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name. null = backlog.'),
         priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
         parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task (id or task key AWM-12); null makes it top-level.'),
         dueDate: UpdateTaskInput.shape.dueDate.describe(`${DUE_DATE_TEXT} null clears it.`),
+        fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => {
         const input = UpdateTaskInput.parse(rest);
-        const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
+        const detail = trimTask(tasks.update(taskId, input, actorOf(agentId)));
         // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
         const finishing = input.status !== undefined && isDodStatus(input.status);
         const missing = finishing && input.summary === undefined && detail.summary === null;
@@ -653,7 +694,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ taskId, ...rest }) =>
       run(() => {
         const { agentId } = ClaimTaskInput.parse(rest);
-        const detail = trim(tasks.claim(taskId, agentId));
+        const detail = trimTask(tasks.claim(taskId, agentId));
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
         return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId), ...(warning ? { wipWarning: warning } : {}) };
@@ -703,10 +744,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', subtaskId);
           subtasks.restore(subtaskId, actor);
           const detail = tasks.mustGet(taskId);
-          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
         }
         const detail = tasks.restore(taskId, actor);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -731,7 +772,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         const input = CloneTaskInput.parse(rest);
         const detail = tasks.clone(taskId, input, actorOf(agentId));
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -880,7 +921,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         const input = SyncSubtasksInput.parse(rest);
         const before = new Set(tasks.mustGet(taskId).subtasks.map((s) => s.id));
-        const detail = trim(subtasks.sync(taskId, input, actorOf(agentId)));
+        const detail = trimTask(subtasks.sync(taskId, input, actorOf(agentId)));
         // New steps (not there before the sync) that still have no model.
         const warning = modelWarning(detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title));
         return warning ? { ...detail, modelWarning: warning } : detail;
@@ -902,7 +943,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+      run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
   );
 
   register(
@@ -1286,6 +1327,110 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
   );
 
   register(
+    'list_sprints',
+    {
+      title: 'List sprints',
+      description:
+        "Shows the project's sprints (time boxes: planned / active / completed) with progress (done vs total tasks, estimate minutes) " +
+        'and the velocity of completed sprints. Pass a name as list_tasks / create_task / update_task sprint. Returns ' +
+        '{ sprints: [{ name, state, goal, startDate, endDate, daysLeft (active only), stats }], velocity: { completedSprints, averageDoneMinutes } } ' +
+        '(completed: the newest 5).',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const all = sprints.list(projectId);
+        const nowMs = Date.now();
+        const shown = [...all.filter((s) => s.state !== 'completed'), ...all.filter((s) => s.state === 'completed').slice(0, 5)];
+        const velocity = sprints.velocity(projectId);
+        return {
+          sprints: shown.map((s) => ({
+            name: s.name,
+            state: s.state,
+            goal: s.goal,
+            startDate: s.startDate,
+            endDate: s.endDate,
+            ...(s.state === 'active' ? { daysLeft: daysLeftUtc(s.endDate, nowMs) } : {}),
+            stats: s.stats,
+          })),
+          velocity: { completedSprints: velocity.sprints.length, averageDoneMinutes: velocity.averageDoneMinutes },
+        };
+      }),
+  );
+
+  register(
+    'set_sprint',
+    {
+      title: 'Set sprint',
+      description:
+        'Creates a sprint by name (case-insensitive), or updates the goal / dates of the existing planned or active one (omitted fields are kept); ' +
+        'dates are YYYY-MM-DD and default to a 14-day box from today. start: true starts it (one sprint per project is active; ' +
+        'starting another fails). Only when the user asks. Returns { name, state, goal, startDate, endDate, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: SprintName.describe('Sprint name, e.g. "Sprint 12" (unique per project, case-insensitive; not none / active / backlog).'),
+        goal: SetSprintInput.shape.goal.describe('What the sprint is for; null clears it, omitted keeps it.'),
+        startDate: SetSprintInput.shape.startDate.describe('YYYY-MM-DD; omitted keeps it (new sprint: today).'),
+        endDate: SetSprintInput.shape.endDate.describe('YYYY-MM-DD, not before startDate; omitted keeps it (new sprint: 14 days box).'),
+        start: SetSprintInput.shape.start.describe('true starts the sprint (planned -> active).'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetSprintInput.parse(rest);
+        const { sprint, created } = sprints.upsertByName(input, actorOf(agentId));
+        return {
+          name: sprint.name,
+          state: sprint.state,
+          goal: sprint.goal,
+          startDate: sprint.startDate,
+          endDate: sprint.endDate,
+          created,
+        };
+      }),
+  );
+
+  register(
+    'complete_sprint',
+    {
+      title: 'Complete sprint',
+      description:
+        'Completes a sprint (default: the active one) and decides what happens to its open tasks: openTasks "backlog" moves them to the ' +
+        'backlog, "keep" leaves them in the (now read-only) sprint, "move" moves them to the planned sprint toSprint. Only when the user asks. ' +
+        'Returns { name, stats, moved (count of tasks moved out), toSprint (name or null) }.',
+      inputSchema: {
+        ...projectIdField,
+        name: SprintName.optional().describe('Sprint to complete; omitted = the active sprint.'),
+        openTasks: SprintCarryOverSchema.describe('What to do with the open (not done) tasks: backlog | keep | move.'),
+        toSprint: SprintRef.optional().describe('Name of the planned sprint to move the open tasks to; required for openTasks "move".'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, name, openTasks, toSprint, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const sprint = name === undefined ? sprints.active(projectId) : sprints.mustGetByName(projectId, name);
+        if (!sprint) {
+          const err = new NotFoundError('Sprint', 'active');
+          err.message = 'No active sprint in this project (pass name)';
+          throw err;
+        }
+        if (openTasks === 'move' && toSprint === undefined) throw new InvalidInputError('toSprint is required when openTasks is move');
+        const target = toSprint === undefined ? undefined : sprints.mustGetByName(projectId, toSprint);
+        const input = CompleteSprintInput.parse({ openTasks, ...(target ? { toSprintId: target.id } : {}) });
+        const result = sprints.complete(sprint.id, input, actorOf(agentId));
+        return {
+          name: result.sprint.name,
+          stats: result.sprint.completedStats ?? result.sprint.stats,
+          moved: result.moved.length,
+          toSprint: target?.name ?? null,
+        };
+      }),
+  );
+
+  register(
     'list_schedules',
     {
       title: 'List schedules',
@@ -1422,6 +1567,83 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: labels.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  register(
+    'list_fields',
+    {
+      title: 'List fields',
+      description:
+        "Shows the project's custom fields (typed values on tasks). Set values with create_task / create_tasks / update_task " +
+        'fields: {name: value}; choice values by option name. Returns { fields }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          fields: fields.liveOf(projectId).map((f) => ({
+            name: f.name,
+            type: f.type,
+            required: f.required,
+            onCard: f.onCard,
+            inList: f.inList,
+            filterable: f.filterable,
+            ...(isChoiceFieldType(f.type) ? { options: f.options.map((o) => o.name) } : {}),
+          })),
+        };
+      }),
+  );
+
+  register(
+    'define_field',
+    {
+      title: 'Define field',
+      description:
+        'Creates a project custom field by name (case-insensitive), or changes the flags of the existing one (omitted values ' +
+        'keep it; its type cannot change). A new field needs type (text, number, boolean, date, choice, multi_choice) and, for ' +
+        'choice types, options. Options are added, never removed. Only when the user asks to define a field. ' +
+        'Returns { name, type, options, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: DefineFieldInput.shape.name.describe('Field name (unique per project, case-insensitive).'),
+        type: DefineFieldInput.shape.type.describe('text | number | boolean | date | choice | multi_choice (required for a new field).'),
+        options: DefineFieldInput.shape.options.describe('Option names to add (choice / multi_choice only).'),
+        required: DefineFieldInput.shape.required.describe('true: create_task must give a value.'),
+        onCard: DefineFieldInput.shape.onCard.describe('Show the value on Board cards.'),
+        inList: DefineFieldInput.shape.inList.describe('Show the value in List rows.'),
+        filterable: DefineFieldInput.shape.filterable.describe('Offer a filter control in the UI.'),
+        archived: DefineFieldInput.shape.archived.describe('true archives the field (hidden, values kept), false restores it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = DefineFieldInput.parse(rest);
+        const { field, created } = fields.defineByName(input, actorOf(agentId));
+        return { name: field.name, type: field.type, options: field.options.map((o) => o.name), created };
+      }),
+  );
+
+  register(
+    'set_field',
+    {
+      title: 'Set field value',
+      description:
+        'Sets one custom field value on one task by field name (list_fields): text, number, YYYY-MM-DD, option name, ' +
+        '[option names] for multi_choice, true/false; value null clears it. Same as update_task fields. Returns the task (as update_task).',
+      inputSchema: {
+        taskId: Id,
+        name: SetFieldValueInput.shape.name.describe('Field name (case-insensitive).'),
+        value: SetFieldValueInput.shape.value.describe('The value; null clears it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetFieldValueInput.parse(rest);
+        return trimTask(tasks.setFieldValue(input.taskId, input.name, input.value, actorOf(agentId)));
+      }),
   );
 
   register(

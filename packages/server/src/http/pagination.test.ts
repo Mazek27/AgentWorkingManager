@@ -260,12 +260,21 @@ describe('GET /api/projects/:id/tasks/index', () => {
     services.tasks.update(arch.id, { archived: true });
     const del = services.tasks.create({ projectId: p.id, title: 'E' });
     services.tasks.delete(del.id);
+    const lz = services.labels.create(p.id, { name: 'zeta' });
+    const la = services.labels.create(p.id, { name: 'alpha' });
+    const ms = services.milestones.create(p.id, { name: 'M1' });
+    const b = services.tasks.list(p.id).find((t) => t.title === 'B')!;
+    const c = services.tasks.list(p.id).find((t) => t.title === 'C')!;
+    services.tasks.update(b.id, { labelIds: [lz.id, la.id] });
+    services.tasks.update(c.id, { milestoneId: ms.id });
     services.questions.ask(a.id, { question: '?' }, { agentId: agent.id });
     services.agents.sweepStale(1, Date.now() + 60_000);
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null });
+    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, labelIds: [] });
+    expect(index.tasks[1]).toMatchObject({ title: 'B', milestoneId: null, labelIds: [la.id, lz.id] });
+    expect(index.tasks[2]).toMatchObject({ title: 'C', milestoneId: ms.id, labelIds: [] });
     expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
 
     const withArchived = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index?includeArchived=true`));

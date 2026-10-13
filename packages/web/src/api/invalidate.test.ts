@@ -49,6 +49,16 @@ describe('invalidateForEvent: milestones', () => {
   });
 });
 
+describe('invalidateForEvent: sprints', () => {
+  it('sprint.changed refreshes the sprints and the task lists; task.changed refreshes the sprint stats', () => {
+    const bySprint = invalidatedBy({ type: 'sprint.changed', projectId: 'p' });
+    expect(bySprint).toContainEqual(['sprints', 'p']);
+    expect(bySprint).toContainEqual(['tasks', 'p']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['sprints', 'p']);
+    expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['sprints', 'p']);
+  });
+});
+
 describe('invalidateForEvent: schedules', () => {
   it('schedule.changed refreshes the schedules; template / milestone changes too (they show by name)', () => {
     expect(invalidatedBy({ type: 'schedule.changed', projectId: 'p' })).toContainEqual(['schedules', 'p']);
@@ -81,6 +91,15 @@ describe('invalidateForEvent: labels', () => {
     ]);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).toContainEqual(['labels', 'p']);
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['labels', 'p']);
+  });
+});
+
+describe('invalidateForEvent: fields', () => {
+  it('field.changed refreshes both field list variants of the project; the prefix covers them', () => {
+    expect(invalidatedBy({ type: 'field.changed', projectId: 'p' })).toEqual([['fields', 'p']]);
+    const prefix = keys.fields('p');
+    expect(keys.fieldsList('p', true).slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.fieldsList('p', false).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 
@@ -170,6 +189,20 @@ describe('invalidateForEvent: note entries and documents', () => {
     expect(keys.noteEntries('t')).toEqual(['note-entries', 't']);
     expect(keys.documents('t')).toEqual(['documents', 't']);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
+  });
+});
+
+describe('invalidateForEvent: watchers and notifications', () => {
+  it('watchers.changed refreshes the task watcher list only', () => {
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([['task', 't', 'watchers']]);
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p' })).toEqual([]);
+  });
+
+  it('notification.changed refreshes the feed and settings through one prefix', () => {
+    expect(invalidatedBy({ type: 'notification.changed', projectId: 'p', userId: 'u' })).toEqual([['notifications']]);
+    expect(keys.notificationFeed(true).slice(0, 1)).toEqual([...keys.notifications()]);
+    expect(keys.notificationSettings().slice(0, 1)).toEqual([...keys.notifications()]);
+    expect(keys.taskWatchers('t').slice(0, 2)).toEqual([...keys.task('t')]);
   });
 });
 

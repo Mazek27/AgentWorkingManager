@@ -7,6 +7,7 @@ import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card } from '@/components/ui/Card';
+import { InvitesSection } from '@/components/invites/InvitesSection';
 import { AddUserForm } from '@/components/users/AddUserForm';
 import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
@@ -53,6 +54,7 @@ export function UsersPage() {
       {issued && (
         <LoginLinkCard name={issued.user.name} url={loginUrl(window.location.origin, issued.loginPath)} onDismiss={() => setIssued(null)} />
       )}
+      <InvitesSection />
       {users.isPending && <Loading />}
       <MutationError error={users.error} />
       {!users.isPending && !users.error && list.length === 0 && (

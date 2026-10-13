@@ -2,13 +2,16 @@ import { Hono } from 'hono';
 import {
   ArchiveDoneInput,
   CreateDecisionInput,
+  CreateFieldInput,
   CreateLabelInput,
   CreateViewInput,
   UpdateViewInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateSprintInput,
   CreateScheduleInput,
   ListDecisionsQuery,
+  ListFieldsQuery,
   CreateTasksBody,
   BulkDeleteTasksInput,
   BulkUpdateTasksInput,
@@ -124,6 +127,14 @@ export function projectRoutes(s: Services) {
     return c.json(s.milestones.page(c.req.param('id'), query));
   });
 
+  /** Sprints of the project with stats: active, planned, completed (CONTRACT "Sprints"). */
+  app.get('/:id/sprints', (c) => c.json(s.sprints.list(c.req.param('id'))));
+
+  app.post('/:id/sprints', async (c) => {
+    const input = await parseBody(c, CreateSprintInput);
+    return c.json(s.sprints.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.post('/:id/milestones', async (c) => {
     const input = await parseBody(c, CreateMilestoneInput);
     return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
@@ -146,6 +157,14 @@ export function projectRoutes(s: Services) {
   });
 
   /** Labels of the project, by name, with live task counts (CONTRACT "Labels"). */
+  /** Custom field definitions of the project in position order (CONTRACT "Custom fields"). */
+  app.get('/:id/fields', (c) => c.json(s.fields.list(c.req.param('id'), parseQuery(c, ListFieldsQuery))));
+
+  app.post('/:id/fields', async (c) => {
+    const input = await parseBody(c, CreateFieldInput);
+    return c.json(s.fields.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.get('/:id/labels', (c) => c.json(s.labels.list(c.req.param('id'))));
 
   app.post('/:id/labels', async (c) => {

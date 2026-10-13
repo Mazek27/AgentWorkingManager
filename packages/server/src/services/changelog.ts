@@ -5,12 +5,14 @@ import {
   type ActivityType,
   type ChangelogEntry,
   type ChangelogSummarySource,
+  type CustomField,
   type ProjectChangelog,
 } from '@awm/shared';
-import { activity, noteEntries, subtasks, tasks } from '../db/schema.js';
+import { activity, customFields, noteEntries, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import { taskCompletions } from './metrics.js';
 import type { ProjectsService } from './projects.js';
+import { fieldValuesByTask, namedFieldValues } from './task-fields.js';
 import { liveTask, parseSummary, queryTasks } from './task-queries.js';
 
 /** Truncates to `max` chars, ending in "…". */
@@ -123,7 +125,16 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         .where(and(candidates, isNull(noteEntries.subtaskId)))
         .orderBy(asc(noteEntries.createdAt), asc(sql`${noteEntries}.rowid`))
         .all();
-      return { project, done, extras, rows, doneSubtasks, lastEntries };
+      // Custom field values (live fields, every one, not only the card / row ones) for the portable `fields`.
+      const liveFields = db
+        .select()
+        .from(customFields)
+        .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt)))
+        .orderBy(asc(customFields.position), asc(customFields.id))
+        .all()
+        .map((f) => ({ ...f, options: f.options ?? [] }) as CustomField);
+      const fieldValues = liveFields.length > 0 ? fieldValuesByTask(db, candidates!, 'all') : new Map();
+      return { project, done, extras, rows, doneSubtasks, lastEntries, liveFields, fieldValues };
     })();
 
     const completions = taskCompletions({ rows: data.rows, tasks: data.done });
@@ -143,6 +154,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
       if (range.since !== null && completedAt < range.since) continue;
       if (range.until !== null && completedAt > range.until) continue;
       const extra = extras.get(t.id);
+      const fields = namedFieldValues(data.liveFields, data.fieldValues.get(t.id));
       const handoff = parseSummary(extra?.summary);
       let summary: string | null = null;
       let summarySource: ChangelogSummarySource | null = null;
@@ -166,6 +178,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         openSubtasks: t.subtaskCounts.total - t.subtaskCounts.done,
         archived: t.archivedAt !== null,
         dueDate: t.dueDate,
+        ...(Object.keys(fields).length > 0 ? { fields } : {}),
         ...(opts.includeSubtasks ? { subtasks: subsByTask.get(t.id) ?? [] } : {}),
       });
     }
