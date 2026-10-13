@@ -345,6 +345,55 @@ describe('hybrid search', () => {
     expect((await hybrid(key, { limit: 1 })).results).toHaveLength(1);
   });
 
+  it('narrow filters run inside the KNN: 300 closer docs outside the filter do not hide the 3 inside it', async () => {
+    const { project, actor } = setup();
+    const { project: other } = svc.agents.register({ name: 'bob', project: 'other' });
+    // Found only by the vectors: no doc shares a word with the query.
+    const task = svc.tasks.create({ projectId: project.id, title: 'Alpha' });
+    const adr = svc.decisions.create(project.id, { title: 'Beta', decision: 'Gamma' }, actor);
+    const msg = svc.messages.post({ projectId: project.id, text: 'Delta' }, actor);
+    putVec('task', task.id, v(1, 0.3, 0, 0));
+    putVec('decision', adr.id, v(1, 0.35, 0, 0));
+    putVec('message', msg.id, v(1, 0.4, 0, 0));
+    sqlite.transaction(() => {
+      for (let i = 0; i < 300; i++) {
+        const noise = svc.tasks.create({ projectId: other.id, title: `Noise ${i}` });
+        putVec('task', noise.id, v(1, i / 10_000, 0, 0)); // all nearer the query than the three above
+      }
+    })();
+    stubQuery(v(1, 0, 0, 0));
+    const ids = async (extra: Record<string, unknown>, visible?: Set<string>) => {
+      const res = await hybrid('semantic', extra, visible);
+      expect(res.mode).toBe('hybrid');
+      return res.results.map((h) => `${h.kind}:${h.id}`).sort();
+    };
+    const mine = [`decision:${adr.id}`, `message:${msg.id}`, `task:${task.id}`];
+
+    expect(await ids({ limit: 50 })).not.toContain(`task:${task.id}`); // unfiltered: the 50 nearest are all noise
+    expect(await ids({ projectId: project.id })).toEqual(mine);
+    expect(await ids({}, new Set([project.id]))).toEqual(mine);
+    expect(await ids({ kinds: 'decision,message' })).toEqual([`decision:${adr.id}`, `message:${msg.id}`]);
+    expect(await ids({ projectId: other.id, kinds: 'decision' })).toEqual([]); // nothing passes: no KNN at all
+
+    // A filtered set above the prefilter threshold tries the table's nearest first, and runs inside the filter only
+    // when too few of them pass.
+    const wide = createSearchService({ db: { $client: sqlite } } as unknown as Parameters<typeof createSearchService>[0], {
+      embedQuery: async () => v(1, 0, 0, 0),
+      prefilterMax: 0,
+    });
+    const prepare = vi.spyOn(sqlite, 'prepare');
+    const within = () => prepare.mock.calls.filter(([sql]) => sql.includes('doc_id IN')).length;
+    const wideIds = async (extra: Record<string, unknown>) =>
+      (await wide.searchHybrid(SearchQuery.parse({ q: 'semantic', mode: 'hybrid', ...extra }))).results.map((h) => `${h.kind}:${h.id}`).sort();
+    expect(await wideIds({ projectId: project.id })).toEqual(mine); // none of the nearest 200 is in A: second KNN
+    expect(within()).toBe(1);
+    const noise = await wideIds({ projectId: other.id, limit: 50 }); // 200 of 200 pass: the first KNN is exact
+    expect(noise).toHaveLength(50);
+    expect(within()).toBe(1);
+    expect(noise).toEqual(await ids({ projectId: other.id, limit: 50 })); // same as the KNN inside the filter
+    expect(within()).toBe(2);
+  });
+
   it('falls back to fts when there is no usable query vector, and never throws', async () => {
     const { project } = setup();
     const t = svc.tasks.create({ projectId: project.id, title: 'Fallback badger' });
