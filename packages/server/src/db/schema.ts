@@ -846,6 +846,20 @@ export const taskWatchers = sqliteTable(
   ],
 );
 
+/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due dates", Notifications). */
+export const taskDueNotifications = sqliteTable(
+  'task_due_notifications',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    state: text('state').notNull(),
+    dueDate: text('due_date').notNull(),
+    notifiedAt: text('notified_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.state, t.dueDate] })],
+);
+
 /**
  * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
  * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).

@@ -153,10 +153,10 @@ describe('invalidateForEvent: trash', () => {
 describe('invalidateForEvent: webhooks', () => {
   it('webhook.changed refreshes the project list of webhooks and every delivery log of that webhook', () => {
     const calls = invalidatedBy({ type: 'webhook.changed', projectId: 'p', webhookId: 'w' });
-    expect(calls).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['webhookDeliveries', 'w']]);
+    expect(calls).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings'], ['webhookDeliveries', 'w']]);
     const prefix = keys.webhookDeliveries('w');
     expect(keys.webhookDeliveriesFor('w', 'failed').slice(0, prefix.length)).toEqual([...prefix]);
-    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings']]);
+    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings']]);
   });
 });
 

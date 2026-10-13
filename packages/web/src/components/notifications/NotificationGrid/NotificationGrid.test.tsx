@@ -25,6 +25,9 @@ describe('NotificationGrid', () => {
     expect(html).toContain('aria-label="Task done via Webhook"');
     expect(html).toContain('aria-label="Task done: which tasks"');
     expect(html).not.toContain('aria-label="Agent went stale: which tasks"');
+    expect(html).toContain('data-kind="due"');
+    expect(html).toContain('aria-label="Task due soon or overdue via In-app"');
+    expect(html).toContain('aria-label="Task due soon or overdue: which tasks"');
   });
 
   it('checks the channels of the value and disables an unavailable column with its tip', () => {

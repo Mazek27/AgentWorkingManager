@@ -632,6 +632,14 @@ export const DueDate = z.iso.date();
  * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
  */
 export const DUE_SOON_DAYS = 2;
+/**
+ * Overdue notifications only go out for tasks whose due date is at most this many days in the past, so long-overdue
+ * tasks never burst on the first deploy of the scanner.
+ */
+export const DUE_OVERDUE_NOTIFY_LOOKBACK_DAYS = 7;
+/** The states of the due-notification dedupe table (`task_due_notifications.state`). */
+export const DUE_NOTIFY_STATES = ['soon', 'overdue'] as const;
+export type DueNotifyState = (typeof DUE_NOTIFY_STATES)[number];
 
 const DUE_DAY_MS = 86_400_000;
 /** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
@@ -1255,6 +1263,10 @@ export const ACTIVITY_TYPES = [
    * (taskId null): a task import (`POST /api/projects/:id/import`) was written.
    */
   'project.imported',
+  // Due notifications (CONTRACT "Due dates", Notifications): written by the server's due scanner, no actor.
+  // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
+  'task.due_soon',
+  'task.overdue',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
