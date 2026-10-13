@@ -73,6 +73,10 @@ describe('task rows', () => {
     expect(rows[1].text).toBe('      ████████░░ 6/8 subtasks · ?1 question · stale in 11 min · inbox 3')
     expect(rows[1].tone).toBe('normal')
   })
+  it('uses subtaskCounts.total from the board and does not double count it', () => {
+    const t = { ...task, subtaskCounts: { total: 8, todo: 1, in_progress: 1, done: 6, blocked: 0 } }
+    expect(V.taskRows(board({ task: t }), NOW, 80)[1].text).toContain('6/8 subtasks')
+  })
   it('no task', () => {
     expect(V.taskRows(null, NOW, 80)).toEqual([{ text: 'Task  no AWM task claimed', tone: 'dim' }])
     expect(texts(V.taskRows(board({ task: undefined }), NOW, 80))).toEqual(['Task  no AWM task claimed'])
