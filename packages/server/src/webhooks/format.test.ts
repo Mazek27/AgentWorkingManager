@@ -79,6 +79,22 @@ describe('project.restored', () => {
   });
 });
 
+describe('summaryLine (task.relations_changed)', () => {
+  const rel = (data: Record<string, unknown>) => summaryLine(env({ event: 'task.relations_changed', data }));
+  const change = (relation: string) => ({ taskId: 't2', title: 'Login bug', relation });
+
+  it('names a single change and counts several', () => {
+    expect(rel({ added: [change('duplicates')], removed: [] })).toBe('awm: claude-code marked task "Fix login" as duplicate of "Login bug"');
+    expect(rel({ added: [change('duplicatedBy')], removed: [] })).toBe('awm: claude-code marked "Login bug" as duplicate of task "Fix login"');
+    expect(rel({ added: [change('relates')], removed: [] })).toBe('awm: claude-code related task "Fix login" to "Login bug"');
+    expect(rel({ added: [], removed: [change('relates')] })).toBe('awm: claude-code removed the relation between task "Fix login" and "Login bug"');
+    expect(rel({ added: [change('relates'), change('relates')], removed: [change('relates')] })).toBe(
+      'awm: claude-code changed the relations of task "Fix login" (+2, -1)',
+    );
+    expect(rel({})).toBe('awm: claude-code changed the relations of task "Fix login" (+0, -0)');
+  });
+});
+
 describe('summaryLine (decisions)', () => {
   const d = (event: WebhookEnvelope['event'], data: Record<string, unknown>) =>
     summaryLine(env({ event, task: null, data: { number: 3, title: 'Use SQLite', ...data } }));

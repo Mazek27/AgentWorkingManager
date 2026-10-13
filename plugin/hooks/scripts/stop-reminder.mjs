@@ -9,13 +9,18 @@
 // lib/transcript-digest.mjs): the quiet-task reminder then fires only after edits or commits without an AWM call
 // and names the files and the current step, edits without an in_progress subtask get a reminder once per task,
 // and the handoff reminder mentions edits made after the last commit. No digest (no transcript, a subagent, a read
-// error) keeps the time-only rules.
+// error) keeps the time-only rules. Pause / stop (CONTRACT "Agent pause and stop", from the heartbeat answer): a
+// paused agent gets no reminders (it may idle); on a stop request the hook releases the agent's open tasks with a
+// note, acknowledges the request (POST /api/agents/:id/stop-ack) and never blocks.
 import {
   ApiError,
   FINISHED_STATUSES,
+  agentHeaders,
   agentLiveness,
   api,
+  debug,
   emit,
+  heartbeatControl,
   inbox,
   installedPluginVersion,
   isUnknownAgent,
@@ -26,6 +31,7 @@ import {
   pluginVersion,
   pruneLocks,
   readTurn,
+  rememberControl,
   saveState,
   versionChanges,
 } from './lib.mjs';
@@ -252,11 +258,49 @@ async function followUpReason(sessionId, state, live) {
   );
 }
 
+/**
+ * A human asked the agent to stop: release its open tasks (with a note naming the reason) and acknowledge the
+ * request with the released ids. Errors are logged by main() and leave the request for the next Stop.
+ */
+async function windDown(state, control) {
+  const agentId = state.agentId;
+  let projectId = state.projectId;
+  if (!projectId) projectId = (await api(`/api/agents/${encodeURIComponent(agentId)}`)).projectId;
+  const open = await api(
+    `/api/projects/${encodeURIComponent(projectId)}/tasks?agent=${encodeURIComponent(agentId)}&status=todo,in_progress,blocked`,
+  );
+  const note = `Stopped by a human on the board${control.stopReason ? `: ${control.stopReason}` : ''}. Released by the AWM plugin's Stop hook.`;
+  const released = [];
+  for (const task of Array.isArray(open) ? open : []) {
+    try {
+      await api(`/api/tasks/${encodeURIComponent(task.id)}/release`, { method: 'POST', headers: agentHeaders(agentId), body: { note } });
+      released.push(task.id);
+    } catch (err) {
+      debug(`release ${task.id} failed: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+  await api(`/api/agents/${encodeURIComponent(agentId)}/stop-ack`, {
+    method: 'POST',
+    headers: agentHeaders(agentId),
+    body: { releasedTaskIds: released },
+  });
+  return released;
+}
+
 await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
   // Every turn end keeps this session's agent live (AWM marks silent agents stale). Side effect only.
   const live = await agentLiveness(state.agentId);
+  const control = state.agentId ? heartbeatControl(state.agentId) : undefined;
+  if (sessionId && control !== undefined) rememberControl(sessionId, state.agentId, control);
+  if (control && control.stopRequested && !input.agent_id) {
+    const released = await windDown(state, control);
+    if (released.includes(state.taskId)) saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
+    rememberControl(sessionId, state.agentId, control.paused ? { ...control, stopRequested: false, stopReason: null } : null);
+    return; // never block a stop
+  }
+  if (control && control.paused) return; // paused: no reminders, the agent may idle
   if (input.stop_hook_active === true) return; // already continuing because of a Stop hook: never loop
   if (!sessionId) return;
   pruneLocks();
