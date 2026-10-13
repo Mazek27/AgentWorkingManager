@@ -16,6 +16,9 @@ import {
   ScheduleRunResultSchema,
   ProjectDigestSchema,
   ProjectDigestSettingsSchema,
+  ReviewReportSchema,
+  ReviewSettingsSchema,
+  RunReviewResultSchema,
   ScheduleSchema,
   SearchResultSchema,
   ServerEventSchema,
@@ -2319,6 +2322,49 @@ describe('GET /api/projects/:id/export', () => {
     expect((await bad('since=2026-03-02&until=2026-03-01')).status).toBe(400);
     expect((await bad('includeArchived=maybe')).status).toBe(400);
     expect((await bad('since=2026-03-01&until=2026-03-01')).status).toBe(200);
+  });
+});
+
+describe('board review over REST', () => {
+  it('GET /review: json, md, overrides, no-store; 400 bad query, 404 unknown project', async () => {
+    const p = await createProject();
+    services.tasks.create({ projectId: p.id, title: 'Thin todo' });
+    const res = await app.request(`/api/projects/${p.id}/review`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const r = ReviewReportSchema.parse(await res.json());
+    expect(r.counts.thin_todo).toBe(1);
+    const over = ReviewReportSchema.parse(await (await app.request(`/api/projects/${p.id}/review?staleDays=7&duplicateThreshold=0.9`)).json());
+    expect(over.settings).toMatchObject({ staleDays: 7, duplicateThreshold: 0.9, minSteps: 2 });
+    const md = await app.request(`/api/projects/${p.id}/review?format=md`);
+    expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(await md.text()).toContain('## Thin todo (1)');
+    for (const bad of ['staleDays=0', 'minSteps=11', 'duplicateThreshold=0.4', 'format=xml', 'questionDays=abc']) {
+      expect((await app.request(`/api/projects/${p.id}/review?${bad}`)).status, bad).toBe(400);
+    }
+    expect((await app.request('/api/projects/nope/review')).status).toBe(404);
+  });
+
+  it('review-settings: defaults, PUT 200 (400 bad body), GET, DELETE 204; POST /review/run', async () => {
+    const p = await createProject();
+    expect(ReviewSettingsSchema.parse(await (await app.request(`/api/projects/${p.id}/review-settings`)).json())).toMatchObject({ enabled: false, createdAt: null });
+    const put = await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: true, cron: '0 9 * * 1', staleDays: 5 }));
+    expect(put.status).toBe(200);
+    expect(ReviewSettingsSchema.parse(await put.json())).toMatchObject({ enabled: true, cron: '0 9 * * 1', staleDays: 5, nextRunAt: expect.any(String) });
+    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: true, cron: '61 * * * *' }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { staleDays: 5 }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: false, duplicateThreshold: 2 }))).status).toBe(400);
+    services.tasks.create({ projectId: p.id, title: 'Thin todo' });
+    const run = await app.request(`/api/projects/${p.id}/review/run`, json('POST'));
+    expect(run.status).toBe(200);
+    const body = RunReviewResultSchema.parse(await run.json());
+    expect(body.report.total).toBe(1);
+    expect(body.messageId).toEqual(expect.any(String));
+    expect(((await (await app.request(`/api/projects/${p.id}/review-settings`)).json()) as { lastResult: { total: number } }).lastResult.total).toBe(1);
+    expect((await app.request(`/api/projects/${p.id}/review-settings`, { method: 'DELETE' })).status).toBe(204);
+    expect(await (await app.request(`/api/projects/${p.id}/review-settings`)).json()).toMatchObject({ createdAt: null, lastResult: null });
+    expect((await app.request('/api/projects/nope/review-settings')).status).toBe(404);
+    expect((await app.request('/api/projects/nope/review/run', json('POST'))).status).toBe(404);
   });
 });
 

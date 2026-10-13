@@ -11,7 +11,8 @@ import {
 
 describe('agent-types', () => {
   it('exports the light and tool-less agent types', () => {
-    expect(LIGHT_AGENT_TYPES).toEqual(['awm:inbox-digest', 'awm:test-runner']);
+    expect(LIGHT_AGENT_TYPES).toEqual(['awm:inbox-digest', 'awm:test-runner', 'awm:board-review']);
+    expect(lightAgentType('board-review')).toBe('awm:board-review');
     expect(INBOX_DIGEST_AGENT_TYPE).toBe('awm:inbox-digest');
     expect(TOOLLESS_AGENT_TYPES).toEqual(['claude-code-guide', 'statusline-setup']);
   });

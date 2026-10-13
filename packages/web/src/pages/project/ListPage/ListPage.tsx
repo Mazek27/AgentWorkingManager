@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMoveTask, useProjectQuestions } from '@/api/queries';
+import { useMoveTask, useProjectQuestions, useSprints } from '@/api/queries';
 import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LoadMore } from '@/components/common/LoadMore';
@@ -11,7 +11,7 @@ import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { BulkActionBar } from '@/components/tasks/BulkActionBar';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
-import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
+import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS } from '@/components/tasks/TaskChips';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { TrashView } from '@/components/tasks/TrashView';
@@ -42,6 +42,7 @@ export function ListPage() {
   const { feed, list, visible, counts, filtersActive, reorderable, trash } = pt;
   const moveTask = useMoveTask(projectId);
   const questions = useProjectQuestions(projectId, 'open');
+  const sprints = useSprints(projectId);
   const archive = useDisclosure();
   // A drop that needs the unloaded rows (after the last loaded one): the next page loads, the user drops again.
   const [moveNotice, setMoveNotice] = useState('');
@@ -53,6 +54,7 @@ export function ListPage() {
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
+      <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <div className="flex flex-wrap items-start gap-6">
         <section aria-label="Tasks" className="flex min-w-0 flex-[3_1_520px] flex-col gap-3">
           <ViewBar projectId={projectId} tab="list" />
@@ -61,7 +63,9 @@ export function ListPage() {
             counts={counts}
             agents={agents}
             milestones={pt.milestones.data ?? []}
+            sprints={sprints.data ?? []}
             labels={pt.labels.data ?? []}
+            fields={pt.fields.data}
             epics={pt.epics}
             onChange={pt.changeFilters}
             showReview={project.reviewRequired}
@@ -138,8 +142,10 @@ export function ListPage() {
                   tasks={selectedTasks}
                   agents={agents}
                   milestones={pt.milestones.data ?? []}
+                  sprints={sprints.data ?? []}
                   labels={pt.labels.data ?? []}
                   epics={pt.epics}
+                  fields={pt.fields.data ?? NO_FIELDS}
                   showReview={project.reviewRequired}
                   onClear={() => setSelection(EMPTY_SELECTION)}
                 />
@@ -168,6 +174,7 @@ export function ListPage() {
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
+      </FieldDefsContext.Provider>
     </MilestoneNamesContext.Provider>
   );
 }

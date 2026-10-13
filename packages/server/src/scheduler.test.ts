@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
-import type { DigestRunResult, RunDueResult } from './services/index.js';
+import { dueNotificationsJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -120,5 +120,81 @@ describe('projectDigestJob', () => {
     runDue.mockReturnValue({ sent: [], mailed: [], skipped: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('projectReviewJob', () => {
+  it('runs the due reviews at the tick time, logs the count and reports failures', () => {
+    const at = new Date('2026-10-12T07:00:00.000Z');
+    const result: ReviewRunResult = {
+      ran: [{ projectId: 'p1', total: 3, messageId: 'm1' }],
+      failed: [{ projectId: 'p3', error: new Error('boom'), failures: 10, disabled: true }],
+    };
+    const runDue = vi.fn(() => result);
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = projectReviewJob({ runDue }, { log, onError });
+    expect(job.name).toBe('project-review');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] ran 1 board review(s)');
+    expect(onError).toHaveBeenCalledWith('[awm] board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
+    runDue.mockReturnValue({ ran: [], failed: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('dueNotificationsJob', () => {
+  it('runs the scanner at the tick time and logs counts only when something was recorded', () => {
+    const at = new Date('2026-10-13T07:00:00.000Z');
+    const runDue = vi.fn(() => ({ soon: ['t1', 't2'], overdue: ['t3'] }));
+    const log = vi.fn();
+    const job = dueNotificationsJob({ runDue }, { log });
+    expect(job.name).toBe('due-notifications');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] due notifications: 2 due soon, 1 overdue');
+    runDue.mockReturnValue({ soon: [], overdue: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('prStatusJob', () => {
+  it('starts one poll round per tick, skips ticks while one is in flight, logs and reports failures', async () => {
+    const at = new Date('2026-10-13T12:00:00.000Z');
+    let release: (v: { fetched: number; stopped: null }) => void = () => {};
+    const refreshDue = vi.fn(() => new Promise<{ fetched: number; stopped: null }>((r) => (release = r)));
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = prStatusJob({ refreshDue }, { log, onError });
+    expect(job.name).toBe('pr-status');
+    job.run(at);
+    job.run(at); // in flight: no second round
+    expect(refreshDue).toHaveBeenCalledTimes(1);
+    expect(refreshDue).toHaveBeenCalledWith(at, { signal: expect.any(AbortSignal) });
+    release({ fetched: 2, stopped: null });
+    await job.idle();
+    expect(log).toHaveBeenCalledWith('[awm] refreshed 2 linked PR status(es)');
+    const err = new Error('boom');
+    refreshDue.mockImplementationOnce(() => Promise.reject(err));
+    job.run(at);
+    await job.idle();
+    expect(refreshDue).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledWith('[awm] PR status poll failed', err);
+  });
+
+  it('stop() (scheduler stop) aborts the round in flight', () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const refreshDue = vi.fn((_at: Date, opts?: { signal?: AbortSignal }) => {
+      signals.push(opts!.signal!);
+      return new Promise<{ fetched: number; stopped: null }>(() => {});
+    });
+    const scheduler = startScheduler([prStatusJob({ refreshDue })], { intervalMs: 1000 });
+    expect(signals[0]!.aborted).toBe(false);
+    scheduler.stop();
+    expect(signals[0]!.aborted).toBe(true);
   });
 });

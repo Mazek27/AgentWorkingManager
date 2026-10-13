@@ -74,6 +74,15 @@ describe('renderDigestMail', () => {
     expect(m.html).toContain('Opened (3)');
     expect(m.html).toContain('and 2 more tasks');
   });
+  it('shows the board review findings (escaped), like the markdown digest', () => {
+    const finding = { kind: 'stale_in_progress', taskId: 't', title: '<x>', detail: 'no activity', ageDays: 4 };
+    const m = renderDigestMail(digest({ review: { total: 1, findings: { total: 1, items: [finding] } } }), ctx);
+    expect(m.html).toContain('Board review (1)');
+    expect(m.html).toContain('&lt;x&gt;');
+    expect(m.html).toContain(', 4 d): no activity');
+    expect(m.html).not.toContain('Nothing to report');
+    expect(m.text).toContain('Board review');
+  });
 });
 
 describe('renderTestMail', () => {

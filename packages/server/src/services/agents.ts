@@ -21,6 +21,7 @@ import {
   type AgentRole,
   type RegisterAgentInput,
   type TaskWithCounts,
+  type FieldBrief,
 } from '@awm/shared';
 import { agents, projects, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
@@ -32,6 +33,7 @@ import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
 import {
   activeUserNames,
+  fieldBriefsOf,
   labelNamesOf,
   milestoneNamesOf,
   notesAndDecisionsShort,
@@ -69,6 +71,8 @@ export interface RegisterResult {
   milestones: string[];
   /** Names of the project's labels, sorted case-insensitively (pass them as create_task / update_task `labels`). */
   labels: string[];
+  /** The project's live custom fields in position order (CONTRACT "Custom fields"). */
+  fields: FieldBrief[];
   /** The project's Definition of Done ([] = none). */
   definitionOfDone: DodItem[];
   /** Names of the active users, sorted (pass one as ask_human `toUser`). */
@@ -101,6 +105,12 @@ export interface AgentsConfig {
 
 export type AgentsService = ReturnType<typeof createAgentsService>;
 
+/**
+ * Called by `sweepStale` for each agent it just marked stale, inside the sweep's transaction (e.g. the workers
+ * service abandons the agent's open runs: the lease, CONTRACT "Workers"). `staleAt` = the mark's ISO time.
+ */
+export type AgentStaleHook = (agent: Agent, staleAt: string) => void;
+
 /** The pause / stop state of `agent` (CONTRACT "Agent pause and stop"). */
 export const controlOf = (agent: Agent): AgentControl => ({
   paused: agent.pausedAt !== null,
@@ -119,6 +129,7 @@ export function createAgentsService(
 ) {
   const { db } = ctx;
   const lastEmitAt = new Map<string, number>();
+  const staleHooks: AgentStaleHook[] = [];
   const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
@@ -318,6 +329,7 @@ export function createAgentsService(
         templates: templateNamesOf(db, project.id),
         milestones: milestoneNamesOf(db, project.id),
         labels: labelNamesOf(db, project.id),
+        fields: fieldBriefsOf(db, project.id),
         definitionOfDone: project.definitionOfDone,
         users: activeUserNames(db),
         protocolVersion: AWM_PROTOCOL_VERSION,
@@ -506,7 +518,8 @@ export function createAgentsService(
      * Marks every agent silent for longer than `threshold` stale, once (agents already marked are
      * skipped), and records `agent.stale` plus one `task.orphaned` per open task of that agent, all
      * attributed to it. Emits `agent.changed` and `task.changed` after commit. Never changes a task's
-     * status, assignee or `updatedAt`. Nothing to mark, or `threshold <= 0`: no writes, no events.
+     * status, assignee or `updatedAt`. Nothing to mark, or `threshold <= 0`: no writes, no events. Runs the
+     * `onStale` hooks for each marked agent in the same transaction.
      */
     sweepStale(threshold: number = staleAfterMs, nowMs: number = Date.now()): SweepResult {
       const result: SweepResult = { agentIds: [], taskIds: [] };
@@ -528,6 +541,7 @@ export function createAgentsService(
             type: 'agent.stale',
             payload: { name: agent.name, lastSeenAt: agent.lastSeenAt, orphanedTaskCount: taskIds.length },
           });
+          for (const hook of staleHooks) hook(agent, staleAt);
           for (const taskId of taskIds) {
             deps.activity.record({
               projectId: agent.projectId,
@@ -610,6 +624,11 @@ export function createAgentsService(
       });
       ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
       return true;
+    },
+
+    /** Registers a hook `sweepStale` runs for each agent it marks stale (same transaction; see AgentStaleHook). */
+    onStale(hook: AgentStaleHook): void {
+      staleHooks.push(hook);
     },
 
     /** The configured stale threshold in ms (`<= 0` = time-based staleness off). */

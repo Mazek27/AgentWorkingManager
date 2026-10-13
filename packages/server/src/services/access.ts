@@ -34,6 +34,7 @@ export type AccessKind =
   | 'document'
   | 'decision'
   | 'label'
+  | 'field'
   | 'milestone'
   | 'sprint'
   | 'schedule'
@@ -41,6 +42,7 @@ export type AccessKind =
   | 'webhook'
   | 'webhookDelivery'
   | 'agent'
+  | 'workerRun'
   | 'view';
 
 /** Per kind: the `SELECT project_id` by id and the entity word of the handler's own NotFoundError (same 404 text). */
@@ -56,6 +58,7 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   document: { sql: 'SELECT project_id FROM task_documents WHERE id = ?', entity: 'Document' },
   decision: { sql: 'SELECT project_id FROM decisions WHERE id = ?', entity: 'Decision' },
   label: { sql: 'SELECT project_id FROM labels WHERE id = ?', entity: 'Label' },
+  field: { sql: 'SELECT project_id FROM custom_fields WHERE id = ?', entity: 'Field' },
   milestone: { sql: 'SELECT project_id FROM milestones WHERE id = ?', entity: 'Milestone' },
   sprint: { sql: 'SELECT project_id FROM sprints WHERE id = ?', entity: 'Sprint' },
   schedule: { sql: 'SELECT project_id FROM schedules WHERE id = ?', entity: 'Schedule' },
@@ -63,6 +66,7 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   webhook: { sql: 'SELECT project_id FROM webhooks WHERE id = ?', entity: 'Webhook' },
   webhookDelivery: { sql: 'SELECT project_id FROM webhook_deliveries WHERE id = ?', entity: 'Webhook delivery' },
   agent: { sql: 'SELECT project_id FROM agents WHERE id = ?', entity: 'Agent' },
+  workerRun: { sql: 'SELECT project_id FROM worker_runs WHERE id = ?', entity: 'Worker run' },
   view: { sql: 'SELECT project_id FROM views WHERE id = ?', entity: 'View' },
 };
 
