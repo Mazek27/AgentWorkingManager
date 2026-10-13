@@ -41,6 +41,8 @@ export const DEFAULT_PREFS: NotificationPrefs = {
     mentioned: false,
     // Router-only too: the server's due scanner writes it, `classify` never produces it.
     due: false,
+    // Router-only pseudo-kind (the digest mail opt-in); no rule, so the browser path never notifies it.
+    projectDigest: false,
   },
 };
 

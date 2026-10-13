@@ -1,5 +1,5 @@
 import type { Project } from '@awm/shared';
-import { useDigestNotice, useDigestSettings, useDismissDigestNotice } from '@/api/queries';
+import { useDigestNotice, useDigestSettings, useDismissDigestNotice, useServerFeatures } from '@/api/queries';
 import { digestFormKey } from '@/lib/activity/digest';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { Loading } from '@/components/common/Loading';
@@ -21,6 +21,7 @@ export function DigestSection({ project }: { project: Project }) {
   const noticeQuery = useDigestNotice(project.id);
   const dismiss = useDismissDigestNotice(project.id);
   const dialog = useDisclosure();
+  const features = useServerFeatures();
   const notice = noticeQuery.data ?? null;
   return (
     <SectionCard
@@ -48,6 +49,9 @@ export function DigestSection({ project }: { project: Project }) {
       ) : (
         // Remounted when the saved cron / zone / webhook change (also from another tab), not on run bookkeeping.
         <DigestForm key={digestFormKey(settings.data)} projectId={project.id} settings={settings.data ?? null} />
+      )}
+      {features.email && (
+        <p className="text-xs text-muted">"Send now" also emails the users who opted in to the project digest (notification settings, email column).</p>
       )}
       <MutationError error={settings.error} />
       <DigestModal projectId={project.id} projectName={project.name} {...dialog.dialogProps} />
