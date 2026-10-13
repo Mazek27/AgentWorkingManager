@@ -4,7 +4,7 @@
  */
 
 /** Badge / chip tones: semantic (status, counts) chips are weight 600, descriptive chips weight 400 (see `Chip`). */
-export type BadgeTone = 'neutral' | 'accent' | 'purple' | 'purple-solid' | 'amber' | 'green' | 'red';
+export type BadgeTone = 'neutral' | 'accent' | 'purple' | 'purple-solid' | 'amber' | 'green' | 'red' | 'opus' | 'sonnet' | 'haiku';
 
 /** Background + text classes of each badge tone. */
 export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
@@ -16,6 +16,40 @@ export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
   amber: 'bg-amber-chip text-amber-text',
   green: 'bg-green-chip text-green-text',
   red: 'bg-red-bg text-red-text',
+  /** Model families (opus / sonnet / haiku): own chip tokens in index.css. */
+  opus: 'bg-opus-chip text-opus-text',
+  sonnet: 'bg-sonnet-chip text-sonnet-text',
+  haiku: 'bg-haiku-chip text-haiku-text',
+};
+
+/**
+ * 1px inset ring of a `ring` Badge (shape says the kind, colour says the state). Static arbitrary shadows so Tailwind
+ * sees the full class names; green has no border token and falls back to the neutral data ring.
+ */
+export const BADGE_RING_CLASSES: Record<BadgeTone, string> = {
+  neutral: 'shadow-[inset_0_0_0_1px_var(--color-line-input)]',
+  accent: 'shadow-[inset_0_0_0_1px_var(--color-accent-glow)]',
+  purple: 'shadow-[inset_0_0_0_1px_var(--color-purple-border)]',
+  'purple-solid': 'shadow-[inset_0_0_0_1px_var(--color-purple-border)]',
+  amber: 'shadow-[inset_0_0_0_1px_var(--color-amber-ring)]',
+  green: 'shadow-[inset_0_0_0_1px_var(--color-line-input)]',
+  red: 'shadow-[inset_0_0_0_1px_var(--color-red-border)]',
+  opus: 'shadow-[inset_0_0_0_1px_var(--color-opus-ring)]',
+  sonnet: 'shadow-[inset_0_0_0_1px_var(--color-sonnet-ring)]',
+  haiku: 'shadow-[inset_0_0_0_1px_var(--color-haiku-ring)]',
+};
+
+/**
+ * Filled background + white text of a `solid` Badge (e.g. P0 = solid red). Tones without an entry fall back to their
+ * tint in the Badge.
+ */
+export const BADGE_SOLID_CLASSES: Partial<Record<BadgeTone, string>> = {
+  red: 'bg-red text-white',
+  purple: 'bg-purple text-white',
+  accent: 'bg-accent text-white',
+  amber: 'bg-amber text-white',
+  green: 'bg-green text-white',
+  neutral: 'bg-col-todo text-white',
 };
 
 /**
