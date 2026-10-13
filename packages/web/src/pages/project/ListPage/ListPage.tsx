@@ -11,7 +11,7 @@ import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { BulkActionBar } from '@/components/tasks/BulkActionBar';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
-import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
+import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS } from '@/components/tasks/TaskChips';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { TrashView } from '@/components/tasks/TrashView';
@@ -54,6 +54,7 @@ export function ListPage() {
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
+      <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <div className="flex flex-wrap items-start gap-6">
         <section aria-label="Tasks" className="flex min-w-0 flex-[3_1_520px] flex-col gap-3">
           <ViewBar projectId={projectId} tab="list" />
@@ -64,6 +65,7 @@ export function ListPage() {
             milestones={pt.milestones.data ?? []}
             sprints={sprints.data ?? []}
             labels={pt.labels.data ?? []}
+            fields={pt.fields.data}
             epics={pt.epics}
             onChange={pt.changeFilters}
             showReview={project.reviewRequired}
@@ -171,6 +173,7 @@ export function ListPage() {
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
+      </FieldDefsContext.Provider>
     </MilestoneNamesContext.Provider>
   );
 }

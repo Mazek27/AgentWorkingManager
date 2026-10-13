@@ -20,6 +20,7 @@ import {
   type LimitsConfig,
   createBodyLimit,
   createRateLimiter,
+  importBodyMax,
 } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
@@ -36,6 +37,7 @@ import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { userRoutes } from './http/routes/users.js';
+import { fieldRoutes } from './http/routes/fields.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { sprintRoutes } from './http/routes/sprints.js';
@@ -164,7 +166,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
   if (limits.maxBodyBytes > 0) {
-    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false }));
+    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }));
     app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
   }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
@@ -194,6 +196,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));
+  api.route('/fields', fieldRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
