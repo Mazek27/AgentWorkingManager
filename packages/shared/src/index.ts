@@ -74,8 +74,11 @@ export type Priority = z.infer<typeof PrioritySchema>;
 export const DEFAULT_PRIORITY: Priority = 'p2';
 /** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
 export const WIP_LIMIT_MAX = 100;
-/** Paged task list order: board order (`position`) or `priority`, then board order. */
-export const TASK_SORTS = ['position', 'priority'] as const;
+/**
+ * Paged task list order: board order (`position`), `priority` (then board order) or `due` (due date ascending, tasks
+ * without one last, then board order).
+ */
+export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
@@ -519,6 +522,23 @@ export type ChildCounts = z.infer<typeof ChildCountsSchema>;
 export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
 export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Task and milestone due dates. */
+export const DueDate = z.iso.date();
+/**
+ * A task is "due soon" when it is open and `today <= dueDate <= today + DUE_SOON_DAYS` (CONTRACT "Due dates");
+ * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
+ */
+export const DUE_SOON_DAYS = 2;
+
+const DUE_DAY_MS = 86_400_000;
+/** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
+export const utcDay = (nowMs: number = Date.now()): string => new Date(nowMs).toISOString().slice(0, 10);
+/** `date` (`YYYY-MM-DD`) plus `days` calendar days (negative = back); UTC arithmetic, no DST effects. */
+export const addDays = (date: string, days: number): string => utcDay(Date.parse(`${date}T00:00:00Z`) + days * DUE_DAY_MS);
+/** Whole calendar days from `from` to `to` (`YYYY-MM-DD`; positive when `to` is later). */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DUE_DAY_MS);
+
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
@@ -560,6 +580,8 @@ export const TaskSchema = z.object({
    * parent). MCP results omit it while null.
    */
   parentId: Id.nullable(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
+  dueDate: DueDate.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -637,6 +659,7 @@ export const VIEW_QUERY_KEYS = [
   'archived',
   'parent',
   'epic',
+  'due',
   'sort',
   'group',
 ] as const;
@@ -1035,8 +1058,8 @@ export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
 /** Milestone name: free text, trimmed; unique per project case-insensitively. */
 export const MilestoneName = z.string().trim().min(1).max(80);
-/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. */
-export const MilestoneDueDate = z.iso.date();
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Same schema as the task `DueDate`. */
+export const MilestoneDueDate = DueDate;
 
 export const MilestoneSchema = z.object({
   id: Id,
@@ -1823,6 +1846,12 @@ export const ListTasksInput = z.object({
     .max(50)
     .optional()
     .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+  due: z
+    .enum(['overdue', 'soon', 'none', 'any'])
+    .optional()
+    .describe(
+      'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1934,6 +1963,10 @@ const LabelFilter = z.preprocess(
     .optional(),
 );
 
+export const DUE_FILTERS = ['overdue', 'soon', 'none', 'any'] as const;
+export const DueFilterSchema = z.enum(DUE_FILTERS);
+export type DueFilter = z.infer<typeof DueFilterSchema>;
+
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
@@ -1970,6 +2003,13 @@ export const TaskFilterBaseSchema = z.object({
   parent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** true = only epics (tasks with live children); false = no filter. */
   epic: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /**
+   * Due date (CONTRACT "Due dates"): `overdue` / `soon` (open, not archived, past due / due within `DUE_SOON_DAYS`),
+   * `none` (no due date), `any` (has one).
+   */
+  due: z.preprocess(emptyAsAbsent, DueFilterSchema.optional()),
+  /** The caller's calendar day for `due=overdue|soon` (`YYYY-MM-DD`); default the server's UTC date. */
+  today: z.preprocess(emptyAsAbsent, DueDate.optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -2004,7 +2044,7 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
   sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
@@ -2143,6 +2183,8 @@ export const CreateTaskInput = z.object({
   estimate: EstimateSchema.optional(),
   /** Parent task (an epic, CONTRACT "Parent tasks (epics)") by id; same project. */
   parentId: Id.optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
+  dueDate: DueDate.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -2244,6 +2286,8 @@ export const UpdateTaskInput = z.object({
   estimate: EstimateSchema.nullable().optional(),
   /** Moves the task under this parent task (CONTRACT "Parent tasks (epics)"); `null` makes it top-level. */
   parentId: Id.nullable().optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
+  dueDate: DueDate.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -3144,6 +3188,8 @@ export const ChangelogEntrySchema = z.object({
   archived: z.boolean(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
+  /** The task's due date `YYYY-MM-DD`, else null. */
+  dueDate: DueDate.nullable(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -3833,6 +3879,19 @@ export const ProjectDigestSchema = z.object({
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /**
+   * Open (not done), live, non-archived tasks past their due date (CONTRACT "Due dates"; today = the UTC date of
+   * `generatedAt`), most overdue first; `agentName` = the assignee.
+   */
+  overdue: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      dueDate: DueDate,
+      daysOverdue: z.number().int().positive(),
+      agentName: z.string().nullable(),
+    }),
+  ),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
