@@ -5,6 +5,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // so the 5 s default flakes without any bug.
 // hooks/monitor/** holds the engine-run mod and its tests (`claude plugin test plugin`), never vitest's.
 export default defineConfig({
+  // plugin/tsconfig.json extends a file the claude CLI generates (gitignored); keep esbuild off it.
+  esbuild: { tsconfigRaw: '{}' },
   test: {
     testTimeout: 30_000,
     hookTimeout: 30_000,
