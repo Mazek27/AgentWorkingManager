@@ -4,13 +4,18 @@ import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { TemplatesSection } from './TemplatesSection';
 
-const template = (id: string, name: string, subtasks: string[]): TaskTemplate => ({
+const template = (id: string, name: string, subtasks: string[], extra: Partial<TaskTemplate> = {}): TaskTemplate => ({
   id,
   projectId: 'p1',
   name,
   description: null,
   subtasks,
   labels: [],
+  taskDescription: null,
+  criteria: [],
+  priority: null,
+  estimate: null,
+  ...extra,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 });
@@ -33,5 +38,28 @@ describe('TemplatesSection', () => {
     expect(html).toContain('3 steps');
     expect(html).toContain('1 step<');
     expect(html).toContain('data-tip="Edit template"');
+  });
+
+  it('suffixes the row with the criteria, priority and estimate when set', () => {
+    const html = renderStatic(<TemplatesSection projectId="p1" />, {
+      data: [
+        [
+          keys.templates('p1'),
+          [
+            template('t1', 'feature', ['a', 'b'], { criteria: ['x', 'y', 'z'], priority: 'p1', estimate: 'M' }),
+            template('t2', 'chore', ['a'], { estimate: 90 }),
+            template('t3', 'plain', ['a', 'b']),
+          ],
+        ],
+      ],
+    });
+    expect(html).toContain('2 steps · 3 criteria · P1 · M<');
+    expect(html).toContain('1 step · 1h30<');
+    expect(html).toContain('2 steps<');
+  });
+
+  it('shows the pre-fill fields in the intro text', () => {
+    const html = renderStatic(<TemplatesSection projectId="p1" />);
+    expect(html).toContain('pre-fills the task description, acceptance criteria, priority and estimate');
   });
 });

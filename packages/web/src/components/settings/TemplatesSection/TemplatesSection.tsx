@@ -1,9 +1,21 @@
-import type { TaskTemplate } from '@awm/shared';
+import { formatEstimate, type TaskTemplate } from '@awm/shared';
 import { useTemplates } from '@/api/queries';
 import { countLabel } from '@/lib/format';
+import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { Tip } from '@/components/ui/Tooltip';
 import { TemplateForm } from '@/components/settings/TemplateForm';
+
+/**
+ * The row's summary: `N steps`, then the pre-filled fields when set, e.g. `2 steps · 3 criteria · P1 · M`.
+ */
+function templateSummary(t: TaskTemplate): string {
+  const parts = [countLabel(t.subtasks.length, 'step')];
+  if (t.criteria.length > 0) parts.push(countLabel(t.criteria.length, 'criterion', 'criteria'));
+  if (t.priority) parts.push(PRIORITY_STYLE[t.priority].short);
+  if (t.estimate != null) parts.push(formatEstimate(t.estimate));
+  return parts.join(' · ');
+}
 
 /**
  * "Task templates" section of the Settings tab: `name · N steps` rows (click = edit) and "New template"; the
@@ -16,7 +28,7 @@ export function TemplatesSection({ projectId }: { projectId: string }) {
     <EntityListSection<TaskTemplate>
       id="templates"
       title="Task templates"
-      intro="Standard step lists. A task created with a template gets your own subtasks first, then the template's steps; agents pass template to create_task."
+      intro="Standard step lists. A template also pre-fills the task description, acceptance criteria, priority and estimate. A task created with a template gets your own subtasks first, then the template's steps; agents pass template to create_task."
       newLabel="New template"
       query={templates}
       emptyText="No templates yet."
@@ -34,7 +46,7 @@ export function TemplatesSection({ projectId }: { projectId: string }) {
                     <span className="font-semibold">{t.name}</span>
                     {t.description && <span className="block truncate text-xs text-muted">{t.description}</span>}
                   </span>
-                  <span className="shrink-0 text-muted">{countLabel(t.subtasks.length, 'step')}</span>
+                  <span className="shrink-0 text-muted">{templateSummary(t)}</span>
                 </button>
               </Tip>
             </li>
