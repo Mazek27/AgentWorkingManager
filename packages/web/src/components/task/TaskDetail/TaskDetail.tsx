@@ -60,7 +60,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             { label: project.data?.name ?? 'Project', to: boardHref },
             { label: 'Board', to: boardHref },
             ...(task.ancestors ?? []).map((a) => ({ label: truncate(a.title, 24), to: taskPath(task.projectId, a.id), tip: a.title })),
-            { label: shortId(task.id), mono: true, tip: task.id },
+            { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
         {!readOnly && !editingHeader && (
@@ -134,6 +134,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onStatusChange={(status) => patch({ status })}
               onPriorityChange={(priority) => patch({ priority })}
               onEstimateChange={(estimate) => patch({ estimate })}
+              onDueDateChange={(dueDate) => patch({ dueDate })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}

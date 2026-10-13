@@ -56,7 +56,7 @@ function GraphNodeView({ node, dropTarget = false, onHandlePointerDown, pickFrom
     e.preventDefault();
     onPick?.(task.id);
   };
-  const label = `#${task.id} ${task.title} (${statusLabel(task.status)})`;
+  const label = `${task.key ?? `#${task.id}`} ${task.title} (${statusLabel(task.status)})`;
   const style = STATUS_STYLE[task.status].graph;
   const needsInput = task.openQuestions > 0;
   const rings: Array<{ kind: 'needs-input' | 'orphaned'; offset: number }> = [];
@@ -94,7 +94,8 @@ function GraphNodeView({ node, dropTarget = false, onHandlePointerDown, pickFrom
           className={cn(style.fill, dropTarget || picked ? 'stroke-accent' : style.stroke, 'group-hover:stroke-accent group-focus-visible:stroke-accent')}
         />
         <text x={12} y={23} aria-hidden="true" className={cn('fill-fg text-[13px]', critical && 'font-semibold')}>
-          {fitLabel(task.title, TITLE_CHARS)}
+          {task.key ? `${task.key} ` : ''}
+          {fitLabel(task.title, task.key ? TITLE_CHARS - task.key.length - 1 : TITLE_CHARS)}
         </text>
         <text x={12} y={42} aria-hidden="true" className={cn('text-[11px]', style.text)}>
           {statusLabel(task.status)}
