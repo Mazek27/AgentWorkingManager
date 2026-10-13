@@ -1993,3 +1993,62 @@ describe('migration 0056_pr_link_sources', () => {
     sqlite.close();
   });
 });
+
+describe('migration 0057_search_embeddings', () => {
+  it('adds search_embeddings + a search_docs delete trigger to a DB at 0056 with data; additive and idempotent; no vec0', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0057'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const insertTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    insertTask.run('t0', 'p', 'Flaky checkout', 'todo', 1, ts, ts);
+    insertTask.run('t1', 'p', 'Keep me', 'todo', 2, ts, ts);
+
+    const upTo0057 = MIGRATIONS.filter((m) => m.id < '0058');
+    expect(runMigrations(sqlite, upTo0057)).toEqual(['0057_search_embeddings']);
+    expect(runMigrations(sqlite, upTo0057)).toEqual([]);
+    const mine = MIGRATIONS.find((m) => m.id === '0057_search_embeddings')!;
+    expect(() => sqlite.exec(mine.sql)).not.toThrow();
+    // The vec0 table is created at runtime (db/vec.ts), never by a migration: a process without sqlite-vec migrates.
+    expect(mine.sql).not.toMatch(/vec0|search_vec/);
+
+    const cols = (sqlite.pragma('table_info(search_embeddings)') as { name: string; notnull: number; pk: number }[]).map(
+      (c) => [c.name, c.notnull, c.pk],
+    );
+    expect(cols).toEqual([
+      ['doc_id', 1, 1],
+      ['model', 1, 0],
+      ['content_hash', 1, 0],
+      ['embedded_at', 1, 0],
+    ]);
+
+    const docIds = () =>
+      sqlite.prepare("SELECT kind || ':' || ref_id FROM search_docs ORDER BY 1").pluck().all() as string[];
+    expect(docIds()).toEqual(['task:t0', 'task:t1']);
+    const embed = sqlite.prepare('INSERT INTO search_embeddings (doc_id, model, content_hash, embedded_at) VALUES (?, ?, ?, ?)');
+    for (const id of docIds()) embed.run(id, 'bge-m3', 'h', ts);
+    expect(() => embed.run('task:t0', 'bge-m3', 'h2', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    const embedded = () => sqlite.prepare('SELECT doc_id FROM search_embeddings ORDER BY doc_id').pluck().all();
+
+    // An update of the doc keeps the state row (the worker sees the changed content_hash).
+    sqlite.prepare('UPDATE tasks SET title = ? WHERE id = ?').run('Stable checkout', 't0');
+    expect(embedded()).toEqual(['task:t0', 'task:t1']);
+    // Deleting the source (and so its search_docs row) drops only its embedding state.
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t0');
+    expect(docIds()).toEqual(['task:t1']);
+    expect(embedded()).toEqual(['task:t1']);
+    sqlite.close();
+  });
+
+  it('a fresh DB has search_embeddings and the trigger', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_embeddings'").get()).toBeTruthy();
+    expect(
+      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'search_docs_embeddings_ad'").get(),
+    ).toBeTruthy();
+    sqlite.close();
+  });
+});

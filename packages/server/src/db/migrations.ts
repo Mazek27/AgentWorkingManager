@@ -1261,4 +1261,24 @@ ALTER TABLE projects ADD COLUMN pr_key_match INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE projects ADD COLUMN pr_sync_etag TEXT;
 `,
   },
+  {
+    // Semantic search (CONTRACT "Search"): embedding state per `search_docs` row, keyed by `doc_id` =
+    // `kind || ':' || ref_id` (stable across a re-index, unlike `search_docs.id`). A doc is dirty when it has no row
+    // here or its `content_hash` differs; the embeddings worker fills it. The vectors live in the `search_vec` vec0
+    // table, created at runtime by db/vec.ts only when sqlite-vec loads, never here: a process without the extension
+    // must still migrate. For the same reason the delete trigger clears only this table, not `search_vec` (the worker
+    // prunes orphan vectors). Additive (expand-safe): a new table and a trigger; old servers ignore both.
+    id: '0057_search_embeddings',
+    sql: `
+CREATE TABLE IF NOT EXISTS search_embeddings (
+  doc_id TEXT PRIMARY KEY NOT NULL,
+  model TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  embedded_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS search_docs_embeddings_ad AFTER DELETE ON search_docs BEGIN
+  DELETE FROM search_embeddings WHERE doc_id = old.kind || ':' || old.ref_id;
+END;
+`,
+  },
 ];
