@@ -117,6 +117,37 @@ export function assertReviewGate(project: Pick<Project, 'reviewRequired'>, to: S
   if (to === 'done' && project.reviewRequired && isAgentActor(actor)) throw new ConflictError(REVIEW_REQUIRED_MESSAGE);
 }
 
+/** At most this many unticked criteria are named in the criteria gate message, each clipped to this many chars. */
+const CRITERIA_GATE_LIST_MAX = 5;
+const CRITERIA_GATE_TEXT_MAX = 80;
+
+/** 409 / isError text for an agent finishing a task with unticked criteria while the project requires them. */
+export function criteriaRequiredMessage(open: readonly { text: string }[], total: number): string {
+  const listed = open
+    .slice(0, CRITERIA_GATE_LIST_MAX)
+    .map((c) => (c.text.length > CRITERIA_GATE_TEXT_MAX ? `${c.text.slice(0, CRITERIA_GATE_TEXT_MAX - 1)}…` : c.text));
+  const more = open.length > CRITERIA_GATE_LIST_MAX ? `; and ${open.length - CRITERIA_GATE_LIST_MAX} more` : '';
+  return (
+    `This project requires acceptance criteria: ${open.length}/${total} not ticked: ${listed.join('; ')}${more}. ` +
+    'Verify them and tick them with update_criterion (done: true), then finish again; a human can also finish the task'
+  );
+}
+
+/**
+ * The acceptance-criteria gate (CONTRACT "Acceptance criteria"): with the project's `requireCriteria` on, an agent
+ * cannot move a task to `done` / `in_review` while `criteria` has unticked items. Humans and other statuses pass.
+ */
+export function assertCriteriaGate(
+  project: Pick<Project, 'requireCriteria'>,
+  to: Status | undefined,
+  actor: Actor,
+  criteria: readonly { text: string; done: boolean }[],
+): void {
+  if (!project.requireCriteria || !to || !isDodStatus(to) || !isAgentActor(actor)) return;
+  const open = criteria.filter((c) => !c.done);
+  if (open.length > 0) throw new ConflictError(criteriaRequiredMessage(open, criteria.length));
+}
+
 /** The text of the direct message to the assignee of a task sent back from review (capped at MESSAGE_TEXT_MAX). */
 export function returnMessageText(task: { id: string; title: string }, comment: string): string {
   const text = `Task #${task.id} "${task.title}" was sent back from review: ${comment}`;
@@ -486,7 +517,10 @@ export function createTasksService(
     }
     const statusChanged = input.status !== undefined && input.status !== cur.status;
     const project = deps.projects.mustGet(cur.projectId);
-    if (statusChanged) assertReviewGate(project, input.status, actor);
+    if (statusChanged) {
+      assertReviewGate(project, input.status, actor);
+      assertCriteriaGate(project, input.status, actor, criteriaOf(db, id));
+    }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
@@ -877,6 +911,7 @@ export function createTasksService(
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
+        assertCriteriaGate(project, input.status, actor, (input.criteria ?? []).map((text) => ({ text, done: false })));
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
@@ -904,7 +939,10 @@ export function createTasksService(
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
-        for (const item of input.tasks) assertReviewGate(project, item.status, actor);
+        for (const item of input.tasks) {
+          assertReviewGate(project, item.status, actor);
+          assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
+        }
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
         const rows = input.tasks.map(({ key, blockedBy: _refs, ...item }) => {

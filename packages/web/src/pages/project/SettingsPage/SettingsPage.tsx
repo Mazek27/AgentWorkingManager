@@ -11,6 +11,7 @@ import { GithubSection } from '@/components/settings/GithubSection';
 import { LabelsSection } from '@/components/settings/LabelsSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { ReviewSection } from '@/components/settings/ReviewSection';
+import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
 import { SettingsNav, activeSettingsSection } from '@/components/settings/SettingsNav';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
@@ -44,6 +45,7 @@ export function SettingsPage() {
         <EditorSection project={project} />
         <DodSection project={project} />
         <ReviewSection project={project} />
+        <CriteriaGateSection project={project} />
         <AgentCleanupSection key={project.id} project={project} />
         <TemplatesSection projectId={project.id} />
         <LabelsSection projectId={project.id} />
