@@ -27,8 +27,7 @@ const SECTIONS = [
 ] as const;
 
 /**
- * One decision (ADR): `ADR-n` · title · status chip, the decision text (one line until expanded), author / age /
- * task / supersession, and the human's actions: Accept / Reject on a proposal, Supersede on an accepted decision
+ * One decision (ADR): `ADR-n` · title with a "proposed by <name> · age / decided / supersession / task" caption · status chip, and the human's actions: Accept / Reject on a proposal, Supersede on an accepted decision
  * (which is locked: no Edit, a "supersede to change" hint instead), Edit on the others. Expanded, it renders context, decision and consequences as Markdown. `id="adr-<n>"` is the anchor of
  * the Notes tab.
  */
@@ -52,34 +51,22 @@ export function DecisionRow({
 
   return (
     <li id={decisionAnchor(d.number)} className="scroll-mt-5">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-[11px]">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="neutral" mono ring>
-              {decisionLabel(d.number)}
-            </Badge>
-            <button
-              type="button"
-              className="min-w-0 text-left font-semibold text-fg hover:underline"
-              aria-expanded={open}
-              aria-controls={open ? bodyId : undefined}
-              onClick={() => setOpen((v) => !v)}
-            >
-              {d.title}
-            </button>
-            <Badge
-              tone={DECISION_STATUS_TONE[d.status]}
-              semantic
-              icon={d.status === 'accepted' ? <CheckIcon /> : undefined}
-              dot={d.status === 'accepted' ? undefined : DECISION_STATUS_DOT[d.status]}
-              className={d.status === 'superseded' ? 'text-muted' : undefined}
-            >
-              {d.status}
-            </Badge>
-          </div>
-          {!open && <p className="mt-0.5 truncate text-[13px] text-fg-body">{d.decision.replace(/\s+/g, ' ')}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-[11px]">
+        <Badge tone="neutral" mono ring>
+          {decisionLabel(d.number)}
+        </Badge>
+        <div className="min-w-0 flex-1 basis-48">
+          <button
+            type="button"
+            className="min-w-0 text-left font-semibold text-fg hover:underline"
+            aria-expanded={open}
+            aria-controls={open ? bodyId : undefined}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {d.title}
+          </button>
           <p className="mt-0.5 text-xs text-muted">
-            {d.agentName ?? d.userName ?? 'You'} · <RelativeTime iso={d.createdAt} now={now} />
+            proposed by {d.agentName ?? d.userName ?? 'You'} · <RelativeTime iso={d.createdAt} now={now} />
             {d.decidedAt && d.status !== 'proposed' && (
               <>
                 {' '}
@@ -98,6 +85,15 @@ export function DecisionRow({
             )}
           </p>
         </div>
+        <Badge
+          tone={DECISION_STATUS_TONE[d.status]}
+          semantic
+          icon={d.status === 'accepted' ? <CheckIcon /> : undefined}
+          dot={d.status === 'accepted' ? undefined : DECISION_STATUS_DOT[d.status]}
+          className={d.status === 'superseded' ? 'text-muted' : undefined}
+        >
+          {d.status}
+        </Badge>
         {!readOnly && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {d.status === 'proposed' && (
@@ -130,7 +126,7 @@ export function DecisionRow({
         )}
       </div>
       {open && (
-        <div id={bodyId} className="flex flex-col gap-3 border-t border-divider px-4 py-3">
+        <div id={bodyId} className="flex flex-col gap-3 border-t border-divider py-3">
           {SECTIONS.map(([key, label]) => {
             const text = d[key];
             if (!text) return null;
