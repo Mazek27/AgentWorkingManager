@@ -27,7 +27,7 @@ export function TimelinePage() {
   const [range, setRange] = useSearchParamState('range', parseTimelineRange, { default: DEFAULT_TIMELINE_RANGE });
   const timeline = useTimeline(projectId, range);
   // Archived tasks still resolve to a title (only unknown ids are "deleted task").
-  const tasks = useTasks(projectId, { includeArchived: true });
+  const tasks = useTasks(projectId, { includeArchived: true, view: 'graph' });
   const tick = useTick(30_000);
   const [active, setActive] = useState<ActiveSession | null>(null);
 
