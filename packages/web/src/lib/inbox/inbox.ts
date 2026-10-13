@@ -102,3 +102,8 @@ export function answeredOption(options: readonly string[] | null | undefined, an
   if (!options || !answer) return null;
   return options.find((o) => answer === o || answer.startsWith(`${o}\n\n`)) ?? null;
 }
+
+/** A question asked by a stale agent may no longer matter: the row says so (`answer may be moot`). */
+export function answerMayBeMoot(askerState: string | null | undefined): boolean {
+  return askerState === 'stale';
+}
