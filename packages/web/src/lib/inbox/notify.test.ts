@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   NOTIFY_KIND_META,
+  NOTIFY_RULES,
   NotificationSettingsSchema,
   ProjectNotificationOverrideSchema,
   defaultNotificationSettings,
   effectiveNotificationSetting,
+  kindAllowsChannel,
   notificationFromActivity,
   parseStoredNotificationSettings,
 } from '@awm/shared';
@@ -113,7 +115,19 @@ describe('classify', () => {
     expect(classify(ev({ type: 'task.status_changed', from: 'blocked', status: 'todo', title: 'T' }))).toBeNull();
     expect(BROWSER_NOTIFY_KINDS).not.toContain('statusChanged');
     expect(BROWSER_NOTIFY_KINDS).not.toContain('due');
-    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'mentioned' && k !== 'due'));
+    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'mentioned' && k !== 'due' && k !== 'projectDigest'));
+  });
+
+  it('the projectDigest pseudo-kind has no rule: never classified, router only, email only', () => {
+    expect(BROWSER_NOTIFY_KINDS).not.toContain('projectDigest');
+    expect(NOTIFY_RULES.some((r) => r.kind === 'projectDigest')).toBe(false);
+    expect(NOTIFY_KIND_META.projectDigest).toMatchObject({ taskScoped: false, defaultChannels: [], allowedChannels: ['email'] });
+    expect(kindAllowsChannel('projectDigest', 'email')).toBe(true);
+    expect(kindAllowsChannel('projectDigest', 'inApp')).toBe(false);
+    expect(kindAllowsChannel('done', 'email')).toBe(true);
+    expect(effectiveNotificationSetting('projectDigest', { kinds: { projectDigest: { channels: ['push', 'email'] } } }).channels).toEqual(['email']);
+    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['inApp'] } } }).success).toBe(false);
+    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['email'] } } }).success).toBe(true);
   });
 });
 
@@ -200,15 +214,16 @@ describe('notification settings', () => {
     expect(parseStoredNotificationSettings(null)).toEqual({ kinds: {}, muted: false });
     const stored = JSON.stringify({
       kinds: {
-        blocked: { channels: ['push', 'email', 'push'], scope: 'everything' },
+        blocked: { channels: ['push', 'sms', 'push'], scope: 'everything' },
         bogusKind: { channels: ['inApp'] },
+        projectDigest: { channels: ['inApp', 'email'] },
         done: 'x',
         inReview: { channels: ['inApp'], scope: 'all' },
       },
       muted: true,
     });
     expect(parseStoredNotificationSettings(stored)).toEqual({
-      kinds: { blocked: { channels: ['push'] }, inReview: { channels: ['inApp'], scope: 'all' } },
+      kinds: { blocked: { channels: ['push'] }, projectDigest: { channels: ['email'] }, inReview: { channels: ['inApp'], scope: 'all' } },
       muted: true,
     });
     // The strict input schema rejects what the lenient reader drops.
@@ -237,6 +252,7 @@ describe('prefs', () => {
       statusChanged: false,
       mentioned: false,
       due: false,
+      projectDigest: false,
     });
   });
 

@@ -5,7 +5,7 @@ import { users } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ServiceContext } from './context.js';
-import type { RequestUser } from './request-user.js';
+import { currentUser, type RequestUser } from './request-user.js';
 import { activeUserNames } from './task-queries.js';
 
 /** `lastSeenAt` is written at most this often per user (every authenticated request would otherwise write). */
@@ -26,6 +26,20 @@ export const loginPath = (token: string) => `/#token=${encodeURIComponent(token)
 type Row = typeof users.$inferSelect;
 
 const toUser = ({ tokenHash: _tokenHash, ...row }: Row): User => row;
+
+/**
+ * The user as `viewer` may see it (CONTRACT "Users"): `email` only for an admin, the anonymous local owner (`null`
+ * viewer) or the user itself, else `null`. Apply to every User payload that leaves the server over REST.
+ */
+export function maskUser(user: User, viewer: RequestUser | null = currentUser()): User {
+  if (user.email === null || viewer === null || viewer.role === 'admin' || viewer.id === user.id) return user;
+  return { ...user, email: null };
+}
+
+/** `maskUser` for an `IssuedToken` (the user inside it). */
+export function maskIssued(issued: IssuedToken, viewer: RequestUser | null = currentUser()): IssuedToken {
+  return { ...issued, user: maskUser(issued.user, viewer) };
+}
 
 export interface IssuedToken {
   user: User;
@@ -113,7 +127,7 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         assertNameFree(name);
         return db
           .insert(users)
-          .values({ id: newId(), name, tokenHash: hashToken(token), role: input.role ?? 'member', isBootstrap: false, createdAt: now() })
+          .values({ id: newId(), name, tokenHash: hashToken(token), role: input.role ?? 'member', email: input.email ?? null, isBootstrap: false, createdAt: now() })
           .returning()
           .get();
       });
@@ -140,11 +154,17 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         const patch: Partial<Row> = {};
         if (input.name !== undefined) patch.name = input.name.trim();
         if (input.role !== undefined) patch.role = input.role;
+        if (input.email !== undefined) patch.email = input.email;
         if (input.active === false && cur.deactivatedAt === null) patch.deactivatedAt = now();
         if (input.active === true) patch.deactivatedAt = null;
         if (Object.keys(patch).length === 0) return toUser(cur);
         return toUser(db.update(users).set(patch).where(eq(users.id, id)).returning().get()!);
       });
+    },
+
+    /** Sets (or, with null, clears) the user's email address; `email` is already normalised by `EmailSchema`. */
+    setEmail(id: string, email: string | null): User {
+      return this.update(id, { email });
     },
 
     /** Issues a new token (a new login link); the old one stops working. Not for the bootstrap user. */

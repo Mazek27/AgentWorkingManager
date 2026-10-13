@@ -11,6 +11,7 @@ const user = (role: User['role']): User => ({
   createdAt: '2026-10-01T00:00:00.000Z',
   lastSeenAt: null,
   deactivatedAt: null,
+  email: null,
 });
 
 const membership = (projectName: string, role: UserMembership['role'] = 'member'): UserMembership => ({

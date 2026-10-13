@@ -17,6 +17,8 @@ import type { EmbedConfig } from './embeddings-client.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createMailService, type MailServiceConfig } from './mail.js';
+import { mailChannelAdapter } from './mail-channel.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
@@ -67,6 +69,8 @@ export type { DocumentsService } from './documents.js';
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
+export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
+export { IMMEDIATE_MAIL_KINDS, mailChannelAdapter } from './mail-channel.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { ProjectExportService } from './project-export.js';
@@ -129,6 +133,11 @@ export type ServicesConfig = AgentsConfig & {
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
+  /**
+   * Email outbox (clock injectable for tests). `enabled` = SMTP is configured (`startServer`: `AWM_SMTP_URL` set):
+   * only then the router's `email` channel adapter is registered and the digest queues mails (CONTRACT "Email").
+   */
+  mail?: MailServiceConfig & { enabled?: boolean };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
   /** Due-soon / overdue scanner (clock injectable for tests). */
@@ -208,7 +217,16 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
+  // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
+  const mail = createMailService(ctx, config.mail);
+  const mailEnabled = config.mail?.enabled === true;
+  if (mailEnabled) notifications.registerChannel(mailChannelAdapter(mail, { projectName: (id) => projects.get(id)?.name }));
+  // After notifications and mail: the digest resolves its `projectDigest` email recipients and queues their mails.
+  const digest = createDigestService(
+    ctx,
+    { activity, projects, changelog, webhooks, sprints, review, notifications, mail },
+    { ...config.digest, mailEnabled: () => mailEnabled },
+  );
   // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
   const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
@@ -263,6 +281,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     access,
     invites,
     push,
+    mail,
     watchers,
     notifications,
   };

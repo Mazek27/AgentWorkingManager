@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cronProblem, isValidTimeZone } from './cron.js';
+import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
@@ -37,6 +38,8 @@ export const MetaSchema = z.object({
       ws: z.boolean(),
       /** GET reads as `req` / `res` messages over `/api/ws` (CONTRACT "Reads over WebSocket"); absent on older servers. */
       wsReads: z.boolean().optional(),
+      /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"); absent on older servers = off. */
+      email: z.boolean().optional(),
     })
     .optional(),
 });
@@ -5793,11 +5796,15 @@ export const DigestNoticeSchema = z.object({
 });
 export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
 
-/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+/**
+ * `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. `email` (default
+ * true): also mail the report to the users who opted in (`projectDigest` on the `email` channel; only with SMTP on).
+ */
 export const SendDigestInput = z.object({
   webhookId: Id.optional(),
   since: DateOrDatetime.optional(),
   until: DateOrDatetime.optional(),
+  email: z.boolean().optional(),
 });
 export type SendDigestInput = z.infer<typeof SendDigestInput>;
 
@@ -5848,18 +5855,38 @@ export const UserSchema = z.object({
   lastSeenAt: Timestamp.nullable(),
   /** Set while deactivated (the token is refused). */
   deactivatedAt: Timestamp.nullable(),
+  /**
+   * Email address for the email channel (CONTRACT "Email"), lowercase; null = none, or masked (only admins, the
+   * anonymous owner and the user itself see it).
+   */
+  email: z.string().nullable(),
 });
 export type User = z.infer<typeof UserSchema>;
 
+/** Max length of an email address (RFC 5321 path limit). */
+export const EMAIL_MAX = 254;
+
+/** An email address: trimmed, lowercased, at most 254 characters. Not unique (shared inboxes are allowed). */
+export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(EMAIL_MAX));
+
 /** `POST /api/users`. */
-export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member') });
+export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member'), email: EmailSchema.optional() });
 export type CreateUserInput = z.input<typeof CreateUserInput>;
 
-/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates. */
+/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates; `email: null` clears the address. */
 export const UpdateUserInput = z
-  .object({ name: UserNameSchema.optional(), role: UserRoleSchema.optional(), active: z.boolean().optional() })
+  .object({
+    name: UserNameSchema.optional(),
+    role: UserRoleSchema.optional(),
+    active: z.boolean().optional(),
+    email: EmailSchema.nullable().optional(),
+  })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
+
+/** `PUT /api/me/email`: the signed-in user's own address; null clears it. */
+export const SetMyEmailInput = z.object({ email: EmailSchema.nullable() });
+export type SetMyEmailInput = z.infer<typeof SetMyEmailInput>;
 
 /**
  * `POST /api/users` and `POST /api/users/:id/token`: the user plus its new token (shown once) and the login path
@@ -5952,6 +5979,107 @@ export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
 /** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
 export const AcceptInviteResultSchema = UserTokenResultSchema;
 export type AcceptInviteResult = UserTokenResult;
+
+// ---------------------------------------------------------------------------
+// Email (CONTRACT "Email"): SMTP outbox for the email notification channel, the digest mail and test mails
+// ---------------------------------------------------------------------------
+
+/**
+ * What a `mail_deliveries` row sends: routed notifications (batched per user), a project digest, a test mail, or a
+ * pre-rendered `message` (subject, text, html) to any address, user or not (`services.mail.enqueueMessage`, e.g. invites).
+ */
+export const MAIL_KINDS = ['notification', 'digest', 'test', 'message'] as const;
+export const MailKindSchema = z.enum(MAIL_KINDS);
+export type MailKind = z.infer<typeof MailKindSchema>;
+
+/** `pending` (queued or waiting for a retry), `sent`, `failed` (attempts used up or a permanent SMTP error). */
+export const MAIL_STATUSES = ['pending', 'sent', 'failed'] as const;
+export const MailDeliveryStatusSchema = z.enum(MAIL_STATUSES);
+export type MailDeliveryStatus = z.infer<typeof MailDeliveryStatusSchema>;
+
+/** Limits and policy of the mail outbox. */
+export const MAIL_LIMITS = {
+  /** A notification row waits this long so close events merge into one mail (`needsInput` / `mentioned`: immediate). */
+  batchWindowMs: 120_000,
+  /** Rows merged into one mail at most (the rest go in the next one). */
+  maxItemsPerMail: 20,
+  /** Attempts per row (the first one included). */
+  maxAttempts: 5,
+  /** Sent and failed rows are pruned after this many days. */
+  retentionDays: 30,
+  /** Min time between two test mails of one user (`POST /api/me/email/test` -> 429). */
+  testCooldownMs: 60_000,
+} as const;
+
+/** Wait after failed attempt n (1-based) for a temporary error: 1 min, 5 min, 30 min, 2 h. */
+export const MAIL_RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000, 7_200_000] as const;
+
+/** Payload of a `notification` row: one routed notification as the mail renders it. */
+export const MailNotificationItemSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  /** In-app path (prefixed with the public URL in the mail). */
+  url: z.string(),
+  kind: NotifyKindSchema,
+  reason: NotificationReasonSchema,
+  projectName: z.string().nullable(),
+  actorName: z.string().nullable(),
+});
+export type MailNotificationItem = z.infer<typeof MailNotificationItemSchema>;
+
+/** `GET /api/mail` (admin): whether SMTP is on and the outbox counters; never credentials. */
+export const MailStatusSchema = z.object({
+  enabled: z.boolean(),
+  /** `AWM_MAIL_FROM`; null when off. */
+  from: z.string().nullable(),
+  host: z.string().nullable(),
+  port: z.number().int().nullable(),
+  /** Implicit TLS (`smtps://`). */
+  secure: z.boolean(),
+  pending: z.number().int(),
+  failedLast24h: z.number().int(),
+});
+export type MailStatus = z.infer<typeof MailStatusSchema>;
+
+/** One outbox row as the mail log lists it. */
+export const MailDeliverySchema = z.object({
+  id: Id,
+  /** Null for a `message` to an address that is not a user. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  /** The address at enqueue time. */
+  toEmail: z.string(),
+  kind: MailKindSchema,
+  projectId: Id.nullable(),
+  /** The subject the row renders to on its own. */
+  subject: z.string(),
+  status: MailDeliveryStatusSchema,
+  attempts: z.number().int(),
+  error: z.string().nullable(),
+  createdAt: Timestamp,
+  sentAt: Timestamp.nullable(),
+});
+export type MailDelivery = z.infer<typeof MailDeliverySchema>;
+
+/** Max page size of `GET /api/mail/deliveries`. */
+export const MAIL_DELIVERIES_LIMIT_MAX = 200;
+
+const mailBlankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/mail/deliveries?status=&limit=50&before=<id>`. */
+export const MailDeliveriesQuery = z.object({
+  status: z.preprocess(mailBlankAsAbsent, MailDeliveryStatusSchema.optional()),
+  limit: z.preprocess(mailBlankAsAbsent, z.coerce.number().int().min(1).max(MAIL_DELIVERIES_LIMIT_MAX).default(50)),
+  before: z.preprocess(mailBlankAsAbsent, z.string().min(1).optional()),
+});
+export type MailDeliveriesQuery = z.infer<typeof MailDeliveriesQuery>;
+
+/** `GET /api/mail/deliveries`: newest first; `nextBefore` = the id to pass as `before` for the next page, null = end. */
+export const MailDeliveriesPageSchema = z.object({
+  deliveries: z.array(MailDeliverySchema),
+  nextBefore: z.string().nullable(),
+});
+export type MailDeliveriesPage = z.infer<typeof MailDeliveriesPageSchema>;
 
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AuthMe, CreateUserInput, UpdateUserInput, User, UserTokenResult } from '@awm/shared';
+import type { AuthMe, SetMyEmailInput,CreateUserInput, UpdateUserInput, User, UserTokenResult } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 
@@ -41,6 +41,18 @@ export function useIssueUserToken() {
   return useMutation({
     mutationFn: (id: string) => apiFetch<UserTokenResult>('/api/users/' + encodeURIComponent(id) + '/token', { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.users() }),
+  });
+}
+
+/** `PUT /api/me/email`: sets or clears (`email: null`) the signed-in user's own address. */
+export function useSetMyEmail() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SetMyEmailInput) => apiFetch<User>('/api/me/email', { method: 'PUT', ...jsonBody(input) }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.users() });
+      void qc.invalidateQueries({ queryKey: keys.me() });
+    },
   });
 }
 

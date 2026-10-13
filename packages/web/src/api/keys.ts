@@ -40,6 +40,10 @@ export const keys = {
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */
   users: () => ['users'] as const,
+  /** Outbox status (`GET /api/mail`, admin). */
+  mail: () => ['mail'] as const,
+  /** Mail log (`GET /api/mail/deliveries`, admin): child of mail(). */
+  mailDeliveries: (status?: string) => ['mail', 'deliveries', status ?? 'all'] as const,
   /** `GET /api/meta` (feature flags). */
   meta: () => ['meta'] as const,
   /** Invites for the Users page (`GET /api/invites`). */
