@@ -6497,6 +6497,8 @@ export const ExportTaskSchema = z
           .loose(),
       )
       .optional(),
+    /** Task comments, oldest first (JSON export only); `editedAt` is not exported. */
+    comments: z.array(z.object({ body: z.string(), author: z.string().nullable(), createdAt: z.string() }).loose()).optional(),
     summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
     links: z
       .object({

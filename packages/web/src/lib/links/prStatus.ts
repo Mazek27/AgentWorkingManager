@@ -10,6 +10,14 @@ export const PR_STATE_TONE: Record<PrState, BadgeTone> = {
   closed: 'red',
 };
 
+/** Dot of a PR chip without a CI result (the state's own deep colour). */
+export const PR_STATE_DOT: Record<PrState, DotTone> = {
+  draft: 'todo',
+  open: 'green',
+  merged: 'purple',
+  closed: 'red',
+};
+
 /** CI dot tone; `none` has no dot. */
 export const PR_CHECKS_TONE: Record<Exclude<PrChecks, 'none'>, DotTone> = {
   success: 'green',
