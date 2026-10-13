@@ -4,6 +4,7 @@ import type { GraphLayout } from '@/lib/tasks/graphLayout';
 
 const ARROW = 'awm-graph-arrow';
 const ARROW_CRITICAL = 'awm-graph-arrow-critical';
+const ARROW_BLOCKED = 'awm-graph-arrow-blocked';
 const ARROW_DUP = 'awm-graph-arrow-dup';
 
 export interface DependencyGraphProps {
@@ -35,6 +36,9 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
           <marker id={ARROW_CRITICAL} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={5} markerHeight={5} orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" className="fill-fg" />
           </marker>
+          <marker id={ARROW_BLOCKED} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" className="fill-red" />
+          </marker>
           <marker id={ARROW_DUP} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" className="fill-col-todo" />
           </marker>
@@ -62,11 +66,12 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
               key={`${e.from}->${e.to}`}
               data-edge={`${e.from}->${e.to}`}
               data-critical={e.critical || undefined}
+              data-blocked={e.blocked || undefined}
               d={e.path}
               strokeWidth={e.critical ? 2.5 : 1.25}
               strokeDasharray={e.broken ? '4 3' : undefined}
-              markerEnd={`url(#${e.critical ? ARROW_CRITICAL : ARROW})`}
-              className={e.critical ? 'stroke-fg' : 'stroke-col-todo'}
+              markerEnd={`url(#${e.blocked ? ARROW_BLOCKED : e.critical ? ARROW_CRITICAL : ARROW})`}
+              className={e.blocked ? 'stroke-red' : e.critical ? 'stroke-fg' : 'stroke-col-todo'}
             />
           ))}
         </g>
