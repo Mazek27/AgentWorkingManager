@@ -52,4 +52,11 @@ describe('TaskCard board variant', () => {
     expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain('aria-label="Has notes"');
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('Has notes');
   });
+
+  it('shows the epic progress below the steps for a task with child tasks', () => {
+    const epic = renderStatic(<TaskCard task={task({ childCounts: { total: 5, done: 2 } })} variant="board" />);
+    expect(epic).toContain('aria-label="2 of 5 child tasks done"');
+    expect(epic).toContain('Child tasks');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('child tasks done');
+  });
 });
