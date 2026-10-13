@@ -1,5 +1,6 @@
 import type { SearchHit } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
+import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { selectedRowClass } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
@@ -19,10 +20,10 @@ function hitHeading(hit: SearchHit): string {
   return hit.taskTitle ?? '';
 }
 
-/** The grey third line: project, and the parent task for hits inside a task. */
+/** The grey third line: project, and the parent task for hits inside a task (a task row shows `archived` as a chip). */
 function hitContext(hit: SearchHit): string {
   const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff' || hit.kind === 'document' || hit.kind === 'comment';
-  return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived ? 'archived' : null].filter(Boolean).join(' · ');
+  return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived && hit.kind !== 'task' ? 'archived' : null].filter(Boolean).join(' · ');
 }
 
 function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boolean; onPick(): void; onHover(): void }) {
@@ -63,7 +64,13 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
             )}
             <div className="truncate text-[11px] text-muted">{hitContext(hit!)}</div>
           </div>
-          {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} className="mt-0.5 shrink-0" />}
+          {/* Right edge: Meta `archived` (task rows), then the State chip. */}
+          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus ? (
+            <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+              {hit!.kind === 'task' && hit!.archived && <Badge tone="neutral">archived</Badge>}
+              {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} />}
+            </div>
+          ) : null}
         </>
       )}
     </div>

@@ -47,3 +47,14 @@ export function prStatusTip(s: PrStatus, now: number): string {
   const line = `${state}${checks}, updated ${timeAgo(s.checkedAt!, now)}`;
   return error ? `${line}\n${error}` : line;
 }
+
+/**
+ * Caption after a PR's state chip: `Checks passed · updated 3m ago` (checks only while open / draft), `updated 3m ago`
+ * for merged / closed; an unknown row shows its last error. `failed` = red text (failed checks).
+ */
+export function prStatusCaption(s: PrStatus, now: number): { text: string; failed: boolean } {
+  if (prStatusUnknown(s)) return { text: s.error ?? 'Status unknown', failed: false };
+  const live = s.state === 'open' || s.state === 'draft';
+  const checks = live && s.checks !== 'none' ? `${PR_CHECKS_TEXT[s.checks]} · ` : '';
+  return { text: `${checks}updated ${timeAgo(s.checkedAt!, now)}`, failed: live && s.checks === 'failure' };
+}
