@@ -284,6 +284,49 @@ export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
 export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
 
 // ---------------------------------------------------------------------------
+// Pull request status (CONTRACT "PR status")
+// ---------------------------------------------------------------------------
+
+/** State of a linked GitHub pull request. */
+export const PR_STATES = ['open', 'draft', 'merged', 'closed'] as const;
+export const PrStateSchema = z.enum(PR_STATES);
+export type PrState = z.infer<typeof PrStateSchema>;
+
+/** Rolled-up CI result of a pull request's head commit (check runs + commit statuses); `none` = no checks. */
+export const PR_CHECKS = ['none', 'pending', 'success', 'failure'] as const;
+export const PrChecksSchema = z.enum(PR_CHECKS);
+export type PrChecks = z.infer<typeof PrChecksSchema>;
+
+/** Project setting: what a merge of a linked pull request does to the task. */
+export const PR_MERGE_ACTIONS = ['none', 'in_review', 'done'] as const;
+export const PrMergeActionSchema = z.enum(PR_MERGE_ACTIONS);
+export type PrMergeAction = z.infer<typeof PrMergeActionSchema>;
+
+/** Cached status of one linked pull request (keyed by its normalised URL, the string in `TaskDetail.prs`). */
+export const PrStatusSchema = z.object({
+  /** The normalised PR URL, as stored in the task's `prs`. */
+  url: z.string(),
+  /** `owner/repo`. */
+  repo: z.string(),
+  number: z.number().int(),
+  title: z.string().nullable(),
+  state: PrStateSchema,
+  checks: PrChecksSchema,
+  mergedAt: Timestamp.nullable(),
+  /** Last fetch attempt that reached GitHub. */
+  fetchedAt: Timestamp,
+  /** Last successful refresh; null = never succeeded. */
+  checkedAt: Timestamp.nullable(),
+  /** Last fetch error (state / checks keep the last good values); null when the last fetch was ok. */
+  error: z.string().nullable(),
+});
+export type PrStatus = z.infer<typeof PrStatusSchema>;
+
+/** `POST /api/tasks/:id/prs/refresh`: refetch one linked PR (`url`) or all of them (omitted). */
+export const RefreshPrsInput = z.object({ url: z.string().trim().min(1).max(500).optional() });
+export type RefreshPrsInput = z.infer<typeof RefreshPrsInput>;
+
+// ---------------------------------------------------------------------------
 // Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
 // ---------------------------------------------------------------------------
 
@@ -394,6 +437,11 @@ export const ProjectSchema = z.object({
   reviewRequired: z.boolean(),
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: ProjectVisibilitySchema,
+  /**
+   * What a merge of a linked pull request does to the task (CONTRACT "PR status"): `none` (nothing), `in_review` or
+   * `done`. Defaults to `none` so payloads of an older server (no field) still parse.
+   */
+  prMergeAction: PrMergeActionSchema.default('none'),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1087,6 +1135,13 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   openQuestions: z.number().int(),
   /** Number of pull requests linked to the task (CONTRACT "Links"); the URLs are on the detail only. */
   prCount: z.number().int(),
+  /**
+   * Rollup of the linked PRs' cached states (CONTRACT "PR status"): `open` if any is open (beats `draft`), else
+   * `draft`, else `merged` if any, else `closed`; null when no linked PR has a status (or an older server).
+   */
+  prState: PrStateSchema.nullable().default(null),
+  /** Worst CI result over the open / draft linked PRs (failure > pending > success > none); null like `prState`. */
+  prChecks: PrChecksSchema.nullable().default(null),
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
   /**
@@ -1196,6 +1251,12 @@ export const ACTIVITY_TYPES = [
   'sprint.deleted',
   'user.invited',
   'invite.accepted',
+  'pr.merged',
+  /**
+   * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
+   * (taskId null): a task import (`POST /api/projects/:id/import`) was written.
+   */
+  'project.imported',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2177,6 +2238,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commits: z.array(z.string()),
   /** Pull request URLs linked to the task (task-level only); only on the detail. */
   prs: z.array(z.string()),
+  /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
+  prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -2325,6 +2388,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
+  prMergeAction: PrMergeActionSchema.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4527,6 +4592,28 @@ export function effectiveGithubRepo(project: Pick<Project, 'githubRepo' | 'repoU
   return project.githubRepo ?? githubRepoFromUrl(project.repoUrl);
 }
 
+/**
+ * `{repo: 'owner/name', number}` of a github.com pull request URL (`https://github.com/owner/repo/pull/N`, trailing
+ * path such as `/files`, query and hash tolerated), else null (other hosts, issues, malformed numbers).
+ */
+export function parsePrUrl(url: string | null | undefined): { repo: string; number: number } | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  if (!['github.com', 'www.github.com'].includes(u.hostname.toLowerCase())) return null;
+  if (u.port) return null;
+  const [owner, name, kind, num] = u.pathname.split('/').filter(Boolean);
+  if (!owner || !name || kind !== 'pull' || !num || !/^[1-9]\d{0,9}$/.test(num)) return null;
+  const repo = `${owner}/${name}`;
+  if (!GithubRepoSchema.safeParse(repo).success) return null;
+  return { repo, number: Number(num) };
+}
+
 export const GITHUB_ISSUE_STATES = ['open', 'closed', 'all'] as const;
 export const GithubIssueStateFilterSchema = z.enum(GITHUB_ISSUE_STATES);
 
@@ -5151,3 +5238,268 @@ export type SearchHit = z.infer<typeof SearchHitSchema>;
 
 export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
 export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Export and import
+// ---------------------------------------------------------------------------
+
+export const EXPORT_FORMAT = 'awm-export';
+/** Bumped only for incompatible changes; additive optional fields never bump it. */
+export const EXPORT_VERSION = 1;
+/** Max tasks per import. */
+export const IMPORT_MAX_TASKS = 2000;
+/** Default body cap of `POST /api/projects/:id/import` (`AWM_IMPORT_MAX_BYTES`, 0 = off). */
+export const IMPORT_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+export const EXPORT_TASK_FORMATS = ['json', 'csv'] as const;
+export const ExportTaskFormatSchema = z.enum(EXPORT_TASK_FORMATS);
+export type ExportTaskFormat = z.infer<typeof ExportTaskFormatSchema>;
+
+export const EXPORT_SCOPES = ['all', 'open', 'done'] as const;
+export const ExportScopeSchema = z.enum(EXPORT_SCOPES);
+export type ExportScope = z.infer<typeof ExportScopeSchema>;
+
+/** Readers ignore unknown keys (`.loose()`); every field a later ticket adds is optional. */
+export const ExportTaskSchema = z
+  .object({
+    /** The task's id on the exporting board; importers remap it, never reuse it as an id. */
+    ref: z.string().min(1),
+    /** Task key (`AWM-12`), informational: new keys come from the importing project's counter. */
+    key: z.string().nullable().optional(),
+    title: z.string(),
+    description: z.string().nullable().optional(),
+    status: StatusSchema,
+    priority: PrioritySchema.optional(),
+    estimate: EstimateSchema.nullable().optional(),
+    archived: z.boolean().optional(),
+    labels: z.array(z.string()).optional(),
+    milestone: z.string().nullable().optional(),
+    /** Refs of other exported tasks. */
+    blockedBy: z.array(z.string()).optional(),
+    /** Ref of the parent task; null when it is out of the export's scope. */
+    parentRef: z.string().nullable().optional(),
+    /** `YYYY-MM-DD`. */
+    dueDate: z.string().nullable().optional(),
+    position: z.number().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    completedAt: z.string().nullable().optional(),
+    /** Agent name, informational (not imported). */
+    assignee: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    noteEntries: z
+      .array(
+        z
+          .object({
+            body: z.string(),
+            author: z.string().nullable().optional(),
+            createdAt: z.string().optional(),
+            subtaskIndex: z.number().int().min(0).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
+    links: z
+      .object({
+        files: z.array(z.string()).optional(),
+        commits: z.array(z.string()).optional(),
+        prs: z.array(z.string()).optional(),
+      })
+      .loose()
+      .optional(),
+    externalRef: z.string().nullable().optional(),
+    subtasks: z
+      .array(
+        z
+          .object({
+            title: z.string(),
+            status: SubtaskStatusSchema.optional(),
+            estimate: EstimateSchema.nullable().optional(),
+            model: SubtaskModel.nullable().optional(),
+            notes: z.string().nullable().optional(),
+            files: z.array(z.string()).optional(),
+            commits: z.array(z.string()).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /** Only with `documents=true`: the latest version of each document. */
+    documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
+  })
+  .loose();
+export type ExportTask = z.infer<typeof ExportTaskSchema>;
+
+export const ExportEnvelopeSchema = z
+  .object({
+    format: z.literal(EXPORT_FORMAT),
+    version: z.number().int().min(1),
+    exportedAt: z.string().optional(),
+    generator: z.object({ name: z.string(), version: z.string().optional(), protocolVersion: z.number().optional() }).loose().optional(),
+    project: z.object({ id: z.string().optional(), name: z.string(), key: z.string().nullable().optional() }).loose().optional(),
+    scope: ExportScopeSchema.optional(),
+    includeArchived: z.boolean().optional(),
+    counts: z.object({ tasks: z.number().int(), subtasks: z.number().int() }).loose().optional(),
+    labels: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+    milestones: z
+      .array(
+        z
+          .object({ name: z.string(), description: z.string().nullable().optional(), dueDate: z.string().nullable().optional() })
+          .loose(),
+      )
+      .optional(),
+    /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
+    relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
+    tasks: z.array(ExportTaskSchema),
+  })
+  .loose();
+export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
+
+/** `GET /api/projects/:id/export/tasks` query. */
+export const ExportTasksQuery = z.object({
+  format: z.preprocess(emptyAsAbsent, ExportTaskFormatSchema.default('json')),
+  scope: z.preprocess(emptyAsAbsent, ExportScopeSchema.default('all')),
+  /** Include archived tasks (default true). */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().default(true)),
+  /** Include the latest version of each task document (default false). */
+  documents: z.preprocess(emptyAsAbsent, z.stringbool().default(false)),
+});
+export type ExportTasksQuery = z.output<typeof ExportTasksQuery>;
+
+export const IMPORT_SOURCES = ['awm-json', 'csv', 'trello'] as const;
+export const ImportSourceSchema = z.enum(IMPORT_SOURCES);
+export type ImportSource = z.infer<typeof ImportSourceSchema>;
+
+export const IMPORT_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'estimate',
+  'labels',
+  'milestone',
+  'blocked_by',
+  'ref',
+  'archived',
+  'notes',
+  'subtasks',
+  'external_ref',
+  'created_at',
+  'completed_at',
+  'summary_changed',
+  'summary_remaining',
+  'files',
+  'commits',
+  'prs',
+  // Added by later tickets; recognised now, ignored with a warning until they land.
+  'parent',
+  'due_date',
+  'sprint',
+  'criteria',
+  'key',
+] as const;
+/** A CSV column target: a base field, a later-ticket field or `field:<custom field name>`. */
+export const ImportFieldSchema = z.union([z.enum(IMPORT_FIELDS), z.string().regex(/^field:.{1,100}$/)]);
+export type ImportField = z.infer<typeof ImportFieldSchema>;
+
+export const ImportOptionsSchema = z.object({
+  fileName: z.string().max(300).optional(),
+  delimiter: z.enum([',', ';', '\t']).optional(),
+  /** CSV: the first row is a header (default true). */
+  hasHeader: z.boolean().optional(),
+  /** CSV: target per column INDEX; null = ignore. Overrides the detected mapping. */
+  columns: z.array(ImportFieldSchema.nullable()).max(500).optional(),
+  /** File value (case-insensitive) -> AWM value. */
+  statusMap: z.record(z.string(), StatusSchema).optional(),
+  priorityMap: z.record(z.string(), PrioritySchema).optional(),
+  /** Trello: list name -> status. */
+  listStatus: z.record(z.string(), StatusSchema).optional(),
+  /** Trello: include archived cards and lists (default false). */
+  includeClosed: z.boolean().optional(),
+  /** Trello: checklists become subtasks (default) or acceptance criteria. */
+  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Skip tasks whose title already exists in the project (default false). */
+  skipDuplicateTitles: z.boolean().optional(),
+  /** Default true. */
+  createLabels: z.boolean().optional(),
+  createMilestones: z.boolean().optional(),
+});
+export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
+
+/** `POST /api/projects/:id/import` body. `dryRun: true` previews (the real pipeline, rolled back). */
+export const ImportRequest = z.object({
+  source: ImportSourceSchema,
+  content: z.string(),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+});
+export type ImportRequest = z.infer<typeof ImportRequest>;
+
+export const IMPORT_PRESETS = ['awm', 'jira', 'asana', 'trello-csv', 'generic'] as const;
+export const ImportPresetSchema = z.enum(IMPORT_PRESETS);
+export type ImportPreset = z.infer<typeof ImportPresetSchema>;
+
+/** A warning or an error of an import; `row` is the 1-based file line when known. */
+export const ImportIssueSchema = z.object({ row: z.number().int().optional(), message: z.string() });
+export type ImportIssue = z.infer<typeof ImportIssueSchema>;
+export type ImportWarning = ImportIssue;
+export type ImportError = ImportIssue;
+
+export const ImportResultSchema = z.object({
+  source: ImportSourceSchema,
+  dryRun: z.boolean(),
+  /** false when there are errors: nothing was (or would be) written. */
+  ok: z.boolean(),
+  detected: z.object({ preset: ImportPresetSchema }).optional(),
+  /** CSV: one entry per column. */
+  columns: z
+    .array(z.object({ index: z.number().int(), header: z.string(), field: ImportFieldSchema.nullable(), sample: z.array(z.string()) }))
+    .optional(),
+  /** Distinct status values of the file (CSV column / Trello lists) and what they map to. */
+  statusValues: z.array(z.object({ value: z.string(), count: z.number().int(), mapsTo: StatusSchema.nullable() })).optional(),
+  counts: z.object({
+    rows: z.number().int(),
+    tasks: z.number().int(),
+    subtasks: z.number().int(),
+    byStatus: z.record(z.string(), z.number().int()),
+    labelsNew: z.array(z.object({ name: z.string(), color: LabelColorSchema })),
+    labelsExisting: z.number().int(),
+    milestonesNew: z.array(z.string()),
+    milestonesExisting: z.number().int(),
+    blockedByEdges: z.number().int(),
+    /** Parent links (`parentRef`) that will be / were set. */
+    parentLinks: z.number().int().optional(),
+    /** Relation edges (`relates` / `duplicates`) that will be / were created. */
+    relationEdges: z.number().int().optional(),
+    duplicateTitles: z.number().int(),
+    skipped: z.number().int(),
+  }),
+  /** First 20 tasks. */
+  sample: z.array(
+    z.object({
+      title: z.string(),
+      status: StatusSchema,
+      priority: PrioritySchema,
+      labels: z.array(z.string()),
+      milestone: z.string().nullable(),
+      subtasks: z.number().int(),
+    }),
+  ),
+  /** Max 100 items; `warningCount` is the total. */
+  warnings: z.array(ImportIssueSchema),
+  warningCount: z.number().int(),
+  errors: z.array(ImportIssueSchema),
+  errorCount: z.number().int(),
+  /** Only for a real run (`dryRun: false`, ok). */
+  created: z
+    .object({
+      tasks: z.number().int(),
+      subtasks: z.number().int(),
+      labels: z.number().int(),
+      milestones: z.number().int(),
+      /** First 200 ids. */
+      taskIds: z.array(z.string()),
+    })
+    .optional(),
+});
+export type ImportResult = z.infer<typeof ImportResultSchema>;

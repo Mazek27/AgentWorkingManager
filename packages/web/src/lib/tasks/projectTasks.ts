@@ -63,19 +63,20 @@ export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filte
 }
 
 /**
- * How many of the filters behind the board's "More filters" disclosure are active (milestone, epic / epics only, priority,
+ * How many of the filters behind the board's "More filters" disclosure are active (milestone, sprint, epic / epics only, priority,
  * labels, role, due, date range, custom fields, orphaned, needs input, show archived, trash): the disclosure opens by itself
  * when any is set by the URL.
  */
 export function moreFiltersCount(
   filters: Pick<
     UiFilters,
-    'milestone' | 'parent' | 'epic' | 'priority' | 'label' | 'role' | 'due' | 'from' | 'to' | 'fields' | 'orphaned' | 'needsInput' | 'archived'
+    'milestone' | 'sprint' | 'parent' | 'epic' | 'priority' | 'label' | 'role' | 'due' | 'from' | 'to' | 'fields' | 'orphaned' | 'needsInput' | 'archived'
   >,
   trashOpen = false,
 ): number {
   let n = 0;
   if (filters.milestone) n += 1;
+  if (filters.sprint) n += 1;
   if (filters.parent) n += 1;
   if (filters.epic) n += 1;
   if (filters.priority.length > 0) n += 1;

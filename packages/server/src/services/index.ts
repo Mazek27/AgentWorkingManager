@@ -13,11 +13,14 @@ import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createProjectExportService } from './project-export.js';
+import { createProjectImportService } from './project-import.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -53,6 +56,8 @@ export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { ProjectExportService } from './project-export.js';
+export type { ProjectImportService } from './project-import.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -90,6 +95,7 @@ export type {
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
+export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
@@ -106,6 +112,8 @@ export type ServicesConfig = AgentsConfig & {
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
+  /** Linked PR status poller (clock, log sink). */
+  prStatus?: PrStatusConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -157,6 +165,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
+  const projectExport = createProjectExportService(ctx, { projects });
+  const projectImport = createProjectImportService(ctx, { activity, labels, milestones, projects, relations, tasks });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
@@ -170,7 +180,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
   const push = createPushService(ctx);
-  const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
+  const githubClient = config.github ?? createGitHubClient();
+  const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
+  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
   return {
     projects,
     agents,
@@ -196,12 +208,15 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    projectExport,
+    projectImport,
     digest,
     review,
     trash,
     timeTravel,
     webhooks,
     github,
+    prStatus,
     users,
     access,
     invites,

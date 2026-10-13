@@ -25,6 +25,10 @@ export const inboxQuestionHref = (questionId: string) => `/inbox?question=${enc(
 export const milestoneTasksHref = (projectId: string, milestoneId: string) =>
   `${projectHref(projectId)}/list?milestone=${enc(milestoneId)}`;
 
+/** The List tab filtered by a sprint (CONTRACT "Task list filters"). */
+export const sprintTasksHref = (projectId: string, sprintId: string) =>
+  `${projectHref(projectId)}/list?sprint=${enc(sprintId)}`;
+
 /** The List tab showing archived tasks too (`?archived=1`, see `lib/taskFilters.ts`). */
 export const archivedTasksHref = (projectId: string) => `${projectHref(projectId)}/list?archived=1`;
 

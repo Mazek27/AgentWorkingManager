@@ -387,7 +387,7 @@ describe('reads over the socket (req / res)', () => {
     expect(await read(c, 'me2', '/api/meta')).toMatchObject({ status: 401, body: { error: 'Unauthorized' } });
   });
 
-  it('refuses non-GET (405), paths outside /api/ (400) and the socket / push endpoints (406)', async () => {
+  it('refuses non-GET (405), paths outside /api/ (400) and the socket, push and full-export endpoints (406)', async () => {
     const { port } = await startStack();
     const c = connect(port);
     await c.next();
@@ -396,6 +396,7 @@ describe('reads over the socket (req / res)', () => {
     expect(await read(c, 'c', '/api/../index.html')).toMatchObject({ status: 400 });
     expect(await read(c, 'd', '/api/ws')).toMatchObject({ status: 406 });
     expect(await read(c, 'f', '/api/push/vapid')).toMatchObject({ status: 406 });
+    expect(await read(c, 'g', '/api/projects/p1/export/tasks?format=json')).toMatchObject({ status: 406 });
     // the socket still works
     c.send({ type: 'ping' });
     expect(await c.next()).toEqual({ type: 'pong' });
