@@ -563,4 +563,54 @@ describe('projectImport awm-json', () => {
     expect(result.counts.sprintsNew).toBeUndefined();
     expect(Object.keys(exportOf(dest.id))).not.toContain('sprints');
   });
+
+  describe('acceptance criteria', () => {
+    const critsOf = (projectId: string, title: string) => exportOf(projectId).tasks.find((t) => t.title === title)!.criteria;
+
+    it('round-trips texts, order and tick state; dry run writes none', () => {
+      const { project, a } = seedSource();
+      const cs = svc.criteria.add(a.id, { texts: ['first', 'has ; semi', '=third'] });
+      svc.criteria.update(cs[0]!.id, { done: true });
+      svc.criteria.update(cs[2]!.id, { done: true });
+      const exported = svc.projectExport.render(project.id, 'json');
+      const dest = target();
+      svc.projectImport.run(dest.id, req(exported, true));
+      expect(svc.tasks.list(dest.id)).toEqual([]);
+      svc.projectImport.run(dest.id, req(exported, false));
+      expect(critsOf(dest.id, 'A open')).toEqual([
+        { text: 'first', done: true },
+        { text: 'has ; semi', done: false },
+        { text: '=third', done: true },
+      ]);
+      expect(critsOf(dest.id, 'B done')).toEqual([]);
+      const created = svc.activity.listForProject(dest.id, 200).find((e) => e.type === 'task.created' && (e.payload as { title?: string }).title === 'A open');
+      expect((created!.payload as { criteriaCount?: number }).criteriaCount).toBe(3);
+      expect(svc.activity.listForProject(dest.id, 200).some((e) => e.type === 'criterion.added')).toBe(false);
+    });
+
+    it('warns about empty, over-long and over-cap criteria and keeps the rest', () => {
+      const dest = target();
+      const many = Array.from({ length: 52 }, (_, i) => ({ text: `c${i}`, done: i === 0 }));
+      const result = svc.projectImport.run(
+        dest.id,
+        req(envelope([{ ref: 'a', title: 'A', status: 'todo', criteria: [{ text: '  ' }, { text: 'x'.repeat(600), done: true }, ...many] }]), false),
+      );
+      expect(result.ok).toBe(true);
+      expect(result.warnings.map((w) => w.message)).toEqual([
+        '1 empty criterion dropped',
+        'criteria text cut to 500 characters'.replace('criteria text', '1 criterion text'),
+        'More than 50 criteria: only the first 50 kept',
+      ]);
+      const crits = critsOf(dest.id, 'A')!;
+      expect(crits).toHaveLength(50);
+      expect(crits[0]).toEqual({ text: 'x'.repeat(500), done: true });
+    });
+
+    it('a file without criteria imports with none and no warnings', () => {
+      const dest = target();
+      const result = svc.projectImport.run(dest.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
+      expect(result.warnings).toEqual([]);
+      expect(critsOf(dest.id, 'A')).toEqual([]);
+    });
+  });
 });

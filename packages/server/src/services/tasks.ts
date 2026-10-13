@@ -154,6 +154,8 @@ export interface ImportExtras {
   links?: { files?: string[]; commits?: string[]; prs?: string[] };
   /** Task documents, version 1. */
   documents?: Array<{ name: string; content: string }>;
+  /** Acceptance criteria with their tick state, in order (already validated by the importer); no `criterion.added` rows. */
+  criteria?: Array<{ text: string; done: boolean }>;
   /** `task.created` payload `imported` (the timestamps are not preserved; the originals go here). */
   imported: { source: string; originalCreatedAt?: string; originalCompletedAt?: string; externalRef?: string; assignee?: string };
 }
@@ -1308,7 +1310,10 @@ export function createTasksService(
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
     // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts first;
     // template criteria (a later ticket) are appended here.
-    const criteriaTexts = [...(input.criteria ?? [])];
+    const criteriaItems = [
+      ...(input.criteria ?? []).map((text) => ({ text, done: false })),
+      ...(extras?.criteria ?? []),
+    ];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -1318,7 +1323,7 @@ export function createTasksService(
           title: task.title,
           ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
-          ...(criteriaTexts.length > 0 ? { criteriaCount: criteriaTexts.length } : {}),
+          ...(criteriaItems.length > 0 ? { criteriaCount: criteriaItems.length } : {}),
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
@@ -1363,8 +1368,8 @@ export function createTasksService(
       );
       return sub.id;
     });
-    criteriaTexts.forEach((text, i) => {
-      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done: false, position: i + 1, createdAt: ts, updatedAt: ts }).run();
+    criteriaItems.forEach(({ text, done }, i) => {
+      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done, position: i + 1, createdAt: ts, updatedAt: ts }).run();
     });
     if (extras) insertImportedRows(task, subtaskIds, extras, author!, ts, base, opts.emit);
     return { task, subtaskIds };
