@@ -1241,12 +1241,53 @@ CREATE INDEX IF NOT EXISTS idx_worker_runs_open ON worker_runs(agent_id) WHERE o
 `,
   },
   {
+    // PR linking by task key (CONTRACT "Links"): how each PR got onto a task (manual | key-match | plugin), with the
+    // key and where it matched; `removed_at` marks a PR a human unlinked so key matching never relinks it. Plus the
+    // per-project toggle and the ETag of the last PR list request. Additive (expand-safe): a new table and defaulted /
+    // nullable columns; old servers ignore them. No backfill: a PR without a row counts as manual.
+    id: '0056_pr_link_sources',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_pr_sources (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  source TEXT NOT NULL,
+  matched_key TEXT,
+  matched_in TEXT,
+  linked_at TEXT NOT NULL,
+  removed_at TEXT,
+  PRIMARY KEY (task_id, url)
+);
+ALTER TABLE projects ADD COLUMN pr_key_match INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN pr_sync_etag TEXT;
+`,
+  },
+  {
+    // Semantic search (CONTRACT "Search"): embedding state per `search_docs` row, keyed by `doc_id` =
+    // `kind || ':' || ref_id` (stable across a re-index, unlike `search_docs.id`). A doc is dirty when it has no row
+    // here or its `content_hash` differs; the embeddings worker fills it. The vectors live in the `search_vec` vec0
+    // table, created at runtime by db/vec.ts only when sqlite-vec loads, never here: a process without the extension
+    // must still migrate. For the same reason the delete trigger clears only this table, not `search_vec` (the worker
+    // prunes orphan vectors). Additive (expand-safe): a new table and a trigger; old servers ignore both.
+    id: '0057_search_embeddings',
+    sql: `
+CREATE TABLE IF NOT EXISTS search_embeddings (
+  doc_id TEXT PRIMARY KEY NOT NULL,
+  model TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  embedded_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS search_docs_embeddings_ad AFTER DELETE ON search_docs BEGIN
+  DELETE FROM search_embeddings WHERE doc_id = old.kind || ':' || old.ref_id;
+END;
+`,
+  },
+  {
     // Email channel (CONTRACT "Email"): a nullable `users.email` and the `mail_deliveries` outbox (notification mails,
     // digest mails, test mails, pre-rendered `message` mails to any address; rendered at send time from `payload`).
     // `user_id` is null for a message to a non-user (invite); `kind` has no CHECK (the app validates, so a new kind
     // needs no table rebuild). Additive (expand-safe): one nullable column + a new table; the old colour ignores both.
     // No backfill. The column is added in `run` only when missing, so a rerun on a DB that already has it is a no-op.
-    id: '0056_user_email_mail',
+    id: '0058_user_email_mail',
     sql: `
 CREATE TABLE IF NOT EXISTS mail_deliveries (
   id TEXT PRIMARY KEY,

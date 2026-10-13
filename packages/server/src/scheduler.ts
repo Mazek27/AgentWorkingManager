@@ -1,4 +1,4 @@
-import type { DigestService, DueNotificationsService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
+import type { DigestService, DueNotificationsService, PrKeySyncService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -138,6 +138,54 @@ export function dueNotificationsJob(
     run(now) {
       const { soon, overdue } = dueNotifications.runDue(now);
       if (soon.length + overdue.length > 0) log(`[awm] due notifications: ${soon.length} due soon, ${overdue.length} overdue`);
+    },
+  };
+}
+
+/** Poll interval of the PR key sync (CONTRACT "GitHub integration"). */
+export const PR_KEY_SYNC_INTERVAL_MS = 5 * 60_000;
+
+export interface PrKeySyncJobOptions {
+  /** Info sink (default console.log). */
+  log?: (message: string) => void;
+  /** Sink of an error (default console.error). */
+  onError?: (message: string, err: unknown) => void;
+  /** Minimum time between two runs (default 5 min); the scheduler ticks every minute. */
+  intervalMs?: number;
+}
+
+/**
+ * The PR key sync poller (leader only): links PRs by task key for every project with `prKeyMatch` on
+ * (`prKeySync.syncAll`). Runs at most every `intervalMs`, never overlaps itself (in-flight guard), and logs failures.
+ */
+export function prKeySyncJob(prKeySync: Pick<PrKeySyncService, 'syncAll'>, opts: PrKeySyncJobOptions = {}): SchedulerJob {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => console.error(message, err));
+  const intervalMs = opts.intervalMs ?? PR_KEY_SYNC_INTERVAL_MS;
+  let inFlight = false;
+  let lastStart = Number.NEGATIVE_INFINITY;
+  let abort = new AbortController();
+  return {
+    name: 'pr-key-sync',
+    run(now) {
+      if (inFlight || now.getTime() - lastStart < intervalMs) return;
+      if (abort.signal.aborted) abort = new AbortController();
+      inFlight = true;
+      lastStart = now.getTime();
+      prKeySync
+        .syncAll(now.getTime(), { signal: abort.signal })
+        .then((r) => {
+          if (r.linked > 0) log(`[awm] linked ${r.linked} pull request(s) to tasks by key`);
+          for (const f of r.failed) onError(`[awm] PR key sync of project ${f.projectId} failed: ${f.message}`, f.message);
+        })
+        .catch((err: unknown) => onError('[awm] PR key sync failed', err))
+        .finally(() => {
+          inFlight = false;
+        });
+    },
+    /** The run in flight stops before its next DB access (the server closes the DB right after). */
+    stop() {
+      abort.abort();
     },
   };
 }
