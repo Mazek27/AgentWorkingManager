@@ -48,7 +48,8 @@ describe('SprintPlanning', () => {
       ],
     });
     expect(html).toContain('Backlog');
-    expect(html).toContain('Sprint Sprint 7');
+    expect(html).toContain('Sprint 7');
+    expect(html).not.toContain('Sprint Sprint 7');
     expect(html).toContain('Write docs');
     expect(html).toContain('aria-label="Add to sprint: Write docs"');
     expect(html).toContain('aria-label="Move to backlog: Fix login"');

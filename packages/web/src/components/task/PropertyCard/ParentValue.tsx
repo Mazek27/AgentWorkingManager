@@ -43,7 +43,7 @@ export function ParentValue({
 }) {
   const parent = task.ancestors?.[task.ancestors.length - 1];
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1">
+    <div className="flex min-w-0 flex-row flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {parent ? (
         <span className="flex min-w-0 items-center gap-1.5">
           <TaskLink projectId={task.projectId} task={parent} />

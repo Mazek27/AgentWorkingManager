@@ -43,8 +43,8 @@ export function ActivityTimeline({
           return (
             <li key={a.id} className="flex items-start gap-2.5 py-2 text-xs leading-[17px] text-fg-body">
               <Dot tone={activityTone(a)} className="mt-[5px]" />
-              <span className="min-w-0 flex-1 truncate">
-                <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}
+              <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                <strong className="font-medium">{actorLabel(a)}</strong> {describeActivity(a)}
                 {chip && (
                   <>
                     {' '}
