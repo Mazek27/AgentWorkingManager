@@ -31,7 +31,7 @@ export function MobileColumnSwitcher({
         value={value}
         onChange={onChange}
         className="flex w-full flex-nowrap"
-        triggerClassName="min-w-0 flex-1 truncate px-1"
+        triggerClassName="min-w-0 flex-auto whitespace-nowrap px-1 text-xs"
       />
     </div>
   );
