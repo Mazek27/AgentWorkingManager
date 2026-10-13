@@ -78,7 +78,7 @@ let written: Record<string, unknown> = {}
 const get = async <T>(_$: Engine, key: string): Promise<T> => written[key] as T
 
 const MONITOR = {
-  command: 'monitor',
+  command: 'awm:monitor',
   args: '',
   origin: { kind: 'composer' },
   presentation: { isFullscreen: true, columns: 160 },

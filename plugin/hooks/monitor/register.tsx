@@ -282,9 +282,6 @@ const spawnKey = (e: { tool_use_id: string; workflow?: { agentIndex: number } })
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
-    await safe($, 'command.register', () =>
-      $.command.register({ name: 'monitor', description: 'Open the AWM monitor pane (task, session, subagents)' }),
-    )
     await safe($, 'session.model', async () => {
       const model = await $.session.model()
       await update($, sessionAtom, (s) => withModel(s, model))
@@ -302,7 +299,7 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  on('command.run', { command: 'monitor' }, async ($) => {
+  on('command.run', { command: 'awm:monitor' }, async ($) => {
     const isPlaced = (await safe($, 'ui.open', () => openPane($))) ?? false
     autoOpenWanted = false
     void pollBoard($)

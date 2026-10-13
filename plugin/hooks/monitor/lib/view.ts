@@ -51,7 +51,12 @@ export function taskRows(board: BoardSnapshot | null, now: number, columns: numb
     rows.push({ text: leftRight(head, `${task.status} ${task.priority}`.trim(), columns), tone: 'normal', bold: true })
 
     const counts = task.subtaskCounts ?? {}
-    const total = Object.values(counts).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+    // the board sends {total, todo, in_progress, done, blocked}: total is not a status
+    const { total: sent, ...byStatus } = counts
+    const total =
+      typeof sent === 'number' && Number.isFinite(sent)
+        ? sent
+        : Object.values(byStatus).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
     const done = counts.done ?? 0
     const parts: string[] = [total > 0 ? `${bar(done, total, BAR_WIDTH)} ${done}/${total} subtasks` : 'no subtasks']
     if (task.openQuestions > 0) parts.push(`?${plural(task.openQuestions, 'question')}`)
