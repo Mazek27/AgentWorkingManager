@@ -24,7 +24,7 @@ const agent = (over: Partial<AgentEffort>): AgentEffort => ({
 });
 
 describe('StepEffortCard', () => {
-  it('renders a row per step and per agent: count, avg time, avg in / out tokens, total', () => {
+  it('renders a row per step (avg time, avg tokens) and the agent and model tables in a disclosure', () => {
     const html = renderStatic(
       <StepEffortCard
         effort={{
@@ -39,11 +39,13 @@ describe('StepEffortCard', () => {
     );
     expect(html).toContain('id="metrics-effort"');
     expect(html).toContain('>Effort per step</h2>');
-    expect(html).toContain('>Per step</caption>');
+    expect(html).toContain('<details');
+    expect(html).toContain('Per agent and per model');
     expect(html).toContain('>Per agent</caption>');
-    expect(html).toMatch(/>Write tests<\/td><td[^>]*>3<\/td><td[^>]*>12m<\/td><td[^>]*>30k<\/td><td[^>]*>4k<\/td><td[^>]*>37m<\/td>/);
+    expect(html).toContain('>Write tests</span>');
+    expect(html).toMatch(/>12m<\/span><span[^>]*>34k<\/span>/);
     // Unknown token averages show "-".
-    expect(html).toMatch(/>Review<\/td><td[^>]*>1<\/td><td[^>]*>45s<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td><td[^>]*>45s<\/td>/);
+    expect(html).toMatch(/>45s<\/span><span[^>]*>–<\/span>/);
     expect(html).toContain('claude-code-3f2a9c');
     expect(html).toMatch(/text-muted">You \(UI\)<\/td>/);
     expect(html).not.toContain('No measured steps in this window');

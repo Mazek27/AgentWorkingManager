@@ -291,3 +291,24 @@ describe('PropertyCard custom fields', () => {
     expect(card(task(), { fields: [dueField] })).toMatch(/id="task-field-f3"[^>]*disabled=""|disabled=""[^>]*id="task-field-f3"/);
   });
 });
+
+describe('PropertyCard chips', () => {
+  const sub = (id: string, model: string | null) => ({ id, model, status: 'todo' }) as never;
+
+  it('lists one model chip per model with its subtask count, nothing without models', () => {
+    const html = card(task({ subtasks: [sub('a', 'opus'), sub('b', 'opus'), sub('c', 'sonnet'), sub('d', null)] }));
+    expect(html).toContain('data-testid="task-models"');
+    expect(html).toContain('opus ×2');
+    expect(html).toContain('sonnet ×1');
+    expect(html).not.toContain('haiku ×');
+    expect(card(task({ subtasks: [sub('a', null)] }))).not.toContain('task-models');
+    expect(card(task())).not.toContain('task-models');
+  });
+
+  it('follows the due chip with the date in muted text', () => {
+    const due = addDays(localToday(), -3);
+    const html = card(task({ dueDate: due }));
+    expect(html).toContain('3d overdue');
+    expect(html).toMatch(/text-muted[^>]*>[A-Z][a-z]{2} \d{1,2}(, \d{4})?<\/span>/);
+  });
+});

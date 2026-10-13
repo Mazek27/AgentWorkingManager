@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   METRICS_RANGES,
   barTitle,
+  donePerWeek,
+  estimateAccuracyPct,
+  formatDays,
   metricsSearch,
   parseMetricsRange,
   proportionPct,
@@ -83,5 +86,23 @@ describe('barTitle', () => {
     expect(barTitle(ms(5 * H, 15 * H, 30 * H))).toBe('To do: 5h 00m · In progress: 15h 00m · Blocked: 1d 06h');
     expect(barTitle(ms(0, 0, 0, 65 * 60_000))).toBe('Done: 1h 05m');
     expect(barTitle(ms(0, 0, 0))).toBe('');
+  });
+});
+
+describe('KPI helpers', () => {
+  const wk = (completed: number, partial = false) => ({ completed, partial });
+  it('donePerWeek averages the full weeks only', () => {
+    expect(donePerWeek([wk(4), wk(5), wk(2), wk(99, true)])).toBe(3.7);
+    expect(donePerWeek([wk(3, true)])).toBeNull();
+    expect(donePerWeek([])).toBeNull();
+  });
+  it('estimateAccuracyPct is the 0.8-1.25x share', () => {
+    expect(estimateAccuracyPct({ count: 0, buckets: [0, 0, 0, 0, 0] })).toBeNull();
+    expect(estimateAccuracyPct({ count: 8, buckets: [1, 1, 5, 1, 0] })).toBe(63);
+  });
+  it('formatDays', () => {
+    expect(formatDays(2.1 * 24 * 3_600_000)).toBe('2.1d');
+    expect(formatDays(0)).toBe('0.0d');
+    expect(formatDays(null)).toBe('–');
   });
 });
