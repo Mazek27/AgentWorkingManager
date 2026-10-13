@@ -6,7 +6,6 @@ import { taskPath } from '@/lib/nav/hrefs';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
-import { cn } from '@/lib/utils';
 
 /**
  * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
@@ -43,8 +42,8 @@ export function ActivityTimeline({
           return (
             <li key={a.id} className="flex items-start gap-2.5 py-2 text-xs leading-[17px] text-fg-body">
               <Dot tone={activityTone(a)} className="mt-[5px]" />
-              <span className="min-w-0 flex-1 truncate">
-                <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}
+              <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                <strong className="font-medium">{actorLabel(a)}</strong> {describeActivity(a)}
                 {chip && (
                   <>
                     {' '}
@@ -67,6 +66,39 @@ export function ActivityTimeline({
       </ol>
     );
   }
+  if (dense) {
+    return (
+      <ol className="flex flex-col">
+        {activity.map((a) => {
+          const chip = protocolChip(a);
+          const taskId = linkTasks ? a.taskId : null;
+          return (
+            <li key={a.id} className="flex items-start gap-2.5 border-b border-line px-4 py-2.5 text-[12px] leading-[17px] text-fg-body last:border-b-0">
+              <Dot tone={activityTone(a)} className="mt-[5px] size-1.5" />
+              <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}
+                {chip && (
+                  <>
+                    {' '}
+                    <Badge tone="amber">{chip}</Badge>
+                  </>
+                )}
+                {taskId && (
+                  <>
+                    {' on '}
+                    <Link to={taskPath(a.projectId, taskId)} className="text-accent-text hover:underline">
+                      {taskTitles?.get(taskId)?.title ?? `#${taskId}`}
+                    </Link>
+                  </>
+                )}
+              </span>
+              <RelativeTime iso={a.createdAt} now={now} format="compact" className="shrink-0 text-[12px] text-muted" />
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
   return (
     <ol className="flex flex-col gap-3.5">
       {activity.map((a) => {
@@ -74,8 +106,8 @@ export function ActivityTimeline({
         // Trashed tasks still open (read-only, with Restore); purged ones have no taskId any more.
         const taskId = linkTasks ? a.taskId : null;
         return (
-          <li key={a.id} className={cn('flex gap-2.5', dense ? 'text-[12px] leading-[17px]' : 'text-sm')}>
-            <Dot tone={activityTone(a)} className={dense ? 'mt-[5px] size-1.5' : 'mt-1.5'} />
+          <li key={a.id} className="flex gap-2.5 text-sm">
+            <Dot tone={activityTone(a)} className="mt-1.5" />
             <div className="flex min-w-0 flex-col">
               <span className="break-words">
                 <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}

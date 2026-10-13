@@ -2,6 +2,7 @@ import type { Milestone } from '@awm/shared';
 import { GraphLegend } from '@/components/graph/GraphLegend';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
+import { cn } from '@/lib/utils';
 
 export interface GraphToolbarProps {
   milestones: ReadonlyArray<Pick<Milestone, 'id' | 'name'>>;
@@ -18,6 +19,10 @@ export interface GraphToolbarProps {
   counts: { tasks: number; dependencies: number; unlinked: number };
 }
 
+/** The mockup's compact toggle: 12px / 500, 8px radius, pressed = the accent tint (not the black fill). */
+const TOGGLE = 'rounded-ctl px-2.5 py-[5px] text-xs font-medium';
+const TOGGLE_ON = 'border-accent-glow bg-accent-chip font-medium text-accent-text';
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -33,12 +38,12 @@ export function GraphToolbar({ milestones, milestone, onMilestoneChange, showDon
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label="Milestone" variant="button" value={milestone} onValueChange={onMilestoneChange} options={options} />
-        <Toggle pressed={showDone} onPressedChange={onShowDoneChange}>
+        <Select aria-label="Milestone" variant="button" fit="content" className="py-1.5 text-xs" value={milestone} onValueChange={onMilestoneChange} options={options} />
+        <Toggle pressed={showDone} onPressedChange={onShowDoneChange} className={cn(TOGGLE, showDone && TOGGLE_ON)}>
           Show done
         </Toggle>
         {hasRelations && onShowRelationsChange && (
-          <Toggle pressed={showRelations} onPressedChange={onShowRelationsChange}>
+          <Toggle pressed={showRelations} onPressedChange={onShowRelationsChange} className={cn(TOGGLE, showRelations && TOGGLE_ON)}>
             Show relations
           </Toggle>
         )}

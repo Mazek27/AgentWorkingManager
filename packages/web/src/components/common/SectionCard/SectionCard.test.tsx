@@ -39,4 +39,11 @@ describe('SectionCard', () => {
     expect(none).toContain('<div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5"><div class="flex min-w-0 flex-col gap-0.5"><h2');
     expect(none).toContain('<p class="text-[13px] text-muted">i</p></div></div><ul>rows</ul>');
   });
+
+  it('meta sits right after the h2 (outside it), in both padding branches', () => {
+    for (const padding of ['lg', 'none'] as const) {
+      const html = renderToStaticMarkup(<SectionCard id="d" title="Decisions" meta={<span>3 ADRs</span>} action={<b>f</b>} padding={padding} />);
+      expect(html).toContain('<div class="flex min-w-0 items-baseline gap-2.5"><h2 id="h-d" class="text-base font-semibold">Decisions</h2><span>3 ADRs</span></div>');
+    }
+  });
 });
