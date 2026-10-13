@@ -1,64 +1,45 @@
 import type { SprintWithStats } from '@awm/shared';
 import { Button } from '@/components/ui/Button';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Tip } from '@/components/ui/Tooltip';
-import { SectionCard } from '@/components/common/SectionCard';
-import { countLabel } from '@/lib/format';
-import { daysLeftLabel, formatHours, formatSprintRange, sprintProgress } from '@/lib/sprints/sprints';
+import { cardVariants } from '@/components/ui/Card';
+import { SprintBars } from '@/components/sprints/SprintBars';
+import { SprintProgressChip } from '@/components/sprints/SprintProgressChip';
+import { formatSprintRange } from '@/lib/sprints/sprints';
 
 export interface SprintHeaderProps {
   sprint: SprintWithStats;
   /** The viewer's local day, `YYYY-MM-DD` (`todayLocal()`). */
   today: string;
+  /** Tasks of the sprint in progress or in review. */
+  inProgress?: number;
   onComplete: () => void;
   onEdit: () => void;
 }
 
-/** The active sprint: name, goal, date range, days left, progress (tasks done, hours estimated) and Complete / Edit. */
-export function SprintHeader({ sprint, today, onComplete, onEdit }: SprintHeaderProps) {
+/** The active sprint card: name, date range, progress chip and Edit / Complete in one row, the goal, then the tasks and hours bars. */
+export function SprintHeader({ sprint, today, inProgress = 0, onComplete, onEdit }: SprintHeaderProps) {
   const { stats } = sprint;
-  const { minutesPercent } = sprintProgress(stats);
   return (
-    <SectionCard
-      headingId="h-active-sprint"
-      title={sprint.name}
-      action={
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={onEdit}>Edit</Button>
-          <Button variant="primary" onClick={onComplete}>
-            Complete sprint
-          </Button>
-        </div>
-      }
-    >
-      {sprint.goal && <p className="text-sm text-fg-body">{sprint.goal}</p>}
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-        <span>{formatSprintRange(sprint.startDate, sprint.endDate)}</span>
-        <span className="font-medium text-fg">{daysLeftLabel(sprint.endDate, today)}</span>
-      </p>
+    <section aria-labelledby="h-active-sprint" className={`${cardVariants()} flex flex-col gap-3 px-5 py-[18px]`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="h-active-sprint" className="text-lg font-bold">
+          {sprint.name}
+        </h2>
+        <span className="text-[13px] text-muted">{formatSprintRange(sprint.startDate, sprint.endDate)}</span>
+        <SprintProgressChip sprint={sprint} today={today} />
+        <div className="flex-1" />
+        <Button size="sm" onClick={onEdit}>
+          Edit
+        </Button>
+        <Button size="sm" aria-label="Complete sprint" onClick={onComplete}>
+          Complete
+        </Button>
+      </div>
+      {sprint.goal && <p className="text-[13px] text-muted">{sprint.goal}</p>}
       {stats.total === 0 ? (
         <p className="text-sm text-muted">No tasks in this sprint yet. Plan some in the Planning view.</p>
       ) : (
-        <div className="flex flex-col gap-1">
-          <ProgressBar className="w-full max-w-[420px]" counts={{ todo: stats.open, done: stats.done, total: stats.total }} />
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            <span>
-              {countLabel(stats.done, 'task')} done of {stats.total}
-            </span>
-            <span>
-              {formatHours(stats.doneMinutes)} / {formatHours(stats.estimatedMinutes)} estimated
-              {minutesPercent !== null ? ` (${minutesPercent}%)` : ''}
-            </span>
-            {stats.unestimated > 0 && (
-              <Tip content="Tasks without an estimate count in the task numbers but not in the hours.">
-                <span tabIndex={0} className="cursor-default underline decoration-dotted underline-offset-2">
-                  {stats.unestimated} unestimated
-                </span>
-              </Tip>
-            )}
-          </p>
-        </div>
+        <SprintBars stats={stats} inProgress={inProgress} />
       )}
-    </SectionCard>
+    </section>
   );
 }
