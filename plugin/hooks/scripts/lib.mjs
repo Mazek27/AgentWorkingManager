@@ -29,6 +29,10 @@ export const PROTOCOL_VERSION = 29;
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
 export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs', import.meta.url)).replace(/\\/g, '/');
+/** Script path of awm-gate.mjs in protocol text (machine-independent). */
+export const GATE_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs';
+/** Absolute path of this plugin's awm-gate.mjs with `/` separators (works in bash and PowerShell). */
+export const GATE_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-gate.mjs', import.meta.url)).replace(/\\/g, '/');
 export const API_TIMEOUT_MS = 3000;
 
 /**
