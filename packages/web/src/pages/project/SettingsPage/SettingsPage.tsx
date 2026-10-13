@@ -8,6 +8,7 @@ import { EditorSection } from '@/components/settings/EditorSection';
 import { ExportSection } from '@/components/settings/ExportSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
+import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { LabelsSection } from '@/components/settings/LabelsSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { ReviewSection } from '@/components/settings/ReviewSection';
@@ -41,6 +42,7 @@ export function SettingsPage() {
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
       <div className="flex min-w-0 max-w-[860px] flex-[999_1_520px] flex-col gap-5">
         <GeneralSection key={project.id} project={project} />
+        <ProjectKeyForm key={`${project.id}:${project.key ?? ''}`} project={project} />
         <EditorSection project={project} />
         <DodSection project={project} />
         <ReviewSection project={project} />
