@@ -5,6 +5,7 @@ import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { DodChip } from '@/components/tasks/DodChip';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
+import { GateChip } from '@/components/tasks/GateChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
@@ -28,6 +29,7 @@ const prCountText = (n: number) => countLabel(n, 'linked PR');
  * (estimate · actual time, amber when overrun; only with an estimate),
  * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
  * linked PRs, a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
+ * `gates ok` / `gates N failed` / `gates skipped` (the latest recorded gate check),
  * plus milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
  * wraps them); nothing when no chip applies.
  */
@@ -83,6 +85,7 @@ export function TaskChips({
         </Badge>
       )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
+      <GateChip check={task.gateCheck} />
       {milestoneName && (
         <Badge tone="accent" className="max-w-[10rem] truncate" tip={`Milestone: ${milestoneName}`}>
           {milestoneName}
