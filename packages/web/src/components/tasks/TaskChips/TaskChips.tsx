@@ -8,6 +8,7 @@ import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
+import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
 import { agentState } from '@/lib/agents/agents';
@@ -27,7 +28,7 @@ const prCountText = (n: number) => countLabel(n, 'linked PR');
  * The chip row of a task card / row (spec 3.1): priority (`P0` red / `P1` amber / `P3` neutral; none for `p2`), `est S · 2h12`
  * (estimate · actual time, amber when overrun; only with an estimate),
  * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
- * linked PRs, a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
+ * linked PRs and their rollup state (`open` / `draft` / `merged` / `closed` with a CI dot, see PrRollupChip), a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
  * plus milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
  * wraps them); nothing when no chip applies.
  */
@@ -68,6 +69,7 @@ export function TaskChips({
           {task.prCount}
         </Badge>
       )}
+      {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       {task.hasNotes && (
         <Badge tone="neutral" aria-label="Has notes" tip="Has notes">
           <Icon name="notes" className="size-3" />
