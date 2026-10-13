@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/Badge';
 import { localToday, shortDate } from '@/lib/tasks/dueDate';
 
 /**
- * Caption under a milestone's progress bar: `31 of 50 done · ETA Oct 24` plus the Data chips `8 open` (ring) and
+ * Caption under a milestone's progress bar: `31 of 50 done · ETA Oct 24 · due 2026-10-30` plus the Data chips `8 open` (ring) and
  * `3 blocked` (amber ring, only when > 0). A milestone without a due date has no forecast: the ETA is replaced by the
  * muted text `no forecast` (no risk chip either, see MilestoneRiskChip).
  */
@@ -19,6 +19,7 @@ export function MilestoneCaption({ projectId, milestone }: { projectId: string; 
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
       <span>
         {done} of {total} done{eta}
+        {milestone.dueDate ? ` · due ${milestone.dueDate}` : ''}
       </span>
       {!hasForecast && <span>no forecast</span>}
       {open > 0 && (
