@@ -1,0 +1,1 @@
+export { LatestNoteCard } from './LatestNoteCard';
