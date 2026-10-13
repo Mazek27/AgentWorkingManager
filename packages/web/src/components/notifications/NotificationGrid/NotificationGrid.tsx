@@ -30,9 +30,11 @@ export interface NotificationGridProps {
 
 const SCOPE_OPTIONS = (Object.keys(SCOPE_LABELS) as NotificationScope[]).map((value) => ({ value, label: SCOPE_LABELS[value] }));
 
-// Static class strings (Tailwind): three channel columns, four with the email column.
-const COLS_3 = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(3,4.5rem)_5rem]';
-const COLS_4 = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(4,4.5rem)_5rem]';
+// Static class strings (Tailwind): kind | channel columns (90px) | tasks scope | inherit (override only). Three channels, four with email.
+const COLS_3 = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_7.5rem]';
+const COLS_4 = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_7.5rem]';
+const COLS_3_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_7.5rem_4.5rem]';
+const COLS_4_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_7.5rem_4.5rem]';
 
 /**
  * Notification kinds x channels (CONTRACT "Watchers and notifications"): per kind a Watched / All tasks select (task-scoped
@@ -45,18 +47,18 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
   const withEmail = channels.some((c) => c.channel === 'email');
   const shownChannels: readonly NotificationChannel[] = withEmail ? [...GRID_CHANNELS, 'email'] : GRID_CHANNELS;
   const shownKinds = withEmail ? [...GRID_KINDS, ...EMAIL_ONLY_KINDS] : GRID_KINDS;
-  const COLS = withEmail ? COLS_4 : COLS_3;
+  const COLS = override ? (withEmail ? COLS_4_OVERRIDE : COLS_3_OVERRIDE) : withEmail ? COLS_4 : COLS_3;
   return (
-    <div role="group" aria-label={override ? 'Project notification override' : 'Notification settings'} className="flex flex-col gap-2">
-      <div className={cn('hidden items-center gap-x-4 px-3 text-xs font-medium text-muted sm:grid', COLS)} aria-hidden="true">
-        <span>Event</span>
-        <span>Tasks</span>
+    <div role="group" aria-label={override ? 'Project notification override' : 'Notification settings'} className="flex flex-col">
+      <div className={cn('hidden items-center gap-x-2 border-b border-line pb-2 text-xs font-semibold text-muted sm:grid', COLS)} aria-hidden="true">
+        <span />
         {shownChannels.map((channel) => (
           <Tip key={channel} content={availability(channel)?.reason}>
-            <span>{CHANNEL_LABELS[channel]}</span>
+            <span className="text-center">{CHANNEL_LABELS[channel]}</span>
           </Tip>
         ))}
-        <span>{override ? 'Inherit' : ''}</span>
+        <span>Tasks</span>
+        {override && <span>Inherit</span>}
       </div>
       {shownKinds.map((kind) => {
         const meta = NOTIFY_KIND_META[kind];
@@ -69,28 +71,14 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
             key={kind}
             data-kind={kind}
             data-inherited={inherited ? 'true' : undefined}
-            className={cn('grid grid-cols-1 items-center gap-x-4 gap-y-2 rounded-ctl border border-line px-3 py-2.5', COLS, inherited && 'bg-bg')}
+            className={cn('grid grid-cols-1 items-center gap-x-2 gap-y-2 border-b border-line py-[9px] last:border-b-0', COLS)}
           >
             <span className="text-sm font-medium">{meta.label}</span>
-            <div className={cn(inherited && 'opacity-60')}>
-              {meta.taskScoped && row.scope ? (
-                <Select
-                  value={row.scope}
-                  onValueChange={(scope: NotificationScope) => onChange(setScope(value, kind, row, scope))}
-                  options={SCOPE_OPTIONS}
-                  size="sm"
-                  disabled={pending || inherited}
-                  aria-label={`${meta.label}: which tasks`}
-                />
-              ) : (
-                <span className="text-xs text-muted">Whole project</span>
-              )}
-            </div>
             {shownChannels.map((channel) => {
-              if (!kindAllowsChannel(kind, channel)) return <span key={channel} />;
+              if (!kindAllowsChannel(kind, channel)) return <span key={channel} className="hidden sm:block" />;
               const a = availability(channel);
               return (
-                <div key={channel} className={cn('flex items-center gap-2 text-sm', inherited && 'opacity-60')}>
+                <div key={channel} className={cn('flex items-center gap-2 text-sm sm:justify-center', inherited && 'opacity-60')}>
                   <Tip content={a?.available === false ? a.reason : undefined} wrap>
                     <Checkbox
                       checked={row.channels.includes(channel)}
@@ -105,7 +93,21 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
                 </div>
               );
             })}
-            {override ? (
+            <div className={cn(inherited && 'opacity-60')}>
+              {meta.taskScoped && row.scope ? (
+                <Select
+                  value={row.scope}
+                  onValueChange={(scope: NotificationScope) => onChange(setScope(value, kind, row, scope))}
+                  options={SCOPE_OPTIONS}
+                  size="sm"
+                  disabled={pending || inherited}
+                  aria-label={`${meta.label}: which tasks`}
+                />
+              ) : (
+                <span className="text-xs text-muted">Whole project</span>
+              )}
+            </div>
+            {override && (
               <Toggle
                 variant="chip"
                 pressed={inherited}
@@ -116,8 +118,6 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
               >
                 Inherit
               </Toggle>
-            ) : (
-              <span className="hidden sm:block" />
             )}
           </div>
         );
