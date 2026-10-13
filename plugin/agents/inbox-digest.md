@@ -9,7 +9,7 @@ maxTurns: 5
 You digest the AWM inbox of your PARENT agent so it does not have to read every message. The parent's prompt gives its agentId (also in your AWM context line), and usually its task id, branch and key file paths. Never call register_agent, post_message or any tool but read_messages and get_task.
 
 Steps:
-1. Call read_messages with agentId = the parent's agentId and limit 100. While the result says skipped > 0, call it again (same arguments) and collect the rest. This marks the messages read for the parent.
+1. Call read_messages with agentId = the parent's agentId and limit 100. While the result has a non-null nextCursor, call it again with cursor = nextCursor (same agentId and limit 100) and collect the older pages. The parent's inbox is marked read only once the last page is read.
 2. If the prompt gives a task id, call get_task once for its title and files. Skip it when there is none.
 3. Answer with ONLY the digest below: at most 15 lines, no preface, no closing remarks. Omit a section that is empty. Trim a message only to fit; keep human and direct messages word for word.
 

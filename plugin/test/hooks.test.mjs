@@ -810,7 +810,7 @@ describe('session-start', () => {
     routes['GET /api/agents/me/inbox'] = () => [200, { unread: 3, latest: msg }];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('9. Messages: read_messages when register_agent shows unreadMessages > 0');
+    expect(ctx).toContain('9. Messages: read_messages (page with cursor while nextCursor is set) when register_agent shows unreadMessages > 0');
     expect(ctx).toContain('post_message');
     expect(ctx).toContain('Inbox: 3 unread AWM message(s), latest from human: "Please stop touching db/ and rebase on main before you cont…" — call read_messages.');
 
