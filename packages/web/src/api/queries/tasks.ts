@@ -129,7 +129,8 @@ export function useTaskPages<V extends MaybeListView = undefined>(
 export function useTask(id: string) {
   return useQuery({
     queryKey: keys.task(id),
-    // The activity feed has its own paged query (useTaskActivity), so the detail skips it.
+    // The activity feed has its own paged query (useTaskActivity), so the detail skips it: `activity` is always [] here
+    // and no web code reads it (the shared TaskDetail type still declares it for the server and the MCP tools).
     queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true&activityLimit=0`),
   });
 }

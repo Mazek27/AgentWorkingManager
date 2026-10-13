@@ -7,7 +7,9 @@ import type { InAppNotification, ServerEvent } from '@awm/shared';
 // runner and the hook's collaborators (me, api client, live event bus, Notification API) are stubbed.
 const h = vi.hoisted(() => ({
   userId: null as string | null,
-  apiFetch: undefined as unknown as Mock<(path: string) => Promise<unknown>>,
+  rows: undefined as InAppNotification[] | undefined,
+  feedCalls: [] as unknown[],
+  cacheListeners: new Set<(ev: unknown) => void>(),
   listeners: new Set<(ev: unknown) => void>(),
   cleanups: [] as Array<() => void>,
   beep: undefined as unknown as Mock<() => void>,
@@ -20,10 +22,20 @@ vi.mock('react', async (importOriginal) => ({
     if (typeof cleanup === 'function') h.cleanups.push(cleanup);
   },
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ getQueryData: () => undefined }) }));
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({
+    getQueryData: (key: readonly unknown[]) => (key[0] === 'notifications' && h.rows ? { pages: [{ notifications: h.rows }] } : undefined),
+    getQueryCache: () => ({
+      subscribe: (l: (ev: unknown) => void) => {
+        h.cacheListeners.add(l);
+        return () => h.cacheListeners.delete(l);
+      },
+    }),
+  }),
+}));
+vi.mock('@/api/queries/notifications', () => ({ useNotificationFeed: (opts: unknown) => void h.feedCalls.push(opts) }));
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/api/queries/users', () => ({ useMe: () => ({ data: { user: h.userId ? { id: h.userId } : null } }) }));
-vi.mock('@/api/client', () => ({ apiFetch: (path: string) => h.apiFetch(path) }));
 vi.mock('@/lib/inbox/sound', () => ({ beep: () => h.beep() }));
 vi.mock('./useLiveUpdates', () => ({
   subscribeLiveEvents: (l: (ev: unknown) => void) => {
@@ -67,11 +79,12 @@ function stubEnv(prefs: Record<string, unknown> = { enabled: true, onlyWhenHidde
   vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(prefs), setItem: () => {} });
 }
 
-/** Mounts the hook (fresh module state per call) as `userId`; `feed` is what the unread query returns next. */
+/** Mounts the hook (fresh module state per call) as `userId`; `feed.rows` is what the shell's unread query holds in the cache. */
 async function mount(userId: string | null, feed: { rows: InAppNotification[] }) {
   vi.resetModules();
   h.userId = userId;
-  h.apiFetch = vi.fn(() => Promise.resolve({ notifications: feed.rows }));
+  h.rows = feed.rows;
+  h.feedCalls.length = 0;
   const { useNotifier } = await import('./useNotifications');
   function Probe() {
     useNotifier();
@@ -80,15 +93,20 @@ async function mount(userId: string | null, feed: { rows: InAppNotification[] })
   renderToStaticMarkup(<Probe />);
   const emit = async (ev: Partial<ServerEvent> & { type: string }) => {
     for (const l of [...h.listeners]) l(ev);
+    // `notification.changed` refetches the shell's feed query: its cache entry updates with the new rows.
+    if (ev.type === 'notification.changed') {
+      h.rows = feed.rows;
+      for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'feed', true] } });
+    }
     await vi.advanceTimersByTimeAsync(1000); // fetch chain + 500 ms coalescer
   };
-  await vi.advanceTimersByTimeAsync(0); // seed fetch
   return emit;
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   h.listeners.clear();
+  h.cacheListeners.clear();
   h.cleanups.length = 0;
   h.beep = vi.fn();
   stubEnv();
@@ -104,8 +122,7 @@ describe('useNotifier, signed in', () => {
   it('toasts each new unread row of a notification.changed event, never the backlog or repeats', async () => {
     const feed = { rows: [row('old')] };
     const emit = await mount('u1', feed);
-    expect(h.apiFetch).toHaveBeenCalledTimes(1);
-    expect(h.apiFetch.mock.calls[0]?.[0]).toContain('/api/me/notifications?unread=1');
+    expect(h.feedCalls).toEqual([{ unread: true }]); // reads the shell's unread feed query, no fetch of its own
     expect(shown).toEqual([]); // the backlog at sign-in only seeds `seen`
 
     // newest first, as the server returns the feed; two different tasks so they are not merged
@@ -129,13 +146,12 @@ describe('useNotifier, signed in', () => {
     expect(shown.map((s) => s.title)).toEqual(['Title u']);
   });
 
-  it('ignores events of another user and other event types', async () => {
+  it('ignores updates of other queries and other event types', async () => {
     const feed = { rows: [] as InAppNotification[] };
     const emit = await mount('u1', feed);
-    feed.rows = [row('x')];
-    await emit({ type: 'notification.changed', userId: 'someone-else' });
+    h.rows = [row('x')];
+    for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'settings'] } });
     await emit({ type: 'activity.added' });
-    expect(h.apiFetch).toHaveBeenCalledTimes(1); // only the seed fetch
     expect(shown).toEqual([]);
   });
 
@@ -170,9 +186,10 @@ describe('useNotifier, signed in', () => {
   it('stops listening after unmount', async () => {
     const feed = { rows: [] as InAppNotification[] };
     const emit = await mount('u1', feed);
-    expect(h.listeners.size).toBe(1);
+    expect(h.cacheListeners.size).toBe(1);
     for (const c of h.cleanups.splice(0)) c();
     expect(h.listeners.size).toBe(0);
+    expect(h.cacheListeners.size).toBe(0);
     feed.rows = [row('late')];
     await emit({ type: 'notification.changed', userId: 'u1' });
     expect(shown).toEqual([]);
@@ -180,11 +197,11 @@ describe('useNotifier, signed in', () => {
 });
 
 describe('useNotifier, anonymous', () => {
-  it('does not fetch the feed and ignores notification.changed', async () => {
+  it('does not watch the feed and ignores notification.changed', async () => {
     const feed = { rows: [row('x')] };
     const emit = await mount(null, feed);
     await emit({ type: 'notification.changed', userId: 'u1' });
-    expect(h.apiFetch).not.toHaveBeenCalled();
+    expect(h.cacheListeners.size).toBe(0);
     expect(shown).toEqual([]);
   });
 });
