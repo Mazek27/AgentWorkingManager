@@ -94,7 +94,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
         {!editing && latest && (
           <>
             {latest.notes && <MarkdownToggle />}
-            <Button onClick={startEdit}>Edit</Button>
+            <Button size="sm" onClick={startEdit}>Edit</Button>
           </>
         )}
       </div>
@@ -104,11 +104,11 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
 
       {latest && !editing && (
         <>
-          <div className="rounded-ctl bg-bg p-4">
+          <div className="rounded-ctl bg-bg px-3.5 py-3">
             {latest.notes ? (
               <MarkdownText
                 source={latest.notes}
-                className="max-w-[720px] text-[15px] leading-[1.55] text-prose [&_h4]:text-[15px] [&_h4]:font-bold [&_li]:my-0.5"
+                className="max-w-[720px] text-[13px] leading-[1.6] text-prose [&_h4]:text-[13px] [&_h4]:font-bold [&_li]:my-0.5"
               />
             ) : (
               <p className="text-sm text-muted">No project notes yet. Agents read these at registration.</p>

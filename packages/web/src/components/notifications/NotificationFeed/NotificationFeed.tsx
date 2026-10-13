@@ -28,7 +28,7 @@ export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; o
           </TabsList>
         </Tabs>
       )}
-      <div className="flex items-center justify-between gap-3 px-5 pb-3 md:px-8">
+      <div className="flex max-w-[884px] items-center justify-between gap-3 px-5 pb-3 md:px-8">
         <p className="text-sm text-muted">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}</p>
         <Button disabled={unreadCount === 0 || mark.isPending} onClick={() => mark.mutate({ all: true })}>
           Mark all read
@@ -51,11 +51,13 @@ export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; o
         </div>
       )}
       {rows.length > 0 && (
-        <ul className="max-w-[820px] border-t border-line">
-          {rows.map((n) => (
-            <NotificationItem key={n.id} notification={n} now={now} disabled={mark.isPending} onRead={(id) => mark.mutate({ ids: [id] })} />
-          ))}
-        </ul>
+        <div className="px-5 md:px-8">
+          <ul className="max-w-[820px] overflow-hidden rounded-board border border-line bg-surface [&>li:last-child]:border-b-0">
+            {rows.map((n) => (
+              <NotificationItem key={n.id} notification={n} now={now} disabled={mark.isPending} onRead={(id) => mark.mutate({ ids: [id] })} />
+            ))}
+          </ul>
+        </div>
       )}
       <LoadMore
         hasNextPage={feed.hasNextPage}

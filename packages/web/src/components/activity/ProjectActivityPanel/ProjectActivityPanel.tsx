@@ -29,11 +29,15 @@ export function ProjectActivityPanel({
     <aside aria-labelledby="activity-heading" className={cn('flex min-w-0 flex-col', className)}>
       <Card className="flex flex-col overflow-hidden">
         <CardHeader as="h2" id="activity-heading" title="Activity" />
-        <div className="flex flex-col gap-3.5 p-4">
-          {activity.isPending && <Loading />}
+        <div className="flex flex-col">
+          {activity.isPending && (
+            <div className="p-4">
+              <Loading />
+            </div>
+          )}
           <MutationError error={activity.error} />
           {activity.data && <ActivityTimeline activity={flattenActivity(activity.data.pages)} linkTasks taskTitles={taskTitles} dense />}
-          <EarlierActivity feed={activity} />
+          <EarlierActivity feed={activity} className="mx-4 my-2" />
         </div>
       </Card>
     </aside>

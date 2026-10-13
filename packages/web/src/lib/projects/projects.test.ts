@@ -21,12 +21,12 @@ describe('projectsSubline', () => {
 describe('taskCountsRow', () => {
   it('lists the non-zero statuses in board order with lowercase labels', () => {
     expect(taskCountsRow({ todo: 3, in_progress: 2, blocked: 1, done: 2 })).toEqual([
-      '3 todo',
+      '3 to do',
       '2 in progress',
       '1 blocked',
       '2 done',
     ]);
-    expect(taskCountsRow({ todo: 2, in_progress: 0, blocked: 0, done: 6 })).toEqual(['2 todo', '6 done']);
+    expect(taskCountsRow({ todo: 2, in_progress: 0, blocked: 0, done: 6 })).toEqual(['2 to do', '6 done']);
   });
 
   it('is empty without tasks', () => {
