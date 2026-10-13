@@ -48,6 +48,8 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   dueDate: null,
   actualMinutes: null,
   labels: [],
+  parentId: null,
+  childCounts: { total: 0, done: 0 },
   ...extra,
 });
 

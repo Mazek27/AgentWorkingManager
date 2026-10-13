@@ -41,6 +41,22 @@ describe('taskFilters: paged list', () => {
   });
 });
 
+describe('taskFilters: group', () => {
+  it('group is a URL view option, never sent to the API and not an active filter', () => {
+    expect(parseFilters(new URLSearchParams('')).group).toBe('none');
+    expect(parseFilters(new URLSearchParams('group=bogus')).group).toBe('none');
+    const f = parseFilters(new URLSearchParams('group=priority&status=todo'));
+    expect(f.group).toBe('priority');
+    expect(toSearchParams({ ...EMPTY_FILTERS, group: 'label' }).toString()).toBe('group=label');
+    expect(toSearchParams(EMPTY_FILTERS, new URLSearchParams('group=agent&tab=x')).toString()).toBe('tab=x');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, group: 'agent' })).toBe(false);
+    expect(toApiQuery({ ...EMPTY_FILTERS, group: 'agent' })).toBeUndefined();
+    expect(toPageFilter(f)).toEqual({ status: ['todo'] });
+    expect(clearFiltersPatch()).not.toHaveProperty('group');
+    expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe('group=agent');
+  });
+});
+
 describe('taskFilters: priority and sort', () => {
   it('round-trips the priority list (OR) through the URL and the API query; unknown values are ignored', () => {
     const f = parseFilters(new URLSearchParams('priority=p0,p9,p1,p0'));
@@ -138,5 +154,24 @@ describe('taskFilters: Clear filters', () => {
     expect(next.get('agent')).toBeNull();
     expect(clearFiltersPatch()).not.toHaveProperty('sort');
     expect(clearFiltersPatch()).not.toHaveProperty('archived');
+  });
+});
+
+describe('taskFilters: epics', () => {
+  it('round-trips parent (id / none) and epic=1 through the URL, the API query and the query string', () => {
+    const f = parseFilters(new URLSearchParams('parent=e1&epic=1'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, parent: 'e1', epic: true });
+    expect(toSearchParams(f).toString()).toBe('parent=e1&epic=1');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, parent: 'none' })).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, epic: true })).toBe(true);
+    expect(toApiQuery(f)).toEqual({ parent: 'e1', epic: true });
+    expect(toPageFilter({ ...EMPTY_FILTERS, parent: 'none' })).toEqual({ parent: 'none' });
+    expect(taskFilterQueryString({ parent: 'none', epic: true })).toBe('?parent=none&epic=true');
+    expect(parseFilters(new URLSearchParams('epic=true')).epic).toBe(false);
+  });
+
+  it('Clear filters resets the epic filters', () => {
+    const next = applyFilterPatch(new URLSearchParams('parent=e1&epic=1&archived=1'), clearFiltersPatch());
+    expect(next.toString()).toBe('archived=1');
   });
 });

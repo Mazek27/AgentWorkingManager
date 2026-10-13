@@ -111,3 +111,22 @@ describe('TaskFilterBar status tabs', () => {
     expect(bar({ filters: { ...EMPTY_FILTERS, status: 'in_review' } })).toContain('In review 0');
   });
 });
+
+describe('TaskFilterBar epics', () => {
+  const epics = [{ id: 'e1', title: 'Parent tasks' }];
+  const withEpics = (filters: UiFilters, list = epics) =>
+    renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} epics={list} onChange={() => {}} />);
+
+  it('shows the Epic select and "Epics only" only when the project has epics or the URL names one', () => {
+    const none = render(EMPTY_FILTERS);
+    expect(trigger(none, 'Epic')).toBeUndefined();
+    expect(none).not.toContain('Epics only');
+    const html = withEpics(EMPTY_FILTERS);
+    expect(trigger(html, 'Epic')).toContain('All tasks');
+    expect(html).toContain('Epics only');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'none' }), 'Epic')).toContain('Top-level only');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'e1' }), 'Epic')).toContain('Epic: Parent tasks');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'gone' }, []), 'Epic')).toContain('Unknown epic');
+    expect(withEpics({ ...EMPTY_FILTERS, epic: true }, [])).toContain('Epics only');
+  });
+});

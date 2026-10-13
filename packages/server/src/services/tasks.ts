@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, max, ne, type SQL } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   DEFAULT_PRIORITY,
@@ -6,6 +6,7 @@ import {
   LINK_LIMITS,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
+  MAX_TASK_DEPTH,
   MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
   isDodStatus,
@@ -36,6 +37,7 @@ import {
   type TaskIndex,
   type TaskPage,
   type TaskPageQuery,
+  type TaskRef,
   type TaskSummary,
   type TaskDetail,
   type TaskWithCounts,
@@ -70,6 +72,8 @@ import {
   decodeTaskCursor,
   dependentIds,
   actualOfTask,
+  ancestorsOf,
+  childrenOf,
   effortTotals,
   subtaskActuals,
   inProgressOf,
@@ -211,9 +215,9 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'dueDate'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'dueDate'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -325,6 +329,8 @@ export function createTasksService(
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,
       subtaskActualMinutes: subtaskActuals(db, id, subs),
+      ancestors: ancestorsOf(db, id),
+      children: childrenOf(db, id),
     };
   }
 
@@ -445,6 +451,66 @@ export function createTasksService(
     }
   };
 
+  /** Raw `parent_id` of a task row (trashed rows included); undefined for a missing row. */
+  const rawParentOf = (id: string): string | null | undefined =>
+    db.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, id)).get()?.parentId;
+
+  /** Levels of the task's subtree (1 = no children; trashed descendants included); 1 for a task not created yet. */
+  const subtreeHeight = (id: string | null): number => {
+    if (id === null) return 1;
+    const seen = new Set([id]);
+    let frontier = [id];
+    let height = 1;
+    for (;;) {
+      const next = db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(inArray(tasks.parentId, frontier))
+        .all()
+        .map((r) => r.id)
+        .filter((c) => !seen.has(c));
+      if (next.length === 0) return height;
+      for (const c of next) seen.add(c);
+      frontier = next;
+      height++;
+    }
+  };
+
+  /**
+   * Parent rules (CONTRACT "Parent tasks (epics)") for putting `task` (`id: null` for a task not created yet) under
+   * `parentId`: unknown parent -> NotFoundError, in the trash -> NotFoundError with the restore hint; itself, another
+   * project, a cycle, more than MAX_TASK_DEPTH levels -> ConflictError. The cycle and depth checks walk every row,
+   * trashed ones included, so a restore can never close a cycle or exceed the depth.
+   */
+  const assertParent = (task: { id: string | null; projectId: string }, parentId: string): void => {
+    if (task.id === parentId) throw new ConflictError(`Task #${parentId} cannot be its own parent`);
+    const parent = db
+      .select({ id: tasks.id, projectId: tasks.projectId, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, parentId))
+      .get();
+    if (!parent) throw new NotFoundError('Task', parentId);
+    if (parent.deletedAt) throw new NotFoundError('Task', parentId, DELETED_TASK_HINT);
+    if (parent.projectId !== task.projectId) throw new ConflictError(`Task #${parentId} belongs to another project`);
+    // The parent and its ancestors (raw chain); reaching the task itself closes a cycle.
+    const chain = [parentId];
+    for (let next = rawParentOf(parentId); next; next = rawParentOf(next)) {
+      if (next === task.id) {
+        throw new ConflictError(`Parent cycle: ${[task.id, ...chain, task.id].map((id) => `#${id}`).join(' -> ')}`);
+      }
+      if (chain.includes(next)) break; // a cycle above the task (corrupt data): stop walking
+      chain.push(next);
+    }
+    if (chain.length + subtreeHeight(task.id) > MAX_TASK_DEPTH) {
+      throw new ConflictError(`Tasks nest at most ${MAX_TASK_DEPTH} levels`);
+    }
+  };
+
+  /** Queues `task.changed` for the parent task `parentId` (its epic progress / children may have changed). */
+  const emitParent = (projectId: string, parentId: string | null | undefined) => {
+    if (parentId) ctx.emit({ type: 'task.changed', projectId, taskId: parentId });
+  };
+
   /**
    * The body of `update` (doc there); must run inside `ctx.mutate`. `statusExtra` is merged into the
    * `task.status_changed` payload (`move` folds its `position {from, to}` in there). Returns false when nothing
@@ -452,6 +518,8 @@ export function createTasksService(
    */
   const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
     const cur = mustGetTask(id);
+    // Parent rules before any write (null = top-level, no checks).
+    if (input.parentId !== undefined && input.parentId !== null) assertParent(cur, input.parentId);
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
     const milestoneId = resolveMilestoneId(cur.projectId, input);
@@ -628,10 +696,19 @@ export function createTasksService(
       if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
       // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
       const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
-      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...milestonePayload, ...undo } });
+      // A parent change records the old and new parent (`parentId {from, to}`); time travel ignores it.
+      const parentPayload = patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
+      deps.activity.record({
+        ...base,
+        type: 'task.updated',
+        payload: { changed, ...labelsPayload, ...milestonePayload, ...parentPayload, ...undo },
+      });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+    // The parent shows the child's status / title in its progress and children list; a move changes both parents.
+    if (statusChanged || patch.title !== undefined || patch.parentId !== undefined) emitParent(cur.projectId, cur.parentId);
+    if (patch.parentId) emitParent(cur.projectId, patch.parentId);
     // The project-wide decision log shows linked task titles (`taskTitle`); it refetches on decision.changed only.
     if (patch.title !== undefined && db.select({ id: decisions.id }).from(decisions).where(eq(decisions.taskId, id)).limit(1).get()) {
       ctx.emit({ type: 'decision.changed', projectId: cur.projectId });
@@ -655,20 +732,51 @@ export function createTasksService(
     return true;
   };
 
-  /** The body of `delete` (doc there); must run inside `ctx.mutate`. */
-  const applyDelete = (cur: TaskRow, actor: Actor): void => {
+  /**
+   * Descendants of `id` (children, grandchildren, ...; BFS over `parent_id`, nearest first, board order per level)
+   * matching `where` (a condition on `tasks`); the walk only goes through matching rows.
+   */
+  const descendantsOf = (id: string, where: SQL): TaskRow[] => {
+    const out: TaskRow[] = [];
+    const seen = new Set([id]);
+    let frontier = [id];
+    while (frontier.length > 0) {
+      const next = db
+        .select()
+        .from(tasks)
+        .where(and(inArray(tasks.parentId, frontier), where))
+        .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+        .all()
+        .filter((t) => !seen.has(t.id));
+      for (const t of next) seen.add(t.id);
+      out.push(...next);
+      frontier = next.map((t) => t.id);
+    }
+    return out;
+  };
+
+  /**
+   * The body of `delete` (doc there); must run inside `ctx.mutate`. Trashes `cur` and its live descendants with one
+   * `deletedAt` stamp; returns the trashed ids (`cur` first).
+   */
+  const applyDelete = (cur: TaskRow, actor: Actor): string[] => {
     const ts = now();
-    db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(eq(tasks.id, cur.id)).run();
-    deps.activity.record({
-      projectId: cur.projectId,
-      taskId: cur.id,
-      agentId: actor?.agentId,
-      type: 'task.deleted',
-      payload: { title: cur.title },
-    });
-    ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: cur.id });
-    deps.questions.emitOpenForTask(cur);
-    emitDependents(cur);
+    const rows = [cur, ...descendantsOf(cur.id, liveTask)];
+    db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(inArray(tasks.id, rows.map((r) => r.id))).run();
+    for (const row of rows) {
+      deps.activity.record({
+        projectId: row.projectId,
+        taskId: row.id,
+        agentId: actor?.agentId,
+        type: 'task.deleted',
+        payload: { title: row.title, ...(row.id !== cur.id ? { cascadeFrom: cur.id } : {}) },
+      });
+      ctx.emit({ type: 'task.changed', projectId: row.projectId, taskId: row.id });
+      deps.questions.emitOpenForTask(row);
+      emitDependents(row);
+    }
+    emitParent(cur.projectId, cur.parentId);
+    return rows.map((r) => r.id);
   };
 
   /**
@@ -690,8 +798,8 @@ export function createTasksService(
    * Inserts one task at `position` with its subtasks (explicit ones first, then the template's steps) and records
    * `task.created` + one `subtask.created` per subtask; must run inside `ctx.mutate`. `subtask.created` rows never
    * emit (the `task.created` event refreshes the same views); `emit: false` (bulk create) silences `task.created`
-   * too. Dependencies, the readiness gate and `task.changed` are the caller's job. An unknown template / milestone
-   * throws before anything is written.
+   * too. Dependencies, the readiness gate, the parent rules (`assertParent`) and `task.changed` are the caller's job.
+   * An unknown template / milestone throws before anything is written.
    */
   const insertTask = (
     project: { id: string; definitionOfDone: DodItem[]; reviewRequired: boolean },
@@ -736,6 +844,7 @@ export function createTasksService(
         milestoneId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
+        parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
       })
       .returning()
@@ -754,6 +863,7 @@ export function createTasksService(
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
+          ...(task.parentId !== null ? { parentId: task.parentId } : {}),
           ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
@@ -828,6 +938,19 @@ export function createTasksService(
 
     get,
 
+    /**
+     * The task's live direct children that are not done (board order), for the "done with open children" warning
+     * (CONTRACT "Parent tasks (epics)"). Read-only; no status rule. Empty for an unknown task.
+     */
+    openChildren(taskId: string): TaskRef[] {
+      return db
+        .select({ id: tasks.id, title: tasks.title, status: tasks.status })
+        .from(tasks)
+        .where(and(eq(tasks.parentId, taskId), liveTask, ne(tasks.status, 'done')))
+        .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+        .all();
+    },
+
     /** Like `get`, but a missing task is a NotFoundError (with the restore hint when it is deleted). */
     mustGet: mustGetDetail,
 
@@ -870,12 +993,14 @@ export function createTasksService(
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.mustGet(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
+        if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
         if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitParent(task.projectId, task.parentId);
         return task.id;
       });
       if (actorId) deps.agents.touch(actorId);
@@ -887,8 +1012,10 @@ export function createTasksService(
      * the project's last task, in input order, each like `create` (template, milestone, status, subtasks, agentId).
      * `blockedBy` entries are item `key`s (of earlier or later items) or existing task ids; they are set once every
      * task of the batch exists, with the usual dependency rules (unknown -> NotFoundError; self, other project, cycle
-     * -> ConflictError). Records the same activity rows as `create` but emits only one `task.changed {projectId}` +
-     * one `activity.added {projectId}`. Returns lean refs in input order.
+     * -> ConflictError). `parentId` (a key or an existing task id) is set the same way after every insert, with the
+     * parent rules of `create` (a cyclic batch -> ConflictError); these items' `task.created` rows carry no `parentId`.
+     * Records the same activity rows as `create` but emits only one `task.changed {projectId}` + one
+     * `activity.added {projectId}`. Returns lean refs in input order.
      */
     createMany(input: CreateTasksInput, actor?: Actor): CreateTasksResult {
       const actorId = actor?.agentId ?? input.agentId;
@@ -900,7 +1027,7 @@ export function createTasksService(
         for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
-        const rows = input.tasks.map(({ key, blockedBy: _refs, ...item }) => {
+        const rows = input.tasks.map(({ key, blockedBy: _refs, parentId: _parent, ...item }) => {
           const row = insertTask(
             project,
             { ...item, projectId: project.id, agentId: input.agentId },
@@ -918,6 +1045,14 @@ export function createTasksService(
           if (refs && refs.length > 0) {
             setDependencies(task, refs.map((ref) => keyToId.get(ref) ?? ref), creator, { emit: false });
           }
+        });
+        // Parents likewise (a key or an existing task id), one link at a time: the last link of a chain sees it whole.
+        rows.forEach(({ task }, i) => {
+          const ref = input.tasks[i].parentId;
+          if (ref === undefined) return;
+          const parentId = keyToId.get(ref) ?? ref;
+          assertParent(task, parentId);
+          db.update(tasks).set({ parentId }).where(eq(tasks.id, task.id)).run();
         });
         for (const { task } of rows) if (task.status === 'in_progress') assertReady(db, task, creator);
         if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
@@ -1212,10 +1347,14 @@ export function createTasksService(
 
     /**
      * Moves the task to the trash (CONTRACT "Soft delete"): sets `deletedAt` (and `updatedAt`); status, assignee,
-     * notes, position, subtasks, questions, links and dependency edges are kept untouched. The task then answers
-     * NotFound everywhere except `get(id, {includeDeleted})`, the trash and `restore`. Tasks waiting on it stop
+     * notes, position, subtasks, questions, links, dependency edges and `parentId` are kept untouched. The task then
+     * answers NotFound everywhere except `get(id, {includeDeleted})`, the trash and `restore`. Tasks waiting on it stop
      * counting it as a prerequisite (`task.changed` for each, no activity). Open questions emit `question.changed`
      * so waiters wake (and get NotFound). Already deleted / missing -> NotFoundError.
+     * Cascade (CONTRACT "Parent tasks (epics)"): every live descendant (children, grandchildren, ...) goes to the
+     * trash too, with the SAME `deletedAt` stamp and its own `task.deleted {title, cascadeFrom: <id>}` row (and the
+     * same events). The task's parent gets `task.changed`. Purging relies on the FK: children of a purged parent
+     * (restored on their own) get `parent_id` NULL.
      */
     delete(id: string, actor?: Actor): void {
       ctx.mutate(() => applyDelete(mustGetTask(id), actor));
@@ -1252,14 +1391,19 @@ export function createTasksService(
 
     /**
      * Moves every task in `ids` of the project to the trash in ONE transaction (CONTRACT "Bulk update"), each like
-     * `delete` (`task.deleted`); an unknown / already deleted id -> NotFoundError, another project's -> ConflictError
-     * (nothing written).
+     * `delete` (`task.deleted`, descendants cascade); an unknown / already deleted id -> NotFoundError, another
+     * project's -> ConflictError (nothing written). A target already trashed by an earlier target's cascade (a
+     * descendant of it) is skipped, not a NotFoundError. Returns every target id.
      */
     bulkDelete(projectId: string, input: BulkDeleteTasksInput, actor?: Actor): BulkTasksResult {
       const changed = ctx.mutate(() => {
         deps.projects.mustGet(projectId);
         const targets = bulkTargets(projectId, input.ids);
-        for (const t of targets) applyDelete(t, actor);
+        const trashed = new Set<string>();
+        for (const t of targets) {
+          if (trashed.has(t.id)) continue;
+          for (const id of applyDelete(t, actor)) trashed.add(id);
+        }
         return targets.map((t) => t.id);
       });
       touch(actor);
@@ -1269,7 +1413,8 @@ export function createTasksService(
     /**
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
-     * it; null = none), prerequisites and the live subtasks (title, estimate, model; all `todo`). Not copied: status,
+     * it; null = none), prerequisites, the parent (`parentId`: the copy is a sibling; children are not cloned) and the
+     * live subtasks (title, estimate, model; all `todo`). Not copied: status,
      * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
      * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
@@ -1298,6 +1443,8 @@ export function createTasksService(
             priority: cur.priority,
             ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),
             labelIds: labelsOfTask(id).map((l) => l.id),
+            // A sibling of the original (same parent; the original's children are not cloned).
+            ...(cur.parentId !== null ? { parentId: cur.parentId } : {}),
           },
           actor?.agentId,
           maxPosition(cur.projectId) + 1,
@@ -1306,32 +1453,40 @@ export function createTasksService(
         const prereqs = prerequisiteIds(id);
         if (prereqs.length > 0) setDependencies(task, prereqs, actor, { emit: false });
         ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitParent(task.projectId, task.parentId);
         return task.id;
       });
       return mustGetDetail(newId);
     },
 
     /**
-     * Brings a deleted task back exactly as it was (status, assignee, notes, position, subtasks except the ones
-     * deleted on their own). Missing (never existed / purged) -> NotFoundError; live -> ConflictError.
-     * Records `task.restored {title}`.
+     * Brings a deleted task back exactly as it was (status, assignee, notes, position, parent, subtasks except the
+     * ones deleted on their own). Missing (never existed / purged) -> NotFoundError; live -> ConflictError.
+     * Records `task.restored {title}`. The descendants trashed in the same cascade (same `deletedAt` stamp, walked
+     * through such rows only) come back too, each with `task.restored {title, cascadeFrom: <id>}`; a descendant
+     * trashed on its own before stays in the trash (and so does its subtree). A task restored while its parent is in
+     * the trash shows no parent (effective `parentId` null) until the parent comes back. The parent gets `task.changed`.
      */
     restore(id: string, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
         const cur = db.select().from(tasks).where(eq(tasks.id, id)).get();
         if (!cur) throw new NotFoundError('Task', id);
         if (!cur.deletedAt) throw new ConflictError('Task is not deleted');
-        db.update(tasks).set({ deletedAt: null, updatedAt: now() }).where(eq(tasks.id, id)).run();
-        deps.activity.record({
-          projectId: cur.projectId,
-          taskId: id,
-          agentId: actor?.agentId,
-          type: 'task.restored',
-          payload: { title: cur.title },
-        });
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
-        deps.questions.emitOpenForTask(cur);
-        emitDependents(cur);
+        const rows = [cur, ...descendantsOf(id, eq(tasks.deletedAt, cur.deletedAt))];
+        db.update(tasks).set({ deletedAt: null, updatedAt: now() }).where(inArray(tasks.id, rows.map((r) => r.id))).run();
+        for (const row of rows) {
+          deps.activity.record({
+            projectId: row.projectId,
+            taskId: row.id,
+            agentId: actor?.agentId,
+            type: 'task.restored',
+            payload: { title: row.title, ...(row.id !== id ? { cascadeFrom: id } : {}) },
+          });
+          ctx.emit({ type: 'task.changed', projectId: row.projectId, taskId: row.id });
+          deps.questions.emitOpenForTask(row);
+          emitDependents(row);
+        }
+        emitParent(cur.projectId, cur.parentId);
       });
       touch(actor);
       return mustGetDetail(id);

@@ -16,6 +16,7 @@ import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
+import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
 import { TaskLink } from './TaskLink';
 
@@ -32,6 +33,10 @@ export interface PropertyCardProps {
   onLabelsChange: (ids: string[]) => void;
   /** Tasks that can be added as a prerequisite (not this task, not already a prerequisite). */
   dependencyCandidates: readonly TaskRef[];
+  /** Tasks that can become this task's parent (see `parentCandidates`); the Parent row shows when `onParentChange` is set. */
+  parentCandidates?: readonly TaskRef[];
+  /** The task's new parent (null clears it). */
+  onParentChange?: (parentId: string | null) => void;
   onStatusChange: (status: Status) => void;
   onPriorityChange: (priority: Priority) => void;
   /** The task's new estimate (null clears it). */
@@ -75,6 +80,8 @@ export function PropertyCard({
   milestones,
   labels,
   dependencyCandidates,
+  parentCandidates = [],
+  onParentChange,
   onStatusChange,
   onPriorityChange,
   onEstimateChange,
@@ -160,6 +167,12 @@ export function PropertyCard({
           onRemove={onRemoveDependency}
         />
       </PropertyRow>
+
+      {onParentChange && (
+        <PropertyRow label={label('Parent')} align="start">
+          <ParentValue task={task} candidates={parentCandidates} pending={pending} onChange={onParentChange} />
+        </PropertyRow>
+      )}
 
       {task.blocks.length > 0 && (
         <PropertyRow label={label('Blocks')} align="start">
