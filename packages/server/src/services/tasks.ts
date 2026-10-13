@@ -42,7 +42,7 @@ import {
   type Trash,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import { decisions, labels, projects, sprints, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -211,9 +211,12 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'sprintId' | 'priority' | 'estimate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'sprintId', 'priority', 'estimate'] as const;
+
+/** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
+export const sprintReadOnlyMessage = (name: string) => `Sprint ${name} is completed (read-only)`;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -251,6 +254,55 @@ export function createTasksService(
     const m = deps.milestones.mustGet(input.milestoneId);
     if (m.projectId !== projectId) throw new ConflictError(`Milestone ${m.name} belongs to another project`);
     return m.id;
+  };
+
+  /**
+   * The sprint id an input asks for (CONTRACT "Sprints"): `sprint` (a name, case-insensitive, or `active` for the
+   * project's active sprint) wins over `sprintId`; `null` = backlog; undefined = not mentioned. Reads the `sprints`
+   * table directly. Unknown name / id or no active sprint -> NotFoundError; another project's sprint -> ConflictError;
+   * a completed sprint -> ConflictError (read-only), unless it is `current` (the task is already there: a no-op).
+   * Only the target is checked: moving a task OUT of a completed sprint is allowed.
+   */
+  const resolveSprintId = (
+    projectId: string,
+    input: { sprint?: string | null; sprintId?: string | null },
+    current: string | null = null,
+  ): string | null | undefined => {
+    let row: typeof sprints.$inferSelect | undefined;
+    if (input.sprint !== undefined) {
+      if (input.sprint === null) return null;
+      const ref = input.sprint.trim();
+      if (ref.toLowerCase() === 'active') {
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active'))).get();
+        if (!row) {
+          const err = new NotFoundError('Sprint', 'active');
+          err.message = 'No active sprint in this project';
+          throw err;
+        }
+      } else {
+        // `name` is COLLATE NOCASE in the DDL, so `=` matches case-insensitively.
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.name, ref))).get();
+        if (!row) {
+          const open = db
+            .select({ name: sprints.name })
+            .from(sprints)
+            .where(and(eq(sprints.projectId, projectId), inArray(sprints.state, ['planned', 'active'])))
+            .orderBy(asc(sprints.startDate), asc(sprints.name))
+            .all()
+            .map((x) => x.name);
+          const err = new NotFoundError('Sprint', ref);
+          err.message = `Sprint not found: ${ref} (${open.length ? `available: ${open.join(', ')}` : 'no planned or active sprint'})`;
+          throw err;
+        }
+      }
+    } else {
+      if (input.sprintId === undefined || input.sprintId === null) return input.sprintId;
+      row = db.select().from(sprints).where(eq(sprints.id, input.sprintId)).get();
+      if (!row) throw new NotFoundError('Sprint', input.sprintId);
+      if (row.projectId !== projectId) throw new ConflictError(`Sprint ${row.name} belongs to another project`);
+    }
+    if (row.state === 'completed' && row.id !== current) throw new ConflictError(sprintReadOnlyMessage(row.name));
+    return row.id;
   };
 
   /**
@@ -455,8 +507,9 @@ export function createTasksService(
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
     const milestoneId = resolveMilestoneId(cur.projectId, input);
+    const sprintId = resolveSprintId(cur.projectId, input, cur.sprintId);
     for (const key of PATCHABLE) {
-      const value = key === 'milestoneId' ? milestoneId : input[key];
+      const value = key === 'milestoneId' ? milestoneId : key === 'sprintId' ? sprintId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
     if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
@@ -628,7 +681,13 @@ export function createTasksService(
       if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
       // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
       const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
-      deps.activity.record({ ...base, type: 'task.updated', payload: { changed, ...labelsPayload, ...milestonePayload, ...undo } });
+      // Same for a sprint move (`sprintId {from, to}`; null = backlog). Time travel does not track it (CONTRACT "Time travel").
+      const sprintPayload = patch.sprintId !== undefined ? { sprintId: { from: cur.sprintId, to: patch.sprintId } } : {};
+      deps.activity.record({
+        ...base,
+        type: 'task.updated',
+        payload: { changed, ...labelsPayload, ...milestonePayload, ...sprintPayload, ...undo },
+      });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
@@ -710,6 +769,7 @@ export function createTasksService(
     const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
     const template = fromTemplate?.template ?? null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
+    const sprintId = resolveSprintId(project.id, input) ?? null;
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
     const explicitLabels = resolveLabels(project.id, input) ?? [];
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
@@ -734,6 +794,7 @@ export function createTasksService(
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
+        sprintId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
       })
@@ -755,6 +816,7 @@ export function createTasksService(
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
+          ...(sprintId ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
@@ -1249,6 +1311,25 @@ export function createTasksService(
     },
 
     /**
+     * Moves the tasks in `ids` into sprint `sprintId` (`null` = the backlog) through the `update` path: one
+     * `task.updated {changed: ['sprintId'], sprintId: {from, to}, before.sprintId}` and one `task.changed` per moved
+     * task. Tasks already there are skipped. Only the target is guarded (another project's sprint / a completed one
+     * -> ConflictError, unknown -> NotFoundError); moving tasks OUT of a completed sprint is allowed. Runs in its own
+     * `ctx.mutate`, which nests (a savepoint) when called inside another service's `ctx.mutate`, e.g. by
+     * `sprints.complete`; events are then published when the outermost transaction commits. Unknown / deleted task id
+     * -> NotFoundError (nothing written). No agent heartbeat (the caller's). Returns the ids of the moved tasks.
+     */
+    moveTasks(ids: string[], sprintId: string | null, actor?: Actor): string[] {
+      return ctx.mutate(() =>
+        ids.flatMap((id) => {
+          const cur = mustGetTask(id);
+          if (cur.sprintId === sprintId) return [];
+          return applyUpdate(id, { sprintId }, actor) ? [id] : [];
+        }),
+      );
+    },
+
+    /**
      * Moves every task in `ids` of the project to the trash in ONE transaction (CONTRACT "Bulk update"), each like
      * `delete` (`task.deleted`); an unknown / already deleted id -> NotFoundError, another project's -> ConflictError
      * (nothing written).
@@ -1268,7 +1349,8 @@ export function createTasksService(
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites and the live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
+     * assignee, sprint (the copy starts in the backlog), notes, note entries, documents, links, PRs, questions, handoff,
+     * DoD check. Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */
     clone(id: string, input: CloneTaskInput = {}, actor?: Actor): TaskDetail {
