@@ -1,4 +1,4 @@
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
@@ -21,6 +21,7 @@ import {
   type Effort,
   type Estimate,
   type NotifyKind,
+  type ReviewReport,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -673,6 +674,39 @@ export const projectDigestNotices = sqliteTable('project_digest_notices', {
   webhookName: text('webhook_name').notNull(),
   createdAt: text('created_at').notNull(),
 });
+
+/**
+ * Board review settings of a project (CONTRACT "Board review"): heuristic thresholds, the review's own schedule
+ * (`enabled` + cron, independent of the digest) and the last stored result. No row = defaults, schedule off.
+ */
+export const projectReviews = sqliteTable(
+  'project_reviews',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    staleDays: integer('stale_days').notNull().default(3),
+    questionDays: integer('question_days').notNull().default(2),
+    minSteps: integer('min_steps').notNull().default(2),
+    duplicateThreshold: real('duplicate_threshold').notNull().default(0.8),
+    allowProposals: integer('allow_proposals', { mode: 'boolean' }).notNull().default(false),
+    postMessage: integer('post_message', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** JSON ReviewReport of the last run (each kind cut to REVIEW_LIMITS.listMax). */
+    lastResult: text('last_result', { mode: 'json' }).$type<ReviewReport>(),
+    /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-saving. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_reviews_due_idx').on(t.nextRunAt)],
+);
 
 /**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
