@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lte, max } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, sql } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   DEFAULT_PRIORITY,
@@ -41,6 +41,8 @@ import {
   type TaskWithCounts,
   type Trash,
   type UpdateTaskInput,
+  formatTaskKey,
+  parseTaskKey,
 } from '@awm/shared';
 import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
@@ -687,6 +689,26 @@ export function createTasksService(
     db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, projectId)).get()?.m ?? 0;
 
   /**
+   * The next task number of the project (CONTRACT "Task keys"): bumps `projects.next_task_number` and returns the
+   * number it held. A counter behind the numbers in use (a task an older server inserted, numbered by the boot heal
+   * meanwhile) is lifted first, so a number is never handed out twice. Must run inside `ctx.mutate`.
+   */
+  const nextTaskNumber = (projectId: string): number => {
+    const inUse = db
+      .select({ m: max(tasks.number) })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.number)))
+      .get()?.m ?? 0;
+    const row = db
+      .update(projects)
+      .set({ nextTaskNumber: sql`max(${projects.nextTaskNumber}, ${inUse + 1}) + 1` })
+      .where(eq(projects.id, projectId))
+      .returning({ next: projects.nextTaskNumber })
+      .get();
+    return (row?.next ?? inUse + 2) - 1;
+  };
+
+  /**
    * Inserts one task at `position` with its subtasks (explicit ones first, then the template's steps) and records
    * `task.created` + one `subtask.created` per subtask; must run inside `ctx.mutate`. `subtask.created` rows never
    * emit (the `task.created` event refreshes the same views); `emit: false` (bulk create) silences `task.created`
@@ -694,7 +716,7 @@ export function createTasksService(
    * throws before anything is written.
    */
   const insertTask = (
-    project: { id: string; definitionOfDone: DodItem[]; reviewRequired: boolean },
+    project: { id: string; key?: string | null; definitionOfDone: DodItem[]; reviewRequired: boolean },
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
@@ -718,6 +740,7 @@ export function createTasksService(
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
     const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
+    const number = nextTaskNumber(project.id);
     const task = db
       .insert(tasks)
       .values({
@@ -736,6 +759,7 @@ export function createTasksService(
         milestoneId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
+        number,
       })
       .returning()
       .get();
@@ -749,6 +773,7 @@ export function createTasksService(
         type: 'task.created',
         payload: {
           title: task.title,
+          ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
           status: task.status,
           priority: task.priority,
@@ -825,6 +850,24 @@ export function createTasksService(
     },
 
     get,
+
+    /**
+     * The task id a reference names (CONTRACT "Task keys"): `ref` itself when it is a task id (deleted tasks too),
+     * else the task whose key it is (`AWM-12`, any case; deleted tasks too, so the restore hint still shows), else
+     * `ref` unchanged (the caller's lookup then fails with NotFound for it, as before keys).
+     */
+    resolveRef(ref: string): string {
+      if (db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, ref)).get()) return ref;
+      const key = parseTaskKey(ref);
+      if (!key) return ref;
+      const row = db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .where(and(sql`${projects.key} = ${key.projectKey} COLLATE NOCASE`, eq(tasks.number, key.number)))
+        .get();
+      return row?.id ?? ref;
+    },
 
     /** Like `get`, but a missing task is a NotFoundError (with the restore hint when it is deleted). */
     mustGet: mustGetDetail,
@@ -931,6 +974,7 @@ export function createTasksService(
           return {
             ...(key !== undefined ? { key } : {}),
             id: task.id,
+            taskKey: t?.key ?? null,
             title: task.title,
             status: t?.status ?? task.status,
             position: t?.position ?? task.position,

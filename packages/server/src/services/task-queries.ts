@@ -244,8 +244,15 @@ const {
   notes: _notes,
   ...taskColumns
 } = getTableColumns(tasks);
+/**
+ * The task key (`AWM-12`, CONTRACT "Task keys"): the project's key + the task's number; NULL while either is missing
+ * (a row an older server wrote, until the boot heal). Correlated on the outer `tasks` row.
+ */
+export const taskKeySql = sql<string | null>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`;
+
 const listColumns = {
   ...taskColumns,
+  key: taskKeySql,
   hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
 };
 
@@ -415,7 +422,7 @@ export function questionsOf(db: Db, taskId: string, status?: QuestionStatus): Qu
   return queryQuestions(db, and(eq(questions.taskId, taskId), status ? eq(questions.status, status) : undefined));
 }
 
-const refColumns = { id: tasks.id, title: tasks.title, status: tasks.status };
+const refColumns = { id: tasks.id, key: taskKeySql, title: tasks.title, status: tasks.status };
 
 /**
  * Prerequisites (`blockedByTasks`, insertion order) and dependents (`blocks`) of a task, for TaskDetail. Deleted
