@@ -118,4 +118,32 @@ describe('LinkList', () => {
     expect(html).toMatch(/<button[^>]*aria-label="Unlink https:\/\/github.com\/o\/r\/pull\/12"[^>]*disabled=""/);
     expect(renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />)).not.toContain(`Unlink ${pr}`);
   });
+
+  it('shows a status chip per PR with a row and the Refresh button only with onRefreshPrs', () => {
+    const pr = 'https://github.com/o/r/pull/12';
+    const other = 'https://github.com/o/r/pull/13';
+    const row = {
+      url: pr,
+      repo: 'o/r',
+      number: 12,
+      title: null,
+      state: 'merged' as const,
+      checks: 'none' as const,
+      mergedAt: null,
+      fetchedAt: new Date().toISOString(),
+      checkedAt: new Date().toISOString(),
+      error: null,
+    };
+    const html = renderStatic(
+      <LinkList {...links} kind="commits" prs={[pr, other]} prStatuses={[row]} project={project} onRefreshPrs={() => {}} />,
+    );
+    expect(html).toContain('aria-label="PR #12 merged"');
+    expect(html).not.toContain('PR #13 ');
+    expect(html).toMatch(/<button[^>]*aria-label="Refresh pull request status"/);
+    const refreshing = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} onRefreshPrs={() => {}} refreshingPrs />);
+    expect(refreshing).toMatch(/<button[^>]*aria-label="Refreshing pull request status"[^>]*disabled=""/);
+    const plain = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />);
+    expect(plain).not.toContain('Refresh pull request status');
+    expect(plain).not.toContain('PR #12 merged');
+  });
 });

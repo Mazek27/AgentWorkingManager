@@ -1,3 +1,4 @@
+import type { CustomField } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
@@ -59,5 +60,43 @@ describe('NewTaskForm', () => {
   it('hides Blocked by without open tasks', () => {
     const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.tasks('p1'), []]] });
     expect(html).not.toContain('Blocked by');
+  });
+});
+
+const fts = '2026-10-08T00:00:00.000Z';
+const fbase = { projectId: 'p1', filterable: false, required: false, archivedAt: null, createdAt: fts, updatedAt: fts };
+const sevField: CustomField = {
+  ...fbase,
+  id: 'f1',
+  name: 'Severity',
+  type: 'choice',
+  position: 1,
+  onCard: true,
+  inList: false,
+  options: [
+    { id: 'o1', name: 'low', color: 'green' },
+    { id: 'o2', name: 'high', color: 'red' },
+  ],
+};
+const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
+const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+
+describe('NewTaskForm custom fields', () => {
+  const withFields = (fields: CustomField[]) => render([[keys.fieldsList('p1', false), fields]]);
+
+  it('shows required fields, hides optional ones behind More fields, and disables Create while a required one is missing', () => {
+    const html = withFields([sevField, reqField]);
+    expect(html).toContain('for="t-field-f4"');
+    expect(html).toContain('aria-label="required"');
+    expect(html).not.toContain('t-field-f1');
+    expect(html).toContain('More fields (1)');
+    expect(html).toContain('Required: Points');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/);
+  });
+
+  it('shows no field UI without definitions', () => {
+    const html = render();
+    expect(html).not.toContain('More fields');
+    expect(html).not.toContain('Required:');
   });
 });

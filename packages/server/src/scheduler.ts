@@ -1,4 +1,4 @@
-import type { DigestService, SchedulesService } from './services/index.js';
+import type { DigestService, PrStatusService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -6,6 +6,8 @@ export const SCHEDULER_INTERVAL_MS = 60_000;
 export interface SchedulerJob {
   name: string;
   run(now: Date): void;
+  /** Called by the scheduler's `stop()`: abandon work still in flight (async jobs), before the DB closes. */
+  stop?(): void;
 }
 
 export interface SchedulerOptions {
@@ -36,11 +38,17 @@ export function startScheduler(jobs: readonly SchedulerJob[], opts: SchedulerOpt
     }
   };
   const intervalMs = opts.intervalMs ?? SCHEDULER_INTERVAL_MS;
-  if (!(intervalMs > 0)) return { stop() {}, tick };
+  if (!(intervalMs > 0)) return { stop: () => jobs.forEach((job) => job.stop?.()), tick };
   tick();
   const timer = setInterval(tick, intervalMs);
   timer.unref?.();
-  return { stop: () => clearInterval(timer), tick };
+  return {
+    stop: () => {
+      clearInterval(timer);
+      for (const job of jobs) job.stop?.();
+    },
+    tick,
+  };
 }
 
 export interface RecurringTasksJobOptions {
@@ -91,6 +99,48 @@ export function projectDigestJob(digest: Pick<DigestService, 'runDue'>, opts: Di
         const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
         onError(`[awm] project digest of ${f.projectId} failed${state}`, f.error);
       }
+    },
+  };
+}
+
+export interface PrStatusJobOptions {
+  /** Info sink (default console.log). */
+  log?: (message: string) => void;
+  /** Sink of a failed poll round (default console.error); the next tick tries again. */
+  onError?: (message: string, err: unknown) => void;
+}
+
+/**
+ * The linked-PR status job (CONTRACT "PR status"): starts one `prStatus.refreshDue` round per tick in the background
+ * (GitHub calls are async, jobs are not); a tick while the previous round is still running does nothing.
+ */
+export function prStatusJob(prStatus: Pick<PrStatusService, 'refreshDue'>, opts: PrStatusJobOptions = {}): SchedulerJob & { idle(): Promise<void> } {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => console.error(message, err));
+  let running: Promise<void> | null = null;
+  let abort = new AbortController();
+  return {
+    name: 'pr-status',
+    run(now) {
+      if (running) return;
+      if (abort.signal.aborted) abort = new AbortController();
+      running = prStatus
+        .refreshDue(now, { signal: abort.signal })
+        .then((r) => {
+          if (r.fetched > 0) log(`[awm] refreshed ${r.fetched} linked PR status(es)`);
+        })
+        .catch((err: unknown) => onError('[awm] PR status poll failed', err))
+        .finally(() => {
+          running = null;
+        });
+    },
+    /** The round in flight stops before its next DB access (the server closes the DB right after). */
+    stop() {
+      abort.abort();
+    },
+    /** Resolves once the round in flight (if any) has finished (tests, shutdown). */
+    async idle() {
+      await running;
     },
   };
 }

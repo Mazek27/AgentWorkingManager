@@ -1,10 +1,26 @@
-import type { ClaimTaskResult, ProjectWithCounts, Status, TaskDetail, TaskWithCounts } from '@awm/shared';
+import { readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+import {
+  IMPORT_FIELDS,
+  IMPORT_SOURCES,
+  STATUSES,
+  type ClaimTaskResult,
+  type ImportField,
+  type ImportOptions,
+  type ImportRequest,
+  type ImportResult,
+  type ImportSource,
+  type ProjectWithCounts,
+  type Status,
+  type TaskDetail,
+  type TaskWithCounts,
+} from '@awm/shared';
 import { type Api, type CliContext, CliError, type CommonOptions, createApi } from './client.js';
 import { DEFAULT_COLUMNS, agentLabel, shortId, taskDetailText, taskLine } from './format.js';
 import { resolveProject, resolveTask } from './resolve.js';
 
 /**
- * `awm task list|show|claim|release|done|note`: a pure REST client. Handlers write through `ctx` and throw
+ * `awm task list|show|claim|release|done|note|import`: a pure REST client. Handlers write through `ctx` and throw
  * `CliError` on failure; they never call `process.exit` (see `runCliCommand`).
  */
 
@@ -126,6 +142,143 @@ export async function taskNote(ctx: CliContext, ref: string, text: string, opts:
     body: { text: trimmed, ...(opts.subtask ? { subtaskId: opts.subtask } : {}) },
   });
   ctx.stdout(`noted ${shortId(task.id)}${opts.subtask ? ` (subtask ${shortId(opts.subtask)})` : ''}\n`);
+}
+
+export interface ImportCliOptions extends CommonOptions {
+  /** `awm-json`, `csv` or `trello` (default: inferred from the extension and content). */
+  format?: string;
+  /** `"Column=field,..."`: a CSV header -> import field (the detected mapping otherwise). */
+  map?: string;
+  /** `"Doing=in_progress,..."`: a file status value -> AWM status. */
+  statusMap?: string;
+  delimiter?: string;
+  dryRun?: boolean;
+  skipDuplicates?: boolean;
+}
+
+const ISSUE_LINES = 10;
+
+/** `.json` with `"cards"` = Trello, with the `awm-export` format marker = AWM JSON; everything else is CSV. */
+export function inferImportSource(fileName: string, content: string): ImportSource {
+  const head = content.slice(0, 200_000);
+  const isJson = /\.json$/i.test(fileName) || /^\s*[{[]/.test(head);
+  if (!isJson) return 'csv';
+  if (/"cards"\s*:/.test(head)) return 'trello';
+  return 'awm-json';
+}
+
+/** `A=b,C=d` -> pairs; the last `=` of an item splits (a header may contain `=`), items are trimmed, empty ones skipped. */
+function parsePairs(flag: string, text: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const item of text.split(',')) {
+    if (item.trim() === '') continue;
+    const at = item.lastIndexOf('=');
+    const key = at < 0 ? '' : item.slice(0, at).trim();
+    const value = at < 0 ? '' : item.slice(at + 1).trim();
+    if (!key || !value) throw new CliError(`${flag}: expected "name=value,..." (got "${item.trim()}")`, 2);
+    out.push([key, value]);
+  }
+  return out;
+}
+
+const isImportField = (f: string): boolean => (IMPORT_FIELDS as readonly string[]).includes(f) || /^field:.{1,100}$/.test(f);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function previewText(r: ImportResult, project: string): string {
+  const c = r.counts;
+  const lines: string[] = [];
+  const preset = r.detected ? ` (${r.detected.preset})` : '';
+  lines.push(
+    `preview ${r.source}${preset} into ${project}: ${plural(c.rows, 'row')}, ${plural(c.tasks, 'task')}, ${plural(c.subtasks, 'subtask')}${c.skipped ? `, ${c.skipped} skipped` : ''}`,
+  );
+  const byStatus = Object.entries(c.byStatus).filter(([, n]) => n > 0);
+  if (byStatus.length > 0) lines.push(`  status: ${byStatus.map(([k, n]) => `${k} ${n}`).join(', ')}`);
+  if (c.labelsNew.length > 0) lines.push(`  new labels: ${c.labelsNew.map((l) => l.name).join(', ')}`);
+  if (c.milestonesNew.length > 0) lines.push(`  new milestones: ${c.milestonesNew.join(', ')}`);
+  if (c.duplicateTitles > 0) lines.push(`  titles that already exist: ${c.duplicateTitles} (--skip-duplicates leaves them out)`);
+  const issues = (label: string, items: ImportResult['warnings'], total: number) => {
+    if (total === 0) return;
+    lines.push(`  ${label} (${total}):`);
+    const shown = items.slice(0, ISSUE_LINES);
+    for (const w of shown) lines.push(`    ${w.row === undefined ? '' : `row ${w.row}: `}${w.message}`);
+    if (total > shown.length) lines.push(`    ... and ${total - shown.length} more`);
+  };
+  issues('warnings', r.warnings, r.warningCount);
+  issues('errors', r.errors, r.errorCount);
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * `awm task import <file>`: `POST /api/projects/:id/import` (CONTRACT "Export and import"). Always previews first
+ * (`dryRun: true`); with `--dry-run` that is all, otherwise the file is imported when the preview has no errors.
+ * `--map` resolves CSV headers against the preview's detected columns. Exit 1 when the file has errors.
+ */
+export async function taskImport(ctx: CliContext, file: string, opts: ImportCliOptions): Promise<void> {
+  if (opts.format !== undefined && !(IMPORT_SOURCES as readonly string[]).includes(opts.format)) {
+    throw new CliError(`--format must be one of ${IMPORT_SOURCES.join(', ')}`, 2);
+  }
+  let delimiter: ',' | ';' | '\t' | undefined;
+  if (opts.delimiter !== undefined) {
+    const d = opts.delimiter === 'tab' || opts.delimiter === '\\t' ? '\t' : opts.delimiter;
+    if (d !== ',' && d !== ';' && d !== '\t') throw new CliError('--delimiter must be ",", ";" or "tab"', 2);
+    delimiter = d;
+  }
+  const statusPairs = opts.statusMap ? parsePairs('--status-map', opts.statusMap) : [];
+  for (const [, v] of statusPairs) {
+    if (!(STATUSES as readonly string[]).includes(v)) throw new CliError(`--status-map: "${v}" is not a status (${STATUSES.join(', ')})`, 2);
+  }
+  const mapPairs = opts.map ? parsePairs('--map', opts.map) : [];
+  for (const [, v] of mapPairs) {
+    if (v !== 'ignore' && !isImportField(v)) throw new CliError(`--map: "${v}" is not an import field (${IMPORT_FIELDS.join(', ')}, field:<name>, ignore)`, 2);
+  }
+
+  let content: string;
+  try {
+    content = readFileSync(resolvePath(ctx.cwd, file), 'utf8');
+  } catch (err) {
+    throw new CliError(`Cannot read ${file}: ${(err as NodeJS.ErrnoException).code ?? (err as Error).message}`, 2);
+  }
+  const source: ImportSource = (opts.format as ImportSource | undefined) ?? inferImportSource(file, content);
+  if (mapPairs.length > 0 && source !== 'csv') throw new CliError('--map applies to CSV files only', 2);
+
+  const { api, project } = session(ctx, opts);
+  const p = await project();
+  const options: ImportOptions = {
+    fileName: file.split(/[\\/]/).pop() ?? file,
+    ...(delimiter ? { delimiter } : {}),
+    ...(statusPairs.length > 0 ? { statusMap: Object.fromEntries(statusPairs) as Record<string, Status> } : {}),
+    ...(opts.skipDuplicates ? { skipDuplicateTitles: true } : {}),
+  };
+  const post = (dryRun: boolean) =>
+    api.call<ImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import`, body: { source, content, dryRun, options } satisfies ImportRequest });
+
+  if (mapPairs.length > 0) {
+    // Column indexes come from a first preview with the detected mapping; --map then overrides by header name.
+    const columns = (await post(true)).columns ?? [];
+    const wanted = new Map(mapPairs.map(([h, f]) => [h.toLowerCase(), f]));
+    for (const [header] of mapPairs) {
+      if (!columns.some((c) => c.header.toLowerCase() === header.toLowerCase())) {
+        throw new CliError(`--map: no column "${header}" (columns: ${columns.map((c) => c.header).join(', ')})`, 2);
+      }
+    }
+    options.columns = columns.map((c) => {
+      const f = wanted.get(c.header.toLowerCase());
+      return f === undefined ? c.field : f === 'ignore' ? null : (f as ImportField);
+    });
+  }
+
+  const preview = await post(true);
+  ctx.stdout(previewText(preview, p.name));
+  if (!preview.ok) throw new CliError(`Nothing imported: the file has ${plural(preview.errorCount, 'error')}`);
+  if (opts.dryRun) {
+    ctx.stdout('dry run: nothing written\n');
+    return;
+  }
+  const created = (await post(false)).created;
+  if (!created) throw new CliError('The server did not report what was created');
+  ctx.stdout(
+    `imported ${plural(created.tasks, 'task')}, ${plural(created.subtasks, 'subtask')} into ${p.name} (${plural(created.labels, 'new label')}, ${plural(created.milestones, 'new milestone')})\n`,
+  );
 }
 
 /** Runs a handler and maps the outcome to an exit code (0 ok, CliError's code, 1 for anything unexpected). */
