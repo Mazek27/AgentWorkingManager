@@ -9,7 +9,7 @@ import { useTick } from '@/hooks/useTick';
 export function CardWorkerChip({ run }: { run: WorkerCurrentRun }) {
   const now = useTick();
   return (
-    <div className="mt-1 flex px-1" data-worker-run={run.id}>
+    <div className="-mt-1 flex px-2" data-worker-run={run.id}>
       <WorkerPhaseChip run={run} now={now} />
     </div>
   );
