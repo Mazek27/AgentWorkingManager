@@ -27,7 +27,7 @@ export function InvitePage() {
   else if (preview.error) {
     const gone = preview.error instanceof ApiError && preview.error.status === 404;
     body = gone ? (
-      <p role="alert" className="text-sm text-red-text">
+      <p role="alert" className="w-full max-w-[440px] text-sm text-red-text">
         This invite link is not valid.
       </p>
     ) : (
@@ -45,5 +45,5 @@ export function InvitePage() {
     );
   }
 
-  return <main className="flex min-h-screen items-center justify-center p-4">{body}</main>;
+  return <main className="flex min-h-screen items-center justify-center bg-bg p-4">{body}</main>;
 }

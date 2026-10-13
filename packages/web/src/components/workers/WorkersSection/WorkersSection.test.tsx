@@ -89,10 +89,11 @@ describe('WorkersSection', () => {
     expect(html).toContain('idle');
   });
 
-  it('stacks on mobile (flex-col rows, grid from md) and hides stopped workers behind a toggle', () => {
+  it('wraps rows on mobile and hides stopped workers behind a toggle', () => {
     const html = render([busy, stopped]);
-    expect(html).toContain('flex-col');
-    expect(html).toContain('md:grid');
+    expect(html).toContain('1 running');
+    expect(html).toContain('flex-wrap');
+    expect(html).not.toContain('md:grid');
     expect(html).toContain('Show stopped (1)');
     expect(html).not.toContain('worker-old-1');
   });

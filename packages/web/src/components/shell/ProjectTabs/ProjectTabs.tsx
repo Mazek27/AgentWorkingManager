@@ -16,10 +16,15 @@ export function ProjectTabs({
   slotRef?: (el: HTMLDivElement | null) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line">
-      {/* The list overlaps the bar's border by 1px so the active underline sits on it; overflow-y is clipped so a
-          classic scrollbar never appears next to the tabs (overflow-x alone would make the y axis auto too). */}
-      <div role="tablist" aria-label="Project sections" className={tabsListVariants({ variant: 'underline' })}>
+    <div className="flex flex-wrap items-center justify-end gap-x-4">
+      {/* The list fills the first line and carries the border itself, so the toolbar slot always wraps onto its own
+          right-aligned line beneath it; overflow-y is clipped so a classic scrollbar never appears next to the tabs
+          (overflow-x alone would make the y axis auto too). */}
+      <div
+        role="tablist"
+        aria-label="Project sections"
+        className={tabsListVariants({ variant: 'underline', className: 'mb-0 basis-full border-b border-line' })}
+      >
         {PROJECT_TABS.map((t) => (
           <Link
             key={t.id}
@@ -33,7 +38,7 @@ export function ProjectTabs({
           </Link>
         ))}
       </div>
-      <div ref={slotRef} className="flex max-w-full flex-wrap items-center gap-2 pb-2 empty:hidden" />
+      <div ref={slotRef} className="flex max-w-full flex-wrap items-center justify-end gap-2 pt-2.5 empty:hidden" />
     </div>
   );
 }

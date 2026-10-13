@@ -3,7 +3,7 @@
  * the tab's URL with those params; the active view is the one whose normalised params and tab equal the page's.
  */
 import { VIEW_QUERY_KEYS, type SavedView, type ViewQuery } from '@awm/shared';
-import { projectTabHref, type ProjectTab } from './nav';
+import { PROJECT_TABS, projectTabHref, type ProjectTab } from './nav';
 
 /** The stored part of a view (what `viewHref` / `sameView` read). */
 export type ViewLike = Pick<SavedView, 'tab' | 'query'>;
@@ -64,7 +64,8 @@ export function defaultViewRedirect(
 /** The sidebar's `views` prop for the active project (`active` = the page shows exactly that view). */
 export interface SidebarViews {
   projectId: string;
-  items: { id: string; name: string; href: string; isDefault: boolean; active: boolean }[];
+  /** `label` = `<Tab> · <name>` ("Board · My tasks"). */
+  items: { id: string; name: string; label: string; href: string; isDefault: boolean; active: boolean }[];
 }
 
 export function sidebarViews(
@@ -75,7 +76,7 @@ export function sidebarViews(
   const current = matchingView(views, where.tab, new URLSearchParams(where.search));
   return {
     projectId,
-    items: views.map((v) => ({ id: v.id, name: v.name, href: viewHref(projectId, v), isDefault: v.isDefault, active: v.id === current?.id })),
+    items: views.map((v) => ({ id: v.id, name: v.name, label: `${PROJECT_TABS.find((t) => t.id === v.tab)?.label ?? v.tab} · ${v.name}`, href: viewHref(projectId, v), isDefault: v.isDefault, active: v.id === current?.id })),
   };
 }
 
