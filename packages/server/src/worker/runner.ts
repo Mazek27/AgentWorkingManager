@@ -371,6 +371,8 @@ class Attempt {
       AWM_PROJECT_ID: this.slot.projectId,
       AWM_AGENT_NAME: this.slot.agentName,
       AWM_URL: this.api.baseUrl,
+      // the plugin's .mcp.json reads it, so the session's MCP tools hit the same board as the worker
+      AWM_MCP_URL: `${this.api.baseUrl}/mcp`,
       AWM_WORKER_RUN: this.run_.id,
       AWM_TASK_ID: this.task.id,
     };

@@ -410,11 +410,11 @@ describe('API token', () => {
     expect(down.json.hookSpecificOutput.additionalContext).toMatch(/^AWM server not reachable at/);
   });
 
-  it('.mcp.json declares the Authorization header with ${AWM_TOKEN:-}', () => {
+  it('.mcp.json declares the Authorization header with ${AWM_TOKEN:-} and the URL ${AWM_MCP_URL:-...}', () => {
     const cfg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', '.mcp.json'), 'utf8'));
     expect(cfg.mcpServers.awm).toEqual({
       type: 'http',
-      url: 'http://127.0.0.1:4000/mcp',
+      url: '${AWM_MCP_URL:-http://127.0.0.1:4000/mcp}',
       headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' },
     });
   });

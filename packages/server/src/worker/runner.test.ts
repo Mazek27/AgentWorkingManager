@@ -246,7 +246,7 @@ describe('runTask', () => {
     expect(args.at(-1)).toMatch(/# AWM worker rules/);
     expect(opts.detached).toBe(true);
     expect(opts.cwd).toBe(path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'));
-    expect(opts.env).toMatchObject({ AWM_AGENT_ID: 'A1', AWM_PROJECT_ID: 'P1', AWM_AGENT_NAME: 'worker-box-1', AWM_URL: 'http://awm.test', AWM_TOKEN: 'tok', AWM_WORKER_RUN: 'R1', PATH: '/bin' });
+    expect(opts.env).toMatchObject({ AWM_AGENT_ID: 'A1', AWM_PROJECT_ID: 'P1', AWM_AGENT_NAME: 'worker-box-1', AWM_URL: 'http://awm.test', AWM_MCP_URL: 'http://awm.test/mcp', AWM_TOKEN: 'tok', AWM_WORKER_RUN: 'R1', PATH: '/bin' });
     expect(opts.env.CLAUDECODE).toBeUndefined();
     const phases = h.patches.map((p) => p.phase).filter(Boolean);
     expect(phases).toEqual(['worktree', 'agent', 'gates', 'push', 'pr', 'review']);
