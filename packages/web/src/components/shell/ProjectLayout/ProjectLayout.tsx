@@ -51,7 +51,7 @@ export function ProjectLayout() {
   }
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-5">
       <ProjectHeader
         project={ctx.project}
         agents={agentList}

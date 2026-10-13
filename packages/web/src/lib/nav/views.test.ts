@@ -113,8 +113,8 @@ describe('sidebarViews', () => {
     expect(s).toEqual({
       projectId: 'p1',
       items: [
-        { id: '1', name: 'Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
-        { id: '2', name: 'Board', href: '/projects/p1', isDefault: false, active: false },
+        { id: '1', name: 'Urgent', label: 'List · Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
+        { id: '2', name: 'Board', label: 'Board · Board', href: '/projects/p1', isDefault: false, active: false },
       ],
     });
     expect(sidebarViews('p1', views, { tab: 'settings', search: '' }).items.some((i) => i.active)).toBe(false);

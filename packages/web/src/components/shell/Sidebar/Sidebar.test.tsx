@@ -98,19 +98,20 @@ describe('Sidebar', () => {
     const views: SidebarProps['views'] = {
       projectId: 'p1',
       items: [
-        { id: 'v1', name: 'Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
-        { id: 'v2', name: 'Mine', href: '/projects/p1?agent=a1', isDefault: false, active: false },
+        { id: 'v1', name: 'Urgent', label: 'List · Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
+        { id: 'v2', name: 'Mine', label: 'Board · Mine', href: '/projects/p1?agent=a1', isDefault: false, active: false },
       ],
     };
     const html = render('/projects/p1/list?priority=p0', { views });
     expect(html).toContain('aria-label="Saved views of AgentWorkingManager"');
     const urgent = linkOf(html, '/projects/p1/list?priority=p0')!;
-    expect(urgent).toContain('Urgent');
+    expect(urgent).toContain('List · Urgent');
+    expect(urgent).toContain('ml-auto');
     expect(urgent).toContain('default');
     expect(urgent).toContain('aria-current="true"');
     expect(urgent).toContain('bg-accent-bg');
     const mine = linkOf(html, '/projects/p1?agent=a1')!;
-    expect(mine).toContain('Mine');
+    expect(mine).toContain('Board · Mine');
     expect(mine).not.toContain('aria-current');
     expect(mine).not.toContain('default');
     // a project that is not the views' project gets no sub-list; no views = no sub-list at all
@@ -120,8 +121,14 @@ describe('Sidebar', () => {
     expect(render('/projects/p1')).not.toContain('Saved views of');
   });
 
+  it('gives the four global rows a leading icon', () => {
+    const html = render('/');
+    for (const href of ['/inbox', '/overview', '/agents', '/users']) expect(linkOf(html, href)).toContain('size-3.5 text-muted');
+  });
+
   it('renders the footer controls when given', () => {
     expect(render('/', { controls: <button type="button">theme</button> })).toContain('>theme</button>');
+    expect(render('/', { controls: <button type="button">theme</button> })).toContain('[&amp;_button]:size-6');
     expect(render('/')).not.toContain('theme');
   });
 });
