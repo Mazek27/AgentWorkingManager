@@ -33,6 +33,7 @@ export function KanbanSwimlanes({
   labels = [],
   milestones,
   fields,
+  sprints,
   columns,
   totals,
   partial,
@@ -54,6 +55,8 @@ export function KanbanSwimlanes({
   milestones?: LaneContext['milestones'];
   /** The project's custom fields (field grouping: lanes, titles, colours, drop rules). */
   fields?: LaneContext['fields'];
+  /** The project's sprints (sprint grouping: lanes, titles, drop rules). */
+  sprints?: LaneContext['sprints'];
   /** The visible status columns, in board order. */
   columns: readonly Status[];
   totals?: Partial<Record<Status, number>>;
@@ -73,15 +76,15 @@ export function KanbanSwimlanes({
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const lanesRef = useRef<Lane[]>([]);
   const laneTitle = (key: string) => lanesRef.current.find((l) => l.key === key)?.title ?? key;
-  const drag = useSwimlaneDrag({ projectId, group, fields, byId, laneTitle, announce });
+  const drag = useSwimlaneDrag({ projectId, group, fields, sprints, byId, laneTitle, announce });
   const { collapsed, toggle } = useCollapsedLanes(projectId, group);
 
   const shown = useMemo(() => withPendingDrops(tasks, drag.pending, labels), [tasks, drag.pending, labels]);
   const shownById = useMemo(() => new Map(shown.map((t) => [t.id, t])), [shown]);
   const lanes = useMemo(
     () =>
-      buildLanes(group, shown, { agents, labels, milestones, fields }, { keepEmpty: drag.active !== null, index: laneIndex }),
-    [group, shown, agents, labels, milestones, fields, drag.active, laneIndex],
+      buildLanes(group, shown, { agents, labels, milestones, fields, sprints }, { keepEmpty: drag.active !== null, index: laneIndex }),
+    [group, shown, agents, labels, milestones, fields, sprints, drag.active, laneIndex],
   );
   lanesRef.current = lanes;
   const rowPartial = columns.some((s) => !!partial?.[s]);
@@ -117,7 +120,7 @@ export function KanbanSwimlanes({
             {columns.map((status) => {
               const id = cellId(status, lane.key);
               const ids = lane.tasksByStatus[status];
-              const result = drag.active ? dropFor(group, drag.active, id, { fields }) : null;
+              const result = drag.active ? dropFor(group, drag.active, id, { fields, sprints }) : null;
               return (
                 <SwimlaneCell
                   key={status}
