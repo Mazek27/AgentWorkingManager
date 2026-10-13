@@ -65,4 +65,12 @@ describe('UsersPage', () => {
     expect(html).toContain('No named users yet');
     expect(html).toContain('aria-label="Add user"');
   });
+
+  it('shows the Invites section only when the caller can invite', () => {
+    const off = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
+    expect(off).not.toContain('aria-label="Invites"');
+    const on = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: true });
+    expect(on).toContain('aria-label="Invites"');
+    expect(on).toContain('aria-label="Invite user"');
+  });
 });
