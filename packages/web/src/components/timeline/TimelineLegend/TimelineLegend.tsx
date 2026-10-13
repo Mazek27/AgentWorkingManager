@@ -1,31 +1,35 @@
-import { MARKER_CLASSES } from '@/lib/activity/timeline';
+import { BAR_TONE_LABELS, type BarTone } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
-const LEGEND_MARKERS = [
-  { kind: 'done', label: 'Done' },
-  { kind: 'blocked', label: 'Blocked' },
-  { kind: 'question', label: 'Question' },
-  { kind: 'in_review', label: 'In review' },
-] as const;
+const LEGEND_TONES: ReadonlyArray<{ tone: BarTone; dot: string }> = [
+  { tone: 'progress', dot: 'bg-accent' },
+  { tone: 'done', dot: 'bg-green' },
+  { tone: 'waiting', dot: 'bg-purple' },
+  { tone: 'blocked', dot: 'bg-amber' },
+];
 
-/** Legend line of the timeline: a dot and a word per entry (never chips): blue Agent session, grey UI edits, Done / Blocked / Question / In review. */
-export function TimelineLegend() {
+/** Legend line of the timeline (12px, gap 14px): a dot per bar tone, the hatched Idle gap swatch and the red Now tick. */
+export function TimelineLegend({ className }: { className?: string }) {
   return (
-    <span className="flex flex-wrap gap-3.5">
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block size-2 rounded-full bg-accent" />
-        Agent session
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block size-2 rounded-full bg-dot-idle" />
-        UI edits
-      </span>
-      {LEGEND_MARKERS.map((m) => (
-        <span key={m.kind} className="flex items-center gap-1.5">
-          <span className={cn('inline-block size-2 rounded-full', MARKER_CLASSES[m.kind])} />
-          {m.label}
+    <span className={cn('flex flex-wrap items-center gap-3.5 text-xs text-fg-body', className)}>
+      {LEGEND_TONES.map((t) => (
+        <span key={t.tone} className="flex items-center gap-1.5">
+          <span className={cn('inline-block size-2 rounded-full', t.dot)} />
+          {BAR_TONE_LABELS[t.tone]}
         </span>
       ))}
+      <span className="flex items-center gap-1.5">
+        <span
+          data-legend-gap=""
+          className="inline-block h-2 w-3 rounded-[2px] shadow-[inset_0_0_0_1px_var(--awm-amber-ring)]"
+          style={{ background: 'repeating-linear-gradient(45deg, var(--awm-amber-chip), var(--awm-amber-chip) 2px, var(--awm-surface) 2px, var(--awm-surface) 4px)' }}
+        />
+        Idle gap
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span data-legend-now="" className="inline-block h-3 w-[1.5px] bg-red" />
+        Now
+      </span>
     </span>
   );
 }
