@@ -9,7 +9,8 @@ export const TASK_SEARCH_ID = 'task-search';
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
  * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
- * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
+ * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
+ * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
  * `sort=priority` orders the List by priority first (paged list only). `group=agent|priority|label|milestone`
  * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
@@ -28,6 +29,10 @@ export interface UiFilters {
   role: AgentRole | '';
   from: string;
   to: string;
+  /** An epic's id (its direct child tasks), `none` (top-level tasks) or '' (all). */
+  parent: string;
+  /** Only epics (tasks with live child tasks). */
+  epic: boolean;
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
@@ -60,6 +65,8 @@ export const EMPTY_FILTERS: UiFilters = {
   role: '',
   from: '',
   to: '',
+  parent: '',
+  epic: false,
   orphaned: false,
   needsInput: false,
   archived: false,
@@ -81,6 +88,8 @@ export const FILTER_PARAMS = [
   'orphaned',
   'needsInput',
   'archived',
+  'parent',
+  'epic',
   'sort',
   'group',
 ] as const;
@@ -134,6 +143,8 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     role: roleOrEmpty(params.get('role')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
+    parent: (params.get('parent') ?? '').trim(),
+    epic: params.get('epic') === '1',
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
@@ -170,6 +181,8 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.role) out.set('role', filters.role);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
+  if (filters.parent) out.set('parent', filters.parent);
+  if (filters.epic) out.set('epic', '1');
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
@@ -190,6 +203,8 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.role ||
     f.from ||
     f.to ||
+    f.parent ||
+    f.epic ||
     f.orphaned ||
     f.needsInput
   );
@@ -215,6 +230,8 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.role ? { role: f.role } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
+    ...(f.parent ? { parent: f.parent } : {}),
+    ...(f.epic ? { epic: true } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
   };
   return Object.keys(q).length > 0 ? q : undefined;
@@ -243,6 +260,8 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.role) p.set('role', filter.role);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
+  if (filter.parent) p.set('parent', filter.parent);
+  if (filter.epic) p.set('epic', 'true');
   if (filter.includeArchived) p.set('includeArchived', 'true');
   if (filter.deleted) p.set('deleted', 'true');
   return p;
