@@ -224,7 +224,7 @@ export function BulkDueDateForm({ onSet, onClear }: { onSet: (dueDate: string) =
 
 /**
  * Content of the "Field" popover: pick a field, edit its value with the field's editor (held locally, applied only
- * on "Set") or clear it. "Clear value" is hidden for a required field (the server rejects it). Unmounts with the
+ * on "Set"; an empty value is ignored) or clear it. "Clear value" is hidden for a required field (the server rejects it). Unmounts with the
  * popover, so it resets on close.
  */
 export function BulkFieldForm({
@@ -248,12 +248,14 @@ export function BulkFieldForm({
         options={fields.map((f) => ({ value: f.id, label: f.name }))}
         onValueChange={(id) => {
           setFieldId(id);
-          setDraft(null);
+          // A boolean starts at an explicit "No" (settable as is); the others start unset.
+          setDraft(fields.find((f) => f.id === id)?.type === 'boolean' ? false : null);
         }}
       />
       {field && <FieldValueEditor key={field.id} id="bulk-field-value" field={field} value={draft} onChange={setDraft} />}
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="primary" disabled={!field || isEmptyValue(draft)} onClick={() => field && draft !== null && onSet(field.id, draft)}>
+        {/* Enabled with an empty draft on purpose: a typed input commits on blur, which runs before this click. */}
+        <Button size="sm" variant="primary" disabled={!field} onClick={() => field && draft !== null && !isEmptyValue(draft) && onSet(field.id, draft)}>
           Set
         </Button>
         {field && !field.required && (
