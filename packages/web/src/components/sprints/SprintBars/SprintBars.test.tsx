@@ -23,6 +23,14 @@ describe('SprintBars', () => {
     expect(html).toContain('data-status="in_progress"');
   });
 
+  it('fills from the left (done, then in progress) over the track, without a to-do segment', () => {
+    const html = renderStatic(<SprintBars stats={stats()} inProgress={5} />);
+    expect(html.indexOf('data-status="done"')).toBeLessThan(html.indexOf('data-status="in_progress"'));
+    expect(html).not.toContain('data-status="todo"');
+    expect(html).toContain('bg-chip');
+    expect(html).toContain('width:58.1%');
+  });
+
   it('shows no hours bar without estimates', () => {
     const html = renderStatic(<SprintBars stats={stats({ estimatedMinutes: 0, doneMinutes: 0 })} inProgress={0} />);
     expect(html).toContain('Hours: no estimates yet');
