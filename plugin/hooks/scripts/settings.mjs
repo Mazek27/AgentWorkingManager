@@ -68,6 +68,9 @@ export function validateSettings(raw) {
     else warn('staleReminderMin', 'an integer 0..1440', v);
   }
 
+  // gateCommands: false stops awm-gate.mjs from running the project's build / test commands on this machine.
+  if (has(src, 'gateCommands') && typeof src.gateCommands !== 'boolean') warn('gateCommands', 'a boolean', src.gateCommands);
+
   let rawHooks = {};
   if (has(src, 'hooks')) {
     if (isObject(src.hooks)) rawHooks = src.hooks;
