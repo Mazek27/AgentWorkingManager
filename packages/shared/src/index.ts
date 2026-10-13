@@ -403,12 +403,29 @@ export const GateResultSchema = z.object({
 });
 export type GateResult = z.infer<typeof GateResultSchema>;
 
+/** A full lowercase commit id: 40 hex (SHA-1) or 64 hex (SHA-256 object format). */
+export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** The command gates (`GateResult.gate` names) with a project command: `build` = `buildCommand`, `test` = `testCommand`. */
+export const GATE_COMMAND_GATES = ['build', 'test'] as const;
+export type GateCommandGate = (typeof GATE_COMMAND_GATES)[number];
+
+/**
+ * The commands a gate check ran with (`GateCheck.commands`): the project's trimmed `buildCommand` / `testCommand` at
+ * check time, null = off. A check run with other commands than the current ones is stale (CONTRACT "Gates").
+ */
+export const GateCommandsSchema = z.object({
+  build: z.string().max(GATE_LIMITS.commandMax).nullable(),
+  test: z.string().max(GATE_LIMITS.commandMax).nullable(),
+});
+export type GateCommands = z.infer<typeof GateCommandsSchema>;
+
 /** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
 export const GateCheckSchema = z.object({
   checkedAt: Timestamp,
   step: z.enum(GATE_CHECK_STEPS),
-  /** The full HEAD sha the check ran on. */
-  sha: z.string().regex(/^[0-9a-f]{40}$/, 'sha must be a full 40-char lowercase hex SHA'),
+  /** The full HEAD sha the check ran on: 40 hex (SHA-1) or 64 hex (a SHA-256 repository). */
+  sha: z.string().regex(FULL_SHA_RE, 'sha must be a full 40- or 64-char lowercase hex SHA'),
   /** The base ref the diff was taken against (e.g. `origin/main`). */
   base: z.string().max(GATE_LIMITS.baseBranchMax),
   /** The worktree had uncommitted changes (a command gate result is then not fresh for `sha`). */
@@ -417,8 +434,33 @@ export const GateCheckSchema = z.object({
   /** No result `fail`; computed by the server. */
   ok: z.boolean(),
   results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+  /** The commands the command gates ran with; absent on checks of an older plugin (then not judged). */
+  commands: GateCommandsSchema.optional(),
 });
 export type GateCheck = z.infer<typeof GateCheckSchema>;
+
+/** The project's current command of a command gate (trimmed; null = off). */
+export function gateCommandOf(gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'>, gate: GateCommandGate): string | null {
+  const v = gate === 'build' ? gates.buildCommand : gates.testCommand;
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+}
+
+/**
+ * The command gates whose command changed since `check` ran: configured now (`gates`) and recorded with another
+ * command (or none) in `check.commands`. [] without a check, without `gates`, or for a check without `commands`
+ * (recorded by an older plugin: not judged).
+ */
+export function staleCommandGates(
+  check: Pick<GateCheck, 'commands'> | null | undefined,
+  gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'> | null | undefined,
+): GateCommandGate[] {
+  const recorded = check?.commands;
+  if (!recorded || !gates) return [];
+  return GATE_COMMAND_GATES.filter((g) => {
+    const current = gateCommandOf(gates, g);
+    return current !== null && (recorded[g] ?? null) !== current;
+  });
+}
 
 /**
  * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate
@@ -4530,17 +4572,8 @@ export const WEBHOOK_ACTIVITY_TYPES = [
 ] as const satisfies readonly ActivityType[];
 export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
 
-/** Activity types that are not subscribable (CONTRACT "Gates": `task.gate_checked` repeats on every push attempt). */
-export const UNSUBSCRIBABLE_ACTIVITY_TYPES = ['task.gate_checked'] as const satisfies readonly ActivityType[];
-
-/**
- * Subscribable webhook events: every activity type except `webhook.*` and UNSUBSCRIBABLE_ACTIVITY_TYPES (one taxonomy
- * with the activity log).
- */
-export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
-  (t): t is Exclude<ActivityType, WebhookActivityType | (typeof UNSUBSCRIBABLE_ACTIVITY_TYPES)[number]> =>
-    !t.startsWith('webhook.') && !(UNSUBSCRIBABLE_ACTIVITY_TYPES as readonly string[]).includes(t),
-);
+/** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
+export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter((t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'));
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
