@@ -16,6 +16,26 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
+  it('0044_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    expect(runMigrations(sqlite)).toEqual(['0044_task_due_date']);
+    expect(runMigrations(sqlite)).toEqual([]);
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'due_date');
+    expect(col).toMatchObject({ name: 'due_date', notnull: 0 });
+    expect(sqlite.prepare('SELECT due_date FROM tasks WHERE id = ?').get('t0')).toEqual({ due_date: null });
+    const idx = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'tasks_project_due_idx'").pluck().get();
+    expect(idx).toMatch(/WHERE due_date IS NOT NULL/);
+    sqlite.close();
+  });
+
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
     const tables = sqlite
@@ -1216,20 +1236,20 @@ describe('migration 0042_task_parent', () => {
   });
 });
 
-describe('migration 0044_project_access', () => {
+describe('migration 0045_project_access', () => {
   it('adds projects.visibility (default open, CHECKed) and project_members (PK, role CHECK, cascades); additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0045'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
       .run('u', 'alice', 'hash-u', 'member', ts);
 
-    const upTo0044 = MIGRATIONS.filter((m) => m.id < '0045');
-    expect(runMigrations(sqlite, upTo0044)).toEqual(['0044_project_access']);
-    expect(runMigrations(sqlite, upTo0044)).toEqual([]);
+    const upTo0045 = MIGRATIONS.filter((m) => m.id < '0046');
+    expect(runMigrations(sqlite, upTo0045)).toEqual(['0045_project_access']);
+    expect(runMigrations(sqlite, upTo0045)).toEqual([]);
     expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('p')).toBe('open');
     // The old server's INSERT (no visibility column) still works during a blue/green overlap.
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'older-code', ts, ts);
