@@ -27,6 +27,7 @@ import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
 import { inviteRoutes } from './http/routes/invites.js';
+import { mailRoutes, meMailRoutes, type MailRuntime } from './http/routes/mail.js';
 import { healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
@@ -89,6 +90,8 @@ export interface CreateAppOptions {
   dispatcher?: DispatcherLike;
   /** Web Push (VAPID public key + sender); absent = `GET /api/push` answers `enabled: false`. */
   push?: PushRuntime;
+  /** Email (SMTP settings + dispatcher); absent = mail is off (`features.email: false`, test mail 503). */
+  mail?: MailRuntime;
   /** Graceful shutdown state: health 503 while draining (absent = never draining). */
   lifecycle?: ServerLifecycle;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
@@ -176,7 +179,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
 
-  const features = { ws: wsEnabled, wsReads: wsEnabled };
+  const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined };
   const api = new Hono();
   // Project access (CONTRACT "Project access"): hidden projects' resources answer 404 on every id-addressed route.
   api.use('*', projectAccessGuard(services));
@@ -214,6 +217,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
+  api.route('/mail', mailRoutes(services, opts.mail));
+  api.route('/me/email', meMailRoutes(services, opts.mail));
   api.route('/me', meRoutes(services));
   api.route('/', githubRoutes(services));
   if (wsEnabled) {

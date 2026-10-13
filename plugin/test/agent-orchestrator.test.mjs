@@ -24,7 +24,7 @@ describe('agents/orchestrator.md', () => {
     for (const s of ['AWM-Delegate: task=<taskId> role=implementer', 'claim_task', 'get_task', 'in_progress', 'update_subtask',
       'awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer', 'awm:implementer', "subtask's `model`",
       'different files', 'no Agent tool', 'add_links', 'ask_human', 'wait_for_answer', 'update_task', 'summary', 'dodConfirmed',
-      'release_task', 'related to the files changed', 'one-paragraph report']) {
+      'release_task', 'awm-review skill', 'related to the files changed', 'one-paragraph report']) {
       expect(body, s).toContain(s);
     }
     expect(body).not.toMatch(/protocolVersion \d|protocol (v|version )\d/i);

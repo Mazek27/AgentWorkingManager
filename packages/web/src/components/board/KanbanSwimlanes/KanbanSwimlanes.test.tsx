@@ -250,6 +250,21 @@ describe('swimlane drops', () => {
     expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:oHi', ctx)).toBeNull();
   });
 
+  it('sprint rows: sets sprintId (Backlog = null), refuses a completed sprint; applyDrop follows the patch', () => {
+    const card = active(task('t9', { sprintId: 'sa' }), 'sprint:sa', 'sa');
+    const ctx = {
+      sprints: [
+        { id: 'sa', name: 'S1', state: 'active' as const, startDate: '2026-09-01' },
+        { id: 'sc', name: 'S0', state: 'completed' as const, startDate: '2026-08-01' },
+      ],
+    };
+    expect(dropFor('sprint', card, 'cell:todo:sprint:none', ctx)).toEqual({ patch: { sprintId: null } });
+    expect(dropFor('sprint', card, 'cell:todo:sprint:sc', ctx)).toEqual({ refuse: 'Sprint S0 is completed' });
+    expect(applyDrop(card.task, { sprintId: null }, []).sprintId).toBeNull();
+    expect(applyDrop(card.task, { sprintId: 'sc' }, []).sprintId).toBe('sc');
+    expect(applyDrop(card.task, { status: 'done' }, []).sprintId).toBe('sa');
+  });
+
   it('applies a pending field drop to the task fields (null removes the value)', () => {
     const t = task('t9', { fields: { fSev: 'oHi', other: 3 } });
     expect(applyDrop(t, { fieldValues: { fSev: 'oLo' } }, []).fields).toEqual({ fSev: 'oLo', other: 3 });

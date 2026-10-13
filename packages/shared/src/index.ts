@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cronProblem, isValidTimeZone } from './cron.js';
+import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
@@ -37,6 +38,8 @@ export const MetaSchema = z.object({
       ws: z.boolean(),
       /** GET reads as `req` / `res` messages over `/api/ws` (CONTRACT "Reads over WebSocket"); absent on older servers. */
       wsReads: z.boolean().optional(),
+      /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"); absent on older servers = off. */
+      email: z.boolean().optional(),
     })
     .optional(),
 });
@@ -314,10 +317,10 @@ export const GATE_CHECK_STEPS = [...GATE_STEPS, 'manual'] as const;
 export type GateCheckStep = (typeof GATE_CHECK_STEPS)[number];
 
 /**
- * The gates this release knows. Extension point: #Rk45AcJ2rTZm adds `'review'` (a second-model review of the diff).
- * `GateResult.gate` is an open name (GATE_NAME_RE), so an older web or server still shows a newer gate.
+ * The gates this release knows; `review` is the second-model review, a `record` gate judged from `GateCheck.review`
+ * (reviewState). `GateResult.gate` is an open name (GATE_NAME_RE), so an older web or server still shows a newer gate.
  */
-export const GATE_NAMES = ['size', 'protectedPaths', 'testChange', 'build', 'test'] as const;
+export const GATE_NAMES = ['size', 'protectedPaths', 'testChange', 'build', 'test', 'review'] as const;
 export type GateName = (typeof GATE_NAMES)[number];
 
 /** A gate name in a recorded result: camelCase, 1-40 chars (an open set, see GATE_NAMES). */
@@ -352,6 +355,88 @@ const GateCommand = z
   .nullable()
   .transform((s) => (s === '' ? null : s));
 
+// Second-model review (CONTRACT "Gates" > "Second-model review"): the `review` gate's setting and record.
+
+/** What the reviewer looks for: `security` (injection, authz, secrets, unsafe exec / paths), `correctness`, `any`. */
+export const REVIEW_FOCUSES = ['security', 'correctness', 'any'] as const;
+export type ReviewFocus = (typeof REVIEW_FOCUSES)[number];
+
+/** Severity of one review finding (a finding without one counts as `medium`). */
+export const REVIEW_SEVERITIES = ['low', 'medium', 'high'] as const;
+export type ReviewSeverity = (typeof REVIEW_SEVERITIES)[number];
+
+/** A severity bound: `none` + REVIEW_SEVERITIES, ascending (`maxFindingsSeverity`, `ReviewRecord.maxSeverity`). */
+export const REVIEW_SEVERITY_LEVELS = ['none', ...REVIEW_SEVERITIES] as const;
+export type ReviewSeverityLevel = (typeof REVIEW_SEVERITY_LEVELS)[number];
+
+/** The outcome of a review run. */
+export const REVIEW_VERDICTS = ['pass', 'fail'] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+
+/** The reviewer's verdict on one candidate finding (`awm-review.mjs apply`). */
+export const REVIEW_FINDING_STATUSES = ['confirmed', 'uncertain', 'rejected'] as const;
+export type ReviewFindingStatus = (typeof REVIEW_FINDING_STATUSES)[number];
+
+/** Reviewer model aliases (the values of SUBTASK_MODELS, which is declared further down). */
+export const REVIEW_MODELS = ['haiku', 'sonnet', 'opus'] as const;
+export type ReviewModel = (typeof REVIEW_MODELS)[number];
+
+/** The `/awm:awm-review` levels (low = haiku, medium = sonnet, high = opus unless the gate forces a model). */
+export const REVIEW_LEVELS = ['low', 'medium', 'high'] as const;
+export type ReviewLevel = (typeof REVIEW_LEVELS)[number];
+
+/** Max of each `ReviewRecord.counts` value. */
+export const REVIEW_COUNT_MAX = 10_000;
+
+/** `ProjectGates.review`: the review gate's setting (absent = off). A PATCH replaces it as a whole object. */
+export const ReviewGateSchema = z.object({
+  enabled: z.boolean(),
+  focus: z.enum(REVIEW_FOCUSES),
+  /** The reviewer model the gate forces; null = by diff size (the awm-review level's model). */
+  model: z.enum(REVIEW_MODELS).nullable(),
+  /** The highest severity of a CONFIRMED finding that still passes (`none` = any confirmed finding fails). */
+  maxFindingsSeverity: z.enum(REVIEW_SEVERITY_LEVELS),
+  /** The gated steps that require a fresh passing review. */
+  steps: z.array(z.enum(GATE_STEPS)).max(GATE_STEPS.length),
+});
+export type ReviewGate = z.infer<typeof ReviewGateSchema>;
+
+/** The review gate of a project that never set it: off, any focus, model by diff size, `low` tolerated, `pr-merge`. */
+export const DEFAULT_REVIEW_GATE: ReviewGate = Object.freeze({
+  enabled: false,
+  focus: 'any',
+  model: null,
+  maxFindingsSeverity: 'low',
+  steps: Object.freeze(['pr-merge']) as GateStep[],
+} satisfies ReviewGate);
+
+const ReviewCount = z.number().int().min(0).max(REVIEW_COUNT_MAX);
+
+/** The latest second-model review of a task (`GateCheck.review`), recorded by `awm-review.mjs apply`. */
+export const ReviewRecordSchema = z.object({
+  reviewedAt: Timestamp,
+  /** HEAD at review time (full lowercase hex commit id, `FULL_SHA_RE`). */
+  sha: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'sha must be a full 40- or 64-char lowercase hex SHA'),
+  /** The worktree had uncommitted changes: the review did not see exactly `sha`, so it is never fresh. */
+  dirty: z.boolean(),
+  verdict: z.enum(REVIEW_VERDICTS),
+  focus: z.enum(REVIEW_FOCUSES),
+  /** The reviewer model that ran. */
+  model: z.enum(REVIEW_MODELS),
+  level: z.enum(REVIEW_LEVELS),
+  /** Findings by reviewer status; `filed` = confirmed findings filed as new `review:` subtasks (dedupe skips some). */
+  counts: z.object({ confirmed: ReviewCount, uncertain: ReviewCount, rejected: ReviewCount, filed: ReviewCount }),
+  /** The highest severity among the confirmed findings (`none` without any; a finding without severity = medium). */
+  maxSeverity: z.enum(REVIEW_SEVERITY_LEVELS),
+  /** The agent that recorded it (`x-awm-agent-id`); null for a user / anonymous call. */
+  agentId: Id.nullable(),
+});
+export type ReviewRecord = z.infer<typeof ReviewRecordSchema>;
+
+/** `POST /api/tasks/:id/review-record`: a review record without `reviewedAt` / `agentId` (the server sets both). */
+export const ReviewRecordInput = ReviewRecordSchema.omit({ reviewedAt: true, agentId: true });
+export type ReviewRecordInput = z.infer<typeof ReviewRecordInput>;
+
 /**
  * A project's gate settings (CONTRACT "Gates"). Keys added later (e.g. `review`) MUST be `.optional()` (absent =
  * off), so the stored JSON never needs a rewrite.
@@ -384,6 +469,8 @@ export const ProjectGatesSchema = z.object({
   /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
   testCommand: GateCommand,
   commandTimeoutSec: z.number().int().min(GATE_LIMITS.timeoutMinSec).max(GATE_LIMITS.timeoutMaxSec),
+  /** The second-model review gate; absent = off (DEFAULT_REVIEW_GATE). Replaced as a whole by a PATCH. */
+  review: ReviewGateSchema.optional(),
 });
 export type ProjectGates = z.infer<typeof ProjectGatesSchema>;
 
@@ -450,6 +537,11 @@ export const GateCheckSchema = z.object({
   /** No result `fail`; computed by the server. */
   ok: z.boolean(),
   results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+  /**
+   * The latest second-model review (kept across gate checks); absent / null = none. A review recorded before any gate
+   * check creates a stub check (`results: []`, step `manual`, ok true).
+   */
+  review: ReviewRecordSchema.nullish(),
   /** The commands the command gates ran with; absent on checks of an older plugin (then not judged). */
   commands: GateCommandsSchema.optional(),
 });
@@ -480,9 +572,10 @@ export function staleCommandGates(
 
 /**
  * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate
- * name -> output tail) go into the note entry only; `subtaskId` puts the note on that subtask.
+ * name -> output tail) go into the note entry only; `subtaskId` puts the note on that subtask. A `review` is dropped
+ * (only `POST /api/tasks/:id/review-record` writes it; the server carries the stored one over).
  */
-export const RecordGateCheckInput = GateCheckSchema.omit({ checkedAt: true, ok: true }).extend({
+export const RecordGateCheckInput = GateCheckSchema.omit({ checkedAt: true, ok: true, review: true }).extend({
   subtaskId: Id.optional(),
   outputs: z.record(GateNameSchema, z.string().max(GATE_LIMITS.outputMax)).optional(),
 });
@@ -543,6 +636,103 @@ export function formatGateNote(
     lines.push('', `${r.gate} output:`, '', fence, tail, fence);
   }
   return lines.join('\n');
+}
+
+// Second-model review helpers (pure; the plugin keeps byte-for-byte equivalent copies: CONTRACT "Second-model review").
+
+const REVIEW_SEVERITY_RANK: Record<ReviewSeverityLevel, number> = { none: 0, low: 1, medium: 2, high: 3 };
+
+/** One finding as far as the verdict is concerned; a missing / null `severity` counts as `medium`. */
+export interface ReviewFindingLike {
+  status: ReviewFindingStatus;
+  severity?: ReviewSeverity | null;
+}
+
+export interface ReviewFindingsSummary {
+  verdict: ReviewVerdict;
+  /** Findings per reviewer status (`filed` is not known here: the plugin adds it after filing). */
+  counts: { confirmed: number; uncertain: number; rejected: number };
+  /** The highest severity among the confirmed findings; `none` without any. */
+  maxSeverity: ReviewSeverityLevel;
+}
+
+/**
+ * Verdict, counts and `maxSeverity` of a review: `maxSeverity` = the highest severity among the CONFIRMED findings
+ * (missing severity = `medium`; `none` without confirmed findings); the verdict is `fail` when `maxSeverity` ranks above
+ * `maxFindingsSeverity` (none < low < medium < high), else `pass`. Uncertain and rejected findings never fail.
+ */
+export function reviewFindingsSummary(
+  findings: readonly ReviewFindingLike[],
+  maxFindingsSeverity: ReviewSeverityLevel,
+): ReviewFindingsSummary {
+  const counts = { confirmed: 0, uncertain: 0, rejected: 0 };
+  let maxSeverity: ReviewSeverityLevel = 'none';
+  for (const f of findings) {
+    counts[f.status]++;
+    if (f.status !== 'confirmed') continue;
+    const sev = f.severity ?? 'medium';
+    if (REVIEW_SEVERITY_RANK[sev] > REVIEW_SEVERITY_RANK[maxSeverity]) maxSeverity = sev;
+  }
+  const verdict: ReviewVerdict = REVIEW_SEVERITY_RANK[maxSeverity] > REVIEW_SEVERITY_RANK[maxFindingsSeverity] ? 'fail' : 'pass';
+  return { verdict, counts, maxSeverity };
+}
+
+/** The verdict of a review (see reviewFindingsSummary): a confirmed finding above `maxFindingsSeverity` fails. */
+export function reviewVerdict(findings: readonly ReviewFindingLike[], maxFindingsSeverity: ReviewSeverityLevel): ReviewVerdict {
+  return reviewFindingsSummary(findings, maxFindingsSeverity).verdict;
+}
+
+/** The freshness states of a task's review, in check order (reviewState). */
+export const REVIEW_STATES = ['none', 'failed', 'dirty', 'stale', 'open-findings', 'ok'] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+/**
+ * Whether a task's review satisfies the review gate; the first match wins:
+ * - `none`: no record;
+ * - `failed`: the recorded verdict is `fail`;
+ * - `dirty`: the review ran on uncommitted changes (`record.dirty`), or the current worktree has uncommitted changes
+ *   to tracked files (`dirty`, only when `sha` is given);
+ * - `stale`: `sha` (the current HEAD) differs from `record.sha`;
+ * - `open-findings`: `openReviewSubtasks` > 0 (`review:` subtasks not done, see openReviewSubtaskCount);
+ * - `ok`.
+ * `sha` null skips both checks of the current tree (`dirty` arg and the sha compare), e.g. a `gh pr merge` from the
+ * base branch: then only the record's own verdict / dirty flag and the open subtasks count.
+ */
+export function reviewState(
+  record: Pick<ReviewRecord, 'sha' | 'dirty' | 'verdict'> | null | undefined,
+  openReviewSubtasks: number,
+  sha: string | null,
+  dirty: boolean,
+): ReviewState {
+  if (!record) return 'none';
+  if (record.verdict === 'fail') return 'failed';
+  if (record.dirty || (sha !== null && dirty)) return 'dirty';
+  if (sha !== null && record.sha !== sha) return 'stale';
+  if (openReviewSubtasks > 0) return 'open-findings';
+  return 'ok';
+}
+
+/** Subtasks filed by a review (title starting `review: `) that are not `done`. */
+export function openReviewSubtaskCount(subtasks: readonly { title: string; status: string }[] | null | undefined): number {
+  return (subtasks ?? []).filter((s) => s.title.startsWith('review: ') && s.status !== 'done').length;
+}
+
+/**
+ * The note entry of a recorded review (Markdown): `review: pass|FAIL — HEAD <sha7> (<focus> focus, <model>, level
+ * <level>)[, uncommitted changes]`, then the counts line.
+ */
+export function formatReviewNote(
+  record: Pick<ReviewRecord, 'sha' | 'dirty' | 'verdict' | 'focus' | 'model' | 'level' | 'counts' | 'maxSeverity'>,
+): string {
+  const c = record.counts;
+  const dirty = record.dirty ? ', uncommitted changes' : '';
+  const verdict = record.verdict === 'pass' ? 'pass' : 'FAIL';
+  return [
+    `review: ${verdict} — HEAD ${record.sha.slice(0, 7)} (${record.focus} focus, ${record.model}, level ${record.level})${dirty}`,
+    '',
+    `- ${c.confirmed} confirmed (${c.filed} filed as review: subtasks), ${c.uncertain} uncertain, ${c.rejected} rejected`,
+    `- highest confirmed severity: ${record.maxSeverity}`,
+  ].join('\n');
 }
 
 /** Max entries in `Project.rootPaths`. */
@@ -1398,7 +1588,7 @@ export const VIEW_QUERY_KEYS = [
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 /** Board swimlane grouping, stored in a view's query as `group`; `none` is the default and never stored. */
-export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
+export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone', 'sprint'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
 /**
@@ -1638,6 +1828,8 @@ export const ACTIVITY_TYPES = [
   'worker.phase',
   'worker.run_finished',
   'task.gate_checked',
+  /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
+  'task.review_recorded',
   'pr.linked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
@@ -3644,6 +3836,8 @@ export const TaskIndexEntrySchema = z.object({
   parentId: Id.nullable(),
   /** The task's milestone, else null (swimlane row counts in the web). */
   milestoneId: Id.nullable(),
+  /** The task's sprint, else null = backlog (sprint swimlane row counts in the web). Absent on servers older than sprint grouping. */
+  sprintId: Id.nullable().optional(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
   /**
@@ -5793,11 +5987,15 @@ export const DigestNoticeSchema = z.object({
 });
 export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
 
-/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+/**
+ * `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. `email` (default
+ * true): also mail the report to the users who opted in (`projectDigest` on the `email` channel; only with SMTP on).
+ */
 export const SendDigestInput = z.object({
   webhookId: Id.optional(),
   since: DateOrDatetime.optional(),
   until: DateOrDatetime.optional(),
+  email: z.boolean().optional(),
 });
 export type SendDigestInput = z.infer<typeof SendDigestInput>;
 
@@ -5848,18 +6046,38 @@ export const UserSchema = z.object({
   lastSeenAt: Timestamp.nullable(),
   /** Set while deactivated (the token is refused). */
   deactivatedAt: Timestamp.nullable(),
+  /**
+   * Email address for the email channel (CONTRACT "Email"), lowercase; null = none, or masked (only admins, the
+   * anonymous owner and the user itself see it).
+   */
+  email: z.string().nullable(),
 });
 export type User = z.infer<typeof UserSchema>;
 
+/** Max length of an email address (RFC 5321 path limit). */
+export const EMAIL_MAX = 254;
+
+/** An email address: trimmed, lowercased, at most 254 characters. Not unique (shared inboxes are allowed). */
+export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(EMAIL_MAX));
+
 /** `POST /api/users`. */
-export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member') });
+export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member'), email: EmailSchema.optional() });
 export type CreateUserInput = z.input<typeof CreateUserInput>;
 
-/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates. */
+/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates; `email: null` clears the address. */
 export const UpdateUserInput = z
-  .object({ name: UserNameSchema.optional(), role: UserRoleSchema.optional(), active: z.boolean().optional() })
+  .object({
+    name: UserNameSchema.optional(),
+    role: UserRoleSchema.optional(),
+    active: z.boolean().optional(),
+    email: EmailSchema.nullable().optional(),
+  })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
+
+/** `PUT /api/me/email`: the signed-in user's own address; null clears it. */
+export const SetMyEmailInput = z.object({ email: EmailSchema.nullable() });
+export type SetMyEmailInput = z.infer<typeof SetMyEmailInput>;
 
 /**
  * `POST /api/users` and `POST /api/users/:id/token`: the user plus its new token (shown once) and the login path
@@ -5952,6 +6170,107 @@ export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
 /** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
 export const AcceptInviteResultSchema = UserTokenResultSchema;
 export type AcceptInviteResult = UserTokenResult;
+
+// ---------------------------------------------------------------------------
+// Email (CONTRACT "Email"): SMTP outbox for the email notification channel, the digest mail and test mails
+// ---------------------------------------------------------------------------
+
+/**
+ * What a `mail_deliveries` row sends: routed notifications (batched per user), a project digest, a test mail, or a
+ * pre-rendered `message` (subject, text, html) to any address, user or not (`services.mail.enqueueMessage`, e.g. invites).
+ */
+export const MAIL_KINDS = ['notification', 'digest', 'test', 'message'] as const;
+export const MailKindSchema = z.enum(MAIL_KINDS);
+export type MailKind = z.infer<typeof MailKindSchema>;
+
+/** `pending` (queued or waiting for a retry), `sent`, `failed` (attempts used up or a permanent SMTP error). */
+export const MAIL_STATUSES = ['pending', 'sent', 'failed'] as const;
+export const MailDeliveryStatusSchema = z.enum(MAIL_STATUSES);
+export type MailDeliveryStatus = z.infer<typeof MailDeliveryStatusSchema>;
+
+/** Limits and policy of the mail outbox. */
+export const MAIL_LIMITS = {
+  /** A notification row waits this long so close events merge into one mail (`needsInput` / `mentioned`: immediate). */
+  batchWindowMs: 120_000,
+  /** Rows merged into one mail at most (the rest go in the next one). */
+  maxItemsPerMail: 20,
+  /** Attempts per row (the first one included). */
+  maxAttempts: 5,
+  /** Sent and failed rows are pruned after this many days. */
+  retentionDays: 30,
+  /** Min time between two test mails of one user (`POST /api/me/email/test` -> 429). */
+  testCooldownMs: 60_000,
+} as const;
+
+/** Wait after failed attempt n (1-based) for a temporary error: 1 min, 5 min, 30 min, 2 h. */
+export const MAIL_RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000, 7_200_000] as const;
+
+/** Payload of a `notification` row: one routed notification as the mail renders it. */
+export const MailNotificationItemSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  /** In-app path (prefixed with the public URL in the mail). */
+  url: z.string(),
+  kind: NotifyKindSchema,
+  reason: NotificationReasonSchema,
+  projectName: z.string().nullable(),
+  actorName: z.string().nullable(),
+});
+export type MailNotificationItem = z.infer<typeof MailNotificationItemSchema>;
+
+/** `GET /api/mail` (admin): whether SMTP is on and the outbox counters; never credentials. */
+export const MailStatusSchema = z.object({
+  enabled: z.boolean(),
+  /** `AWM_MAIL_FROM`; null when off. */
+  from: z.string().nullable(),
+  host: z.string().nullable(),
+  port: z.number().int().nullable(),
+  /** Implicit TLS (`smtps://`). */
+  secure: z.boolean(),
+  pending: z.number().int(),
+  failedLast24h: z.number().int(),
+});
+export type MailStatus = z.infer<typeof MailStatusSchema>;
+
+/** One outbox row as the mail log lists it. */
+export const MailDeliverySchema = z.object({
+  id: Id,
+  /** Null for a `message` to an address that is not a user. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  /** The address at enqueue time. */
+  toEmail: z.string(),
+  kind: MailKindSchema,
+  projectId: Id.nullable(),
+  /** The subject the row renders to on its own. */
+  subject: z.string(),
+  status: MailDeliveryStatusSchema,
+  attempts: z.number().int(),
+  error: z.string().nullable(),
+  createdAt: Timestamp,
+  sentAt: Timestamp.nullable(),
+});
+export type MailDelivery = z.infer<typeof MailDeliverySchema>;
+
+/** Max page size of `GET /api/mail/deliveries`. */
+export const MAIL_DELIVERIES_LIMIT_MAX = 200;
+
+const mailBlankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/mail/deliveries?status=&limit=50&before=<id>`. */
+export const MailDeliveriesQuery = z.object({
+  status: z.preprocess(mailBlankAsAbsent, MailDeliveryStatusSchema.optional()),
+  limit: z.preprocess(mailBlankAsAbsent, z.coerce.number().int().min(1).max(MAIL_DELIVERIES_LIMIT_MAX).default(50)),
+  before: z.preprocess(mailBlankAsAbsent, z.string().min(1).optional()),
+});
+export type MailDeliveriesQuery = z.infer<typeof MailDeliveriesQuery>;
+
+/** `GET /api/mail/deliveries`: newest first; `nextBefore` = the id to pass as `before` for the next page, null = end. */
+export const MailDeliveriesPageSchema = z.object({
+  deliveries: z.array(MailDeliverySchema),
+  nextBefore: z.string().nullable(),
+});
+export type MailDeliveriesPage = z.infer<typeof MailDeliveriesPageSchema>;
 
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,

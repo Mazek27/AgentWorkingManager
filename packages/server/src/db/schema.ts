@@ -9,6 +9,8 @@ import {
   DELIVERY_STATUSES,
   FIELD_TYPES,
   LABEL_COLORS,
+  MAIL_KINDS,
+  MAIL_STATUSES,
   MENTION_KINDS,
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
@@ -312,6 +314,8 @@ export const users = sqliteTable(
     createdAt: text('created_at').notNull(),
     lastSeenAt: text('last_seen_at'),
     deactivatedAt: text('deactivated_at'),
+    /** Lowercase email address for the email channel (CONTRACT "Email"); not unique. */
+    email: text('email'),
   },
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
 );
@@ -930,6 +934,42 @@ export const pushSubscriptions = sqliteTable(
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
   },
   (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpoint)],
+);
+
+/**
+ * Mail outbox (CONTRACT "Email"): one row per notification / digest / test mail of a user. `payload` is JSON
+ * (MailNotificationItem | ProjectDigest | {}); the body is rendered at send time, so due notification rows of one user
+ * merge into one mail (`batchId`). `sendAfter` = end of the batching window; `toEmail` = the address at enqueue time.
+ */
+export const mailDeliveries = sqliteTable(
+  'mail_deliveries',
+  {
+    id: text('id').primaryKey(),
+    /** Null for a `message` row to an address that is not a user (an invite). */
+    userId: text('user_id').references(() => users.id),
+    toEmail: text('to_email').notNull(),
+    /** No CHECK in the table: the app validates (MAIL_KINDS), so a new kind needs no table rebuild. */
+    kind: text('kind', { enum: MAIL_KINDS }).notNull(),
+    projectId: text('project_id'),
+    payload: text('payload', { mode: 'json' }).$type<unknown>().notNull(),
+    status: text('status', { enum: MAIL_STATUSES }).notNull(),
+    sendAfter: text('send_after').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: text('next_attempt_at'),
+    leaseUntil: text('lease_until'),
+    lastAttemptAt: text('last_attempt_at'),
+    error: text('error'),
+    messageId: text('message_id'),
+    batchId: text('batch_id'),
+    createdAt: text('created_at').notNull(),
+    sentAt: text('sent_at'),
+  },
+  (t) => [
+    index('mail_deliveries_due_idx').on(t.status, t.nextAttemptAt),
+    index('mail_deliveries_user_idx').on(t.userId, t.createdAt),
+    check('mail_deliveries_kind_check', sql`${t.kind} IN ('notification','digest','test')`),
+    check('mail_deliveries_status_check', sql`${t.status} IN ('pending','sent','failed')`),
+  ],
 );
 
 /**
