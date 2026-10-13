@@ -3,7 +3,7 @@ import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, runAsUser, type Services } from './index.js';
-import { USER_SEEN_THROTTLE_MS, createUsersService, hashToken } from './users.js';
+import { USER_SEEN_THROTTLE_MS, createUsersService, hashToken, maskUser } from './users.js';
 import { createContext } from './context.js';
 
 let svc: Services;
@@ -180,5 +180,21 @@ describe('attribution to the request user', () => {
     const off = svc.users.create({ name: 'Zed' }).user;
     svc.users.update(off.id, { active: false });
     expect(svc.agents.register({ name: 'bot', project: 'demo' }).users).toEqual(['Ola']);
+  });
+});
+
+describe('users email', () => {
+  it('create with an address, update / clear it, maskUser hides it from other members', () => {
+    const { user } = svc.users.create({ name: 'Ola', email: 'ola@example.com' });
+    expect(user.email).toBe('ola@example.com');
+    expect(svc.users.create({ name: 'Bob' }).user.email).toBeNull();
+    expect(svc.users.update(user.id, { email: 'new@example.com' }).email).toBe('new@example.com');
+    expect(svc.users.update(user.id, { name: 'Ola2' }).email).toBe('new@example.com');
+    const other = { id: 'x', name: 'X', role: 'member' as const };
+    expect(maskUser(user, other).email).toBeNull();
+    expect(maskUser(user, { ...other, role: 'admin' }).email).toBe('ola@example.com');
+    expect(maskUser(user, { ...other, id: user.id }).email).toBe('ola@example.com');
+    expect(maskUser(user, null).email).toBe('ola@example.com');
+    expect(svc.users.setEmail(user.id, null).email).toBeNull();
   });
 });

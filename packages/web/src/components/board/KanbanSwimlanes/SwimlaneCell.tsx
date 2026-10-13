@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import type { Status } from '@awm/shared';
+import type { Status, WorkerCurrentRun } from '@awm/shared';
 import { DragHandleProvider } from '@/components/common/DragHandle';
+import { CardWorkerChip } from '@/components/workers/CardWorkerChip';
 import { Dot } from '@/components/ui/Dot';
 import type { ArrowKey } from '@/lib/tasks/board';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
@@ -62,6 +63,7 @@ export function SwimlaneCell({
  * A draggable card in a swimlane cell: provides the card's `DragHandle` (pointer, touch and keyboard drag; id
  * `cardId(laneKey, taskId)`, so a card in several rows has one handle per row) and forwards Alt+Arrow key presses
  * to `onKeyMove`. `disabled` (archived tasks) renders no handle; `pending` dims a dropped card until its PATCH settles.
+ * With a `workerRun` (the open run of an `awm worker` on this task) the worker's phase chip sits under the card.
  */
 export function SwimlaneCard({
   id,
@@ -69,6 +71,7 @@ export function SwimlaneCard({
   disabled = false,
   pending = false,
   onKeyMove,
+  workerRun,
   children,
 }: {
   id: string;
@@ -76,6 +79,7 @@ export function SwimlaneCard({
   disabled?: boolean;
   pending?: boolean;
   onKeyMove?: (key: ArrowKey) => void;
+  workerRun?: WorkerCurrentRun;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id, disabled });
@@ -95,6 +99,7 @@ export function SwimlaneCard({
       aria-busy={pending || undefined}
     >
       <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>{children}</DragHandleProvider>
+      {workerRun && <CardWorkerChip run={workerRun} />}
     </div>
   );
 }

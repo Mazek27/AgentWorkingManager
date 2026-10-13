@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TaskDetail as TaskDetailData, TaskRef, TaskRelationKind } from '@awm/shared';
+import { openReviewSubtaskCount, type TaskDetail as TaskDetailData, type TaskRef, type TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { CriteriaSection } from '@/components/task/CriteriaSection';
@@ -14,6 +14,7 @@ import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
+import { CommentsSection } from '@/components/task/CommentsSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
 import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
@@ -130,9 +131,15 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <LinksSection task={task} project={project.data} kind="commits" />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
+            <CommentsSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />
-            <GateCheckSection check={task.gateCheck} project={project.data} />
+            <GateCheckSection
+              check={task.gateCheck}
+              project={project.data}
+              latestCommitSha={task.commits?.at(-1)}
+              openReviewCount={openReviewSubtaskCount(task.subtasks)}
+            />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
             {!readOnly && (
               <FooterActions

@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import {
+  AddCommentInput,
   AddCriteriaInput,
   AddLinksInput,
   AddNoteInput,
@@ -8,6 +9,7 @@ import {
   CloneTaskInput,
   CreateTaskInput,
   GetTaskQuery,
+  ListCommentsQuery,
   LinkTasksInput,
   ListDocumentsQuery,
   ListNoteEntriesQuery,
@@ -16,6 +18,7 @@ import {
   RecordGateCheckInput,
   ReleaseTaskBody,
   ReturnTaskInput,
+  ReviewRecordInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   UpdateTaskInput,
@@ -140,6 +143,14 @@ export function taskRoutes(s: Services) {
     return c.json(s.subtasks.sync(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
+  /** Comments of the task, newest first (CONTRACT "Comments"). */
+  app.get('/:id/comments', (c) => c.json(s.comments.list(taskId(c), parseQuery(c, ListCommentsQuery))));
+
+  app.post('/:id/comments', async (c) => {
+    const input = await parseBody(c, AddCommentInput);
+    return c.json(s.comments.add(taskId(c), input, actorFrom(c, s)).comment, 201);
+  });
+
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
     return c.json(s.tasks.addNote(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
@@ -152,6 +163,15 @@ export function taskRoutes(s: Services) {
   app.post('/:id/gate-check', async (c) => {
     const input = await parseBody(c, RecordGateCheckInput);
     return c.json(s.gates.recordCheck(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /**
+   * Records a second-model review (CONTRACT "Gates", "Second-model review"): 200 with `{gateCheck, unchanged,
+   * noteEntryId}`; 404 unknown or deleted task, 400 invalid body.
+   */
+  app.post('/:id/review-record', async (c) => {
+    const input = await parseBody(c, ReviewRecordInput);
+    return c.json(s.gates.recordReview(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */

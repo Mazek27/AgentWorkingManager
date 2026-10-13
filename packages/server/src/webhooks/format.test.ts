@@ -54,6 +54,19 @@ describe('summaryLine', () => {
   });
 });
 
+describe('comment summaries', () => {
+  it('describes comments and mentions', () => {
+    const added = env({ event: 'comment.added', data: { excerpt: 'Looks good' } });
+    expect(summaryLine(added)).toBe('awm: claude-code commented on task "Fix login"');
+    expect(renderBody('ntfy', added).headers.Tags).toBe('speech_balloon');
+    expect(renderBody('ntfy', added).body).toContain('Looks good');
+    const mentioned = env({ event: 'comment.mentioned', data: { excerpt: 'hi', mentions: [{ kind: 'user', id: 'u', name: 'Ola' }] } });
+    expect(summaryLine(mentioned)).toBe('awm: claude-code mentioned @Ola in task "Fix login"');
+    expect(summaryLine(env({ event: 'comment.edited' }))).toBe('awm: claude-code edited a comment on task "Fix login"');
+    expect(summaryLine(env({ event: 'comment.deleted' }))).toBe('awm: claude-code deleted a comment on task "Fix login"');
+  });
+});
+
 describe('summaryLine (task.gate_checked)', () => {
   it('names the result, the failed gates, the sha and the step; ntfy tags', () => {
     const failed = env({ event: 'task.gate_checked', data: { ok: false, step: 'push', sha: 'abc1234', base: 'origin/main', failed: ['size', 'test'] } });
@@ -63,6 +76,17 @@ describe('summaryLine (task.gate_checked)', () => {
     expect(summaryLine(passed)).toBe('awm: claude-code gates passed on task "Fix login" at abc1234 (manual)');
     expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
     expect(summaryLine(env({ event: 'task.gate_checked', data: { ok: false } }))).toBe('awm: claude-code gates failed on task "Fix login"');
+  });
+});
+
+describe('summaryLine (task.review_recorded)', () => {
+  it('names the verdict, the confirmed count, the sha, focus and model; ntfy tags', () => {
+    const failed = env({ event: 'task.review_recorded', data: { verdict: 'fail', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 2, filed: 2 } });
+    expect(summaryLine(failed)).toBe('awm: claude-code review failed (2 confirmed) on task "Fix login" at abc1234 (security, opus)');
+    expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
+    const passed = env({ event: 'task.review_recorded', data: { verdict: 'pass', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 0, filed: 0 } });
+    expect(summaryLine(passed)).toBe('awm: claude-code review passed on task "Fix login" at abc1234 (any, sonnet)');
+    expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
   });
 });
 

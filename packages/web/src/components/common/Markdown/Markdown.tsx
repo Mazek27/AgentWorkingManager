@@ -1,11 +1,16 @@
+import { useMemo } from 'react';
+import type { MentionRef } from '@awm/shared';
 import ReactMarkdown from 'react-markdown';
-import type { Components } from 'react-markdown';
+import type { Components, Options } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { mentionSpans } from '@/lib/comments/mentions';
+import { remarkMentions } from '@/lib/comments/remarkMentions';
 import { safeUrl } from '@/lib/notes/markdown';
 import { CopyableLink } from './CopyableLink';
 
-const remarkPlugins = [remarkGfm, remarkBreaks];
+type PluggableList = NonNullable<Options['remarkPlugins']>;
+const remarkPlugins: PluggableList = [remarkGfm, remarkBreaks];
 
 const components: Components = {
   // Links open in a new tab and carry a copy button. `href` is already filtered by `safeUrl` (a rejected one arrives
@@ -55,13 +60,17 @@ const components: Components = {
 
 /**
  * Safe Markdown (GFM) renderer: React elements only, raw HTML skipped, `safeUrl` link allowlist, images shown as
- * alt text. Single newlines stay line breaks (remark-breaks), matching how notes looked as plain text.
+ * alt text. `mentions` highlights their `@name` in the text. Single newlines stay line breaks (remark-breaks), matching how notes looked as plain text.
  */
-export function Markdown({ source, className = '' }: { source: string; className?: string }) {
+export function Markdown({ source, className = '', mentions }: { source: string; className?: string; mentions?: readonly MentionRef[] }) {
+  const plugins = useMemo<PluggableList>(() => {
+    const spans = mentions?.length ? mentionSpans(source, mentions) : [];
+    return spans.length ? [...remarkPlugins, [remarkMentions, spans]] : remarkPlugins;
+  }, [source, mentions]);
   return (
     <div className={`min-w-0 break-words ${className}`}>
       <ReactMarkdown
-        remarkPlugins={remarkPlugins}
+        remarkPlugins={plugins}
         skipHtml
         urlTransform={(url) => safeUrl(url) ?? ''}
         components={components}
