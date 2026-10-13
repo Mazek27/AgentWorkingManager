@@ -62,6 +62,23 @@ describe('task keys (CONTRACT "Task keys")', () => {
     expect(svc.tasks.create({ projectId: p.id, title: 'B' }).number).toBe(8);
   });
 
+  it('search: a task key (any case, optional #) is an exact hit first, in scope; every task-bound hit has taskKey', () => {
+    const p = svc.projects.create({ name: 'AgentWorkingManager' });
+    const q = svc.projects.create({ name: 'Other' });
+    const a = svc.tasks.create({ projectId: p.id, title: 'Deploy proxy' });
+    const b = svc.tasks.create({ projectId: p.id, title: 'Mentions AWM-1 in the title' });
+    svc.tasks.create({ projectId: q.id, title: 'Other proxy' });
+    const find = (query: string, projectId?: string) =>
+      svc.search.search({ q: query, limit: 20, ...(projectId ? { projectId } : {}) }).results;
+    for (const query of ['AWM-1', 'awm-1', '#AWM-1']) {
+      expect(find(query)[0]).toMatchObject({ kind: 'task', id: a.id, taskKey: 'AWM-1', title: 'Deploy proxy' });
+    }
+    expect(find('AWM-1').filter((h) => h.id === b.id)).toHaveLength(1);
+    expect(find('AWM-1', q.id).some((h) => h.id === a.id)).toBe(false);
+    expect(find('AWM-99')[0]?.id).not.toBe(a.id);
+    expect(find('proxy').map((h) => h.taskKey).sort()).toEqual(['AWM-1', 'OTH-1']);
+  });
+
   it('resolveRef: an id, a key in any case, a deleted task; anything else unchanged', () => {
     const p = svc.projects.create({ name: 'AgentWorkingManager' });
     const a = svc.tasks.create({ projectId: p.id, title: 'A' });
