@@ -55,4 +55,9 @@ describe('WebhookCard', () => {
     expect(html).toContain('>Personal - Ola</span>');
     expect(html).toContain('my notifications');
   });
+
+  it('the format tag is a Meta Badge chip', () => {
+    const html = render(hook);
+    expect(html).toMatch(/<span class="[^"]*rounded-full[^"]*bg-chip[^"]*"[^>]*>slack<\/span>/);
+  });
 });

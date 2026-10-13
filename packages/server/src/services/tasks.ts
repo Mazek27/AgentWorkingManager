@@ -1865,8 +1865,9 @@ export function createTasksService(
     /**
      * Sends a task in review back (CONTRACT "Review gate"), human only (an agent actor -> ConflictError), in one
      * IMMEDIATE transaction: `in_review` -> `in_progress` through `update` (the DoD check is cleared), the comment as a
-     * note entry (`note.added`), a direct message from the human to the assignee (`message.posted`; none when the task
-     * is unassigned) and `task.returned {comment, toAgentId, entryId, messageId}`. The assignee is kept.
+     * note entry (`note.added`) and as a task comment (`comment.added`, the task's Comments thread), a direct message
+     * from the human to the assignee (`message.posted`; none when the task is unassigned) and
+     * `task.returned {comment, toAgentId, entryId, commentId, messageId}`. The assignee is kept.
      */
     returnFromReview(id: string, input: ReturnTaskInput, actor?: Actor): TaskDetail {
       ctx.mutate(() => {
@@ -1878,6 +1879,7 @@ export function createTasksService(
         const text = `**Sent back from review:** ${input.comment}`;
         const entry = deps.noteEntries.add(id, { text }, actor);
         deps.activity.record({ ...base, type: 'note.added', payload: { text, subtaskId: null, entryId: entry.id } });
+        const { comment } = deps.comments.add(id, { body: text }, actor);
         const toAgentId = cur.assignedAgentId;
         const message = toAgentId
           ? deps.messages.post({ projectId: cur.projectId, text: returnMessageText(cur, input.comment), toAgentId })
@@ -1885,7 +1887,13 @@ export function createTasksService(
         deps.activity.record({
           ...base,
           type: 'task.returned',
-          payload: { comment: input.comment, toAgentId, entryId: entry.id, messageId: message?.id ?? null },
+          payload: {
+            comment: input.comment,
+            toAgentId,
+            entryId: entry.id,
+            commentId: comment.id,
+            messageId: message?.id ?? null,
+          },
         });
         ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
       });
