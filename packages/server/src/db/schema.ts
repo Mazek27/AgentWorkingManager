@@ -9,6 +9,8 @@ import {
   FIELD_TYPES,
   LABEL_COLORS,
   PRIORITIES,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -62,6 +64,8 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -240,6 +244,23 @@ export const users = sqliteTable(
     deactivatedAt: text('deactivated_at'),
   },
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
+);
+
+/** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
+export const projectMembers = sqliteTable(
+  'project_members',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role', { enum: PROJECT_MEMBER_ROLES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index('project_members_user_idx').on(t.userId)],
 );
 
 export const tasks = sqliteTable(

@@ -6,6 +6,7 @@ import type { Variables } from '@modelcontextprotocol/sdk/shared/uriTemplate.js'
 import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { NotFoundError } from '../errors.js';
 import type { Services } from '../services/index.js';
+import { type RequestUser, runAsUser } from '../services/request-user.js';
 import { MCP_TASK_ACTIVITY_LIMIT, listItem, taskResult } from './results.js';
 
 export const PROJECT_TASKS_URI = 'awm://project/{projectId}/tasks';
@@ -46,21 +47,22 @@ function readOrFail(uri: URL, read: () => unknown): ReadResourceResult {
  * Registers `awm://project/{projectId}/tasks` and `awm://task/{taskId}`. Reads carry no agentId: they write no
  * activity, emit no events and do not touch any agent's last-seen time.
  */
-export function registerResources(server: McpServer, services: Services): void {
-  const { projects, tasks, fields } = services;
+export function registerResources(server: McpServer, services: Services, user: RequestUser | null = null): void {
+  const { access, projects, tasks, fields } = services;
 
   server.registerResource(
     'project-tasks',
     new ResourceTemplate(PROJECT_TASKS_URI, {
-      list: () => ({
-        resources: projects.list().map((p) => ({
-          uri: projectTasksUri(p.id),
-          name: `${p.name} tasks`,
-          title: `${p.name} tasks`,
-          description: `${p.taskCounts.total} tasks, ${p.taskCounts.in_progress} in progress, ${p.taskCounts.blocked} blocked`,
-          mimeType: MIME,
+      list: () =>
+        runAsUser(user, () => ({
+          resources: access.filterVisible(projects.list()).map((p) => ({
+            uri: projectTasksUri(p.id),
+            name: `${p.name} tasks`,
+            title: `${p.name} tasks`,
+            description: `${p.taskCounts.total} tasks, ${p.taskCounts.in_progress} in progress, ${p.taskCounts.blocked} blocked`,
+            mimeType: MIME,
+          })),
         })),
-      }),
     }),
     {
       title: 'Project tasks',
@@ -69,22 +71,30 @@ export function registerResources(server: McpServer, services: Services): void {
     },
     (uri, vars) => {
       const projectId = variable(vars, 'projectId');
-      return readOrFail(uri, () => ({ tasks: tasks.list(projectId).map(listItem) }));
+      return runAsUser(user, () =>
+        readOrFail(uri, () => {
+          access.assertResource('project', projectId);
+          return { tasks: tasks.list(projectId).map(listItem) };
+        }),
+      );
     },
   );
 
   server.registerResource(
     'task',
     new ResourceTemplate(TASK_URI, {
-      list: () => ({
-        resources: tasks.listOpenRefs(RESOURCE_LIST_LIMIT).map((t) => ({
-          uri: taskUri(t.id),
-          name: t.title,
-          title: t.title,
-          description: `[${t.status}] ${t.projectName} #${t.id}`,
-          mimeType: MIME,
+      list: () =>
+        runAsUser(user, () => ({
+          resources: access
+            .filterVisible(tasks.listOpenRefs(RESOURCE_LIST_LIMIT), (t) => t.projectId)
+            .map((t) => ({
+              uri: taskUri(t.id),
+              name: t.title,
+              title: t.title,
+              description: `[${t.status}] ${t.projectName} #${t.id}`,
+              mimeType: MIME,
+            })),
         })),
-      }),
     }),
     {
       title: 'Task',
@@ -93,10 +103,13 @@ export function registerResources(server: McpServer, services: Services): void {
     },
     (uri, vars) => {
       const taskId = variable(vars, 'taskId');
-      return readOrFail(uri, () => {
-        const detail = tasks.mustGet(taskId);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
-      });
+      return runAsUser(user, () =>
+        readOrFail(uri, () => {
+          access.assertResource('task', taskId);
+          const detail = tasks.mustGet(taskId);
+          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+        }),
+      );
     },
   );
 }
