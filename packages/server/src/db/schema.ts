@@ -25,6 +25,8 @@ import {
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   WATCH_SOURCES,
+  WORKER_OUTCOMES,
+  WORKER_PHASES,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
@@ -33,6 +35,7 @@ import {
   type FieldOption,
   type NotificationReason,
   type NotifyKind,
+  type ReviewReport,
   type SprintCompletedStats,
   type Status,
   type ViewQuery,
@@ -893,6 +896,20 @@ export const taskWatchers = sqliteTable(
   ],
 );
 
+/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due dates", Notifications). */
+export const taskDueNotifications = sqliteTable(
+  'task_due_notifications',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    state: text('state').notNull(),
+    dueDate: text('due_date').notNull(),
+    notifiedAt: text('notified_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.state, t.dueDate] })],
+);
+
 /**
  * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
  * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).
@@ -1018,6 +1035,39 @@ export const projectDigestNotices = sqliteTable('project_digest_notices', {
 });
 
 /**
+ * Board review settings of a project (CONTRACT "Board review"): heuristic thresholds, the review's own schedule
+ * (`enabled` + cron, independent of the digest) and the last stored result. No row = defaults, schedule off.
+ */
+export const projectReviews = sqliteTable(
+  'project_reviews',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    staleDays: integer('stale_days').notNull().default(3),
+    questionDays: integer('question_days').notNull().default(2),
+    minSteps: integer('min_steps').notNull().default(2),
+    duplicateThreshold: real('duplicate_threshold').notNull().default(0.8),
+    allowProposals: integer('allow_proposals', { mode: 'boolean' }).notNull().default(false),
+    postMessage: integer('post_message', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** JSON ReviewReport of the last run (each kind cut to REVIEW_LIMITS.listMax). */
+    lastResult: text('last_result', { mode: 'json' }).$type<ReviewReport>(),
+    /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-saving. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_reviews_due_idx').on(t.nextRunAt)],
+);
+
+/**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
  * insensitively); `query` = flat JSON object of List / Board URL params; at most one `is_default` row per project
  * (partial unique index in the DDL).
@@ -1051,3 +1101,63 @@ export const leases = sqliteTable('leases', {
   holder: text('holder').notNull(),
   expiresAt: text('expires_at').notNull(),
 });
+
+/**
+ * `awm worker` slots (CONTRACT "Workers"): each one is a normal agent (`worker-<host>-<slot>`); this row adds host,
+ * slot and display config. `stoppedAt` null = running (or crashed: see the agent's staleness). `labelId` has no FK
+ * (the marker label may be deleted).
+ */
+export const workers = sqliteTable('workers', {
+  agentId: text('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  host: text('host').notNull(),
+  slot: integer('slot').notNull(),
+  pid: integer('pid'),
+  /** AWM version of the worker process. */
+  version: text('version').notNull(),
+  labelId: text('label_id'),
+  config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: text('started_at').notNull(),
+  stoppedAt: text('stopped_at'),
+});
+
+/**
+ * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
+ * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).
+ */
+export const workerRuns = sqliteTable(
+  'worker_runs',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull(),
+    phase: text('phase', { enum: WORKER_PHASES }).notNull(),
+    phaseAt: text('phase_at').notNull(),
+    lastOutputAt: text('last_output_at'),
+    branch: text('branch'),
+    worktree: text('worktree'),
+    sessionId: text('session_id'),
+    prUrl: text('pr_url'),
+    outcome: text('outcome', { enum: WORKER_OUTCOMES }),
+    error: text('error'),
+    escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
+    startedAt: text('started_at').notNull(),
+    finishedAt: text('finished_at'),
+  },
+  (t) => [
+    index('idx_worker_runs_task').on(t.taskId, t.startedAt),
+    index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
+  ],
+);

@@ -53,6 +53,8 @@ const SWEEP_ROWS = new Set<ActivityType>([
   'agent.stop_requested',
   'agent.stop_cancelled',
   'agent.stop_acknowledged',
+  'task.due_soon',
+  'task.overdue',
 ]);
 
 /** Key of an actor in the builder's result: the agent id, `''` for the UI. */
@@ -90,7 +92,7 @@ export function buildSessions(rows: readonly SessionRow[], opts: SessionOptions)
   };
 
   for (const row of rows) {
-    if (row.agentId === null && row.payload.auto === true) continue;
+    if (row.agentId === null && (row.payload.auto === true || SWEEP_ROWS.has(row.type))) continue;
     const t = Date.parse(row.createdAt);
     const s = stateFor(row.agentId);
     if (row.agentName) s.name = row.agentName;
