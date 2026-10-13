@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
-//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]
+//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm]
 //
+// --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
+// and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
+// AWM_LLM_PORT (publish on 127.0.0.1), AWM_LLM_VOLUME, AWM_LLM_PULL_TIMEOUT_S (default 1800). Plain deploys never touch it.
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
@@ -19,19 +22,25 @@ const COLOURS = ['awm-blue', 'awm-green'];
 const LEGACY_CONTAINER = 'awm';
 const HEALTHY_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_S = 40;
+const LLM_SERVICE = 'llm';
+const LLM_HEALTHY_TIMEOUT_MS = 180_000; // first start: image just built, GPU runtime init
 const CLI = 'packages/server/dist/cli.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
 const port = process.env.AWM_PORT || '4000';
-const composeBase = ['compose', ...(opts.project ? ['-p', opts.project] : [])];
+const llmPort = process.env.AWM_LLM_PORT || '';
+// --llm only: the `gpu` profile enables the llm service; the port override file is added only when a host port is asked
+// for (the first -f must then be docker-compose.yml itself, as the default file lookup is off once -f is given)
+const llmComposeArgs = ['--profile', 'gpu', ...(llmPort ? ['-f', 'docker-compose.yml', '-f', 'deploy/docker-compose.llm-port.yml'] : [])];
+const composeBase = ['compose', ...(opts.project ? ['-p', opts.project] : []), ...(opts.llm ? llmComposeArgs : [])];
 const started = Date.now();
 
 const log = (msg) => console.log(`[deploy] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false };
+  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project' || a === '-p') o.project = argv[++i] ?? usage('--project needs a name');
@@ -40,6 +49,7 @@ function parseArgs(argv) {
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--migrate-legacy') o.migrateLegacy = true;
     else if (a === '--proxy') o.proxy = true;
+    else if (a === '--llm') o.llm = true;
     else usage(`unknown argument ${a}`);
   }
   return o;
@@ -47,7 +57,7 @@ function parseArgs(argv) {
 
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
-  console.error('usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]');
+  console.error('usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm]');
   process.exit(2);
 }
 
@@ -135,13 +145,13 @@ function healthOf(service) {
   return r.status === 0 ? r.stdout.trim() : 'missing';
 }
 
-async function waitHealthy(service) {
+async function waitHealthy(service, { timeoutMs = HEALTHY_TIMEOUT_MS, keepOnFailure = false } = {}) {
   if (opts.dryRun) {
-    log(`(dry-run) wait until ${service} is healthy (max ${HEALTHY_TIMEOUT_MS / 1000} s)`);
+    log(`(dry-run) wait until ${service} is healthy (max ${timeoutMs / 1000} s)`);
     return;
   }
-  log(`waiting for ${service} to become healthy (max ${HEALTHY_TIMEOUT_MS / 1000} s)`);
-  const deadline = Date.now() + HEALTHY_TIMEOUT_MS;
+  log(`waiting for ${service} to become healthy (max ${timeoutMs / 1000} s)`);
+  const deadline = Date.now() + timeoutMs;
   let h = '';
   while (Date.now() < deadline) {
     h = healthOf(service);
@@ -151,6 +161,8 @@ async function waitHealthy(service) {
   }
   console.error(`[deploy] ${service} did not become healthy (last state: ${h}); last logs:`);
   compose(['logs', '--tail', '60', service], { mutating: false, inherit: true, allowFail: true });
+  // llm: keep the container (and its model download) for inspection, nothing else depends on it
+  if (keepOnFailure) fail(`${service} is not healthy (last state: ${h}); left running for inspection`);
   compose(['stop', service], { allowFail: true });
   compose(['rm', '-f', service], { allowFail: true });
   fail(`${service} removed again; the old colour (if any) keeps serving, nothing else changed`);
@@ -197,7 +209,64 @@ function imageId() {
   return docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() || '?';
 }
 
+/** Fails early when the docker daemon has no nvidia runtime. Non-mutating (also runs under --dry-run); a failing `docker info` only warns. */
+function checkNvidiaRuntime() {
+  const r = docker(['info', '--format', '{{json .Runtimes}}'], { mutating: false, allowFail: true });
+  if (r.status !== 0) return log('WARNING: `docker info` failed, cannot check for the nvidia runtime');
+  if (!/nvidia/i.test(r.stdout)) {
+    fail('docker has no "nvidia" runtime: install nvidia-container-toolkit (nvidia-ctk runtime configure --runtime=docker) and restart docker');
+  }
+  log('nvidia runtime found');
+}
+
+/** Last pull/init line of the llm container logs (non-mutating), for the progress output. */
+function lastLlmLine() {
+  const out = compose(['logs', '--no-color', '--tail', '20', LLM_SERVICE], { mutating: false, allowFail: true }).stdout;
+  const lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
+  const init = lines.filter((l) => /\[llm-init\]|pull/i.test(l));
+  return (init.length ? init : lines).pop() ?? '(no log output yet)';
+}
+
+async function waitModel(model) {
+  const timeoutS = Number(process.env.AWM_LLM_PULL_TIMEOUT_S) || 1800;
+  if (opts.dryRun) return log(`(dry-run) wait until model ${model} is present in ${LLM_SERVICE} (max ${timeoutS} s)`);
+  log(`waiting for model ${model} (pulled by the container in the background, max ${timeoutS} s)`);
+  const t0 = Date.now();
+  const deadline = t0 + timeoutS * 1000;
+  let nextReport = t0 + 15_000;
+  while (Date.now() < deadline) {
+    if (compose(['exec', '-T', LLM_SERVICE, 'ollama', 'show', model], { mutating: false, allowFail: true }).status === 0) return;
+    const h = healthOf(LLM_SERVICE);
+    if (h === 'stopped' || h === 'missing') fail(`${LLM_SERVICE} stopped while waiting for ${model}; see \`docker compose logs ${LLM_SERVICE}\``);
+    if (Date.now() >= nextReport) {
+      log(`still waiting for ${model}, ${Math.round((Date.now() - t0) / 1000)} s: ${lastLlmLine()}`);
+      nextReport = Date.now() + 15_000;
+    }
+    await sleep(3000);
+  }
+  console.error(`[deploy] model ${model} not present after ${timeoutS} s; last logs:`);
+  compose(['logs', '--tail', '60', LLM_SERVICE], { mutating: false, inherit: true, allowFail: true });
+  fail(`model ${model} missing; ${LLM_SERVICE} left running (the pull may still finish; re-run to wait again)`);
+}
+
+async function deployLlm() {
+  const model = (process.env.AWM_EMBED_MODEL ?? 'bge-m3').trim();
+  const skipModel = model === '' || model.toLowerCase() === 'none';
+  log(`llm: project ${opts.project || '(from docker-compose.yml)'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`);
+  checkNvidiaRuntime();
+  if (opts.build) compose(['build', LLM_SERVICE], { inherit: true });
+  else log('skipping build (--no-build)');
+  // no --force-recreate: compose recreates only when the image or config changed; --no-deps keeps awm/proxy untouched
+  compose(['up', '-d', '--no-deps', LLM_SERVICE], { inherit: true });
+  await waitHealthy(LLM_SERVICE, { timeoutMs: LLM_HEALTHY_TIMEOUT_MS, keepOnFailure: true });
+  if (skipModel) log('no model requested (AWM_EMBED_MODEL=none), skipping the model wait');
+  else await waitModel(model);
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+  log(`done: llm healthy, model ${skipModel ? '(none)' : `${model} present`}, ${secs} s${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}`);
+}
+
 async function main() {
+  if (opts.llm) return deployLlm();
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
   if (legacy && !opts.migrateLegacy) {
