@@ -73,6 +73,7 @@ export function BoardFilters({
         <Select
           aria-label="Agent"
           variant="button"
+          className="max-w-[180px] max-md:w-full max-md:max-w-none max-md:flex-1"
           value={filters.agent}
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}

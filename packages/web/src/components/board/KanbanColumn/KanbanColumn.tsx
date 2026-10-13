@@ -102,9 +102,10 @@ export function ColumnHeader({
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Dot tone={STATUS_STYLE[status].dot} square />
         {statusLabel(status)}
+        <span className="font-mono text-[11px] font-normal text-muted tabular-nums">{count}</span>
       </span>
       <span className="flex items-center gap-2">
-        {archiveLink ? (
+        {archiveLink && (
           <Tip content="Hide every done task from the list and from agents (reversible)">
             <button
               type="button"
@@ -114,9 +115,8 @@ export function ColumnHeader({
               Archive {archivable}
             </button>
           </Tip>
-        ) : (
-          <span className="flex items-center gap-2">
-            {wip && (
+        )}
+        {!archiveLink && wip && (
               <Badge
                 shape="square"
                 tone={wip.max > wip.limit ? 'red' : wip.max === wip.limit ? 'amber' : 'neutral'}
@@ -129,9 +129,6 @@ export function ColumnHeader({
                 {wip.max} / {wip.limit}
               </Badge>
             )}
-            <span className="font-mono text-[11px] text-muted tabular-nums">{count}</span>
-          </span>
-        )}
         {onHide && (
           <Tip content={`Hide the ${statusLabel(status)} column`}>
             <Button
