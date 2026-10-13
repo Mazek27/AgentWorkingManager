@@ -7,7 +7,7 @@ import { VelocityChart } from '@/components/metrics/VelocityChart';
 export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
   const empty = throughputIsEmpty(buckets);
   return (
-    <SectionCard title="Throughput" headingId="metrics-throughput" padding="sm" className="min-w-0">
+    <SectionCard title="Throughput" headingId="metrics-throughput" padding="sm" className="min-w-0 gap-2">
       {empty ? <p className="text-[13px] text-muted">No tasks created or completed in these weeks.</p> : <VelocityChart buckets={buckets} plain />}
     </SectionCard>
   );

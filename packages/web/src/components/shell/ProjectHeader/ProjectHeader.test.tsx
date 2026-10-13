@@ -24,4 +24,16 @@ describe('ProjectHeader (responsive, V18 mobile board)', () => {
     expect(html).toContain('New task');
     expect(html).not.toMatch(/New task[^]*max-md:hidden/);
   });
+
+  it('keeps the presence pill on one line: two names, the rest as +N with a tooltip', () => {
+    const many = ['a', 'b', 'c', 'd'].map((n) => ({ ...agent, id: n, name: `agent-${n}` }) as unknown as Agent);
+    const html = renderStatic(<ProjectHeader project={project} agents={many} showActions onNewTask={() => {}} />);
+    expect(html).toContain('agent-a');
+    expect(html).toContain('agent-b');
+    expect(html).not.toContain('>agent-c<');
+    expect(html).toContain('data-tip="agent-c, agent-d"');
+    expect(html).toContain('>+2<');
+    expect(html).toMatch(/aria-label="Agents"/);
+    expect(html).toMatch(/<div class="[^"]*\bwhitespace-nowrap\b[^"]*" aria-label="Agents">/);
+  });
 });
