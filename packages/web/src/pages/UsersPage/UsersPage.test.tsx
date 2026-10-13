@@ -36,6 +36,19 @@ describe('UsersPage', () => {
     expect(html).toContain('never signed in');
   });
 
+  it('an admin gets the email panel and editors; a member gets neither and sees no foreign emails', () => {
+    const withMail = user('u2', 'Ola', { email: 'ola@example.com' });
+    const adminHtml = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false }, [admin, withMail]);
+    expect(adminHtml).toContain('aria-label="Email"');
+    expect(adminHtml).toContain('aria-label="User email"');
+    expect(adminHtml).toContain('value="ola@example.com"');
+    const memberHtml = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false }, [admin, user('u2', 'Ola', { email: 'ola@example.com' })]);
+    expect(memberHtml).not.toContain('aria-label="Email"');
+    expect(memberHtml).not.toContain('aria-label="User email"');
+    expect(memberHtml).not.toContain('Save email');
+    expect(memberHtml).toContain('ola@example.com');
+  });
+
   it('a member sees the list read-only', () => {
     const html = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
     expect(html).not.toContain('aria-label="Add user"');

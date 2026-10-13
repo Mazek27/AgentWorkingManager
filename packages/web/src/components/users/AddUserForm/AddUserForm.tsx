@@ -14,16 +14,18 @@ export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult
   const create = useCreateUser();
   const [name, setName] = useState('');
   const [role, setRole] = useState<UserRole>('member');
+  const [email, setEmail] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const value = name.trim();
     if (!value || create.isPending) return;
     create.mutate(
-      { name: value, role },
+      { name: value, role, ...(email.trim() ? { email: email.trim() } : {}) },
       {
         onSuccess: (result) => {
           setName('');
+          setEmail('');
           setRole('member');
           onCreated(result);
         },
@@ -41,6 +43,14 @@ export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-48"
+        />
+        <Input
+          type="email"
+          aria-label="User email"
+          placeholder="Email (optional)"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="w-56"
         />
         <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} className="w-auto" />
         <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ''}>
