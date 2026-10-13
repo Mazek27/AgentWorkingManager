@@ -19,22 +19,33 @@ describe('KanbanColumn WIP chip', () => {
     expect(html).toContain('>5</span>');
   });
 
-  it('shows "n / limit" (neutral) within the limit, with the limit in the tooltip', () => {
-    const chip = chipOf(render({ max: 2, limit: 2, over: [] }));
-    expect(chip).toContain('>2 / 2<');
-    expect(chip).toContain('aria-label="WIP 2 of 2 per agent"');
-    expect(chip).toContain('font-mono');
+  it('is a neutral square ring under the limit, with the limit in the tooltip', () => {
+    const chip = chipOf(render({ max: 1, limit: 2, over: [] }));
+    expect(chip).toContain('>1 / 2<');
+    expect(chip).toContain('aria-label="WIP 1 of 2 per agent"');
+    expect(chip).toContain('data-wip="under"');
+    expect(chip).toContain('rounded-[4px]');
     expect(chip).toContain('bg-transparent');
     expect(chip).toContain('--color-line-input');
     expect(chip).not.toContain('amber');
-    expect(chip).toContain('data-tip="WIP limit per agent: 2 (most held by one agent: 2)"');
+    expect(chip).toContain('data-tip="WIP limit per agent: 2 (most held by one agent: 1)"');
   });
 
-  it('is an amber ring above the limit and lists the agents over it in the tooltip', () => {
+  it('is an amber tint (no ring) at the limit', () => {
+    const chip = chipOf(render({ max: 2, limit: 2, over: [] }));
+    expect(chip).toContain('>2 / 2<');
+    expect(chip).toContain('data-wip="at"');
+    expect(chip).toContain('bg-amber-chip');
+    expect(chip).not.toContain('--color-line-input');
+    expect(chip).not.toContain('bg-red-bg');
+  });
+
+  it('is a red tint above the limit and lists the agents over it in the tooltip', () => {
     const html = render({ max: 3, limit: 2, over: [{ name: 'claude-x', count: 3 }] });
     const chip = chipOf(html);
     expect(chip).toContain('>3 / 2<');
-    expect(chip).toContain('--color-amber-ring');
+    expect(chip).toContain('data-wip="over"');
+    expect(chip).toContain('bg-red-bg');
     expect(chip).toContain('data-tip="Over the WIP limit (2 per agent):\nclaude-x: 3 / 2"');
     expect(html).toContain('>5</span>');
   });

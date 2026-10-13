@@ -50,7 +50,11 @@ function FieldRow({
         </button>
       </Tip>
       <Badge tone="neutral">{FIELD_TYPE_LABELS[field.type]}</Badge>
-      {archived && <Badge tone="amber">Archived</Badge>}
+      {archived && (
+        <Badge tone="neutral" className="text-muted">
+          archived
+        </Badge>
+      )}
       {FIELD_FLAGS.filter((f) => field[f.key]).map((f) => (
         <Badge key={f.key} tone="accent">
           {f.label}

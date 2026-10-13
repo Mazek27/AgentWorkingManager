@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CheckIcon,
   ClockIcon,
+  CrossIcon,
   DashedCircleIcon,
   FlagIcon,
   GlobeIcon,
@@ -11,6 +12,7 @@ import {
   ModelMeter,
   PauseIcon,
   QuestionIcon,
+  StopIcon,
   WarningIcon,
 } from './BadgeIcons';
 
@@ -23,7 +25,9 @@ const ICONS = [
   ['FlagIcon', FlagIcon, '0 0 10 12'],
   ['LockIcon', LockIcon, '0 0 12 12'],
   ['GlobeIcon', GlobeIcon, '0 0 12 12'],
+  ['StopIcon', StopIcon, '0 0 12 12'],
   ['CheckIcon', CheckIcon, '0 0 12 12'],
+  ['CrossIcon', CrossIcon, '0 0 12 12'],
 ] as const;
 
 describe('BadgeIcons', () => {

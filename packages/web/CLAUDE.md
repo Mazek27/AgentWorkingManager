@@ -12,8 +12,8 @@ Spec: `docs/plans/web-components-refactor.md`.
 
 - Every chip goes through `ui/Badge` (or a family wrapper built on it); no hand-written chip classes. "Shape says the kind, colour says the state." Design: https://claude.ai/artifact/CbNJMerhQvGRdtmnb7Ywh9 (`project/System.dc.html`).
 - **Alert**: tint + `semantic` + `icon` (`components/common/BadgeIcons`: QuestionIcon needs input, WarningIcon overdue, DashedCircleIcon orphaned, PauseIcon agent idle).
-- **State**: tint + `semantic` + `dot` (`DotTone`; `dotPending` = CI-pending ring on PR chips).
-- **Priority**: `shape="square"` (mono 11px 600, 4px radius). P0 `tone="red" solid`, P1 `tone="amber"`, P3 `tone="neutral" ring` with muted text, P2 no chip.
+- **State**: tint + `semantic` + `dot` (`DotTone`; `dotPulse` pulses the dot only = live worker run; `dotPending` = CI-pending ring on PR chips).
+- **Priority**: `shape="square"` (mono 11px 600, 4px radius). P0 `tone="red" solid`, P1 `tone="amber"`, P3 `tone="neutral" ring` with muted text, P2 no chip (only `PriorityBadge showNormal`, the swimlane header, draws it as a muted ring).
 - **Data**: `mono ring`. Neutral = transparent + `line-input` ring (estimate, `#id`, DoD); `tone="amber" ring` = over plan. Model chips via `common/ModelChip` (model tone + ring + ModelMeter, weight 500). Measurements (effort) use `bare` (+ ClockIcon), no box.
 - **Meta**: plain tint, weight 400, no ring (labels, milestone with FlagIcon, parent `↑`, epic, `+N`). Quietest.
 - Chip row order on card, list and subtask row: Alert, Priority, State, Data, Meta. Meta falls off first.

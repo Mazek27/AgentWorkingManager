@@ -47,6 +47,15 @@ export function PauseIcon({ className }: IconProps) {
   );
 }
 
+/** Accepted. */
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M2.5 6.4l2.3 2.3 4.7-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Effort. */
 export function ClockIcon({ className }: IconProps) {
   return (
@@ -86,15 +95,6 @@ export function GlobeIcon({ className }: IconProps) {
   );
 }
 
-/** Accepted. */
-export function CheckIcon({ className }: IconProps) {
-  return (
-    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
-      <path d="M2.4 6.3l2.4 2.4 4.8-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 /** Filled bars (of 3) per model tier. */
 export const MODEL_TIER_BARS: Record<SubtaskModel, 1 | 2 | 3> = { opus: 3, sonnet: 2, haiku: 1 };
 
@@ -112,6 +112,24 @@ export function ModelMeter({ model, className }: IconProps & { model: SubtaskMod
       {BARS.map((b, i) => (
         <rect key={b.x} x={b.x} y={b.y} width="2" height={b.h} rx=".5" fill="currentColor" opacity={i < filled ? undefined : 0.25} />
       ))}
+    </svg>
+  );
+}
+
+/** Agent stopping. */
+export function StopIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Worker run failed. */
+export function CrossIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
     </svg>
   );
 }
