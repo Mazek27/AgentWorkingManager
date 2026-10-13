@@ -29,9 +29,15 @@ describe('ProjectActivityPanel', () => {
   it('renders the Activity aside with the feed', () => {
     const html = render(2);
     expect(html).toContain('aria-labelledby="activity-heading"');
-    expect(html).toContain('>Activity</h2>');
+    // The heading is the CardHeader inside the card (after the card's opening tag), with the divider row.
+    expect(html).toContain('<h2 id="activity-heading" class="text-[13px] font-bold">Activity</h2>');
+    expect(html.indexOf('border-line')).toBeLessThan(html.indexOf('>Activity</h2>'));
+    expect(html).toContain('border-b border-divider px-4 py-3');
     expect(html).toContain('main');
     expect(html).not.toContain('Earlier activity');
+    // The 12px / 17px rows with the 6px dot are applied from the panel's wrapper.
+    expect(html).toContain('leading-[17px]');
+    expect(html).toContain('size-1.5');
   });
 
   it('offers "Earlier activity" once the feed fills its page', () => {

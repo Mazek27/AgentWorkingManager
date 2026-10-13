@@ -6,6 +6,7 @@ import { taskPath } from '@/lib/nav/hrefs';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
+import { cn } from '@/lib/utils';
 
 /**
  * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
@@ -17,6 +18,7 @@ export function ActivityTimeline({
   linkTasks = false,
   taskTitles,
   compact = false,
+  dense = false,
 }: {
   activity: Activity[];
   /** Link entries to their task page (project-level feeds). */
@@ -25,6 +27,8 @@ export function ActivityTimeline({
   taskTitles?: ReadonlyMap<string, { title: string }>;
   /** Task-page aside: one 12px row per entry (dot, one-line truncated text, short time right-aligned). */
   compact?: boolean;
+  /** Aside rows (List tab, V03): 12px / 17px text with a 6px dot instead of 14px text and the 8px dot. */
+  dense?: boolean;
 }) {
   const now = useTick(30_000);
   if (activity.length === 0) {
@@ -70,8 +74,8 @@ export function ActivityTimeline({
         // Trashed tasks still open (read-only, with Restore); purged ones have no taskId any more.
         const taskId = linkTasks ? a.taskId : null;
         return (
-          <li key={a.id} className="flex gap-2.5 text-sm">
-            <Dot tone={activityTone(a)} className="mt-1.5" />
+          <li key={a.id} className={cn('flex gap-2.5', dense ? 'text-[12px] leading-[17px]' : 'text-sm')}>
+            <Dot tone={activityTone(a)} className={dense ? 'mt-[5px] size-1.5' : 'mt-1.5'} />
             <div className="flex min-w-0 flex-col">
               <span className="break-words">
                 <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}

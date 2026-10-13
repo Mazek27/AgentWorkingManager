@@ -143,7 +143,7 @@ export function TaskFilterBar({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         {!hideStatus && (
           <SegmentedControl
             options={statusOptions}
@@ -152,41 +152,39 @@ export function TaskFilterBar({
             aria-label="Task status"
           />
         )}
-        <div className="flex flex-wrap gap-1.5">
-          {(counts.orphaned > 0 || filters.orphaned) && (
-            <Tip content="Open tasks whose agent stopped responding">
-              <Toggle pressed={filters.orphaned} onPressedChange={(on) => onChange({ orphaned: on })}>
-                Orphaned {counts.orphaned}
-              </Toggle>
-            </Tip>
-          )}
-          {(counts.needsInput > 0 || filters.needsInput) && (
-            <Tip content="Tasks with open questions to you">
-              <Toggle tone="purple" pressed={filters.needsInput} onPressedChange={(on) => onChange({ needsInput: on })}>
-                Needs input {counts.needsInput}
-              </Toggle>
-            </Tip>
-          )}
-          {(epics.length > 0 || filters.epic) && (
-            <Tip content="Only tasks with child tasks (epics)">
-              <Toggle pressed={filters.epic} onPressedChange={(on) => onChange({ epic: on })}>
-                Epics only
-              </Toggle>
-            </Tip>
-          )}
-          <Tip content="Also list archived tasks (done tasks hidden after some days, or with Archive done)">
-            <Toggle pressed={filters.archived} onPressedChange={(on) => onChange({ archived: on })}>
-              Show archived{filters.archived ? ` ${counts.archived}` : ''}
+        {(counts.orphaned > 0 || filters.orphaned) && (
+          <Tip content="Open tasks whose agent stopped responding">
+            <Toggle pressed={filters.orphaned} onPressedChange={(on) => onChange({ orphaned: on })}>
+              Orphaned {counts.orphaned}
             </Toggle>
           </Tip>
-          {trash && showTrashToggle(trash.count, trash.open) && (
-            <Tip content="Deleted tasks and subtasks; restore them from here">
-              <Toggle pressed={trash.open} onPressedChange={trash.onToggle}>
-                Trash {trash.count}
-              </Toggle>
-            </Tip>
-          )}
-        </div>
+        )}
+        {(counts.needsInput > 0 || filters.needsInput) && (
+          <Tip content="Tasks with open questions to you">
+            <Toggle tone="purple" pressed={filters.needsInput} onPressedChange={(on) => onChange({ needsInput: on })}>
+              Needs input {counts.needsInput}
+            </Toggle>
+          </Tip>
+        )}
+        {(epics.length > 0 || filters.epic) && (
+          <Tip content="Only tasks with child tasks (epics)">
+            <Toggle pressed={filters.epic} onPressedChange={(on) => onChange({ epic: on })}>
+              Epics only
+            </Toggle>
+          </Tip>
+        )}
+        <Tip content="Also list archived tasks (done tasks hidden after some days, or with Archive done)">
+          <Toggle pressed={filters.archived} onPressedChange={(on) => onChange({ archived: on })}>
+            Show archived{filters.archived ? ` ${counts.archived}` : ''}
+          </Toggle>
+        </Tip>
+        {trash && showTrashToggle(trash.count, trash.open) && (
+          <Tip content="Deleted tasks and subtasks; restore them from here">
+            <Toggle pressed={trash.open} onPressedChange={trash.onToggle}>
+              Trash {trash.count}
+            </Toggle>
+          </Tip>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -254,6 +252,14 @@ export function TaskFilterBar({
             summary={(picked) => (filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`)}
           />
         )}
+        <Select
+          aria-label="Due"
+          size="sm"
+          className={FILTER_SELECT}
+          value={filters.due}
+          onValueChange={(due) => onChange({ due })}
+          options={DUE_OPTIONS}
+        />
         {(agents.some((a) => a.role) || filters.role) && (
           <Select
             aria-label="Role"
@@ -264,14 +270,6 @@ export function TaskFilterBar({
             options={ROLE_FILTER_OPTIONS}
           />
         )}
-        <Select
-          aria-label="Due"
-          size="sm"
-          className={FILTER_SELECT}
-          value={filters.due}
-          onValueChange={(due) => onChange({ due })}
-          options={DUE_OPTIONS}
-        />
         <FieldFilters fields={fields} clauses={filters.fields} onChange={onChange} />
         {!hideSort && (
           <Select

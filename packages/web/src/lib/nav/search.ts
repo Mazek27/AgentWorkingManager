@@ -2,6 +2,8 @@ import {
   SEARCH_MARK_END,
   SEARCH_MARK_START,
   STATUSES,
+  type Agent,
+  type OverviewTask,
   type ProjectWithCounts,
   type SearchHit,
   type SearchKind,
@@ -9,6 +11,8 @@ import {
 } from '@awm/shared';
 import { projectHref, taskPath } from './hrefs';
 import { statusLabel } from '@/lib/tasks/status';
+import { dueState, localToday } from '@/lib/tasks/dueDate';
+import { agentState } from '@/lib/agents/agents';
 
 /**
  * Command palette helpers: highlight marks, result groups, hrefs and the keyboard cursor. The search
@@ -64,7 +68,29 @@ export function hitHref(hit: SearchHit): string {
 }
 
 /** A row of the palette: a project (matched by name on the client) or a search hit. */
-export type PaletteItem = { type: 'project'; key: string; project: ProjectWithCounts } | { type: 'hit'; key: string; hit: SearchHit };
+export type PaletteItem =
+  | { type: 'project'; key: string; project: ProjectWithCounts }
+  | { type: 'agent'; key: `agent:${string}`; agent: Agent }
+  | { type: 'hit'; key: string; hit: SearchHit };
+
+/** The one alert chip a palette task row shows. */
+export type PaletteAlert = 'needs_input' | 'orphaned' | 'overdue' | 'agent_idle';
+
+/**
+ * The most urgent alert of a task (needs input > orphaned > overdue > agent idle), `null` when none applies. Same
+ * predicates as the Alert family of `TaskChips`; `today` is the viewer's local day (`localToday(now)`).
+ */
+export function firstAlert(
+  task: Pick<OverviewTask, 'openQuestions' | 'orphaned' | 'dueDate' | 'status' | 'assignedAgent'>,
+  today: string = localToday(),
+  now: number = Date.now(),
+): PaletteAlert | null {
+  if (task.openQuestions > 0) return 'needs_input';
+  if (task.orphaned) return 'orphaned';
+  if (dueState(task, today) === 'overdue') return 'overdue';
+  if (task.status === 'in_progress' && task.assignedAgent && agentState(task.assignedAgent, now) === 'idle') return 'agent_idle';
+  return null;
+}
 
 export interface PaletteGroup {
   label: string;
@@ -81,11 +107,25 @@ export function matchProjects(projects: readonly ProjectWithCounts[], q: string,
   return projects.filter((p) => words.every((w) => fold(p.name).includes(w))).slice(0, max);
 }
 
-/** The groups of the palette: matching projects first, then the hits grouped by kind (rank order kept inside). */
-export function paletteGroups(projects: readonly ProjectWithCounts[], hits: readonly SearchHit[]): PaletteGroup[] {
+/** Max agents listed under the projects. */
+export const PALETTE_AGENTS_MAX = 5;
+
+/** Agents whose name contains every word of `q` (folded like `matchProjects`); none for an empty `q` (agents show only while typing). */
+export function matchAgents(agents: readonly Agent[], q: string, max = PALETTE_AGENTS_MAX): Agent[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return agents.filter((a) => words.every((w) => fold(a.name).includes(w))).slice(0, max);
+}
+
+/** The groups of the palette: matching projects, then agents, then the hits grouped by kind (rank order kept inside). */
+export function paletteGroups(projects: readonly ProjectWithCounts[], hits: readonly SearchHit[], agents: readonly Agent[] = []): PaletteGroup[] {
   const groups: PaletteGroup[] = [];
   if (projects.length) {
     groups.push({ label: 'Projects', items: projects.map((p) => ({ type: 'project', key: `project:${p.id}`, project: p })) });
+  }
+  if (agents.length) {
+    groups.push({ label: 'Agents', items: agents.map((agent) => ({ type: 'agent', key: `agent:${agent.id}`, agent })) });
   }
   for (const kind of KIND_ORDER) {
     const items = hits.filter((h) => h.kind === kind).map((hit): PaletteItem => ({ type: 'hit', key: `${hit.kind}:${hit.id}`, hit }));
@@ -95,7 +135,8 @@ export function paletteGroups(projects: readonly ProjectWithCounts[], hits: read
 }
 
 /** Where a palette item opens. */
-export const itemHref = (item: PaletteItem) => (item.type === 'project' ? projectHref(item.project.id) : hitHref(item.hit));
+export const itemHref = (item: PaletteItem) =>
+  item.type === 'project' ? projectHref(item.project.id) : item.type === 'agent' ? '/agents' : hitHref(item.hit);
 
 /** The task an item acts on (task actions need one): the hit's task, else none. */
 export function itemTask(item: PaletteItem | undefined): { taskId: string; projectId: string; title: string } | null {

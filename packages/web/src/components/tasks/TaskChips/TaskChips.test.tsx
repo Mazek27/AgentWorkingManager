@@ -363,3 +363,15 @@ describe('TaskChips row order', () => {
     }
   });
 });
+
+describe('TaskChips narrow fold', () => {
+  it('renders the `+N` chip as a collapsed button with the folded items in its tip', () => {
+    const html = renderToStaticMarkup(
+      <TaskChips task={task({ labels: [{ id: 'l1', name: 'web', color: 'blue' }] })} narrow />,
+    );
+    expect(html).toContain('role="button"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('>+1<');
+    expect(html).toContain('Label: web');
+  });
+});

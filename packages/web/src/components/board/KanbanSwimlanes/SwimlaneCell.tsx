@@ -21,6 +21,7 @@ export function SwimlaneCell({
   count,
   dragging = false,
   refused,
+  className,
   children,
 }: {
   id: string;
@@ -31,6 +32,7 @@ export function SwimlaneCell({
   dragging?: boolean;
   /** Why a drop here is refused (only while a card is dragged). */
   refused?: string;
+  className?: string;
   children?: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
@@ -46,6 +48,7 @@ export function SwimlaneCell({
         'flex min-h-16 min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow',
         highlight && 'outline-2 outline-offset-4 outline-accent',
         refused && 'opacity-50',
+        className,
       )}
     >
       <p className="flex items-center gap-2 px-1 text-xs font-semibold text-muted md:hidden">
