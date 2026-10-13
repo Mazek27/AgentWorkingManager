@@ -1,6 +1,6 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { Activity, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
+import type { Activity, Criterion, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { withoutUndoData } from '../services/activity.js';
 
 /** get_task / awm://task/{taskId} return at most this many activity entries (newest first). */
@@ -46,6 +46,7 @@ export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
 export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
+  if (task.criteriaCounts.total === 0) delete row.criteriaCounts;
   row.assignedAgent = task.assignedAgent && { id: task.assignedAgent.id, name: task.assignedAgent.name };
   if (task.description !== null && task.description.length > MCP_LIST_DESCRIPTION_CHARS) {
     row.description = task.description.slice(0, MCP_LIST_DESCRIPTION_CHARS);
@@ -53,6 +54,13 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
   }
   return row as McpTaskListItem;
 }
+
+/** A criterion for agents: just `{id, text, done}` (token economy). */
+export const leanCriterion = (c: Pick<Criterion, 'id' | 'text' | 'done'>): { id: string; text: string; done: boolean } => ({
+  id: c.id,
+  text: c.text,
+  done: c.done,
+});
 
 const leanSubtasks = (subtasks: Subtask[]): Subtask[] => subtasks.map(lean);
 
@@ -67,6 +75,7 @@ function leanActivity(row: Activity): Activity {
 export const trim = (detail: TaskDetail): TaskDetail => ({
   ...lean(detail),
   subtasks: leanSubtasks(detail.subtasks),
+  criteria: detail.criteria.map(leanCriterion) as TaskDetail['criteria'],
   activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT).map(leanActivity),
   questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
   noteEntries: detail.noteEntries.slice(-MCP_TASK_NOTE_ENTRIES_LIMIT),

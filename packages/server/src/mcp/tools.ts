@@ -3,7 +3,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   AWM_PROTOCOL_VERSION,
+  AddCriteriaInput,
   AddLinksInput,
+  UpdateCriterionInput,
+  CriterionText,
   AddNoteInput,
   AskHumanInput,
   AttachDocumentMcpInput,
@@ -60,6 +63,7 @@ import {
   SUBTASK_MODELS,
   subtaskSpecOf,
   type SubtaskSpec,
+  type Criterion,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
 } from '@awm/shared';
@@ -71,6 +75,7 @@ import {
   MCP_TASK_NOTE_ENTRIES_LIMIT,
   MCP_TASK_QUESTIONS_LIMIT,
   lean,
+  leanCriterion,
   listItem,
   taskResult,
   trim,
@@ -93,6 +98,24 @@ export function dodWarning(check: DodCheck | null): string | undefined {
   return (
     `${s.missing.length}/${s.total} DoD items unconfirmed: ${s.missing.join('; ')}. ` +
     'Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.'
+  );
+}
+
+/** Clip a criterion text for the criteriaWarning. */
+const clipCriterion = (t: string): string => (t.length > 80 ? `${t.slice(0, 79)}…` : t);
+/**
+ * Added to the update_task result when a task is set done / in_review with unticked acceptance criteria (never
+ * blocks), e.g. `2/5 acceptance criteria not ticked: A; B. Verify them and tick them with update_criterion, or explain in add_note.`
+ * Texts are clipped to 80 chars, at most 5 listed (`; +N more`).
+ */
+export function criteriaWarning(criteria: Pick<Criterion, 'text' | 'done'>[]): string | undefined {
+  const open = criteria.filter((c) => !c.done);
+  if (open.length === 0) return undefined;
+  const listed = open.slice(0, 5).map((c) => clipCriterion(c.text)).join('; ');
+  const more = open.length > 5 ? `; +${open.length - 5} more` : '';
+  return (
+    `${open.length}/${criteria.length} acceptance criteria not ticked: ${listed}${more}. ` +
+    'Verify them and tick them with update_criterion, or explain in add_note.'
   );
 }
 
@@ -132,6 +155,8 @@ const MODEL_TEXT =
 const SUBTASKS_TEXT =
   'Planned steps, in order: titles, or {title, estimate, model}. ' +
   `${MODEL_TEXT} Steps without a model get a modelWarning in the result.`;
+/** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
+const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50, 500 chars each).';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -200,7 +225,7 @@ const scheduleResult = (s: Schedule) => ({
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
+  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions, criteria } =
     services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -342,7 +367,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. Returns the task with subtask ids.",
+        "template's labels are added). \"criteria\" are acceptance criteria (observable conditions for done, created unticked). \"estimate\" is S | M | L | XL or minutes. Returns the task with subtask ids.",
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -356,6 +381,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
+        criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
       },
     },
     (args) =>
@@ -374,7 +400,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels, estimate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, priority, labels, estimate, criteria) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -397,6 +423,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
+              criteria: CreateTasksItem.shape.criteria.describe(CRITERIA_TEXT),
             }),
           )
           .min(1)
@@ -467,10 +494,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
           isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
+        // Acceptance criteria never block here either (the requireCriteria gate rejects in the service).
+        const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         return {
           ...detail,
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
+          ...(cWarning ? { criteriaWarning: cWarning } : {}),
         };
       }),
   );
@@ -664,6 +694,58 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         // New steps (not there before the sync) that still have no model.
         const warning = modelWarning(detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title));
         return warning ? { ...detail, modelWarning: warning } : detail;
+      }),
+  );
+
+  server.registerTool(
+    'add_criteria',
+    {
+      title: 'Add acceptance criteria',
+      description:
+        'Appends acceptance criteria to a task: short, observable conditions that must hold for the task to be done (unticked). ' +
+        'Returns { criteria } (the created ones: {id, text, done}).',
+      inputSchema: {
+        taskId: Id,
+        texts: AddCriteriaInput.shape.texts.describe('Criteria texts (observable conditions, max 500 chars each).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = AddCriteriaInput.parse(rest);
+        return { criteria: criteria.add(taskId, input, actorOf(agentId)).map(leanCriterion) };
+      }),
+  );
+
+  server.registerTool(
+    'update_criterion',
+    {
+      title: 'Update acceptance criterion',
+      description:
+        'Ticks (done: true) or unticks an acceptance criterion, or edits its text. Tick only criteria you verified. ' +
+        'Returns the criterion {id, text, done}.',
+      inputSchema: {
+        criterionId: Id,
+        text: CriterionText.optional().describe('New text (max 500 chars).'),
+        done: z.boolean().optional().describe('true ticks, false unticks.'),
+        ...agentIdField,
+      },
+    },
+    ({ criterionId, agentId, ...rest }) =>
+      run(() => ({ ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actorOf(agentId))) })),
+  );
+
+  server.registerTool(
+    'remove_criterion',
+    {
+      title: 'Remove acceptance criterion',
+      description: 'Removes an acceptance criterion. Returns { removed: criterionId }.',
+      inputSchema: { criterionId: Id, ...agentIdField },
+    },
+    ({ criterionId, agentId }) =>
+      run(() => {
+        criteria.remove(criterionId, actorOf(agentId));
+        return { removed: criterionId };
       }),
   );
 
