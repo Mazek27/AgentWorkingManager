@@ -96,6 +96,7 @@ Updating Ollama: bump `OLLAMA_VERSION` in `deploy/Dockerfile.llm`, then run `nod
 - **Inbox** (`/inbox`): every open question across projects in a two-pane view: pick a row, answer with an option or a note, or dismiss; the Answered tab keeps the history. The Overview's "need your input" tile and a task's question chip deep-link to it (`?question=<id>`).
 - **Review gate** (Settings > Review gate, off by default): agents finish tasks with **In review** instead of Done; you approve them (with the Definition-of-Done items you verified) or send them back with a comment, which becomes a note and a direct message to the agent. Tasks waiting for you show in an In review Board column, the task page's review panel, the Overview and the Inbox **To review** tab. See [docs/CONTRACT.md](docs/CONTRACT.md#review-gate).
 - **Agents** (`/agents`): every registered agent with its state (live / idle / stale), current task, session length and last seen; orphaned tasks get a banner with Unassign.
+- **Workers**: the Agents page has a Workers section (one row per `awm worker` slot with its host, state, current task and phase, and Pause / Stop buttons) and a worker runs card per task (attempts, outcome, PR link, log hint); task cards of a task a worker runs show a phase chip (worktree, agent, waiting, paused, push, review) that turns amber after 5 minutes without output. See [Workers](#workers-awm-worker).
 - **Theme**: the sidebar footer button cycles System / Light / Dark (remembered per browser in `localStorage['awm.theme']`; System follows the OS setting live).
 - **Search** (the sidebar search icon): a command palette that searches tasks, handoffs, subtasks, note entries, messages and project notes in every project (diacritics ignored, word prefixes, a task id finds that task) and matches project names. `↑` / `↓` move, `Enter` opens, `→` opens the selected task's actions: open, copy id, set the status or milestone, toggle labels; `Esc` goes back.
 - The UI has no global keyboard shortcuts. Standard keyboard use works: Tab / Enter / Space on controls, `Esc` closes dialogs and cancels a pending Graph connection, Alt+Arrow keys move a focused Board card.
@@ -151,6 +152,7 @@ awm task release <id> [--note <text>]                     [--project <name|id>] 
 awm task done    <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
 awm task note    <id> <text|-> [--subtask <subtaskId>]    [--project <name|id>] [--url <url>] [--agent <id>]
 awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
+awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
 awm --version
 (every task / status command also takes --token <t>)
 ```
@@ -171,6 +173,7 @@ awm --version
 | `task done` | Marks the task done; `--note` is appended first. Prints `warning: N subtasks still open` on stderr when some are (never blocks). A task that is already done is left alone. |
 | `task note` | Adds a note entry to the task, or with `--subtask <subtaskId>` (full id, see `task show`) to that subtask. `-` reads the text from stdin, the safe way to pass multi-line text or quotes: `git log -1 --format=%B \| awm task note ab12 -`. |
 | `status` | One line for a shell prompt: `awm <project>: 2 doing, 1 in review, 5 todo, 1 blocked` (zero parts left out; `idle` when nothing is open). Prints nothing and exits 0 when the server is down or no project matches (800 ms timeout); `--verbose` prints the reason on stderr instead. `--json` prints `{project, todo, in_progress, blocked, done}` (plus `in_review` for a project with the review gate). |
+| `worker` | Run Claude Code on tasks you approved with the `ready-for-agent` label: claim, worktree, headless `claude -p`, push, PR, stop at In review (never merges or deploys). All flags and the `worker` key of `.claude/awm.json` are in "Workers (awm worker)". Exit codes: 0 ok (with `--once`: the task reached in_review), 1 failure, 2 usage error or failed preflight. |
 | `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 24)`. |
 
 Environment variables: `AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_STALE_AFTER_MIN`, `AWM_ARCHIVE_AFTER_DAYS`, `AWM_MAINTENANCE_HOURS` (database maintenance interval of `awm serve`, default 24, fractions allowed, `0` = off; see "Backup & restore"), `AWM_BACKUP_DIR` (default directory of `awm backup` and of the import and board-restore safety copies, default `<db dir>/backups`), `AWM_LOG=1` (log every HTTP request), for request limits on `/api` and `/mcp` `AWM_MAX_BODY_BYTES` (max request body, default 1048576 = 1 MiB, `0` = off), `AWM_RATE_LIMIT` (requests per client IP per window, counted separately for `/api` and `/mcp`, default 600, `0` = off), `AWM_RATE_WINDOW_MS` (default 60000) and `AWM_RATE_LIMIT_LOOPBACK=1` (rate-limit loopback clients too; see "Security notes"), for outgoing webhooks `AWM_WEBHOOK_ALLOW_PRIVATE=1` (allow targets on loopback / private / LAN addresses, e.g. a self-hosted ntfy; off by default) and `AWM_PUBLIC_URL` (base URL for the task links in webhook messages, e.g. `http://192.168.1.20:4000`; default the server's own URL), for GitHub issues `AWM_GITHUB_TOKEN` (else `GH_TOKEN` / `GITHUB_TOKEN`, else `gh auth token`) and `AWM_GITHUB_REMOTE=1` (allow GitHub calls when bound to a non-loopback `--host`; off by default), for Web Push `AWM_PUSH=off` (same as `--no-push`), `AWM_VAPID_PUBLIC_KEY` + `AWM_VAPID_PRIVATE_KEY` (else the generated `vapid.json` next to the database, or `AWM_VAPID_FILE`) and `AWM_VAPID_SUBJECT` (default `mailto:awm@localhost`), for HTTPS `AWM_TLS_CERT` + `AWM_TLS_KEY` (PEM files, same as `--tls-cert` / `--tls-key`) and `AWM_ALLOWED_HOSTS` (comma-separated host names a reverse proxy serves the board under, added to the Host / Origin allowlist), for authentication `AWM_TOKEN` (the API token; also read by `awm task` / `awm status` and the plugin), `AWM_AUTH=off` (same as `--no-auth`), `AWM_TOKEN_LOOPBACK=1` (require the token from loopback clients too, e.g. behind a local reverse proxy or tunnel) and `AWM_HOME` (directory of the `token` file and the hook state, default `~/.awm`), and for the `task` / `status` commands `AWM_URL`, `AWM_PROJECT`, `AWM_AGENT_ID`. Command-line options take precedence over env vars.
@@ -211,6 +214,47 @@ format = "[$output]($style) "
 To get a global `awm` command, run `pnpm build` and then `pnpm link --global` in `packages/server` (or call `node <AWM>/packages/server/dist/cli.js`); from the AWM root `pnpm awm <command>` works without linking.
 
 From the AWM root, `pnpm awm <command>` is a shortcut for `node packages/server/dist/cli.js <command>`.
+
+## Workers (awm worker)
+
+`awm worker` runs Claude Code headless on tasks a human approved. The flow: you give a task the marker label (`ready-for-agent` by default) on the board -> the worker claims it -> a fresh git worktree on branch `awm/<task key or id>` (under `<root>/.claude/worktrees/awm-worker-<taskId>`, branched from `origin/<base>`) -> `--setup` -> `claude -p` (stream-json, with the AWM plugin in worker mode) -> the agent's gates (tests, handoff) -> push -> pull request (`gh pr create`, or none with `--pr none`) -> the task is **In review**. A human reviews and merges; the worker never merges and never deploys (`gh pr merge` and `node scripts/deploy.mjs` are denied by default).
+
+Requirements: the project's **review gate** is on (`--set-review-gate` turns it on for you), the marker label exists in the project, `claude` (logged in) and the AWM plugin (`awm@awm`, or `--plugin-dir <repo>/plugin`) are installed, the root is a git checkout with an `origin` remote, and for pull requests `gh auth login` was done. The worker checks all of this first and exits with code 2 and a message otherwise; `--dry-run` runs the checks, lists the candidate tasks and writes nothing.
+
+```bash
+pnpm awm worker --project AgentWorkingManager --root . --concurrency 2 \
+  --setup "pnpm install --frozen-lockfile && pnpm --filter @awm/shared build"
+pnpm awm worker --once --pr none --model haiku      # one task, no PR, exit 0 when it reached in_review
+```
+
+Settings come from the flags, then the `worker` key of `.claude/awm.json` (same names in camelCase: `{"worker": {"concurrency": 2, "model": "sonnet", "setup": "pnpm install --frozen-lockfile && pnpm --filter @awm/shared build"}}`), then the defaults. For this repo use that `setup` line, since a fresh worktree has no `node_modules` and `@awm/shared` must be built first.
+
+| Flag | Meaning (default) |
+|---|---|
+| `--project <name\|id>` | project (else `AWM_PROJECT`, else by `--root`) |
+| `--label <name>` | marker label (`ready-for-agent`) |
+| `--root <dir>` | repository the worktrees branch from (current directory) |
+| `--base <branch>` | base branch on origin (`main`) |
+| `--concurrency <n>` | parallel slots 1-8 (1); each slot is its own agent `worker-<host>-<n>` |
+| `--model <model>` | Claude model of the run |
+| `--permission-mode <mode>` | `auto` (default), `acceptEdits`, `default`, `plan`, `dontAsk`, `bypassPermissions` |
+| `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`) |
+| `--max-turns <n>` / `--max-budget-usd <usd>` | per-run limits (200 turns / none) |
+| `--max-attempts <n>` | failed attempts before escalation (3) |
+| `--step-timeout <min>` / `--run-timeout <min>` | minutes without progress (a subtask status update or a commit) / minutes of work per run (30 / 90); time spent waiting for an answer or paused does not count |
+| `--poll <sec>` | seconds between polls (30) |
+| `--pr <github\|none>` | open a pull request with `gh` (`github`) or only push the branch |
+| `--setup <cmd>` | shell command run in each new worktree before the agent |
+| `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory, `claude` and `gh` binaries |
+| `--once`, `--dry-run`, `--set-review-gate` | one task and exit, checks only, turn the review gate on |
+
+Permissions: the headless run uses Claude Code **auto mode** (`--permission-mode auto`, a classifier approves or blocks each action) by default. There is no tool allowlist by default; `--allowed-tools` narrows what may run without a prompt, and `--disallowed-tools` always wins. If your `claude` or model does not support `auto`, use `--permission-mode acceptEdits` (file edits only, other tools need an allowlist).
+
+Timeouts, retries and limits: a run that exceeds the step or run timeout, crashes or ends without a hand-off counts as a failed attempt; the task goes back to `todo` and is retried (a failure note is on the task). After `--max-attempts` failed attempts the task is **escalated**: set to `blocked` with the last worktree kept for debugging. When the agent asks a question (`ask_human`) the run waits and is resumed (`--resume`) with your answer. A Claude usage limit sleeps until the reset time and is not counted as an attempt.
+
+Control from the board: on the Agents page, **Pause** parks a worker slot after its current step (the run is resumed later), **Stop** ends the run and the slot. SIGTERM / SIGINT (Ctrl+C) stop the child and requeue the task (run outcome `interrupted`, task back to `todo`); a second signal exits at once. Stream logs of every run are in `~/.awm/worker/logs/<taskId>-<attempt>.jsonl` (`$AWM_HOME/worker/logs`).
+
+**Security.** The worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys, env vars). The git worktree isolates branches only, not the host: it is not a sandbox. Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
 
 ## Using it from another project
 
