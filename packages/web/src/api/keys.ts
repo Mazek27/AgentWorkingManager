@@ -82,8 +82,8 @@ export const keys = {
   /** Prefix of every metrics query of a project (any window / subtask detail). */
   metrics: (projectId: string) => ['metrics', projectId] as const,
   /** One metrics query: child of metrics(projectId). */
-  metricsFor: (projectId: string, range: string, includeSubtasks: boolean) =>
-    ['metrics', projectId, range, includeSubtasks ? 'subtasks' : 'tasks'] as const,
+  metricsFor: (projectId: string, range: string, includeSubtasks: boolean, weeks: number) =>
+    ['metrics', projectId, range, includeSubtasks ? 'subtasks' : 'tasks', weeks] as const,
   /** Prefix of every session-timeline query of a project (any range). */
   timeline: (projectId: string) => ['timeline', projectId] as const,
   /** One timeline query: child of timeline(projectId). */

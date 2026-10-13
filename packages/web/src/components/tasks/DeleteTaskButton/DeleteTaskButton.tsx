@@ -33,7 +33,7 @@ export function DeleteTaskButton({ task }: DeleteTaskButtonProps) {
         mutation={del}
         onConfirm={() => del.mutate({ id: task.id, projectId: task.projectId }, { onSuccess: confirm.close })}
       >
-        {deleteTaskText(task.title, task.subtaskCounts)}
+        {deleteTaskText(task.title, task.subtaskCounts, task.childCounts?.total)}
       </ConfirmDialog>
     </>
   );

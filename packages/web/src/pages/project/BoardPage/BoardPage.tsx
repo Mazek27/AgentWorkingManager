@@ -84,6 +84,7 @@ function LiveBoard() {
           agents={agents}
           milestones={pt.milestones.data ?? []}
           labels={pt.labels.data ?? []}
+          epics={pt.epics}
           onChange={pt.changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
         />

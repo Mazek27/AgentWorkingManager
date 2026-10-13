@@ -886,11 +886,20 @@ ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
   {
+    // Parent tasks (CONTRACT "Parent tasks (epics)"): a task's parent task. Additive (expand-safe): a nullable column +
+    // index; old servers ignore it (their purge still works: the FK clears children's parent_id).
+    id: '0042_task_parent',
+    sql: `
+ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
+`,
+  },
+  {
     // Project access (CONTRACT "Project access"): per-project visibility (`open` = every user, today's behaviour;
     // `restricted` = only members and admins) and the members table (owner | member). Additive (expand-safe): a
     // defaulted column and a new table, no backfill. During a deploy the old colour ignores both and serves every
     // project, which is harmless until a project is restricted.
-    id: '0042_project_access',
+    id: '0043_project_access',
     sql: `
 ALTER TABLE projects ADD COLUMN visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted'));
 CREATE TABLE IF NOT EXISTS project_members (
