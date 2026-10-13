@@ -1,5 +1,6 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { canonicalTimeZone } from '@awm/shared';
+import { healTaskKeys } from './task-keys.js';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
@@ -884,5 +885,21 @@ CREATE TABLE IF NOT EXISTS project_digest_notices (
     sql: `
 ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
+  },
+  {
+    // Task keys (CONTRACT "Task keys"): a board-wide unique project key (`AWM`) and a per-project task number that is
+    // never reused (`AWM-12`), backfilled in creation order. Additive (expand-safe): nullable / defaulted columns and
+    // partial unique indexes; an old server inserts rows without them, and the new one fills those at boot.
+    id: '0042_task_keys',
+    sql: `
+ALTER TABLE projects ADD COLUMN key TEXT;
+ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD COLUMN number INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS projects_key_uq ON projects(key COLLATE NOCASE) WHERE key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, number) WHERE number IS NOT NULL;
+`,
+    run: (sqlite) => {
+      healTaskKeys(sqlite);
+    },
   },
 ];
