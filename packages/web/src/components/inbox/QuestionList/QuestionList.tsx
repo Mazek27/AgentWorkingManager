@@ -67,7 +67,7 @@ export function QuestionList({
   const reviewing = tab === 'review' && review;
   return (
     <section aria-label="Questions" className="flex min-w-0 shrink-0 basis-full flex-col border-line md:w-[420px] md:basis-auto md:border-r">
-      <header className="flex flex-col gap-3 px-5 pb-3 pt-6">
+      <header className="flex flex-col gap-3 px-5 pb-3.5 pt-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
           <Badge tone="purple" semantic icon={<QuestionIcon />} aria-label={`${openCount} open`}>
