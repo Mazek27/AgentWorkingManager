@@ -38,15 +38,6 @@ export function DashedCircleIcon({ className }: IconProps) {
   );
 }
 
-/** Added (State family, time-travel `added`). */
-export function CheckIcon({ className }: IconProps) {
-  return (
-    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
-      <path d="M2.4 6.3l2.4 2.4 4.8-5" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 /** Agent idle. */
 export function PauseIcon({ className }: IconProps) {
   return (
