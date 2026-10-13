@@ -28,8 +28,8 @@ export const PR_MERGE_FRESH_MS = 60 * 60_000;
 /** Pause of the poller after a rate limit without a reset time. */
 const RATE_LIMIT_PAUSE_MS = 15 * 60_000;
 
-/** Errors that end a poll tick without being stored on a row (they are not about one PR). */
-const FATAL_CODES = new Set(['disabled', 'not_configured', 'auth', 'unreachable', 'rate_limit']);
+/** Errors that end a poll tick without being stored on a row (not about one PR: no token, GitHub down, rate limit). */
+const FATAL_CODES = new Set(['disabled', 'not_configured', 'auth', 'unreachable', 'rate_limit', 'upstream']);
 /** Task statuses a merge may move the task out of. */
 const MOVABLE: ReadonlySet<Status> = new Set<Status>(['todo', 'in_progress', 'blocked']);
 
@@ -48,7 +48,7 @@ interface Candidate {
 export interface PrPollResult {
   /** PRs fetched in this tick. */
   fetched: number;
-  /** Why nothing (more) was fetched: no token, paused after a rate limit, or a fatal error. */
+  /** Why nothing (more) was fetched: no token, paused after a rate limit, a fatal error code, or `aborted` (shutdown). */
   stopped: string | null;
 }
 
@@ -251,10 +251,12 @@ export function createPrStatusService(
      * One poll round (leader only, from the scheduler): fetches up to PR_POLL_BUDGET due PRs one after another, then
      * writes them in one transaction. Without a token or while paused after a rate limit it does nothing.
      */
-    async refreshDue(now: Date = new Date(clock())): Promise<PrPollResult> {
+    async refreshDue(now: Date = new Date(clock()), opts: { signal?: AbortSignal } = {}): Promise<PrPollResult> {
       const nowMs = now.getTime();
+      const aborted = () => opts.signal?.aborted === true;
       if (nowMs < pausedUntil) return { fetched: 0, stopped: 'rate_limit' };
       const status = await client.status();
+      if (aborted()) return { fetched: 0, stopped: 'aborted' };
       if (!status.enabled || !status.configured) {
         skip(status.reason ?? 'GitHub is not available');
         return { fetched: 0, stopped: status.enabled ? 'not_configured' : 'disabled' };
@@ -265,9 +267,12 @@ export function createPrStatusService(
       let stopped: string | null = null;
       for (const c of dueCandidates(nowMs)) {
         try {
-          results.push(await fetchOne(c.url, c.etag));
+          const r = await fetchOne(c.url, c.etag);
+          if (aborted()) return { fetched: 0, stopped: 'aborted' }; // shutting down: the DB may be closed already
+          results.push(r);
           if (c.state === 'closed') rechecked.add(c.url);
         } catch (err) {
+          if (aborted()) return { fetched: 0, stopped: 'aborted' };
           if (err instanceof GitHubError) {
             stopped = err.code;
             if (err.code === 'rate_limit') {
@@ -280,6 +285,7 @@ export function createPrStatusService(
           throw err;
         }
       }
+      if (aborted()) return { fetched: 0, stopped: 'aborted' };
       apply(results);
       return { fetched: results.length, stopped };
     },
