@@ -33,6 +33,7 @@ const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): Ta
     estimate: null,
     actualMinutes: null,
     openQuestions: 0,
+    labels: [],
     ...over,
   }) as unknown as TaskWithCounts;
 
@@ -56,7 +57,13 @@ describe('SprintPlanning', () => {
     // 30 + 0 minutes estimated (S) over a 14 day sprint, one task unestimated
     expect(html).toContain('2 tasks');
     expect(html).toContain('in 14 days');
+    // footer: Planned as a Data ring, the unestimated count as an amber Data ring
+    expect(html).toContain('Planned: 30m');
+    expect(html).toContain('--color-amber-ring');
     expect(html).toContain('1 unestimated');
+    // the row without an estimate gets the Alert chip, the others do not
+    expect(html.match(/>unestimated</g)).toHaveLength(1);
+    expect(html).toContain('est S');
   });
 
   it('without a sprint the add buttons are disabled and a hint is shown', () => {

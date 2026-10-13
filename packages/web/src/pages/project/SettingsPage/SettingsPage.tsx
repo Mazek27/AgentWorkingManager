@@ -12,7 +12,6 @@ import { GatesSection } from '@/components/settings/GatesSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
 import { FieldsSection } from '@/components/settings/FieldsSection';
-import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { LabelsSection } from '@/components/settings/LabelsSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { PrMergeSection } from '@/components/settings/PrMergeSection';
@@ -47,9 +46,8 @@ export function SettingsPage() {
   return (
     <div className="flex flex-wrap items-start gap-8">
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
-      <div className="flex min-w-0 max-w-[860px] flex-[999_1_520px] flex-col gap-5">
+      <div className="flex min-w-0 max-w-[860px] flex-1 flex-col gap-4 max-lg:basis-full">
         <GeneralSection key={project.id} project={project} />
-        <ProjectKeyForm key={`${project.id}:${project.key ?? ''}`} project={project} />
         <AccessSection project={project} />
         <EditorSection project={project} />
         <DodSection project={project} />

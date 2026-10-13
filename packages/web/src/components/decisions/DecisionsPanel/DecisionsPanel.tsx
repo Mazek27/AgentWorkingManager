@@ -19,8 +19,7 @@ export function emptyDecisionsText(filter: DecisionFilter, total: number): strin
 
 /**
  * The decision log card of the Notes tab (CONTRACT "Decision log"): numbered decisions (ADRs), newest first, filtered
- * by status (counts in the labels); proposals carry Accept / Reject, accepted ones Supersede, every one Edit; "New
- * decision" records one (accepted or proposed). Accepted decisions reach the agents at registration. Live via
+ * by status (counts in the labels); proposals carry Accept / Reject, accepted ones Supersede, every one Edit; "Propose decision" records one (accepted or proposed). Accepted decisions reach the agents at registration. Live via
  * `decision.changed`; `#adr-<n>` links scroll to a row.
  */
 export function DecisionsPanel({ projectId, className }: { projectId: string; className?: string }) {
@@ -38,32 +37,35 @@ export function DecisionsPanel({ projectId, className }: { projectId: string; cl
       id="decisions"
       title="Decisions"
       className={className}
-      intro="Project-wide decisions (ADRs). Agents propose them; accepted ones reach every agent at registration, next to the notes."
       action={
-        <Button size="sm" onClick={() => dialogs.openForm({ mode: 'new' })}>
-          New decision
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-xs text-muted">{`${all.length} ${all.length === 1 ? 'ADR' : 'ADRs'}`}</span>
+          {all.length > 0 && (
+            <SegmentedControl
+              aria-label="Decision status"
+              value={filter}
+              onChange={setFilter}
+              options={DECISION_FILTERS.map((f) => ({ id: f.id, label: `${f.label} · ${counts[f.id]}` }))}
+            />
+          )}
+        </div>
       }
     >
       {decisions.isPending && <Loading />}
       <MutationError error={decisions.error} />
-      {all.length > 0 && (
-        <SegmentedControl
-          aria-label="Decision status"
-          value={filter}
-          onChange={setFilter}
-          options={DECISION_FILTERS.map((f) => ({ id: f.id, label: `${f.label} · ${counts[f.id]}` }))}
-          className="self-start"
-        />
-      )}
       {decisions.data && shown.length === 0 && <p className="text-sm text-muted">{emptyDecisionsText(filter, all.length)}</p>}
       {shown.length > 0 && (
-        <ul aria-label="Decisions" className="divide-y divide-divider overflow-hidden rounded-board border border-divider">
+        <ul aria-label="Decisions" className="divide-y divide-divider">
           {shown.map((d) => (
             <DecisionRow key={d.id} decision={d} now={now} actions={dialogs.actionsFor(d)} />
           ))}
         </ul>
       )}
+      <div>
+        <Button size="sm" onClick={() => dialogs.openForm({ mode: 'new' })}>
+          Propose decision
+        </Button>
+      </div>
       <DecisionDialogs projectId={projectId} state={dialogs} />
     </SectionCard>
   );

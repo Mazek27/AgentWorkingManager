@@ -117,4 +117,19 @@ describe('OverviewTaskRow', () => {
     expect(html).toMatch(/<span class="[^"]*bg-red-bg[^"]*font-semibold[^"]*"[^>]*data-tip="worktree-ui stopped responding; another agent may claim this task."[^>]*><svg[^]*?<\/svg>orphaned</);
     expect(render(<OverviewTaskRow task={task()} group="in_progress" now={NOW} />)).not.toContain('orphaned');
   });
+
+  it('shows at most one Alert per row: orphaned beats needs input beats agent idle, then the PR rollup chip', () => {
+    const both = render(<OverviewTaskRow task={task({ openQuestions: 1, orphaned: true })} group="needs_input" question={question} now={NOW} />);
+    expect(both).toContain('orphaned');
+    expect(both).not.toContain('needs input');
+    const input = render(<OverviewTaskRow task={task({ openQuestions: 1 })} group="needs_input" question={question} now={NOW} />);
+    expect(input).toContain('needs input');
+    expect(input).not.toContain('orphaned');
+    const idle = agent({ lastSeenAt: at(38 * MIN) });
+    const blocked = render(<OverviewTaskRow task={task({ status: 'blocked', orphaned: true, assignedAgent: idle })} group="blocked" now={NOW} />);
+    expect(blocked).toContain('orphaned');
+    expect(blocked).not.toContain('agent idle');
+    const pr = render(<OverviewTaskRow task={task({ prCount: 1, prState: 'open', prChecks: null })} group="in_progress" now={NOW} />);
+    expect(pr).toContain('open');
+  });
 });

@@ -39,6 +39,16 @@ describe('NotificationGrid', () => {
     expect(html).toContain('data-tip="Web Push is off on this server"');
   });
 
+  it('is a flat grid: no "Event" header, hairline row dividers instead of boxed rows, scope column after the channels', () => {
+    const html = render();
+    expect(html).not.toContain('>Event<');
+    expect(/<div data-kind="[^"]*"[^>]*class="[^"]*(rounded|px-3)/.test(html)).toBe(false);
+    expect(html).toContain('border-b border-line');
+    expect(html).toContain('last:border-b-0');
+    expect(html.indexOf('>Tasks<')).toBeGreaterThan(html.indexOf('>Webhook<'));
+    expect(html.indexOf('aria-label="Task done: which tasks"')).toBeGreaterThan(html.indexOf('aria-label="Task done via Webhook"'));
+  });
+
   it('is a stacked card below sm (grid-cols-1 with the table columns from sm)', () => {
     const html = render();
     expect(html).toContain('grid-cols-1');
@@ -75,13 +85,13 @@ describe('NotificationGrid', () => {
       const html = render();
       expect(html).not.toContain('via Email');
       expect(html).not.toContain('data-kind="projectDigest"');
-      expect(html).toContain('repeat(3,4.5rem)');
+      expect(html).toContain('repeat(3,5.625rem)');
     });
 
     it('with the email channel: a column per kind, the digest row with only the email checkbox', () => {
       const html = render({ channels: withEmail(true) });
       expect(html).toContain('aria-label="Task done via Email"');
-      expect(html).toContain('repeat(4,4.5rem)');
+      expect(html).toContain('repeat(4,5.625rem)');
       expect(html).toContain('data-kind="projectDigest"');
       expect(html).toContain('Project digest (email)');
       expect(html).toContain('aria-label="Project digest (email) via Email"');

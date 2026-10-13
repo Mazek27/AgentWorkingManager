@@ -20,6 +20,9 @@ describe('ProjectTabs', () => {
   it('is a tablist of nine links; only the active tab is aria-selected', () => {
     const html = render('list');
     expect(html).toContain('role="tablist"');
+    // The list fills the first line and carries the border, so the toolbar slot wraps below it, right-aligned.
+    expect(html).toMatch(/role="tablist"[^>]*class="[^"]*basis-full border-b border-line/);
+    expect(html).toContain('justify-end gap-2 pt-2.5 empty:hidden');
     const tabs = [...html.matchAll(/<a [^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
     expect(tabs).toHaveLength(9);
     expect(tabs.filter((t) => t.includes('aria-selected="true"'))).toHaveLength(1);
