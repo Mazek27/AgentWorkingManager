@@ -1,1 +1,1 @@
-export { MilestoneRiskChip } from './MilestoneRiskChip';
+export { MilestoneRiskBadge, MilestoneRiskChip } from './MilestoneRiskChip';

@@ -26,7 +26,7 @@ describe('MilestonesAtRisk', () => {
     expect(html).toContain('href="/projects/p1/milestones"');
     expect(html).toContain('href="/projects/p2/milestones"');
     expect(html).toContain('Late');
-    expect(html).toContain('At risk ?');
+    expect(html).toContain('At risk<span class="opacity-60"> ?</span>');
     expect(html).toContain('Alpha · 3 open · ETA 2026-10-15 · due 2026-10-11');
   });
 

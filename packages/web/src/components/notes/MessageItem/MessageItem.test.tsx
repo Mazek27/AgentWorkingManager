@@ -29,12 +29,13 @@ describe('MessageItem', () => {
     expect(html).not.toContain('data-own');
   });
 
-  it("renders the human's own direct message as 'You to reviewer' in a canvas bubble", () => {
+  it("renders the human's own direct message as 'You to reviewer' with an accent left border", () => {
     const own: Message = { ...base, id: 'm2', fromAgentId: null, fromName: null, toAgentId: 'a2', toName: 'reviewer' };
     const html = renderToStaticMarkup(<MessageItem message={own} now={NOW} />);
     expect(html).toContain('<strong class="font-semibold">You</strong>');
     expect(html).toContain('to reviewer');
     expect(html).toContain('data-own="true"');
-    expect(html).toMatch(/<li class="[^"]*rounded-board bg-bg[^"]*"/);
+    expect(html).toMatch(/<li class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
+    expect(html).not.toContain('bg-bg');
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Schedule } from '@awm/shared';
 import {
   canSubmitSchedule,
+  describeCron,
   emptyScheduleForm,
   formatRunTime,
   previewRuns,
@@ -112,6 +113,19 @@ describe('schedule form mapping', () => {
     expect(toScheduleUpdatePatch({ ...scheduleFormFrom(labelled), labels: ['CHORE', 'ops'] }, labelled)).toEqual({});
     expect(toScheduleUpdatePatch({ ...scheduleFormFrom(labelled), labels: [] }, labelled)).toEqual({ labels: [] });
     expect(toScheduleUpdatePatch({ ...form, labels: ['ops'] }, schedule)).toEqual({ labels: ['ops'] });
+  });
+
+  it('describeCron names daily, weekday and single-weekday schedules, anything else stays as is', () => {
+    expect(describeCron('0 8 * * *')).toBe('Daily 08:00');
+    expect(describeCron('0 9 * * 1-5')).toBe('Weekdays 09:00');
+    expect(describeCron('0 8 * * 1')).toBe('Every Monday 08:00');
+    expect(describeCron('30 17 * * 5')).toBe('Every Friday 17:30');
+    expect(describeCron('0 8 * * 0')).toBe('Every Sunday 08:00');
+    expect(describeCron('0 8 * * 7')).toBe('Every Sunday 08:00');
+    expect(describeCron('*/5 * * * *')).toBe('*/5 * * * *');
+    expect(describeCron('@daily')).toBe('@daily');
+    expect(describeCron('0 8 1 * *')).toBe('0 8 1 * *');
+    expect(describeCron('0 25 * * *')).toBe('0 25 * * *');
   });
 
   it('can submit with name, cron, title and zone and a clean preview', () => {

@@ -10,15 +10,15 @@ export function editorName(notes: Pick<ProjectNotes, 'updatedByName'>): string {
 const num = (n: number) => n.toLocaleString('en-US');
 
 /**
- * Footer line of the notes card: `v7 · edited by main · 3h ago`. Empty for notes that were never written
- * (`version` 0 / no `updatedAt`).
+ * Header meta of the notes card: `{ version: 'v7', edited: 'edited 3h ago by main' }`. Null for notes that were
+ * never written (`version` 0 / no `updatedAt`).
  */
 export function notesMeta(
   notes: Pick<ProjectNotes, 'version' | 'updatedAt' | 'updatedByName'>,
   now: number = Date.now(),
-): string {
-  if (notes.version <= 0 || !notes.updatedAt) return '';
-  return `v${notes.version} · edited by ${editorName(notes)} · ${timeAgo(notes.updatedAt, now)}`;
+): { version: string; edited: string } | null {
+  if (notes.version <= 0 || !notes.updatedAt) return null;
+  return { version: `v${notes.version}`, edited: `edited ${timeAgo(notes.updatedAt, now)} by ${editorName(notes)}` };
 }
 
 /**
