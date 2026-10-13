@@ -171,12 +171,13 @@ describe('invalidateForEvent: board review', () => {
 });
 
 describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAgents)', () => {
-  it('question.changed and task.changed refresh every per-project question list and the project counts', () => {
-    for (const type of ['question.changed', 'task.changed'] as const) {
-      const calls = invalidatedBy({ type, projectId: 'p', taskId: 't' });
-      expect(calls).toContainEqual(['questions', 'p']);
-      expect(calls).toContainEqual(['projects']);
-    }
+  it('question.changed refreshes every per-project question list and the project counts', () => {
+    const calls = invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' });
+    expect(calls).toContainEqual(['questions', 'p']);
+    expect(calls).toContainEqual(['projects']);
+    // task.changed refreshes the project counts but not the question lists (closing a task emits question.changed).
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['projects']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['questions', 'p']);
     // The fan-out keys are status variants under the per-project prefix.
     const prefix = keys.questions('p');
     expect([...prefix, 'open'].slice(0, prefix.length)).toEqual([...prefix]);
