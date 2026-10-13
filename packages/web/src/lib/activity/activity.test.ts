@@ -222,3 +222,16 @@ describe('describeActivity (time travel)', () => {
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
   });
 });
+
+describe('describeActivity (relations)', () => {
+  const ch = (title: string, relation: string) => ({ taskId: 'x', title, relation });
+  it('describes a single change', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicates')], removed: [] }))).toBe('marked as duplicate of "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicatedBy')], removed: [], mirror: true }))).toBe('"Twin" marked as a duplicate of this task');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'relates')], removed: [] }))).toBe('related to "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [], removed: [ch('Twin', 'relates')] }))).toBe('removed relation to "Twin"');
+  });
+  it('summarises several changes', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('A', 'relates'), ch('B', 'relates')], removed: [ch('C', 'relates')] }))).toBe('added 2 relations, removed 1');
+  });
+});
