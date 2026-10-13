@@ -1,9 +1,19 @@
-import { CreateUserInput, USER_ROLES, type User, type UserRole } from '@awm/shared';
+import {
+  CreateUserInput,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
+  USER_ROLES,
+  type ProjectAccess,
+  type ProjectMemberRole,
+  type ProjectVisibility,
+  type User,
+  type UserRole,
+} from '@awm/shared';
 import { z } from 'zod';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { NotFoundError } from '../errors.js';
-import { createServices, type IssuedToken, type UsersService } from '../services/index.js';
+import { createServices, type IssuedToken, type Services, type UsersService } from '../services/index.js';
 
 /** A user command's outcome: the lines to print and the exit code. */
 export interface UserCmdResult {
@@ -65,18 +75,74 @@ export function userSetActive(users: UsersService, name: string, active: boolean
   return ok([`${user.name} is ${active ? 'active' : 'deactivated'}`]);
 }
 
+export function parseProjectRole(value: string): ProjectMemberRole {
+  const role = value.trim().toLowerCase();
+  if (!(PROJECT_MEMBER_ROLES as readonly string[]).includes(role)) {
+    throw new Error(`Role must be one of: ${PROJECT_MEMBER_ROLES.join(', ')}.`);
+  }
+  return role as ProjectMemberRole;
+}
+
+export function parseVisibility(value: string): ProjectVisibility {
+  const v = value.trim().toLowerCase();
+  if (!(PROJECT_VISIBILITIES as readonly string[]).includes(v)) {
+    throw new Error(`Visibility must be one of: ${PROJECT_VISIBILITIES.join(', ')}.`);
+  }
+  return v as ProjectVisibility;
+}
+
+/** The project named `name` (case-insensitive); NotFoundError otherwise. */
+function projectByName(s: Services, name: string) {
+  const project = s.projects.getByName(name.trim());
+  if (!project) throw new NotFoundError('Project', name);
+  return project;
+}
+
+const accessLines = (name: string, access: ProjectAccess): string[] => [
+  `${name}: ${access.visibility}`,
+  ...access.members.map((m) => `${m.userName}\t${m.role}\t${m.userRole}${m.active ? '' : ' (deactivated)'}`),
+];
+
+/** `awm user grant <name> <project> --role owner|member`: adds the user to the project or changes the role. */
+export function userGrant(s: Services, name: string, project: string, role: ProjectMemberRole): UserCmdResult {
+  const user = byName(s.users, name);
+  const p = projectByName(s, project);
+  s.access.setMember(p.id, user.id, role);
+  return ok([`granted ${user.name} ${role} on ${p.name}`]);
+}
+
+/** `awm user revoke <name> <project>`: removes the membership. */
+export function userRevoke(s: Services, name: string, project: string): UserCmdResult {
+  const user = byName(s.users, name);
+  const p = projectByName(s, project);
+  s.access.removeMember(p.id, user.id);
+  return ok([`revoked ${user.name} from ${p.name}`]);
+}
+
+/** `awm user access <project> [--visibility open|restricted]`: optionally switches visibility, prints the members. */
+export function userAccess(s: Services, project: string, visibility?: ProjectVisibility): UserCmdResult {
+  const p = projectByName(s, project);
+  const access = visibility ? s.access.setVisibility(p.id, visibility) : s.access.get(p.id);
+  return ok(accessLines(p.name, access));
+}
+
 /**
- * Runs a user command on the database file directly (like `awm purge`), so it works without a running server and
+ * Runs a command on the database file directly (like `awm purge`), so it works without a running server and
  * on a board with authentication on. Domain errors (unknown user, taken name, last admin) print and exit 1.
  */
-export function runUserCommand(dbPath: string, fn: (users: UsersService) => UserCmdResult): UserCmdResult {
+export function runServicesCommand(dbPath: string, fn: (s: Services) => UserCmdResult): UserCmdResult {
   const { sqlite, db } = openDb(dbPath);
   try {
-    return fn(createServices(db, new EventBus()).users);
+    return fn(createServices(db, new EventBus()));
   } catch (err) {
     if (err instanceof Error && 'status' in err) return { lines: [err.message], exitCode: 1 };
     throw err;
   } finally {
     sqlite.close();
   }
+}
+
+/** Runs a user command (see runServicesCommand). */
+export function runUserCommand(dbPath: string, fn: (users: UsersService) => UserCmdResult): UserCmdResult {
+  return runServicesCommand(dbPath, (s) => fn(s.users));
 }

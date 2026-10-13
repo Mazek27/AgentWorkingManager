@@ -150,6 +150,26 @@ describe('push sender', () => {
     await sender.stop();
   });
 
+  it('canReceive limits the recipients per project (Project access)', async () => {
+    services.push.subscribe(sub(1, ['done']));
+    services.push.subscribe(sub(2, ['done']));
+    const { send, sent } = fakeSend();
+    const seen: string[] = [];
+    const sender = createPushSender(services.push, bus, {
+      send,
+      canReceive: (t, projectId) => {
+        seen.push(projectId);
+        return t.endpoint === sub(2).endpoint;
+      },
+    });
+    sender.start();
+    bus.emit(event());
+    await sender.idle();
+    expect(sent.map((x) => x.endpoint)).toEqual([sub(2).endpoint]);
+    expect(seen).toEqual(['p1', 'p1']);
+    await sender.stop();
+  });
+
   it('notifies on a real status change made by an agent', async () => {
     services.push.subscribe(sub(1, ['blocked']));
     const { send, sent } = fakeSend();

@@ -34,6 +34,12 @@ describe('Sidebar', () => {
     expect(busy).toContain('>3<');
   });
 
+  it('puts a lock on restricted projects only', () => {
+    const html = render('/', { projects: [{ ...projects[0]!, visibility: 'restricted' }, { ...projects[1]!, visibility: 'open' }] });
+    expect(linkOf(html, '/projects/p1')).toContain('aria-label="Restricted project"');
+    expect(linkOf(html, '/projects/p2')).not.toContain('Restricted project');
+  });
+
   it('puts a purple dot on projects with open questions only', () => {
     const html = render('/');
     const awm = linkOf(html, '/projects/p1')!;

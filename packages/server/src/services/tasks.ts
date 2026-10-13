@@ -89,6 +89,7 @@ import {
   questionsOf,
   rawSummaryOf,
   recentHandoffs,
+  relationRefs,
   subtasksOf,
   summaryOf,
   taskFilterWhere,
@@ -346,6 +347,7 @@ export function createTasksService(
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
+      relations: relationRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
@@ -554,7 +556,8 @@ export function createTasksService(
       const value = key === 'milestoneId' ? milestoneId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
-    if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
+    // A paused agent or one with a stop request gets no new work (CONTRACT "Agent pause and stop").
+    if (patch.assignedAgentId) deps.agents.assertAgentActive(patch.assignedAgentId);
     if (actor?.agentId && patch.assignedAgentId !== undefined) {
       // Agents must not take a task from a live other agent this way (CONTRACT "Claiming"); the UI may.
       const holder = liveOtherHolder(cur, actor.agentId, Date.now());
@@ -1045,7 +1048,7 @@ export function createTasksService(
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
@@ -1077,7 +1080,7 @@ export function createTasksService(
       if (new Set(keys).size !== keys.length) throw new ConflictError('Task keys must be unique within the batch');
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
@@ -1242,6 +1245,7 @@ export function createTasksService(
         const agent = deps.agents.mustGet(agentId);
         if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
         if (cur.status === 'done') throw new ConflictError('Task is done');
+        deps.agents.assertAgentActive(agentId); // CONTRACT "Agent pause and stop"
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');
         if (cur.status === 'in_review') {
           throw new ConflictError('Task is in review: it waits for a human to approve it or send it back');
