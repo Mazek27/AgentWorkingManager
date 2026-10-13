@@ -62,6 +62,7 @@ export function ListPage() {
             agents={agents}
             milestones={pt.milestones.data ?? []}
             labels={pt.labels.data ?? []}
+            epics={pt.epics}
             onChange={pt.changeFilters}
             showReview={project.reviewRequired}
             trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
@@ -138,6 +139,7 @@ export function ListPage() {
                   agents={agents}
                   milestones={pt.milestones.data ?? []}
                   labels={pt.labels.data ?? []}
+                  epics={pt.epics}
                   showReview={project.reviewRequired}
                   onClear={() => setSelection(EMPTY_SELECTION)}
                 />

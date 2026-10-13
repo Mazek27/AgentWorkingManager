@@ -344,7 +344,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Schema' });
     const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'API', blockedBy: [a.id] });
     expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
-    expect(b.blockedByTasks).toEqual([{ id: a.id, title: 'Schema', status: 'todo' }]);
+    expect(b.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'Schema', status: 'todo' }]);
     const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'UI' });
     const updated = await call<TaskDetail>('update_task', { taskId: c.id, agentId, blockedBy: [b.id] });
     expect(updated.blockedBy).toEqual([b.id]);
@@ -974,7 +974,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', key: expect.any(String), subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
@@ -1047,7 +1047,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
-      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', key: expect.any(String), subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
       expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
       const listed = await call<Listed>('list_milestones', { projectId, agentId });
       expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
@@ -1886,6 +1886,87 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${one.id} 'One', #${two.id} 'Two'. ` +
           'Finish or release_task one before taking more.',
       );
+    });
+  });
+
+  describe('parent tasks (epics)', () => {
+    const failText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Item = { id: string; title: string; parentId?: string; childCounts?: { total: number; done: number } };
+
+    it('create_task parentId shows in get_task ancestors / children; update_task parentId null detaches', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'ep', project: 'ep-p' });
+      const epic = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Epic' });
+      expect(epic).not.toHaveProperty('parentId');
+      expect(epic).not.toHaveProperty('children');
+      expect(epic).not.toHaveProperty('ancestors');
+      const child = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Child', parentId: epic.id });
+      expect(child.parentId).toBe(epic.id);
+      expect(child.ancestors.map((a) => a.id)).toEqual([epic.id]);
+      const got = await call<TaskDetail>('get_task', { taskId: epic.id });
+      expect(got.children.map((c) => c.id)).toEqual([child.id]);
+      expect(got.childCounts).toEqual({ total: 1, done: 0 });
+      const moved = await call<TaskDetail>('update_task', { taskId: child.id, agentId, parentId: null });
+      expect(moved).not.toHaveProperty('parentId');
+      expect(moved).not.toHaveProperty('ancestors');
+      expect(await call<TaskDetail>('get_task', { taskId: epic.id })).not.toHaveProperty('children');
+    });
+
+    it('create_tasks resolves a batch key as parentId', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'ep2', project: 'ep2-p' });
+      await call('create_tasks', {
+        projectId,
+        agentId,
+        tasks: [
+          { key: 'k1', title: 'Kid', parentId: 'epic' },
+          { key: 'epic', title: 'Epic' },
+        ],
+      });
+      const list = await call<{ tasks: Item[] }>('list_tasks', { projectId });
+      const epic = list.tasks.find((t) => t.title === 'Epic')!;
+      expect(list.tasks.find((t) => t.title === 'Kid')!.parentId).toBe(epic.id);
+      expect(epic.childCounts).toEqual({ total: 1, done: 0 });
+    });
+
+    it('update_task parentId cycle is an isError result', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'ep3', project: 'ep3-p' });
+      const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', parentId: a.id });
+      const text = await failText('update_task', { taskId: a.id, agentId, parentId: b.id });
+      expect(text.length).toBeGreaterThan(0);
+    });
+
+    it('list_tasks parentId filters children and top-level; childCounts omitted without children', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'ep4', project: 'ep4-p' });
+      const epic = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Epic' });
+      await call('create_task', { projectId, agentId, title: 'Kid', parentId: epic.id });
+      await call('create_task', { projectId, agentId, title: 'Solo' });
+      const kids = await call<{ tasks: Item[] }>('list_tasks', { projectId, parentId: epic.id });
+      expect(kids.tasks.map((t) => t.title)).toEqual(['Kid']);
+      expect(kids.tasks[0]).not.toHaveProperty('childCounts');
+      const top = await call<{ tasks: Item[] }>('list_tasks', { projectId, parentId: 'none' });
+      expect(top.tasks.map((t) => t.title).sort()).toEqual(['Epic', 'Solo']);
+      expect(top.tasks.find((t) => t.title === 'Solo')).not.toHaveProperty('parentId');
+      const unknown = await call<{ tasks: Item[] }>('list_tasks', { projectId, parentId: 'nope' });
+      expect(unknown.tasks).toEqual([]);
+    });
+
+    it('update_task returns childrenWarning when an epic is finished with open children', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'ep5', project: 'ep5-p' });
+      const epic = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Epic' });
+      const open = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Open kid', parentId: epic.id });
+      const summary = { changed: 'x', files: [], remaining: '' };
+      type Upd = TaskDetail & { childrenWarning?: string };
+      const early = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'in_progress' });
+      expect(early).not.toHaveProperty('childrenWarning');
+      const done = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'done', summary });
+      expect(done.childrenWarning).toBe(`1 child task(s) still open: #${open.id} 'Open kid' (todo); the epic is done anyway.`);
+      await call('update_task', { taskId: open.id, agentId, status: 'done', summary });
+      const again = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'done', summary });
+      expect(again).not.toHaveProperty('childrenWarning');
     });
   });
 
