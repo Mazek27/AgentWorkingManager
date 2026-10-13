@@ -380,9 +380,10 @@ user
   .description('Add a user and print its token and login link (shown once)')
   .argument('<name>', 'user name (unique, case-insensitive)')
   .option('--role <role>', 'admin | member | viewer', 'member')
+  .option('--email <addr>', 'email address for the email channel')
   .option('--url <url>', 'board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-  .action(async (name: string, opts: { role: string; url?: string; db?: string }) => {
+  .action(async (name: string, opts: { role: string; email?: string; url?: string; db?: string }) => {
     let role;
     try {
       const { parseRole } = await import('./cli/user-cmd.js');
@@ -392,7 +393,7 @@ user
       process.exitCode = 2;
       return;
     }
-    await runUser(opts.db, (m, users) => m.userAdd(users, name, role, boardUrl(opts.url)));
+    await runUser(opts.db, (m, users) => m.userAdd(users, name, role, boardUrl(opts.url), opts.email));
   });
 
 user
@@ -421,6 +422,14 @@ user
   .description('List the users (name, role, state)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
   .action(async (opts: { db?: string }) => runUser(opts.db, (m, users) => m.userList(users)));
+
+user
+  .command('email')
+  .description("Set a user's email address (`none` clears it)")
+  .argument('<name>', 'user name')
+  .argument('<address>', 'email address, or none')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (name: string, address: string, opts: { db?: string }) => runUser(opts.db, (m, users) => m.userSetEmail(users, name, address)));
 
 user
   .command('link')

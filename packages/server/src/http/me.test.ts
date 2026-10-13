@@ -78,3 +78,38 @@ describe('/api/me notifications', () => {
     expect((await removed.json()).projects).toEqual([]);
   });
 });
+
+describe('user email (PUT /api/me/email, masking)', () => {
+  it('a viewer sets and clears their own address; invalid 400; anonymous 409', async () => {
+    const { app, services } = makeApp();
+    const viewer = services.users.create({ name: 'Vic', role: 'viewer' });
+    const put = (email: unknown, token?: string) =>
+      req(app, '/api/me/email', { method: 'PUT', body: { email }, ...(token ? { token } : {}) });
+    expect((await put('a@b.pl')).status).toBe(409);
+    const ok = await put('  Vic@Example.COM ', viewer.token);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ id: viewer.user.id, email: 'vic@example.com' });
+    expect((await put('nope', viewer.token)).status).toBe(400);
+    expect(((await (await put(null, viewer.token)).json()) as { email: string | null }).email).toBeNull();
+  });
+
+  it('email is visible to an admin, the anonymous owner and the user itself, never to other members', async () => {
+    const { app, services } = makeApp();
+    const ola = services.users.create({ name: 'Ola', role: 'member', email: 'ola@example.com' });
+    const bob = services.users.create({ name: 'Bob', role: 'member', email: 'bob@example.com' });
+    const adm = services.users.create({ name: 'Ada', role: 'admin' });
+    const emails = async (token?: string) => {
+      const list = (await (await req(app, '/api/users', token ? { token } : {})).json()) as Array<{ name: string; email: string | null }>;
+      return Object.fromEntries(list.map((u) => [u.name, u.email]));
+    };
+    expect(await emails()).toEqual({ Ada: null, Bob: 'bob@example.com', Ola: 'ola@example.com' });
+    expect(await emails(adm.token)).toEqual({ Ada: null, Bob: 'bob@example.com', Ola: 'ola@example.com' });
+    expect(await emails(ola.token)).toEqual({ Ada: null, Bob: null, Ola: 'ola@example.com' });
+    const meOla = (await (await req(app, '/api/auth/me', { token: ola.token })).json()) as { user: { email: string } };
+    expect(meOla.user.email).toBe('ola@example.com');
+    expect(JSON.stringify(await (await req(app, '/api/auth/me', { token: bob.token })).json())).not.toContain('ola@');
+    expect((await req(app, `/api/users/${ola.user.id}`, { method: 'PATCH', body: { email: 'x@y.pl' }, token: bob.token })).status).toBe(403);
+    const patched = await req(app, `/api/users/${ola.user.id}`, { method: 'PATCH', body: { email: null }, token: adm.token });
+    expect(((await patched.json()) as { email: string | null }).email).toBeNull();
+  });
+});
