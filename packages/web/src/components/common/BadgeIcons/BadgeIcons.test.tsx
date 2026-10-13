@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  CheckIcon,
   ClockIcon,
   DashedCircleIcon,
   FlagIcon,
+  GlobeIcon,
+  LockIcon,
   MODEL_TIER_BARS,
   ModelMeter,
   PauseIcon,
@@ -18,6 +21,9 @@ const ICONS = [
   ['PauseIcon', PauseIcon, '0 0 12 12'],
   ['ClockIcon', ClockIcon, '0 0 12 12'],
   ['FlagIcon', FlagIcon, '0 0 10 12'],
+  ['LockIcon', LockIcon, '0 0 12 12'],
+  ['GlobeIcon', GlobeIcon, '0 0 12 12'],
+  ['CheckIcon', CheckIcon, '0 0 12 12'],
 ] as const;
 
 describe('BadgeIcons', () => {
