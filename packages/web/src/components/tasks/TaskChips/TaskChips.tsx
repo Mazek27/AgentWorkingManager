@@ -12,6 +12,7 @@ import { epicProgressText } from '@/components/tasks/EpicProgress';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { GateChip } from '@/components/tasks/GateChip';
 import { MilestoneChip } from '@/components/tasks/MilestoneChip';
+import { ModelMixChip } from '@/components/tasks/ModelMixChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
@@ -63,7 +64,8 @@ interface AlertChip {
  * 2. **Priority**: `P0` / `P1` / `P3` square (none for `p2`).
  * 3. **State**: the PR rollup (`open` / `draft` / `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate
  *    check (`gates ok` / `gates N failed` / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`).
- * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the due date while
+ * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the subtask model
+ *    mix (ModelMixChip: a meter + count per model used by the subtasks; not for done tasks), the due date while
  *    not overdue (`Due today` amber while due soon, `Due Oct 20` ring), `2/3` acceptance-criteria progress (only with
  *    criteria), `waiting on N: ...`, `#142` (the linked GitHub issue), a pull-request icon with the number of linked PRs,
  *    a notes icon (`hasNotes`), `DoD checked` / `DoD c/t` (done tasks).
@@ -131,6 +133,7 @@ export function TaskChips({
       <ReviewVerdictChip check={task.gateCheck} />
       {/* Data */}
       <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+      <ModelMixChip models={task.subtaskModels} status={task.status} />
       <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
       {waiting && (

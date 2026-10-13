@@ -31,20 +31,24 @@ describe('UsersPage', () => {
     expect(html).not.toContain('aria-label="Role of admin"');
     expect(html).toContain('server token');
     expect(html).toContain('>you<');
-    expect(html).toContain('New login link');
-    expect(html).toContain('Reactivate');
+    expect(html).toContain('Login link');
+    expect(html).toContain('aria-label="More actions for Ola"');
     expect(html).toContain('never signed in');
+    for (const h of ['Name', 'Projects', 'Role', 'Last seen']) expect(html).toContain(`>${h}<`);
+    expect(html).not.toContain('aria-label="User email"');
   });
 
-  it('an admin gets the email panel and editors; a member gets neither and sees no foreign emails', () => {
+  it('an admin gets the collapsed email panel and row overflow menus; a member gets neither', () => {
     const withMail = user('u2', 'Ola', { email: 'ola@example.com' });
     const adminHtml = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false }, [admin, withMail]);
-    expect(adminHtml).toContain('aria-label="Email"');
-    expect(adminHtml).toContain('aria-label="User email"');
-    expect(adminHtml).toContain('value="ola@example.com"');
+    expect(adminHtml).toContain('>Email<');
+    expect(adminHtml).toContain('aria-expanded="false"');
+    expect(adminHtml).not.toContain('Recent deliveries');
+    expect(adminHtml).toContain('aria-label="More actions for Ola"');
+    expect(adminHtml).toContain('ola@example.com');
     const memberHtml = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false }, [admin, user('u2', 'Ola', { email: 'ola@example.com' })]);
-    expect(memberHtml).not.toContain('aria-label="Email"');
-    expect(memberHtml).not.toContain('aria-label="User email"');
+    expect(memberHtml).not.toContain('>Email<');
+    expect(memberHtml).not.toContain('More actions');
     expect(memberHtml).not.toContain('Save email');
     expect(memberHtml).toContain('ola@example.com');
   });
@@ -52,7 +56,7 @@ describe('UsersPage', () => {
   it('a member sees the list read-only', () => {
     const html = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
     expect(html).not.toContain('aria-label="Add user"');
-    expect(html).not.toContain('New login link');
+    expect(html).not.toContain('Login link');
     expect(html).not.toContain('Deactivate');
     expect(html).toContain('Member');
   });
@@ -82,9 +86,9 @@ describe('UsersPage', () => {
 
   it('shows the Invites section only when the caller can invite', () => {
     const off = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false });
-    expect(off).not.toContain('aria-label="Invites"');
+    expect(off).not.toContain('>Invites<');
     const on = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: true });
-    expect(on).toContain('aria-label="Invites"');
-    expect(on).toContain('aria-label="Invite user"');
+    expect(on).toContain('>Invites<');
+    expect(on).toContain('New invite link');
   });
 });

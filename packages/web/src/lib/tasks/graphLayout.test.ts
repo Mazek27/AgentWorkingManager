@@ -8,12 +8,12 @@ import {
   NODE_W,
   ROW_GAP,
   assignLayers,
+  blockedChainNodes,
   buildGraph,
   connectPatch,
   connectProblem,
   criticalPath,
   edgeKey,
-  fitLabel,
   keyConnectStep,
   layoutGraph,
   orderLayers,
@@ -189,10 +189,52 @@ describe('layoutGraph', () => {
     expect(g.unlinked.map((t) => t.id)).toEqual(['lone']);
   });
 
-  it('counts the dependents of a node (blocks) and flags edges behind a blocked prerequisite', () => {
-    const g = layoutGraph([task('a', { status: 'blocked' }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['a', 'b'] })], { showDone: false });
-    expect(Object.fromEntries(g.nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 2, b: 1, c: 0 });
-    expect(g.edges.filter((e) => e.blocked).map((e) => `${e.from}->${e.to}`).sort()).toEqual(['a->b', 'a->c']);
+  it('uses the design geometry: 200x84 cards, columns 270px apart, rows 104px apart', () => {
+    expect({ NODE_W, NODE_H, LAYER_GAP, ROW_GAP }).toEqual({ NODE_W: 200, NODE_H: 84, LAYER_GAP: 70, ROW_GAP: 20 });
+    const g = layoutGraph([task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('d', { blockedBy: ['c'] })], { showDone: false });
+    expect(g.nodes.map((n) => n.x - GRAPH_PAD)).toEqual([0, 270, 540, 810]);
+    const fan = layoutGraph([task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['a'] })], { showDone: false });
+    expect(fan.nodes.filter((n) => n.layer === 1).map((n) => n.y - GRAPH_PAD)).toEqual([0, 104]);
+  });
+
+  it('counts the dependents of a node (blocks): its shown dependents only', () => {
+    const tasks = [
+      task('a'),
+      task('b', { blockedBy: ['a'] }),
+      task('c', { blockedBy: ['a', 'b'] }),
+      task('d', { status: 'done', blockedBy: ['a'] }),
+    ];
+    expect(Object.fromEntries(layoutGraph(tasks, { showDone: false }).nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 2, b: 1, c: 0 });
+    expect(Object.fromEntries(layoutGraph(tasks, { showDone: true }).nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 3, b: 1, c: 0, d: 0 });
+  });
+
+  it('marks the blocked chain: every edge downstream of a blocked task (design: 262 blocked -> 290 -> 288)', () => {
+    const tasks = [
+      task('262', { status: 'blocked' }),
+      task('290', { blockedBy: ['262'] }),
+      task('288', { blockedBy: ['290'] }),
+      task('ok'),
+      task('side', { blockedBy: ['ok'] }),
+      task('also', { blockedBy: ['ok', '290'] }),
+    ];
+    const g = layoutGraph(tasks, { showDone: false });
+    const red = g.edges.filter((e) => e.blockedChain).map((e) => `${e.from}->${e.to}`).sort();
+    expect(red).toEqual(['262->290', '290->288', '290->also']);
+    expect(g.edges.find((e) => e.from === 'ok' && e.to === 'also')!.blockedChain).toBe(false);
+  });
+
+  it('has no blocked chain without a blocked task, and an edge into a blocked task is not part of it', () => {
+    const g = layoutGraph([task('a'), task('b', { status: 'blocked', blockedBy: ['a'] }), task('c', { blockedBy: ['b'] })], { showDone: false });
+    expect(Object.fromEntries(g.edges.map((e) => [`${e.from}->${e.to}`, e.blockedChain]))).toEqual({ 'a->b': false, 'b->c': true });
+    expect(layoutGraph([task('a'), task('b', { blockedBy: ['a'] })], { showDone: false }).edges.some((e) => e.blockedChain)).toBe(false);
+  });
+
+  it('terminates on a cycle behind a blocked task (blockedChainNodes)', () => {
+    const tasks = [task('x', { status: 'blocked' }), task('a', { blockedBy: ['x', 'b'] }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('free')];
+    const edges: Array<[string, string]> = [['x', 'a'], ['b', 'a'], ['a', 'b'], ['b', 'c']];
+    expect([...blockedChainNodes(tasks, edges)].sort()).toEqual(['a', 'b', 'c', 'x']);
+    const g = layoutGraph(tasks, { showDone: false });
+    expect(g.edges.every((e) => e.blockedChain)).toBe(true);
   });
 
   it('draws edges from the right side of the prerequisite to the left side of the dependent', () => {
@@ -200,7 +242,10 @@ describe('layoutGraph', () => {
     const sx = GRAPH_PAD + NODE_W;
     const tx = GRAPH_PAD + NODE_W + LAYER_GAP;
     const y = GRAPH_PAD + NODE_H / 2;
-    expect(g.edges).toEqual([{ from: 'a', to: 'b', critical: true, blocked: false, broken: false, path: `M ${sx} ${y} C ${sx + 48} ${y}, ${tx - 48} ${y}, ${tx} ${y}` }]);
+    const dx = Math.max(40, LAYER_GAP / 2);
+    expect(g.edges).toEqual([
+      { from: 'a', to: 'b', critical: true, blockedChain: false, broken: false, path: `M ${sx} ${y} C ${sx + dx} ${y}, ${tx - dx} ${y}, ${tx} ${y}` },
+    ]);
     expect(g.nodes.every((n) => n.critical)).toBe(true);
   });
 
@@ -228,15 +273,6 @@ describe('layoutGraph', () => {
     expect(g.edges).toHaveLength(3);
     expect(g.edges.every((e) => e.broken)).toBe(true);
     expect(g.nodes.some((n) => n.critical)).toBe(false);
-  });
-});
-
-describe('fitLabel', () => {
-  it('keeps short text and cuts long text with an ellipsis', () => {
-    expect(fitLabel('Short', 10)).toBe('Short');
-    expect(fitLabel('Exactly 10', 10)).toBe('Exactly 10');
-    expect(fitLabel('A much longer title', 10)).toBe('A much lo…');
-    expect(fitLabel('Ends in space here', 8)).toBe('Ends in…');
   });
 });
 
@@ -350,9 +386,11 @@ describe('layoutGraph relations', () => {
   });
 
   it('uses an arc inside one layer and a curve between layers', () => {
-    const cross = relationPath({ x: 12, y: 12 }, { x: 316, y: 12 });
-    expect(cross).toBe(`M ${12 + NODE_W} ${12 + NODE_H / 2} C ${12 + NODE_W + 48} ${12 + NODE_H / 2}, ${316 - 48} ${12 + NODE_H / 2}, 316 ${12 + NODE_H / 2}`);
-    expect(relationPath({ x: 316, y: 12 }, { x: 12, y: 12 })).toBe(cross);
+    const rx = 12 + NODE_W + LAYER_GAP;
+    const dx = Math.max(40, LAYER_GAP / 2);
+    const cross = relationPath({ x: 12, y: 12 }, { x: rx, y: 12 });
+    expect(cross).toBe(`M ${12 + NODE_W} ${12 + NODE_H / 2} C ${12 + NODE_W + dx} ${12 + NODE_H / 2}, ${rx - dx} ${12 + NODE_H / 2}, ${rx} ${12 + NODE_H / 2}`);
+    expect(relationPath({ x: rx, y: 12 }, { x: 12, y: 12 })).toBe(cross);
     const x = 12 + NODE_W;
     const arc = relationPath({ x: 12, y: 100 }, { x: 12, y: 12 });
     expect(arc).toBe(`M ${x} ${12 + NODE_H / 2} C ${x + 40} ${12 + NODE_H / 2}, ${x + 40} ${100 + NODE_H / 2}, ${x} ${100 + NODE_H / 2}`);

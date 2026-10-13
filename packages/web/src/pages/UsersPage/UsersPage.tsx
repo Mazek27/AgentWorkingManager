@@ -6,12 +6,13 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { PageHeader } from '@/components/common/PageHeader';
-import { Card } from '@/components/ui/Card';
+import { SectionCard } from '@/components/common/SectionCard';
 import { InvitesSection } from '@/components/invites/InvitesSection';
 import { AddUserForm } from '@/components/users/AddUserForm';
 import { MailPanel } from '@/components/users/MailPanel';
 import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
+import { UsersTable } from '@/components/users/UsersTable';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
 import { loginUrl } from '@/lib/agents/users';
@@ -45,18 +46,17 @@ export function UsersPage() {
     <div className="flex max-w-[860px] flex-col gap-5">
       <PageHeader
         title="Users"
-        subtitle="People who use this board. Each one signs in with their own login link; questions can be addressed to one of them. Admins see every project; others see open projects and the restricted ones they are members of."
+        subtitle="People who use this board, each with their own login link; admins see every project, others the open ones and those they are members of."
       />
       {canManage && (
-        <Card as="section" aria-label="Add a user" className="p-4">
+        <SectionCard title="Add user">
           <AddUserForm onCreated={setIssued} />
-        </Card>
+        </SectionCard>
       )}
       {issued && (
         <LoginLinkCard name={issued.user.name} url={loginUrl(window.location.origin, issued.loginPath)} onDismiss={() => setIssued(null)} />
       )}
       <InvitesSection />
-      {canManage && <MailPanel now={now} />}
       {users.isPending && <Loading />}
       <MutationError error={users.error} />
       {!users.isPending && !users.error && list.length === 0 && (
@@ -70,7 +70,7 @@ export function UsersPage() {
         />
       )}
       {list.length > 0 && (
-        <Card as="ul" aria-label="Users">
+        <UsersTable>
           {list.map((u) => (
             <UserRow
               key={u.id}
@@ -83,8 +83,9 @@ export function UsersPage() {
               onDeactivate={deactivate.ask}
             />
           ))}
-        </Card>
+        </UsersTable>
       )}
+      {canManage && <MailPanel now={now} />}
       <ConfirmDialog
         {...deactivate.dialogProps}
         title={`Deactivate ${deactivate.target?.name ?? 'user'}?`}
