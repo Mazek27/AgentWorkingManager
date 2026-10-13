@@ -1,4 +1,4 @@
-import { addDays, type Agent, type TaskDetail } from '@awm/shared';
+import { addDays, type Agent, type CustomField, type TaskDetail } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { localToday } from '@/lib/tasks/dueDate';
@@ -233,5 +233,45 @@ describe('PropertyCard', () => {
       { id: 'other', title: 'Other', status: 'todo' as const, parentId: null },
     ];
     expect(parentCandidates('me', 'a', all).map((t) => t.id)).toEqual(['other']);
+  });
+});
+
+const fts = '2026-10-08T00:00:00.000Z';
+const fbase = { projectId: 'p1', filterable: false, required: false, archivedAt: null, createdAt: fts, updatedAt: fts };
+const sevField: CustomField = {
+  ...fbase,
+  id: 'f1',
+  name: 'Severity',
+  type: 'choice',
+  position: 1,
+  onCard: true,
+  inList: false,
+  options: [
+    { id: 'o1', name: 'low', color: 'green' },
+    { id: 'o2', name: 'high', color: 'red' },
+  ],
+};
+const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
+const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+
+describe('PropertyCard custom fields', () => {
+  it('renders one editor row per live field after Labels, with a required marker', () => {
+    const archived = { ...dueField, id: 'f9', name: 'Gone', archivedAt: fts };
+    const html = card(task({ fields: { f1: 'o2' } }), {
+      fields: [reqField, archived, sevField],
+      onFieldChange: noop,
+    });
+    expect(html).toContain('for="task-field-f1"');
+    expect(html).toContain('>Severity<');
+    expect(html).toContain('high');
+    expect(html).toContain('for="task-field-f4"');
+    expect(html).toContain('aria-label="required"');
+    expect(html).not.toContain('Gone');
+    expect(html.indexOf('Severity')).toBeLessThan(html.indexOf('Points'));
+  });
+
+  it('renders no field rows without definitions, and disables the editors without a change handler', () => {
+    expect(card(task())).not.toContain('task-field-');
+    expect(card(task(), { fields: [dueField] })).toMatch(/id="task-field-f3"[^>]*disabled=""|disabled=""[^>]*id="task-field-f3"/);
   });
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef, TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
@@ -47,6 +47,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
   const labels = useLabels(task.projectId);
+  const fields = useFields(task.projectId);
   const tasks = useTasks(task.projectId);
   const now = useTick();
   const [editing, setEditing] = useState(false);
@@ -162,6 +163,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onRemoveRelation={(otherId) => unlink.mutate({ id: task.id, otherId, projectId: task.projectId })}
               onMilestoneChange={(milestoneId) => patch({ milestoneId })}
               labels={labels.data ?? []}
+              fields={fields.data ?? []}
+              onFieldChange={(fieldId, value) => patch({ fieldValues: { [fieldId]: value } })}
               onLabelsChange={(labelIds) => patch({ labelIds })}
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error ?? link.error ?? unlink.error}
