@@ -126,6 +126,7 @@ function LiveBoard() {
                   onArchive={archive.onOpen}
                   totals={totals}
                   partial={partial}
+                  laneIndex={pt.filtersActive ? undefined : pt.index.data?.tasks}
                   statuses={statuses}
                   hidden={columnsPref.hidden}
                   onHide={columnsPref.hide}
