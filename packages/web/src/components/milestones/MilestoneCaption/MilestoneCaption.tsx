@@ -7,7 +7,7 @@ import { localToday, shortDate } from '@/lib/tasks/dueDate';
  * Caption under a milestone's status bar: `31 of 50 done · ETA Oct 24` (+ ` · N days of data` while the forecast is
  * uncertain), the Data chips `8 open` (ring) and `3 blocked` (amber ring, only when > 0), then the `action` slot (the
  * Show / Hide tasks toggle). The forecast comes from the row; a milestone without a due date has none: the ETA is
- * replaced by the muted text `no forecast`. The due date itself is shown next to the name.
+ * replaced by ` · no forecast`. The due date itself is shown next to the name.
  */
 export function MilestoneCaption({
   milestone,
@@ -30,8 +30,8 @@ export function MilestoneCaption({
       <span>
         {done} of {total} done{eta}
         {days}
+        {!hasForecast && ' · no forecast'}
       </span>
-      {!hasForecast && <span>no forecast</span>}
       <span className="flex-1" />
       {open > 0 && (
         <Badge tone="neutral" mono ring>
