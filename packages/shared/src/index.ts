@@ -42,6 +42,28 @@ export const MetaSchema = z.object({
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
+/** `GET /api/health` `embeddings` (CONTRACT "Search"): state of semantic search; absent on older servers. */
+export const EmbeddingsHealthSchema = z.object({
+  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
+  enabled: z.boolean(),
+  /** `AWM_EMBED_MODEL`. */
+  model: z.string(),
+  /** Vector search is usable (vectors stored, model not failing). */
+  ready: z.boolean(),
+  /** Searchable docs not embedded yet (cached a few seconds). */
+  pending: z.number().int(),
+  /** Docs with a stored vector. */
+  embedded: z.number().int(),
+});
+export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
+
+/** `GET /api/health`: `/api/meta` plus status (and the embeddings state on servers that have it). */
+export const HealthSchema = MetaSchema.extend({
+  status: z.enum(['ok', 'draining']),
+  embeddings: EmbeddingsHealthSchema.optional(),
+});
+export type Health = z.infer<typeof HealthSchema>;
+
 // ---------------------------------------------------------------------------
 // Statuses
 // ---------------------------------------------------------------------------

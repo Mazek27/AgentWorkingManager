@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
   CreateTasksResultSchema,
+  HealthSchema,
   MAX_BULK_TASKS,
   MetaSchema,
   MilestoneForecastSchema,
@@ -31,6 +32,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, registerAgentResult, type Services } from '../services/index.js';
+import { healthRoutes } from './routes/meta.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -688,6 +690,40 @@ describe('CSRF guard', () => {
     expect(res.status).toBe(200);
     const body = MetaSchema.parse(await res.json());
     expect(body).toEqual({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true } });
+  });
+
+  it('GET /api/health adds the embeddings state without calling the model', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const res = await app.request('/api/health');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const body = HealthSchema.parse(await res.json());
+      const s = services.embeddings.status();
+      expect(body.status).toBe('ok');
+      expect(body.embeddings).toEqual({ enabled: s.enabled, model: s.model, ready: false, pending: s.pending, embedded: 0 });
+      // Only the five public fields: no mode, dims or error text on the unauthenticated probe.
+      expect(Object.keys(body.embeddings!).sort()).toEqual(['embedded', 'enabled', 'model', 'pending', 'ready']);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('healthRoutes leaves embeddings out when the state is unknown or reading it throws', async () => {
+    const plain = await healthRoutes().request('/');
+    expect(await plain.json()).not.toHaveProperty('embeddings');
+    const failing = healthRoutes(undefined, undefined, () => {
+      throw new Error('db closed');
+    });
+    const res = await failing.request('/');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ status: 'ok' });
+    expect(body).not.toHaveProperty('embeddings');
+    const state = { enabled: true, model: 'bge-m3', ready: true, pending: 2, embedded: 40 };
+    const ok = await healthRoutes(undefined, undefined, () => state).request('/');
+    expect(HealthSchema.parse(await ok.json()).embeddings).toEqual(state);
   });
 
   it('GET /api/meta rejects foreign Host', async () => {
