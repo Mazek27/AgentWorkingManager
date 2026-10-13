@@ -63,25 +63,42 @@ const question = {
 const render = (node: ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
 
 describe('AgentsAside', () => {
-  it('lists agents with their project, current task or waiting state, and the All agents link', () => {
+  it('lists agents with state word, name and task key, the live count and the All agents link', () => {
     const live = agent();
     const waiting = agent({ id: 'a2', name: 'reviewer' });
-    const idle = agent({ id: 'a3', name: 'docs-writer', projectName: 'docs-site', lastSeenAt: at(22 * MIN) });
+    const idle = agent({ id: 'a3', name: 'docs-writer', lastSeenAt: at(22 * MIN) });
     const taskOf = new Map([
-      ['a1', task()],
-      ['a3', task({ id: 't3', title: 'Document webhook signing' })],
+      ['a1', task({ number: 12, key: 'AWM-12' })],
+      ['a3', task({ id: 't3', number: 7, key: 'AWM-7', title: 'Document webhook signing' })],
     ]);
     const html = render(
-      <AgentsAside agents={[live, waiting, idle]} taskOf={taskOf} questionsByAgent={new Map([['a2', [question]]])} now={NOW} />,
+      <AgentsAside
+        agents={[live, waiting, idle]}
+        taskOf={taskOf}
+        questionsByAgent={new Map([['a2', [question]]])}
+        now={NOW}
+      />,
     );
     expect(html).toContain('href="/agents"');
     expect(html).toContain('All agents');
-    expect(html).toContain('docs-site');
-    expect(html).toContain('GitHub import: map labels to templates');
-    expect(html).toContain('Waiting on your answer');
+    expect(html).toContain('1 live');
+    expect(html).toContain('Live');
+    expect(html).toContain('Idle');
+    expect(html).toContain('Waiting on you');
     expect(html).toContain('text-purple-text');
-    expect(html).toContain('Idle 22m · Document webhook signing');
-    expect(html).toContain('bg-amber');
+    expect(html).toContain('text-amber-text');
+    expect(html).toContain('AWM-12');
+    expect(html).toContain('AWM-7');
+    expect(html).not.toContain('AgentWorkingManager');
+  });
+
+  it('falls back to #N without a task key and mutes a stale name', () => {
+    const stale = agent({ staleAt: at(60 * MIN), lastSeenAt: at(90 * MIN) });
+    const html = render(<AgentsAside agents={[stale]} taskOf={new Map([['a1', task({ number: 3 })]])} now={NOW} />);
+    expect(html).toContain('#3');
+    expect(html).toContain('Stale');
+    expect(html).toContain('0 live');
+    expect(html).toContain('text-muted');
   });
 
   it('says so when no agent is connected', () => {

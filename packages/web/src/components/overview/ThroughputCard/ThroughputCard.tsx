@@ -1,24 +1,39 @@
 import type { ThroughputWeek } from '@awm/shared';
-import { SectionCard } from '@/components/common/SectionCard';
+import { cardVariants } from '@/components/ui/Card';
 import { CreatedVsCompletedChart } from '@/components/metrics/CreatedVsCompletedChart';
 import { throughputIsEmpty } from '@/lib/projects/throughput';
 
-/** Overview "Throughput (8 weeks)" card: compact created-vs-completed chart over all projects plus the totals. */
+/**
+ * Overview "Throughput" card: title and caption over the compact created-vs-completed chart (weekly buckets: the API
+ * has no daily data), the latest bucket's completed count as the big number at the right.
+ */
 export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
-  const created = buckets.reduce((n, b) => n + b.created, 0);
-  const completed = buckets.reduce((n, b) => n + b.completed, 0);
+  const empty = throughputIsEmpty(buckets);
+  const doneThisWeek = buckets.at(-1)?.completed ?? 0;
   return (
-    <SectionCard title="Throughput (8 weeks)" headingId="overview-throughput" padding="md" className="min-w-0 gap-2.5">
-      {throughputIsEmpty(buckets) ? (
-        <p className="text-[13px] text-muted">No tasks created or completed in 8 weeks</p>
-      ) : (
-        <>
+    <section
+      aria-labelledby="overview-throughput"
+      className={cardVariants({ className: 'flex min-w-0 flex-wrap items-end justify-between gap-6 px-5 py-3.5' })}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex items-baseline gap-2.5">
+          <h2 id="overview-throughput" className="text-base font-semibold">
+            Throughput
+          </h2>
+          <span className="text-xs text-muted">Tasks created and completed per week, last 8 weeks</span>
+        </div>
+        {empty ? (
+          <p className="text-[13px] text-muted">No tasks created or completed in 8 weeks</p>
+        ) : (
           <CreatedVsCompletedChart buckets={buckets} compact />
-          <p className="text-[13px] text-muted">
-            {created} created, {completed} completed
-          </p>
-        </>
+        )}
+      </div>
+      {!empty && (
+        <div className="flex items-baseline gap-2 pb-5">
+          <b className="text-[28px] tabular-nums">{doneThisWeek}</b>
+          <span className="text-xs text-muted">done this week</span>
+        </div>
       )}
-    </SectionCard>
+    </section>
   );
 }

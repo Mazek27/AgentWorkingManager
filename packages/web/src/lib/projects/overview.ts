@@ -1,6 +1,6 @@
 /**
  * Pure helpers of the Overview page: the four stat tiles, the section / agent groupings and the agents-aside
- * second line.
+ * state word.
  */
 import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
 import type { Agent, Overview, OverviewGroup, OverviewTask } from '@awm/shared';
@@ -50,24 +50,23 @@ export function tileLabels(counts: OverviewTileCounts): Record<keyof OverviewTil
   };
 }
 
+export type AgentStateWord = 'Live' | 'Idle' | 'Waiting on you' | 'Stale';
+
 /**
- * Second line of an agent row in the Overview aside: `Waiting on your answer` when the agent has an open
- * question (`question` = truthy / count / list), else `Idle 38m · <title>` (idle for `now - lastSeenAt`) or
- * `Stale 2d · <title>` with the current task's title when known, else the title alone (live) or '' without a task.
+ * State word of an agent row in the Overview aside (`Live`, `Idle`, `Waiting on you` when it has an open question,
+ * `Stale`) plus, for idle / stale agents, how long (`38m`, `2d 00h`: since the stale mark when stale) for the tooltip.
  */
-export function agentLine(
+export function agentStateWord(
   agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>,
-  task: { title: string } | null | undefined,
   question: boolean | number | ReadonlyArray<unknown> | null | undefined,
   now: number = Date.now(),
-): string {
+): { state: ReturnType<typeof agentRowState>; word: AgentStateWord; duration: string | null } {
   const state = agentRowState(agent, question, now);
-  if (state === 'waiting') return 'Waiting on your answer';
-  const title = task?.title ?? '';
-  if (state === 'live') return title;
+  if (state === 'waiting') return { state, word: 'Waiting on you', duration: null };
+  if (state === 'live') return { state, word: 'Live', duration: null };
   const since = Date.parse(state === 'stale' && agent.staleAt ? agent.staleAt : agent.lastSeenAt);
-  const prefix = `${state === 'stale' ? 'Stale' : 'Idle'} ${formatDuration(Number.isNaN(since) ? 0 : now - since)}`;
-  return title ? `${prefix} · ${title}` : prefix;
+  const duration = formatDuration(Number.isNaN(since) ? 0 : now - since);
+  return { state, word: state === 'stale' ? 'Stale' : 'Idle', duration };
 }
 
 /** Overview tasks per section, in `OVERVIEW_GROUPS` order (every group present, possibly empty). */
