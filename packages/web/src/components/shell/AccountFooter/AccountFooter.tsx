@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import type { AuthMe } from '@awm/shared';
 import { Button } from '@/components/ui/Button';
 import { ROLE_LABELS } from '@/lib/agents/users';
@@ -14,9 +15,14 @@ export function AccountFooter({ me, onSignOut, signingOut = false }: { me: AuthM
       <span className="min-w-0 truncate text-muted">
         Signed in as <span className="font-semibold text-fg">{user.name}</span> · {ROLE_LABELS[user.role]}
       </span>
-      <Button variant="link" className="shrink-0 text-xs" disabled={signingOut} onClick={onSignOut}>
-        Sign out
-      </Button>
+      <span className="flex shrink-0 items-center gap-2">
+        <Link to="/settings/notifications" className="text-xs underline">
+          Notifications
+        </Link>
+        <Button variant="link" className="text-xs" disabled={signingOut} onClick={onSignOut}>
+          Sign out
+        </Button>
+      </span>
     </div>
   );
 }

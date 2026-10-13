@@ -26,6 +26,7 @@ const project: Project = {
   reviewRequired: false,
   gates: DEFAULT_PROJECT_GATES,
   visibility: 'open',
+  prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -55,7 +56,7 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
+    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Pull requests', 'Export and trash']) {
       expect(html).toContain(`>${title}</h2>`);
     }
   });

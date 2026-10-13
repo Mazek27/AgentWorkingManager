@@ -143,6 +143,66 @@ INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
   ON CONFLICT (kind, ref_id) DO NOTHING;
 `;
 
+/** Search ref of one task's value of one field: `<fieldId>:<taskId>`. */
+const fieldValueRef = (row: string) => `${row}.field_id || ':' || ${row}.task_id`;
+/** True when the field is a live (not archived) `text` field: only those values are indexed. */
+const isLiveTextField = (fieldId: string) =>
+  `(SELECT type FROM custom_fields WHERE id = ${fieldId}) = 'text' AND (SELECT archived_at FROM custom_fields WHERE id = ${fieldId}) IS NULL`;
+/** Search docs of one field (`ref_id` starts with `<fieldId>:`). */
+const docsOfField = (fieldId: string) => `kind = 'field' AND substr(ref_id, 1, length(${fieldId}) + 1) = ${fieldId} || ':'`;
+
+const CUSTOM_FIELDS_SQL = `
+CREATE TABLE IF NOT EXISTS custom_fields (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  type TEXT NOT NULL CHECK (type IN ('text','number','date','choice','multi_choice','boolean')),
+  options TEXT NOT NULL DEFAULT '[]',
+  on_card INTEGER NOT NULL DEFAULT 0,
+  in_list INTEGER NOT NULL DEFAULT 0,
+  filterable INTEGER NOT NULL DEFAULT 0,
+  required INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL,
+  archived_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS custom_fields_project_name_uq ON custom_fields(project_id, name);
+CREATE INDEX IF NOT EXISTS custom_fields_project_pos_idx ON custom_fields(project_id, position);
+
+CREATE TABLE IF NOT EXISTS task_field_values (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  field_id TEXT NOT NULL REFERENCES custom_fields(id) ON DELETE CASCADE,
+  value_text TEXT,
+  value_num REAL,
+  value_json TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, field_id)
+);
+CREATE INDEX IF NOT EXISTS task_field_values_text_idx ON task_field_values(field_id, value_text);
+CREATE INDEX IF NOT EXISTS task_field_values_num_idx ON task_field_values(field_id, value_num);
+
+CREATE TRIGGER IF NOT EXISTS search_task_field_values_ai AFTER INSERT ON task_field_values BEGIN${searchUpsert('field', fieldValueRef('new'), projectOfTask('new.task_id'), 'new.task_id', "''", 'new.value_text', `new.value_text IS NOT NULL AND ${isLiveTextField('new.field_id')}`)}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_field_values_au AFTER UPDATE OF value_text ON task_field_values BEGIN
+  DELETE FROM search_docs WHERE kind = 'field' AND ref_id = ${fieldValueRef('new')} AND new.value_text IS NULL;${searchUpsert('field', fieldValueRef('new'), projectOfTask('new.task_id'), 'new.task_id', "''", 'new.value_text', `new.value_text IS NOT NULL AND ${isLiveTextField('new.field_id')}`)}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_field_values_ad AFTER DELETE ON task_field_values BEGIN
+  DELETE FROM search_docs WHERE kind = 'field' AND ref_id = ${fieldValueRef('old')};
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_custom_fields_archive AFTER UPDATE OF archived_at ON custom_fields BEGIN
+  DELETE FROM search_docs WHERE new.archived_at IS NOT NULL AND ${docsOfField('new.id')};
+  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
+  SELECT 'field', ${fieldValueRef('v')}, t.project_id, v.task_id, '', v.value_text
+  FROM task_field_values v JOIN tasks t ON t.id = v.task_id
+  WHERE v.field_id = new.id AND v.value_text IS NOT NULL
+    AND new.archived_at IS NULL AND old.archived_at IS NOT NULL AND new.type = 'text'
+  ON CONFLICT (kind, ref_id) DO UPDATE SET
+    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;
+END;
+`;
+
 export interface Migration {
   id: string;
   /** DDL, run in the migration's IMMEDIATE transaction. */
@@ -997,10 +1057,109 @@ CREATE INDEX IF NOT EXISTS tasks_project_sprint_idx ON tasks(project_id, sprint_
 `,
   },
   {
+    // Invite links (CONTRACT "Invites"): single-use, expiring links that create a user with a role and project
+    // memberships. Only the sha256 hex of the token is stored (rotated by resend); the status is derived at read.
+    // `project_ids` is a JSON array without FK (a deleted project is skipped on accept). Additive (expand-safe): a new
+    // table only, the old colour never touches it. No backfill.
+    id: '0049_invites',
+    sql: `
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  project_ids TEXT NOT NULL DEFAULT '[]',
+  email TEXT,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  used_by_user_id TEXT REFERENCES users(id),
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS invites_token_hash_uq ON invites(token_hash);
+`,
+  },
+  {
+    // Watchers and notification settings (CONTRACT "Watchers and notifications"). Additive (expand-safe): new tables +
+    // a nullable column; old servers ignore them.
+    id: '0050_watch_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_watchers (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  project_id TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('manual','creator','answer','asked')),
+  created_at TEXT NOT NULL,
+  unwatched_at TEXT,
+  PRIMARY KEY (task_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS task_watchers_user_idx ON task_watchers(user_id);
+
+CREATE TABLE IF NOT EXISTS user_notification_settings (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  scope TEXT NOT NULL,
+  settings TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, scope)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  subtask_id TEXT,
+  activity_id TEXT,
+  kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  url TEXT NOT NULL,
+  actor_name TEXT,
+  created_at TEXT NOT NULL,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications(user_id, created_at);
+CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications(user_id) WHERE read_at IS NULL;
+
+ALTER TABLE webhooks ADD COLUMN user_id TEXT REFERENCES users(id);
+`,
+  },
+  {
+    // Custom fields (CONTRACT "Custom fields"): per-project typed field definitions and one row per set task value,
+    // plus search triggers indexing live text values (kind `field`). Additive (expand-safe): new tables, indexes and
+    // triggers on the new tables only, no backfill; an older server ignores them (and the new search kind).
+    id: '0051_custom_fields',
+    sql: CUSTOM_FIELDS_SQL,
+  },
+  {
+    // PR status (CONTRACT "PR status"): cached state + CI result per linked pull request, keyed by the normalised URL
+    // stored in `tasks.prs` (two tasks may link one PR), and the project's merge action. Additive (expand-safe): a new
+    // table and a defaulted column; old servers ignore both. No backfill: the poller fills the table.
+    id: '0052_pr_statuses',
+    sql: `
+CREATE TABLE IF NOT EXISTS pr_statuses (
+  url TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT,
+  state TEXT NOT NULL,
+  checks TEXT NOT NULL DEFAULT 'none',
+  head_sha TEXT,
+  merged_at TEXT,
+  etag TEXT,
+  error TEXT,
+  fetched_at TEXT NOT NULL,
+  checked_at TEXT
+);
+ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
+`,
+  },
+  {
     // Gates (CONTRACT "Gates"): per-project gate settings (JSON, the DDL default is DEFAULT_PROJECT_GATES so existing
     // projects read as gates off) and the latest gate check of a task (JSON GateCheck, NULL = none recorded).
     // Additive (expand-safe): an old server ignores both columns and the DDL default covers its inserts.
-    id: '0049_gates',
+    id: '0053_gates',
     sql: `
 ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
 ALTER TABLE tasks ADD COLUMN gate_check TEXT;

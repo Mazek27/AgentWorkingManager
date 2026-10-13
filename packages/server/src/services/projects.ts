@@ -25,6 +25,10 @@ import { isAbsolutePath, isUnderRoot, normalizeRepoUrl, samePath } from './links
 import { currentUser } from './request-user.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
+
+/** 409 of `prMergeAction: 'in_review'` in a project without the review gate (CONTRACT "PR status"). */
+export const PR_MERGE_IN_REVIEW_OFF_MESSAGE =
+  'This project has no review gate: the in_review merge action needs it (turn the gate on in the project Settings, or use done)';
 export type ProjectWithTaskCounts = ProjectWithCounts;
 
 export type ProjectsService = ReturnType<typeof createProjectsService>;
@@ -158,7 +162,19 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const patch: Partial<
         Pick<
           Project,
-          'name' | 'key' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit' | 'gates'
+          | 'name'
+          | 'key'
+          | 'rootPath'
+          | 'rootPaths'
+          | 'repoUrl'
+          | 'githubRepo'
+          | 'description'
+          | 'definitionOfDone'
+          | 'agentCleanup'
+          | 'reviewRequired'
+          | 'wipLimit'
+          | 'prMergeAction'
+          | 'gates'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -200,6 +216,13 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
+      }
+      if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {
+        // `in_review` needs the review gate (after this update); `done` under the gate is applied as in_review.
+        if (input.prMergeAction === 'in_review' && !(patch.reviewRequired ?? cur.reviewRequired)) {
+          throw new ConflictError(PR_MERGE_IN_REVIEW_OFF_MESSAGE);
+        }
+        patch.prMergeAction = input.prMergeAction;
       }
       if (input.gates !== undefined) {
         // Merged: omitted fields keep their value, arrays replace (CONTRACT "Gates").

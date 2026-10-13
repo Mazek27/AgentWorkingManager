@@ -23,6 +23,7 @@ import {
   identityFromGit,
   inReviewLine,
   labelsLine,
+  fieldsLine,
   priorityRank,
   reviewGateLine,
   installedPluginVersion,
@@ -209,6 +210,25 @@ describe('templatesLine', () => {
     expect(templatesLine(many)).not.toContain('t10');
     expect(templatesLine([])).toBe('');
     expect(templatesLine({ error: 'not found' })).toBe('');
+  });
+});
+
+describe('fieldsLine', () => {
+  it('lists live fields with type and required, caps at max, skips archived, empty when none', () => {
+    const f = [
+      { name: 'Severity', type: 'choice', required: true, archivedAt: null },
+      { name: 'Area', type: 'multi_choice', required: false, archivedAt: null },
+      { name: 'Old', type: 'text', required: false, archivedAt: '2026-01-01T00:00:00.000Z' },
+    ];
+    expect(fieldsLine(f)).toBe('Fields: Severity (choice, required), Area (multi_choice) — create_task fields: {"<name>": value}.');
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: `f${i}`, type: 'text', required: false }));
+    expect(fieldsLine(many)).toContain('f9 (text), … —');
+    expect(fieldsLine(many)).not.toContain('f10');
+    expect(fieldsLine(many, 2)).toContain('f0 (text), f1 (text), … —');
+    expect(fieldsLine([])).toBe('');
+    expect(fieldsLine(undefined)).toBe('');
+    expect(fieldsLine({ error: 'not found' })).toBe('');
+    expect(fieldsLine([null, { name: '' }])).toBe('');
   });
 });
 
@@ -595,6 +615,27 @@ describe('session-start', () => {
     routes['GET /api/projects/p1/labels'] = () => [500, { error: 'boom' }];
     const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
     expect(failed).not.toMatch(/^Labels: /m);
+    expect(failed).toContain('#t1');
+  });
+
+  it('session-start lists custom fields after the labels line and fails open', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 't1', status: 'todo' })]];
+    routes['GET /api/projects/p1/labels'] = () => [200, [{ id: 'l1', projectId: 'p1', name: 'bug', color: 'red', taskCount: 0 }]];
+    routes['GET /api/projects/p1/fields'] = () => [
+      200,
+      [
+        { id: 'f1', name: 'Severity', type: 'choice', required: true, archivedAt: null, options: [], taskCount: 0 },
+        { id: 'f2', name: 'Old', type: 'text', required: false, archivedAt: '2026-01-01T00:00:00.000Z', options: [], taskCount: 0 },
+      ],
+    ];
+    const lines = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext.split('\n');
+    const line = 'Fields: Severity (choice, required) — create_task fields: {"<name>": value}.';
+    expect(lines).toContain(line);
+    expect(lines.indexOf(line)).toBe(lines.findIndex((l) => l.startsWith('Labels:')) + 1);
+    routes['GET /api/projects/p1/fields'] = () => [500, { error: 'boom' }];
+    const failed = (await runHook('session-start.mjs', { session_id: 's1', cwd })).json.hookSpecificOutput.additionalContext;
+    expect(failed).not.toMatch(/^Fields: /m);
     expect(failed).toContain('#t1');
   });
 
