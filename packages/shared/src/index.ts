@@ -429,6 +429,14 @@ export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
 export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
 export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Task and milestone due dates. */
+export const DueDate = z.iso.date();
+/**
+ * A task is "due soon" when it is open and `today <= dueDate <= today + DUE_SOON_DAYS` (CONTRACT "Due dates");
+ * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
+ */
+export const DUE_SOON_DAYS = 2;
+
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
@@ -463,6 +471,8 @@ export const TaskSchema = z.object({
   priority: PrioritySchema,
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
+  dueDate: DueDate.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -919,8 +929,8 @@ export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
 /** Milestone name: free text, trimmed; unique per project case-insensitively. */
 export const MilestoneName = z.string().trim().min(1).max(80);
-/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. */
-export const MilestoneDueDate = z.iso.date();
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Same schema as the task `DueDate`. */
+export const MilestoneDueDate = DueDate;
 
 export const MilestoneSchema = z.object({
   id: Id,
@@ -1998,6 +2008,8 @@ export const CreateTaskInput = z.object({
   labelIds: LabelIds.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes (CONTRACT "Estimates and actual time"). */
   estimate: EstimateSchema.optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
+  dueDate: DueDate.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -2093,6 +2105,8 @@ export const UpdateTaskInput = z.object({
   labelIds: LabelIds.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
   estimate: EstimateSchema.nullable().optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
+  dueDate: DueDate.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -2948,6 +2962,8 @@ export const ChangelogEntrySchema = z.object({
   archived: z.boolean(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
+  /** The task's due date `YYYY-MM-DD`, else null. */
+  dueDate: DueDate.nullable(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
