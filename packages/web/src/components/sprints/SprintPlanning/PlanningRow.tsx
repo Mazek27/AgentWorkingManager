@@ -3,12 +3,11 @@ import { useDraggable } from '@dnd-kit/core';
 import type { TaskWithCounts } from '@awm/shared';
 import { DragHandle, DragHandleProvider, type HandleProps } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { WarningIcon } from '@/components/common/BadgeIcons';
 import { LabelChips } from '@/components/labels/LabelChips';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Tip } from '@/components/ui/Tooltip';
+import { UnestimatedChip } from '@/components/sprints/UnestimatedChip';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { taskHref } from '@/lib/nav/hrefs';
@@ -47,11 +46,7 @@ export function PlanningRow({ task, panel, selected, onToggle, onMove, disabled 
       <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 truncate text-sm font-medium text-fg">{task.title}</span>
         {/* TaskChips order: Alert, Priority, (State), Data, Meta */}
-        {task.estimate == null && (
-          <Badge tone="amber" semantic icon={<WarningIcon />} tip="No estimate: it does not count towards the planned hours">
-            unestimated
-          </Badge>
-        )}
+        {task.estimate == null && <UnestimatedChip />}
         <PriorityBadge priority={task.priority} />
         <StatusBadge status={task.status} />
         <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />

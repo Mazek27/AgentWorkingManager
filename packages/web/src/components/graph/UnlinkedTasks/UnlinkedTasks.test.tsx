@@ -38,4 +38,27 @@ describe('UnlinkedTasks', () => {
     expect(html).toContain('aria-label="Second, press Enter to make it wait for #u1"');
     expect(html).not.toContain('aria-label="First, press Enter');
   });
+
+  it('shows `N of M` in the header and lays the rows out in two columns', () => {
+    const html = renderStatic(<UnlinkedTasks tasks={tasks} />);
+    expect(html).toMatch(/Unlinked tasks<\/h2><span[^>]*>2 of 2<\/span>/);
+    expect(html).toContain('sm:grid-cols-2');
+    expect(html).not.toContain('Show all');
+  });
+
+  it('caps at 8 rows with a Show all control', () => {
+    const many = Array.from({ length: 11 }, (_, i) => graphTask(`m${i}`));
+    const html = renderStatic(<UnlinkedTasks tasks={many} />);
+    expect(html.match(/data-node-id=/g)).toHaveLength(8);
+    expect(html).toMatch(/>8 of 11</);
+    expect(html).toContain('Show all');
+  });
+
+  it('keeps the picked prerequisite rendered beyond the cap', () => {
+    const many = Array.from({ length: 11 }, (_, i) => graphTask(`m${i}`));
+    const html = renderStatic(<UnlinkedTasks tasks={many} pickFrom="m10" />);
+    expect(html.match(/data-node-id=/g)).toHaveLength(9);
+    expect(html).toContain('data-node-id="m10"');
+    expect(html).not.toContain('data-node-id="m9"');
+  });
 });

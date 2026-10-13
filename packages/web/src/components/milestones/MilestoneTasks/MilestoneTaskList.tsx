@@ -1,52 +1,60 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
+import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestoneTasks } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
-import { StatusBadge } from '@/components/common/StatusBadge';
-import { TaskChips } from '@/components/tasks/TaskChips';
+import { MilestoneBurnDown } from '@/components/milestones/MilestoneBurnDown';
+import { MilestoneTaskRow } from '@/components/milestones/MilestoneTaskRow';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { taskHref } from '@/lib/nav/hrefs';
+import { milestoneTasksHref } from '@/lib/nav/hrefs';
 import { flattenTaskPages } from '@/lib/tasks/taskPages';
-import { cn } from '@/lib/utils';
 
-/** The open task list of a milestone row: status badge + linked title + `TaskChips` per task (archived dimmed), "Load more". */
-export function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; projectId: string; milestoneId: string }) {
-  const tasks = useMilestoneTasks(projectId, milestoneId, true);
+/**
+ * The inline tasks panel of an expanded milestone row: "Tasks (N)" header with a List link, one `MilestoneTaskRow` per
+ * task, a "N more tasks" footer with "Load more" while there is a next cursor, and the burn-down disclosure.
+ */
+export function MilestoneTaskList({ id, projectId, milestone }: { id: string; projectId: string; milestone: MilestoneWithCounts }) {
+  const tasks = useMilestoneTasks(projectId, milestone.id, true);
   const items = useMemo(() => flattenTaskPages(tasks.data?.pages), [tasks.data]);
+  const total = milestone.taskCounts.total;
+  const more = Math.max(total - items.length, 0);
   return (
-    <div id={id} className="mt-1.5 flex flex-col gap-1.5">
-      {tasks.isPending && <Loading />}
+    <div id={id} className="mt-1 rounded-[10px] border border-line bg-bg">
+      <div className="flex items-center justify-between gap-2 border-b border-divider px-3.5 py-2 text-xs font-semibold text-muted">
+        <span>Tasks ({total})</span>
+        <Tip content="Open the List tab filtered by this milestone">
+          <Link to={milestoneTasksHref(projectId, milestone.id)} className="font-normal text-accent-text underline-offset-2 hover:underline">
+            Open in List
+          </Link>
+        </Tip>
+      </div>
+      {tasks.isPending && (
+        <div className="px-3.5 py-2">
+          <Loading />
+        </div>
+      )}
       <MutationError error={tasks.error} />
-      {tasks.data && items.length === 0 && <p className="text-xs text-muted">No tasks.</p>}
+      {tasks.data && items.length === 0 && <p className="px-3.5 py-2 text-xs text-muted">No tasks.</p>}
       {items.length > 0 && (
-        <ul className="flex flex-col gap-1">
+        <ul>
           {items.map((t) => (
-            <li key={t.id} className={cn('flex items-center gap-2 text-sm', t.archivedAt && 'opacity-60')}>
-              <StatusBadge status={t.status} />
-              <Tip content={t.title}>
-                <Link to={taskHref(t)} className="min-w-0 truncate hover:underline">
-                  {t.title}
-                </Link>
-              </Tip>
-              <span className="flex shrink-0 flex-wrap items-center gap-1">
-                <TaskChips task={t} />
-              </span>
-            </li>
+            <MilestoneTaskRow key={t.id} task={t} />
           ))}
         </ul>
       )}
       {tasks.hasNextPage && (
-        <Button
-          variant="link"
-          className="self-start"
-          disabled={tasks.isFetchingNextPage}
-          onClick={() => void tasks.fetchNextPage({ cancelRefetch: false })}
-        >
-          {tasks.isFetchingNextPage ? 'Loading...' : 'Load more'}
-        </Button>
+        <div className="flex items-center gap-2 border-t border-divider px-3.5 pb-2 pt-1.5 text-xs text-muted">
+          <span>
+            {more} more {more === 1 ? 'task' : 'tasks'} on page {(tasks.data?.pages.length ?? 1) + 1} of the milestone
+          </span>
+          <Button variant="link" disabled={tasks.isFetchingNextPage} onClick={() => void tasks.fetchNextPage({ cancelRefetch: false })}>
+            {tasks.isFetchingNextPage ? 'Loading...' : 'Load more'}
+          </Button>
+        </div>
       )}
+      {total > 0 && <MilestoneBurnDown projectId={projectId} milestone={milestone} />}
     </div>
   );
 }

@@ -31,4 +31,28 @@ describe('SprintVelocityChart', () => {
     expect(html).toContain('data-series="average"');
     expect(html).toContain('Average velocity: 6h per sprint (last 3)');
   });
+
+  it('simple variant: one solid bar per sprint, hours above, active marked, no threshold', () => {
+    const active = {
+      id: 's9',
+      name: 'Sprint 9',
+      state: 'active',
+      completedAt: null,
+      completedStats: null,
+      stats: { total: 6, done: 5, open: 1, estimatedMinutes: 1800, doneMinutes: 1680, unestimated: 0 },
+    } as unknown as SprintWithStats;
+    const html = renderStatic(<SprintVelocityChart variant="simple" sprints={[sprint(1, 600, 300), active]} />);
+    expect(html.match(/data-series="done"/g)).toHaveLength(2);
+    expect(html).not.toContain('data-series="planned"');
+    expect(html).not.toContain('data-series="average"');
+    expect(html).toContain('>5h<');
+    expect(html).toContain('>28h<');
+    expect(html).toContain('Sprint 9 (active): 28h done of 30h planned, 5 of 6 tasks');
+    expect(html).toContain('role="img"');
+    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[sprint(1, 600, 300)]} />)).toContain('data-series="done"');
+  });
+
+  it('simple variant: empty text', () => {
+    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[]} />)).toContain('Velocity appears after the first sprint');
+  });
 });

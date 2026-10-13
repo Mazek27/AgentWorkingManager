@@ -1,7 +1,7 @@
 /**
  * Pure helpers of named users (CONTRACT "Users"): login links, the Inbox "For me" filter and role texts.
  */
-import type { Question, User, UserRole } from '@awm/shared';
+import type { InvitePreview, Question, User, UserRole } from '@awm/shared';
 
 /** The full login link of a `loginPath` (`/#token=...`) on this board's origin. */
 export function loginUrl(origin: string, loginPath: string): string {
@@ -26,4 +26,13 @@ export const ROLE_HINTS: Record<UserRole, string> = {
 export function userState(user: Pick<User, 'deactivatedAt' | 'lastSeenAt'>): 'active' | 'deactivated' | 'never' {
   if (user.deactivatedAt) return 'deactivated';
   return user.lastSeenAt ? 'active' : 'never';
+}
+
+/** "Karol invited you to Alpha, Beta as a member." Without an inviter: "You were invited ..."; without projects: "the board". */
+export function inviteSummary(preview: Pick<InvitePreview, 'invitedBy' | 'projects' | 'role'>): string {
+  const role = preview.role;
+  const article = /^[aeiou]/i.test(role) ? 'an' : 'a';
+  const where = preview.projects.length > 0 ? preview.projects.map((p) => p.name).join(', ') : 'the board';
+  const who = preview.invitedBy?.trim();
+  return `${who ? `${who} invited you` : 'You were invited'} to ${where} as ${article} ${role}.`;
 }

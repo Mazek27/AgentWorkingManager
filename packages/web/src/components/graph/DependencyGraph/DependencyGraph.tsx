@@ -1,82 +1,88 @@
 import { memo, type PointerEvent } from 'react';
-import { GraphNode } from '@/components/graph/GraphNode';
+import { GraphNodeCard } from '@/components/graph/GraphNodeCard';
 import type { GraphLayout } from '@/lib/tasks/graphLayout';
 
 const ARROW = 'awm-graph-arrow';
-const ARROW_CRITICAL = 'awm-graph-arrow-critical';
 const ARROW_BLOCKED = 'awm-graph-arrow-blocked';
-const ARROW_DUP = 'awm-graph-arrow-dup';
+
+/** Small arrowhead (6 x 9 px in user space, whatever the stroke width), tip on the end of the path. */
+function Arrowhead({ id, className }: { id: string; className: string }) {
+  return (
+    <marker id={id} viewBox="0 0 6 9" refX={6} refY={4.5} markerWidth={6} markerHeight={9} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0l6 4.5L0 9z" className={className} />
+    </marker>
+  );
+}
 
 export interface DependencyGraphProps {
   layout: GraphLayout;
   /** The task under the pointer while a new dependency is dragged (highlighted as the drop target). */
   dropTarget?: string | null;
   /** Pointer down on a node's drag handle (the page's `useEdgeDrag().start`). */
-  onHandlePointerDown?: (id: string, e: PointerEvent<SVGCircleElement>) => void;
-  /** The prerequisite picked with the keyboard (see `GraphNode`). */
+  onHandlePointerDown?: (id: string, e: PointerEvent<HTMLElement>) => void;
+  /** The prerequisite picked with the keyboard (see `GraphNodeCard`). */
   pickFrom?: string | null;
   /** Keyboard pick on a node or its handle (the page's keyboard connect). */
   onPick?: (id: string) => void;
 }
 
 /**
- * The dependency graph as one SVG (`role="img"`), drawn 1:1 in a scrolling box sized to the layout: edges
- * (prerequisite -> dependent, arrowheads; critical ones thicker, edges of an unplaced cycle dashed), then the nodes
- * with their drag handles (the page owns the drag, see `useEdgeDrag`). Task relations are drawn first, under the
- * dependency edges: `relates` dashed without an arrow, `duplicates` dotted with an arrow to the original.
+ * The dependency graph, drawn 1:1 in a scrolling box: a `data-graph` group (named "Dependency graph") sized to the
+ * layout, with a decorative SVG edge layer under the HTML node cards (`GraphNodeCard`, absolutely positioned; the page
+ * owns the drag, see `useEdgeDrag`). Edges run prerequisite -> dependent with small arrowheads, grey, red along a
+ * blocked chain (`blockedChain`), dashed for an unplaced cycle. Task relations are drawn first, under the dependency
+ * edges: `relates` dashed without an arrow, `duplicates` dotted with an arrow to the original.
  */
 function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: DependencyGraphProps) {
   return (
     <div className="overflow-auto">
-      <svg role="img" aria-label={layout.relationEdges.length ? 'Dependency graph with relations' : 'Dependency graph'} width={layout.width} height={layout.height} className="block select-none">
-        <defs>
-          <marker id={ARROW} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={7} markerHeight={7} orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" className="fill-col-todo" />
-          </marker>
-          <marker id={ARROW_CRITICAL} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={5} markerHeight={5} orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" className="fill-fg" />
-          </marker>
-          <marker id={ARROW_BLOCKED} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" className="fill-red" />
-          </marker>
-          <marker id={ARROW_DUP} viewBox="0 0 10 10" refX={10} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" className="fill-col-todo" />
-          </marker>
-        </defs>
-        {layout.relationEdges.length > 0 && (
+      <div
+        role="group"
+        aria-label={layout.relationEdges.length ? 'Dependency graph with relations' : 'Dependency graph'}
+        data-graph=""
+        className="relative select-none"
+        style={{ width: layout.width, height: layout.height }}
+      >
+        <svg aria-hidden="true" width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 block">
+          <defs>
+            <Arrowhead id={ARROW} className="fill-dot-idle" />
+            <Arrowhead id={ARROW_BLOCKED} className="fill-red" />
+          </defs>
+          {layout.relationEdges.length > 0 && (
+            <g fill="none">
+              {layout.relationEdges.map((r) => (
+                <path
+                  key={`${r.kind}:${r.from}->${r.to}`}
+                  data-relation={`${r.from}->${r.to}`}
+                  data-kind={r.kind}
+                  d={r.path}
+                  strokeWidth={1.25}
+                  strokeDasharray={r.kind === 'duplicates' ? '1 3' : '4 3'}
+                  strokeLinecap={r.kind === 'duplicates' ? 'round' : undefined}
+                  markerEnd={r.kind === 'duplicates' ? `url(#${ARROW})` : undefined}
+                  className="stroke-dot-idle"
+                />
+              ))}
+            </g>
+          )}
           <g fill="none">
-            {layout.relationEdges.map((r) => (
+            {layout.edges.map((e) => (
               <path
-                key={`${r.kind}:${r.from}->${r.to}`}
-                data-relation={`${r.from}->${r.to}`}
-                data-kind={r.kind}
-                d={r.path}
-                strokeWidth={1.25}
-                strokeDasharray={r.kind === 'duplicates' ? '1 3' : '4 3'}
-                strokeLinecap={r.kind === 'duplicates' ? 'round' : undefined}
-                markerEnd={r.kind === 'duplicates' ? `url(#${ARROW_DUP})` : undefined}
-                className="stroke-col-todo opacity-60"
+                key={`${e.from}->${e.to}`}
+                data-edge={`${e.from}->${e.to}`}
+                data-critical={e.critical || undefined}
+                data-blocked={e.blockedChain || undefined}
+                d={e.path}
+                strokeWidth={1.5}
+                strokeDasharray={e.broken ? '4 3' : undefined}
+                markerEnd={`url(#${e.blockedChain ? ARROW_BLOCKED : ARROW})`}
+                className={e.blockedChain ? 'stroke-red' : 'stroke-dot-idle'}
               />
             ))}
           </g>
-        )}
-        <g fill="none">
-          {layout.edges.map((e) => (
-            <path
-              key={`${e.from}->${e.to}`}
-              data-edge={`${e.from}->${e.to}`}
-              data-critical={e.critical || undefined}
-              data-blocked={e.blocked || undefined}
-              d={e.path}
-              strokeWidth={e.critical ? 2.5 : 1.25}
-              strokeDasharray={e.broken ? '4 3' : undefined}
-              markerEnd={`url(#${e.blocked ? ARROW_BLOCKED : e.critical ? ARROW_CRITICAL : ARROW})`}
-              className={e.blocked ? 'stroke-red' : e.critical ? 'stroke-fg' : 'stroke-col-todo'}
-            />
-          ))}
-        </g>
+        </svg>
         {layout.nodes.map((n) => (
-          <GraphNode
+          <GraphNodeCard
             key={n.id}
             node={n}
             dropTarget={dropTarget === n.id}
@@ -85,7 +91,7 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
             onPick={onPick}
           />
         ))}
-      </svg>
+      </div>
     </div>
   );
 }

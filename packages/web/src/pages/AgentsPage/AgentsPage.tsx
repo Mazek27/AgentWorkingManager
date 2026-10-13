@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAgents, useOverview, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
 import { AgentsTable } from '@/components/agents/AgentsTable';
@@ -15,6 +16,8 @@ import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFil
 import { questionsByAgent } from '@/lib/inbox/inbox';
 import { currentTaskByAgent } from '@/lib/projects/overview';
 
+const minutes = (ms: number) => Math.round(ms / 60_000);
+
 const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ', paused: 'paused ' };
 
 function parseFilter(raw: string | null): AgentFilter {
@@ -23,7 +26,8 @@ function parseFilter(raw: string | null): AgentFilter {
 
 /**
  * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`),
- * an orphaned-tasks banner with Unassign, and the table (state / current task / session / last seen).
+ * an orphaned-tasks banner, the table (state / current task / session / last seen), then the Workers section and a one-sentence
+ * footer with the live / idle / stale thresholds.
  */
 export function AgentsPage() {
   const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all' });
@@ -76,8 +80,6 @@ export function AgentsPage() {
         />
       )}
 
-      <WorkersSection now={now} />
-
       {agents.isPending ? (
         <Loading />
       ) : agents.error ? (
@@ -91,10 +93,11 @@ export function AgentsPage() {
         <AgentsTable rows={rows} now={now} emptyText={`No ${FILTER_LABEL[filter]}agents right now.`} />
       )}
 
+      <WorkersSection now={now} />
+
       <p className="max-w-[760px] text-[13px] text-muted">
-        Live means the agent called the server recently. Idle agents keep their task; stale agents stopped responding, and
-        their tasks become orphaned so another agent can take them over. The current task column lists tasks in progress,
-        blocked or waiting for your input; a to-do task an agent holds is not shown.
+        An agent is live for {minutes(AGENT_LIVE_WINDOW_MS)} minutes after its last call, idle until {minutes(AGENT_STALE_AFTER_MS)}{' '}
+        minutes, then stale and its tasks become orphaned.
       </p>
     </div>
   );

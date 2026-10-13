@@ -18,6 +18,16 @@ const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
 const parseRel = (raw: string | null): '' | '0' => (raw === '0' ? '0' : '');
 
+/**
+ * Where focus goes once the dialog for a dependency on `id` closed: the task link of its graph node after a save
+ * (`[data-graph]`, the `DependencyGraph` group), else of its node or unlinked row, whichever is drawn first.
+ */
+export function refocusSelector(id: string, saved: boolean): string {
+  // A quoted attribute value only needs `"` and `\` escaped (task ids are nanoids anyway).
+  const value = id.replace(/["\\]/g, '\\$&');
+  return `${saved ? '[data-graph] ' : ''}[data-node-id="${value}"] a`;
+}
+
 /** A proposed edge: `to` waits for `from`; the titles as at the drop (the dialog shows the current ones). */
 interface PendingEdge {
   from: string;
@@ -52,8 +62,7 @@ export function GraphPage() {
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   // The dependent of the closed dialog: focus moves to its task link once it is drawn (after a save its graph node,
   // which may appear only with the refetched list; after a cancel its node or unlinked row). Radix cannot restore it:
-  // the unlinked row that opened the dialog is gone after a save, and an SVG link is not restored either, so focus
-  // would drop to <body>.
+  // the unlinked row that opened the dialog is gone after a save, so focus would drop to <body>.
   const [refocus, setRefocus] = useState<{ id: string; saved: boolean } | null>(null);
 
   // `useTasks` keeps the previous milestone's rows while the new filter loads: they are stale, not to be dragged on.
@@ -124,7 +133,7 @@ export function GraphPage() {
   };
   useEffect(() => {
     if (!refocus || pending) return;
-    const link = document.querySelector<HTMLElement | SVGElement>(`${refocus.saved ? 'svg ' : ''}[data-node-id="${CSS.escape(refocus.id)}"] a`);
+    const link = document.querySelector<HTMLElement>(refocusSelector(refocus.id, refocus.saved));
     if (!link) return; // not drawn yet: the refetched task list re-runs this effect
     // After the dialog's own focus restore (Radix moves focus back, or to <body>, in a timeout when it unmounts).
     const timer = setTimeout(() => {
