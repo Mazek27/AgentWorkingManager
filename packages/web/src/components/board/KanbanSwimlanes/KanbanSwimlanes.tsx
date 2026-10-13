@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import type { BoardGroup, Status, TaskRef, TaskWithCounts } from '@awm/shared';
+import type { BoardGroup, Status, TaskRef, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
 import { ColumnHeader } from '@/components/board/KanbanColumn';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
@@ -27,6 +27,7 @@ export function KanbanSwimlanes({
   projectId,
   group,
   tasks,
+  workerRuns,
   taskIndex,
   agents,
   labels = [],
@@ -46,6 +47,8 @@ export function KanbanSwimlanes({
   projectId: string;
   group: BoardGroup;
   tasks: TaskWithCounts[];
+  /** Open worker run per task id (`runsByTask`): the card shows its phase chip. */
+  workerRuns?: ReadonlyMap<string, WorkerCurrentRun>;
   taskIndex?: Map<string, TaskRef>;
   agents?: LaneContext['agents'];
   labels?: NonNullable<LaneContext['labels']>;
@@ -133,6 +136,7 @@ export function KanbanSwimlanes({
                         disabled={!!task.archivedAt}
                         pending={drag.pending.has(taskId)}
                         onKeyMove={onKeyMove ? (key) => onKeyMove(taskId, key) : undefined}
+                        workerRun={workerRuns?.get(taskId)}
                       >
                         <TaskCard task={task} taskIndex={taskIndex} variant="board" />
                       </SwimlaneCard>
