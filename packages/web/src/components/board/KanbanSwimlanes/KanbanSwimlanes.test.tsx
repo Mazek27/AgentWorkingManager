@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BoardGrouping, CustomField, Status, TaskWithCounts } from '@awm/shared';
+import type { BoardGrouping, CustomField, Status, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { collapsedLanesKey } from '@/lib/tasks/collapsedLanes';
 import { renderStatic } from '@/test/renderStatic';
@@ -61,11 +61,12 @@ const sev = {
   ],
 } as unknown as CustomField;
 
-const render = (group: BoardGrouping) =>
+const render = (group: BoardGrouping, workerRuns?: ReadonlyMap<string, WorkerCurrentRun>) =>
   renderStatic(
     <KanbanBoard
       projectId="p1"
       tasks={tasks}
+      workerRuns={workerRuns}
       disabled={false}
       statuses={statuses}
       group={group}
@@ -197,6 +198,36 @@ describe('KanbanSwimlanes', () => {
     expect(unassigned).toContain('aria-expanded="false"');
     expect(unassigned).not.toContain('Task t2');
     expect(rowOf(html, 'worker-1 (1)')).toContain('Task t1');
+  });
+
+  it('shows the worker phase chip under a card with an open worker run, in every row of that card', () => {
+    const run: WorkerCurrentRun = {
+      id: 'r1',
+      agentId: 'a1',
+      projectId: 'p1',
+      taskId: 't1',
+      attempt: 1,
+      phase: 'gates',
+      phaseAt: new Date().toISOString(),
+      lastOutputAt: null,
+      branch: null,
+      worktree: null,
+      sessionId: null,
+      prUrl: null,
+      outcome: null,
+      error: null,
+      escalated: false,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      taskTitle: 'Task t1',
+    };
+    const html = render('label', new Map([['t1', run]]));
+    for (const row of ['bug (2)', 'ui (1)']) {
+      expect(rowOf(html, row)).toContain('data-worker-run="r1"');
+      expect(rowOf(html, row)).toContain('data-phase="gates"');
+    }
+    expect(html.split('data-worker-run=').length - 1).toBe(2);
+    expect(render('label')).not.toContain('data-worker-run');
   });
 });
 
