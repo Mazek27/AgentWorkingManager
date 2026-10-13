@@ -44,12 +44,13 @@ import { createUsersService } from './users.js';
 import { createWatchersService } from './watchers.js';
 import { createNotificationsService } from './notifications.js';
 import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
+import { createWorkersService } from './workers.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
-export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
+export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
@@ -100,6 +101,7 @@ export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
+export type { WorkersService } from './workers.js';
 
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
@@ -136,6 +138,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
   const fields = createFieldsService(ctx, { activity, agents, projects });
+  // Registers the lease hook with agents.onStale (the stale sweep abandons a stale worker's open runs).
+  const workers = createWorkersService(ctx, { activity, agents, projects, labels });
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
@@ -173,7 +177,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
-  const projectImport = createProjectImportService(ctx, { activity, labels, milestones, projects, relations, tasks });
+  const projectImport = createProjectImportService(ctx, { activity, fields, labels, milestones, projects, relations, sprints, tasks });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
@@ -208,6 +212,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     decisions,
     labels,
     fields,
+    workers,
     views,
     activity,
     overview,
