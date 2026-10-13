@@ -79,6 +79,17 @@ describe('GeneralSection', () => {
     expect(/<button[^>]*type="submit"[^>]*>Save changes<\/button>/.exec(html)?.[0]).toContain('disabled=""');
   });
 
+  it('ends with the project key form, as a block inside the General card (not a card of its own)', () => {
+    const html = render({ ...project, key: 'AWM' });
+    const general = html.slice(html.indexOf('id="general"'));
+    const keyAt = general.indexOf('id="project-key"');
+    expect(keyAt).toBeGreaterThan(general.indexOf('Save changes'));
+    expect(html.match(/<section /g)?.length).toBe(1);
+    expect(html).toContain('>Project key</h3>');
+    expect(html.match(/<form /g)?.length).toBe(2);
+    expect(html).toContain('value="AWM"');
+  });
+
   it('shows null fields as empty inputs', () => {
     const html = render({ ...project, rootPath: null, repoUrl: null, description: null });
     const root = /<input[^>]*id="g-root"[^>]*>/.exec(html)?.[0];

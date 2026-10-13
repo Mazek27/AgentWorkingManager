@@ -111,6 +111,7 @@ export function InboxPage() {
         isPending={questions.isPending}
         error={questions.error}
         filter={filterName ? { name: filterName, clearHref: `/inbox?${withParams({ project: null, question: null })}` } : undefined}
+        notifications={signedIn ? unreadNotifications : undefined}
         audience={
           meId !== null && tab !== 'review'
             ? { forMe, onChange: (on) => setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true }) }
