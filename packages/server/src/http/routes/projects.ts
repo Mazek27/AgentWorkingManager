@@ -238,14 +238,14 @@ export function projectRoutes(s: Services) {
     return c.json(s.agents.list(id, { includeRemoved }));
   });
 
-  /** Derived metrics (CONTRACT "Metrics"); read-only. 400 bad window, 404 unknown project. */
+  /** Derived metrics (CONTRACT "Metrics"); read-only. 400 bad window / weeks, 404 unknown project. */
   app.get('/:id/metrics', (c) => {
     const query = parseQuery(c, MetricsQuery);
     const nowMs = Date.now();
     const window = resolveMetricsWindow(query, nowMs);
     if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
-    const { includeSubtasks, includeArchived } = query;
-    return c.json(s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived }, nowMs));
+    const { includeSubtasks, includeArchived, weeks } = query;
+    return c.json(s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived, weeks }, nowMs));
   });
 
   /** Per-agent sessions for a Gantt view (CONTRACT "Session timeline"); read-only. 400 bad window, 404 unknown project. */

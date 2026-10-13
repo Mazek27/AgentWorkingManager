@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, notLike, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, notLike, sql } from 'drizzle-orm';
 import {
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
@@ -6,7 +6,9 @@ import {
   SCHEDULE_AUTO_DISABLE_AFTER,
   NOT_ORPHANABLE_STATUSES,
   STATUSES,
+  daysBetween,
   resolveChangelogRange,
+  utcDay,
   type DigestNotice,
   type ProjectDigest,
   type ProjectDigestSettings,
@@ -73,6 +75,7 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
       openQuestions: d.questions.total,
       orphaned: d.orphaned.total,
       inReview: d.inReview.total,
+      overdue: d.overdue.total,
     },
     markdown: renderDigestMarkdown(d),
   };
@@ -97,8 +100,8 @@ export function createDigestService(
   /**
    * The report for the half-open window `[since, until)` (date-only bounds are whole UTC days: a date-only `until`
    * is the start of the next day; defaults: until = now, since = until - 7 days), so consecutive scheduled windows
-   * never share an instant. Window sections (closed, opened, agents) come from the activity-based history; blocked, questions and
-   * orphaned are the board's state at `nowMs`.
+   * never share an instant. Window sections (closed, opened, agents) come from the activity-based history; blocked, questions,
+   * orphaned and overdue are the board's state at `nowMs`.
    */
   function build(projectId: string, q: { since?: string; until?: string } = {}, nowMs: number = clock().getTime()): ProjectDigest {
     const project = deps.projects.mustGet(projectId);
@@ -154,6 +157,7 @@ export function createDigestService(
         questions: questionsSection(projectId),
         inReview: inReviewSection(projectId),
         orphaned: orphanedSection(projectId),
+        overdue: overdueSection(projectId, nowMs),
         ...sprintSections(projectId, since, until, nowMs),
         agents: agentsSection(projectId, since, until, closedAll),
       };
@@ -293,6 +297,23 @@ export function createDigestService(
         .limit(listMax)
         .all()
         .map((o) => ({ ...o, staleSince: o.staleSince! })),
+    };
+  }
+
+  function overdueSection(projectId: string, nowMs: number): ProjectDigest['overdue'] {
+    const today = utcDay(nowMs);
+    const overdue = and(live(projectId), ne(tasks.status, 'done'), isNotNull(tasks.dueDate), lt(tasks.dueDate, today));
+    return {
+      total: db.select({ n: count() }).from(tasks).where(overdue).get()?.n ?? 0,
+      items: db
+        .select({ taskId: tasks.id, title: tasks.title, dueDate: tasks.dueDate, agentName: agents.name })
+        .from(tasks)
+        .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+        .where(overdue)
+        .orderBy(asc(tasks.dueDate), asc(tasks.id))
+        .limit(listMax)
+        .all()
+        .map((o) => ({ ...o, dueDate: o.dueDate!, daysOverdue: daysBetween(o.dueDate!, today) })),
     };
   }
 

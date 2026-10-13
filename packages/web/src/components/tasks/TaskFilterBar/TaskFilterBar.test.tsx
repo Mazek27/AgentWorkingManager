@@ -27,6 +27,18 @@ describe('TaskFilterBar priority and sort', () => {
     expect(render({ ...EMPTY_FILTERS, sort: 'priority' })).not.toContain('>Clear filters<');
   });
 
+  it('has a Due select (any by default) and a "Sort: due date" option; a due filter is active', () => {
+    const html = render(EMPTY_FILTERS);
+    expect(trigger(html, 'Due')).toContain('role="combobox"');
+    expect(trigger(html, 'Due')).toContain('Any due date');
+    expect(html).not.toContain('>Clear filters<');
+    const overdue = render({ ...EMPTY_FILTERS, due: 'overdue' });
+    expect(trigger(overdue, 'Due')).toContain('Overdue');
+    expect(overdue).toContain('>Clear filters<');
+    expect(trigger(render({ ...EMPTY_FILTERS, sort: 'due' }), 'Sort')).toContain('Sort: due date');
+    expect(render({ ...EMPTY_FILTERS, sort: 'due' })).not.toContain('>Clear filters<');
+  });
+
   it('hideSort drops the Sort select (the board keeps board order)', () => {
     const html = render(EMPTY_FILTERS, { hideSort: true });
     expect(trigger(html, 'Sort')).toBeUndefined();
@@ -97,5 +109,24 @@ describe('TaskFilterBar status tabs', () => {
     expect(bar({ showReview: true })).toContain('In review 0');
     expect(bar({ counts: { ...tabCounts, in_review: 2 } })).toContain('In review 2');
     expect(bar({ filters: { ...EMPTY_FILTERS, status: 'in_review' } })).toContain('In review 0');
+  });
+});
+
+describe('TaskFilterBar epics', () => {
+  const epics = [{ id: 'e1', title: 'Parent tasks' }];
+  const withEpics = (filters: UiFilters, list = epics) =>
+    renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} epics={list} onChange={() => {}} />);
+
+  it('shows the Epic select and "Epics only" only when the project has epics or the URL names one', () => {
+    const none = render(EMPTY_FILTERS);
+    expect(trigger(none, 'Epic')).toBeUndefined();
+    expect(none).not.toContain('Epics only');
+    const html = withEpics(EMPTY_FILTERS);
+    expect(trigger(html, 'Epic')).toContain('All tasks');
+    expect(html).toContain('Epics only');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'none' }), 'Epic')).toContain('Top-level only');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'e1' }), 'Epic')).toContain('Epic: Parent tasks');
+    expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'gone' }, []), 'Epic')).toContain('Unknown epic');
+    expect(withEpics({ ...EMPTY_FILTERS, epic: true }, [])).toContain('Epics only');
   });
 });
