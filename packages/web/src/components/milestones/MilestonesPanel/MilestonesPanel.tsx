@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { MilestoneWithCounts } from '@awm/shared';
+import type { MilestonePageItem } from '@awm/shared';
 import { MILESTONES_PAGE, useMilestonesPage } from '@/api/queries';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { MilestoneForm } from '@/components/milestones/MilestoneForm';
@@ -27,7 +27,7 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
   }, [milestones.data, milestones.isPlaceholderData]);
 
   return (
-    <EntityListSection<MilestoneWithCounts>
+    <EntityListSection<MilestonePageItem>
       headingId="h-milestones"
       title="Milestones"
       className="min-w-0 max-w-[860px]"

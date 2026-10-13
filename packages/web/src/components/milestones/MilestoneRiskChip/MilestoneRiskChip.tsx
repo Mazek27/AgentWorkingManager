@@ -1,4 +1,4 @@
-import type { MilestoneForecast, MilestoneRisk, MilestoneWithCounts } from '@awm/shared';
+import type { MilestoneForecastSummary, MilestoneRisk, MilestoneWithCounts } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 import { forecastSummary, riskDot, riskLabel, riskTone, showsRisk } from '@/lib/projects/forecast';
 
@@ -17,8 +17,11 @@ export function MilestoneRiskBadge({ risk, uncertain, tip }: { risk: MilestoneRi
  * of data); the tooltip has the ETA against the due date. Only milestones with a due date and open work get one; the
  * row fetches the forecast and passes it in.
  */
-export function MilestoneRiskChip({ milestone, forecast }: { milestone: MilestoneWithCounts; forecast?: MilestoneForecast }) {
+export function MilestoneRiskChip({ milestone, forecast }: { milestone: MilestoneWithCounts; forecast?: MilestoneForecastSummary | null }) {
   const wanted = milestone.dueDate !== null && milestone.taskCounts.done < milestone.taskCounts.total;
-  if (!wanted || !forecast || !showsRisk(forecast)) return null;
-  return <MilestoneRiskBadge risk={forecast.risk} uncertain={forecast.uncertain} tip={forecastSummary(forecast)} />;
+  if (!wanted || !forecast) return null;
+  const { total, done } = milestone.taskCounts;
+  const facts = { dueDate: milestone.dueDate, open: total - done, etaDate: forecast.etaDate, uncertain: forecast.uncertain };
+  if (!showsRisk(facts)) return null;
+  return <MilestoneRiskBadge risk={forecast.risk} uncertain={forecast.uncertain} tip={forecastSummary(facts)} />;
 }

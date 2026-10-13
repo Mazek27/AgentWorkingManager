@@ -266,7 +266,20 @@ export function createMilestonesService(
         .offset(query.offset)
         .all();
       const counts = rows.length > 0 ? countsOf(projectId) : new Map<string, MilestoneTaskCounts>();
-      return { items: rows.map((m) => ({ ...m, taskCounts: counts.get(m.id) ?? emptyCounts() })), total };
+      const nowMs = Date.now();
+      return {
+        items: rows.map((m) => {
+          const taskCounts = counts.get(m.id) ?? emptyCounts();
+          // Forecast only for milestones that show a risk chip: due date and open work.
+          let forecast: MilestoneForecastSummary | null = null;
+          if (m.dueDate !== null && taskCounts.done < taskCounts.total) {
+            const { etaDate, risk, uncertain } = forecastOf(m, nowMs);
+            forecast = { etaDate, risk, uncertain };
+          }
+          return { ...m, taskCounts, forecast };
+        }),
+        total,
+      };
     },
     /** Burn-down + ETA + risk of one milestone; NotFoundError for an unknown id. */
     forecast: (id: string, nowMs: number = Date.now()): MilestoneForecast => forecastOf(mustGet(id), nowMs),
