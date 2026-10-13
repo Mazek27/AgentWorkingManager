@@ -114,7 +114,17 @@ export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: s
 export interface DigestDeliveryData {
   since: string;
   until: string;
-  counts: { closed: number; opened: number; blocked: number; openQuestions: number; orphaned: number; inReview: number; overdue: number };
+  /** `reviewFindings` = the board review's total (0 when the project has no review settings). */
+  counts: {
+    closed: number;
+    opened: number;
+    blocked: number;
+    openQuestions: number;
+    orphaned: number;
+    inReview: number;
+    overdue: number;
+    reviewFindings: number;
+  };
   markdown: string;
 }
 
