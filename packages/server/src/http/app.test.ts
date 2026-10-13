@@ -90,6 +90,23 @@ describe('REST', () => {
     expect(((await patched.json()) as { description: string }).description).toBe('hi');
   });
 
+  it('dueDate: create and PATCH round-trip it, a bad date is 400, null clears', async () => {
+    const p = await createProject();
+    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'D', dueDate: '2026-10-20' }));
+    expect(created.status).toBe(201);
+    const task = (await created.json()) as { id: string; dueDate: string | null };
+    expect(task.dueDate).toBe('2026-10-20');
+    for (const bad of ['2026-02-30', 'abc', '2026-10-20T00:00:00Z']) {
+      expect((await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: bad }))).status).toBe(400);
+    }
+    const patched = await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: '2026-11-01' }));
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { dueDate: string | null }).dueDate).toBe('2026-11-01');
+    const cleared = await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: null }));
+    expect(((await cleared.json()) as { dueDate: string | null }).dueDate).toBeNull();
+    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'E', dueDate: 'soon' }))).status).toBe(400);
+  });
+
   it('task lifecycle: create with subtasks, promote parent, note, activity, delete', async () => {
     const p = await createProject();
     const created = await app.request(
@@ -527,6 +544,50 @@ describe('task dependencies over REST', () => {
     const ui = await app.request(`/api/tasks/${b.id}`, json('PATCH', { status: 'in_progress' }));
     expect(ui.status).toBe(200);
     expect(await ui.json()).toMatchObject({ status: 'in_progress', isReady: false });
+  });
+});
+
+describe('task relations over REST', () => {
+  type Result = { taskId: string; relations: Array<{ id: string; relation: string }>; added: number; removed: number; closed: boolean };
+
+  it('POST links, GET task / project relations show it, DELETE unlinks', async () => {
+    const p = await createProject();
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const b = services.tasks.create({ projectId: p.id, title: 'B' });
+    const res = await app.request(`/api/tasks/${a.id}/relations`, json('POST', { kind: 'duplicates', targets: [b.id], close: true }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ taskId: a.id, added: 1, removed: 0, closed: true, relations: [{ id: b.id, relation: 'duplicates' }] });
+    const detail = (await (await app.request(`/api/tasks/${b.id}`)).json()) as { relations: Result['relations'] };
+    expect(detail.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'duplicatedBy']]);
+    const edges = await app.request(`/api/projects/${p.id}/relations`);
+    expect(await edges.json()).toMatchObject([{ taskId: a.id, relatedTaskId: b.id, kind: 'duplicates' }]);
+
+    const del = await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' });
+    expect(del.status).toBe(200);
+    expect(await del.json()).toMatchObject({ taskId: b.id, relations: [], removed: 1 });
+    const again = (await (await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' })).json()) as Result;
+    expect(again.removed).toBe(0);
+  });
+
+  it('400 invalid body, 404 unknown task / project, 409 self and kind conflict', async () => {
+    const p = await createProject();
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const b = services.tasks.create({ projectId: p.id, title: 'B' });
+    const post = (id: string, body: unknown) => app.request(`/api/tasks/${id}/relations`, json('POST', body));
+    expect((await post(a.id, { kind: 'duplicates', targets: [a.id, b.id] })).status).toBe(400);
+    expect((await post(a.id, { kind: 'relates', targets: [b.id], close: true })).status).toBe(400);
+    const unknown = await post(a.id, { kind: 'relates', targets: ['nope'] });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: 'Task not found: nope' });
+    expect((await app.request(`/api/tasks/nope/relations/${a.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await app.request('/api/projects/nope/relations')).status).toBe(404);
+    const self = await post(a.id, { kind: 'relates', targets: [a.id] });
+    expect(self.status).toBe(409);
+    expect(await self.json()).toEqual({ error: `Task #${a.id} cannot be related to itself` });
+    expect((await post(a.id, { kind: 'relates', targets: [b.id] })).status).toBe(200);
+    const conflict = await post(b.id, { kind: 'duplicates', targets: [a.id] });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: `#${b.id} and #${a.id} are already related (#${b.id} relates to #${a.id}); unlink_tasks first` });
   });
 });
 
@@ -2524,6 +2585,14 @@ describe('saved views over REST', () => {
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['P0']);
   });
 
+  it('stores the board swimlane `group` key; an unknown key is still rejected', async () => {
+    const p = await createProject();
+    const res = await app.request(base(p.id), json('POST', { name: 'Lanes', tab: 'board', query: { group: 'priority' } }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ tab: 'board', query: { group: 'priority' } });
+    expect((await app.request(base(p.id), json('POST', { name: 'Bad', tab: 'board', query: { swimlane: 'x' } }))).status).toBe(400);
+  });
+
   it('PATCH / DELETE of a view under another project is 404', async () => {
     const p = await createProject('one');
     const q = await createProject('two');
@@ -2531,5 +2600,38 @@ describe('saved views over REST', () => {
     expect((await app.request(`${base(q.id)}/${v.id}`, json('PATCH', { name: 'b' }))).status).toBe(404);
     expect((await app.request(`${base(q.id)}/${v.id}`, { method: 'DELETE' })).status).toBe(404);
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
+  });
+});
+
+describe('parent / epic filters over REST', () => {
+  it('filters /tasks and /tasks/page by parent (id, none) and epic', async () => {
+    const { sqlite, db } = openDb(':memory:');
+    const bus = new EventBus();
+    const services = createServices(db, bus);
+    const app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const get = (path: string) => app.request(path, { headers: { host: 'localhost:4000' } });
+    const p = services.projects.create({ name: 'demo' });
+    const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
+    services.tasks.create({ projectId: p.id, title: 'Kid1', parentId: epic.id });
+    const kid2 = services.tasks.create({ projectId: p.id, title: 'Kid2', parentId: epic.id });
+    services.tasks.create({ projectId: p.id, title: 'Solo' });
+    const titles = async (path: string) => ((await (await get(path)).json()) as Array<{ title: string }>).map((t) => t.title);
+    const pageTitles = async (q: string) =>
+      ((await (await get(`/api/projects/${p.id}/tasks/page?${q}`)).json()) as { items: Array<{ title: string }> }).items.map((t) => t.title);
+
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=nope`)).toEqual([]);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Epic', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual(['Epic']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=false`)).toHaveLength(4);
+    expect(await pageTitles(`parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await pageTitles('epic=true')).toEqual(['Epic']);
+
+    // A child restored alone while its parent is trashed counts as top-level; an epic needs live children.
+    services.tasks.delete(epic.id);
+    services.tasks.restore(kid2.id);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Kid2', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual([]);
+    sqlite.close();
   });
 });

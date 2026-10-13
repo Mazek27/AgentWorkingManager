@@ -40,4 +40,17 @@ describe('GraphToolbar', () => {
     }
     expect(legend).toContain('stroke-dasharray="4 2"');
   });
+
+  it('shows the Relations toggle and the legend line only with relations', () => {
+    const none = renderStatic(<GraphToolbar {...props({ onShowRelationsChange: () => {} })} />);
+    expect(none).not.toContain('Relations');
+    expect(none).not.toContain('dashed = related');
+    const html = renderStatic(<GraphToolbar {...props({ hasRelations: true, onShowRelationsChange: () => {} })} />);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Relations</);
+    expect(html).toContain('dashed = related');
+    expect(html).toContain('dotted = duplicate');
+    const off = renderStatic(<GraphToolbar {...props({ hasRelations: true, showRelations: false, onShowRelationsChange: () => {} })} />);
+    expect(off).toMatch(/aria-pressed="false"[^>]*>Relations</);
+    expect(off).not.toContain('dashed = related');
+  });
 });

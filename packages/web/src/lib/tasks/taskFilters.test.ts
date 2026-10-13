@@ -10,6 +10,7 @@ import {
   toPageFilter,
   toSearchParams,
 } from './taskFilters';
+import { localToday } from './dueDate';
 
 describe('taskFilters: milestone', () => {
   it('round-trips the milestone id / none through the URL and the API query', () => {
@@ -40,6 +41,22 @@ describe('taskFilters: paged list', () => {
   });
 });
 
+describe('taskFilters: group', () => {
+  it('group is a URL view option, never sent to the API and not an active filter', () => {
+    expect(parseFilters(new URLSearchParams('')).group).toBe('none');
+    expect(parseFilters(new URLSearchParams('group=bogus')).group).toBe('none');
+    const f = parseFilters(new URLSearchParams('group=priority&status=todo'));
+    expect(f.group).toBe('priority');
+    expect(toSearchParams({ ...EMPTY_FILTERS, group: 'label' }).toString()).toBe('group=label');
+    expect(toSearchParams(EMPTY_FILTERS, new URLSearchParams('group=agent&tab=x')).toString()).toBe('tab=x');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, group: 'agent' })).toBe(false);
+    expect(toApiQuery({ ...EMPTY_FILTERS, group: 'agent' })).toBeUndefined();
+    expect(toPageFilter(f)).toEqual({ status: ['todo'] });
+    expect(clearFiltersPatch()).not.toHaveProperty('group');
+    expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe('group=agent');
+  });
+});
+
 describe('taskFilters: priority and sort', () => {
   it('round-trips the priority list (OR) through the URL and the API query; unknown values are ignored', () => {
     const f = parseFilters(new URLSearchParams('priority=p0,p9,p1,p0'));
@@ -61,6 +78,29 @@ describe('taskFilters: priority and sort', () => {
     expect(toApiQuery({ ...EMPTY_FILTERS, sort: 'priority' })).toBeUndefined();
     expect(toPageFilter(f)).toEqual({ status: ['todo'], sort: 'priority' });
     expect(toPageFilter({ ...EMPTY_FILTERS, priority: ['p1'] })).toEqual({ priority: ['p1'] });
+  });
+});
+
+describe('taskFilters: due date', () => {
+  it('round-trips due through the URL; the API query carries it with the local today; unknown values are ignored', () => {
+    const f = parseFilters(new URLSearchParams('due=overdue'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, due: 'overdue' });
+    expect(parseFilters(new URLSearchParams('due=later')).due).toBe('');
+    expect(parseFilters(new URLSearchParams('due=any')).due).toBe('');
+    expect(hasActiveFilters(f)).toBe(true);
+    expect(toSearchParams(f).toString()).toBe('due=overdue');
+    expect(toApiQuery(f)).toEqual({ due: 'overdue', today: localToday() });
+    expect(taskFilterQueryString(toApiQuery({ ...EMPTY_FILTERS, due: 'none' }))).toBe(`?due=none&today=${localToday()}`);
+    expect(applyFilterPatch(new URLSearchParams('due=soon&sort=due'), clearFiltersPatch()).toString()).toBe('sort=due');
+  });
+
+  it('sort=due is a view option like sort=priority, sent to the paged list', () => {
+    const f = parseFilters(new URLSearchParams('sort=due'));
+    expect(f.sort).toBe('due');
+    expect(hasActiveFilters(f)).toBe(false);
+    expect(toSearchParams(f).toString()).toBe('sort=due');
+    expect(toPageFilter(f)).toEqual({ sort: 'due' });
+    expect(toPageFilter({ ...EMPTY_FILTERS, due: 'soon', sort: 'due' })).toEqual({ due: 'soon', today: localToday(), sort: 'due' });
   });
 });
 
@@ -114,5 +154,24 @@ describe('taskFilters: Clear filters', () => {
     expect(next.get('agent')).toBeNull();
     expect(clearFiltersPatch()).not.toHaveProperty('sort');
     expect(clearFiltersPatch()).not.toHaveProperty('archived');
+  });
+});
+
+describe('taskFilters: epics', () => {
+  it('round-trips parent (id / none) and epic=1 through the URL, the API query and the query string', () => {
+    const f = parseFilters(new URLSearchParams('parent=e1&epic=1'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, parent: 'e1', epic: true });
+    expect(toSearchParams(f).toString()).toBe('parent=e1&epic=1');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, parent: 'none' })).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, epic: true })).toBe(true);
+    expect(toApiQuery(f)).toEqual({ parent: 'e1', epic: true });
+    expect(toPageFilter({ ...EMPTY_FILTERS, parent: 'none' })).toEqual({ parent: 'none' });
+    expect(taskFilterQueryString({ parent: 'none', epic: true })).toBe('?parent=none&epic=true');
+    expect(parseFilters(new URLSearchParams('epic=true')).epic).toBe(false);
+  });
+
+  it('Clear filters resets the epic filters', () => {
+    const next = applyFilterPatch(new URLSearchParams('parent=e1&epic=1&archived=1'), clearFiltersPatch());
+    expect(next.toString()).toBe('archived=1');
   });
 });

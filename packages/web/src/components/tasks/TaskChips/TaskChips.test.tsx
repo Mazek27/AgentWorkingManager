@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { Agent, TaskRef } from '@awm/shared';
+import { addDays, type Agent, type TaskRef } from '@awm/shared';
+import { localToday } from '@/lib/tasks/dueDate';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { TaskChips, type ChipTask } from './TaskChips';
@@ -45,8 +46,11 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   openQuestions: 0,
   prCount: 0,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   labels: [],
+  parentId: null,
+  childCounts: { total: 0, done: 0 },
   ...extra,
 });
 
@@ -56,6 +60,12 @@ const render = (t: ChipTask, opts: { taskIndex?: Map<string, TaskRef>; idleHint?
 describe('TaskChips', () => {
   it('renders nothing for a plain ready task', () => {
     expect(render(task())).toBe('');
+  });
+
+  it('shows the due-date chip for an open task with a due date, never for a done one', () => {
+    const past = addDays(localToday(), -2);
+    expect(render(task({ dueDate: past }))).toContain('2d overdue');
+    expect(render(task({ dueDate: past, status: 'done' }))).not.toContain('overdue');
   });
 
   it('shows the priority badge first for p0 / p1 / p3, nothing for p2', () => {
@@ -198,5 +208,23 @@ describe('TaskChips', () => {
     expect(render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } }))).toBe(
       '',
     );
+  });
+
+  it('shows "Epic d/t" for a task with child tasks', () => {
+    expect(render(task())).not.toContain('Epic');
+    const html = render(task({ childCounts: { total: 5, done: 2 } }));
+    expect(html).toContain('Epic 2/5');
+    expect(html).toContain('data-tip="2 of 5 child tasks done"');
+  });
+
+  it('shows the parent chip only when the parent is in the index', () => {
+    const index = new Map<string, TaskRef>([
+      ['e1', { id: 'e1', title: 'Parent tasks with child progress on the board', status: 'in_progress' }],
+    ]);
+    const html = render(task({ parentId: 'e1' }), { taskIndex: index });
+    expect(html).toContain('↑ Parent tasks with child…');
+    expect(html).toContain('data-tip="Parent task: Parent tasks with child progress on the board"');
+    expect(render(task({ parentId: 'e1' }))).toBe('');
+    expect(render(task({ parentId: 'gone' }), { taskIndex: index })).toBe('');
   });
 });

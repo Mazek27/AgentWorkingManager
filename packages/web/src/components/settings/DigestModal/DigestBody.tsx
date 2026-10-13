@@ -40,8 +40,8 @@ export function DigestBody({ projectId, projectName }: { projectId: string; proj
         </FormField>
       </div>
       <p className="text-xs text-muted">
-        Closed, opened and per-agent activity within the range (UTC days, both inclusive); blocked, open questions and
-        orphaned tasks are the board&apos;s state right now. Without dates: the last 7 days.
+        Closed, opened and per-agent activity within the range (UTC days, both inclusive); blocked, open questions,
+        orphaned and overdue tasks are the board&apos;s state right now. Without dates: the last 7 days.
       </p>
 
       <div className="flex items-center justify-between gap-2">
