@@ -5,7 +5,7 @@ import { useAcceptInvite, useInvitePreview } from '@/api/queries';
 import { loginUrl } from '@/lib/agents/users';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
-import { InviteAcceptView } from '@/components/invites/InviteAcceptForm';
+import { InviteAcceptView, InviteInvalid } from '@/components/invites/InviteAcceptForm';
 
 /** `/invite/:token`: public accept page (outside the auth gate). Accepting sets the login cookie, then loads the board. */
 export function InvitePage() {
@@ -26,13 +26,7 @@ export function InvitePage() {
   if (preview.isPending) body = <Loading />;
   else if (preview.error) {
     const gone = preview.error instanceof ApiError && preview.error.status === 404;
-    body = gone ? (
-      <p role="alert" className="w-full max-w-[440px] text-sm text-red-text">
-        This invite link is not valid.
-      </p>
-    ) : (
-      <MutationError error={preview.error} />
-    );
+    body = gone ? <InviteInvalid /> : <MutationError error={preview.error} />;
   } else {
     body = (
       <InviteAcceptView

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 /**
  * One Inbox row (a `Link` to its `?question=` deep link). Line 1: asker state dot, bold agent name (`→ user` when
  * addressed), "asked <age>" (answered tab: "answered <age>") and the `agent idle` / `agent stale` Alert chip. Line 2:
- * the question (13.5px, 600). Line 3: mono task key, task title, project name (muted) and the Meta `answer may be moot`
+ * the question (13.5px, 600). Line 3, one line: mono task key, task title (truncated), project name (muted) and the Meta `answer may be moot`
  * for a stale asker. The schema has no question `kind`, so no kind chip. The selected row is white with the inset
  * accent bar and `aria-current`.
  */
@@ -65,11 +65,11 @@ export function QuestionListRow({
         )}
       </span>
       <span className="break-words text-[13.5px] font-semibold">{question.question}</span>
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fg-body">
-        {task?.key && <span className="shrink-0 font-mono text-xs text-muted">{task.key}</span>}
-        {task && <span className="min-w-0 break-words">{task.title}</span>}
-        <span className="text-xs text-muted">{question.projectName}</span>
-        {answerMayBeMoot(askerState) && <Badge>answer may be moot</Badge>}
+      <span className="flex min-w-0 items-center gap-2 text-xs text-fg-body">
+        {task?.key && <span className="shrink-0 font-mono text-[11px] text-muted">{task.key}</span>}
+        {task && <span className="min-w-0 truncate">{task.title}</span>}
+        <span className="max-w-[40%] shrink-0 truncate text-muted">{question.projectName}</span>
+        {answerMayBeMoot(askerState) && <Badge className="shrink-0">answer may be moot</Badge>}
       </span>
     </Link>
   );

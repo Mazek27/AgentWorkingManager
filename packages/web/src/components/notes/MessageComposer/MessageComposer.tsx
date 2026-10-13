@@ -62,7 +62,7 @@ export function MessageComposer({ agents, now, text, onTextChange, to, onToChang
           onChange={(e) => onTextChange(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <Button type="submit" variant="primary" disabled={disabled}>
+        <Button type="submit" size="sm" variant="primary" disabled={disabled}>
           {pending ? 'Sending...' : 'Send'}
         </Button>
       </div>

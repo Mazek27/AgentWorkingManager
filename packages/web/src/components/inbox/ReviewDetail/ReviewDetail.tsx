@@ -17,7 +17,7 @@ export function ReviewDetail({ taskId, projectId, onResolved }: { taskId: string
   const t = task.data;
   return (
     <section aria-label="Selected task in review" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
-      <div className="flex w-full max-w-[720px] flex-col gap-4">
+      <div className="flex w-full max-w-[640px] flex-col gap-4">
         {task.isPending && <Loading />}
         <MutationError error={task.error} />
         {t && (

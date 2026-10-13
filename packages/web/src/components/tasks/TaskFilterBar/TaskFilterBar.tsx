@@ -30,8 +30,8 @@ import { Tip } from '@/components/ui/Tooltip';
 type StatusTab = 'all' | Status;
 const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'in_review', 'done'];
 
-/** Filter-bar select (`padding 7px 10px; 13px`, spec 1.5): native-select width, at most 192px. */
-const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
+/** Filter-bar select (`padding 7px 10px; 13px`, spec 1.5): as wide as the selected label (V03), at most 224px. */
+const FILTER_SELECT = 'w-auto max-w-56 cursor-pointer';
 /**
  * The date inputs: 13px text at the regular input padding (the `px-2 py-1.5` they once listed never applied:
  * the base `px-2.5 py-2` came later in the CSS).
@@ -188,12 +188,12 @@ export function TaskFilterBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
         {!hideAgent && (
           <Select
             aria-label="Agent"
             size="sm"
             className={FILTER_SELECT}
+            fit="content"
             value={filters.agent}
             onValueChange={(agent) => onChange({ agent })}
             options={agentOptions}
@@ -204,6 +204,7 @@ export function TaskFilterBar({
             aria-label="Milestone"
             size="sm"
             className={FILTER_SELECT}
+            fit="content"
             value={filters.milestone}
             onValueChange={(milestone) => onChange({ milestone })}
             options={milestoneOptions}
@@ -225,6 +226,7 @@ export function TaskFilterBar({
             aria-label="Epic"
             size="sm"
             className={FILTER_SELECT}
+            fit="content"
             value={filters.parent}
             onValueChange={(parent) => onChange({ parent })}
             options={epicOptions}
@@ -256,57 +258,63 @@ export function TaskFilterBar({
           aria-label="Due"
           size="sm"
           className={FILTER_SELECT}
+          fit="content"
           value={filters.due}
           onValueChange={(due) => onChange({ due })}
           options={DUE_OPTIONS}
         />
+        {!hideSort && (
+          <Select
+            aria-label="Sort"
+            size="sm"
+            className={FILTER_SELECT}
+            fit="content"
+            value={filters.sort}
+            onValueChange={(sort) => onChange({ sort })}
+            options={sortOptions(fields)}
+          />
+        )}
+        {!hideSearch && <SearchBox value={filters.q} onChange={onChange} />}
         {(agents.some((a) => a.role) || filters.role) && (
           <Select
             aria-label="Role"
             size="sm"
             className={FILTER_SELECT}
+            fit="content"
             value={filters.role}
             onValueChange={(role) => onChange({ role })}
             options={ROLE_FILTER_OPTIONS}
           />
         )}
         <FieldFilters fields={fields} clauses={filters.fields} onChange={onChange} />
-        {!hideSort && (
-          <Select
-            aria-label="Sort"
-            size="sm"
-            className={FILTER_SELECT}
-            value={filters.sort}
-            onValueChange={(sort) => onChange({ sort })}
-            options={sortOptions(fields)}
-          />
-        )}
-        <Label variant="inline">
-          Updated
-          <Input
-            size="sm"
-            inline
-            type="date"
-            aria-label="Updated from"
-            className={DATE_INPUT}
-            value={filters.from}
-            max={filters.to || undefined}
-            onChange={(e) => onChange({ from: e.target.value })}
-          />
-        </Label>
-        <Label variant="inline">
-          to
-          <Input
-            size="sm"
-            inline
-            type="date"
-            aria-label="Updated to"
-            className={DATE_INPUT}
-            value={filters.to}
-            min={filters.from || undefined}
-            onChange={(e) => onChange({ to: e.target.value })}
-          />
-        </Label>
+        <span className="inline-flex items-center gap-2">
+          <Label variant="inline">
+            Updated
+            <Input
+              size="sm"
+              inline
+              type="date"
+              aria-label="Updated from"
+              className={DATE_INPUT}
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(e) => onChange({ from: e.target.value })}
+            />
+          </Label>
+          <Label variant="inline">
+            to
+            <Input
+              size="sm"
+              inline
+              type="date"
+              aria-label="Updated to"
+              className={DATE_INPUT}
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(e) => onChange({ to: e.target.value })}
+            />
+          </Label>
+        </span>
         {active && <Button onClick={() => onChange(clearFiltersPatch())}>Clear filters</Button>}
       </div>
     </div>
