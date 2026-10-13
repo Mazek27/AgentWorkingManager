@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ActivityHint, ServerEvent } from '@awm/shared';
 import {
+  NOTIFY_KIND_META,
+  NotificationSettingsSchema,
+  ProjectNotificationOverrideSchema,
+  defaultNotificationSettings,
+  effectiveNotificationSetting,
+  notificationFromActivity,
+  parseStoredNotificationSettings,
+} from '@awm/shared';
+import type { Activity, ActivityHint, InAppNotification, ServerEvent } from '@awm/shared';
+import {
+  BROWSER_NOTIFY_KINDS,
   DEFAULT_PREFS,
+  NOTIFY_KINDS,
   MERGED_ITEMS_MAX,
   NOTIFY_PREFS_KEY,
   classify,
@@ -9,6 +20,10 @@ import {
   loadPrefs,
   mergeSpecs,
   notifySupport,
+  notificationTag,
+  shouldShowRouted,
+  specFromNotification,
+  takeNewNotifications,
   parsePrefs,
   savePrefs,
   shouldShow,
@@ -92,6 +107,113 @@ describe('classify', () => {
     expect(classify({ type: 'task.changed', projectId: 'p1', taskId: 't1' })).toBeNull();
     expect(classify(ev({ type: 'note.added' }))).toBeNull();
   });
+
+  it('router-only statusChanged (task -> todo / in_progress) is never classified on the browser path', () => {
+    expect(classify(ev({ type: 'task.status_changed', from: 'todo', status: 'in_progress', title: 'T' }))).toBeNull();
+    expect(classify(ev({ type: 'task.status_changed', from: 'blocked', status: 'todo', title: 'T' }))).toBeNull();
+    expect(BROWSER_NOTIFY_KINDS).not.toContain('statusChanged');
+    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged'));
+  });
+});
+
+describe('notificationFromActivity (router path)', () => {
+  const row = (over: Partial<Activity> & Pick<Activity, 'type'>): Activity => ({
+    id: 'a1',
+    projectId: 'p1',
+    taskId: 't1',
+    subtaskId: null,
+    agentId: 'ag',
+    agentName: 'claude',
+    userId: null,
+    userName: null,
+    payload: {},
+    createdAt: '2026-10-13T00:00:00.000Z',
+    ...over,
+  });
+
+  it('matches classify for the existing kinds (same text, tag and url)', () => {
+    const draft = notificationFromActivity(row({ type: 'task.status_changed', payload: { from: 'in_progress', to: 'blocked' } }), {
+      taskTitle: 'Fix login',
+      projectName: 'AWM',
+    });
+    const spec = classify(ev({ type: 'task.status_changed', from: 'in_progress', status: 'blocked', title: 'Fix login' }), { projectName: 'AWM' });
+    expect(draft).toEqual({ kind: 'blocked', title: spec?.title, body: spec?.body, tag: spec?.tag, url: spec?.url, status: 'blocked' });
+  });
+
+  it('includes router-only statusChanged and UI changes (actor = the user, else none)', () => {
+    expect(
+      notificationFromActivity(
+        row({ type: 'task.status_changed', agentId: null, agentName: null, userId: 'u1', userName: 'Karol', payload: { from: 'todo', to: 'in_progress' } }),
+        { taskTitle: 'T' },
+      ),
+    ).toEqual({ kind: 'statusChanged', title: 'Status changed', body: 'T -> In progress\nby Karol', tag: 'awm-a1', url: '/projects/p1/tasks/t1', status: 'in_progress' });
+    expect(
+      notificationFromActivity(row({ type: 'task.status_changed', agentId: null, agentName: null, payload: { to: 'done' } }), { taskTitle: 'T' })?.body,
+    ).toBe('T');
+    expect(notificationFromActivity(row({ type: 'subtask.status_changed', payload: { to: 'in_progress' } }))).toBeNull();
+  });
+
+  it('question.asked to a user carries directUserIds; agent.registered needs isNew; other rows give null', () => {
+    const asked = notificationFromActivity(row({ type: 'question.asked', payload: { question: 'Which DB?', toUserId: 'u2' } }), { taskTitle: 'T' });
+    expect(asked).toMatchObject({ kind: 'needsInput', body: 'T: Which DB?\nasked by claude', directUserIds: ['u2'] });
+    expect(notificationFromActivity(row({ type: 'question.asked', payload: { question: 'Q' } }))).not.toHaveProperty('directUserIds');
+    expect(notificationFromActivity(row({ type: 'agent.registered', taskId: null }), { isNew: false })).toBeNull();
+    expect(notificationFromActivity(row({ type: 'agent.registered', taskId: null }), { isNew: true })).toMatchObject({
+      kind: 'agentRegistered',
+      body: 'claude joined',
+      url: '/projects/p1',
+    });
+    expect(notificationFromActivity(row({ type: 'note.added' }))).toBeNull();
+  });
+});
+
+describe('notification settings', () => {
+  it('effectiveNotificationSetting: override entry > global entry > default, per kind; muted from the override', () => {
+    expect(effectiveNotificationSetting('blocked')).toEqual({ channels: ['inApp', 'push'], scope: 'watched', muted: false });
+    const global = { kinds: { blocked: { channels: ['webhook' as const], scope: 'all' as const }, done: { channels: [] } } };
+    expect(effectiveNotificationSetting('blocked', global)).toEqual({ channels: ['webhook'], scope: 'all', muted: false });
+    // An entry without scope falls back to the default scope, not to the global entry's.
+    expect(effectiveNotificationSetting('done', global)).toEqual({ channels: [], scope: 'watched', muted: false });
+    const override = { kinds: { blocked: { channels: ['inApp' as const] } }, muted: true };
+    expect(effectiveNotificationSetting('blocked', global, override)).toEqual({ channels: ['inApp'], scope: 'watched', muted: true });
+    // A kind the override leaves out keeps the global entry.
+    expect(effectiveNotificationSetting('done', global, override)).toMatchObject({ channels: [], muted: true });
+    // Project-level kinds always resolve to scope all.
+    expect(effectiveNotificationSetting('agentStale', { kinds: { agentStale: { channels: ['inApp'], scope: 'watched' } } })).toEqual({
+      channels: ['inApp'],
+      scope: 'all',
+      muted: false,
+    });
+  });
+
+  it('every kind has meta; defaults document lists every kind', () => {
+    expect(Object.keys(NOTIFY_KIND_META).sort()).toEqual([...NOTIFY_KINDS].sort());
+    const defaults = defaultNotificationSettings();
+    expect(Object.keys(defaults.kinds).sort()).toEqual([...NOTIFY_KINDS].sort());
+    expect(defaults.kinds.agentRegistered).toEqual({ channels: [] });
+    expect(NotificationSettingsSchema.parse(defaults)).toEqual(defaults);
+  });
+
+  it('parseStoredNotificationSettings is lenient: drops unknown kinds / channels / scopes, never throws', () => {
+    expect(parseStoredNotificationSettings('{nope')).toEqual({ kinds: {}, muted: false });
+    expect(parseStoredNotificationSettings(null)).toEqual({ kinds: {}, muted: false });
+    const stored = JSON.stringify({
+      kinds: {
+        blocked: { channels: ['push', 'email', 'push'], scope: 'everything' },
+        mentioned: { channels: ['inApp'] },
+        done: 'x',
+        inReview: { channels: ['inApp'], scope: 'all' },
+      },
+      muted: true,
+    });
+    expect(parseStoredNotificationSettings(stored)).toEqual({
+      kinds: { blocked: { channels: ['push'] }, inReview: { channels: ['inApp'], scope: 'all' } },
+      muted: true,
+    });
+    // The strict input schema rejects what the lenient reader drops.
+    expect(NotificationSettingsSchema.safeParse({ kinds: { mentioned: { channels: [] } } }).success).toBe(false);
+    expect(ProjectNotificationOverrideSchema.parse({ kinds: {} })).toEqual({ kinds: {}, muted: false });
+  });
 });
 
 describe('prefs', () => {
@@ -103,7 +225,16 @@ describe('prefs', () => {
   it('defaults: off, background-only, no sound, orphaned / stale off', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(DEFAULT_PREFS).toMatchObject({ enabled: false, onlyWhenHidden: true, sound: false });
-    expect(DEFAULT_PREFS.kinds).toEqual({ needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false });
+    expect(DEFAULT_PREFS.kinds).toEqual({
+      needsInput: true,
+      blocked: true,
+      done: true,
+      inReview: true,
+      agentRegistered: true,
+      orphaned: false,
+      agentStale: false,
+      statusChanged: false,
+    });
   });
 
   it('corrupted JSON or wrong shapes fall back to defaults; unknown keys dropped; missing keys defaulted', () => {
@@ -195,5 +326,54 @@ describe('coalescing', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('routed notifications (signed in)', () => {
+  const row = (id: string, extra: Partial<InAppNotification> = {}): InAppNotification => ({
+    id,
+    projectId: 'p1',
+    taskId: 't1',
+    subtaskId: null,
+    activityId: `act-${id}`,
+    kind: 'blocked',
+    reason: 'watching',
+    title: 'Task blocked',
+    body: 'Fix login\nby Ola',
+    url: '/projects/p1/tasks/t1',
+    actorName: 'Ola',
+    createdAt: '2026-10-13T10:00:00.000Z',
+    readAt: null,
+    ...extra,
+  });
+
+  it('shouldShowRouted ignores the local kinds but honours enabled, permission and onlyWhenHidden', () => {
+    const base = { ...DEFAULT_PREFS, enabled: true, kinds: { ...DEFAULT_PREFS.kinds, blocked: false } };
+    expect(shouldShowRouted(base, { support: 'granted', background: true })).toBe(true);
+    expect(shouldShowRouted(base, { support: 'granted', background: false })).toBe(false);
+    expect(shouldShowRouted({ ...base, onlyWhenHidden: false }, { support: 'granted', background: false })).toBe(true);
+    expect(shouldShowRouted({ ...base, enabled: false }, { support: 'granted', background: true })).toBe(false);
+    expect(shouldShowRouted(base, { support: 'default', background: true })).toBe(false);
+  });
+
+  it('the tag matches Web Push (awm-<activityId>, the row id without an activity)', () => {
+    expect(notificationTag(row('n1'))).toBe('awm-act-n1');
+    expect(notificationTag(row('n2', { activityId: null }))).toBe('awm-n2');
+    expect(specFromNotification(row('n1'))).toMatchObject({
+      kind: 'blocked',
+      tag: 'awm-act-n1',
+      url: '/projects/p1/tasks/t1',
+      groupKey: 'blocked|t1',
+      item: 'Fix login',
+    });
+    expect(specFromNotification(row('n3', { taskId: null })).groupKey).toBe('blocked|p1');
+  });
+
+  it('takeNewNotifications returns unread, unseen rows oldest first and remembers every row', () => {
+    const seen = new Set<string>(['old']);
+    const rows = [row('c'), row('b', { readAt: '2026-10-13T10:01:00.000Z' }), row('a'), row('old')];
+    expect(takeNewNotifications(rows, seen).map((r) => r.id)).toEqual(['a', 'c']);
+    expect([...seen].sort()).toEqual(['a', 'b', 'c', 'old']);
+    expect(takeNewNotifications(rows, seen)).toEqual([]);
   });
 });

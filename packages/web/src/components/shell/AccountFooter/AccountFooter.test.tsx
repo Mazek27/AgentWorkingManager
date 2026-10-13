@@ -18,6 +18,7 @@ describe('AccountFooter', () => {
     expect(html).toContain('Ola');
     expect(html).toContain('Viewer');
     expect(html).toContain('Sign out');
+    expect(html).toMatch(/<a[^>]*href="\/settings\/notifications"[^>]*>Notifications<\/a>/);
   });
 
   it('renders nothing when anonymous', () => {

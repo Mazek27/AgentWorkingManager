@@ -274,6 +274,14 @@ describe('named users', () => {
     // A push subscription is the viewer's own browser setting: not 403.
     const push = await app.request('/api/push/unsubscribe', { method: 'POST', ...json({ endpoint: 'https://push.example/x' }, v) });
     expect(push.status).toBe(204);
+    // So is watching a task (and the /api/me notification routes): not 403.
+    const { project } = services.agents.register({ name: 'bot', project: 'demo' });
+    const task = services.tasks.create({ projectId: project.id, title: 't' });
+    const watch = await app.request(`/api/tasks/${task.id}/watch`, { method: 'PUT', headers: v });
+    expect(watch.status).toBe(200);
+    expect(await watch.json()).toMatchObject({ count: 1, watching: true });
+    expect((await app.request(`/api/tasks/${task.id}/watch`, { method: 'DELETE', headers: v })).status).toBe(200);
+    expect((await app.request(`/api/tasks/${task.id}`, { method: 'PATCH', ...json({ title: 'x' }, v) })).status).toBe(403);
 
     services.users.update(member.user.id, { active: false });
     expect((await app.request('/api/projects', { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(401);
