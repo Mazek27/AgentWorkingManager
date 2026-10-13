@@ -10,7 +10,7 @@ describe('TaskSection', () => {
       </TaskSection>,
     );
     expect(html).toBe(
-      '<section aria-labelledby="x-heading" class="flex flex-col gap-2.5"><h2 id="x-heading" class="text-base font-semibold">Files and commits</h2><p>body</p></section>',
+      '<section aria-labelledby="x-heading" class="flex flex-col gap-2"><h2 id="x-heading" class="text-base font-semibold">Files and commits</h2><p>body</p></section>',
     );
   });
 

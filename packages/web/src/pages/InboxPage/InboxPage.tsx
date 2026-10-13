@@ -4,6 +4,7 @@ import { useAgents, useMe, useOverview, useProjects, useQuestionsAcross, type Qu
 import { useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
+import { Counter } from '@/components/ui/Counter';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
@@ -94,7 +95,7 @@ export function InboxPage() {
 
 
   const questionsView = (
-    <div className={signedIn ? 'flex flex-wrap' : '-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen'}>
+    <div className={signedIn ? 'flex flex-1 flex-wrap' : '-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen'}>
       <QuestionList
         tab={tab}
         onTab={setTab}
@@ -149,7 +150,7 @@ export function InboxPage() {
           <ReviewDetail key={selectedReview.id} taskId={selectedReview.id} projectId={selectedReview.projectId} onResolved={advanceReview} />
         ) : (
           <section aria-label="Selected task in review" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
-            <div className="w-full max-w-[720px]">
+            <div className="w-full max-w-[640px]">
               <EmptyState
                 title="Nothing to review"
                 description="Tasks that agents finish with In review (projects with the review gate) land here; approve them or send them back."
@@ -170,7 +171,7 @@ export function InboxPage() {
       ) : (
         <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
           {!questions.isPending && !questions.error && (
-            <div className="w-full max-w-[720px]">
+            <div className="w-full max-w-[640px]">
               <EmptyState
                 title={tab === 'open' ? 'Nothing waiting for you' : 'No answered questions yet'}
                 description={
@@ -189,14 +190,20 @@ export function InboxPage() {
   // Anonymous viewers keep the two-pane question inbox as it was: no tab strip, no notifications.
   if (!signedIn) return questionsView;
   return (
-    <div className="-mx-4 -my-5 md:-mx-7 md:-my-6 md:min-h-screen">
+    <div className="-mx-4 -my-5 flex flex-col md:-mx-7 md:-my-6 md:min-h-screen">
       <Tabs value={view} onValueChange={(v) => setView(v === 'notifications' ? 'notifications' : 'questions')} className="px-5 pt-5 md:px-8">
-        <TabsList variant="underline" aria-label="Inbox">
+        <TabsList variant="underline" aria-label="Inbox" className="mb-0 border-b border-line">
           <TabsTrigger variant="underline" value="questions">
             Questions
           </TabsTrigger>
-          <TabsTrigger variant="underline" value="notifications">
-            {unreadNotifications > 0 ? `Notifications · ${unreadNotifications}` : 'Notifications'}
+          <TabsTrigger variant="underline" value="notifications" className="inline-flex items-center gap-2">
+            Notifications
+            {unreadNotifications > 0 && (
+              <>
+                {' '}
+                <Counter count={unreadNotifications} />
+              </>
+            )}
           </TabsTrigger>
         </TabsList>
       </Tabs>

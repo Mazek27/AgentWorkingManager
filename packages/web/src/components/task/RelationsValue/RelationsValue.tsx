@@ -42,7 +42,7 @@ export function RelationsValue({
     ...(isDuplicate ? [] : [{ value: 'duplicates', label: 'Duplicate of…' }]),
   ];
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1">
+    <div className="flex min-w-0 flex-row flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {relations.length === 0 && <span className="text-muted">none</span>}
       {relations.map((r) => (
         <span key={r.id} className="flex min-w-0 items-center gap-1.5">

@@ -27,8 +27,8 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
     <TaskSection
       headingId="subtasks-heading"
       title="Subtasks"
-      headerClassName="flex-nowrap gap-4"
-      actions={total > 0 ? <ProgressBar counts={task.subtaskCounts} className="w-[200px]" /> : null}
+      headerClassName="flex-nowrap justify-start gap-3"
+      actions={total > 0 ? <ProgressBar counts={task.subtaskCounts} className="w-[200px] flex-row-reverse" /> : null}
     >
       <Card className="overflow-hidden">
         {task.subtasks.length === 0 ? (

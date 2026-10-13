@@ -36,6 +36,8 @@ export interface GraphNodeCardProps {
   onHandlePointerDown?: (id: string, e: PointerEvent<HTMLElement>) => void;
   /** The prerequisite picked with the keyboard (Enter on a handle): the node then picks the dependent instead of navigating. */
   pickFrom?: string | null;
+  /** The picked prerequisite's task key (read out instead of its id). */
+  pickFromKey?: string | null;
   /** Enter / Space on the handle, or activating the node while `pickFrom` is set (the page's keyboard connect). */
   onPick?: (id: string) => void;
 }
@@ -50,7 +52,7 @@ export interface GraphNodeCardProps {
  * this task as the prerequisite, then Enter on another node picks the dependent). `data-node-id` on the outer box is
  * what a drag's drop lookup finds (`nodeIdAt`); `data-critical` marks the critical path.
  */
-function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, onPick }: GraphNodeCardProps) {
+function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: GraphNodeCardProps) {
   const { task, critical, hiddenEdges } = node;
   const href = taskHref(task);
   const onLinkClick = useLinkClickHandler(href);
@@ -99,7 +101,7 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
       <a
         href={href}
         onClick={onClick}
-        aria-label={picking ? `${label}, ${pickLabel(pickFrom)}` : label}
+        aria-label={picking ? `${label}, ${pickLabel(pickFrom, pickFromKey)}` : label}
         className={cardVariants({
           radius: 'board',
           className: cn(
@@ -132,7 +134,7 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
           role="button"
           tabIndex={0}
           aria-pressed={picked}
-          aria-label={handleKeyLabel(task.id, picked)}
+          aria-label={handleKeyLabel(task.id, picked, task.key)}
           className={cn(
             'absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 cursor-crosshair touch-none rounded-full border-[1.5px] outline-none hover:border-accent hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1',
             picked ? 'border-accent bg-accent' : 'border-muted bg-surface',
