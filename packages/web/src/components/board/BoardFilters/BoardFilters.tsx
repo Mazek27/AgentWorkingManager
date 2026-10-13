@@ -73,11 +73,10 @@ export function BoardFilters({
         <Select
           aria-label="Agent"
           variant="button"
-          className="max-w-[180px] max-md:w-full max-md:max-w-none max-md:flex-1"
           value={filters.agent}
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}
-          className="max-md:max-w-[140px] max-md:shrink-0"
+          className="max-w-[180px] max-md:max-w-[140px] max-md:shrink-0"
         />
         <div className="max-md:hidden">
           <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />

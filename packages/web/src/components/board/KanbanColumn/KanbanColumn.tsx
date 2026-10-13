@@ -16,9 +16,9 @@ export const COLUMN_PREFIX = 'column:';
 export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
 
 /**
- * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
- * an "Archive N" link instead while `archivable` tasks exist), then the cards on a grey `bg-col-bg` container and the optional `footer` (more pages). `wip` (In progress, while the project's WIP limit is on) adds
- * a `n / limit` chip before the count: n = the most in-progress tasks one agent holds, red when above the limit. The whole column is a drop target, so empty columns and the header area accept drops too;
+ * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column adds
+ * an accent "Archive N" link while `archivable` tasks exist), then the cards on a grey `bg-col-bg` container and the optional `footer` (more pages). `wip` (In progress, while the project's WIP limit is on) adds
+ * a `n / limit` chip at the right of the header: n = the most in-progress tasks one agent holds, red when above the limit. The whole column is a drop target, so empty columns and the header area accept drops too;
  * `highlight` outlines it while a dragged card is over it. `onHide` adds an eye-off button at the right end of the header
  * that hides the column (the Board lists hidden columns above the grid to bring them back).
  */
@@ -75,8 +75,9 @@ export function KanbanColumn({
 }
 
 /**
- * A board column's header: the 10px colour square and the name, then (Done with `archivable` tasks) an "Archive N"
- * link, else the optional WIP chip and the count, and the optional eye-off button. Shared by the flat board's
+ * A board column's header: the 10px colour square, the name and the mono count right after it (`·` before the count
+ * below md); on the right (Done with `archivable` tasks) an "Archive N" link, else the optional WIP chip, and the
+ * optional eye-off button. Shared by the flat board's
  * columns and the swimlane header strip.
  */
 export function ColumnHeader({
@@ -102,10 +103,10 @@ export function ColumnHeader({
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Dot tone={STATUS_STYLE[status].dot} square />
         {statusLabel(status)}
+        <span aria-hidden className="-mx-1 font-normal text-muted md:hidden">
+          ·
+        </span>
         <span className="font-mono text-[11px] font-normal text-muted tabular-nums">{count}</span>
-      </span>
-      <span aria-hidden className="-mx-1 text-muted md:hidden">
-        ·
       </span>
       <span className="flex items-center gap-2">
         {archiveLink && (
