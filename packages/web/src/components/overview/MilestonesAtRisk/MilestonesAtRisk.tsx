@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 import type { OverviewMilestone } from '@awm/shared';
-import { Badge } from '@/components/ui/Badge';
+import { MilestoneRiskBadge } from '@/components/milestones/MilestoneRiskChip';
 import { cardVariants } from '@/components/ui/Card';
-import { forecastSummary, riskLabel, riskTone } from '@/lib/projects/forecast';
+import { forecastSummary } from '@/lib/projects/forecast';
 import { projectTabHref } from '@/lib/nav/nav';
 
 /** Section anchor: the "milestones at risk" stat tile links to `#milestones-at-risk`. */
@@ -25,10 +25,7 @@ export function MilestonesAtRisk({ milestones }: { milestones: readonly Overview
             <Link to={projectTabHref(m.projectId, 'milestones')} className="min-w-0 font-semibold hover:underline">
               {m.name}
             </Link>
-            <Badge tone={riskTone(m.risk)} semantic>
-              {riskLabel(m.risk)}
-              {m.uncertain ? ' ?' : ''}
-            </Badge>
+            <MilestoneRiskBadge risk={m.risk} uncertain={m.uncertain} tip={forecastSummary(m)} />
             <span className="text-xs text-muted">
               {m.projectName} · {m.open} open · {forecastSummary(m)}
             </span>
