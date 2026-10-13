@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type SearchHit } from '@awm/shared';
+import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type OverviewTask, type SearchHit } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { paletteGroups } from '@/lib/nav/search';
@@ -61,6 +61,37 @@ describe('PaletteResults task row chips', () => {
     expect(archived).toContain('bg-chip text-fg-body');
     // The chip replaces the `· archived` suffix of the context line.
     expect(archived).not.toContain('AWM · archived');
+  });
+});
+
+describe('PaletteResults alerts and agent rows', () => {
+  it('shows at most one Alert chip (the most urgent), before the State chip', () => {
+    const task = {
+      id: 't1',
+      openQuestions: 1,
+      orphaned: true,
+      dueDate: '2020-01-01',
+      status: 'in_progress',
+      assignedAgent: { name: 'claude-x', lastSeenAt: '2020-01-01T00:00:00Z', staleAt: '2020-01-01T00:00:00Z' },
+    } as unknown as OverviewTask;
+    const html = renderStatic(
+      <PaletteResults groups={paletteGroups([], [hit({})])} alertTasks={new Map([['t1', task]])} activeKey={null} onPick={() => {}} onHover={() => {}} />,
+    );
+    expect(html).toContain('needs input');
+    expect(html).not.toContain('>orphaned<');
+    expect(html).not.toContain('overdue');
+    expect(html.indexOf('needs input')).toBeLessThan(html.indexOf('In progress'));
+    // A hit outside the overview map has no alert.
+    const plain = renderStatic(<PaletteResults groups={paletteGroups([], [hit({})])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+    expect(plain).not.toContain('needs input');
+  });
+
+  it('renders an agent row with its name, dot and state word', () => {
+    const agent = { id: 'a1', name: 'claude-code-cc0d5a', lastSeenAt: new Date().toISOString(), staleAt: null } as Agent;
+    const html = renderStatic(<PaletteResults groups={paletteGroups([], [], [agent])} activeKey="agent:a1" onPick={() => {}} onHover={() => {}} />);
+    expect(html).toContain('aria-label="Agents"');
+    expect(html).toContain(`id="${optionId('agent:a1')}" role="option" aria-selected="true" aria-label="claude-code-cc0d5a"`);
+    expect(html).toContain('>Live</span>');
   });
 });
 
