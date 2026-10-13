@@ -9,6 +9,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'schedules', label: 'Recurring tasks' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'digest', label: 'Project digest' },
+  { id: 'board-review', label: 'Board review' },
   { id: 'github', label: 'GitHub' },
   { id: 'export', label: 'Export and trash' },
 ] as const;

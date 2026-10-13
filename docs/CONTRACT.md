@@ -789,7 +789,7 @@ A periodic report of a project: what was closed and opened, what is blocked, whi
 
 ### Board review
 
-A deterministic review of a project's board (no LLM on the server): heuristics flag work that needs a human's or an agent's attention. Read on demand (`GET /api/projects/:id/review`, MCP `get_board_review`, web: Settings -> Board review and the Overview card), run on its own schedule, and read by the plugin's `awm:board-review` agent, which comments on the flagged tasks and may propose new ones. The server never changes a task for a review.
+A deterministic review of a project's board (no LLM on the server): heuristics flag work that needs a human's or an agent's attention. Read on demand (`GET /api/projects/:id/review`, MCP `get_board_review`, web: Settings -> Board review, `/projects/:id/settings#board-review`), run on its own schedule (the Overview shows a card per project whose last stored run has findings), and read by the plugin's `awm:board-review` agent, which comments on the flagged tasks and may propose new ones. The server never changes a task for a review.
 
 - **`ReviewReport`** `{project: {id, name}, generatedAt, settings: {staleDays, questionDays, minSteps, duplicateThreshold}, counts: {<kind>: n} (every kind), total, findings: {total, items: ReviewFinding[]}}`; items are grouped by kind in `REVIEW_FINDING_KINDS` order, at most `REVIEW_LIMITS.listMax` (20) per kind, while `counts` / `total` count all. **`ReviewFinding`** `{kind, taskId (null for a milestone), milestoneId?, title, detail, ageDays?, otherTaskId?, otherTitle?, score?}` (`title` / `detail` cut to `textMax` 200 chars).
 - **Rules** (live tasks only: archived and deleted ones are ignored; `done` and `in_review` never count as open work):
