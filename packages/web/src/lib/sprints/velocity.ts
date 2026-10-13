@@ -15,6 +15,8 @@ export interface VelocityPoint {
   doneHours: number;
   plannedCount: number;
   doneCount: number;
+  /** set by `simpleVelocitySeries`: the sprint is still running (live numbers) */
+  active?: boolean;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -37,6 +39,25 @@ export function velocitySeries(sprints: readonly SprintWithStats[]): VelocityPoi
         doneCount: c.done,
       };
     });
+}
+
+/** Completed sprints plus the active one (live numbers, last), oldest -> newest, the last 10. */
+export function simpleVelocitySeries(sprints: readonly SprintWithStats[]): VelocityPoint[] {
+  const done: VelocityPoint[] = velocitySeries(sprints).map((p) => ({ ...p, active: false }));
+  const active = sprints.find((s) => s.state === 'active');
+  if (active) {
+    const c = active.stats;
+    done.push({
+      id: active.id,
+      name: active.name,
+      plannedHours: hours(c.estimatedMinutes),
+      doneHours: hours(c.doneMinutes),
+      plannedCount: c.total,
+      doneCount: c.done,
+      active: true,
+    });
+  }
+  return done.slice(-VELOCITY_MAX_SPRINTS);
 }
 
 /** Mean done hours of the last `window` sprints (null for an empty series). */
@@ -74,7 +95,7 @@ const fmt = (n: number) => Math.round(n * 10) / 10;
 
 /** `Sprint 4: 12h done of 15h planned, 5 of 6 tasks`. */
 export function sprintLabel(p: VelocityPoint): string {
-  return `${p.name}: ${formatHours(Math.round(p.doneHours * 60))} done of ${formatHours(Math.round(p.plannedHours * 60))} planned, ${p.doneCount} of ${p.plannedCount} tasks`;
+  return `${p.name}${p.active ? ' (active)' : ''}: ${formatHours(Math.round(p.doneHours * 60))} done of ${formatHours(Math.round(p.plannedHours * 60))} planned, ${p.doneCount} of ${p.plannedCount} tasks`;
 }
 
 /** Two bars per sprint (planned outline, done solid) in one band, y in hours. */
