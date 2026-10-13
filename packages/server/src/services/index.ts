@@ -69,7 +69,7 @@ export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { RelationsService } from './relations.js';
-export type { SearchService } from './search.js';
+export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
 export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
@@ -162,9 +162,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
-  const search = createSearchService(ctx);
   const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
   const embeddings = createEmbeddingsService(ctx, embedConfig, embedDeps);
+  // Looked up per call, so tests can stub `embeddings.embedQuery`.
+  const search = createSearchService(ctx, { embedQuery: (text) => embeddings.embedQuery(text) });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
