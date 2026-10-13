@@ -1,4 +1,4 @@
-import type { DigestService, DueNotificationsService, PrStatusService, SchedulesService } from './services/index.js';
+import type { DigestService, DueNotificationsService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -98,6 +98,23 @@ export function projectDigestJob(digest: Pick<DigestService, 'runDue'>, opts: Di
       for (const f of failed) {
         const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
         onError(`[awm] project digest of ${f.projectId} failed${state}`, f.error);
+      }
+    },
+  };
+}
+
+/** The board-review job: runs the review of every project whose review schedule is due (`review.runDue`). */
+export function projectReviewJob(review: Pick<ReviewService, 'runDue'>, opts: DigestJobOptions = {}): SchedulerJob {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => console.error(message, err));
+  return {
+    name: 'project-review',
+    run(now) {
+      const { ran, failed } = review.runDue(now);
+      if (ran.length > 0) log(`[awm] ran ${ran.length} board review(s)`);
+      for (const f of failed) {
+        const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        onError(`[awm] board review of ${f.projectId} failed${state}`, f.error);
       }
     },
   };
