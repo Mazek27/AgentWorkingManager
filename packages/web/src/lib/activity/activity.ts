@@ -96,6 +96,16 @@ function describe(a: Activity): string {
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
       return `purged ${countLabel(n(p.tasks), 'task')} and ${countLabel(n(p.subtasks), 'subtask')} from the trash`;
     }
+    case 'criterion.added':
+      return `added criterion "${truncate(str(p.text))}"`;
+    case 'criterion.updated': {
+      const changed = Array.isArray(p.changed) ? p.changed : [];
+      const text = `"${truncate(str(p.text))}"`;
+      if (changed.includes('done') && !changed.includes('text')) return `${p.done === true ? 'ticked' : 'unticked'} criterion ${text}`;
+      return `edited criterion ${text}`;
+    }
+    case 'criterion.removed':
+      return `removed criterion "${truncate(str(p.text))}"`;
     case 'note.added':
       return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
     case 'task.claimed':

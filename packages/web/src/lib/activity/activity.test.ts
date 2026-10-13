@@ -222,3 +222,13 @@ describe('describeActivity (time travel)', () => {
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
   });
 });
+
+describe('describeActivity (criteria)', () => {
+  it('describes added, ticked, unticked, edited and removed criteria', () => {
+    expect(describeActivity(row('criterion.added', { text: 'Works' }))).toBe('added criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: true }))).toBe('ticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: false }))).toBe('unticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['text'] }))).toBe('edited criterion "Works"');
+    expect(describeActivity(row('criterion.removed', { text: 'Works' }))).toBe('removed criterion "Works"');
+  });
+});
