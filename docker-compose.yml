@@ -14,6 +14,10 @@ x-awm: &awm
     # Every request reaches the server from the proxy's container IP, so a per-IP limit would be one shared bucket
     # for the whole board. Loopback-only port + no token: nothing to throttle (see CONTRACT "Limits").
     AWM_RATE_LIMIT: "0"
+    # Email channel (CONTRACT "Email"): empty = mail off. Set them in the deploy environment, e.g.
+    # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
+    AWM_SMTP_URL: ${AWM_SMTP_URL:-}
+    AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data

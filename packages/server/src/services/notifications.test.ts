@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ServerEvent } from '@awm/shared';
+import { MAIL_LIMITS, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, runAsUser, type NotificationEvent, type Services } from './index.js';
@@ -194,6 +194,68 @@ describe('notification router: delivery', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     opened.sqlite.exec('DROP TABLE notifications');
     expect(svc.tasks.update(task.id, { status: 'blocked' }, actor).status).toBe('blocked');
+  });
+});
+
+describe('notification router: email channel', () => {
+  interface MailRow {
+    userId: string;
+    toEmail: string;
+    kind: string;
+    projectId: string | null;
+    payload: string;
+    sendAfter: string;
+    createdAt: string;
+  }
+  const mailRows = () =>
+    opened.sqlite
+      .prepare(
+        'SELECT user_id AS userId, to_email AS toEmail, kind, project_id AS projectId, payload, send_after AS sendAfter, created_at AS createdAt FROM mail_deliveries ORDER BY rowid',
+      )
+      .all() as MailRow[];
+
+  it('is not registered while mail is off: email settings stay, no mail rows', () => {
+    const { project, ola, task } = setup();
+    svc.users.update(ola.id, { email: 'ola@example.com' });
+    svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: ['inApp', 'email'], scope: 'all' } } });
+    expect(svc.notifications.notify(event(project.id, task.id))).toMatchObject([{ userId: ola.id, channels: ['inApp', 'email'] }]);
+    expect(feedOf(ola.id)).toHaveLength(1);
+    expect(mailRows()).toEqual([]);
+  });
+
+  it('with mail on: one row per recipient with an address (batched, needsInput immediate), others skipped', () => {
+    opened.sqlite.close();
+    opened = openDb(':memory:');
+    svc = createServices(opened.db, new EventBus(), { mail: { enabled: true } });
+    expect(() => svc.notifications.registerChannel({ channel: 'email', deliver: () => {} })).toThrow('already registered');
+    const { project, ola, bo, task } = setup();
+    svc.users.update(ola.id, { email: 'ola@example.com' });
+    for (const u of [ola, bo]) {
+      svc.notifications.setGlobal(u.id, {
+        kinds: { blocked: { channels: ['email'], scope: 'all' }, needsInput: { channels: ['inApp', 'email'], scope: 'all' } },
+      });
+    }
+    svc.notifications.notify(event(project.id, task.id, { title: 'Blocked: Fix login' }));
+    svc.notifications.notify(event(project.id, task.id, { kind: 'needsInput', title: 'Question' }));
+    const rows = mailRows();
+    // Bo has no address: skipped silently.
+    expect(rows.map((r) => [r.userId, r.toEmail, r.kind, r.projectId])).toEqual([
+      [ola.id, 'ola@example.com', 'notification', project.id],
+      [ola.id, 'ola@example.com', 'notification', project.id],
+    ]);
+    expect(JSON.parse(rows[0]!.payload)).toEqual({
+      title: 'Blocked: Fix login',
+      body: 'b',
+      url: '/x',
+      kind: 'blocked',
+      reason: 'subscribed',
+      projectName: 'demo',
+      actorName: 'bot',
+    });
+    expect(Date.parse(rows[0]!.sendAfter) - Date.parse(rows[0]!.createdAt)).toBe(MAIL_LIMITS.batchWindowMs);
+    expect(rows[1]!.sendAfter).toBe(rows[1]!.createdAt);
+    // Email only for blocked: no in-app row; needsInput goes in-app too.
+    expect(kinds(ola.id)).toEqual(['needsInput']);
   });
 });
 
