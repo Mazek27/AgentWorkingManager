@@ -17,8 +17,11 @@ import {
   headSha,
   isDirty,
   matchesAny,
+  openReviewSubtasks,
   ranWithOtherCommand,
   resolveGateBase,
+  reviewGateFindings,
+  reviewState,
   runCommandGate,
   staticGateResults,
 } from '../hooks/scripts/gates.mjs';
@@ -208,9 +211,99 @@ describe('GATES', () => {
       ['testChange', 'static'],
       ['build', 'command'],
       ['test', 'command'],
+      ['review', 'record'],
     ]);
     expect(GATES.find((g) => g.name === 'build').command(gates({ buildCommand: ' pnpm build ' }))).toBe('pnpm build');
     expect(GATES.find((g) => g.name === 'test').command(gates({ testCommand: '' }))).toBe(null);
+  });
+});
+
+const B = 'b'.repeat(40);
+const record = (over = {}) => ({
+  reviewedAt: '2026-01-01T00:00:00.000Z',
+  sha: SHA,
+  dirty: false,
+  verdict: 'pass',
+  focus: 'security',
+  model: 'opus',
+  level: 'high',
+  counts: { confirmed: 1, uncertain: 2, rejected: 3, filed: 1 },
+  maxSeverity: 'low',
+  agentId: 'a1',
+  ...over,
+});
+
+describe('reviewState / openReviewSubtasks', () => {
+  // The same table as reviewState in packages/server/src/services/gates.test.ts (@awm/shared): pins both copies.
+  it('none, failed, dirty, stale, open-findings, ok in that order; sha null skips the tree checks', () => {
+    const cases = [
+      [[null, 0, SHA, false], 'none'],
+      [[undefined, 3, null, true], 'none'],
+      [[record({ verdict: 'fail' }), 0, SHA, false], 'failed'],
+      [[record({ verdict: 'fail', dirty: true, sha: B }), 2, SHA, true], 'failed'],
+      [[record({ dirty: true }), 0, SHA, false], 'dirty'],
+      [[record({ dirty: true }), 0, null, false], 'dirty'],
+      [[record(), 0, SHA, true], 'dirty'],
+      [[record({ sha: B }), 1, SHA, true], 'dirty'],
+      [[record({ sha: B }), 1, SHA, false], 'stale'],
+      [[record({ sha: B }), 1, null, true], 'open-findings'],
+      [[record(), 2, SHA, false], 'open-findings'],
+      [[record(), 0, SHA, false], 'ok'],
+      [[record({ sha: B }), 0, null, false], 'ok'],
+    ];
+    for (const [args, state] of cases) expect(reviewState(...args), JSON.stringify(args.slice(1))).toBe(state);
+    expect(new Set(cases.map(([, s]) => s))).toEqual(new Set(['none', 'failed', 'dirty', 'stale', 'open-findings', 'ok']));
+  });
+
+  it('openReviewSubtasks counts review: subtasks that are not done', () => {
+    expect(openReviewSubtasks(undefined)).toBe(0);
+    expect(openReviewSubtasks({ subtasks: [] })).toBe(0);
+    expect(
+      openReviewSubtasks({
+        subtasks: [
+          { title: 'review: a.ts:3 x', status: 'todo' },
+          { title: 'review: b.ts y', status: 'blocked' },
+          { title: 'review: c.ts z', status: 'done' },
+          { title: 'review: d', status: 'todo', deletedAt: '2026-01-01T00:00:00.000Z' },
+          { title: 'Review the plan', status: 'todo' },
+          { title: 'reviewer: x', status: 'todo' },
+        ],
+      }),
+    ).toBe(2);
+  });
+});
+
+describe('reviewGateFindings', () => {
+  const on = { review: { enabled: true, focus: 'security', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] } };
+  const task = (review, subtasks = []) => ({ gateCheck: review === undefined ? null : { review }, subtasks });
+  const run = (t, over = {}, g = on) => reviewGateFindings(g, t, { sha: SHA, dirty: false, kind: 'pr-merge', ahead: 2, ...over });
+
+  it('is silent when the review gate is off, missing or not for the step', () => {
+    expect(run(task(undefined), {}, {})).toEqual([]);
+    expect(run(task(undefined), {}, null)).toEqual([]);
+    expect(run(task(undefined), {}, { review: { ...on.review, enabled: false } })).toEqual([]);
+    expect(run(task(undefined), { kind: 'push' })).toEqual([]);
+  });
+
+  it('no record, stale, dirty, failed and open subtasks have their messages; a fresh pass has none', () => {
+    expect(run(task(undefined))).toEqual(['gate review: no review recorded for HEAD aaaaaaa (run /awm:awm-review)']);
+    expect(run(task(record({ sha: B })))).toEqual(['gate review: reviewed bbbbbbb but HEAD is aaaaaaa (run /awm:awm-review again)']);
+    expect(run(task(record({ dirty: true })))).toEqual(['gate review: the review ran on uncommitted changes (commit, then review)']);
+    expect(run(task(record()), { dirty: true })).toEqual(['gate review: the review ran on uncommitted changes (commit, then review)']);
+    expect(run(task(record({ verdict: 'fail', counts: { confirmed: 2, uncertain: 0, rejected: 0, filed: 2 } })))).toEqual([
+      'gate review: failed at aaaaaaa: 2 confirmed findings',
+    ]);
+    expect(run(task(record(), [{ title: 'review: x', status: 'todo' }, { title: 'review: y', status: 'in_progress' }, { title: 'review: z', status: 'done' }]))).toEqual([
+      'gate review: 2 open review: subtasks',
+    ]);
+    expect(run(task(record(), [{ title: 'review: z', status: 'done' }]))).toEqual([]);
+  });
+
+  it('0 commits ahead skips the sha and worktree compare but not the verdict or open subtasks', () => {
+    expect(run(task(record({ sha: B })), { ahead: 0, dirty: true })).toEqual([]);
+    expect(run(task(undefined), { ahead: 0 })).toEqual(['gate review: no review recorded for HEAD aaaaaaa (run /awm:awm-review)']);
+    expect(run(task(record({ verdict: 'fail' })), { ahead: 0 })).toHaveLength(1);
+    expect(run(task(record({ sha: B }), [{ title: 'review: x', status: 'todo' }]), { ahead: 0 })).toEqual(['gate review: 1 open review: subtasks']);
   });
 });
 
