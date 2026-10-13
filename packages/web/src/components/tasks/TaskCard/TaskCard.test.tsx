@@ -50,4 +50,11 @@ describe('TaskCard board variant', () => {
     expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain('aria-label="Has notes"');
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('Has notes');
   });
+
+  it('shows the task key on every variant, the short id without one', () => {
+    for (const variant of ['board', 'card', 'row'] as const) {
+      expect(renderStatic(<TaskCard task={task({ key: 'AWM-12' })} variant={variant} />)).toContain('>AWM-12<');
+      expect(renderStatic(<TaskCard task={task({ id: 'abcdefghijkl' })} variant={variant} />)).toContain('>abcdefgh<');
+    }
+  });
 });
