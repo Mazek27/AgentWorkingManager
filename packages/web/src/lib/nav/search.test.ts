@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type ProjectWithCounts, type SearchHit } from '@awm/shared';
+import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type ProjectWithCounts, type SearchHit } from '@awm/shared';
 import {
   filterActions,
+  firstAlert,
   hitHref,
   itemHref,
   itemTask,
+  matchAgents,
   matchProjects,
   moveCursor,
   paletteGroups,
@@ -132,5 +134,55 @@ describe('taskActions', () => {
     expect(filterActions(taskActions(ctx), 'stat do').map((a) => a.key)).toEqual(['status:todo', 'status:done']);
     expect(toggleLabel([{ id: 'l1' }], 'l2')).toEqual(['l1', 'l2']);
     expect(toggleLabel([{ id: 'l1' }, { id: 'l2' }], 'l1')).toEqual(['l2']);
+  });
+});
+
+describe('firstAlert', () => {
+  const NOW = Date.parse('2026-10-13T12:00:00Z');
+  const TODAY = '2026-10-13';
+  const live = { lastSeenAt: '2026-10-13T11:59:30Z', staleAt: null };
+  const idle = { lastSeenAt: '2026-10-13T10:00:00Z', staleAt: null };
+  const task = (over: Partial<Parameters<typeof firstAlert>[0]> = {}) =>
+    ({ openQuestions: 0, orphaned: false, dueDate: null, status: 'in_progress', assignedAgent: null, ...over }) as Parameters<typeof firstAlert>[0];
+  const agent = (a: typeof live) => a as unknown as NonNullable<Parameters<typeof firstAlert>[0]['assignedAgent']>;
+
+  it('is null when nothing applies', () => {
+    expect(firstAlert(task(), TODAY, NOW)).toBeNull();
+    expect(firstAlert(task({ assignedAgent: agent(live) }), TODAY, NOW)).toBeNull();
+    expect(firstAlert(task({ dueDate: '2026-10-13' }), TODAY, NOW)).toBeNull();
+    // Done tasks are never overdue; only in-progress tasks flag an idle agent.
+    expect(firstAlert(task({ status: 'done', dueDate: '2026-10-01' }), TODAY, NOW)).toBeNull();
+    expect(firstAlert(task({ status: 'todo', assignedAgent: agent(idle) }), TODAY, NOW)).toBeNull();
+  });
+
+  it('picks needs input > orphaned > overdue > agent idle', () => {
+    const all = { openQuestions: 2, orphaned: true, dueDate: '2026-10-01', assignedAgent: agent(idle) };
+    expect(firstAlert(task(all), TODAY, NOW)).toBe('needs_input');
+    expect(firstAlert(task({ ...all, openQuestions: 0 }), TODAY, NOW)).toBe('orphaned');
+    expect(firstAlert(task({ ...all, openQuestions: 0, orphaned: false }), TODAY, NOW)).toBe('overdue');
+    expect(firstAlert(task({ ...all, openQuestions: 0, orphaned: false, dueDate: null }), TODAY, NOW)).toBe('agent_idle');
+  });
+});
+
+describe('matchAgents / agent items', () => {
+  const agent = (id: string, name: string) => ({ id, name, lastSeenAt: '2026-10-13T12:00:00Z', staleAt: null }) as Agent;
+  const agents = [agent('a1', 'claude-code-cc0d5a'), agent('a2', 'Zoë reviewer'), agent('a3', 'claude-code-7ae344')];
+
+  it('matches every word, folds diacritics, lists none for an empty query and caps the list', () => {
+    expect(matchAgents(agents, '')).toEqual([]);
+    expect(matchAgents(agents, '  ')).toEqual([]);
+    expect(matchAgents(agents, 'zoe').map((a) => a.id)).toEqual(['a2']);
+    expect(matchAgents(agents, 'CLAUDE 7ae').map((a) => a.id)).toEqual(['a3']);
+    expect(matchAgents(agents, 'claude', 1).map((a) => a.id)).toEqual(['a1']);
+  });
+
+  it('puts the Agents group between Projects and the hits; an agent opens /agents and has no task actions', () => {
+    const groups = paletteGroups([project('p1', 'AWM')], [hit({})], [agents[0]!]);
+    expect(groups.map((g) => g.label)).toEqual(['Projects', 'Agents', 'Tasks']);
+    const item = groups[1]!.items[0]!;
+    expect(item.key).toBe('agent:a1');
+    expect(itemHref(item)).toBe('/agents');
+    expect(itemTask(item)).toBeNull();
+    expect(paletteGroups([], [hit({})]).map((g) => g.label)).toEqual(['Tasks']);
   });
 });
