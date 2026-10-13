@@ -921,9 +921,46 @@ CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) 
 `,
   },
   {
+    // Project access (CONTRACT "Project access"): per-project visibility (`open` = every user, today's behaviour;
+    // `restricted` = only members and admins) and the members table (owner | member). Additive (expand-safe): a
+    // defaulted column and a new table, no backfill. During a deploy the old colour ignores both and serves every
+    // project, which is harmless until a project is restricted.
+    id: '0045_project_access',
+    sql: `
+ALTER TABLE projects ADD COLUMN visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted'));
+CREATE TABLE IF NOT EXISTS project_members (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
+`,
+  },
+  {
+    // Task relations (CONTRACT "Task relations"): non-blocking "relates" (symmetric) and "duplicates" (task_id is the
+    // duplicate, related_task_id the original) links between two tasks of one project. One relation per unordered pair
+    // is enforced by the relations service. Additive (expand-safe): a new table plus an index, no backfill; old servers
+    // ignore it.
+    id: '0046_task_relations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_relations (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, related_task_id),
+  CHECK (task_id <> related_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
-    id: '0045_task_criteria',
+    id: '0047_task_criteria',
     sql: `
 CREATE TABLE IF NOT EXISTS task_criteria (
   id TEXT PRIMARY KEY,

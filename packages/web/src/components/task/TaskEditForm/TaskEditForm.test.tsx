@@ -96,6 +96,7 @@ const task = {
   ],
   blockedByTasks: [{ id: 'a', title: 'GitHub status endpoint', status: 'done' }],
   blocks: [],
+  relations: [],
   questions: [
     {
       id: 'q1',
