@@ -59,6 +59,28 @@ describe('ReviewPanel', () => {
     expect(html).not.toContain('review-comment-t1');
   });
 
+  it('shows the failed gates of the latest gate check', () => {
+    const gateCheck = {
+      checkedAt: '2026-10-13T00:00:00.000Z',
+      step: 'pr-create',
+      sha: 'abcdef1234567890abcdef1234567890abcdef12',
+      base: 'origin/main',
+      dirty: false,
+      mode: 'warn',
+      ok: false,
+      results: [
+        { gate: 'size', status: 'pass', detail: '10 lines, 1 file' },
+        { gate: 'protectedPaths', status: 'fail', detail: 'touches protected paths: deploy/x' },
+      ],
+    };
+    const html = renderStatic(<ReviewPanel task={{ ...task('in_review'), gateCheck } as TaskDetail} project={project} />);
+    expect(html).toContain('gates 1 failed');
+    expect(html).toContain('Protected paths');
+    expect(html).toContain('touches protected paths: deploy/x');
+    expect(html).not.toContain('10 lines, 1 file');
+    expect(renderStatic(<ReviewPanel task={task('in_review')} project={project} />)).not.toContain('Gates at');
+  });
+
   it('shows no checklist without a Definition of Done', () => {
     const html = renderStatic(<ReviewPanel task={task('in_review')} project={{ ...project, definitionOfDone: [] }} />);
     expect(html).not.toContain('type="checkbox"');

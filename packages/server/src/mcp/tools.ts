@@ -399,7 +399,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         "labels (names of the project's labels; pass them as create_task / update_task labels or one as list_tasks label), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
-        '"in_review" instead of "done"; a human approves it or sends it back) ' +
+        '"in_review" instead of "done"; a human approves it or sends it back), ' +
+        'gates (the project\'s gate settings: what the plugin checks before git push / gh pr create / gh pr merge; ' +
+        'enabled false = off), ' +
         'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
         'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once). ' +
@@ -508,7 +510,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
         `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted), ` +
-        "dodCheck (the Definition-of-Done check recorded at done, or null) and definitionOfDone (the project's current DoD items [{id, text}]). " +
+        "dodCheck (the Definition-of-Done check recorded at done, or null), gateCheck (the latest gate check recorded before a push, omitted when none) and definitionOfDone (the project's current DoD items [{id, text}]). " +
         'An epic or child task also has parentId, ancestors (the parent chain, root first) and children (its direct child tasks) and childCounts {total, done}; each is omitted when empty.',
       inputSchema: { taskId: Id, ...agentIdField },
     },

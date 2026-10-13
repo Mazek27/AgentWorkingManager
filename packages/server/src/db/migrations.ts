@@ -1,5 +1,5 @@
 import type BetterSqlite3 from 'better-sqlite3';
-import { canonicalTimeZone } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, canonicalTimeZone } from '@awm/shared';
 import { healTaskKeys } from './task-keys.js';
 
 /**
@@ -1279,6 +1279,16 @@ CREATE TABLE IF NOT EXISTS search_embeddings (
 CREATE TRIGGER IF NOT EXISTS search_docs_embeddings_ad AFTER DELETE ON search_docs BEGIN
   DELETE FROM search_embeddings WHERE doc_id = old.kind || ':' || old.ref_id;
 END;
+`,
+  },
+  {
+    // Gates (CONTRACT "Gates"): per-project gate settings (JSON, the DDL default is DEFAULT_PROJECT_GATES so existing
+    // projects read as gates off) and the latest gate check of a task (JSON GateCheck, NULL = none recorded).
+    // Additive (expand-safe): an old server ignores both columns and the DDL default covers its inserts.
+    id: '0058_gates',
+    sql: `
+ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
+ALTER TABLE tasks ADD COLUMN gate_check TEXT;
 `,
   },
 ];

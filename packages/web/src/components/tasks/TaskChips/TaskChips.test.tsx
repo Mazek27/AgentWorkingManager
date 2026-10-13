@@ -37,6 +37,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   createdAt: iso(7_200_000),
   updatedAt: iso(60_000),
   dodCheck: null,
+  gateCheck: null,
   archivedAt: null,
   externalRef: null,
   deletedAt: null,

@@ -185,6 +185,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.gate_checked': {
+      const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
+      return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
+    }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>
         Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
