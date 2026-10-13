@@ -42,6 +42,7 @@ const GROUP_OF: Record<string, string> = {
   pr: 'Notes & links',
   document: 'Notes & links',
   question: 'Questions',
+  comment: 'Comments',
   agent: 'Agent',
   message: 'Project',
   project: 'Project',
@@ -53,7 +54,7 @@ const GROUP_OF: Record<string, string> = {
   user: 'Users',
   invite: 'Users',
 };
-const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Users', 'Other'];
+const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Comments', 'Notes & links', 'Agent', 'Project', 'Users', 'Other'];
 
 /** WEBHOOK_EVENT_TYPES (the shared activity enum minus webhook.*) grouped for the picker, in enum order. */
 export function groupWebhookEvents(types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES): Array<{ label: string; types: WebhookEventType[] }> {
@@ -304,6 +305,10 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'question.asked': 'questions',
   'question.answered': 'answers',
   'question.cancelled': 'cancelled questions',
+  'comment.added': 'comments',
+  'comment.edited': 'comment edits',
+  'comment.deleted': 'deleted comments',
+  'comment.mentioned': 'mentions',
   'message.posted': 'messages',
   'agent.registered': 'agents',
   'agent.stale': 'stale agents',

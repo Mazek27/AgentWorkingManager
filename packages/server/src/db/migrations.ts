@@ -143,6 +143,46 @@ INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
   ON CONFLICT (kind, ref_id) DO NOTHING;
 `;
 
+/**
+ * 0060: task comments and their mentions (CONTRACT "Comments"), and the `comment` search kind. A deleted comment
+ * (`deleted_at` set, body blanked) leaves the index. Exported for the migration test.
+ */
+export const TASK_COMMENTS_SQL = `
+CREATE TABLE IF NOT EXISTS task_comments (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  user_id TEXT,
+  user_name TEXT,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS task_comments_task_idx ON task_comments(task_id, created_at);
+
+CREATE TABLE IF NOT EXISTS comment_mentions (
+  comment_id TEXT NOT NULL REFERENCES task_comments(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('user', 'agent')),
+  target_id TEXT NOT NULL,
+  target_name TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (comment_id, target_kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS comment_mentions_target_idx ON comment_mentions(target_kind, target_id, created_at);
+
+CREATE TRIGGER IF NOT EXISTS search_task_comments_ai AFTER INSERT ON task_comments BEGIN${searchUpsert('comment', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body', 'new.deleted_at IS NULL')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_comments_au AFTER UPDATE OF body, deleted_at ON task_comments BEGIN
+  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = new.id AND new.deleted_at IS NOT NULL;${searchUpsert('comment', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body', 'new.deleted_at IS NULL')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_comments_ad AFTER DELETE ON task_comments BEGIN
+  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = old.id;
+END;
+`;
+
 /** Search ref of one task's value of one field: `<fieldId>:<taskId>`. */
 const fieldValueRef = (row: string) => `${row}.field_id || ':' || ${row}.task_id`;
 /** True when the field is a live (not archived) `text` field: only those values are indexed. */
@@ -1310,10 +1350,51 @@ ALTER TABLE projects ADD COLUMN require_criteria INTEGER NOT NULL DEFAULT 0;
 `,
   },
   {
+    // Task comments with @mentions (CONTRACT "Comments"): `task_comments`, `comment_mentions` and the search triggers
+    // for kind `comment`. Additive (expand-safe): new tables and triggers; an older server ignores them. No backfill.
+    id: '0060_task_comments',
+    sql: TASK_COMMENTS_SQL,
+  },
+  {
+    // Email channel (CONTRACT "Email"): a nullable `users.email` and the `mail_deliveries` outbox (notification mails,
+    // digest mails, test mails, pre-rendered `message` mails to any address; rendered at send time from `payload`).
+    // `user_id` is null for a message to a non-user (invite); `kind` has no CHECK (the app validates, so a new kind
+    // needs no table rebuild). Additive (expand-safe): one nullable column + a new table; the old colour ignores both.
+    // No backfill. The column is added in `run` only when missing, so a rerun on a DB that already has it is a no-op.
+    id: '0061_user_email_mail',
+    sql: `
+CREATE TABLE IF NOT EXISTS mail_deliveries (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id),
+  to_email TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  project_id TEXT,
+  payload TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),
+  send_after TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT,
+  lease_until TEXT,
+  last_attempt_at TEXT,
+  error TEXT,
+  message_id TEXT,
+  batch_id TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS mail_deliveries_due_idx ON mail_deliveries(status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS mail_deliveries_user_idx ON mail_deliveries(user_id, created_at);
+`,
+    run(sqlite) {
+      const cols = sqlite.prepare("SELECT name FROM pragma_table_info('users')").pluck().all() as string[];
+      if (!cols.includes('email')) sqlite.exec('ALTER TABLE users ADD COLUMN email TEXT');
+    },
+  },
+  {
     // Rich task templates (CONTRACT "Task templates"): the Markdown description copied into a new task, its acceptance
     // criteria texts (JSON string[]), priority and estimate (JSON size string or minutes); NULL / '[]' = not set.
     // Additive (expand-safe): an old server ignores the columns and the DDL defaults cover its inserts.
-    id: '0060_template_task_fields',
+    id: '0062_template_task_fields',
     sql: `
 ALTER TABLE task_templates ADD COLUMN task_description TEXT;
 ALTER TABLE task_templates ADD COLUMN criteria TEXT NOT NULL DEFAULT '[]';
