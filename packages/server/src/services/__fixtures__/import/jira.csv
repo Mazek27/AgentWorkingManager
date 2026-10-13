@@ -1,0 +1,6 @@
+Summary,Issue key,Issue id,Issue Type,Status,Priority,Assignee,Reporter,Created,Due date,Labels,Labels,Labels,Original Estimate,Description,Parent,Sprint
+Login page crashes,PROJ-1,10001,Bug,In Progress,Highest,Ann,Bob,12/Oct/26 9:15 AM,2026-10-20,auth,urgent,,7200,"Steps:
+1. Open the page",,Sprint 4
+Add dark mode,PROJ-2,10002,Story,To Do,Medium,,Bob,13/Oct/26 10:00 AM,,ui,,,86400,Nice to have,PROJ-1,
+Release notes,PROJ-3,10003,Task,Done,Lowest,Ann,Ann,14/Oct/26 11:30 AM,,,,,,,,
+,PROJ-4,10004,Task,To Do,Low,,,,,,,,,,,

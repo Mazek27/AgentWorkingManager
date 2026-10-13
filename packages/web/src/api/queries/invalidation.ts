@@ -74,3 +74,9 @@ export function invalidateWebhooks(qc: QueryClient, projectId: string, webhookId
   invalidateForEvent(qc, { type: 'webhook.changed', projectId, ...(webhookId ? { webhookId } : {}) });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
+
+/** A sprint write: `sprint.changed` (task lists are refetched by its handler). */
+export function invalidateSprints(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'sprint.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
