@@ -34,3 +34,4 @@ export * from './importExport';
 export * from './watchers';
 export * from './notifications';
 export * from './invites';
+export * from './workers';

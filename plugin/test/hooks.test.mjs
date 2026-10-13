@@ -411,11 +411,11 @@ describe('API token', () => {
     expect(down.json.hookSpecificOutput.additionalContext).toMatch(/^AWM server not reachable at/);
   });
 
-  it('.mcp.json declares the Authorization header with ${AWM_TOKEN:-}', () => {
+  it('.mcp.json declares the Authorization header with ${AWM_TOKEN:-} and the URL ${AWM_MCP_URL:-...}', () => {
     const cfg = JSON.parse(readFileSync(join(SCRIPTS, '..', '..', '.mcp.json'), 'utf8'));
     expect(cfg.mcpServers.awm).toEqual({
       type: 'http',
-      url: 'http://127.0.0.1:4000/mcp',
+      url: '${AWM_MCP_URL:-http://127.0.0.1:4000/mcp}',
       headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' },
     });
   });
@@ -3472,7 +3472,7 @@ describe('posttool-links task key fallback', () => {
     routes['POST /api/tasks/ORB-7/links'] = () => [200, task()];
     const res = await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --title "AWM-12: x" --body y'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
-    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: { source: 'plugin', matchedKey: 'AWM-12', matchedIn: 'title' } });
     expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: linked PR #12 to task AWM-12.');
     requests.length = 0;
     await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --fill --head feat/orb-7-y'));
@@ -3508,6 +3508,59 @@ describe('posttool-links task key fallback', () => {
     routes['POST /api/tasks/t1/links'] = () => [200, task()];
     await runHook('posttool-links.mjs', commitPayload('k6'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+  });
+
+  const SRC = (matchedIn, matchedKey = 'AWM-12') => ({ source: 'plugin', matchedKey, matchedIn });
+
+  it('prSource: branch key, --title, --head and [AWM-12] marker on gh pr create', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s1', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    routes['POST /api/tasks/ORB-7/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --fill'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('branch') });
+    requests.length = 0;
+    makeRepo('main');
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --title "awm-12: x" --body y'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('title') });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --fill --head feat/orb-7-y'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('branch', 'ORB-7') });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --title "x [AWM-12]"'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('marker') });
+  });
+
+  it('no prSource for an [awm:<id>] marker, the session task or a commit link', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s2', { agentId: 'a1' });
+    routes['POST /api/tasks/otherTask12/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', prPayload('s2', 'gh pr create -t "Fix [awm:otherTask12]"'));
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    requests.length = 0;
+    writeState('s3', { agentId: 'a1', taskId: 't1' });
+    await runHook('posttool-links.mjs', prPayload('s3', 'gh pr create --fill'));
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', commitPayload('s2'));
+    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt'] });
+  });
+
+  it('gh pr merge on a key branch sends prSource with prs and commits', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s4', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    routes['POST /api/tasks/AWM-12/notes'] = () => [200, task()];
+    const oid = 'abcdef0123456789abcdef0123456789abcdef01';
+    const ghFile = join(awmHome, 'gh-key.mjs');
+    writeFileSync(ghFile, `process.stdout.write(${JSON.stringify(JSON.stringify({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid } }))});\n`);
+    await runHook('posttool-links.mjs', prPayload('s4', 'gh pr merge 12 --merge', { tool_response: { stdout: '', stderr: '' } }), {
+      env: { AWM_GH_BIN: ghFile },
+    });
+    expect(requests[0].url).toBe('/api/tasks/AWM-12/links');
+    expect(requests[0].body).toEqual({ prs: [PR], commits: [oid], prSource: SRC('branch') });
   });
 
   it('hooks.keyLinks false turns the fallback off', async () => {
@@ -4267,6 +4320,15 @@ describe('awm-update hooks', () => {
     routes['GET /api/meta'] = meta(PROTOCOL_VERSION + 1);
     const third = await runHook('stop-reminder.mjs', { session_id: 'v3', stop_hook_active: false, cwd });
     expect(third.json.reason).toContain(`server speaks protocol ${PROTOCOL_VERSION + 1}, plugin ${PROTOCOL_VERSION}`);
+  });
+
+  it('stop-reminder in worker mode (AWM_WORKER_RUN) has no version nudge', async () => {
+    installPlugin(bump(running));
+    routes['GET /api/meta'] = meta(PROTOCOL_VERSION);
+    writeState('v5', { agentId: 'a1', versionCheckDue: true, versionBaseline: { pluginVersion: running, serverVersion: '0.1.0', serverProtocol: PROTOCOL_VERSION } });
+    const res = await runHook('stop-reminder.mjs', { session_id: 'v5', stop_hook_active: false, cwd }, { env: { AWM_WORKER_RUN: '1' } });
+    expect(res.stdout).toBe('');
+    expect(requests.some((r) => r.url === '/api/meta')).toBe(false);
   });
 
   it('stop-reminder: no meta request without a finished task; nothing changed clears the flag quietly', async () => {
@@ -5471,5 +5533,42 @@ describe('test evidence in stop-reminder and push-gate', () => {
     writeState('te10', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: 'yesterday' } });
     expect((await gate('te10', 'gh pr merge 1')).stdout).toBe('');
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe('worker mode', () => {
+  const cwd = 'C:\\work\\MyRepo';
+  const WORKER = { AWM_AGENT_ID: 'wAgent', AWM_PROJECT_ID: 'p1', AWM_AGENT_NAME: 'awm-worker-1', AWM_WORKER_RUN: '1' };
+
+  it('session-start adopts AWM_AGENT_ID when the board knows it', async () => {
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'MyRepo', rootPath: cwd }]];
+    routes['POST /api/agents/wAgent/heartbeat'] = () => [204, undefined];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 'w1', cwd }, { env: WORKER });
+    expect(requests.some((r) => r.url === '/api/agents/register')).toBe(false);
+    expect(readState('w1')).toMatchObject({ agentId: 'wAgent', projectId: 'p1', agentName: 'awm-worker-1' });
+    expect(json.hookSpecificOutput.additionalContext).toContain('agent "awm-worker-1" (agentId wAgent, projectId p1)');
+  });
+
+  it('session-start falls back to normal registration when AWM_AGENT_ID is unknown', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    routes['POST /api/agents/wAgent/heartbeat'] = () => [404, { error: 'Agent not found' }];
+    routes['POST /api/agents/register'] = () => [200, regResult()];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    await runHook('session-start.mjs', { session_id: 'w2', cwd }, { env: WORKER });
+    expect(requests.some((r) => r.url === '/api/agents/register')).toBe(true);
+    expect(readState('w2').agentId).toBe('aNew');
+  });
+
+  it('push-gate denies gh pr merge in worker mode (any gate mode), push stays allowed', async () => {
+    writeState('w3', { agentId: 'wAgent' });
+    const run = (command, env) =>
+      runHook('push-gate.mjs', { session_id: 'w3', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }, { env });
+    const merge = await run('gh pr merge 5 --merge', { AWM_WORKER_RUN: '1' });
+    expect(merge.json.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(merge.json.hookSpecificOutput.permissionDecisionReason).toBe('AWM worker runs stop at in_review: a human reviews and merges the PR.');
+    expect((await run('git push -u origin x', { AWM_WORKER_RUN: '1' })).stdout).toBe('');
+    expect((await run('gh pr create --fill', { AWM_WORKER_RUN: '1' })).stdout).toBe('');
+    expect((await run('gh pr merge 5', {})).stdout).toBe('');
   });
 });
