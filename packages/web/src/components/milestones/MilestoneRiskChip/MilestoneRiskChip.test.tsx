@@ -23,6 +23,8 @@ describe('MilestoneRiskChip', () => {
     const html = renderStatic(<MilestoneRiskChip projectId="p1" milestone={milestone()} />, { data });
     expect(html).toContain('data-risk="late"');
     expect(html).toContain('Late ?');
+    expect(html).toContain('font-semibold');
+    expect(html).toContain('size-1.5 shrink-0 rounded-full bg-red');
   });
 
   it('renders nothing without a forecast yet, a due date, or open work', () => {
