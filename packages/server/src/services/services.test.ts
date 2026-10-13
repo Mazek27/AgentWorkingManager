@@ -1928,6 +1928,86 @@ describe('messages', () => {
     expect(Object.keys(carol.liveAgents[0]!).sort()).toEqual(['id', 'name']);
     expect(register('alice').unreadMessages).toBe(0);
   });
+
+  describe('read paging with nextCursor', () => {
+    const postMany = (projectId: string, from: string, n: number, prefix = 'm') => {
+      for (let i = 1; i <= n; i++) svc.messages.post({ projectId, text: `${prefix}${i}`, agentId: from });
+    };
+    const order = (n: number, prefix = 'm') => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+
+    it('walks 250 unread messages in pages of 100 without loss; read cursor moves only on the last page', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect([p1.messages.length, p1.skipped]).toEqual([100, 150]);
+      expect(p1.nextCursor).not.toBeNull();
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor! });
+      expect([p2.messages.length, p2.skipped]).toEqual([100, 50]);
+      expect(p2.nextCursor).not.toBeNull();
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p2.nextCursor! });
+      expect([p3.messages.length, p3.skipped, p3.nextCursor]).toEqual([50, 0, null]);
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+      const all = [...texts(p3), ...texts(p2), ...texts(p1)];
+      expect(all).toEqual(order(250));
+      expect(new Set(all).size).toBe(250);
+      expect(svc.messages.read({ agentId: bob.id }).messages).toEqual([]);
+    });
+
+    it('an abandoned walk marks nothing read: the next plain read returns the same newest page', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect(p1.nextCursor).not.toBeNull();
+      const again = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect(texts(again)).toEqual(texts(p1));
+      expect(again.skipped).toBe(150);
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+    });
+
+    it('a message posted mid-walk is not in the walk and stays unread afterwards', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      svc.messages.post({ projectId: project.id, text: 'late', agentId: alice.id });
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor! });
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p2.nextCursor! });
+      expect(p3.nextCursor).toBeNull();
+      const walked = [...texts(p3), ...texts(p2), ...texts(p1)];
+      expect(walked).toEqual(order(250));
+      expect(walked).not.toContain('late');
+      expect(svc.messages.unreadCount(bob.id)).toBe(1);
+      expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['late']);
+    });
+
+    it('since mode pages through 250 messages without moving the read cursor', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const since = '2000-01-01T00:00:00Z';
+      const p1 = svc.messages.read({ agentId: bob.id, since, limit: 100 });
+      expect([p1.messages.length, p1.skipped]).toEqual([100, 150]);
+      const p2 = svc.messages.read({ agentId: bob.id, since, limit: 100, cursor: p1.nextCursor! });
+      expect([p2.messages.length, p2.skipped]).toEqual([100, 50]);
+      const p3 = svc.messages.read({ agentId: bob.id, since, limit: 100, cursor: p2.nextCursor! });
+      expect([p3.messages.length, p3.skipped, p3.nextCursor]).toEqual([50, 0, null]);
+      expect([...texts(p3), ...texts(p2), ...texts(p1)]).toEqual(order(250));
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+    });
+
+    it('rejects a malformed cursor and a cursor of the other mode', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 5);
+      expect(() => svc.messages.read({ agentId: bob.id, cursor: 'garbage' })).toThrow(InvalidInputError);
+      const unreadCursor = svc.messages.read({ agentId: bob.id, limit: 2 }).nextCursor!;
+      const sinceCursor = svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z', limit: 2 }).nextCursor!;
+      expect(unreadCursor).toBeTruthy();
+      expect(() => svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z', cursor: unreadCursor })).toThrow(
+        InvalidInputError,
+      );
+      expect(() => svc.messages.read({ agentId: bob.id, cursor: sinceCursor })).toThrow(InvalidInputError);
+    });
+  });
 });
 
 describe('tasks.summary', () => {
