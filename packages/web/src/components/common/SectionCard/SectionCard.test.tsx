@@ -26,4 +26,17 @@ describe('SectionCard', () => {
     expect(generated).toContain(`<h2 id="${label}"`);
   });
 
+  it('padding sm = 14/18; none = overflow-hidden card, padded head, full-bleed body', () => {
+    const sm = renderToStaticMarkup(<SectionCard title="A" padding="sm" />);
+    expect(sm).toContain('px-[18px] py-[14px]');
+    const none = renderToStaticMarkup(
+      <SectionCard title="A" intro="i" padding="none">
+        <ul>rows</ul>
+      </SectionCard>,
+    );
+    expect(none).toContain('overflow-hidden');
+    expect(none).not.toContain('p-5"');
+    expect(none).toContain('<div class="flex flex-col gap-3 px-5 pt-5">');
+    expect(none).toContain('</div><ul>rows</ul>');
+  });
 });

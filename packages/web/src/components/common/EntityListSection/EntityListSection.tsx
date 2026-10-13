@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
-import { SectionCard } from '@/components/common/SectionCard';
+import { SectionCard, type SectionCardPadding } from '@/components/common/SectionCard';
 
 export interface EntityListQuery<T> {
   data?: T[];
@@ -36,6 +36,8 @@ export interface EntityListSectionProps<T extends { id: string }> {
     /** The form (`item` null = create); call `done()` to close. Remounted per target. */
     render: (item: T | null, done: () => void) => ReactNode;
   };
+  /** Card padding; `none` = full-bleed body (the list brings its own row padding and hairlines). */
+  padding?: SectionCardPadding;
   className?: string;
 }
 
@@ -56,6 +58,7 @@ export function EntityListSection<T extends { id: string }>({
   renderList,
   footer,
   dialog,
+  padding,
   className,
 }: EntityListSectionProps<T>) {
   const edit = useEditDialog<T>();
@@ -66,6 +69,7 @@ export function EntityListSection<T extends { id: string }>({
       headingId={headingId}
       title={title}
       intro={intro}
+      padding={padding}
       className={className}
       action={
         <Button variant={newVariant} onClick={edit.openNew}>
