@@ -300,6 +300,8 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
     actualMinutes: actual.get(task.id)?.minutes ?? null,
+    // Placeholder until the criteria service lands (CONTRACT "Acceptance criteria").
+    criteriaCounts: { total: 0, done: 0 },
   }));
 }
 
