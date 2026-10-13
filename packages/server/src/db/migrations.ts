@@ -957,4 +957,17 @@ CREATE TABLE IF NOT EXISTS task_relations (
 CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
 `,
   },
+  {
+    // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
+    // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
+    // nullable columns, no backfill; old servers ignore them.
+    id: '0047_agent_pause_stop',
+    sql: `
+ALTER TABLE agents ADD COLUMN paused_at TEXT;
+ALTER TABLE agents ADD COLUMN pause_reason TEXT;
+ALTER TABLE agents ADD COLUMN paused_by TEXT;
+ALTER TABLE agents ADD COLUMN stop_requested_at TEXT;
+ALTER TABLE agents ADD COLUMN stop_reason TEXT;
+`,
+  },
 ];

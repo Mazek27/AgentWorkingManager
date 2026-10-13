@@ -163,6 +163,14 @@ export const agents = sqliteTable(
     staleAt: text('stale_at'),
     /** ISO time the project's agent cleanup removed the agent from the lists; null = listed. */
     removedAt: text('removed_at'),
+    /** ISO time a human paused the agent (CONTRACT "Agent pause and stop"); null = not paused. */
+    pausedAt: text('paused_at'),
+    pauseReason: text('pause_reason'),
+    /** Name of the user who paused the agent (denormalised); null = unknown. */
+    pausedBy: text('paused_by'),
+    /** ISO time a human asked the agent to stop; null = no pending stop request (cleared on ack or re-register). */
+    stopRequestedAt: text('stop_requested_at'),
+    stopReason: text('stop_reason'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
