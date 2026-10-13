@@ -7,6 +7,7 @@ import {
   CloneTaskInput,
   CreateTaskInput,
   GetTaskQuery,
+  LinkTasksInput,
   ListDocumentsQuery,
   ListNoteEntriesQuery,
   ListNoteVersionsQuery,
@@ -163,6 +164,17 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.mustGet(id));
 
   });
+
+  /** Relates the task to targets (CONTRACT "Task relations"); 200 with LinkTasksResult, 400 / 404 / 409. */
+  app.post('/:id/relations', async (c) => {
+    const input = await parseBody(c, LinkTasksInput);
+    return c.json(s.relations.link(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Removes the relation with `otherId` (any kind, either direction); 200 with LinkTasksResult (`removed` 0 when none). */
+  app.delete('/:id/relations/:otherId', (c) =>
+    c.json(s.relations.unlink(c.req.param('id'), { targets: [c.req.param('otherId')] }, actorFrom(c, s))),
+  );
 
   return app;
 }

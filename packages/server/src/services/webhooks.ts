@@ -184,6 +184,8 @@ export function createWebhooksService(
    */
   function enqueueForActivity(row: Activity): void {
     if (row.type.startsWith('webhook.')) return;
+    // Mirror rows (`task.relations_changed` on the other task of a relation) are history only: one action, one delivery.
+    if ((row.payload as { mirror?: unknown } | null)?.mirror === true) return;
     try {
       const hooks = db
         .select()

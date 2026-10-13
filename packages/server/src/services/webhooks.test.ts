@@ -186,6 +186,20 @@ describe('outbox', () => {
     expect(deliveryRows().map((r) => r.event)).toEqual(['note.added']);
   });
 
+  it('task.relations_changed delivers once per action: the mirror row on the other task is not enqueued', () => {
+    const { project, task } = setup();
+    const other = svc.tasks.create({ projectId: project.id, title: 'Login is broken' });
+    create(project.id, { events: ['task.relations_changed'] });
+    svc.relations.link(other.id, { kind: 'duplicates', targets: [task.id] });
+    const rows = deliveryRows();
+    expect(rows.map((r) => r.event)).toEqual(['task.relations_changed']);
+    const env = JSON.parse(rows[0]!.envelope) as { task: { id: string }; data: Record<string, unknown> };
+    expect(env.task.id).toBe(other.id);
+    expect(env.data).toEqual({ added: [{ taskId: task.id, title: 'Fix login', relation: 'duplicates' }], removed: [] });
+    // Both histories still show the change.
+    expect(svc.activity.listForTask(task.id, 5).find((a) => a.type === 'task.relations_changed')?.payload).toMatchObject({ mirror: true });
+  });
+
   it('a rolled-back mutation leaves no delivery rows', () => {
     const { project, task } = setup();
     create(project.id);

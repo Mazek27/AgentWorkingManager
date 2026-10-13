@@ -940,9 +940,89 @@ CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
 `,
   },
   {
+    // Task relations (CONTRACT "Task relations"): non-blocking "relates" (symmetric) and "duplicates" (task_id is the
+    // duplicate, related_task_id the original) links between two tasks of one project. One relation per unordered pair
+    // is enforced by the relations service. Additive (expand-safe): a new table plus an index, no backfill; old servers
+    // ignore it.
+    id: '0046_task_relations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_relations (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, related_task_id),
+  CHECK (task_id <> related_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
+`,
+  },
+  {
+    // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
+    // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
+    // nullable columns, no backfill; old servers ignore them.
+    id: '0047_agent_pause_stop',
+    sql: `
+ALTER TABLE agents ADD COLUMN paused_at TEXT;
+ALTER TABLE agents ADD COLUMN pause_reason TEXT;
+ALTER TABLE agents ADD COLUMN paused_by TEXT;
+ALTER TABLE agents ADD COLUMN stop_requested_at TEXT;
+ALTER TABLE agents ADD COLUMN stop_reason TEXT;
+`,
+  },
+  {
+    // Sprints (CONTRACT "Sprints"): time-boxed iterations per project (planned -> active -> completed) and the task's
+    // sprint (NULL = backlog). Additive (expand-safe): a new table, a nullable FK column and indexes; old servers ignore
+    // them and their inserts leave sprint_id NULL. The partial unique index allows one active sprint per project.
+    id: '0048_sprints',
+    sql: `
+CREATE TABLE IF NOT EXISTS sprints (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  goal TEXT,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'planned',
+  started_at TEXT,
+  completed_at TEXT,
+  completed_stats TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sprints_project_name_uq ON sprints(project_id, name);
+CREATE UNIQUE INDEX IF NOT EXISTS sprints_project_active_uq ON sprints(project_id) WHERE state = 'active';
+ALTER TABLE tasks ADD COLUMN sprint_id TEXT REFERENCES sprints(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_project_sprint_idx ON tasks(project_id, sprint_id);
+`,
+  },
+  {
+    // Invite links (CONTRACT "Invites"): single-use, expiring links that create a user with a role and project
+    // memberships. Only the sha256 hex of the token is stored (rotated by resend); the status is derived at read.
+    // `project_ids` is a JSON array without FK (a deleted project is skipped on accept). Additive (expand-safe): a new
+    // table only, the old colour never touches it. No backfill.
+    id: '0049_invites',
+    sql: `
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  project_ids TEXT NOT NULL DEFAULT '[]',
+  email TEXT,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  used_by_user_id TEXT REFERENCES users(id),
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS invites_token_hash_uq ON invites(token_hash);
+`,
+  },
+  {
     // Watchers and notification settings (CONTRACT "Watchers and notifications"). Additive (expand-safe): new tables +
     // a nullable column; old servers ignore them.
-    id: '0046_watch_notifications',
+    id: '0050_watch_notifications',
     sql: `
 CREATE TABLE IF NOT EXISTS task_watchers (
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,

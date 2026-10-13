@@ -19,6 +19,11 @@ const agent = {
   lastSeenAt: iso(10_000),
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 } satisfies Agent;
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({
@@ -132,6 +137,7 @@ describe('InboxPage', () => {
       user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
       authRequired: true,
       canManageUsers: false,
+      canInvite: false,
     });
     const all = render(qc, '/inbox');
     expect(all).toContain('aria-label="Questions for"');

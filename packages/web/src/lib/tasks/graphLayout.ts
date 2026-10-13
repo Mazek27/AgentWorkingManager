@@ -5,8 +5,10 @@
  * the server forbids cycles; should one reach the client anyway, nothing here loops forever.
  *
  * Edges are `[from, to]` = `[prerequisite, dependent]`: `to.blockedBy` contains `from`, drawn left to right.
+ * Task relations (relates / duplicates) are drawn on top as extra edges; they never take part in the layers, the
+ * ordering, the critical path or the connect checks.
  */
-import { MAX_DEPENDENCIES, type TaskWithCounts } from '@awm/shared';
+import { MAX_DEPENDENCIES, type TaskRelationEdge, type TaskWithCounts } from '@awm/shared';
 
 /** Node box (px). */
 export const NODE_W = 208;
@@ -39,9 +41,19 @@ export interface GraphEdge {
   broken: boolean;
 }
 
+/** A relation between two shown tasks (`duplicates`: `from` = the duplicate, `to` = the original). */
+export interface GraphRelationEdge {
+  from: string;
+  to: string;
+  kind: TaskRelationEdge['kind'];
+  /** SVG path: a curve between two layers, an arc on the right side inside one layer. */
+  path: string;
+}
+
 export interface GraphLayout {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  relationEdges: GraphRelationEdge[];
   /** Visible tasks without any dependency at all (listed below the graph). */
   unlinked: TaskWithCounts[];
   width: number;
@@ -62,11 +74,12 @@ function allEdges(tasks: readonly TaskWithCounts[]): Array<[string, string]> {
  * What the graph shows: the tasks left after "hide done" (`showDone` false drops `done` ones), the edges between two
  * of them, per shown task the number of its edges whose other end is not shown (`hidden`: a hidden done task, or a
  * prerequisite outside the fetched list), and the shown tasks with no edge at all (`unlinked`, not graph nodes). A
- * task whose only edges are hidden stays a node (with its "+N" marker).
+ * task whose only edges are hidden stays a node (with its "+N" marker). A shown task related (`opts.relations`) to
+ * another shown task is a node too; relations to a task that is not shown add nothing (not to `hidden`).
  */
 export function buildGraph(
   tasks: readonly TaskWithCounts[],
-  opts: { showDone: boolean },
+  opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] },
 ): { nodes: TaskWithCounts[]; edges: Array<[from: string, to: string]>; hidden: Map<string, number>; unlinked: TaskWithCounts[] } {
   const shown = tasks.filter((t) => opts.showDone || t.status !== 'done');
   const shownIds = new Set(shown.map((t) => t.id));
@@ -89,8 +102,13 @@ export function buildGraph(
       bump(from);
     }
   }
-  const nodes = shown.filter((t) => linked.has(t.id) || hidden.has(t.id));
-  const unlinked = shown.filter((t) => !linked.has(t.id) && !hidden.has(t.id));
+  const related = new Set<string>();
+  for (const r of opts.relations ?? []) {
+    if (r.taskId !== r.relatedTaskId && shownIds.has(r.taskId) && shownIds.has(r.relatedTaskId)) related.add(r.taskId).add(r.relatedTaskId);
+  }
+  const isNode = (id: string) => linked.has(id) || hidden.has(id) || related.has(id);
+  const nodes = shown.filter((t) => isNode(t.id));
+  const unlinked = shown.filter((t) => !isNode(t.id));
   return { nodes, edges, hidden, unlinked };
 }
 
@@ -230,8 +248,23 @@ function edgePath(from: { x: number; y: number }, to: { x: number; y: number }):
   return `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
 }
 
+/**
+ * Path of a relation: a cubic curve from the right side of the left node to the left side of the right one, or, inside
+ * one layer, an arc on the right side between the two nodes' right edges.
+ */
+export function relationPath(a: { x: number; y: number }, b: { x: number; y: number }): string {
+  if (a.x === b.x) {
+    const [top, bottom] = a.y <= b.y ? [a, b] : [b, a];
+    const x = top.x + NODE_W;
+    const y1 = top.y + NODE_H / 2;
+    const y2 = bottom.y + NODE_H / 2;
+    return `M ${x} ${y1} C ${x + 40} ${y1}, ${x + 40} ${y2}, ${x} ${y2}`;
+  }
+  return a.x < b.x ? edgePath(a, b) : edgePath(b, a);
+}
+
 /** The whole graph: shown tasks and edges (`buildGraph`), layers, order, geometry and the critical path. */
-export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: boolean }): GraphLayout {
+export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] }): GraphLayout {
   const g = buildGraph(tasks, opts);
   const ids = g.nodes.map((t) => t.id);
   const { layer, cyclic } = assignLayers(ids, g.edges);
@@ -262,12 +295,24 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
     path: edgePath(at.get(from)!, at.get(to)!),
     broken: cyclic.has(from) || cyclic.has(to),
   }));
+  const seen = new Set<string>();
+  const relationEdges: GraphRelationEdge[] = [];
+  for (const r of opts.relations ?? []) {
+    const a = at.get(r.taskId);
+    const b = at.get(r.relatedTaskId);
+    const key = `${r.kind}:${r.taskId}->${r.relatedTaskId}`;
+    if (!a || !b || a === b || seen.has(key)) continue;
+    seen.add(key);
+    relationEdges.push({ from: r.taskId, to: r.relatedTaskId, kind: r.kind, path: relationPath(a, b) });
+  }
   const rows = Math.max(0, ...ordered.map((l) => l.length));
   return {
     nodes,
     edges,
+    relationEdges,
     unlinked: g.unlinked,
-    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP : 0,
+    // Same-layer relation arcs bulge up to 30px right of the node: room for them in the last layer.
+    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP + (relationEdges.length ? 24 : 0) : 0,
     height: rows ? 2 * GRAPH_PAD + rows * NODE_H + (rows - 1) * ROW_GAP : 0,
   };
 }

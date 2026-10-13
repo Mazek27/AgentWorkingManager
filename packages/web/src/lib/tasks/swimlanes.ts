@@ -15,6 +15,7 @@ import {
   type MilestoneTaskCounts,
   type Priority,
   type Status,
+  type TaskIndexEntry,
   type TaskWithCounts,
   type UpdateTaskInput,
 } from '@awm/shared';
@@ -102,8 +103,10 @@ export interface Lane {
   tone?: LabelColor;
   /** Task ids per status column, each in the order of `tasks` (the project order). */
   tasksByStatus: BoardColumns;
-  /** Distinct loaded tasks in the lane. */
+  /** Distinct tasks in the lane: over the task index when `exact`, else over the loaded tasks only. */
   count: number;
+  /** `count` was taken from the task index (all pages), so it is not a lower bound. */
+  exact: boolean;
 }
 
 /** The task fields lanes and drops read (a board `TaskWithCounts` fits). */
@@ -124,7 +127,16 @@ export interface LaneContext {
   milestones?: readonly LaneMilestone[];
 }
 
+/** The task-index fields lane counts read (`GET /tasks/index` entries fit). */
+export type LaneIndexEntry = Pick<TaskIndexEntry, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labelIds'>;
+
 export interface LaneOptions {
+  /**
+   * The project's (unfiltered) task index: lane counts become exact. The merged set is the index entries, where a
+   * loaded task with the same id replaces its entry (loaded rows carry pending drops), plus loaded tasks missing
+   * from the index. Lanes only the index has members for are shown (empty cells) in their normal order.
+   */
+  index?: readonly LaneIndexEntry[];
   /** Show the empty lanes that are drop targets (a drag is active); priority lanes are always shown. */
   keepEmpty?: boolean;
 }
@@ -154,7 +166,8 @@ interface LaneSpec {
  * - milestone: the passed milestones (with tasks, or open while keepEmpty), milestones only the tasks know,
  *   `No milestone`.
  * Lanes without tasks are hidden unless keepEmpty (a drag is active); priority lanes never hide. No task is dropped:
- * an id missing from the lists gets its own lane.
+ * an id missing from the lists gets its own lane. `tasksByStatus` is always over the loaded `tasks`; `count` is over
+ * the merged loaded + `opts.index` set when an index is given (`exact`), else over the loaded tasks.
  */
 export function buildLanes(
   group: BoardGroup,
@@ -210,15 +223,48 @@ export function buildLanes(
     }
   }
 
+  // Exact counts: index entries the loaded tasks do not override, per lane (a multi-label entry is in each label lane).
+  const extra = new Map<string, number>();
+  if (opts.index) {
+    const loaded = new Set(tasks.map((t) => t.id));
+    const bump = (value: string | null, title: string, tone?: LabelColor) => {
+      const key = laneKey(group, value);
+      if (!specs.has(key)) specs.set(key, value === null ? noneSpec : { value, droppable: false, title, ...(tone ? { tone } : {}) });
+      extra.set(key, (extra.get(key) ?? 0) + 1);
+    };
+    for (const e of opts.index) {
+      if (loaded.has(e.id)) continue;
+      if (group === 'agent') {
+        bump(e.assignedAgentId, 'Unknown agent');
+      } else if (group === 'priority') {
+        bump(e.priority, e.priority);
+      } else if (group === 'milestone') {
+        bump(e.milestoneId, 'Unknown milestone');
+      } else if (e.labelIds.length === 0) {
+        bump(null, '');
+      } else {
+        for (const id of new Set(e.labelIds)) bump(id, 'Unknown label');
+      }
+    }
+  }
+
   const ordered = [...specs.entries()].filter(([k]) => k !== noneKey);
   if (group !== 'priority') ordered.push([noneKey, noneSpec]);
 
   const lanes: Lane[] = [];
   for (const [key, spec] of ordered) {
     const list = members.get(key) ?? [];
-    const show = list.length > 0 || group === 'priority' || (opts.keepEmpty === true && spec.droppable);
+    const more = extra.get(key) ?? 0;
+    const show = list.length > 0 || more > 0 || group === 'priority' || (opts.keepEmpty === true && spec.droppable);
     if (!show) continue;
-    const lane: Lane = { key, title: spec.title, value: spec.value, tasksByStatus: groupByStatus(list), count: list.length };
+    const lane: Lane = {
+      key,
+      title: spec.title,
+      value: spec.value,
+      tasksByStatus: groupByStatus(list),
+      count: list.length + more,
+      exact: opts.index !== undefined,
+    };
     if (spec.tone) lane.tone = spec.tone;
     lanes.push(lane);
   }

@@ -16,6 +16,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/decisions\/([^/]+)/, 'decision'],
   [/^\/api\/labels\/([^/]+)/, 'label'],
   [/^\/api\/milestones\/([^/]+)/, 'milestone'],
+  [/^\/api\/sprints\/([^/]+)/, 'sprint'],
   [/^\/api\/schedules\/([^/]+)/, 'schedule'],
   [/^\/api\/templates\/([^/]+)/, 'template'],
   [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
@@ -36,6 +37,7 @@ const NOT_AN_ID = new Set(['/api/agents/register']);
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
   'ALL /api/users/*',
+  'ALL /api/invites/*',
   'ALL /api/health/*',
   'ALL /api/meta/*',
   'ALL /api/push/*',
