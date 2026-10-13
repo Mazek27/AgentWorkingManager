@@ -1647,6 +1647,15 @@ export const RegisterAgentResultSchema = z.object({
   projectName: z.string(),
   /** The agent's stored role after this call (CONTRACT "Agent roles"); null = none. */
   role: AgentRoleSchema.nullable(),
+  /**
+   * A human paused this agent (CONTRACT "Agent pause and stop"): start no work and claim nothing until resumed; tell
+   * the user. `pauseReason` = the human's reason (null = none).
+   */
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  /** A human asked this agent to stop: record your state, release_task with a note and end your turn. */
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
