@@ -7,11 +7,15 @@
  * Lightweight AWM plugin agents: SubagentStart creates no subtask and registers no agent for them.
  * - `awm:inbox-digest` reads the parent agent's inbox, so it is told to use the PARENT's agentId.
  * - `awm:test-runner` gets no board entry at all (its result goes back to the parent, which reports it).
+ * - `awm:board-review` comments on the board as the PARENT agent (its notes and message are not a step of a task).
  */
-export const LIGHT_AGENT_TYPES = Object.freeze(['awm:inbox-digest', 'awm:test-runner']);
+export const LIGHT_AGENT_TYPES = Object.freeze(['awm:inbox-digest', 'awm:test-runner', 'awm:board-review']);
 
 /** The light agent that works with the parent's agentId (the inbox belongs to the parent). */
 export const INBOX_DIGEST_AGENT_TYPE = 'awm:inbox-digest';
+
+/** The light agent that reviews the board as the parent agent (`get_board_review`, notes, one message). */
+export const BOARD_REVIEW_AGENT_TYPE = 'awm:board-review';
 
 /**
  * Built-in agent types without MCP tools: SubagentStart still records their subtask and report, but gives them no
