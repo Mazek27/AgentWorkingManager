@@ -13,6 +13,7 @@ const invite = (extra: Partial<Invite> = {}): Invite =>
     createdBy: { id: 'u1', name: 'Karol' },
     createdAt: '2026-10-01T00:00:00.000Z',
     expiresAt: '2026-10-08T00:00:00.000Z',
+    usedAt: null,
     status: 'pending',
     ...extra,
   }) as Invite;
@@ -28,6 +29,8 @@ describe('InviteRow', () => {
   it('pending: details, Resend and Revoke', () => {
     const html = render(invite());
     expect(html).toContain('pending');
+    expect(html).toContain('expires in 6 days');
+    expect(html).toContain('font-mono');
     expect(html).toContain('Alpha');
     expect(html).toContain('a@b.co');
     expect(html).toContain('by Karol');
@@ -35,8 +38,13 @@ describe('InviteRow', () => {
     expect(html).toContain('Revoke');
   });
 
+  it('accepted caption comes from usedAt', () => {
+    expect(render(invite({ status: 'accepted', usedAt: '2026-10-01T12:00:00.000Z' }))).toContain('accepted 12h ago');
+  });
+
   it('expired: Resend only', () => {
-    const html = render(invite({ status: 'expired' }));
+    const html = render(invite({ status: 'expired', expiresAt: '2026-09-28T00:00:00.000Z' }));
+    expect(html).toContain('expired 4d ago');
     expect(html).toContain('Resend');
     expect(html).not.toContain('Revoke');
   });
