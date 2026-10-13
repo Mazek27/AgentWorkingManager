@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-type Icon24Name = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh';
+type Icon24Name = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh' | 'external';
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
 type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
 export type IconName = Icon24Name | Icon14Name;
@@ -69,6 +69,7 @@ const PATHS: Record<Icon24Name, ReactNode> = {
       <path d="M15 3v4a2 2 0 0 0 2 2h4" />
     </>
   ),
+  external: <path d="M7 17L17 7M8 7h9v9" />,
   refresh: (
     <>
       <path d="M21 12a9 9 0 1 1-2.64-6.36" />

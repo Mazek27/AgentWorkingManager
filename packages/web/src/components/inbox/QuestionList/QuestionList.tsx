@@ -29,7 +29,7 @@ export function QuestionList({
   questions,
   selectedId,
   hrefOf,
-  taskTitleOf,
+  taskOf,
   askerStateOf,
   now,
   isPending,
@@ -45,7 +45,7 @@ export function QuestionList({
   questions: readonly QuestionWithProject[];
   selectedId: string | null;
   hrefOf: (id: string) => string;
-  taskTitleOf: (q: QuestionWithProject) => string | null;
+  taskOf: (q: QuestionWithProject) => { key?: string | null; title: string } | null;
   askerStateOf: (q: QuestionWithProject) => AgentState | null;
   now: number;
   isPending: boolean;
@@ -66,7 +66,7 @@ export function QuestionList({
   ];
   const reviewing = tab === 'review' && review;
   return (
-    <section aria-label="Questions" className="flex min-w-0 flex-[1_1_360px] flex-col border-line md:border-r">
+    <section aria-label="Questions" className="flex min-w-0 shrink-0 basis-full flex-col border-line md:w-[420px] md:basis-auto md:border-r">
       <header className="flex flex-col gap-3 px-5 pb-3 pt-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
@@ -78,16 +78,17 @@ export function QuestionList({
             {notifications !== undefined && ` · ${countLabel(notifications, 'notification')}`}
           </span>
         </div>
-        <SegmentedControl options={options} value={tab} onChange={onTab} aria-label="Question state" className="self-start" />
-        {audience && (
-          <SegmentedControl
-            options={AUDIENCE_OPTIONS}
-            value={audience.forMe ? 'me' : 'all'}
-            onChange={(v) => audience.onChange(v === 'me')}
-            aria-label="Questions for"
-            className="self-start"
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <SegmentedControl options={options} value={tab} onChange={onTab} aria-label="Question state" />
+          {audience && (
+            <SegmentedControl
+              options={AUDIENCE_OPTIONS}
+              value={audience.forMe ? 'me' : 'all'}
+              onChange={(v) => audience.onChange(v === 'me')}
+              aria-label="Questions for"
+            />
+          )}
+        </div>
         {filter && (
           <p className="text-xs text-muted">
             Only {filter.name} ·{' '}
@@ -115,7 +116,7 @@ export function QuestionList({
               question={q}
               href={hrefOf(q.id)}
               selected={q.id === selectedId}
-              taskTitle={taskTitleOf(q)}
+              task={taskOf(q)}
               askerState={tab === 'open' ? askerStateOf(q) : null}
               now={now}
             />

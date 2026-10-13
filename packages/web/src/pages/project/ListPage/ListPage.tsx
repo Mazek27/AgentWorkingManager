@@ -171,7 +171,7 @@ export function ListPage() {
           )}
         </section>
 
-        <ProjectActivityPanel projectId={projectId} taskTitles={pt.taskIndex} />
+        <ProjectActivityPanel projectId={projectId} taskTitles={pt.taskIndex} className="flex-1 min-w-[300px] lg:max-w-[300px]" />
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
