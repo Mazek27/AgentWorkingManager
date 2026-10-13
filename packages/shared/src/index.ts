@@ -4577,6 +4577,50 @@ export const OverviewSchema = z.object({
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
+/** Query values of `GET /api/overview?view=`: `summary` = the slim payload for Inbox / Agents (CONTRACT "Global overview"). */
+export const OVERVIEW_VIEWS = ['summary'] as const;
+export type OverviewView = (typeof OVERVIEW_VIEWS)[number];
+
+/** `GET /api/overview` query. */
+export const OverviewQuerySchema = z.object({
+  view: z.preprocess((v) => (v === '' ? undefined : v), z.enum(OVERVIEW_VIEWS).optional()),
+});
+
+/**
+ * Overview task of `view=summary`: only what the Inbox (id -> title map, "To review" rows) and the Agents page
+ * (current task per agent, orphaned banner) read. No description, criteria / child counts, milestone, time or external ref.
+ */
+export const OverviewSummaryTaskSchema = z.object({
+  id: Id,
+  key: z.string().nullish(),
+  projectId: Id,
+  projectName: z.string(),
+  title: z.string(),
+  status: StatusSchema,
+  assignedAgentId: Id.nullable(),
+  assignedAgent: TaskAgentRefSchema.nullable(),
+  openQuestions: z.number().int().nonnegative(),
+  orphaned: z.boolean(),
+  updatedAt: Timestamp,
+  subtaskCounts: SubtaskCountsSchema,
+});
+export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
+
+/** `GET /api/overview?view=summary`: agents and at-risk milestones as in `Overview`, slim tasks, group counts, no throughput. */
+export const OverviewSummarySchema = z.object({
+  atRiskMilestones: z.array(OverviewMilestoneSchema),
+  agents: z.array(OverviewAgentSchema),
+  /** Number of `tasks` per OVERVIEW_GROUPS group (every group present). */
+  counts: z.object({
+    needs_input: z.number().int().nonnegative(),
+    in_review: z.number().int().nonnegative(),
+    blocked: z.number().int().nonnegative(),
+    in_progress: z.number().int().nonnegative(),
+  }),
+  tasks: z.array(OverviewSummaryTaskSchema),
+});
+export type OverviewSummary = z.infer<typeof OverviewSummarySchema>;
+
 /** Section of an overview task: `needs_input` when it has open questions, else its status. */
 export function overviewGroupOf(task: Pick<TaskWithCounts, 'status' | 'openQuestions'>): OverviewGroup | null {
   if (task.openQuestions > 0) return 'needs_input';

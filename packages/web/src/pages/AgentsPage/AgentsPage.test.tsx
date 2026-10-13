@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, Overview, ProjectWithCounts, Question, Worker } from '@awm/shared';
+import type { Agent, OverviewSummary, ProjectWithCounts, Question, Worker } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { AgentsPage } from './AgentsPage';
 
@@ -71,7 +71,7 @@ function seeded() {
   qc.setQueryData(keys.projects(), [{ id: 'p1', name: 'AgentWorkingManager', openQuestions: 1 } as unknown as ProjectWithCounts]);
   qc.setQueryData([...keys.questions('p1'), 'open'], [question]);
   qc.setQueryData(keys.agents(), [live, waiting, idle, stale]);
-  qc.setQueryData(keys.overview(), {
+  qc.setQueryData(keys.overviewSummary(), {
     agents: [],
     tasks: [
       task('t1', 'Session timeline: zoom to range', live),
@@ -79,7 +79,7 @@ function seeded() {
       task('t3', 'SSE reconnect drops events', idle, { status: 'blocked' }),
       task('t4', 'Flaky notify test on Windows', stale, { orphaned: true }),
     ],
-  } as unknown as Overview);
+  } as unknown as OverviewSummary);
   return qc;
 }
 

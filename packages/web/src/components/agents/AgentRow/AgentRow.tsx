@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { Agent, OverviewTask, Question } from '@awm/shared';
+import type { Agent, OverviewSummaryTask, Question } from '@awm/shared';
 import { agentRowStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
@@ -18,7 +18,7 @@ export interface AgentRowData {
   projectName: string;
   state: AgentRowState;
   /** The agent's current overview task (in progress preferred), if any. */
-  task: OverviewTask | null;
+  task: OverviewSummaryTask | null;
   /** The agent's newest open question, if any. */
   question: Question | null;
 }

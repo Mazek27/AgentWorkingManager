@@ -15,7 +15,7 @@ const task = (id: string, title: string): OrphanedTask =>
     status: 'in_progress',
     orphaned: true,
     assignedAgent: { id: 'a1', name: 'impl-1', staleAt: ago, lastSeenAt: ago } as Agent,
-  }) as OrphanedTask;
+  }) as unknown as OrphanedTask;
 
 const render = (tasks: OrphanedTask[], defaultOpen = false) =>
   renderStatic(<OrphanedBanner tasks={tasks} now={NOW} pending={false} error={null} onUnassign={() => {}} defaultOpen={defaultOpen} />);
