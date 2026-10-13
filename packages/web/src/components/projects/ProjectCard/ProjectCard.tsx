@@ -18,7 +18,7 @@ const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'id
 
 /**
  * Project card (spec 3.2): title + "N waiting" purple chip (hidden at 0), mono root path, description (2 lines),
- * 8px stacked status bar, counts row + archived count, and a footer with the agents line and "active N ago".
+ * 8px stacked status bar, counts row + archived count, a chip row (open tasks = Data ring, visibility = Meta), and a footer with the agents line and "active N ago".
  * `agents` are the project's agents (`groupByProject(useAgents())`), `now` the shared tick.
  */
 export function ProjectCard({
@@ -35,6 +35,7 @@ export function ProjectCard({
   const roots = projectRoots(project);
   const shownRoot = rootFor('', roots, isWindowsClient());
   const counts = taskCountsRow(c);
+  const open = c.total - c.done;
   const summary = agentsSummary(agents, now);
   const active = timeAgo(lastActiveAt(project, agents), now);
   return (
@@ -48,7 +49,6 @@ export function ProjectCard({
       <span className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
-          <ProjectVisibilityBadge visibility={project.visibility} />
         </span>
         {project.openQuestions > 0 && (
           <Badge tone="purple" semantic className="shrink-0 px-2.5" tip="Open questions from agents waiting for your answer">
@@ -81,6 +81,14 @@ export function ProjectCard({
             <span className="text-muted">{project.archivedCount} archived</span>
           </Tip>
         )}
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        {open > 0 && (
+          <Badge mono ring tip="Tasks that are not done yet">
+            {open} open
+          </Badge>
+        )}
+        <ProjectVisibilityBadge visibility={project.visibility} chip />
       </span>
       <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-divider pt-3 text-[13px] text-muted">
         <span className="inline-flex min-w-0 items-center gap-1.5">
