@@ -116,8 +116,9 @@ export function ColumnHeader({
           <span className="flex items-center gap-2">
             {wip && (
               <Badge
-                tone={wip.max > wip.limit ? 'red' : 'neutral'}
-                semantic
+                tone={wip.max > wip.limit ? 'amber' : 'neutral'}
+                mono
+                ring
                 className="tabular-nums"
                 tip={wipTip(wip)}
                 aria-label={`WIP ${wip.max} of ${wip.limit} per agent`}

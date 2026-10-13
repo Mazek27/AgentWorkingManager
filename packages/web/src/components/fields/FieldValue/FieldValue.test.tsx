@@ -57,6 +57,8 @@ describe('FieldChips', () => {
     expect(html).not.toContain('>Points: 5<');
     expect(html).toContain('+1');
     expect(html).toContain('data-tip="Points: 5"');
+    expect(html).not.toContain('font-semibold');
+    expect(html).not.toContain('shadow-');
   });
 
   it('renders nothing without items', () => {

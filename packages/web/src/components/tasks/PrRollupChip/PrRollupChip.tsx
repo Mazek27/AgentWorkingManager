@@ -1,7 +1,6 @@
 import type { PrChecks, PrState } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { Dot } from '@/components/ui/Dot';
-import { PR_CHECKS_TEXT, PR_CHECKS_TONE, PR_STATE_TONE } from '@/lib/links/prStatus';
+import { PR_CHECKS_TEXT, PR_CHECKS_TONE, PR_STATE_DOT, PR_STATE_TONE } from '@/lib/links/prStatus';
 
 /**
  * PR rollup of a card / list row (CONTRACT "PR status"): the task's PRs in one state chip (`open` beats `draft`, then
@@ -13,8 +12,14 @@ export function PrRollupChip({ state, checks }: { state?: PrState | null; checks
   const dot = checks && checks !== 'none' ? checks : null;
   const text = `Pull requests: ${state}${dot ? `, ${PR_CHECKS_TEXT[dot].toLowerCase()}` : ''}`;
   return (
-    <Badge tone={PR_STATE_TONE[state]} className="gap-1" aria-label={text} tip={text}>
-      {dot && <Dot tone={PR_CHECKS_TONE[dot]} />}
+    <Badge
+      tone={PR_STATE_TONE[state]}
+      semantic
+      dot={dot ? PR_CHECKS_TONE[dot] : PR_STATE_DOT[state]}
+      dotPending={dot === 'pending'}
+      aria-label={text}
+      tip={text}
+    >
       {state}
     </Badge>
   );

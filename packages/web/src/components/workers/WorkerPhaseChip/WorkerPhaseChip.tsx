@@ -1,8 +1,12 @@
 import { WORKER_DEFAULTS } from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
+import type { BadgeTone, DotTone } from '@/lib/common/tones';
 import { PHASE_LABEL, PHASE_TONE, silentMinutes, type RunClock } from '@/lib/workers/workers';
 import { cn } from '@/lib/utils';
+
+/** Leading dot per chip tone (State family). */
+const TONE_DOT: Partial<Record<BadgeTone, DotTone>> = { accent: 'accent', green: 'green', purple: 'purple', amber: 'amber', neutral: 'todo' };
 
 /**
  * Phase of a worker run plus the time in it (`RelativeTime`). A running chip pulses; it turns amber with a "no
@@ -17,6 +21,7 @@ export function WorkerPhaseChip({ run, now, className }: { run: RunClock; now: n
     <Badge
       tone={tone}
       semantic
+      dot={TONE_DOT[tone] ?? 'todo'}
       data-phase={run.phase}
       data-silent={silent !== null ? '' : undefined}
       tip={

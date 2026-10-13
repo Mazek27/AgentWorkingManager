@@ -78,9 +78,13 @@ describe('TaskChips', () => {
     expect(render(task({ dueDate: past, status: 'done' }))).not.toContain('overdue');
   });
 
-  it('shows the priority badge first for p0 / p1 / p3, nothing for p2', () => {
+  it('shows the priority badge for p0 / p1 / p3, nothing for p2', () => {
     expect(render(task({ priority: 'p0' }))).toMatch(/^<span[^>]*data-tip="Priority: Urgent"[^>]*>P0<\/span>$/);
-    expect(render(task({ priority: 'p1', openQuestions: 1 }))).toMatch(/^<span[^>]*>P1<\/span><span[^>]*>needs input/);
+    expect(render(task({ priority: 'p1' }))).toMatch(/^<span[^>]*>P1<\/span>$/);
+    // Alerts come before the priority.
+    const withAlert = render(task({ priority: 'p1', openQuestions: 1 }));
+    expect(withAlert.indexOf('needs input')).toBeGreaterThan(-1);
+    expect(withAlert.indexOf('needs input')).toBeLessThan(withAlert.indexOf('>P1<'));
     expect(render(task({ priority: 'p3' }))).toContain('>P3<');
     expect(render(task({ priority: 'p2' }))).toBe('');
   });
@@ -125,7 +129,9 @@ describe('TaskChips', () => {
     const rollup = render(task({ prCount: 2, prState: 'open', prChecks: 'pending' }));
     expect(rollup).toContain('aria-label="2 linked PRs"');
     expect(rollup).toContain('aria-label="Pull requests: open, checks pending"');
-    expect(rollup.indexOf('2 linked PRs')).toBeLessThan(rollup.indexOf('Pull requests: open'));
+    // The rollup is a State chip, the count a Data chip (mono ring).
+    expect(rollup.indexOf('Pull requests: open')).toBeLessThan(rollup.indexOf('2 linked PRs'));
+    expect(one).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*aria-label="1 linked PR"/);
     // an older server without the rollup fields
     expect(render(task({ prCount: 1, prState: undefined, prChecks: undefined } as unknown as Partial<ChipTask>))).not.toContain('Pull requests:');
   });
@@ -210,8 +216,9 @@ describe('TaskChips', () => {
       </MilestoneNamesContext.Provider>,
     );
     expect(html).toContain('#142');
-    expect(html).toContain('font-mono');
+    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*"[^>]*data-tip="Linked to GitHub issue[^"]*">#142</);
     expect(html).toContain('v1.0');
+    expect(html).toContain('data-tip="Milestone: v1.0"');
     expect(html).toContain('archived');
     expect(html).toContain('orphaned');
     // Unknown milestone id: no chip.
@@ -251,5 +258,94 @@ describe('TaskChips criteria chip', () => {
     const withCriteria = renderToStaticMarkup(<TaskChips task={task({ criteriaCounts: { total: 3, done: 2 } })} />);
     expect(withCriteria).toContain('2/3');
     expect(renderToStaticMarkup(<TaskChips task={task()} />)).not.toContain('Acceptance criteria');
+  });
+});
+
+describe('TaskChips row order', () => {
+  /** Index of each needle in `html`; fails the test when one is missing. */
+  const positions = (html: string, needles: string[]) =>
+    needles.map((n) => {
+      const i = html.indexOf(n);
+      expect(i, n).toBeGreaterThan(-1);
+      return i;
+    });
+
+  it('renders Alert, then Priority, State, Data and Meta chips', () => {
+    const html = renderToStaticMarkup(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskChips
+          task={task({
+            priority: 'p1',
+            openQuestions: 1,
+            prCount: 1,
+            prState: 'open',
+            prChecks: 'success',
+            externalRef: 'github:owner/repo#142',
+            estimate: 'M',
+            hasNotes: true,
+            milestoneId: 'm1',
+            archivedAt: iso(60_000),
+            childCounts: { total: 3, done: 1 },
+            labels: [{ id: 'l1', name: 'api', color: 'blue' }],
+          })}
+        />
+      </MilestoneNamesContext.Provider>,
+    );
+    const order = positions(html, [
+      'needs input', // Alert
+      '>P1<', // Priority
+      'Pull requests: open', // State
+      'est M', // Data
+      '>#142<',
+      '1 linked PR',
+      'Has notes',
+      'Epic 1/3', // Meta
+      'Milestone: v1.0',
+      'Label: api',
+      '>archived<',
+    ]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('shows at most two alerts, the rest as a "+N" chip right after them naming the hidden ones', () => {
+    const all = task({
+      priority: 'p1',
+      status: 'in_progress',
+      openQuestions: 1,
+      dueDate: addDays(localToday(), -3),
+      orphaned: true,
+      assignedAgent: agent(40 * 60_000),
+    });
+    const html = render(all, { idleHint: true });
+    expect(html).toContain('needs input');
+    expect(html).toContain('3d overdue');
+    expect(html).not.toMatch(/>orphaned</);
+    expect(html).not.toMatch(/>agent idle</);
+    expect(html).toMatch(/aria-label="2 more alerts"[^>]*data-tip="Also: orphaned, agent idle"[^>]*>\+2</);
+    const order = positions(html, ['needs input', '3d overdue', '>+2<', '>P1<']);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // Three alerts: one hidden.
+    const three = render(task({ ...all, assignedAgent: null }), { idleHint: true });
+    expect(three).toMatch(/aria-label="1 more alert"[^>]*data-tip="Also: orphaned"[^>]*>\+1</);
+    // Two alerts: no overflow chip.
+    const two = render(task({ openQuestions: 1, orphaned: true }));
+    expect(two).toMatch(/>orphaned</);
+    expect(two).not.toContain('more alert');
+  });
+
+  it('styles the inline Data chips as mono rings and the Meta chips as plain neutral tints', () => {
+    const index = new Map<string, TaskRef>([['e1', { id: 'e1', title: 'Parent epic', status: 'in_progress' }]]);
+    const html = render(
+      task({ blockedBy: ['x'], isReady: false, parentId: 'e1', childCounts: { total: 2, done: 0 }, archivedAt: iso(1_000) }),
+      { taskIndex: index },
+    );
+    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*>waiting on 1: #x</);
+    for (const text of ['Epic 0/2', '↑ Parent epic', 'archived']) {
+      const chip = html.match(new RegExp(`<span class="([^"]*)"[^>]*>${text}<`));
+      expect(chip, text).not.toBeNull();
+      expect(chip![1]).toContain('bg-chip');
+      expect(chip![1]).not.toContain('font-semibold');
+      expect(chip![1]).not.toContain('shadow-');
+    }
   });
 });
