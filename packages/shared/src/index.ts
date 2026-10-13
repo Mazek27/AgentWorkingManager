@@ -685,6 +685,11 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  /**
+   * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
+   * (taskId null): a task import (`POST /api/projects/:id/import`) was written.
+   */
+  'project.imported',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -3862,3 +3867,250 @@ export type SearchHit = z.infer<typeof SearchHitSchema>;
 
 export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
 export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Export and import
+// ---------------------------------------------------------------------------
+
+export const EXPORT_FORMAT = 'awm-export';
+/** Bumped only for incompatible changes; additive optional fields never bump it. */
+export const EXPORT_VERSION = 1;
+/** Max tasks per import. */
+export const IMPORT_MAX_TASKS = 2000;
+/** Default body cap of `POST /api/projects/:id/import` (`AWM_IMPORT_MAX_BYTES`, 0 = off). */
+export const IMPORT_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+export const EXPORT_TASK_FORMATS = ['json', 'csv'] as const;
+export const ExportTaskFormatSchema = z.enum(EXPORT_TASK_FORMATS);
+export type ExportTaskFormat = z.infer<typeof ExportTaskFormatSchema>;
+
+export const EXPORT_SCOPES = ['all', 'open', 'done'] as const;
+export const ExportScopeSchema = z.enum(EXPORT_SCOPES);
+export type ExportScope = z.infer<typeof ExportScopeSchema>;
+
+/** Readers ignore unknown keys (`.loose()`); every field a later ticket adds is optional. */
+export const ExportTaskSchema = z
+  .object({
+    /** The task's id on the exporting board; importers remap it, never reuse it as an id. */
+    ref: z.string().min(1),
+    title: z.string(),
+    description: z.string().nullable().optional(),
+    status: StatusSchema,
+    priority: PrioritySchema.optional(),
+    estimate: EstimateSchema.nullable().optional(),
+    archived: z.boolean().optional(),
+    labels: z.array(z.string()).optional(),
+    milestone: z.string().nullable().optional(),
+    /** Refs of other exported tasks. */
+    blockedBy: z.array(z.string()).optional(),
+    position: z.number().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    completedAt: z.string().nullable().optional(),
+    /** Agent name, informational (not imported). */
+    assignee: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    noteEntries: z
+      .array(
+        z
+          .object({
+            body: z.string(),
+            author: z.string().nullable().optional(),
+            createdAt: z.string().optional(),
+            subtaskIndex: z.number().int().min(0).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
+    links: z
+      .object({
+        files: z.array(z.string()).optional(),
+        commits: z.array(z.string()).optional(),
+        prs: z.array(z.string()).optional(),
+      })
+      .loose()
+      .optional(),
+    externalRef: z.string().nullable().optional(),
+    subtasks: z
+      .array(
+        z
+          .object({
+            title: z.string(),
+            status: SubtaskStatusSchema.optional(),
+            estimate: EstimateSchema.nullable().optional(),
+            model: SubtaskModel.nullable().optional(),
+            notes: z.string().nullable().optional(),
+            files: z.array(z.string()).optional(),
+            commits: z.array(z.string()).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /** Only with `documents=true`: the latest version of each document. */
+    documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
+  })
+  .loose();
+export type ExportTask = z.infer<typeof ExportTaskSchema>;
+
+export const ExportEnvelopeSchema = z
+  .object({
+    format: z.literal(EXPORT_FORMAT),
+    version: z.number().int().min(1),
+    exportedAt: z.string().optional(),
+    generator: z.object({ name: z.string(), version: z.string().optional(), protocolVersion: z.number().optional() }).loose().optional(),
+    project: z.object({ id: z.string().optional(), name: z.string() }).loose().optional(),
+    scope: ExportScopeSchema.optional(),
+    includeArchived: z.boolean().optional(),
+    counts: z.object({ tasks: z.number().int(), subtasks: z.number().int() }).loose().optional(),
+    labels: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+    milestones: z
+      .array(
+        z
+          .object({ name: z.string(), description: z.string().nullable().optional(), dueDate: z.string().nullable().optional() })
+          .loose(),
+      )
+      .optional(),
+    tasks: z.array(ExportTaskSchema),
+  })
+  .loose();
+export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
+
+/** `GET /api/projects/:id/export/tasks` query. */
+export const ExportTasksQuery = z.object({
+  format: z.preprocess(emptyAsAbsent, ExportTaskFormatSchema.default('json')),
+  scope: z.preprocess(emptyAsAbsent, ExportScopeSchema.default('all')),
+  /** Include archived tasks (default true). */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().default(true)),
+  /** Include the latest version of each task document (default false). */
+  documents: z.preprocess(emptyAsAbsent, z.stringbool().default(false)),
+});
+export type ExportTasksQuery = z.output<typeof ExportTasksQuery>;
+
+export const IMPORT_SOURCES = ['awm-json', 'csv', 'trello'] as const;
+export const ImportSourceSchema = z.enum(IMPORT_SOURCES);
+export type ImportSource = z.infer<typeof ImportSourceSchema>;
+
+export const IMPORT_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'estimate',
+  'labels',
+  'milestone',
+  'blocked_by',
+  'ref',
+  'archived',
+  'notes',
+  'subtasks',
+  'external_ref',
+  'created_at',
+  // Added by later tickets; recognised now, ignored with a warning until they land.
+  'parent',
+  'due_date',
+  'sprint',
+  'criteria',
+  'key',
+] as const;
+/** A CSV column target: a base field, a later-ticket field or `field:<custom field name>`. */
+export const ImportFieldSchema = z.union([z.enum(IMPORT_FIELDS), z.string().regex(/^field:.{1,100}$/)]);
+export type ImportField = z.infer<typeof ImportFieldSchema>;
+
+export const ImportOptionsSchema = z.object({
+  fileName: z.string().max(300).optional(),
+  delimiter: z.enum([',', ';', '\t']).optional(),
+  /** CSV: the first row is a header (default true). */
+  hasHeader: z.boolean().optional(),
+  /** CSV: target per column INDEX; null = ignore. Overrides the detected mapping. */
+  columns: z.array(ImportFieldSchema.nullable()).max(500).optional(),
+  /** File value (case-insensitive) -> AWM value. */
+  statusMap: z.record(z.string(), StatusSchema).optional(),
+  priorityMap: z.record(z.string(), PrioritySchema).optional(),
+  /** Trello: list name -> status. */
+  listStatus: z.record(z.string(), StatusSchema).optional(),
+  /** Trello: include archived cards and lists (default false). */
+  includeClosed: z.boolean().optional(),
+  /** Trello: checklists become subtasks (default) or acceptance criteria. */
+  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Skip tasks whose title already exists in the project (default false). */
+  skipDuplicateTitles: z.boolean().optional(),
+  /** Default true. */
+  createLabels: z.boolean().optional(),
+  createMilestones: z.boolean().optional(),
+});
+export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
+
+/** `POST /api/projects/:id/import` body. `dryRun: true` previews (the real pipeline, rolled back). */
+export const ImportRequest = z.object({
+  source: ImportSourceSchema,
+  content: z.string(),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+});
+export type ImportRequest = z.infer<typeof ImportRequest>;
+
+export const IMPORT_PRESETS = ['awm', 'jira', 'asana', 'trello-csv', 'generic'] as const;
+export const ImportPresetSchema = z.enum(IMPORT_PRESETS);
+export type ImportPreset = z.infer<typeof ImportPresetSchema>;
+
+/** A warning or an error of an import; `row` is the 1-based file line when known. */
+export const ImportIssueSchema = z.object({ row: z.number().int().optional(), message: z.string() });
+export type ImportIssue = z.infer<typeof ImportIssueSchema>;
+export type ImportWarning = ImportIssue;
+export type ImportError = ImportIssue;
+
+export const ImportResultSchema = z.object({
+  source: ImportSourceSchema,
+  dryRun: z.boolean(),
+  /** false when there are errors: nothing was (or would be) written. */
+  ok: z.boolean(),
+  detected: z.object({ preset: ImportPresetSchema }).optional(),
+  /** CSV: one entry per column. */
+  columns: z
+    .array(z.object({ index: z.number().int(), header: z.string(), field: ImportFieldSchema.nullable(), sample: z.array(z.string()) }))
+    .optional(),
+  /** Distinct status values of the file (CSV column / Trello lists) and what they map to. */
+  statusValues: z.array(z.object({ value: z.string(), count: z.number().int(), mapsTo: StatusSchema.nullable() })).optional(),
+  counts: z.object({
+    rows: z.number().int(),
+    tasks: z.number().int(),
+    subtasks: z.number().int(),
+    byStatus: z.record(z.string(), z.number().int()),
+    labelsNew: z.array(z.object({ name: z.string(), color: LabelColorSchema })),
+    labelsExisting: z.number().int(),
+    milestonesNew: z.array(z.string()),
+    milestonesExisting: z.number().int(),
+    blockedByEdges: z.number().int(),
+    duplicateTitles: z.number().int(),
+    skipped: z.number().int(),
+  }),
+  /** First 20 tasks. */
+  sample: z.array(
+    z.object({
+      title: z.string(),
+      status: StatusSchema,
+      priority: PrioritySchema,
+      labels: z.array(z.string()),
+      milestone: z.string().nullable(),
+      subtasks: z.number().int(),
+    }),
+  ),
+  /** Max 100 items; `warningCount` is the total. */
+  warnings: z.array(ImportIssueSchema),
+  warningCount: z.number().int(),
+  errors: z.array(ImportIssueSchema),
+  errorCount: z.number().int(),
+  /** Only for a real run (`dryRun: false`, ok). */
+  created: z
+    .object({
+      tasks: z.number().int(),
+      subtasks: z.number().int(),
+      labels: z.number().int(),
+      milestones: z.number().int(),
+      /** First 200 ids. */
+      taskIds: z.array(z.string()),
+    })
+    .optional(),
+});
+export type ImportResult = z.infer<typeof ImportResultSchema>;
