@@ -1,6 +1,7 @@
 /** Pure helpers of the Sprints tab (CONTRACT "Sprints"): dates are plain `YYYY-MM-DD`, counted in the viewer's local day. */
-import { formatMinutes, type SprintStats, type SprintWithStats } from '@awm/shared';
+import { formatMinutes, type SprintStats, type SprintWithStats, type Status, type TaskWithCounts } from '@awm/shared';
 import { countLabel } from '@/lib/format';
+import { planningLoad } from './planning';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -97,4 +98,44 @@ export function sprintOptions(sprints: readonly SprintWithStats[], current?: str
   const done = current ? sprints.find((s) => s.id === current && s.state === 'completed') : undefined;
   if (done) out.push({ value: done.id, label: `${done.name} (completed)`, disabled: true });
   return out;
+}
+
+/** Estimated minutes not done yet: max(0, estimatedMinutes - doneMinutes). */
+export function hoursLeft(stats: Pick<SprintStats, 'estimatedMinutes' | 'doneMinutes'>): number {
+  return Math.max(0, stats.estimatedMinutes - stats.doneMinutes);
+}
+
+export interface SprintTaskSplit<T> {
+  planned: T[];
+  completed: T[];
+  inProgress: number;
+  toDo: number;
+}
+
+/** Splits a sprint's tasks: planned = not done (input order kept), completed = done; inProgress counts in_progress + in_review, toDo the rest of planned (todo + blocked). */
+export function sprintTaskSplit<T extends { status: Status }>(tasks: readonly T[]): SprintTaskSplit<T> {
+  const planned = tasks.filter((t) => t.status !== 'done');
+  const completed = tasks.filter((t) => t.status === 'done');
+  const inProgress = planned.filter((t) => t.status === 'in_progress' || t.status === 'in_review').length;
+  return { planned, completed, inProgress, toDo: planned.length - inProgress };
+}
+
+/** "Tasks: 18 of 31 done · 5 in progress · 8 to do". */
+export function sprintTasksCaption(stats: Pick<SprintStats, 'total' | 'done'>, inProgress: number): string {
+  const toDo = Math.max(0, stats.total - stats.done - inProgress);
+  return `Tasks: ${stats.done} of ${stats.total} done · ${inProgress} in progress · ${toDo} to do`;
+}
+
+/** "Hours: 22h of 41h estimated work done · 19h left". */
+export function sprintHoursCaption(stats: Pick<SprintStats, 'estimatedMinutes' | 'doneMinutes'>): string {
+  return `Hours: ${formatHours(stats.doneMinutes)} of ${formatHours(stats.estimatedMinutes)} estimated work done · ${formatHours(hoursLeft(stats))} left`;
+}
+
+/** Footer of the Planned section: estimated minutes of the open tasks and how many have no estimate. */
+export function plannedHoursFooter(tasks: readonly { estimate: TaskWithCounts['estimate'] }[]): {
+  estimatedMinutes: number;
+  unestimated: number;
+} {
+  const { estimatedMinutes, unestimated } = planningLoad(tasks);
+  return { estimatedMinutes, unestimated };
 }
