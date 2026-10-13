@@ -138,9 +138,25 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
-    case 'task.relations_changed':
-      // Placeholder until the relation texts land (task relations, web step).
-      return 'changed relations';
+    case 'task.relations_changed': {
+      const list = (v: unknown): { title: string; relation: string }[] =>
+        Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
+      const added = list(p.added);
+      const removed = list(p.removed);
+      if (added.length + removed.length === 0) return 'changed relations';
+      if (added.length + removed.length === 1) {
+        if (removed.length === 1) return `removed relation to "${removed[0]!.title}"`;
+        const a = added[0]!;
+        if (a.relation === 'duplicates') return `marked as duplicate of "${a.title}"`;
+        if (a.relation === 'duplicatedBy') return `"${a.title}" marked as a duplicate of this task`;
+        return `related to "${a.title}"`;
+      }
+      const parts = [
+        added.length > 0 ? `added ${countLabel(added.length, 'relation')}` : '',
+        removed.length > 0 ? `removed ${removed.length}` : '',
+      ].filter(Boolean);
+      return parts.join(', ');
+    }
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
