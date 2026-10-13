@@ -1351,7 +1351,7 @@ export const VIEW_QUERY_KEYS = [
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 /** Board swimlane grouping, stored in a view's query as `group`; `none` is the default and never stored. */
-export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
+export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone', 'sprint'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
 /**
@@ -3414,6 +3414,8 @@ export const TaskIndexEntrySchema = z.object({
   parentId: Id.nullable(),
   /** The task's milestone, else null (swimlane row counts in the web). */
   milestoneId: Id.nullable(),
+  /** The task's sprint, else null = backlog (sprint swimlane row counts in the web). Absent on servers older than sprint grouping. */
+  sprintId: Id.nullable().optional(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
   /**
