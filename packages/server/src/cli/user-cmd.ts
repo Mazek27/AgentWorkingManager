@@ -3,6 +3,7 @@ import {
   CreateUserInput,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
+  SetMyEmailInput,
   USER_ROLES,
   type ProjectAccess,
   type ProjectMemberRole,
@@ -45,21 +46,30 @@ export function parseRole(value: string): UserRole {
 }
 
 /** `awm user add <name> --role <r>`: creates the user and prints its token and login link. */
-export function userAdd(users: UsersService, name: string, role: UserRole, baseUrl: string): UserCmdResult {
-  const input = CreateUserInput.safeParse({ name, role });
+export function userAdd(users: UsersService, name: string, role: UserRole, baseUrl: string, email?: string): UserCmdResult {
+  const input = CreateUserInput.safeParse({ name, role, email });
   if (!input.success) return { lines: [z.prettifyError(input.error)], exitCode: 2 };
   const issued = users.create(input.data);
-  return ok([`added ${issued.user.name} (${issued.user.role})`, ...issuedLines(issued, baseUrl)]);
+  return ok([`added ${issued.user.name} (${issued.user.role})${issued.user.email ? ` <${issued.user.email}>` : ''}`, ...issuedLines(issued, baseUrl)]);
 }
 
-/** `awm user list`: one line per user (name, role, state, last seen). */
+/** `awm user email <name> <addr|none>`: sets or clears (`none`) the user's email address. */
+export function userSetEmail(users: UsersService, name: string, address: string): UserCmdResult {
+  const clear = ['none', '-', ''].includes(address.trim().toLowerCase());
+  const input = SetMyEmailInput.safeParse({ email: clear ? null : address });
+  if (!input.success) return { lines: [z.prettifyError(input.error)], exitCode: 2 };
+  const user = users.setEmail(byName(users, name).id, input.data.email);
+  return ok([user.email ? `${user.name} email: ${user.email}` : `${user.name} has no email`]);
+}
+
+/** `awm user list`: one line per user (name, role, state, email, last seen). */
 export function userList(users: UsersService): UserCmdResult {
   const list = users.list();
   if (list.length === 0) return ok(['no users yet (`awm user add <name>`)']);
   return ok(
     list.map((u) => {
       const state = u.deactivatedAt ? 'deactivated' : u.lastSeenAt ? `seen ${u.lastSeenAt}` : 'never signed in';
-      return `${u.name}\t${u.role}${u.isBootstrap ? ' (server token)' : ''}\t${state}`;
+      return `${u.name}\t${u.role}${u.isBootstrap ? ' (server token)' : ''}\t${state}${u.email ? `\t${u.email}` : ''}`;
     }),
   );
 }

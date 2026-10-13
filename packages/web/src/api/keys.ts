@@ -25,7 +25,7 @@ export const keys = {
   /** Prefix of every query of the signed-in user's notifications (`notification.changed` invalidates it). */
   notifications: () => ['notifications'] as const,
   /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
-  notificationFeed: (unread: boolean) => ['notifications', 'feed', unread] as const,
+  notificationFeed: (unread: boolean, kind?: string) => (kind ? (['notifications', 'feed', unread, kind] as const) : (['notifications', 'feed', unread] as const)),
   /** The user's notification settings (`GET /api/me/notification-settings`): child of notifications(). */
   notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
@@ -40,6 +40,10 @@ export const keys = {
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */
   users: () => ['users'] as const,
+  /** Outbox status (`GET /api/mail`, admin). */
+  mail: () => ['mail'] as const,
+  /** Mail log (`GET /api/mail/deliveries`, admin): child of mail(). */
+  mailDeliveries: (status?: string) => ['mail', 'deliveries', status ?? 'all'] as const,
   /** `GET /api/meta` (feature flags). */
   meta: () => ['meta'] as const,
   /** Invites for the Users page (`GET /api/invites`). */
@@ -85,6 +89,10 @@ export const keys = {
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
+  /** Paged comments of a task (`GET /api/tasks/:id/comments`): child of task(id), so task events refetch it too. */
+  comments: (taskId: string) => ['task', taskId, 'comments'] as const,
+  /** Who can be @mentioned in a project (`GET /api/projects/:id/mentionables`): child of project(id). */
+  mentionables: (projectId: string) => ['project', projectId, 'mentionables'] as const,
   /** Prefix of every paged note-entry list of a task (`task.changed` invalidates it). */
   noteEntries: (taskId: string) => ['note-entries', taskId] as const,
   /** Paged note entries of the task (all) or of one subtask (`GET /api/tasks/:id/note-entries`): child of noteEntries. */

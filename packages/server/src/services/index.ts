@@ -5,6 +5,7 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
+import { createCommentsService } from './comments.js';
 import { createDigestService, type DigestConfig } from './digest.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
@@ -16,6 +17,8 @@ import type { EmbedConfig } from './embeddings-client.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createMailService, type MailServiceConfig } from './mail.js';
+import { mailChannelAdapter } from './mail-channel.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
@@ -23,6 +26,7 @@ import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectExportService } from './project-export.js';
 import { createProjectImportService } from './project-import.js';
@@ -56,6 +60,7 @@ export type { AccessKind, AccessService, Principal, VisibleProjects } from './ac
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { CommentsService } from './comments.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
@@ -64,6 +69,8 @@ export type { DocumentsService } from './documents.js';
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
+export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
+export { IMMEDIATE_MAIL_KINDS, mailChannelAdapter } from './mail-channel.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { ProjectExportService } from './project-export.js';
@@ -114,6 +121,8 @@ export type ServicesConfig = AgentsConfig & {
   webhooks?: WebhooksConfig;
   /** GitHub REST client (default: `createGitHubClient()`, token from env / `gh auth token`, resolved lazily). */
   github?: GitHubClient;
+  /** Shared GitHub rate-limit pause (default: a new one; tests inject or clear it). */
+  githubRateLimit?: RateLimitPause;
   /** Recurring tasks (clock injectable for tests). */
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
@@ -124,6 +133,11 @@ export type ServicesConfig = AgentsConfig & {
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
+  /**
+   * Email outbox (clock injectable for tests). `enabled` = SMTP is configured (`startServer`: `AWM_SMTP_URL` set):
+   * only then the router's `email` channel adapter is registered and the digest queues mails (CONTRACT "Email").
+   */
+  mail?: MailServiceConfig & { enabled?: boolean };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
   /** Due-soon / overdue scanner (clock injectable for tests). */
@@ -155,6 +169,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
+  const comments = createCommentsService(ctx, { activity, agents, messages, access });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -166,6 +181,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     fields,
     noteVersions,
     noteEntries,
+    comments,
     documents,
     messages,
   });
@@ -201,14 +217,24 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
+  // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
+  const mail = createMailService(ctx, config.mail);
+  const mailEnabled = config.mail?.enabled === true;
+  if (mailEnabled) notifications.registerChannel(mailChannelAdapter(mail, { projectName: (id) => projects.get(id)?.name }));
+  // After notifications and mail: the digest resolves its `projectDigest` email recipients and queues their mails.
+  const digest = createDigestService(
+    ctx,
+    { activity, projects, changelog, webhooks, sprints, review, notifications, mail },
+    { ...config.digest, mailEnabled: () => mailEnabled },
+  );
   // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
   const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
   const githubClient = config.github ?? createGitHubClient();
+  const githubRateLimit = config.githubRateLimit ?? createRateLimitPause();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
-  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient);
-  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
+  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient, githubRateLimit);
+  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, githubRateLimit, config.prStatus);
   return {
     projects,
     agents,
@@ -233,6 +259,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     embeddings,
     noteVersions,
     noteEntries,
+    comments,
     gates,
     documents,
     metrics,
@@ -247,12 +274,14 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    githubRateLimit,
     prKeySync,
     prStatus,
     users,
     access,
     invites,
     push,
+    mail,
     watchers,
     notifications,
   };

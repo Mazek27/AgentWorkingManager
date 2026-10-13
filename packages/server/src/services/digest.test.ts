@@ -558,7 +558,7 @@ describe('digest delivery', () => {
     const { project } = seedWeek();
     const w = hook(project.id);
     svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id }); // daily 09:00 UTC, window starts 2026-10-05T08:00
-    expect(svc.digest.runDue(new Date('2026-10-05T08:59:00Z'))).toEqual({ sent: [], skipped: [], failed: [] });
+    expect(svc.digest.runDue(new Date('2026-10-05T08:59:00Z'))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
 
     at('2026-10-05T09:00:20Z');
     svc.tasks.create({ projectId: project.id, title: 'Fresh' });
@@ -597,7 +597,7 @@ describe('digest delivery', () => {
     svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
     svc.webhooks.update(w.id, { enabled: false });
     const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
-    expect(r).toEqual({ sent: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
+    expect(r).toEqual({ sent: [], mailed: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
     expect(svc.digest.getSettings(project.id)!.nextRunAt).toBe('2026-10-06T09:00:00.000Z');
     expect(sqlRows("SELECT id FROM webhook_deliveries WHERE event = 'project.digest'")).toEqual([]);
   });
@@ -633,7 +633,7 @@ describe('digest delivery', () => {
       expect(r1.failed).toMatchObject([{ projectId: project.id, failures: 1, disabled: false }]);
       expect(svc.digest.getSettings(project.id)).toMatchObject({ consecutiveFailures: 1, lastError: expect.stringContaining('boom'), lastFailedAt: '2026-10-05T09:00:30.000Z' });
       // within the 1 min backoff: not attempted
-      expect(svc.digest.runDue(new Date('2026-10-05T09:01:00Z'))).toEqual({ sent: [], skipped: [], failed: [] });
+      expect(svc.digest.runDue(new Date('2026-10-05T09:01:00Z'))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
       // after it: attempted again, 2nd failure waits 2 min
       expect(svc.digest.runDue(new Date('2026-10-05T09:01:30Z')).failed).toMatchObject([{ failures: 2 }]);
       expect(svc.digest.runDue(new Date('2026-10-05T09:03:00Z')).failed).toEqual([]);
@@ -656,12 +656,111 @@ describe('digest delivery', () => {
       expect(last!.failed).toMatchObject([{ failures: 10, disabled: true }]);
       expect(svc.digest.getSettings(project.id)).toMatchObject({ nextRunAt: null, consecutiveFailures: 10 });
       expect(sqlRows<{ payload: string }>("SELECT payload FROM activity WHERE type = 'digest.disabled'").map((r) => JSON.parse(r.payload))).toMatchObject([{ failures: 10, error: expect.stringContaining('boom') }]);
-      expect(svc.digest.runDue(new Date(t))).toEqual({ sent: [], skipped: [], failed: [] });
+      expect(svc.digest.runDue(new Date(t))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
       sqlite.exec('DROP TRIGGER boom');
       // an identical PUT re-enables
       const re = svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
       expect(re).toMatchObject({ consecutiveFailures: 0, lastError: null });
       expect(re.nextRunAt).not.toBeNull();
     });
+  });
+});
+
+describe('digest by email', () => {
+  /** Fresh services with SMTP "configured" (the mail channel and the digest mails on). */
+  const mailOn = () => {
+    sqlite.close();
+    const o = openDb(':memory:');
+    sqlite = o.sqlite;
+    svc = createServices(o.db, new EventBus(), {
+      digest: { clock: () => clockNow },
+      webhooks: { publicUrl: 'http://awm.test' },
+      mail: { enabled: true },
+    });
+  };
+  /** Ola: opted in with an address; Bo: opted in without one; Cy: an address, not opted in. */
+  const people = () => {
+    const ola = svc.users.create({ name: 'Ola', role: 'member', email: 'ola@example.com' }).user;
+    const bo = svc.users.create({ name: 'Bo', role: 'member' }).user;
+    const cy = svc.users.create({ name: 'Cy', role: 'member', email: 'cy@example.com' }).user;
+    for (const u of [ola, bo]) svc.notifications.setGlobal(u.id, { kinds: { projectDigest: { channels: ['email'] } } });
+    return { ola, bo, cy };
+  };
+  const digestMails = () =>
+    sqlRows<{ id: string; userId: string; toEmail: string; projectId: string; payload: string; status: string }>(
+      "SELECT id, user_id AS userId, to_email AS toEmail, project_id AS projectId, payload, status FROM mail_deliveries WHERE kind = 'digest' ORDER BY rowid",
+    );
+
+  it('runDue mails the same report to the opted-in users with an address only, next to the webhook delivery', () => {
+    mailOn();
+    const { project } = setup();
+    const { ola } = people();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
+    expect(r.failed).toEqual([]);
+    expect(r.sent).toHaveLength(1);
+    const mails = digestMails();
+    expect(mails.map((m) => [m.userId, m.toEmail, m.projectId, m.status])).toEqual([[ola.id, 'ola@example.com', project.id, 'pending']]);
+    expect(r.mailed).toEqual([{ projectId: project.id, deliveryIds: [mails[0]!.id] }]);
+    const digest = ProjectDigestSchema.parse(JSON.parse(mails[0]!.payload));
+    expect(digest).toMatchObject({ project: { id: project.id, name: 'demo' }, since: '2026-10-05T08:00:00.000Z', until: '2026-10-05T09:00:00.000Z' });
+    expect(svc.webhooks.getDelivery(r.sent[0]!.deliveryId).envelope.data).toMatchObject({ since: digest.since, until: digest.until });
+  });
+
+  it('a disabled webhook with mail recipients is not skipped: mails only, the schedule advances', () => {
+    mailOn();
+    const { project } = setup();
+    people();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    svc.webhooks.update(w.id, { enabled: false });
+    const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
+    expect(r).toMatchObject({ sent: [], skipped: [], failed: [] });
+    expect(r.mailed).toHaveLength(1);
+    expect(digestMails()).toHaveLength(1);
+    expect(sqlRows("SELECT id FROM webhook_deliveries WHERE event = 'project.digest'")).toEqual([]);
+    expect(svc.digest.getSettings(project.id)!.nextRunAt).toBe('2026-10-06T09:00:00.000Z');
+  });
+
+  it('a project override mutes the digest mail; without any opted-in address a disabled webhook is skipped', () => {
+    mailOn();
+    const { project } = setup();
+    const { ola } = people();
+    svc.notifications.setProjectOverride(ola.id, project.id, { kinds: {}, muted: true });
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    svc.webhooks.update(w.id, { enabled: false });
+    const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
+    expect(r).toEqual({ sent: [], mailed: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
+    expect(digestMails()).toEqual([]);
+  });
+
+  it('mail off (no SMTP): opted-in users get no rows', () => {
+    const { project } = setup();
+    people();
+    const w = hook(project.id);
+    svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    expect(svc.digest.runDue(new Date('2026-10-05T09:30:00Z'))).toMatchObject({ mailed: [] });
+    svc.digest.sendNow(project.id, { webhookId: w.id });
+    expect(digestMails()).toEqual([]);
+  });
+
+  it('sendNow mails the opted-in users unless email: false; the webhook part is unchanged', () => {
+    mailOn();
+    const { project } = setup();
+    const { ola } = people();
+    const w = hook(project.id);
+    const d = svc.digest.sendNow(project.id, { webhookId: w.id, since: '2026-09-29', until: '2026-10-04' });
+    expect(d).toMatchObject({ event: 'project.digest', status: 'pending' });
+    const mails = digestMails();
+    expect(mails.map((m) => m.userId)).toEqual([ola.id]);
+    expect(JSON.parse(mails[0]!.payload)).toMatchObject({ since: '2026-09-29T00:00:00.000Z', until: '2026-10-05T00:00:00.000Z' });
+    svc.digest.sendNow(project.id, { webhookId: w.id, email: false });
+    expect(digestMails()).toHaveLength(1);
+    // A disabled webhook still fails the whole "Send now" (409), mails included.
+    svc.webhooks.update(w.id, { enabled: false });
+    expect(() => svc.digest.sendNow(project.id, { webhookId: w.id })).toThrow(ConflictError);
+    expect(digestMails()).toHaveLength(1);
   });
 });

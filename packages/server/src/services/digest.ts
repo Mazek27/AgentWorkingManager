@@ -6,6 +6,7 @@ import {
   SCHEDULE_AUTO_DISABLE_AFTER,
   STATUSES,
   daysBetween,
+  notifyPath,
   resolveChangelogRange,
   utcDay,
   type DigestNotice,
@@ -21,6 +22,8 @@ import { now as isoNow } from '../util.js';
 import type { DigestDeliveryData } from '../webhooks/envelope.js';
 import type { ActivityService } from './activity.js';
 import type { ChangelogService } from './changelog.js';
+import type { MailService } from './mail.js';
+import type { NotificationRouter } from './notifications.js';
 import { noteSummary, truncateSummary } from './changelog.js';
 import type { Actor, ServiceContext } from './context.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
@@ -38,11 +41,16 @@ export type DigestService = ReturnType<typeof createDigestService>;
 export interface DigestConfig {
   /** Clock (default `new Date()`); injectable for tests. */
   clock?: () => Date;
+  /** Whether SMTP is configured (CONTRACT "Email"); false (default) = the digest queues no mails. */
+  mailEnabled?: () => boolean;
 }
 
 /** One digest the scheduler delivered, skipped or could not produce (retried on the next tick). */
 export interface DigestRunResult {
+  /** Queued to the project's digest webhook. */
   sent: Array<{ projectId: string; webhookId: string; deliveryId: string }>;
+  /** Queued as mails to the users who opted in (`projectDigest` on the `email` channel); one entry per project. */
+  mailed: Array<{ projectId: string; deliveryIds: string[] }>;
   skipped: Array<{ projectId: string; reason: string }>;
   failed: Array<{ projectId: string; error: unknown; failures: number; disabled: boolean }>;
 }
@@ -98,11 +106,14 @@ export function createDigestService(
     webhooks: WebhooksService;
     review: Pick<ReviewService, 'build' | 'hasSettings'>;
     sprints: SprintsService;
+    notifications: Pick<NotificationRouter, 'resolve'>;
+    mail: Pick<MailService, 'enqueueDigest'>;
   },
   config: DigestConfig = {},
 ) {
   const { db } = ctx;
   const clock = config.clock ?? (() => new Date());
+  const mailEnabled = config.mailEnabled ?? (() => false);
 
   const live = (projectId: string) => and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
 
@@ -458,16 +469,53 @@ export function createDigestService(
   // -- delivery ---------------------------------------------------------------------------------------------------
 
   /**
-   * "Send now": builds the report for the window and queues a `project.digest` delivery to the webhook (default: the
-   * configured one; ConflictError when there is none or the webhook is disabled). Does not touch the schedule.
+   * Users who get the digest by email: the router's recipients of the `projectDigest` pseudo-kind (their settings,
+   * project overrides, mute and project access) with `email` among their channels. None while SMTP is off.
    */
-  function sendNow(projectId: string, input: Pick<SendDigestInput, 'webhookId' | 'since' | 'until'> = {}): WebhookDelivery {
+  function mailRecipients(projectId: string): string[] {
+    if (!mailEnabled()) return [];
+    const name = deps.projects.mustGet(projectId).name;
+    return deps.notifications
+      .resolve({
+        kind: 'projectDigest',
+        projectId,
+        taskId: null,
+        actor: { agentId: null, agentName: null, userId: null, userName: null },
+        title: `Project digest: ${name}`,
+        body: '',
+        url: notifyPath(projectId),
+        tag: `awm-digest-${projectId}`,
+      })
+      .filter((r) => r.channels.includes('email'))
+      .map((r) => r.userId);
+  }
+
+  /** Queues the built digest for each user (inside the caller's transaction); the ids of the rows written. */
+  function enqueueMails(userIds: string[], projectId: string, digest: ProjectDigest): string[] {
+    const ids: string[] = [];
+    for (const userId of userIds) {
+      const row = deps.mail.enqueueDigest(userId, projectId, digest);
+      if (row) ids.push(row.id);
+    }
+    return ids;
+  }
+
+  /**
+   * "Send now": builds the report for the window and queues a `project.digest` delivery to the webhook (default: the
+   * configured one; ConflictError when there is none or the webhook is disabled). Unless `email: false`, the same
+   * report is also mailed to the users who opted in (`projectDigest` on `email`; only with SMTP on). Does not touch
+   * the schedule.
+   */
+  function sendNow(projectId: string, input: Pick<SendDigestInput, 'webhookId' | 'since' | 'until' | 'email'> = {}): WebhookDelivery {
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       const webhookId = input.webhookId ?? getRow(projectId)?.webhookId;
       if (!webhookId) throw new ConflictError('No digest webhook configured; pass webhookId or set the digest schedule first');
       mustOwnWebhook(projectId, webhookId);
-      return deps.webhooks.enqueueDigest(webhookId, digestDeliveryData(build(projectId, input)));
+      const digest = build(projectId, input);
+      const delivery = deps.webhooks.enqueueDigest(webhookId, digestDeliveryData(digest));
+      if (input.email !== false) enqueueMails(mailRecipients(projectId), projectId, digest);
+      return delivery;
     });
   }
 
@@ -505,7 +553,9 @@ export function createDigestService(
   /**
    * Scheduler job: for every project whose `nextRunAt` has passed, queues one digest (after downtime one catch-up,
    * not one per missed run) covering `lastRunAt` to the due run, then moves `nextRunAt` past `at` in the same
-   * transaction. A disabled webhook is skipped (the schedule still advances). A failure is reported, rolled back and retried
+   * transaction. The same report is mailed to the users who opted in (`projectDigest` on `email`, SMTP on). A
+   * disabled webhook gets nothing; the run counts as skipped only when no mail went out either (the schedule still
+   * advances). A failure is reported, rolled back and retried
    * after a backoff (1 min doubling to 1 h; the 10th in a row switches the digest off); the other projects still run.
    */
   function runDue(at: Date = clock()): DigestRunResult {
@@ -525,7 +575,7 @@ export function createDigestService(
       .orderBy(asc(projectDigests.nextRunAt), asc(projectDigests.projectId))
       .all()
       .filter((r) => !backingOff(r));
-    const result: DigestRunResult = { sent: [], skipped: [], failed: [] };
+    const result: DigestRunResult = { sent: [], mailed: [], skipped: [], failed: [] };
     for (const { projectId } of due) {
       try {
         ctx.mutate(() => {
@@ -535,13 +585,18 @@ export function createDigestService(
           const date = latestRunUpTo(cur, at);
           const hook = db.select({ enabled: webhooks.enabled }).from(webhooks).where(eq(webhooks.id, cur.webhookId)).get();
           if (!hook) throw new NotFoundError('Webhook', cur.webhookId);
-          if (hook.enabled) {
+          const mailTo = mailRecipients(projectId);
+          if (hook.enabled || mailTo.length > 0) {
             const since = cur.lastRunAt < date.toISOString() ? cur.lastRunAt : new Date(date.getTime() - DIGEST_LIMITS.defaultDays * DAY_MS).toISOString();
-            const delivery = deps.webhooks.enqueueDigest(
-              cur.webhookId,
-              digestDeliveryData(build(projectId, { since, until: date.toISOString() }, at.getTime())),
-            );
-            result.sent.push({ projectId, webhookId: cur.webhookId, deliveryId: delivery.id });
+            // One build for both deliveries.
+            const digest = build(projectId, { since, until: date.toISOString() }, at.getTime());
+            if (hook.enabled) {
+              const delivery = deps.webhooks.enqueueDigest(cur.webhookId, digestDeliveryData(digest));
+              result.sent.push({ projectId, webhookId: cur.webhookId, deliveryId: delivery.id });
+            }
+            const deliveryIds = enqueueMails(mailTo, projectId, digest);
+            if (deliveryIds.length > 0) result.mailed.push({ projectId, deliveryIds });
+            else if (!hook.enabled) result.skipped.push({ projectId, reason: 'webhook disabled' });
           } else {
             result.skipped.push({ projectId, reason: 'webhook disabled' });
           }
@@ -554,6 +609,7 @@ export function createDigestService(
       } catch (error) {
         // The transaction rolled back: drop what this attempt had reported.
         result.sent = result.sent.filter((s) => s.projectId !== projectId);
+        result.mailed = result.mailed.filter((m) => m.projectId !== projectId);
         result.skipped = result.skipped.filter((s) => s.projectId !== projectId);
         result.failed.push({ projectId, error, ...recordFailure(projectId, at, error) });
       }

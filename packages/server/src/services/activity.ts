@@ -1,5 +1,5 @@
 import { and, desc, eq, lt, or, sql, type SQL } from 'drizzle-orm';
-import { ACTIVITY_HINT_TEXT_MAX, HINTED_ACTIVITY_TYPES, StatusSchema } from '@awm/shared';
+import { ACTIVITY_HINT_TEXT_MAX, COMMENT_EXCERPT_MAX, HINTED_ACTIVITY_TYPES, StatusSchema } from '@awm/shared';
 import type { Activity, ActivityHint, ActivityType, HintedActivityType } from '@awm/shared';
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import { InvalidInputError } from '../errors.js';
@@ -89,6 +89,11 @@ export function createActivityService(ctx: ServiceContext) {
     }
     if (row.type === 'question.asked' && typeof row.payload.question === 'string') hint.question = clip(row.payload.question);
     if (row.type === 'agent.registered' && opts.isNew !== undefined) hint.isNew = opts.isNew;
+    if (row.type === 'comment.mentioned') {
+      if (typeof row.payload.excerpt === 'string') hint.comment = clip(row.payload.excerpt, COMMENT_EXCERPT_MAX);
+      const mentions = Array.isArray(row.payload.mentions) ? (row.payload.mentions as { kind?: unknown; id?: unknown }[]) : [];
+      hint.mentionedUserIds = mentions.filter((m) => m?.kind === 'user' && typeof m.id === 'string').map((m) => m.id as string);
+    }
     return hint;
   }
 

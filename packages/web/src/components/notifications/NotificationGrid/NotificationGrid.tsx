@@ -1,10 +1,10 @@
-import { NOTIFICATION_CHANNELS, NOTIFY_KINDS, NOTIFY_KIND_META } from '@awm/shared';
+import { NOTIFY_KIND_META, kindAllowsChannel } from '@awm/shared';
 import type { NotificationChannel, NotificationScope, NotificationSettings } from '@awm/shared';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
-import { CHANNEL_LABELS, SCOPE_LABELS, rowValue, setChannel, setInherit, setScope } from '@/lib/notifications/grid';
+import { CHANNEL_LABELS, EMAIL_ONLY_KINDS, GRID_CHANNELS, GRID_KINDS, SCOPE_LABELS, rowValue, setChannel, setInherit, setScope } from '@/lib/notifications/grid';
 import { cn } from '@/lib/utils';
 
 export interface ChannelAvailability {
@@ -30,7 +30,9 @@ export interface NotificationGridProps {
 
 const SCOPE_OPTIONS = (Object.keys(SCOPE_LABELS) as NotificationScope[]).map((value) => ({ value, label: SCOPE_LABELS[value] }));
 
-const COLS = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(3,4.5rem)_5rem]';
+// Static class strings (Tailwind): three channel columns, four with the email column.
+const COLS_3 = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(3,4.5rem)_5rem]';
+const COLS_4 = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(4,4.5rem)_5rem]';
 
 /**
  * Notification kinds x channels (CONTRACT "Watchers and notifications"): per kind a Watched / All tasks select (task-scoped
@@ -39,19 +41,24 @@ const COLS = 'sm:grid-cols-[minmax(0,1fr)_9.5rem_repeat(3,4.5rem)_5rem]';
 export function NotificationGrid({ mode, value, defaults, global, onChange, channels, pending = false }: NotificationGridProps) {
   const override = mode === 'override';
   const availability = (channel: NotificationChannel) => channels.find((c) => c.channel === channel);
+  // The email column (and the email-only digest row) exist only when the caller lists `email` (server has SMTP on).
+  const withEmail = channels.some((c) => c.channel === 'email');
+  const shownChannels: readonly NotificationChannel[] = withEmail ? [...GRID_CHANNELS, 'email'] : GRID_CHANNELS;
+  const shownKinds = withEmail ? [...GRID_KINDS, ...EMAIL_ONLY_KINDS] : GRID_KINDS;
+  const COLS = withEmail ? COLS_4 : COLS_3;
   return (
     <div role="group" aria-label={override ? 'Project notification override' : 'Notification settings'} className="flex flex-col gap-2">
       <div className={cn('hidden items-center gap-x-4 px-3 text-xs font-medium text-muted sm:grid', COLS)} aria-hidden="true">
         <span>Event</span>
         <span>Tasks</span>
-        {NOTIFICATION_CHANNELS.map((channel) => (
+        {shownChannels.map((channel) => (
           <Tip key={channel} content={availability(channel)?.reason}>
             <span>{CHANNEL_LABELS[channel]}</span>
           </Tip>
         ))}
         <span>{override ? 'Inherit' : ''}</span>
       </div>
-      {NOTIFY_KINDS.map((kind) => {
+      {shownKinds.map((kind) => {
         const meta = NOTIFY_KIND_META[kind];
         const own = value.kinds[kind];
         const inherited = override && !own;
@@ -79,7 +86,8 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
                 <span className="text-xs text-muted">Whole project</span>
               )}
             </div>
-            {NOTIFICATION_CHANNELS.map((channel) => {
+            {shownChannels.map((channel) => {
+              if (!kindAllowsChannel(kind, channel)) return <span key={channel} />;
               const a = availability(channel);
               return (
                 <div key={channel} className={cn('flex items-center gap-2 text-sm', inherited && 'opacity-60')}>
