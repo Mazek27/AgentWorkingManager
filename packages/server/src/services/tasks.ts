@@ -211,9 +211,9 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'dueDate'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -736,6 +736,7 @@ export function createTasksService(
         milestoneId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
+        dueDate: input.dueDate ?? null,
       })
       .returning()
       .get();
@@ -753,6 +754,7 @@ export function createTasksService(
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
+          ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
@@ -1268,7 +1270,8 @@ export function createTasksService(
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites and the live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
+     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
+     * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */
     clone(id: string, input: CloneTaskInput = {}, actor?: Actor): TaskDetail {
