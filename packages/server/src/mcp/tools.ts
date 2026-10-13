@@ -1966,15 +1966,21 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Read messages',
       description:
-        'Returns your unread project messages (broadcasts and ones sent to you), oldest first, and marks them read. ' +
-        'fromName null = the human (UI). Pass since (ISO) to re-read older messages. Returns { messages, skipped }.',
+        'Returns one page of your unread project messages (broadcasts and ones sent to you): the newest limit, oldest first. ' +
+        'fromName null = the human (UI). Pass since (ISO) to re-read the history instead (marks nothing read). ' +
+        'Returns { messages, skipped, nextCursor }: skipped counts older matches; while nextCursor is non-null call again with ' +
+        'cursor: nextCursor (same agentId/since/limit) to get the older ones. Unread messages are marked read only once the walk ' +
+        'reaches the oldest unread one.',
       inputSchema: {
         agentId: ReadMessagesInput.shape.agentId.describe('Your agentId from register_agent (required).'),
         since: ReadMessagesInput.shape.since.describe(
           'ISO timestamp: re-read messages created after it (does not mark anything read).',
         ),
         limit: ReadMessagesInput.shape.limit.describe(
-          `Max messages (1-${READ_MESSAGES_MAX_LIMIT}, default ${READ_MESSAGES_DEFAULT_LIMIT}); older unread ones are counted in skipped.`,
+          `Max messages (1-${READ_MESSAGES_MAX_LIMIT}, default ${READ_MESSAGES_DEFAULT_LIMIT}); older ones are counted in skipped and returned by the next pages.`,
+        ),
+        cursor: ReadMessagesInput.shape.cursor.describe(
+          'nextCursor of the previous page (same agentId/since/limit) to get the next older page.',
         ),
       },
     },

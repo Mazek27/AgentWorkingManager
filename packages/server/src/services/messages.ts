@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gt, lt, notInArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import {
   MESSAGE_RETENTION,
   READ_MESSAGES_DEFAULT_LIMIT,
@@ -7,9 +8,10 @@ import {
   type MessageBrief,
   type PostMessageInput,
   type ReadMessagesInput,
+  type ReadMessagesResult,
 } from '@awm/shared';
 import { messageCursors, messages } from '../db/schema.js';
-import { ConflictError } from '../errors.js';
+import { ConflictError, InvalidInputError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -27,11 +29,34 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-export interface ReadMessagesResult {
-  /** Oldest first. */
-  messages: MessageBrief[];
-  /** Matching messages older than the returned ones that were not returned (limit). */
-  skipped: number;
+export type { ReadMessagesResult };
+
+/**
+ * `read` paging cursor (opaque to clients: base64url JSON). `b`: the page returns only seq < b (the oldest seq of the
+ * previous page). Unread mode (`u`) also carries `t`: the newest seq of the walk's first page, where the read cursor
+ * moves once the walk reaches the oldest unread message. History mode (`s`, `since`) only `b`.
+ */
+const MessageCursorSchema = z.discriminatedUnion('m', [
+  z.object({ m: z.literal('u'), b: z.number().int().min(1), t: z.number().int().min(1) }),
+  z.object({ m: z.literal('s'), b: z.number().int().min(1) }),
+]);
+type MessageCursor = z.infer<typeof MessageCursorSchema>;
+
+const encodeMessageCursor = (c: MessageCursor): string => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
+
+/** The cursor for `mode`; InvalidInputError (400) when it is malformed or of the other mode. */
+function decodeMessageCursor(raw: string, mode: MessageCursor['m']): MessageCursor {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    parsed = undefined;
+  }
+  const cursor = MessageCursorSchema.safeParse(parsed);
+  if (!cursor.success || cursor.data.m !== mode) {
+    throw new InvalidInputError('Invalid cursor: pass the nextCursor of the previous page');
+  }
+  return cursor.data;
 }
 
 export type MessagesService = ReturnType<typeof createMessagesService>;
@@ -120,17 +145,29 @@ export function createMessagesService(
     },
 
     /**
-     * Without `since`: the agent's unread messages (newest `limit`, returned oldest first); moves its cursor to
-     * the newest one, past any skipped ones (the cursor never moves backwards). With `since`: visible messages
-     * created after it, cursor untouched.
+     * One page of messages, oldest first: the newest `limit` of the window, `skipped` = the window's older rows (what
+     * further pages return), `nextCursor` = the cursor for the next, older page (null when `skipped` is 0).
+     * Without `since` (unread mode): window = visible messages after the agent's read cursor (and, with `cursor`,
+     * older than the previous page). Only messages the caller received are marked read: the read cursor moves
+     * (never backwards, MAX) only when a page reaches the oldest unread message (`skipped` 0), to the newest seq of
+     * the walk's first page (`t` of the cursor, or this page's newest). A walk abandoned midway marks nothing (its
+     * first page comes back next time); messages posted during a walk stay unread. With `since` (history mode):
+     * window = visible messages created after it (and older than the previous page); the read cursor is never
+     * touched. InvalidInputError for a malformed cursor or one of the other mode; NotFoundError for unknown agents.
      */
     read(input: ReadMessagesInput): ReadMessagesResult {
       const limit = input.limit ?? READ_MESSAGES_DEFAULT_LIMIT;
+      const mode = input.since ? 's' : 'u';
       const result = ctx.mutate(() => {
         const agent = deps.agents.mustGet(input.agentId);
-        const where = input.since
-          ? and(visibleTo(agent), gt(messages.createdAt, new Date(input.since).toISOString()))
-          : and(visibleTo(agent), gt(messages.seq, cursorOf(db, agent.id)));
+        const cursor = input.cursor === undefined ? undefined : decodeMessageCursor(input.cursor, mode);
+        const where = and(
+          visibleTo(agent),
+          input.since
+            ? gt(messages.createdAt, new Date(input.since).toISOString())
+            : gt(messages.seq, cursorOf(db, agent.id)),
+          cursor ? lt(messages.seq, cursor.b) : undefined,
+        );
         const total = db.select({ n: count() }).from(messages).where(where).get()?.n ?? 0;
         const rows = db
           .select({ ...messageColumns, seq: messages.seq })
@@ -140,10 +177,16 @@ export function createMessagesService(
           .limit(limit)
           .all()
           .reverse();
-        const newest = rows.at(-1)?.seq;
-        if (!input.since && newest !== undefined) {
+        const skipped = total - rows.length;
+        const oldest = rows[0]?.seq;
+        // The newest seq of the walk: this page's newest on the first page, carried by the cursor on later pages.
+        const top = cursor?.m === 'u' ? cursor.t : rows.at(-1)?.seq;
+        let nextCursor: string | null = null;
+        if (skipped > 0 && oldest !== undefined && top !== undefined) {
+          nextCursor = encodeMessageCursor(mode === 'u' ? { m: 'u', b: oldest, t: top } : { m: 's', b: oldest });
+        } else if (mode === 'u' && top !== undefined) {
           db.insert(messageCursors)
-            .values({ agentId: agent.id, lastReadSeq: newest })
+            .values({ agentId: agent.id, lastReadSeq: top })
             .onConflictDoUpdate({
               target: messageCursors.agentId,
               set: { lastReadSeq: sql`max(${messageCursors.lastReadSeq}, excluded.last_read_seq)` },
@@ -151,8 +194,9 @@ export function createMessagesService(
             .run();
         }
         return {
-          messages: rows.map(({ seq: _seq, projectId: _projectId, ...m }) => m),
-          skipped: total - rows.length,
+          messages: rows.map(({ seq: _seq, projectId: _projectId, ...m }): MessageBrief => m),
+          skipped,
+          nextCursor,
         };
       });
       deps.agents.touch(input.agentId);
