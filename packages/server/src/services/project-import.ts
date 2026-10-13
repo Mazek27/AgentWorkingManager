@@ -11,12 +11,27 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import {
   CommitShaSchema,
+  FIELD_TYPES,
+  FieldName,
+  FieldOptionName,
+  MAX_FIELDS_PER_PROJECT,
+  MAX_FIELD_OPTIONS,
+  formatFieldValue,
+  isChoiceFieldType,
+  parseFieldValue,
+  type CreateFieldInput,
+  type FieldDef,
+  type FieldType,
+  type FieldValue,
   DOCUMENT_MAX_BYTES,
   DocumentName,
   IMPORT_MAX_TASKS,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
+  MAX_SPRINTS_PER_PROJECT,
   MilestoneDueDate,
+  SprintDate,
+  SprintName,
   PrUrlSchema,
   LINK_LIMITS,
   utf8Bytes,
@@ -27,18 +42,22 @@ import {
   type LabelColor,
   type TaskRelationKind,
 } from '@awm/shared';
-import { labels as labelsTable, milestones as milestonesTable, tasks as tasksTable } from '../db/schema.js';
+import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
+import { splitList } from './csv.js';
+import type { FieldsService } from './fields.js';
 import { firstUnusedColor, type LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { RelationsService } from './relations.js';
 import type { ProjectsService } from './projects.js';
+import type { SprintsService } from './sprints.js';
 import { parseAwmJson } from './project-import/awm-json.js';
 import { parseCsvImport } from './project-import/csv-import.js';
-import type { DraftTask, ImportDraft } from './project-import/draft.js';
+import type { DraftFieldDef, DraftTask, ImportDraft } from './project-import/draft.js';
 import { parseTrello } from './project-import/trello.js';
+import { parseBool } from './project-import/value-maps.js';
 import type { ImportExtras, TasksService } from './tasks.js';
 
 export type ProjectImportService = ReturnType<typeof createProjectImportService>;
@@ -77,6 +96,25 @@ interface PlannedTask {
   blockedByKeys: string[];
   /** Batch key of the parent task; null = none. */
   parentKey: string | null;
+  /** Custom field values by field name, option NAMES (checked against the field's type / options). */
+  fields: Record<string, FieldValue>;
+  /** Canonical name of the sprint to plan it into (existing, or created by the import); null = backlog. */
+  sprint: string | null;
+}
+
+/** A sprint to create from the file (always `planned`). */
+interface PlannedSprint {
+  name: string;
+  goal?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+/** A custom field definition to create from the file. */
+interface PlannedField {
+  input: CreateFieldInput;
+  /** Archive it after the tasks are written (an archived field accepts no values). */
+  archive: boolean;
 }
 
 /** A relation edge between two planned tasks, by batch key. */
@@ -94,6 +132,10 @@ interface Plan {
   labelsExisting: number;
   milestonesNew: { name: string; description?: string; dueDate?: string }[];
   milestonesExisting: number;
+  /** Fields to create (file order), before the tasks. */
+  fieldsNew: PlannedField[];
+  /** Sprints to create (planned), before the tasks. */
+  sprintsNew: PlannedSprint[];
   duplicateTitles: number;
   skipped: number;
   warnings: ImportIssue[];
@@ -108,9 +150,11 @@ export function createProjectImportService(
   ctx: ServiceContext,
   deps: {
     activity: ActivityService;
+    fields: FieldsService;
     labels: LabelsService;
     milestones: MilestonesService;
     projects: ProjectsService;
+    sprints: SprintsService;
     relations: RelationsService;
     tasks: TasksService;
   },
@@ -227,7 +271,7 @@ export function createProjectImportService(
         if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
-      return { key, task, blockedByKeys: [], parentKey: null };
+      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null };
     });
     for (const p of planned) {
       const keys: string[] = [];
@@ -356,14 +400,210 @@ export function createProjectImportService(
       for (const p of planned) if (p.task.milestone !== null && dropMilestones.has(lower(p.task.milestone))) p.task.milestone = null;
     }
 
-    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, duplicateTitles, skipped, warnings, errors };
+    const fieldsNew = planFields(project.id, draft, planned, warnings);
+    const sprintsNew = planSprints(project.id, draft, planned, warnings);
+
+    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, warnings, errors };
+  };
+
+  /**
+   * Custom fields (CONTRACT "Export and import"): resolves the file's definitions against the project's (case-insensitive
+   * name), plans the missing ones (30-field cap, archived fields count) and checks every task's raw values with
+   * `parseFieldValue(field, raw, 'name')` into `PlannedTask.fields` (option names). A value that does not fit, a field
+   * without a definition, a type mismatch, an archived field or a field over the cap is a warning and the value is
+   * dropped (once per field for the field-level cases).
+   */
+  const planFields = (projectId: string, draft: ImportDraft, planned: PlannedTask[], warnings: ImportIssue[]): PlannedField[] => {
+    const usedNames = new Map<string, string>();
+    for (const p of planned) for (const name of Object.keys(p.task.fields)) if (!usedNames.has(lower(name))) usedNames.set(lower(name), name);
+    if (draft.fieldDefs.length === 0 && usedNames.size === 0) return [];
+
+    const existing = new Map(deps.fields.allOf(projectId).map((f) => [lower(f.name), f]));
+    let total = existing.size;
+    /** Usable fields by lower-case name: the definition values are parsed against (options keyed by name). */
+    const usable = new Map<string, FieldDef & { name: string }>();
+    /** Lower-case names whose values are dropped (warned once). */
+    const notUsable = new Set<string>();
+    const fieldsNew: PlannedField[] = [];
+
+    for (const def of draft.fieldDefs) {
+      const key = lower(def.name);
+      const name = def.name.trim();
+      if (usable.has(key) || notUsable.has(key)) continue;
+      const cur = existing.get(key);
+      if (cur) {
+        if (cur.type !== def.type) warnings.push({ message: `Custom field "${cur.name}" is ${cur.type} in the project but ${def.type} in the file: values dropped` });
+        else if (cur.archivedAt !== null) warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
+        else usable.set(key, { type: cur.type, options: cur.options, name: cur.name });
+        if (!usable.has(key)) notUsable.add(key);
+        continue;
+      }
+      const newOne = newField(def, name, total, warnings);
+      if (!newOne) {
+        notUsable.add(key);
+        continue;
+      }
+      total++;
+      fieldsNew.push(newOne);
+      usable.set(key, {
+        type: def.type as FieldType,
+        name: newOne.input.name,
+        options: (newOne.input.options ?? []).map((o) => ({ id: o.name, name: o.name, color: o.color ?? 'gray' })),
+      });
+    }
+    // Fields the tasks use without a definition in the file: an existing live field, else a warning.
+    for (const [key, name] of usedNames) {
+      if (usable.has(key) || notUsable.has(key)) continue;
+      const cur = existing.get(key);
+      if (!cur) warnings.push({ message: `Custom field "${name}" is not defined in the project: values dropped` });
+      else if (cur.archivedAt !== null) warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
+      else {
+        usable.set(key, { type: cur.type, options: cur.options, name: cur.name });
+        continue;
+      }
+      notUsable.add(key);
+    }
+
+    for (const p of planned) {
+      for (const [rawName, raw0] of Object.entries(p.task.fields)) {
+        const field = usable.get(lower(rawName));
+        if (!field) continue;
+        const raw = typeValue(field.type, raw0, draft.fieldCells);
+        const parsed = raw === INVALID ? ({ ok: false, error: `Field ${field.name} (${field.type}): expected true or false` } as const) : parseFieldValue(field, raw, 'name');
+        if (!parsed.ok) {
+          warnings.push({ row: p.task.row, message: `${parsed.error}: dropped` });
+          continue;
+        }
+        if (parsed.value === null) continue;
+        const shown = formatFieldValue(field, parsed.value);
+        if (shown !== null) p.fields[field.name] = shown;
+      }
+    }
+    return fieldsNew;
+  };
+  /**
+   * Sprints (CONTRACT "Export and import"): a task's `sprint` is matched by name (case-insensitive) against the
+   * project's sprints, then the file's `sprints`. Missing ones are planned for creation as `planned` (the file's goal /
+   * dates kept; a sprint the file had `active` / `completed` is still created planned, one warning). A sprint that is
+   * completed in the project is read-only: its tasks go to the backlog (one counted warning). A name without a sprint
+   * anywhere (CSV) is created planned with default dates (one warning). An invalid name, the 200-sprint cap or bad
+   * dates drop the sprint (row warning per task) and the task goes to the backlog.
+   */
+  const planSprints = (projectId: string, draft: ImportDraft, planned: PlannedTask[], warnings: ImportIssue[]): PlannedSprint[] => {
+    const used = new Map<string, string>();
+    for (const p of planned) {
+      const name = p.task.sprint?.trim() ?? '';
+      if (name !== '' && !used.has(lower(name))) used.set(lower(name), name);
+    }
+    if (used.size === 0 && draft.sprints.length === 0) return [];
+
+    const existing = new Map(
+      db
+        .select()
+        .from(sprintsTable)
+        .where(eq(sprintsTable.projectId, projectId))
+        .all()
+        .map((x) => [lower(x.name), x]),
+    );
+    let total = existing.size;
+    const inFile = new Map<string, ImportDraft['sprints'][number]>();
+    for (const x of draft.sprints) if (!inFile.has(lower(x.name))) inFile.set(lower(x.name), x);
+
+    /** Lower-case name -> canonical name to plan tasks into. */
+    const usable = new Map<string, string>();
+    /** Lower-case name -> why its tasks go to the backlog (row warning per task). */
+    const unusable = new Map<string, string>();
+    const completedNames = new Set<string>();
+    const sprintsNew: PlannedSprint[] = [];
+    const reopened: string[] = [];
+    const defaulted: string[] = [];
+
+    const plan = (key: string, name: string, def: ImportDraft['sprints'][number] | undefined): void => {
+      const label = `Sprint "${name}"`;
+      const nameOk = SprintName.safeParse(name);
+      if (!nameOk.success) {
+        unusable.set(key, `${label}: invalid name (1-80 characters, not none / active / backlog)`);
+        return;
+      }
+      if (total >= MAX_SPRINTS_PER_PROJECT) {
+        unusable.set(key, `Too many sprints in the project (max ${MAX_SPRINTS_PER_PROJECT}): "${name}" not created`);
+        return;
+      }
+      const item: PlannedSprint = { name: nameOk.data };
+      if (def) {
+        const goal = def.goal?.trim() ?? '';
+        if (goal !== '') item.goal = cut(goal, 2000);
+        if (!SprintDate.safeParse(def.startDate).success || !SprintDate.safeParse(def.endDate).success || def.endDate < def.startDate) {
+          unusable.set(key, `${label}: dates "${def.startDate}" - "${def.endDate}" are not valid YYYY-MM-DD dates in order`);
+          return;
+        }
+        item.startDate = def.startDate;
+        item.endDate = def.endDate;
+        if (def.state !== 'planned') reopened.push(name);
+      } else {
+        defaulted.push(name);
+      }
+      total++;
+      sprintsNew.push(item);
+      usable.set(key, item.name);
+    };
+
+    // The file's own sprints first (file order), used by a task or not, then names only tasks mention.
+    for (const x of draft.sprints) {
+      const key = lower(x.name);
+      const cur = existing.get(key);
+      if (cur) {
+        if (cur.state === 'completed') completedNames.add(key);
+        else usable.set(key, cur.name);
+        continue;
+      }
+      if (usable.has(key) || unusable.has(key)) continue;
+      plan(key, x.name.trim(), x);
+      // A file sprint nobody uses that cannot be created is one general warning.
+      if (!used.has(key) && unusable.has(key)) warnings.push({ message: `${unusable.get(key)}: dropped` });
+    }
+    for (const [key, name] of used) {
+      if (usable.has(key) || unusable.has(key) || completedNames.has(key)) continue;
+      const cur = existing.get(key);
+      if (cur) {
+        if (cur.state === 'completed') completedNames.add(key);
+        else usable.set(key, cur.name);
+        continue;
+      }
+      plan(key, name, inFile.get(key));
+    }
+
+    const shownNames = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
+    if (reopened.length > 0) warnings.push({ message: `Sprint${reopened.length === 1 ? '' : 's'} ${shownNames(reopened)} ${reopened.length === 1 ? 'was' : 'were'} active or completed in the file: created as planned` });
+    if (defaulted.length > 0) warnings.push({ message: `Sprint${defaulted.length === 1 ? '' : 's'} ${shownNames(defaulted)} not found in the project or the file: created as planned with default dates` });
+
+    let inCompleted = 0;
+    for (const p of planned) {
+      const raw = p.task.sprint?.trim() ?? '';
+      if (raw === '') continue;
+      const key = lower(raw);
+      if (completedNames.has(key)) {
+        inCompleted++;
+        continue;
+      }
+      const name = usable.get(key);
+      if (name !== undefined) p.sprint = name;
+      else warnings.push({ row: p.task.row, message: `${unusable.get(key) ?? `Sprint "${raw}" is not usable`}: imported into the backlog` });
+    }
+    if (inCompleted > 0) {
+      const names = [...completedNames].map((k) => existing.get(k)!.name);
+      warnings.push({ message: `${plural(inCompleted, 'task')} in the completed sprint${names.length === 1 ? '' : 's'} ${shownNames(names)} (read-only) imported into the backlog` });
+    }
+    return sprintsNew;
   };
 
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
     const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
     const createdMilestones = plan.milestonesNew.map((m) => deps.milestones.create(projectId, m, actor));
-    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey }) => ({
+    const createdSprints = plan.sprintsNew.map((x) => deps.sprints.create(projectId, x, actor));
+    const createdFields = plan.fieldsNew.map((f) => ({ field: deps.fields.create(projectId, f.input, actor), archive: f.archive }));
+    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey, fields, sprint }) => ({
       key,
       title: task.title,
       ...(task.description !== null ? { description: task.description } : {}),
@@ -375,6 +615,8 @@ export function createProjectImportService(
       ...(blockedByKeys.length > 0 ? { blockedBy: blockedByKeys } : {}),
       ...(parentKey !== null ? { parentId: parentKey } : {}),
       ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
+      ...(Object.keys(fields).length > 0 ? { fields } : {}),
+      ...(sprint !== null ? { sprint } : {}),
       ...(task.subtasks.length > 0
         ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
         : {}),
@@ -399,6 +641,8 @@ export function createProjectImportService(
     // Relations after the insert, inside the same mutate; never `close` (the file's statuses are kept as they are).
     const idOfKey = new Map(created.flatMap((t) => (t.key !== undefined ? [[t.key, t.id] as const] : [])));
     for (const r of plan.relations) deps.relations.link(idOfKey.get(r.from)!, { kind: r.kind, targets: [idOfKey.get(r.to)!] }, actor);
+    // Fields the file marks archived are archived only now: an archived field accepts no values.
+    for (const f of createdFields) if (f.archive) deps.fields.update(f.field.id, { archived: true }, actor);
     const subtasks = plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0);
     const fileName = req.options?.fileName;
     deps.activity.record({
@@ -412,6 +656,8 @@ export function createProjectImportService(
         subtasks,
         labelsCreated: createdLabels.length,
         milestonesCreated: createdMilestones.length,
+        ...(createdFields.length > 0 ? { fieldsCreated: createdFields.length } : {}),
+        ...(createdSprints.length > 0 ? { sprintsCreated: createdSprints.length } : {}),
         skipped: plan.skipped,
         warnings: plan.warnings.length,
       },
@@ -454,6 +700,8 @@ export function createProjectImportService(
         labelsExisting: plan.labelsExisting,
         milestonesNew: plan.milestonesNew.map((m) => m.name),
         milestonesExisting: plan.milestonesExisting,
+        ...(plan.fieldsNew.length > 0 ? { fieldsNew: plan.fieldsNew.map((f) => f.input.name) } : {}),
+        ...(plan.sprintsNew.length > 0 ? { sprintsNew: plan.sprintsNew.map((x) => x.name) } : {}),
         blockedByEdges: plan.tasks.reduce((n, p) => n + p.blockedByKeys.length, 0),
         parentLinks: plan.tasks.filter((p) => p.parentKey !== null).length,
         relationEdges: plan.relations.length,
@@ -594,3 +842,51 @@ function cleanDocuments(t: DraftTask, warnAt: (row: number, message: string) => 
   });
 }
 
+
+/** Marker for a CSV boolean cell that is neither true nor false. */
+const INVALID = Symbol('invalid');
+
+/**
+ * The raw value of a CSV cell in the shape `parseFieldValue` expects for `type` (multi-choice cells are lists, boolean
+ * cells true / false). Typed values (awm-json) and cells of other types pass through unchanged.
+ */
+function typeValue(type: FieldType, raw: unknown, cells: ImportDraft['fieldCells']): unknown {
+  if (cells === undefined || typeof raw !== 'string') return raw;
+  if (type === 'multi_choice') return cells === 'awm' ? splitList(raw) : raw.split(/[,;]/).map((x) => x.trim()).filter((x) => x !== '');
+  if (type === 'boolean') {
+    if (raw.trim() === '') return null;
+    const b = parseBool(raw);
+    return b === null ? INVALID : b;
+  }
+  return raw;
+}
+
+/** The creation input for a custom field of the file, or null (with a warning) when it cannot be created. */
+function newField(def: DraftFieldDef, name: string, total: number, warnings: ImportIssue[]): PlannedField | null {
+  const label = `Custom field "${name}"`;
+  if (!FieldName.safeParse(name).success) {
+    warnings.push({ message: `${label}: invalid name (1-40 characters): values dropped` });
+    return null;
+  }
+  if (!(FIELD_TYPES as readonly string[]).includes(def.type)) return null;
+  if (total >= MAX_FIELDS_PER_PROJECT) {
+    warnings.push({ message: `Too many custom fields in the project (max ${MAX_FIELDS_PER_PROJECT}): "${name}" not created, values dropped` });
+    return null;
+  }
+  const type = def.type as FieldType;
+  const flags = { onCard: def.onCard, inList: def.inList, filterable: def.filterable, required: def.required };
+  if (!isChoiceFieldType(type)) return { input: { name, type, ...flags } as CreateFieldInput, archive: def.archived };
+  const seen = new Set<string>();
+  const options = def.options.flatMap((o) => {
+    const optionName = o.name.trim();
+    if (!FieldOptionName.safeParse(optionName).success || seen.has(optionName.toLowerCase())) return [];
+    seen.add(optionName.toLowerCase());
+    return [{ name: optionName, ...(o.color ? { color: o.color } : {}) }];
+  });
+  if (options.length === 0) {
+    warnings.push({ message: `${label} (${type}) has no usable options: not created, values dropped` });
+    return null;
+  }
+  if (options.length > MAX_FIELD_OPTIONS) warnings.push({ message: `${label}: only the first ${MAX_FIELD_OPTIONS} options kept` });
+  return { input: { name, type, options: options.slice(0, MAX_FIELD_OPTIONS), ...flags } as CreateFieldInput, archive: def.archived };
+}

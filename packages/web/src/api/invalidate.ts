@@ -95,6 +95,10 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.
       inv(keys.schedules(ev.projectId));
       break;
+    case 'review.changed':
+      // Settings writes and runs (lastRunAt / lastResult); the report itself is live over the whole board.
+      inv(keys.review(ev.projectId));
+      break;
     case 'decision.changed':
       // Propose / create, edit, accept, reject, supersede (the timeline entry comes via activity.added).
       inv(keys.decisions(ev.projectId));
@@ -117,6 +121,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.webhooks(ev.projectId));
       // Deleting a webhook cascades away its digest schedule (no event of its own).
       inv(keys.digestSettings(ev.projectId));
+      // A personal webhook added / removed / toggled changes which notification-grid channels are available.
+      inv(keys.notificationSettings());
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
       break;
     case 'watchers.changed':

@@ -83,6 +83,7 @@ import {
   type SubtaskSpec,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
+  ReviewFindingKindSchema,
 } from '@awm/shared';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
@@ -446,7 +447,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
+        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent), due (overdue | soon | none | any) and fields ({"<field name>": "none" | "any" | option name(s) | true/false | "min..max"}, ANDed). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
         'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
@@ -489,6 +490,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               role: input.role,
               parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
               due: input.due,
+              fields: input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
             })
             .map(listItem),
         };
@@ -1111,6 +1113,36 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         touch(agentId);
         return projects.getNotes(projectId);
+      }),
+  );
+
+  register(
+    'get_board_review',
+    {
+      title: 'Get board review',
+      description:
+        'Heuristic board review (stale in-progress tasks, thin todos, near-duplicate titles, orphaned tasks, old open questions, overdue milestones); read-only. ' +
+        'Returns { report: { project, generatedAt, settings, counts, total, findings: { total, items: [{kind, taskId, milestoneId?, title, detail, ageDays?, otherTaskId?, otherTitle?, score?}] } }, settings: { allowProposals } }. ' +
+        'Used by the awm:board-review agent; it never changes the board.',
+      inputSchema: {
+        projectId: Id.optional().describe('Project to review (default: the project of agentId).'),
+        kinds: z.array(ReviewFindingKindSchema).min(1).optional().describe('Only these finding kinds (default: all).'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, kinds, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const pid = projectId ?? (agentId ? agents.mustGet(agentId).projectId : undefined);
+        if (!pid) throw new InvalidInputError('Pass projectId or agentId');
+        const report = services.review.build(pid);
+        const wanted = kinds ? new Set(kinds) : null;
+        const items = wanted ? report.findings.items.filter((f) => wanted.has(f.kind)) : report.findings.items;
+        const total = wanted ? [...wanted].reduce((n, k) => n + (report.counts[k] ?? 0), 0) : report.findings.total;
+        return {
+          report: { ...report, findings: { total, items } },
+          settings: { allowProposals: services.review.getSettings(pid).allowProposals },
+        };
       }),
   );
 

@@ -1156,13 +1156,56 @@ ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
   {
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
+    // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
+    // old servers ignore it. No backfill.
+    id: '0053_task_due_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_due_notifications (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, state, due_date)
+);
+`,
+  },
+  {
+    // Board review (CONTRACT "Board review"): per-project thresholds, the review's own schedule and its last result
+    // (JSON ReviewReport). No row = defaults, schedule off. Additive (expand-safe): a new table; old servers ignore it.
+    id: '0054_project_reviews',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_reviews (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  stale_days INTEGER NOT NULL DEFAULT 3,
+  question_days INTEGER NOT NULL DEFAULT 2,
+  min_steps INTEGER NOT NULL DEFAULT 2,
+  duplicate_threshold REAL NOT NULL DEFAULT 0.8,
+  allow_proposals INTEGER NOT NULL DEFAULT 0,
+  post_message INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  last_result TEXT,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  last_failed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_reviews_due_idx ON project_reviews(next_run_at);
+`,
+  },
+  {
     // Semantic search (CONTRACT "Search"): embedding state per `search_docs` row, keyed by `doc_id` =
     // `kind || ':' || ref_id` (stable across a re-index, unlike `search_docs.id`). A doc is dirty when it has no row
     // here or its `content_hash` differs; the embeddings worker fills it. The vectors live in the `search_vec` vec0
     // table, created at runtime by db/vec.ts only when sqlite-vec loads, never here: a process without the extension
     // must still migrate. For the same reason the delete trigger clears only this table, not `search_vec` (the worker
     // prunes orphan vectors). Additive (expand-safe): a new table and a trigger; old servers ignore both.
-    id: '0053_search_embeddings',
+    id: '0055_search_embeddings',
     sql: `
 CREATE TABLE IF NOT EXISTS search_embeddings (
   doc_id TEXT PRIMARY KEY NOT NULL,

@@ -50,6 +50,7 @@ const FIELD_LABELS: Record<string, string> = {
   commits: 'commits',
   prs: 'pull requests',
   deleted: 'trash',
+  fields: 'custom fields',
 };
 
 /** `assignedAgentId` -> `assignee`, ... (the wire names of changed / unknown fields, for people). */
