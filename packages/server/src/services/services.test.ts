@@ -1810,17 +1810,24 @@ describe('messages', () => {
     const { project, alice, bob } = setup();
     svc.messages.post({ projectId: project.id, text: 'one', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['one']);
-    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0, nextCursor: null });
     svc.messages.post({ projectId: project.id, text: 'two', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['two']);
   });
 
-  it('read with limit returns the newest N with skipped and moves the cursor to the newest', () => {
+  it('read with limit returns the newest N with skipped and a nextCursor; the cursor moves only when the walk ends', () => {
     const { project, alice, bob } = setup();
     for (let i = 1; i <= 5; i++) svc.messages.post({ projectId: project.id, text: `m${i}`, agentId: alice.id });
     const r = svc.messages.read({ agentId: bob.id, limit: 2 });
     expect(texts(r)).toEqual(['m4', 'm5']);
     expect(r.skipped).toBe(3);
+    expect(r.nextCursor).toEqual(expect.any(String));
+    // Older unread messages are still unread until the walk reaches them.
+    expect(svc.messages.unreadCount(bob.id)).toBe(5);
+    const r2 = svc.messages.read({ agentId: bob.id, limit: 2, cursor: r.nextCursor! });
+    expect([texts(r2), r2.skipped]).toEqual([['m2', 'm3'], 1]);
+    const r3 = svc.messages.read({ agentId: bob.id, limit: 2, cursor: r2.nextCursor! });
+    expect([texts(r3), r3.skipped, r3.nextCursor]).toEqual([['m1'], 0, null]);
     expect(svc.messages.unreadCount(bob.id)).toBe(0);
   });
 
@@ -1845,7 +1852,10 @@ describe('messages', () => {
       (sqlite.prepare('SELECT last_read_seq FROM message_cursors WHERE agent_id = ?').pluck().get(bob.id) as number) ?? 0;
     const seen: number[] = [];
     for (const t of ['a', 'b', 'c']) svc.messages.post({ projectId: project.id, text: t, agentId: alice.id });
-    svc.messages.read({ agentId: bob.id, limit: 1 });
+    // Walk the unread messages one page at a time; the cursor moves when the last page is read.
+    let next: string | null | undefined;
+    do next = svc.messages.read({ agentId: bob.id, limit: 1, ...(next ? { cursor: next } : {}) }).nextCursor;
+    while (next);
     seen.push(cursor());
     // History reads (any since) never touch the cursor.
     expect(texts(svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z' }))).toEqual(['a', 'b', 'c']);
@@ -1853,7 +1863,7 @@ describe('messages', () => {
     svc.messages.post({ projectId: project.id, text: 'd', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['d']);
     seen.push(cursor());
-    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0, nextCursor: null });
     seen.push(cursor());
     expect(seen).toEqual([...seen].sort((x, y) => x - y));
     expect(seen[0]).toBeGreaterThan(0);
@@ -1917,6 +1927,86 @@ describe('messages', () => {
     expect(carol.liveAgents.map((a) => a.name).sort()).toEqual(['alice', 'bob']);
     expect(Object.keys(carol.liveAgents[0]!).sort()).toEqual(['id', 'name']);
     expect(register('alice').unreadMessages).toBe(0);
+  });
+
+  describe('read paging with nextCursor', () => {
+    const postMany = (projectId: string, from: string, n: number, prefix = 'm') => {
+      for (let i = 1; i <= n; i++) svc.messages.post({ projectId, text: `${prefix}${i}`, agentId: from });
+    };
+    const order = (n: number, prefix = 'm') => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+
+    it('walks 250 unread messages in pages of 100 without loss; read cursor moves only on the last page', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect([p1.messages.length, p1.skipped]).toEqual([100, 150]);
+      expect(p1.nextCursor).not.toBeNull();
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor! });
+      expect([p2.messages.length, p2.skipped]).toEqual([100, 50]);
+      expect(p2.nextCursor).not.toBeNull();
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p2.nextCursor! });
+      expect([p3.messages.length, p3.skipped, p3.nextCursor]).toEqual([50, 0, null]);
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+      const all = [...texts(p3), ...texts(p2), ...texts(p1)];
+      expect(all).toEqual(order(250));
+      expect(new Set(all).size).toBe(250);
+      expect(svc.messages.read({ agentId: bob.id }).messages).toEqual([]);
+    });
+
+    it('an abandoned walk marks nothing read: the next plain read returns the same newest page', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect(p1.nextCursor).not.toBeNull();
+      const again = svc.messages.read({ agentId: bob.id, limit: 100 });
+      expect(texts(again)).toEqual(texts(p1));
+      expect(again.skipped).toBe(150);
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+    });
+
+    it('a message posted mid-walk is not in the walk and stays unread afterwards', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100 });
+      svc.messages.post({ projectId: project.id, text: 'late', agentId: alice.id });
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor! });
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p2.nextCursor! });
+      expect(p3.nextCursor).toBeNull();
+      const walked = [...texts(p3), ...texts(p2), ...texts(p1)];
+      expect(walked).toEqual(order(250));
+      expect(walked).not.toContain('late');
+      expect(svc.messages.unreadCount(bob.id)).toBe(1);
+      expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['late']);
+    });
+
+    it('since mode pages through 250 messages without moving the read cursor', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const since = '2000-01-01T00:00:00Z';
+      const p1 = svc.messages.read({ agentId: bob.id, since, limit: 100 });
+      expect([p1.messages.length, p1.skipped]).toEqual([100, 150]);
+      const p2 = svc.messages.read({ agentId: bob.id, since, limit: 100, cursor: p1.nextCursor! });
+      expect([p2.messages.length, p2.skipped]).toEqual([100, 50]);
+      const p3 = svc.messages.read({ agentId: bob.id, since, limit: 100, cursor: p2.nextCursor! });
+      expect([p3.messages.length, p3.skipped, p3.nextCursor]).toEqual([50, 0, null]);
+      expect([...texts(p3), ...texts(p2), ...texts(p1)]).toEqual(order(250));
+      expect(svc.messages.unreadCount(bob.id)).toBe(250);
+    });
+
+    it('rejects a malformed cursor and a cursor of the other mode', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 5);
+      expect(() => svc.messages.read({ agentId: bob.id, cursor: 'garbage' })).toThrow(InvalidInputError);
+      const unreadCursor = svc.messages.read({ agentId: bob.id, limit: 2 }).nextCursor!;
+      const sinceCursor = svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z', limit: 2 }).nextCursor!;
+      expect(unreadCursor).toBeTruthy();
+      expect(() => svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z', cursor: unreadCursor })).toThrow(
+        InvalidInputError,
+      );
+      expect(() => svc.messages.read({ agentId: bob.id, cursor: sinceCursor })).toThrow(InvalidInputError);
+    });
   });
 });
 

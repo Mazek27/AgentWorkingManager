@@ -15,7 +15,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 35 as const;
+export const AWM_PROTOCOL_VERSION = 36 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -26,6 +26,25 @@ export function protocolStatus(client?: number | null, server: number = AWM_PROT
   if (client === undefined || client === null || client < server) return 'outdated';
   return client === server ? 'current' : 'newer';
 }
+
+/** `GET /api/meta` `embeddings` (authenticated; CONTRACT "Search"): full state of semantic search; absent on older servers. */
+export const EmbeddingsHealthSchema = z.object({
+  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
+  enabled: z.boolean(),
+  /** `AWM_EMBED_MODEL`. */
+  model: z.string(),
+  /** Vector search is usable (vectors stored, model not failing). */
+  ready: z.boolean(),
+  /** Searchable docs not embedded yet (cached a few seconds). */
+  pending: z.number().int(),
+  /** Docs with a stored vector. */
+  embedded: z.number().int(),
+});
+export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
+
+/** `GET /api/health` `embeddings`: the public probe shows only the two flags (no model name, no doc counts). */
+export const EmbeddingsHealthPublicSchema = EmbeddingsHealthSchema.pick({ enabled: true, ready: true });
+export type EmbeddingsHealthPublic = z.infer<typeof EmbeddingsHealthPublicSchema>;
 
 /** `GET /api/meta`. */
 export const MetaSchema = z.object({
@@ -42,28 +61,15 @@ export const MetaSchema = z.object({
       email: z.boolean().optional(),
     })
     .optional(),
+  /** Semantic-search state with model and counts; only on the authenticated `/api/meta`, not on `/api/health`. */
+  embeddings: EmbeddingsHealthSchema.optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
-/** `GET /api/health` `embeddings` (CONTRACT "Search"): state of semantic search; absent on older servers. */
-export const EmbeddingsHealthSchema = z.object({
-  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
-  enabled: z.boolean(),
-  /** `AWM_EMBED_MODEL`. */
-  model: z.string(),
-  /** Vector search is usable (vectors stored, model not failing). */
-  ready: z.boolean(),
-  /** Searchable docs not embedded yet (cached a few seconds). */
-  pending: z.number().int(),
-  /** Docs with a stored vector. */
-  embedded: z.number().int(),
-});
-export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
-
-/** `GET /api/health`: `/api/meta` plus status (and the embeddings state on servers that have it). */
+/** `GET /api/health`: `/api/meta` plus status (and the reduced embeddings flags on servers that have it). */
 export const HealthSchema = MetaSchema.extend({
   status: z.enum(['ok', 'draining']),
-  embeddings: EmbeddingsHealthSchema.optional(),
+  embeddings: EmbeddingsHealthPublicSchema.optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;
 
@@ -1997,6 +2003,18 @@ export const InboxSummarySchema = z.object({
   latest: MessageSchema.nullable(),
 });
 export type InboxSummary = z.infer<typeof InboxSummarySchema>;
+
+/**
+ * `read_messages` result: one page of messages, oldest first (the newest `limit` of what is left to read).
+ * `skipped`: matching messages older than the returned ones (what further pages return). `nextCursor`: pass it as
+ * `cursor` (with the same mode: `since` or not) for the next, older page; null = nothing older is left.
+ */
+export const ReadMessagesResultSchema = z.object({
+  messages: z.array(MessageBriefSchema),
+  skipped: z.number().int(),
+  nextCursor: z.string().nullable(),
+});
+export type ReadMessagesResult = z.infer<typeof ReadMessagesResultSchema>;
 
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
@@ -4507,11 +4525,20 @@ export const PostMessageInput = z.object({
 });
 export type PostMessageInput = z.infer<typeof PostMessageInput>;
 
-/** `read_messages`: without `since` returns unread and marks them read; with `since` re-reads history. */
+/** Max length of the opaque `read_messages` `cursor`. */
+export const READ_MESSAGES_CURSOR_MAX = 200;
+
+/**
+ * `read_messages`: without `since` returns unread messages and marks them read once the walk reaches the oldest
+ * unread one; with `since` re-reads history (never marks read). Both return the newest `limit` first; `cursor` (the
+ * `nextCursor` of the previous page, same mode) pages backwards to older ones. A malformed cursor, or one of the
+ * other mode, is rejected.
+ */
 export const ReadMessagesInput = z.object({
   agentId: Id,
   since: z.iso.datetime().optional(),
   limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
+  cursor: z.string().min(1).max(READ_MESSAGES_CURSOR_MAX).optional(),
 });
 export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
 
