@@ -1,4 +1,4 @@
-import { STATUSES, type Agent, type BulkTaskPatch, type CustomField, type FieldValue, type Label, type Milestone, type Priority, type Status } from '@awm/shared';
+import { STATUSES, type Agent, type BulkTaskPatch, type CustomField, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status } from '@awm/shared';
 import { useState } from 'react';
 import { useBulkDeleteTasks, useBulkUpdateTasks } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
+import { sprintOptions } from '@/lib/sprints/sprints';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { isEmptyValue } from '@/lib/fields/fields';
@@ -24,6 +25,8 @@ export interface BulkActionBarProps {
   agents: ReadonlyArray<Pick<Agent, 'id' | 'name'>>;
   milestones: ReadonlyArray<Pick<Milestone, 'id' | 'name'>>;
   labels: ReadonlyArray<Pick<Label, 'id' | 'name'>>;
+  /** The project's sprints: the "Sprint" action (Backlog + active / planned) shows when there are any. */
+  sprints?: ReadonlyArray<SprintWithStats>;
   /** The project's epics: the "Set epic" choices (the selected tasks themselves are left out). */
   epics?: ReadonlyArray<EpicOption>;
   /** The project's active custom fields: the "Field" action (set or clear one field on every selected task). */
@@ -42,7 +45,7 @@ export const taskCount = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
 
 /**
  * Sticky bar under the List rows while tasks are selected (CONTRACT "Bulk update"): set status / priority / assignee
- * / milestone / epic (parent task, CONTRACT "Parent tasks (epics)"), set or clear the due date (CONTRACT "Due dates"),
+ * / milestone / sprint (or back to the backlog) / epic (parent task, CONTRACT "Parent tasks (epics)"), set or clear the due date (CONTRACT "Due dates"),
  * set or clear one custom field (CONTRACT "Custom fields": bulk `fieldValues`, by field id, merged), add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
  * selected task in one all-or-nothing request. The selects are actions, not state: they always show their
  * placeholder. Wraps onto several lines on narrow screens.
@@ -53,6 +56,7 @@ export function BulkActionBar({
   agents,
   milestones,
   labels,
+  sprints = [],
   epics = [],
   fields = [],
   showReview = false,
@@ -74,6 +78,7 @@ export function BulkActionBar({
   const statusOptions = STATUSES.filter((s) => showReview || s !== 'in_review').map((s) => ({ value: s, label: statusLabel(s) }));
   const agentOptions = [{ value: NONE, label: 'Unassigned' }, ...agents.map((a) => ({ value: a.id, label: a.name }))];
   const milestoneOptions = [{ value: NONE, label: 'No milestone' }, ...milestones.map((m) => ({ value: m.id, label: m.name }))];
+  const sprintChoices = [{ value: NONE, label: 'Backlog (no sprint)' }, ...sprintOptions(sprints)];
   const selected = new Set(ids);
   const epicOptions = [
     { value: NONE, label: 'No epic' },
@@ -111,6 +116,15 @@ export function BulkActionBar({
           onValueChange={(v) => apply({ milestoneId: v === NONE ? null : v })}
           {...common}
         />
+        {sprints.length > 0 && (
+          <Select
+            aria-label="Set sprint"
+            placeholder="Sprint"
+            options={sprintChoices}
+            onValueChange={(v) => apply({ sprintId: v === NONE ? null : v })}
+            {...common}
+          />
+        )}
         {epics.length > 0 && (
           <Select
             aria-label="Set epic"

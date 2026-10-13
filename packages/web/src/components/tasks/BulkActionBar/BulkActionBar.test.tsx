@@ -51,6 +51,17 @@ describe('BulkActionBar', () => {
   });
 });
 
+describe('BulkActionBar sprints', () => {
+  it('offers "Set sprint" only when the project has sprints', () => {
+    const bar = (sprints: never[]) =>
+      renderStatic(
+        <BulkActionBar projectId="p1" tasks={[t('a')]} agents={[]} milestones={[]} labels={[]} sprints={sprints} onClear={() => {}} />,
+      );
+    expect(bar([])).not.toContain('aria-label="Set sprint"');
+    expect(bar([{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never)).toContain('aria-label="Set sprint"');
+  });
+});
+
 describe('BulkActionBar epics', () => {
   it('offers "Set epic" only when the project has epics', () => {
     expect(render([t('a')])).not.toContain('aria-label="Set epic"');
