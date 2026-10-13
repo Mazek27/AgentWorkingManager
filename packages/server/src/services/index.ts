@@ -1,4 +1,5 @@
 import type { Db } from '../db/index.js';
+import { healTaskKeys } from '../db/task-keys.js';
 import type { EventBus } from '../events.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
@@ -77,6 +78,8 @@ export type ServicesConfig = AgentsConfig & {
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
+  // Keys / numbers for rows an older server wrote during a blue/green overlap (CONTRACT "Task keys"); no-op otherwise.
+  healTaskKeys(db.$client);
   const ctx = createContext(db, bus);
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);

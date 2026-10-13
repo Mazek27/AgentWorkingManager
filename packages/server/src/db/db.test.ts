@@ -16,17 +16,17 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
-  it('0043_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
+  it('0044_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0043'));
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0043_task_due_date']);
+    expect(runMigrations(sqlite)).toEqual(['0044_task_due_date']);
     expect(runMigrations(sqlite)).toEqual([]);
     const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'due_date');
     expect(col).toMatchObject({ name: 'due_date', notnull: 0 });
