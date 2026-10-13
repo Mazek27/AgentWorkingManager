@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DocumentMeta } from '@awm/shared';
 import { documentUrl } from '@/api/queries';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { Badge } from '@/components/ui/Badge';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { formatBytes } from '@/lib/format';
@@ -10,6 +11,12 @@ import { DocumentPreview } from './DocumentPreview';
 /** `v3 · 12 KB · alice` (author "You" when uploaded without an agent). */
 export function documentMetaText(doc: Pick<DocumentMeta, 'version' | 'size' | 'agentName' | 'userName'>): string {
   return `v${doc.version} · ${formatBytes(doc.size)} · ${doc.agentName ?? doc.userName ?? 'You'}`;
+}
+
+/** File type of a document name for the Meta chip: the extension (`md`, `pdf`), `md` when there is none. */
+export function documentType(name: string): string {
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name);
+  return m ? m[1]!.toLowerCase() : 'md';
 }
 
 /**
@@ -40,6 +47,7 @@ export function DocumentRow({
     <li>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-[11px]">
         <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             className="break-all text-left font-mono text-[13px] text-fg hover:underline"
@@ -49,8 +57,13 @@ export function DocumentRow({
           >
             {doc.name}
           </button>
+          <Badge tone="neutral">{documentType(doc.name)}</Badge>
+          <Badge tone="neutral" mono ring>
+            v{doc.version} · {formatBytes(doc.size)}
+          </Badge>
+          </div>
           <p className="text-xs text-muted">
-            {documentMetaText(doc)} · <RelativeTime iso={doc.updatedAt} now={now} />
+            {doc.agentName ?? doc.userName ?? 'You'} · <RelativeTime iso={doc.updatedAt} now={now} />
             {on ? ` · on "${on}"` : ''}
           </p>
         </div>
