@@ -192,7 +192,10 @@ export function InboxPage() {
       </Tabs>
       {view === 'notifications' ? (
         <div className="pt-5">
-          <NotificationFeed />
+          <NotificationFeed
+            kind={params.get('kind') === 'mentioned' ? 'mentioned' : undefined}
+            onKindChange={(k) => setParams(withParams({ kind: k ?? null }), { replace: true })}
+          />
         </div>
       ) : (
         questionsView
