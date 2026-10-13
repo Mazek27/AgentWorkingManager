@@ -75,7 +75,8 @@ describe('ProjectCard', () => {
     expect(html).toContain('Local task board for Claude Code agents.');
     expect(html).toContain('2 waiting');
     expect(html).toContain('bg-purple-chip');
-    for (const text of ['3 todo', '2 in progress', '1 blocked', '2 done', '14 archived']) expect(html).toContain(text);
+    expect(html).toContain('3 to do, 2 in progress, 1 blocked, 2 done');
+    expect(html).toContain('14 archived');
     // the stacked bar renders one segment per non-zero status
     for (const s of ['todo', 'in_progress', 'blocked', 'done']) expect(html).toContain(`data-status="${s}"`);
   });
@@ -110,7 +111,7 @@ describe('ProjectCard', () => {
     const html = render(
       <ProjectCard project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, in_review: 0, blocked: 0, done: 6 } })} now={NOW} />,
     );
-    expect(html).toContain('2 todo');
+    expect(html).toContain('2 to do');
     expect(html).toContain('6 done');
     expect(html).not.toContain('in progress');
     expect(html).not.toContain('blocked');
@@ -122,14 +123,17 @@ describe('ProjectCard', () => {
 
   it('footer: live agents with a green dot and "active just now" from the latest lastSeenAt', () => {
     const html = render(<ProjectCard project={project()} agents={[agent('main', 5_000), agent('worktree-ui', 8_000)]} now={NOW} />);
-    expect(html).toContain('main, worktree-ui live');
+    expect(html).toContain('2 agents live');
+    expect(html).toContain('main, worktree-ui');
+    expect(footerOf(html)).toContain('text-green-text');
     expect(footerOf(html)).toContain('rounded-full bg-green');
     expect(html).toContain('active just now');
   });
 
   it('footer: idle-only agents get the amber attention dot', () => {
     const html = render(<ProjectCard project={project()} agents={[agent('docs-writer', 22 * MIN)]} now={NOW} />);
-    expect(html).toContain('docs-writer idle');
+    expect(html).toContain('1 agent idle');
+    expect(footerOf(html)).toContain('text-amber-text');
     expect(footerOf(html)).toContain('rounded-full bg-amber');
     expect(html).toContain('active 22m ago');
   });

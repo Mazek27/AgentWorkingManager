@@ -83,7 +83,8 @@ describe('TaskListRow', () => {
     expect(html).toContain('Session timeline: zoom to range');
     expect(html).toContain('In progress');
     expect(html).toContain('bg-accent-chip');
-    expect(html).toContain('3 / 5');
+    expect(html).not.toContain('3 / 5');
+    expect(html).toContain('role="progressbar"');
     expect(html).toContain('4m ago');
     // Fixed columns on md+: chips 210px, status 96px, agent 130px, time 70px right-aligned at 12px.
     expect(html).toContain('md:flex-[0_0_210px]');
