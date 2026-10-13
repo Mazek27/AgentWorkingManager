@@ -1,6 +1,7 @@
 // PreToolUse on Bash / PowerShell: a gate before `git push`, `gh pr create` and `gh pr merge`. With a current
 // AWM task it checks the task over REST and lists what is still open (open questions, in_progress subtasks, no
-// handoff summary, unconfirmed Definition-of-Done items, a red last test run from test-result). For a PR step
+// handoff summary, unconfirmed Definition-of-Done items, unticked acceptance criteria, a red last test run from
+// test-result). For a PR step
 // without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
 // most 24 h old), so a merge while that task waits in review (`in_review`) is flagged; a `gh pr merge <number|URL>`
 // only when that PR is linked to the task (its `prs`).
@@ -100,6 +101,14 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
     const open = dodItems.filter((i) => !confirmed.has(i.id));
     if (open.length > 0) {
       findings.push(`${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`);
+    }
+    // Acceptance criteria (GET /api/tasks/:id `criteria`); a server without the field gives no finding.
+    const openCriteria = (Array.isArray(task.criteria) ? task.criteria : []).filter((c) => !c.done);
+    if (openCriteria.length > 0) {
+      const texts = openCriteria.slice(0, MAX_TITLES).map((c) => `'${c.text}'`);
+      findings.push(
+        `${openCriteria.length} acceptance criteria not ticked: ${texts.join(', ')}${openCriteria.length > MAX_TITLES ? ', ...' : ''}`,
+      );
     }
   }
 

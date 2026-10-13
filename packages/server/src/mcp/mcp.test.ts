@@ -146,6 +146,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'update_subtask',
         'update_task',
         'wait_for_answer',
+        'add_criteria',
+        'update_criterion',
+        'remove_criterion',
       ].sort(),
     );
     // Saved views are for humans (REST / UI only): no MCP tool.
@@ -1649,6 +1652,52 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(services.activity.listForProject(projectId, 100).length).toBe(before + 1); // only the settings write
       expect(await isErrorText('get_board_review', { projectId: 'nope' })).toBe('Project not found: nope');
       expect(await isErrorText('get_board_review', {})).toBe('Pass projectId or agentId');
+    });
+  });
+
+  describe('acceptance criteria', () => {
+    type WithCriteria = TaskDetail & { criteriaWarning?: string };
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('add / update / remove criterion, create_task criteria, lean get_task and list_tasks', async () => {
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'c1', project: 'crit-a' });
+      const { projectId, agentId } = reg;
+      const created = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', criteria: ['one', 'two'] });
+      expect(created.criteria.map((c) => [c.text, c.done])).toEqual([['one', false], ['two', false]]);
+      expect(Object.keys(created.criteria[0]!).sort()).toEqual(['done', 'id', 'text']);
+      const plain = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B' });
+      const list = await call<{ tasks: Array<{ id: string; criteriaCounts?: unknown }> }>('list_tasks', { projectId, agentId });
+      expect(list.tasks.find((t) => t.id === created.id)?.criteriaCounts).toEqual({ total: 2, done: 0 });
+      expect(list.tasks.find((t) => t.id === plain.id)).not.toHaveProperty('criteriaCounts');
+
+      const added = await call<{ criteria: Array<{ id: string; text: string; done: boolean }> }>('add_criteria', {
+        taskId: created.id, agentId, texts: ['three'],
+      });
+      expect(added.criteria).toHaveLength(1);
+      const ticked = await call<{ id: string; text: string; done: boolean }>('update_criterion', {
+        criterionId: added.criteria[0]!.id, agentId, done: true,
+      });
+      expect(ticked).toEqual({ id: added.criteria[0]!.id, text: 'three', done: true });
+      const got = await call<TaskDetail>('get_task', { taskId: created.id, agentId });
+      expect(got.criteria.map((c) => c.done)).toEqual([false, false, true]);
+      expect(await call('remove_criterion', { criterionId: added.criteria[0]!.id, agentId })).toEqual({ removed: added.criteria[0]!.id });
+      expect(await errorText('update_criterion', { criterionId: 'nope', agentId, done: true })).toContain('nope');
+    });
+
+    it('update_task done adds criteriaWarning while criteria are unticked and none when all are ticked', async () => {
+      const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'c2', project: 'crit-b' });
+      const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', criteria: ['one', 'two'] });
+      const warned = await call<WithCriteria>('update_task', { taskId: task.id, agentId, status: 'done' });
+      expect(warned.criteriaWarning).toBe(
+        '2/2 acceptance criteria not ticked: one; two. Verify them and tick them with update_criterion, or explain in add_note.',
+      );
+      for (const c of task.criteria) await call('update_criterion', { criterionId: c.id, agentId, done: true });
+      const clean = await call<WithCriteria>('update_task', { taskId: task.id, agentId, status: 'done' });
+      expect(clean.criteriaWarning).toBeUndefined();
     });
   });
 
