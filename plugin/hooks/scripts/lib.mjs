@@ -1170,9 +1170,13 @@ export function prNumberFrom(text) {
   return m ? m[1] : '';
 }
 
-/** Task id from an `[awm:<taskId>]` marker in a commit message, or ''. */
+/**
+ * Task reference from a marker in a commit message or command: `[awm:<taskId>]` (the id) or `[AWM-12]` (a task key,
+ * returned as written; the server resolves id or key), or ''.
+ */
 export function commitMarker(message) {
-  const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(String(message ?? ''));
+  const text = String(message ?? '');
+  const m = /\[awm:([A-Za-z0-9_-]{4,32})\]/.exec(text) || /\[([A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8})\]/.exec(text);
   return m ? m[1] : '';
 }
 
