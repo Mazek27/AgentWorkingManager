@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
 import {
   ArchiveDoneInput,
   CreateDecisionInput,
@@ -16,6 +17,7 @@ import {
   CreateWebhookInput,
   DigestQuery,
   ExportQuery,
+  ExportTasksQuery,
   ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
@@ -41,6 +43,7 @@ import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
+import { contentDisposition } from './documents.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 
@@ -277,6 +280,27 @@ export function projectRoutes(s: Services) {
     }
     c.header('Cache-Control', 'no-store');
     return c.json(changelog);
+  });
+
+  /**
+   * Full task export, streamed (CONTRACT "Export and import"); read-only. 400 bad query, 404 unknown project (answered
+   * before any byte is sent). Not served over the WebSocket.
+   */
+  app.get('/:id/export/tasks', (c) => {
+    const { format, scope, includeArchived, documents } = parseQuery(c, ExportTasksQuery);
+    const opts = { scope, includeArchived, documents };
+    const resolved = s.projectExport.refs(c.req.param('id'), opts);
+    const slug = resolved.project.name.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'project';
+    const day = new Date().toISOString().slice(0, 10);
+    c.header('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+    c.header('Content-Disposition', contentDisposition(`${slug}-${scope}-${day}.${format}`));
+    c.header('Cache-Control', 'no-store');
+    return stream(c, async (out) => {
+      for (const piece of s.projectExport.chunks(resolved.project.id, format, opts, resolved)) {
+        if (out.aborted) return;
+        await out.write(piece);
+      }
+    });
   });
 
   /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */

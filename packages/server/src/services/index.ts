@@ -14,6 +14,7 @@ import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createProjectExportService } from './project-export.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -41,6 +42,7 @@ export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { ProjectExportService } from './project-export.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -112,6 +114,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
+  const projectExport = createProjectExportService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
@@ -141,6 +144,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    projectExport,
     digest,
     trash,
     timeTravel,
