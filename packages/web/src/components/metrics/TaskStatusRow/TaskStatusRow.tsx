@@ -30,7 +30,7 @@ export function TaskStatusRow({ projectId, task, taskKey }: { projectId: string;
       {task.deleted && <Badge className="text-muted">deleted</Badge>}
       {task.archived && <Badge className="text-muted">archived</Badge>}
       <StatusStackBar values={task.statusMs} palette="metrics" size="md" label={barTitle(task.statusMs)} className="w-[150px] shrink-0" />
-      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-muted">{formatDuration(total)}</span>
+      <span className="min-w-10 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(total)}</span>
     </MetricsRow>
   );
 }
