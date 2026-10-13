@@ -201,3 +201,8 @@ export function toggleLabel(current: readonly { id: string }[], labelId: string)
   const ids = current.map((l) => l.id);
   return ids.includes(labelId) ? ids.filter((id) => id !== labelId) : [...ids, labelId];
 }
+
+/** True when a Semantic (`hybrid`) request was answered by keyword search (`mode: 'fts'`); an absent `mode` (older server) is not a fallback. */
+export function semanticFallback(requested: SearchMode, result: { mode?: SearchMode } | undefined): boolean {
+  return requested === 'hybrid' && result?.mode === 'fts';
+}

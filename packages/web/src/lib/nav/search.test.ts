@@ -12,6 +12,7 @@ import {
   paletteGroups,
   plainText,
   searchUrl,
+  semanticFallback,
   splitMarks,
   taskActions,
   toggleLabel,
@@ -196,5 +197,15 @@ describe('matchAgents / agent items', () => {
     expect(itemHref(item)).toBe('/agents');
     expect(itemTask(item)).toBeNull();
     expect(paletteGroups([], [hit({})]).map((g) => g.label)).toEqual(['Tasks']);
+  });
+});
+
+describe('semanticFallback', () => {
+  it('is true only for a hybrid request answered with fts', () => {
+    expect(semanticFallback('hybrid', { mode: 'fts' })).toBe(true);
+    expect(semanticFallback('hybrid', { mode: 'hybrid' })).toBe(false);
+    expect(semanticFallback('hybrid', {})).toBe(false);
+    expect(semanticFallback('hybrid', undefined)).toBe(false);
+    expect(semanticFallback('fts', { mode: 'fts' })).toBe(false);
   });
 });

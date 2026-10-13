@@ -11,7 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
-import { itemHref, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
+import { itemHref, semanticFallback, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
 import { SearchOptions } from './SearchOptions';
 import { TaskActionsView, type PaletteTask, type TaskActionsHandle, type TaskActionsState } from './TaskActionsView';
@@ -205,6 +205,10 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           />
         ) : (
           <>
+            {/* Not on placeholder data: right after a mode switch the previous (keyword) result is still shown. */}
+            {q.trim() && !search.isPlaceholderData && semanticFallback(mode, search.data) && (
+              <p className="px-2.5 pb-1 text-xs text-muted">Semantic search is unavailable (embeddings off or the model is down); showing keyword results.</p>
+            )}
             <PaletteResults groups={groups} alertTasks={alertTasks} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
             {!q.trim() && <p className="px-2.5 py-1 text-sm text-muted">Type to search tasks, handoffs, subtasks, notes and messages across all projects.</p>}
             {q.trim() && search.isFetching && hits.length === 0 && <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>}
