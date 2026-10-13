@@ -38,6 +38,7 @@ describe('openDb / migrations', () => {
         'project_digest_notices',
         'project_digests',
         'project_notes',
+        'project_reviews',
         'projects',
         'questions',
         'schedules',
@@ -1168,6 +1169,65 @@ describe('migration 0032_project_root_paths', () => {
     expect(services.projects.get('q')).toMatchObject({ rootPaths: [] });
     const reg = services.agents.register({ name: 'linux', project: 'demo', rootPath: '/home/me/repo' });
     expect(reg.project).toMatchObject({ rootPath: 'C:\\repo', rootPaths: ['/home/me/repo'] });
+    sqlite.close();
+  });
+});
+
+describe('migration 00xx_project_reviews', () => {
+  // Looked up by name: the number is assigned at merge time.
+  const migration = MIGRATIONS.find((m) => m.id.endsWith('_project_reviews'))!;
+
+  it('adds project_reviews to an existing DB with data; defaults; one row per project; removed with the project; idempotent', () => {
+    expect(migration).toBeDefined();
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < migration.id));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+
+    const upTo = MIGRATIONS.filter((m) => m.id <= migration.id);
+    expect(runMigrations(sqlite, upTo)).toEqual([migration.id]);
+    expect(runMigrations(sqlite, upTo)).toEqual([]);
+
+    const add = sqlite.prepare('INSERT INTO project_reviews (project_id, cron, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    add.run('p', '0 8 * * 1-5', ts, ts);
+    expect(() => add.run('p', '0 9 * * 1', ts, ts)).toThrow(/UNIQUE|PRIMARY/);
+    expect(sqlite.prepare('SELECT * FROM project_reviews').get()).toMatchObject({
+      enabled: 0,
+      timezone: 'UTC',
+      stale_days: 3,
+      question_days: 2,
+      min_steps: 2,
+      duplicate_threshold: 0.8,
+      allow_proposals: 0,
+      post_message: 1,
+      last_run_at: null,
+      next_run_at: null,
+      last_result: null,
+      consecutive_failures: 0,
+      last_error: null,
+      last_failed_at: null,
+    });
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'project_reviews'").pluck().all();
+    expect(indexes).toContain('project_reviews_due_idx');
+    sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM project_reviews').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+
+  it('a fresh DB has the table and the drizzle mirror reads a row (booleans, real, JSON last_result)', () => {
+    const { sqlite } = openDb(':memory:');
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const db = drizzle(sqlite, { schema });
+    db.insert(schema.projectReviews).values({ projectId: 'p', cron: '0 8 * * 1-5', createdAt: ts, updatedAt: ts }).run();
+    expect(db.select().from(schema.projectReviews).get()).toMatchObject({
+      enabled: false,
+      postMessage: true,
+      allowProposals: false,
+      duplicateThreshold: 0.8,
+      lastResult: null,
+    });
     sqlite.close();
   });
 });
