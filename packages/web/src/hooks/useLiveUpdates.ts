@@ -6,6 +6,7 @@ import { MetaSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
 import { apiFetch } from '@/api/client';
 import { createInvalidationBatcher } from '@/api/invalidate';
+import { installAgentPatching } from '@/api/patchAgents';
 import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
@@ -61,6 +62,8 @@ function useLiveUpdates(projectId: string | null): LiveValue {
   useEffect(() => {
     // Cache invalidation is coalesced (bulk imports send hundreds of events); listeners below are not.
     const batcher = createInvalidationBatcher(qc);
+    // agent.changed refetches only the agent lists; their fresh agents are copied into rows / overview / workers.
+    const stopPatching = installAgentPatching(qc);
     const handlers = {
       onEvent(event: ServerEvent) {
         batcher.push(event);
@@ -109,6 +112,7 @@ function useLiveUpdates(projectId: string | null): LiveValue {
       setReadChannel(null);
       connection.current = null;
       batcher.dispose();
+      stopPatching();
     };
   }, [qc]);
 
