@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { parseTaskKey } from '@awm/shared';
 import type {
   ProjectAccess,
   ProjectMember,
@@ -137,9 +138,16 @@ export function createAccessService(ctx: ServiceContext, deps: { activity: Activ
   const roleOf = (principal: Principal, projectId: string): ProjectMemberRole | null =>
     principal ? (memberRow(projectId, principal.id)?.role ?? null) : null;
 
-  /** The owning project of a resource; null when the id is unknown. */
+  const byTaskKey = sqlite
+    .prepare('SELECT t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.key = ? COLLATE NOCASE AND t.number = ?')
+    .pluck();
+
+  /** The owning project of a resource; null when the id is unknown. A task may also be named by its key (`AWM-12`). */
   function projectOf(kind: AccessKind, id: string): string | null {
-    return (stmt(kind).get(id) as string | undefined) ?? null;
+    const found = (stmt(kind).get(id) as string | undefined) ?? null;
+    if (found !== null || kind !== 'task') return found;
+    const key = parseTaskKey(id);
+    return key ? ((byTaskKey.get(key.projectKey, key.number) as string | undefined) ?? null) : null;
   }
 
   /** Whether the principal sees the project; false for an unknown project. */

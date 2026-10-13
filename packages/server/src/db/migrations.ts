@@ -1,5 +1,6 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { canonicalTimeZone } from '@awm/shared';
+import { healTaskKeys } from './task-keys.js';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
@@ -895,11 +896,27 @@ CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
 `,
   },
   {
+    // Task keys (CONTRACT "Task keys"): a board-wide unique project key (`AWM`) and a per-project task number that is
+    // never reused (`AWM-12`), backfilled in creation order. Additive (expand-safe): nullable / defaulted columns and
+    // partial unique indexes; an old server inserts rows without them, and the new one fills those at boot.
+    id: '0043_task_keys',
+    sql: `
+ALTER TABLE projects ADD COLUMN key TEXT;
+ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD COLUMN number INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS projects_key_uq ON projects(key COLLATE NOCASE) WHERE key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, number) WHERE number IS NOT NULL;
+`,
+    run: (sqlite) => {
+      healTaskKeys(sqlite);
+    },
+  },
+  {
     // Project access (CONTRACT "Project access"): per-project visibility (`open` = every user, today's behaviour;
     // `restricted` = only members and admins) and the members table (owner | member). Additive (expand-safe): a
     // defaulted column and a new table, no backfill. During a deploy the old colour ignores both and serves every
     // project, which is harmless until a project is restricted.
-    id: '0043_project_access',
+    id: '0044_project_access',
     sql: `
 ALTER TABLE projects ADD COLUMN visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted'));
 CREATE TABLE IF NOT EXISTS project_members (

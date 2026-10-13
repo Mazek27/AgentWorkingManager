@@ -10,6 +10,7 @@ import { SettingsPage } from './SettingsPage';
 const project: Project = {
   id: 'p1',
   name: 'AgentWorkingManager',
+  key: 'AWM',
   rootPath: 'C:\\code\\AgentWorkingManager',
   rootPaths: [],
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
@@ -55,6 +56,12 @@ describe('SettingsPage', () => {
     for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
       expect(html).toContain(`>${title}</h2>`);
     }
+  });
+
+  it('renders the project key form after General', () => {
+    const html = render('/projects/p1/settings');
+    expect(html).toContain('id="project-key"');
+    expect(html).toContain('value="AWM"');
   });
 
   it('no longer has a Milestones section or nav entry (it is a project tab now)', () => {

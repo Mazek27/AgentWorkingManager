@@ -1216,20 +1216,20 @@ describe('migration 0042_task_parent', () => {
   });
 });
 
-describe('migration 0043_project_access', () => {
+describe('migration 0044_project_access', () => {
   it('adds projects.visibility (default open, CHECKed) and project_members (PK, role CHECK, cascades); additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0043'));
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
       .run('u', 'alice', 'hash-u', 'member', ts);
 
-    const upTo0043 = MIGRATIONS.filter((m) => m.id < '0044');
-    expect(runMigrations(sqlite, upTo0043)).toEqual(['0043_project_access']);
-    expect(runMigrations(sqlite, upTo0043)).toEqual([]);
+    const upTo0044 = MIGRATIONS.filter((m) => m.id < '0045');
+    expect(runMigrations(sqlite, upTo0044)).toEqual(['0044_project_access']);
+    expect(runMigrations(sqlite, upTo0044)).toEqual([]);
     expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('p')).toBe('open');
     // The old server's INSERT (no visibility column) still works during a blue/green overlap.
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'older-code', ts, ts);
