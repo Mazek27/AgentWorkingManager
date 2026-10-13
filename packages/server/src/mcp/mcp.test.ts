@@ -108,6 +108,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_document',
         'get_project_notes',
         'clone_task',
+        'link_tasks',
+        'unlink_tasks',
         'get_task',
         'list_decisions',
         'list_documents',
@@ -1886,6 +1888,59 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         `WIP limit exceeded: you now have 2 tasks in progress (limit 1): #${one.id} 'One', #${two.id} 'Two'. ` +
           'Finish or release_task one before taking more.',
       );
+    });
+  });
+
+  describe('task relations', () => {
+    type LinkResult = { taskId: string; relations: { id: string; relation: string }[]; added: number; removed: number; closed: boolean };
+    const failText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    const setup = async (project: string) => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: `rel-${project}`, project });
+      const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B' });
+      return { agentId, projectId, a, b };
+    };
+
+    it('link_tasks relates: both get_task results show it with their side; unlink_tasks removes it', async () => {
+      const { agentId, a, b } = await setup('rel-relates');
+      const res = await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], agentId });
+      expect(res).toMatchObject({ taskId: a.id, added: 1, removed: 0, closed: false });
+      expect(res.relations.map((r) => [r.id, r.relation])).toEqual([[b.id, 'relates']]);
+      const other = await call<TaskDetail>('get_task', { taskId: b.id, agentId });
+      expect(other.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'relates']]);
+      const gone = await call<LinkResult>('unlink_tasks', { taskId: b.id, targets: [a.id], agentId });
+      expect(gone).toMatchObject({ removed: 1, relations: [] });
+      expect((await call<TaskDetail>('get_task', { taskId: a.id, agentId })).relations).toEqual([]);
+    });
+
+    it('link_tasks duplicates with close: true marks the duplicate done', async () => {
+      const { agentId, a, b } = await setup('rel-dup');
+      const res = await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'duplicates', targets: [b.id], close: true, agentId });
+      expect(res).toMatchObject({ added: 1, closed: true });
+      expect(res.relations.map((r) => [r.id, r.relation])).toEqual([[b.id, 'duplicates']]);
+      const dup = await call<TaskDetail>('get_task', { taskId: a.id, agentId });
+      expect(dup.status).toBe('done');
+      const original = await call<TaskDetail>('get_task', { taskId: b.id, agentId });
+      expect(original.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'duplicatedBy']]);
+    });
+
+    it('conflicts and invalid input come back as isError', async () => {
+      const { agentId, a, b } = await setup('rel-err');
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'relates', targets: [a.id], agentId })).toBe(
+        `Task #${a.id} cannot be related to itself`,
+      );
+      await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], agentId });
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'duplicates', targets: [b.id], agentId })).toMatch(
+        /already related .*unlink_tasks first/,
+      );
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], close: true, agentId })).toMatch(
+        /Invalid input/,
+      );
+      expect(await failText('unlink_tasks', { taskId: 'nope', targets: [b.id], agentId })).toBe('Task not found: nope');
     });
   });
 
