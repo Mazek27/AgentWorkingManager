@@ -1390,4 +1390,16 @@ CREATE INDEX IF NOT EXISTS mail_deliveries_user_idx ON mail_deliveries(user_id, 
       if (!cols.includes('email')) sqlite.exec('ALTER TABLE users ADD COLUMN email TEXT');
     },
   },
+  {
+    // Rich task templates (CONTRACT "Task templates"): the Markdown description copied into a new task, its acceptance
+    // criteria texts (JSON string[]), priority and estimate (JSON size string or minutes); NULL / '[]' = not set.
+    // Additive (expand-safe): an old server ignores the columns and the DDL defaults cover its inserts.
+    id: '0062_template_task_fields',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN task_description TEXT;
+ALTER TABLE task_templates ADD COLUMN criteria TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE task_templates ADD COLUMN priority TEXT;
+ALTER TABLE task_templates ADD COLUMN estimate TEXT;
+`,
+  },
 ];
