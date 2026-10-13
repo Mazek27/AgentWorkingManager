@@ -11,7 +11,7 @@ import { SubtaskStatusRow } from './SubtaskStatusRow';
 
 /**
  * One task of the Time-in-status card: title link, 10px stacked bar whose width is the task's total relative to
- * the longest listed task (`maxMs`), duration; a disclosure opens the subtask rows (`detail` comes from the
+ * the longest listed task (`maxMs`), duration; `deleted` / `archived` are Meta chips in muted text; a disclosure opens the subtask rows (`detail` comes from the
  * `includeSubtasks` query, undefined while it loads).
  */
 export function TaskStatusRow({
@@ -52,8 +52,8 @@ export function TaskStatusRow({
               </Link>
             )}
           </Tip>
-          {task.deleted && <Badge>deleted</Badge>}
-          {task.archived && <Badge>archived</Badge>}
+          {task.deleted && <Badge className="text-muted">deleted</Badge>}
+          {task.archived && <Badge className="text-muted">archived</Badge>}
         </span>
         <StatusStackBar
           values={task.statusMs}

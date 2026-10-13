@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import type { QuestionWithProject } from '@/api/queries';
+import { renderStatic } from '@/test/renderStatic';
+import { QuestionListRow } from './QuestionListRow';
+
+const NOW = Date.parse('2026-10-13T10:00:00.000Z');
+
+const q = {
+  id: 'q1',
+  projectId: 'p1',
+  projectName: 'AWM',
+  taskId: 't1',
+  subtaskId: null,
+  askedByAgentId: 'a1',
+  askedByName: 'worktree-ui',
+  question: 'Skip unmapped labels?',
+  options: null,
+  status: 'open',
+  answer: null,
+  toUserId: null,
+  toUserName: null,
+  answeredByAgentId: null,
+  answeredByUserId: null,
+  answeredByUserName: null,
+  answeredAt: null,
+  createdAt: '2026-10-13T09:56:00.000Z',
+  updatedAt: '2026-10-13T09:56:00.000Z',
+} as QuestionWithProject;
+
+const render = (askerState: 'live' | 'idle' | 'stale' | null) =>
+  renderStatic(<QuestionListRow question={q} href="/inbox?question=q1" selected={false} taskTitle="Import labels" askerState={askerState} now={NOW} />);
+
+describe('QuestionListRow', () => {
+  it('puts the asker state dot before the name, no chips while the asker is live', () => {
+    const html = render('live');
+    expect(html.indexOf('aria-label="Live"')).toBeLessThan(html.indexOf('worktree-ui'));
+    expect(html).not.toContain('agent idle');
+    expect(html).not.toContain('agent stale');
+  });
+
+  it('idle asker: amber Alert chip with the pause icon', () => {
+    const html = render('idle');
+    expect(html).toMatch(/bg-amber-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>agent idle</);
+    expect(html).not.toContain('answer may be moot');
+  });
+
+  it('stale asker: red Alert chip with the dashed-circle icon and the Meta "answer may be moot"', () => {
+    const html = render('stale');
+    expect(html).toMatch(/bg-red-bg[^"]*font-semibold[^>]*><svg[^]*?<\/svg>agent stale</);
+    expect(html).toContain('answer may be moot');
+  });
+
+  it('no dot and no chips without a known asker', () => {
+    const html = render(null);
+    expect(html).not.toContain('role="img"');
+    expect(html).not.toContain('agent ');
+  });
+});
