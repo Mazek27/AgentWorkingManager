@@ -38,6 +38,21 @@ function isMove(p: Record<string, unknown>): p is { changed: string[]; from: num
   );
 }
 
+/** ` (3/5 tasks done, 2 open tasks moved to the backlog)` from a `sprint.completed` payload; '' without stats. */
+function sprintCompletion(p: Record<string, unknown>): string {
+  const s = p.stats as { done?: unknown; total?: unknown; carriedOver?: unknown; openTasks?: unknown } | undefined;
+  if (!s || typeof s.done !== 'number' || typeof s.total !== 'number') return '';
+  const open = typeof s.carriedOver === 'number' ? s.carriedOver : 0;
+  let carry = '';
+  if (open > 0) {
+    const tasks = countLabel(open, 'open task');
+    if (s.openTasks === 'keep') carry = `, ${tasks} kept`;
+    else if (s.openTasks === 'move') carry = `, ${tasks} moved to ${str(p.toSprint) ? `"${str(p.toSprint)}"` : 'another sprint'}`;
+    else carry = `, ${tasks} moved to the backlog`;
+  }
+  return ` (${s.done}/${s.total} tasks done${carry})`;
+}
+
 function describe(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
@@ -207,6 +222,18 @@ function describe(a: Activity): string {
     case 'milestone.deleted': {
       const n = Number(p.detachedTasks) || 0;
       return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} left without one)` : ''}`;
+    }
+    case 'sprint.created':
+      return `created sprint "${str(p.name)}"${p.startDate && p.endDate ? ` (${str(p.startDate)} to ${str(p.endDate)})` : ''}`;
+    case 'sprint.updated':
+      return `updated sprint "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'sprint.started':
+      return `started sprint "${str(p.name)}"`;
+    case 'sprint.completed':
+      return `completed sprint "${str(p.name)}"${sprintCompletion(p)}`;
+    case 'sprint.deleted': {
+      const n = Number(p.detachedTasks) || 0;
+      return `deleted sprint "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} moved to the backlog)` : ''}`;
     }
     case 'decision.proposed':
       return `proposed ${adr(p)}${typeof p.supersedes === 'number' ? ` (supersedes ADR-${p.supersedes})` : ''}`;

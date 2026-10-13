@@ -10,7 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { groupByStatus, type ArrowKey } from '@/lib/tasks/board';
-import type { LaneContext } from '@/lib/tasks/swimlanes';
+import type { LaneContext, LaneIndexEntry } from '@/lib/tasks/swimlanes';
 import type { WipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, statusLabel } from '@/lib/tasks/status';
 import type { NeedMore, SubmitMove } from './dnd';
@@ -41,6 +41,7 @@ export function KanbanBoard({
   totals,
   columnEnd,
   partial,
+  laneIndex,
   onLoadMore,
   wip,
   statuses,
@@ -71,6 +72,8 @@ export function KanbanBoard({
   columnEnd?: (status: Status) => ReactNode;
   /** Columns with more pages to load. */
   partial?: Partial<Record<Status, boolean>>;
+  /** Swimlanes only: the unfiltered task index for exact row counts (absent = loaded counts). */
+  laneIndex?: readonly LaneIndexEntry[];
   /** Loads a column's next page (a move needs the unloaded rest). */
   onLoadMore?: (status: Status) => void;
   /** Per-agent WIP for the In progress header chip (absent = the project's WIP limit is off). */
@@ -160,6 +163,7 @@ export function KanbanBoard({
           columns={columns}
           totals={totals}
           partial={partial}
+          laneIndex={laneIndex}
           columnEnd={columnEnd}
           wip={wip}
           archivable={archivable}

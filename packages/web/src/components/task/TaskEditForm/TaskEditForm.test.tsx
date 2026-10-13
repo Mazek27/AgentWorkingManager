@@ -37,6 +37,7 @@ const task = {
   externalRef: 'github:owner/AgentWorkingManager#138',
   deletedAt: null,
   milestoneId: null,
+  sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 2, todo: 0, in_progress: 1, done: 1, blocked: 0 },
   assignedAgent: agent,

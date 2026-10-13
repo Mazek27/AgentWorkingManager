@@ -8,7 +8,7 @@ import { useCollapsedLanes } from '@/hooks/useCollapsedLanes';
 import type { ArrowKey } from '@/lib/tasks/board';
 import type { WipStatus } from '@/lib/tasks/priority';
 import { statusLabel } from '@/lib/tasks/status';
-import { buildLanes, cardId, cellId, type Lane, type LaneContext } from '@/lib/tasks/swimlanes';
+import { buildLanes, cardId, cellId, type Lane, type LaneContext, type LaneIndexEntry } from '@/lib/tasks/swimlanes';
 import { cn } from '@/lib/utils';
 import { withPendingDrops } from './pending';
 import { SwimlaneCard, SwimlaneCell } from './SwimlaneCell';
@@ -34,6 +34,7 @@ export function KanbanSwimlanes({
   columns,
   totals,
   partial,
+  laneIndex,
   columnEnd,
   wip,
   archivable = 0,
@@ -53,6 +54,8 @@ export function KanbanSwimlanes({
   columns: readonly Status[];
   totals?: Partial<Record<Status, number>>;
   partial?: Partial<Record<Status, boolean>>;
+  /** The unfiltered task index: row counts are exact over all pages (absent = loaded count, `n+` while partial). */
+  laneIndex?: readonly LaneIndexEntry[];
   columnEnd?: (status: Status) => ReactNode;
   wip?: WipStatus;
   archivable?: number;
@@ -72,8 +75,8 @@ export function KanbanSwimlanes({
   const shown = useMemo(() => withPendingDrops(tasks, drag.pending, labels), [tasks, drag.pending, labels]);
   const shownById = useMemo(() => new Map(shown.map((t) => [t.id, t])), [shown]);
   const lanes = useMemo(
-    () => buildLanes(group, shown, { agents, labels, milestones }, { keepEmpty: drag.active !== null }),
-    [group, shown, agents, labels, milestones, drag.active],
+    () => buildLanes(group, shown, { agents, labels, milestones }, { keepEmpty: drag.active !== null, index: laneIndex }),
+    [group, shown, agents, labels, milestones, drag.active, laneIndex],
   );
   lanesRef.current = lanes;
   const rowPartial = columns.some((s) => !!partial?.[s]);

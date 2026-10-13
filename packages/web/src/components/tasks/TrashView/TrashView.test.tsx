@@ -23,6 +23,7 @@ const trash: Trash = {
       externalRef: null,
       deletedAt,
       milestoneId: null,
+      sprintId: null,
       priority: 'p2',
       subtaskCounts: { total: 3, todo: 1, in_progress: 0, blocked: 0, done: 2 },
       assignedAgent: null,
