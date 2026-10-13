@@ -169,6 +169,29 @@ Git is run with an argument array (never a shell string), with `core.quotepath=o
 
 Toasts (`awm-notify.mjs` and the Notification hook) are off with `AWM_NOTIFY=0` or `hooks.notify: false`. They are best effort: the toast program is started detached and not waited for, so `shown: true` means it was started, not that a toast appeared (a missing `notify-send` on Linux or a failing `osascript` on macOS still reports `shown: true`). At most one extra reminder per question: `awm-ask` shows its own toast when it asks, and the Notification hook may toast the same question once more when Claude Code next goes idle.
 
+## Monitor pane
+
+A live pane inside Claude Code that shows the running session in one place (a Claude Code mod, a hooks module at `hooks/monitor/register.tsx`, registered through `"modules"` in `hooks/hooks.json`):
+
+- **Task** (from the board): the current task with status and priority, a subtask progress bar (`6/8`), open questions, the stale countdown, unread inbox messages and a `paused` / `stopping` marker. Without a claimed task it says `no AWM task claimed`; when the board is unreachable it keeps the last snapshot and adds `board offline (<error>)`.
+- **Session**: model, the turn number with its elapsed time, tokens (in / out), cost, context percent and the last tool calls with their state.
+- **Subagents**: counts (running / idle / done) and one row each with type, description, elapsed time and the AWM subtask when known.
+
+Open it with `/awm:monitor`; where Claude Code runs in fullscreen mode it opens on its own as a sidebar. The pane redraws every 2 s while a turn runs.
+
+Data sources: the session events of Claude Code itself, `$AWM_HOME/sessions/<sessionId>.json` (written by the hooks: current task and agent id), and the board over REST at `AWM_URL` (default `http://127.0.0.1:4000`, polled every 10 s while the pane is shown, 30 s while hidden) with `AWM_TOKEN` or `$AWM_HOME/token` as the bearer token. The mod is read-only and never blocks a hook: a failure is logged to the debug log.
+
+It needs a Claude Code build that supports plugin hooks modules (function hooks); on older builds the module is ignored and the command hooks work as before. No protocol change.
+
+Development checks (from the repo root; the engine tests are run by Claude Code, not by vitest):
+
+```bash
+claude plugin validate plugin
+claude plugin test plugin        # hooks/monitor/register.test.ts
+tsc -p plugin
+pnpm --filter @awm/plugin exec vitest run test/monitor-model.test.mjs test/monitor-board.test.mjs test/monitor-view.test.mjs
+```
+
 ## Statusline
 
 `statusline/awm-status.mjs` prints one segment for Claude Code's status line. It is not a hook and it is not installed by the plugin; you opt in.
