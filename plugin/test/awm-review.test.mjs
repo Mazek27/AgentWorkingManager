@@ -16,6 +16,8 @@ import {
   parseReviewTitle,
   planApply,
   validateFindings,
+  computeVerdict,
+  scenarioNote,
 } from '../scripts/lib/review.mjs';
 import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 
@@ -289,6 +291,48 @@ describe('planApply', () => {
   });
 });
 
+describe('severity and computeVerdict', () => {
+  it('validateFindings keeps a valid severity and rejects others', () => {
+    const { valid, invalid } = validateFindings([finding({ severity: 'high' }), finding({ severity: 'critical' }), finding({ severity: null })]);
+    expect(valid.map((f) => f.severity)).toEqual(['high', undefined]);
+    expect(invalid).toEqual([{ index: 1, error: 'severity must be low, medium or high' }]);
+  });
+
+  it('scenarioNote puts the severity first', () => {
+    expect(scenarioNote(finding({ severity: 'low', scenario: 'steps' }))).toBe('Severity: low\n\nsteps');
+    expect(scenarioNote(finding({ scenario: 'steps' }))).toBe('steps');
+    expect(scenarioNote(finding({ severity: 'high' }))).toBe('Severity: high');
+    expect(scenarioNote(finding())).toBe('');
+  });
+
+  // the same cases as reviewFindingsSummary in @awm/shared (packages/shared): the two must never drift
+  const c = (verdict, severity) => finding({ verdict, ...(severity ? { severity } : {}) });
+  it.each([
+    [[], 'low', 'pass', 'none'],
+    [[c('confirmed', 'low')], 'low', 'pass', 'low'],
+    [[c('confirmed', 'medium')], 'low', 'fail', 'medium'],
+    [[c('confirmed')], 'low', 'fail', 'medium'], // missing severity = medium
+    [[c('confirmed')], 'medium', 'pass', 'medium'],
+    [[c('confirmed', 'high')], 'medium', 'fail', 'high'],
+    [[c('confirmed', 'high')], 'high', 'pass', 'high'],
+    [[c('confirmed', 'low')], 'none', 'fail', 'low'],
+    [[], 'none', 'pass', 'none'],
+    [[c('uncertain', 'high'), c('rejected', 'high')], 'none', 'pass', 'none'], // uncertain/rejected never fail
+    [[c('confirmed', 'low'), c('confirmed', 'high'), c('confirmed', 'medium')], 'medium', 'fail', 'high'],
+  ])('computeVerdict(%j, %s) -> %s, max %s', (findings, max, verdict, maxSeverity) => {
+    expect(computeVerdict(findings, max)).toMatchObject({ verdict, maxSeverity });
+  });
+
+  it('counts every status and adds filed', () => {
+    expect(computeVerdict([c('confirmed'), c('uncertain'), c('uncertain'), c('rejected')], 'high', 3).counts).toEqual({
+      confirmed: 1,
+      uncertain: 2,
+      rejected: 1,
+      filed: 3,
+    });
+  });
+});
+
 describe('othersNote', () => {
   it('lists uncertain/rejected findings under the header', () => {
     const others = [
@@ -519,7 +563,7 @@ describe('awm-review.mjs apply', () => {
     setup();
     const r = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'low', '--findings', '-'], { stdin: '{"findings":[]}' });
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ created: [], skipped: [], attached: [], invalid: [], noteAdded: true });
+    expect(JSON.parse(r.stdout)).toMatchObject({ created: [], skipped: [], attached: [], invalid: [], noteAdded: true, verdict: 'pass', recorded: false });
     expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0', 'POST /api/tasks/t1/notes']);
     expect(requests[1].body.text).toBe('Review (low): no issues found.');
   });
@@ -588,6 +632,98 @@ describe('awm-review.mjs apply', () => {
   });
 });
 
+describe('awm-review.mjs apply: review record', () => {
+  const fakeCreate = (body) => [201, body.titles.map((title, i) => ({ id: `new${i}`, taskId: 't1', title, status: 'todo', notes: null, position: i }))];
+  const fs = [finding({ severity: 'high', scenario: 's' }), finding({ file: 'src/b.ts', summary: 'minor', severity: 'low' }), finding({ file: 'src/c.ts', summary: 'maybe', verdict: 'uncertain' })];
+
+  function setup(gates) {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', gates }];
+    routes['POST /api/tasks/t1/subtasks'] = fakeCreate;
+    routes['POST /api/tasks/t1/notes'] = () => [200, { id: 't1' }];
+  }
+  const apply = (repo, extra = [], opts = {}) =>
+    runReview(['apply', '--task', 't1', '--agent', 'ag1', '--cwd', repo, '--findings', '-', ...extra], { stdin: JSON.stringify({ findings: fs }), ...opts });
+  const recordOf = () => requests.find((q) => q.url === '/api/tasks/t1/review-record');
+
+  function repoWithCommit() {
+    const r = makeRepo();
+    r.write('a.txt', 'one\n');
+    const sha = r.commit('2026-01-01T10:00:00Z', 'first');
+    return { ...r, sha };
+  }
+
+  it.skipIf(!HAS_GIT)('posts the record for HEAD with the gate model, focus and severity rule', async () => {
+    const { repo, sha } = repoWithCommit();
+    setup({ enabled: true, review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'high', steps: ['pr-merge'] } });
+    routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: 'n1' }];
+    const r = await apply(repo, ['--level', 'low', '--model', 'haiku']);
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ verdict: 'pass', recorded: true, maxSeverity: 'high', counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 } });
+    const rec = recordOf();
+    expect(rec.agent).toBe('ag1');
+    expect(rec.body).toEqual({
+      sha,
+      dirty: false,
+      verdict: 'pass',
+      focus: 'security',
+      model: 'opus', // the gate model wins over --model
+      level: 'low',
+      counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 },
+      maxSeverity: 'high',
+    });
+    // the severity is the first line of the scenario note
+    expect(requests.find((q) => q.url === '/api/tasks/t1/notes').body.text).toBe('Severity: high\n\ns');
+  });
+
+  it.skipIf(!HAS_GIT)('fails above the tolerated severity (default low); --model/--focus are used without a gate model; dirty is flagged', async () => {
+    const { repo, write } = repoWithCommit();
+    write('a.txt', 'changed\n');
+    setup(undefined);
+    routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: null }];
+    const out = JSON.parse((await apply(repo, ['--level', 'medium', '--model', 'sonnet', '--focus', 'correctness'])).stdout);
+    expect(out).toMatchObject({ verdict: 'fail', recorded: true, maxSeverity: 'high' });
+    expect(recordOf().body).toMatchObject({ dirty: true, verdict: 'fail', focus: 'correctness', model: 'sonnet', level: 'medium' });
+  });
+
+  it.skipIf(!HAS_GIT)('without --model the level\'s model is sent, never null', async () => {
+    const { repo } = repoWithCommit();
+    setup(undefined);
+    routes['POST /api/tasks/t1/review-record'] = () => [200, {}];
+    await apply(repo, ['--level', 'high']);
+    expect(recordOf().body).toMatchObject({ model: 'opus', level: 'high', focus: 'any' });
+  });
+
+  it.skipIf(!HAS_GIT)('an old server (404) is not fatal: exit 0, recorded false with the reason', async () => {
+    const { repo } = repoWithCommit();
+    setup(undefined);
+    const r = await apply(repo, ['--level', 'low']);
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out.recorded).toBe(false);
+    expect(out.recordError).toContain('404');
+    expect(out.created).toHaveLength(2);
+    expect(out.verdict).toBe('fail');
+  });
+
+  it('outside a git repository: recorded false, no POST', async () => {
+    setup(undefined);
+    const plain = join(dir, 'plain');
+    mkdirSync(plain);
+    const r = await apply(plain, ['--level', 'low']);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ recorded: false, recordError: 'not inside a git repository', verdict: 'fail' });
+    expect(recordOf()).toBeUndefined();
+  });
+
+  it('exit 1 for a bad --focus or --model (nothing sent)', async () => {
+    expect((await apply(dir, ['--focus', 'x'])).code).toBe(1);
+    expect((await apply(dir, ['--model', 'gpt'])).code).toBe(1);
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('awm-review.mjs scope', () => {
   it.skipIf(!HAS_GIT)('prints the review scope for a task in a repo (read-only)', async () => {
     const { repo, commit, write } = makeRepo();
@@ -618,9 +754,31 @@ describe('awm-review.mjs scope', () => {
       stat: { files: 1, insertions: 1, deletions: 0, lines: 1 },
       level: 'low',
       model: 'haiku',
+      focus: 'any',
+      reviewGate: null,
       existingReview: ['review: a.txt:2 Old finding', 'review: b.txt Another one'],
     });
-    expect(requests.map((q) => q.method)).toEqual(['GET', 'GET']);
+    expect(requests.map((q) => q.method)).toEqual(['GET', 'GET', 'GET']);
+  });
+
+  it.skipIf(!HAS_GIT)('reports the review gate; its model overrides the level\'s and --focus overrides its focus', async () => {
+    const { repo, commit, write } = makeRepo();
+    write('a.txt', 'one\n');
+    commit('2026-01-01T10:00:00Z', 'first');
+    write('a.txt', 'one\ntwo\n');
+    commit('2026-01-03T10:00:00Z', 'second');
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+    const review = { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'medium', steps: ['pr-merge'] };
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', gates: { enabled: true, review } }];
+    const out = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
+    expect(out).toMatchObject({ level: 'low', model: 'opus', focus: 'security', reviewGate: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'medium' } });
+    const forced = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'correctness'])).stdout);
+    expect(forced.focus).toBe('correctness');
+    review.enabled = false; // a disabled gate forces nothing
+    const off = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
+    expect(off).toMatchObject({ model: 'haiku', focus: 'any', reviewGate: { enabled: false } });
+    expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'bogus'])).code).toBe(1);
   });
 
   it.skipIf(!HAS_GIT)('--base and --level override; a large diff picks a bigger level', async () => {
@@ -710,7 +868,10 @@ describe('awm-review skill', () => {
   });
 
   it('documents the arguments, the script location rule, the subagent hand-off and the fix loop; no protocol number', () => {
-    expect(text).toContain('[--base <ref>] [--level low|medium|high]');
+    expect(text).toContain('[--base <ref>] [--level low|medium|high] [--focus security|correctness|any]');
+    expect(text).toContain('Commit your work first');
+    expect(text).toContain('reviewGate');
+    expect(text).toContain('run the review again to record a passing verdict');
     expect(text).toContain('awm-doc.mjs');
     expect(text).toContain('awm-review.mjs');
     expect(text).toContain('scope');

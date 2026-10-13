@@ -28,7 +28,7 @@ export const TASK_SEARCH_ID = 'task-search';
  * against the viewer's local day, sent as `today`; CONTRACT "Due dates"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `fields` (`<fieldId>:<expr>;...`, CONTRACT "Custom fields") filters by custom field values;
  * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
- * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone|field:<fieldId>`
+ * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone|sprint|field:<fieldId>`
  * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
 export interface UiFilters {

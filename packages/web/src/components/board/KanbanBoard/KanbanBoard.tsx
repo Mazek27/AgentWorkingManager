@@ -53,6 +53,7 @@ export function KanbanBoard({
   labels,
   milestones,
   fields,
+  sprints,
   workerRuns,
 }: {
   projectId: string;
@@ -63,6 +64,7 @@ export function KanbanBoard({
   labels?: NonNullable<LaneContext['labels']>;
   milestones?: LaneContext['milestones'];
   fields?: LaneContext['fields'];
+  sprints?: LaneContext['sprints'];
   tasks: TaskWithCounts[];
   /** Open worker run per task id (`runsByTask`): the card shows its phase chip. */
   workerRuns?: ReadonlyMap<string, WorkerCurrentRun>;
@@ -167,6 +169,7 @@ export function KanbanBoard({
           labels={labels}
           milestones={milestones}
           fields={fields}
+          sprints={sprints}
           columns={columns}
           totals={totals}
           partial={partial}

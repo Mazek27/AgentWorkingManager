@@ -43,6 +43,7 @@ describe('GateChip', () => {
     expect(html).toContain('gates skipped');
     expect(html).toContain('bg-chip');
     expect(renderToStaticMarkup(<GateChip check={null} />)).toBe('');
+    expect(renderToStaticMarkup(<GateChip check={gateCheck([], { step: 'manual' })} />)).toBe('');
   });
 
   it('is amber "gates stale" when nothing failed but a command changed since the check; red still wins', () => {
