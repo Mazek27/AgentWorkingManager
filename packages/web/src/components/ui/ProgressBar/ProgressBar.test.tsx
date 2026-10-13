@@ -21,6 +21,6 @@ describe('ProgressBar', () => {
     expect(html).not.toContain('3 / 4');
     expect(html).toContain('h-1');
     expect(html).toContain('aria-valuenow="3"');
-    expect(html).toContain('data-tip="1 todo, 3 done"');
+    expect(html).toContain('data-tip="1 to do, 3 done"');
   });
 });
