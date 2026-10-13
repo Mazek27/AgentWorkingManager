@@ -32,6 +32,18 @@ describe('viewQueryFrom', () => {
   });
 });
 
+describe('fields param in views', () => {
+  it('is stored as is and reproduced by the view URL', () => {
+    const fields = 'f1:o1,o2;f2:1..5';
+    const enc = new URLSearchParams({ fields }).toString();
+    expect(viewQueryFrom(params(enc + '&trash=1'))).toEqual({ fields });
+    const v = view('v', 'a', 'list', { fields });
+    expect(viewHref('p1', v)).toBe('/projects/p1/list?' + enc);
+    expect(sameView(v, 'list', params(enc))).toBe(true);
+    expect(sameView(v, 'list', params(''))).toBe(false);
+  });
+});
+
 describe('viewHref', () => {
   it('is the tab URL with the stored params, no view id', () => {
     expect(viewHref('p1', view('v', 'a', 'list', { sort: 'priority', priority: 'p0' }))).toBe('/projects/p1/list?priority=p0&sort=priority');

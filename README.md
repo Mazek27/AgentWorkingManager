@@ -58,6 +58,38 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 - **Snap Docker / output to a file**: the `docker` snap (AppArmor) makes the docker CLI exit 1 without any output when its stdout is a regular file. `deploy.mjs` detects a redirected stdout/stderr (`node scripts/deploy.mjs > deploy.log 2>&1`) and pipes the docker children, forwarding their output itself, so this works. If docker still fails silently, your shell may lack the `docker` group (e.g. right after `usermod -aG docker`): run `sg docker -c "node scripts/deploy.mjs"`.
 - Do not use `docker compose up -d --build` or stop the active colour by hand.
 
+### Local LLM (GPU)
+
+An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.
+
+Requirements: an nvidia driver and nvidia-container-toolkit (the service uses `runtime: nvidia`, which also works where the toolkit runs in CDI mode and the `--gpus` / compose device reservation path fails). After installing the toolkit, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart docker. `deploy.mjs --llm` checks that the `nvidia` runtime is available and stops with a message if it is not.
+
+```bash
+node scripts/deploy.mjs --llm              # builds awm-llm:local (deploy/Dockerfile.llm), starts only `llm`
+node scripts/deploy.mjs --llm --dry-run    # print the docker commands only
+node scripts/deploy.mjs --llm --no-build   # reuse the image
+```
+
+It waits until the server is healthy and until the model is pulled. The first run downloads the model (about 1.2 GB for bge-m3). The board is not touched: no blue/green switch, no backup, no proxy. `-p <project>` works as usual.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AWM_EMBED_MODEL` | `bge-m3` | Model pulled at start (multilingual). `nomic-embed-text` is a lighter alternative; `none` skips the pull. |
+| `AWM_LLM_PORT` | unset | Unset: no host port. Set: publishes `127.0.0.1:<port>` through `deploy/docker-compose.llm-port.yml`. |
+| `AWM_LLM_VOLUME` | `agentworkingmanager_llm-models` | Named volume with the downloaded models. |
+| `AWM_LLM_KEEP_ALIVE` | `30m` | How long the model stays loaded between requests. |
+| `AWM_LLM_PULL_TIMEOUT_S` | `1800` | How long `--llm` waits for the model pull. |
+
+Quick check:
+
+```bash
+docker compose --profile gpu exec llm nvidia-smi    # the GPU is visible in the container
+docker compose --profile gpu exec llm ollama ps     # the loaded model
+docker compose --profile gpu logs llm               # `[llm-init]` lines show the pull
+```
+
+Updating Ollama: bump `OLLAMA_VERSION` in `deploy/Dockerfile.llm`, then run `node scripts/deploy.mjs --llm`. Only the `llm` service restarts, briefly, and the board keeps serving.
+
 ## Web UI
 
 - **Layout**: a sidebar with the global pages (**Projects** `/`, **Overview** `/overview`, **Inbox** `/inbox` with the open-question count, **Agents** `/agents`) and the projects; a project opens on its tabs **Board** (`/projects/:id`, kanban with drag-and-drop; the "Group" menu splits it into swimlane rows by agent, priority, label or milestone, and dropping a card into another row sets that value), **List** (`/projects/:id/list`, rows with the filter pills and the activity aside), **Graph** (`/projects/:id/graph`, the `blockedBy` dependency graph with the critical path; drag from one task to another, or press Enter on a task's handle and then on the other task, to add a dependency; milestone filter, done tasks hidden unless "Show done"), **Timeline**, **Metrics**, **Notes** (project notes + messages) and **Settings** (general fields, definition of done, templates, milestones, webhooks, GitHub, export and trash). On a phone the sidebar folds into a top bar. The List / Board choice is the route (no toggle to remember).
@@ -109,6 +141,7 @@ awm backup   [-o, --out <file>] [--db <path>] [--force]
 awm import   <file> [--db <path>] [-p, --port <n>] [-y, --yes]
 awm purge    (--older-than <days> | --all) [--project <name|id>] [--dry-run] [--db <path>]
 awm user add <name> [--role admin|member|viewer] [--url <board>] [--db <path>]   (prints the login link once)
+awm user invite [--role admin|member|viewer] [--project <name...>] [--email <addr>] [--url <board>] [--db <path>]   (prints a single-use invite link once)
 awm user list | link <name> | deactivate <name> | activate <name>   [--db <path>]
 awm user grant <name> <project> [--role member|owner] | revoke <name> <project> | access <project> [--visibility open|restricted]   [--db <path>]
 awm task list    [--status <s>] [--all] [--json]          [--project <name|id>] [--url <url>]
@@ -283,7 +316,7 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 ### Protocol versions
 
-The protocol above is **AWM protocol v28** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=24 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+The protocol above is **AWM protocol v32** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=24 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
 Upgrading to protocol 28 / plugin 0.36.0 (named users):
 
@@ -379,6 +412,8 @@ The project's **Metrics** tab (`/projects/:id/metrics`) answers "how long did th
 
 The project's **Timeline** tab (`/projects/:id/timeline`, or `t` from the Board / List) is a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 6 h / 24 h / 7 d / 30 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)). Below the chart, the **Time travel** slider opens the board as it was at a chosen moment (`/projects/:id?at=<time>`, read only) with an option to restore it (see "Backup & restore").
 
+**Export and import tasks** in the project's Settings tab (Data): download every task as JSON (restorable) or CSV (scope all / open / done, archived and documents optional), and import tasks from an AWM JSON export, a Trello board JSON or a CSV (Jira, Asana, Trello or any spreadsheet) with column mapping and a dry-run preview before anything is written (`GET /api/projects/:id/export/tasks`, `POST /api/projects/:id/import`; see [docs/CONTRACT.md](docs/CONTRACT.md)).
+
 **Export changelog** in the project's Settings tab turns done tasks (archived ones included) into a Markdown changelog / release notes: pick an optional date range (UTC days) and whether to list done subtasks, check the preview, then Copy or Download `.md`. Each entry is the task title, the completing agent, and its handoff summary (`changed`), else its last note. The same output comes from `awm export` and `GET /api/projects/:id/export?format=json|md&since=&until=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#changelog-export)).
 
 The **Webhooks** button on the project page (`/projects/:id/webhooks`) sends selected activity to Slack, Discord, ntfy or any HTTP(S) endpoint, so you hear about it away from the browser: e.g. a Slack / Discord / ntfy preset posts when a task goes `done` or `blocked` and when an agent asks you a question. Pick any activity type (optionally only status changes to given statuses), an optional signing secret (`X-AWM-Signature: sha256=HMAC(secret, "<timestamp>.<body>")`) and up to 5 custom headers (e.g. ntfy `Authorization`). Deliveries are queued in the same transaction as the change, sent in the background by `awm serve` (retried 6 times over ~43 minutes, `Retry-After` honoured; 10 failed deliveries in a row disable the webhook), and listed per webhook with status, HTTP code and payload, with Retry and "Send test". The URL, secret and header values are write-only (shown masked). There are no MCP tools for webhooks: agents cannot add or change them. See [docs/CONTRACT.md](docs/CONTRACT.md#webhooks).
@@ -430,6 +465,7 @@ project 1 --- * task 1 --- * subtask
 - **Note entries and documents**: every `add_note` (and `release_task` note) is its own entry with author and time, listed read-only under the task notes (`notes` itself is the replaceable scratchpad). Long Markdown (specs, plans, reports) is attached as a versioned document (`attach_document`, `POST /api/tasks/:id/documents`, or the plugin script `awm-doc.mjs`); the task page shows how many documents a task has. See [docs/CONTRACT.md](docs/CONTRACT.md#documents).
 - **Markdown**: task and subtask notes, task descriptions and project notes / descriptions are stored verbatim and rendered as safe Markdown in the UI (GFM, single newlines kept; no raw HTML or images, links only to http/https/mailto); a Rendered / Raw toggle (remembered in this browser) shows the exact text. Clicking into an editor always shows the raw text.
 - **Desktop notifications**: the bell in the sidebar footer turns on browser notifications for agent activity while an AWM tab is open: a question for you (needs input), a task or subtask set to `blocked`, a task `done`, a new agent; optionally orphaned tasks and stale agents. Per-kind toggles, "only when this tab is in the background" (default on) and a short sound are remembered in this browser; changes you make in the UI never notify. Needs `localhost` or HTTPS (a plain-HTTP LAN address cannot show notifications). With **Web Push** turned on in the same dialog, they also arrive while no AWM tab is open (see "HTTPS, Web Push and offline mode"). See [docs/CONTRACT.md](docs/CONTRACT.md#web-push).
+- **Watching and notification settings**: signed-in users get a Watch / Watching button on every task (creating a task, answering a question or being asked one watches it automatically). At `/settings/notifications` they choose, per event, whether it covers the tasks they watch or all tasks and which channels deliver it (in-app feed in the Inbox, Web Push, personal webhook); a project's Settings has a Notifications section to override that or mute the project. Without a signed-in user, only the browser settings of the bell apply. See [docs/CONTRACT.md](docs/CONTRACT.md#watchers-and-notifications).
 - **Question**: an agent's question to the human about a task (`ask_human`), optionally about one subtask and with up to 6 suggested answers; `open` until answered in the UI (`answered`), withdrawn, or closed because the task became `done` (`cancelled`). A task with `openQuestions > 0` shows **needs input** (its status is unchanged); the Inbox (`/inbox`) lists every open question with an answer box, the Board shows a one-line banner and the task page the question card. See [docs/CONTRACT.md](docs/CONTRACT.md#questions).
 - **Message**: a short project-wide (`toAgentId` null) or direct note from an agent (`post_message`) or the human (the project's Notes tab, "Messages"). Agents read their unread ones with `read_messages` (per-agent read cursor; an agent never sees its own messages or direct messages between other agents); `register_agent` reports `unreadMessages`, and the plugin nudges at session start and on Stop. Each post also shows in the activity timeline (`message.posted`). Each project keeps the newest 1000 messages, none older than 14 days (pruned on post). See [docs/CONTRACT.md](docs/CONTRACT.md#messages).
 - **Agent**: created by `register_agent`; `last_seen_at` is refreshed on every tool call that passes `agentId` (and by `POST /api/agents/:id/heartbeat`, which the plugin sends at every turn end). An agent shows as live for 2 minutes after that and counts as **stale** after 15 minutes (`AGENT_STALE_AFTER_MS`, configurable with `--stale-after`): other agents may claim the tasks a stale agent holds (see [docs/CONTRACT.md](docs/CONTRACT.md#claiming)). A sweep every 60 s sets `staleAt` on such agents and logs `agent.stale` + `task.orphaned`; their open tasks show as **orphaned** (status and assignee unchanged) until the agent's next call clears the mark (`agent.resumed`) or someone claims or unassigns the task (see [docs/CONTRACT.md](docs/CONTRACT.md#agent-staleness)). With a project's **agent cleanup** turned on (`agentCleanup`, off by default), agents idle for 30 minutes (configurable) or whose last open task became `done` are hidden from the agent lists (`removedAt`, `agent.removed`) until they hold an open task again or re-register (`agent.restored`; see [docs/CONTRACT.md](docs/CONTRACT.md#agent-cleanup)).

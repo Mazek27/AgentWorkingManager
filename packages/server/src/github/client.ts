@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import type { GithubStatus } from '@awm/shared';
+import type { GithubStatus, PrChecks, PrState } from '@awm/shared';
 import { UpstreamError } from '../errors.js';
 
 // GitHub REST client (CONTRACT "GitHub integration"). No DB access. The token lives only in this closure:
@@ -25,14 +25,14 @@ export type UpstreamCode =
 
 /**
  * UpstreamError raised by the client, with a machine-readable `code` (per-issue vs fatal errors on import).
- * `retryAt` (epoch ms): for `rate_limit`, when GitHub said the limit resets (`x-ratelimit-reset` / `retry-after`).
  */
 export class GitHubError extends UpstreamError {
   constructor(
     message: string,
     readonly code: UpstreamCode,
     status: 502 | 503 = 502,
-    readonly retryAt?: number,
+    /** `rate_limit` only: when GitHub accepts requests again (epoch ms), when it said so. */
+    readonly retryAt: number | null = null,
   ) {
     super(message, status);
     this.name = 'GitHubError';
@@ -53,6 +53,27 @@ export interface GhIssue {
   repo: string;
 }
 
+/** A pull request as the PR-status cache uses it (CONTRACT "PR status"). */
+export interface GhPullRequest {
+  number: number;
+  title: string;
+  state: PrState;
+  mergedAt: string | null;
+  /** Head commit; its check runs and statuses give the CI result. */
+  headSha: string;
+  /** `ETag` of the response, sent back as `If-None-Match` on the next poll (a 304 costs no rate limit). */
+  etag: string | null;
+  /** Pull request page (`html_url`). */
+  url: string;
+  /** `owner/repo` as GitHub spells it (from `html_url`), else the requested repo. */
+  repo: string;
+}
+
+/** `getPullRequest` with an `etag` that still matches: nothing changed since that response. */
+export interface GhNotModified {
+  notModified: true;
+}
+
 export interface ListIssuesOptions {
   state: 'open' | 'closed' | 'all';
   /** All must match. */
@@ -60,8 +81,8 @@ export interface ListIssuesOptions {
   limit: number;
 }
 
-/** A pull request as AWM uses it for key-based linking. */
-export interface GhPullRequest {
+/** A pull request as the PR key sync uses it (one item of `listPullRequests`). */
+export interface GhPullListItem {
   number: number;
   title: string;
   /** PR page (`html_url`). */
@@ -81,7 +102,7 @@ export interface ListPullRequestsOptions {
 
 export type ListPullRequestsResult =
   | { notModified: true }
-  | { notModified: false; etag: string | null; prs: GhPullRequest[] };
+  | { notModified: false; etag: string | null; prs: GhPullListItem[] };
 
 export interface GitHubClient {
   /** Token source and availability; makes no GitHub request. */
@@ -91,6 +112,10 @@ export interface GitHubClient {
   /** Newest-updated PRs (all states). With `etag` a 304 answers `{ notModified: true }`. */
   listPullRequests(repo: string, opts: ListPullRequestsOptions): Promise<ListPullRequestsResult>;
   createIssue(repo: string, input: { title: string; body: string }): Promise<GhIssue>;
+  /** `GET /repos/{repo}/pulls/{number}`; with `etag` a 304 answer gives `{ notModified: true }`. */
+  getPullRequest(repo: string, number: number, opts?: { etag?: string | null }): Promise<GhPullRequest | GhNotModified>;
+  /** CI result of a commit: its check runs and its combined commit status, worst wins. */
+  getChecks(repo: string, sha: string): Promise<PrChecks>;
 }
 
 export interface GitHubClientOptions {
@@ -182,7 +207,7 @@ function toIssue(raw: RawIssue, repo: string): GhIssue {
   };
 }
 
-function toPullRequest(data: unknown): GhPullRequest {
+function toPullListItem(data: unknown): GhPullListItem {
   const raw = data as { number?: unknown; title?: unknown; html_url?: unknown; head?: { ref?: unknown } | null; state?: unknown; merged_at?: unknown; draft?: unknown } | null;
   if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number)) throw invalidResponse();
   return {
@@ -195,11 +220,65 @@ function toPullRequest(data: unknown): GhPullRequest {
   };
 }
 
-const NOT_MODIFIED = Symbol('not-modified');
-
 const isPullRequest = (raw: RawIssue) => raw.pull_request !== undefined && raw.pull_request !== null;
 
 const invalidResponse = () => new GitHubError('GitHub returned an invalid response', 'upstream');
+
+interface RawPull {
+  number?: unknown;
+  title?: unknown;
+  state?: unknown;
+  draft?: unknown;
+  merged?: unknown;
+  merged_at?: unknown;
+  html_url?: unknown;
+  head?: { sha?: unknown } | null;
+}
+
+/** PR state: merged beats closed, a draft only counts while open. */
+export function prStateOf(raw: { state?: unknown; draft?: unknown; merged?: unknown; merged_at?: unknown }): PrState {
+  if (raw.merged === true || (typeof raw.merged_at === 'string' && raw.merged_at !== '')) return 'merged';
+  if (raw.state === 'closed') return 'closed';
+  return raw.draft === true ? 'draft' : 'open';
+}
+
+const CHECKS_RANK: Record<PrChecks, number> = { none: 0, success: 1, pending: 2, failure: 3 };
+
+/** The worst of several CI results: failure > pending > success > none. */
+export function worstChecks(...results: PrChecks[]): PrChecks {
+  return results.reduce<PrChecks>((worst, c) => (CHECKS_RANK[c] > CHECKS_RANK[worst] ? c : worst), 'none');
+}
+
+const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure']);
+const PASSED_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
+
+/** Check runs (`status` / `conclusion`) to one result: any failed -> failure, any unfinished -> pending, else success. */
+export function checksOfRuns(runs: readonly { status?: unknown; conclusion?: unknown }[]): PrChecks {
+  if (runs.length === 0) return 'none';
+  return worstChecks(
+    ...runs.map((r): PrChecks => {
+      if (r.status !== 'completed') return 'pending';
+      if (typeof r.conclusion === 'string' && FAILED_CONCLUSIONS.has(r.conclusion)) return 'failure';
+      if (typeof r.conclusion === 'string' && PASSED_CONCLUSIONS.has(r.conclusion)) return 'success';
+      // stale or unknown conclusions: GitHub shows them as not passing
+      return r.conclusion === 'stale' ? 'pending' : 'failure';
+    }),
+  );
+}
+
+/** Combined commit status (`state`, `statuses`) to one result; no statuses at all = none. */
+export function checksOfStatus(combined: { state?: unknown; statuses?: unknown }): PrChecks {
+  if (!Array.isArray(combined.statuses) || combined.statuses.length === 0) return 'none';
+  switch (combined.state) {
+    case 'success':
+      return 'success';
+    case 'failure':
+    case 'error':
+      return 'failure';
+    default:
+      return 'pending';
+  }
+}
 
 export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient {
   const doFetch = opts.fetch ?? globalThis.fetch;
@@ -250,7 +329,7 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
           ? reset * 1000
           : Number.isFinite(retryAfter) && retryAfter > 0
             ? Date.now() + retryAfter * 1000
-            : undefined;
+            : null;
       const when =
         remaining === '0' && Number.isFinite(reset) && reset > 0
           ? `resets at ${new Date(reset * 1000).toISOString()}`
@@ -284,8 +363,8 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'awm',
-          ...extra,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...extra,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(timeoutMs),
@@ -297,37 +376,40 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     }
   }
 
-  /** One authenticated request; on 401 the token is resolved once more and, if it changed, the request retried. */
-  async function requestRaw(
+  /** One authenticated call; on 401 the token is resolved once more and, if it changed, the call retried. */
+  async function call(
     method: string,
     path: string,
-    repo: string,
     body?: unknown,
-    headers?: Record<string, string>,
-  ): Promise<{ data: unknown | typeof NOT_MODIFIED; etag: string | null }> {
+    extra?: Record<string, string>,
+  ): Promise<{ res: Response; tok: string }> {
     if (!enabled) throw new GitHubError(disabledReason, 'disabled', 503);
     let tok = await token();
     if (!tok) throw new GitHubError(NOT_CONFIGURED_REASON, 'not_configured', 503);
-    let res = await send(method, path, tok.token, body, headers);
+    let res = await send(method, path, tok.token, body, extra);
     if (res.status === 401) {
       cached = undefined;
       const again = await token();
       if (again && again.token !== tok.token) {
         tok = again;
-        res = await send(method, path, tok.token, body, headers);
+        res = await send(method, path, tok.token, body, extra);
       }
     }
-    if (res.status === 304) return { data: NOT_MODIFIED, etag: res.headers.get('etag') };
-    if (!res.ok) throw await errorFor(res, repo, tok.token);
+    return { res, tok: tok.token };
+  }
+
+  async function json(res: Response): Promise<unknown> {
     try {
-      return { data: await res.json(), etag: res.headers.get('etag') };
+      return await res.json();
     } catch {
       throw invalidResponse();
     }
   }
 
   async function request(method: string, path: string, repo: string, body?: unknown): Promise<unknown> {
-    return (await requestRaw(method, path, repo, body)).data;
+    const { res, tok } = await call(method, path, body);
+    if (!res.ok) throw await errorFor(res, repo, tok);
+    return json(res);
   }
 
   const asIssue = (data: unknown): RawIssue => {
@@ -361,20 +443,49 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     async listPullRequests(repo, { etag, limit }) {
       const perPage = Math.min(100, Math.max(1, Math.trunc(limit) || 1));
       const q = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: String(perPage) });
-      const { data, etag: newEtag } = await requestRaw(
-        'GET',
-        `/repos/${repoPath(repo)}/pulls?${q}`,
-        repo,
-        undefined,
-        etag ? { 'If-None-Match': etag } : undefined,
-      );
-      if (data === NOT_MODIFIED) return { notModified: true };
+      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/pulls?${q}`, undefined, etag ? { 'If-None-Match': etag } : undefined);
+      if (res.status === 304) return { notModified: true };
+      if (!res.ok) throw await errorFor(res, repo, tok);
+      const data = await json(res);
       if (!Array.isArray(data)) throw invalidResponse();
-      return { notModified: false, etag: newEtag, prs: data.map(toPullRequest) };
+      return { notModified: false, etag: res.headers.get('etag'), prs: data.map(toPullListItem) };
     },
 
     async createIssue(repo, input) {
       return toIssue(asIssue(await request('POST', `/repos/${repoPath(repo)}/issues`, repo, input)), repo);
+    },
+
+    async getPullRequest(repo, number, opts = {}) {
+      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/pulls/${number}`, undefined, opts.etag ? { 'If-None-Match': opts.etag } : undefined);
+      if (res.status === 304) return { notModified: true };
+      if (res.status === 404) throw new GitHubError(`Pull request not found (or token lacks access): ${repo}#${number}`, 'not_found');
+      if (!res.ok) throw await errorFor(res, repo, tok);
+      const raw = (await json(res)) as RawPull | null;
+      const headSha = raw?.head?.sha;
+      if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number) || typeof headSha !== 'string') throw invalidResponse();
+      return {
+        number: raw.number as number,
+        title: typeof raw.title === 'string' ? raw.title : '',
+        state: prStateOf(raw),
+        mergedAt: typeof raw.merged_at === 'string' ? raw.merged_at : null,
+        headSha,
+        etag: res.headers.get('etag'),
+        url: typeof raw.html_url === 'string' ? raw.html_url : `https://github.com/${repo}/pull/${number}`,
+        repo: repoOfHtmlUrl(raw.html_url) ?? repo,
+      };
+    },
+
+    async getChecks(repo, sha) {
+      const ref = encodeURIComponent(sha);
+      const runs = (await request('GET', `/repos/${repoPath(repo)}/commits/${ref}/check-runs?per_page=100`, repo)) as {
+        check_runs?: unknown;
+      } | null;
+      const combined = (await request('GET', `/repos/${repoPath(repo)}/commits/${ref}/status`, repo)) as {
+        state?: unknown;
+        statuses?: unknown;
+      } | null;
+      if (!runs || !Array.isArray(runs.check_runs) || !combined || typeof combined !== 'object') throw invalidResponse();
+      return worstChecks(checksOfRuns(runs.check_runs as { status?: unknown; conclusion?: unknown }[]), checksOfStatus(combined));
     },
   };
 }

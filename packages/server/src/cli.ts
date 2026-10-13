@@ -16,7 +16,7 @@ import {
 import { checkLines, initLines, removeLines } from './cli/init-output.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
-import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
+import { runCliCommand, type ImportCliOptions, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
 
 /** `awm init --token [value]` / `--token-env [var]` / `--no-token` -> the token header option (at most one). */
@@ -263,7 +263,10 @@ program
   .command('export')
   .description('Print a Markdown (or JSON) changelog of the done tasks of a project; reads the database directly')
   .argument('[project]', 'project name (case-insensitive) or id; optional when there is exactly one project')
-  .option('-f, --format <format>', 'md or json', 'md')
+  .option('-f, --format <format>', 'md or json (with --all: json or csv)')
+  .option('--all', 'export every task with its details (JSON envelope or CSV) instead of the changelog')
+  .option('--scope <scope>', 'with --all: all, open or done (default all)')
+  .option('--documents', 'with --all: include the latest version of each task document')
   .option('--since <date>', 'completed on or after this date (YYYY-MM-DD, UTC) or ISO-8601 time')
   .option('--until <date>', 'completed on or before this date (YYYY-MM-DD, inclusive, UTC) or ISO-8601 time')
   .option('--subtasks', 'list the done subtasks of each task')
@@ -273,10 +276,38 @@ program
   .action(
     async (
       project: string | undefined,
-      opts: { format: string; since?: string; until?: string; subtasks?: boolean; archived: boolean; out?: string; db?: string },
+      opts: {
+        format?: string;
+        all?: boolean;
+        scope?: string;
+        documents?: boolean;
+        since?: string;
+        until?: string;
+        subtasks?: boolean;
+        archived: boolean;
+        out?: string;
+        db?: string;
+      },
     ) => {
-      const { runExport } = await import('./cli/export.js');
+      const { ExportError, runExport, runFullExport } = await import('./cli/export.js');
       const { defaultDbPath } = await import('./db/index.js');
+      if (opts.all) {
+        if (opts.format === 'md') throw new ExportError('--all exports json or csv, not md');
+        if (opts.since || opts.until || opts.subtasks) throw new ExportError('--since, --until and --subtasks belong to the changelog export, not --all');
+        const full = await runFullExport({
+          project,
+          format: opts.format,
+          scope: opts.scope,
+          archived: opts.archived,
+          documents: opts.documents,
+          out: opts.out,
+          dbPath: opts.db ?? defaultDbPath(),
+        });
+        if (full.outPath) console.error(`Wrote ${full.tasks} task(s) and ${full.subtasks} subtask(s) of ${full.projectName} to ${full.outPath}`);
+        else process.stdout.write(full.output);
+        return;
+      }
+      if (opts.scope || opts.documents) throw new ExportError('--scope and --documents need --all');
       const result = await runExport({
         project,
         format: opts.format,
@@ -396,6 +427,27 @@ user
   });
 
 user
+  .command('invite')
+  .description('Create a single-use invite link (expires; shown once) for a new user')
+  .option('--role <role>', 'admin | member | viewer', 'member')
+  .option('--project <name...>', 'project(s) the new user joins (member role on each)')
+  .option('--email <addr>', 'address the invite is meant for (recorded; sent only by the running server)')
+  .option('--url <url>', 'board URL for the link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { role: string; project?: string[]; email?: string; url?: string; db?: string }) => {
+    const m = await import('./cli/user-cmd.js');
+    let role;
+    try {
+      role = m.parseRole(opts.role);
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 2;
+      return;
+    }
+    await runAccess(opts.db, (mod, s) => mod.userInvite(s, { role, projects: opts.project ?? [], email: opts.email }, boardUrl(opts.url)));
+  });
+
+user
   .command('list')
   .description('List the users (name, role, state)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
@@ -495,7 +547,7 @@ async function runTask(fn: (ctx: ReturnType<typeof defaultCliContext>) => Promis
 
 const task = program
   .command('task')
-  .description('List, show, claim, release, finish or annotate tasks of the running server (REST client)')
+  .description('List, show, claim, release, finish, annotate or import tasks of the running server (REST client)')
   .exitOverride(usageExit);
 
 withCommon(
@@ -548,6 +600,19 @@ withCommon(
     .argument('<text>', 'note text, or - to read it from stdin')
     .option('--subtask <subtaskId>', 'add the note to this subtask (full id) instead'),
 ).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) => runTask((ctx) => taskNote(ctx, id, text, opts)));
+
+withCommon(
+  task
+    .command('import')
+    .description('Import tasks from an AWM JSON export, a CSV file (AWM, Jira, Asana, Trello or any, with --map) or a Trello board JSON; previews first')
+    .argument('<file>', 'file to import')
+    .option('--format <format>', 'awm-json | csv | trello (default: inferred from the extension and content)')
+    .option('--map <pairs>', 'CSV column mapping "Column=field,..." (field: title, status, labels, ... field:<name> or ignore); detected columns otherwise')
+    .option('--status-map <pairs>', 'file status value -> AWM status, "Doing=in_progress,Shipped=done"')
+    .option('--delimiter <char>', 'CSV delimiter: "," ";" or tab (default: detected)')
+    .option('--skip-duplicates', 'leave out tasks whose title already exists in the project')
+    .option('--dry-run', 'only print the preview; write nothing'),
+).action((file: string, opts: ImportCliOptions) => runTask((ctx) => taskImport(ctx, file, opts)));
 
 program
   .command('status')

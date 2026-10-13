@@ -225,6 +225,33 @@ describe('GET /api/ws', () => {
     expect(await one.next()).toMatchObject({ type: 'event', seq: 7 });
   });
 
+  it('notification.changed reaches only its user, whatever the project filter; anonymous sockets never', async () => {
+    const { port, bus, services, app } = await startStack({ auth: tokenAuth });
+    const ola = services.users.create({ name: 'Ola', role: 'member' });
+    const bo = services.users.create({ name: 'Bo', role: 'viewer' });
+    const olaWs = connect(port, { headers: { authorization: `Bearer ${ola.token}` } });
+    const boWs = connect(port, { headers: { authorization: `Bearer ${bo.token}` } });
+    const server = connect(port, { headers: { authorization: `Bearer ${TOKEN}` } });
+    for (const c of [olaWs, boWs, server]) {
+      await c.next();
+      c.send({ type: 'subscribe', projects: ['other'], hints: false });
+    }
+    server.send({ type: 'subscribe', projects: '*', hints: true });
+    bus.emit(ev('notification.changed', 'p1', { userId: ola.user.id }));
+    expect(await olaWs.next()).toEqual({ type: 'event', seq: 1, event: ev('notification.changed', 'p1', { userId: ola.user.id }) });
+    await expectSilence(boWs);
+    await expectSilence(server);
+    // The resume replay applies the same rule.
+    for (const [token, gets] of [[ola.token, true], [bo.token, false]] as const) {
+      const again = connect(port, { headers: { authorization: `Bearer ${token}` } });
+      await again.next();
+      again.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 0 });
+      again.send({ type: 'subscribe', projects: ['other'], hints: false });
+      if (gets) expect(await again.next()).toMatchObject({ type: 'event', seq: 1 });
+      else await expectSilence(again);
+    }
+  });
+
   it('resume replays the gap from the buffer; another instance or a dropped seq gets resync', async () => {
     const { port, bus, app } = await startStack({ ws: { bufferMax: 3 } });
     const first = connect(port);
@@ -360,7 +387,7 @@ describe('reads over the socket (req / res)', () => {
     expect(await read(c, 'me2', '/api/meta')).toMatchObject({ status: 401, body: { error: 'Unauthorized' } });
   });
 
-  it('refuses non-GET (405), paths outside /api/ (400) and the socket / push endpoints (406)', async () => {
+  it('refuses non-GET (405), paths outside /api/ (400) and the socket, push and full-export endpoints (406)', async () => {
     const { port } = await startStack();
     const c = connect(port);
     await c.next();
@@ -369,6 +396,7 @@ describe('reads over the socket (req / res)', () => {
     expect(await read(c, 'c', '/api/../index.html')).toMatchObject({ status: 400 });
     expect(await read(c, 'd', '/api/ws')).toMatchObject({ status: 406 });
     expect(await read(c, 'f', '/api/push/vapid')).toMatchObject({ status: 406 });
+    expect(await read(c, 'g', '/api/projects/p1/export/tasks?format=json')).toMatchObject({ status: 406 });
     // the socket still works
     c.send({ type: 'ping' });
     expect(await c.next()).toEqual({ type: 'pong' });
