@@ -29,9 +29,9 @@ describe('agents/inbox-digest.md', () => {
     ]);
   });
 
-  it('tells the agent to page with limit 100 while skipped > 0 and to return at most 15 lines', () => {
+  it('tells the agent to page with limit 100 while nextCursor is set and to return at most 15 lines', () => {
     expect(body).toContain('limit 100');
-    expect(body).toContain('skipped > 0');
+    expect(body).toContain('nextCursor');
     expect(body).toContain('at most 15 lines');
     expect(body).toContain('fromAgentId null');
   });

@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAgents, useOverview, useProjects, useSearch } from '@/api/queries';
+import type { SearchKind } from '@awm/shared';
+import { useSearchModePref } from '@/hooks/useSearchModePref';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { MutationError } from '@/components/common/MutationError';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
@@ -9,8 +11,9 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
-import { itemHref, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
+import { itemHref, semanticFallback, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
+import { SearchOptions } from './SearchOptions';
 import { TaskActionsView, type PaletteTask, type TaskActionsHandle, type TaskActionsState } from './TaskActionsView';
 
 /** Delay between typing and the search request. */
@@ -37,6 +40,8 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [cursor, setCursor] = useState(0);
+  const [mode, saveMode] = useSearchModePref();
+  const [kinds, setKinds] = useState<SearchKind[]>([]);
   // The actions step for one task: its own filter text and cursor; the search text is kept for the way back.
   const [target, setTarget] = useState<PaletteTask | null>(null);
   const [actionQ, setActionQ] = useState('');
@@ -46,7 +51,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const debounced = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
-  const search = useSearch(debounced);
+  const search = useSearch(debounced, { mode, kinds });
   const projects = useProjects();
   const overview = useOverview();
   const agents = useAgents();
@@ -167,6 +172,20 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           className="pr-12 pl-8"
         />
       </PaletteInputRow>
+      {!target && (
+        <SearchOptions
+          mode={mode}
+          onMode={(m) => {
+            saveMode(m);
+            setCursor(0);
+          }}
+          kinds={kinds}
+          onKinds={(k) => {
+            setKinds(k);
+            setCursor(0);
+          }}
+        />
+      )}
       <div
         ref={listRef}
         tabIndex={-1}
@@ -186,6 +205,10 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           />
         ) : (
           <>
+            {/* Not on placeholder data: right after a mode switch the previous (keyword) result is still shown. */}
+            {q.trim() && !search.isPlaceholderData && semanticFallback(mode, search.data) && (
+              <p className="px-2.5 pb-1 text-xs text-muted">Semantic search is unavailable (embeddings off or the model is down); showing keyword results.</p>
+            )}
             <PaletteResults groups={groups} alertTasks={alertTasks} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
             {!q.trim() && <p className="px-2.5 py-1 text-sm text-muted">Type to search tasks, handoffs, subtasks, notes and messages across all projects.</p>}
             {q.trim() && search.isFetching && hits.length === 0 && <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>}

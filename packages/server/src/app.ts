@@ -193,7 +193,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       }
     : undefined;
   api.route('/health', healthRoutes(opts.lifecycle, features, embeddingsHealth));
-  api.route('/meta', metaRoutes(features));
+  api.route('/meta', metaRoutes(features, embeddingsHealth));
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));

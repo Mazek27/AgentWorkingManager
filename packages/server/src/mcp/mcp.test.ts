@@ -762,6 +762,29 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       ]);
     });
 
+    it('read_messages walks 250 messages in pages of 100 via nextCursor; a bad cursor is an error', async () => {
+      type Paged = ReadResult & { nextCursor: string | null };
+      const a = await call<RegisterAgentResult>('register_agent', { name: 'pg-a', project: 'pg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      const b = await call<RegisterAgentResult>('register_agent', { name: 'pg-b', project: 'pg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      for (let i = 1; i <= 250; i++) services.messages.post({ projectId: a.projectId, text: `p${i}`, agentId: a.agentId });
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      let calls = 0;
+      let last: Paged;
+      do {
+        last = await call<Paged>('read_messages', { agentId: b.agentId, limit: 100, ...(cursor ? { cursor } : {}) });
+        calls++;
+        seen.push(...last.messages.map((m) => m.text));
+        cursor = last.nextCursor ?? undefined;
+      } while (cursor && calls < 10);
+      expect(calls).toBe(3);
+      expect(last.nextCursor).toBeNull();
+      expect(new Set(seen).size).toBe(250);
+      expect(services.messages.unreadCount(b.agentId)).toBe(0);
+      const bad = (await client.callTool({ name: 'read_messages', arguments: { agentId: b.agentId, cursor: 'nope' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+
     it('post_message without agentId, unknown agent, self-message and invalid since return isError', async () => {
       const a = await call<RegisterAgentResult>('register_agent', { name: 'msg-c', project: 'm-proj2' });
       const tool = async (name: string, args: Record<string, unknown>) =>
