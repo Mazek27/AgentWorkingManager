@@ -3,6 +3,7 @@ import {
   EMPTY_FILTERS,
   applyFilterPatch,
   clearFiltersPatch,
+  effectiveSort,
   hasActiveFilters,
   parseFilters,
   taskFilterQueryString,
@@ -202,5 +203,29 @@ describe('taskFilters: epics', () => {
   it('Clear filters resets the epic filters', () => {
     const next = applyFilterPatch(new URLSearchParams('parent=e1&epic=1&archived=1'), clearFiltersPatch());
     expect(next.toString()).toBe('archived=1');
+  });
+});
+
+describe('taskFilters: sort by a custom field', () => {
+  it('sort=field:<id> is a view option: parsed, kept in the URL and sent to the paged list; a malformed one is board order', () => {
+    const f = parseFilters(new URLSearchParams('sort=field:abc_-1'));
+    expect(f.sort).toBe('field:abc_-1');
+    expect(hasActiveFilters(f)).toBe(false);
+    expect(toSearchParams(f).toString()).toBe('sort=field%3Aabc_-1');
+    expect(toPageFilter(f)).toEqual({ sort: 'field:abc_-1' });
+    expect(parseFilters(new URLSearchParams('sort=field:')).sort).toBe('position');
+    expect(parseFilters(new URLSearchParams('sort=field:a b')).sort).toBe('position');
+    expect(applyFilterPatch(new URLSearchParams('due=soon&sort=field:x'), clearFiltersPatch()).get('sort')).toBe('field:x');
+  });
+
+  it('effectiveSort ignores a field sort whose field is unknown, archived or multi_choice', () => {
+    const def = (id: string, type: string, archivedAt: string | null = null) => ({ id, type, archivedAt }) as never;
+    const fields = [def('a', 'number'), def('b', 'multi_choice'), def('c', 'text', '2026-01-01T00:00:00.000Z')];
+    expect(effectiveSort('field:a', fields)).toBe('field:a');
+    expect(effectiveSort('field:b', fields)).toBe('position');
+    expect(effectiveSort('field:c', fields)).toBe('position');
+    expect(effectiveSort('field:zzz', fields)).toBe('position');
+    expect(effectiveSort('field:a', undefined)).toBe('field:a');
+    expect(effectiveSort('priority', fields)).toBe('priority');
   });
 });
