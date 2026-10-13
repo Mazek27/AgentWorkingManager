@@ -53,7 +53,7 @@ describe('invalidateForEvent: sprints', () => {
   it('sprint.changed refreshes the sprints and the task lists; task.changed refreshes the sprint stats', () => {
     const bySprint = invalidatedBy({ type: 'sprint.changed', projectId: 'p' });
     expect(bySprint).toContainEqual(['sprints', 'p']);
-    expect(bySprint).toContainEqual(['tasks', 'p']);
+    expect(bySprint).toContainEqual(keys.tasks('p'));
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['sprints', 'p']);
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['sprints', 'p']);
   });
@@ -111,18 +111,18 @@ describe('invalidateForEvent: views', () => {
 });
 
 describe('invalidateForEvent: metrics', () => {
-  it('activity.added and agent.changed refresh every metrics query of the project', () => {
+  it('activity.added refreshes every metrics query of the project; a heartbeat does not', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
-    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['metrics', 'p']);
     const prefix = keys.metrics('p');
     expect(keys.metricsFor('p', '7d', true, 8).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 
 describe('invalidateForEvent: timeline', () => {
-  it('activity.added and agent.changed refresh every timeline range of the project', () => {
+  it('activity.added refreshes every timeline range of the project; a heartbeat does not', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['timeline', 'p']);
-    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['timeline', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['timeline', 'p']);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(['timeline', 'p']);
     const prefix = keys.timeline('p');
     expect(keys.timelineFor('p', '6h').slice(0, prefix.length)).toEqual([...prefix]);
@@ -171,22 +171,21 @@ describe('invalidateForEvent: board review', () => {
 });
 
 describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAgents)', () => {
-  it('question.changed and task.changed refresh every per-project question list and the project counts', () => {
-    for (const type of ['question.changed', 'task.changed'] as const) {
-      const calls = invalidatedBy({ type, projectId: 'p', taskId: 't' });
-      expect(calls).toContainEqual(['questions', 'p']);
-      expect(calls).toContainEqual(['projects']);
-    }
+  it('question.changed refreshes every per-project question list and the project counts', () => {
+    const calls = invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' });
+    expect(calls).toContainEqual(['questions', 'p']);
+    expect(calls).toContainEqual(['projects']);
+    // task.changed refreshes the project counts but not the question lists (closing a task emits question.changed).
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['projects']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['questions', 'p']);
     // The fan-out keys are status variants under the per-project prefix.
     const prefix = keys.questions('p');
     expect([...prefix, 'open'].slice(0, prefix.length)).toEqual([...prefix]);
     expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['questions', 'p']);
   });
 
-  it('agent.changed refreshes the global agent list and the project agent list', () => {
-    const calls = invalidatedBy({ type: 'agent.changed', projectId: 'p' });
-    expect(calls).toContainEqual(['agents']);
-    expect(calls).toContainEqual(['agents', 'p']);
+  it('agent.changed (a heartbeat) refetches only the agent lists, not the board, overview, workers, metrics or timeline', () => {
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toEqual([keys.agents(), keys.agentsWithRemoved(), keys.agentsFor('p')]);
     expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
   });
 });
@@ -204,7 +203,7 @@ describe('invalidateForEvent: note entries and documents', () => {
 
 describe('invalidateForEvent: watchers and notifications', () => {
   it('watchers.changed refreshes the task watcher list only', () => {
-    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([['task', 't', 'watchers']]);
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([keys.taskWatchers('t')]);
     expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p' })).toEqual([]);
   });
 
@@ -212,7 +211,8 @@ describe('invalidateForEvent: watchers and notifications', () => {
     expect(invalidatedBy({ type: 'notification.changed', projectId: 'p', userId: 'u' })).toEqual([['notifications']]);
     expect(keys.notificationFeed(true).slice(0, 1)).toEqual([...keys.notifications()]);
     expect(keys.notificationSettings().slice(0, 1)).toEqual([...keys.notifications()]);
-    expect(keys.taskWatchers('t').slice(0, 2)).toEqual([...keys.task('t')]);
+    // Own root: a task event refreshes the detail without its watchers.
+    expect(keys.taskWatchers('t').slice(0, 2)).not.toEqual([...keys.task('t')]);
   });
 });
 
@@ -225,8 +225,8 @@ describe('invalidateForEvent: comments', () => {
     expect(invalidatedBy({ type: 'comment.changed', projectId: 'p' })).toEqual([]);
   });
 
-  it('the comments key is a child of the task key', () => {
-    expect(keys.comments('t').slice(0, 2)).toEqual([...keys.task('t')]);
+  it('the comments key has its own root (not a child of the task key)', () => {
+    expect(keys.comments('t').slice(0, 2)).not.toEqual([...keys.task('t')]);
   });
 });
 
@@ -239,12 +239,10 @@ describe('invalidateForEvent: project key', () => {
 describe('invalidateForEvent: workers', () => {
   it('worker.changed refreshes the workers lists and the worker runs of its task', () => {
     const calls = invalidatedBy({ type: 'worker.changed', projectId: 'p', taskId: 't' });
-    expect(calls).toContainEqual(['agents', 'workers']);
-    expect(calls).toContainEqual(['task', 't', 'worker-runs']);
-    expect(invalidatedBy({ type: 'worker.changed', projectId: 'p' })).toEqual([['agents', 'workers']]);
-    const prefix = ['agents', 'workers'];
-    expect(keys.workers('p').slice(0, 2)).toEqual(prefix);
-    expect(keys.workers().slice(0, 2)).toEqual(prefix);
-    expect(keys.taskWorkerRuns('t').slice(0, 2)).toEqual([...keys.task('t')].concat('worker-runs').slice(0, 2));
+    expect(calls).toEqual([keys.allWorkers(), keys.taskWorkerRuns('t')]);
+    expect(invalidatedBy({ type: 'worker.changed', projectId: 'p' })).toEqual([keys.allWorkers()]);
+    const prefix = keys.allWorkers();
+    expect(keys.workers('p').slice(0, 1)).toEqual([...prefix]);
+    expect(keys.workers().slice(0, 1)).toEqual([...prefix]);
   });
 });

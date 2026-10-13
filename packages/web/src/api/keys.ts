@@ -7,21 +7,47 @@ export const keys = {
   projectNotes: (id: string) => ['project', id, 'notes'] as const,
   /** Visibility and members of a project (`GET /api/projects/:id/access`): child of project(id), so `project.changed` refetches it. */
   projectAccess: (id: string) => ['project', id, 'access'] as const,
-  tasks: (projectId: string) => ['tasks', projectId] as const,
-  /** Task relations edges (`GET /api/projects/:id/relations`, the Graph tab): child of tasks(projectId). */
-  taskRelations: (projectId: string) => ['tasks', projectId, 'relations'] as const,
-  /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of tasks(projectId). */
-  taskPages: (projectId: string, params: TaskPageParams<MaybeListView>) => ['tasks', projectId, 'page', params] as const,
-  /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
-  taskIndex: (projectId: string, includeArchived: boolean) => ['tasks', projectId, 'index', includeArchived] as const,
+  // Task-list families. Each has its own root, so an event refetches only the shapes it changes (api/invalidate.ts);
+  // taskListPrefixes(projectId) / taskRowPrefixes(projectId) below list them for mutations and optimistic moves.
   /**
-   * The board at a past moment (`GET /api/projects/:id/time-travel?at=`): child of tasks(projectId), so every task /
-   * subtask change refreshes the difference to now and the restore token.
+   * The full task list (`GET /api/projects/:id/tasks`, useTasks), also the prefix of its filtered variants
+   * (`[...tasks(projectId), filter]`).
    */
-  timeTravel: (projectId: string, at: string) => ['tasks', projectId, 'time-travel', at] as const,
+  tasks: (projectId: string) => ['task-list', projectId] as const,
+  /** Task relations edges (`GET /api/projects/:id/relations`, the Graph tab); only task.changed (link / unlink) moves them. */
+  taskRelations: (projectId: string) => ['task-relations', projectId] as const,
+  /** Prefix of every paged task list of a project (List tab, Board columns). */
+  taskPagesOf: (projectId: string) => ['task-pages', projectId] as const,
+  /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of taskPagesOf(projectId). */
+  taskPages: (projectId: string, params: TaskPageParams<MaybeListView>) => ['task-pages', projectId, params] as const,
+  /** Prefix of both task index variants of a project. */
+  taskIndexOf: (projectId: string) => ['task-index', projectId] as const,
+  /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of taskIndexOf(projectId). */
+  taskIndex: (projectId: string, includeArchived: boolean) => ['task-index', projectId, includeArchived] as const,
+  /** Prefix of every time-travel board of a project. */
+  timeTravelOf: (projectId: string) => ['time-travel', projectId] as const,
+  /**
+   * The board at a past moment (`GET /api/projects/:id/time-travel?at=`): child of timeTravelOf(projectId); task and
+   * subtask events refresh the difference to now and the restore token.
+   */
+  timeTravel: (projectId: string, at: string) => ['time-travel', projectId, at] as const,
+  /** Prefix of every sprint-planning panel list of a project. */
+  sprintPlansOf: (projectId: string) => ['sprint-plan', projectId] as const,
+  /** Tasks of one planning panel (`GET /tasks?sprint=..&status=..`, `statuses` comma-joined): child of sprintPlansOf. */
+  sprintPlan: (projectId: string, sprint: string, statuses: string) => ['sprint-plan', projectId, sprint, statuses] as const,
+  /** Prefix of every expanded milestone row's paged task list of a project. */
+  milestoneTasksOf: (projectId: string) => ['milestone-tasks', projectId] as const,
+  /** Paged tasks of one milestone (expanded row): child of milestoneTasksOf(projectId). */
+  milestoneTasks: (projectId: string, milestoneId: string) => ['milestone-tasks', projectId, milestoneId] as const,
+  /**
+   * One task's detail (`GET /api/tasks/:id`). Its watchers, activity, comments and worker runs have roots of their own,
+   * so `['task']` (taskDetails()) and `task(id)` match the detail only.
+   */
   task: (id: string) => ['task', id] as const,
-  /** Watchers of a task (`GET /api/tasks/:id/watchers`): child of task(id), so task events refetch it too. */
-  taskWatchers: (id: string) => ['task', id, 'watchers'] as const,
+  /** Prefix of every open task detail (label renames / recolours, bulk changes). */
+  taskDetails: () => ['task'] as const,
+  /** Watchers of a task (`GET /api/tasks/:id/watchers`); refreshed by `watchers.changed`. */
+  taskWatchers: (id: string) => ['task-watchers', id] as const,
   /** Prefix of every query of the signed-in user's notifications (`notification.changed` invalidates it). */
   notifications: () => ['notifications'] as const,
   /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
@@ -31,8 +57,11 @@ export const keys = {
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
-  /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
-  taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,
+  /** Prefix of both paged activity variants of a task (`activity.added` with the task invalidates it). */
+  taskActivityOf: (id: string) => ['task-activity', id] as const,
+  /** Paged activity of a task: child of taskActivityOf(id). */
+  taskActivity: (id: string, includeDeleted: boolean) => ['task-activity', id, includeDeleted] as const,
+  /** Every registered agent across projects (`GET /api/agents`); the other agent lists have roots of their own. */
   agents: () => ['agents'] as const,
   /** Web Push config of the server (`GET /api/push`). */
   pushConfig: () => ['push-config'] as const,
@@ -52,19 +81,24 @@ export const keys = {
   invitePreview: (token: string) => ['invite-preview', token] as const,
   /** Every (user, project) membership the caller can see (`GET /api/users/memberships`): child of users(). */
   memberships: () => ['users', 'memberships'] as const,
-  /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
-  agentsWithRemoved: () => ['agents', 'with-removed'] as const,
-  /** Workers (`GET /api/workers`): child of agents(), so `agent.changed` refetches it too. */
-  workers: (projectId?: string, includeStopped = false) => ['agents', 'workers', projectId ?? 'all', includeStopped] as const,
-  /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`): child of task(id). */
-  taskWorkerRuns: (taskId: string) => ['task', taskId, 'worker-runs'] as const,
-  agentsFor: (projectId: string) => ['agents', projectId] as const,
+  /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
+  agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Prefix of every workers list (any project / includeStopped). */
+  allWorkers: () => ['workers'] as const,
+  /** Workers (`GET /api/workers`): child of allWorkers(). */
+  workers: (projectId?: string, includeStopped = false) => ['workers', projectId ?? 'all', includeStopped] as const,
+  /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
+  taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
+  /** Prefix of the agent lists of every project. */
+  agentsForAll: () => ['project-agents'] as const,
+  /** Agents of one project (`GET /api/projects/:id/agents`): child of agentsForAll(). */
+  agentsFor: (projectId: string) => ['project-agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
   schedules: (projectId: string) => ['schedules', projectId] as const,
-  /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
+  /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`); also the prefix of milestonesPage. */
   milestones: (projectId: string) => ['milestones', projectId] as const,
   /** Custom field definitions of a project (prefix: both list variants). */
   fields: (projectId: string) => ['fields', projectId] as const,
@@ -77,10 +111,10 @@ export const keys = {
   views: (projectId: string) => ['views', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
   milestonesPage: (projectId: string, page: number) => ['milestones', projectId, 'page', page] as const,
-  /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestones(projectId). */
-  milestoneForecast: (projectId: string, milestoneId: string) => ['milestones', projectId, 'forecast', milestoneId] as const,
-  /** Paged tasks of one milestone (expanded row): child of tasks(projectId). */
-  milestoneTasks: (projectId: string, milestoneId: string) => ['tasks', projectId, 'milestone', milestoneId] as const,
+  /** Prefix of every milestone forecast of a project. */
+  milestoneForecastsOf: (projectId: string) => ['milestone-forecast', projectId] as const,
+  /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestoneForecastsOf(projectId). */
+  milestoneForecast: (projectId: string, milestoneId: string) => ['milestone-forecast', projectId, milestoneId] as const,
   /** Prefix of every decision-log query of a project (`decision.changed` invalidates it). */
   decisions: (projectId: string) => ['decisions', projectId] as const,
   /** The decision log (`taskId` omitted) or the decisions of one task (`GET /api/projects/:id/decisions?taskId=`). */
@@ -89,8 +123,8 @@ export const keys = {
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */
   noteVersions: (taskId: string, subtaskId?: string) => ['note-versions', taskId, subtaskId ?? 'task'] as const,
-  /** Paged comments of a task (`GET /api/tasks/:id/comments`): child of task(id), so task events refetch it too. */
-  comments: (taskId: string) => ['task', taskId, 'comments'] as const,
+  /** Paged comments of a task (`GET /api/tasks/:id/comments`); refreshed by `comment.changed`. */
+  comments: (taskId: string) => ['task-comments', taskId] as const,
   /** Who can be @mentioned in a project (`GET /api/projects/:id/mentionables`): child of project(id). */
   mentionables: (projectId: string) => ['project', projectId, 'mentionables'] as const,
   /** Prefix of every paged note-entry list of a task (`task.changed` invalidates it). */
@@ -152,3 +186,34 @@ export const keys = {
   /** One issue list (`search` = its query string); not SSE-invalidated (each refetch spends GitHub rate limit). */
   githubIssues: (projectId: string, search: string) => ['github-issues', projectId, search] as const,
 };
+
+/**
+ * Prefixes of every cached query that holds task rows / index entries of the project: the full and filtered lists,
+ * the paged lists, the task index, the sprint-planning panels and the expanded milestone rows. The optimistic reorder
+ * (useMoveTask, applyTaskMove) walks these.
+ */
+export function taskRowPrefixes(projectId: string) {
+  return [
+    keys.tasks(projectId),
+    keys.taskPagesOf(projectId),
+    keys.taskIndexOf(projectId),
+    keys.sprintPlansOf(projectId),
+    keys.milestoneTasksOf(projectId),
+  ] as const;
+}
+
+/**
+ * Prefixes of every agent list (all agents, with the removed ones, per project, and the workers, which embed their
+ * agent): what an agent write by this tab (pause, stop, role) refreshes.
+ */
+export function agentListPrefixes() {
+  return [keys.agents(), keys.agentsWithRemoved(), keys.agentsForAll(), keys.allWorkers()] as const;
+}
+
+/**
+ * Prefixes of every task-list family of the project (taskRowPrefixes plus the relations and the time-travel boards):
+ * what a task write by this tab refreshes (`task.changed` invalidates the same set).
+ */
+export function taskListPrefixes(projectId: string) {
+  return [...taskRowPrefixes(projectId), keys.taskRelations(projectId), keys.timeTravelOf(projectId)] as const;
+}
