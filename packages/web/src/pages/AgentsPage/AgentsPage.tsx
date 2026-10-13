@@ -14,7 +14,7 @@ import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFil
 import { questionsByAgent } from '@/lib/inbox/inbox';
 import { currentTaskByAgent } from '@/lib/projects/overview';
 
-const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ' };
+const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ', paused: 'paused ' };
 
 function parseFilter(raw: string | null): AgentFilter {
   return AGENT_FILTERS.find((f) => f.id === raw)?.id ?? 'all';

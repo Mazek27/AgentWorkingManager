@@ -4,6 +4,7 @@ import type { AccessKind } from '../services/index.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  type Agent,
   AWM_PROTOCOL_VERSION,
   AddLinksInput,
   AddNoteInput,
@@ -36,6 +37,10 @@ import {
   ReleaseTaskInput,
   RestoreTaskInput,
   CloneTaskInput,
+  LinkTasksInput,
+  MAX_RELATION_TARGETS,
+  TaskRelationKindSchema,
+  UnlinkTasksInput,
   SetProjectNotesInput,
   MilestoneName,
   ScheduleName,
@@ -235,11 +240,73 @@ function guardArgs(services: Services, args: unknown): void {
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
+/** `agentControl` of an MCP result (CONTRACT "Agent pause and stop"): only for a paused or stopping agent. */
+export type McpAgentControl =
+  | { stopRequested: true; stopReason: string | null }
+  | { paused: true; pauseReason: string | null; pausedBy: string | null };
+
+/** The `agentControl` field for `agent`, or undefined when it is neither paused nor asked to stop (stop wins). */
+export function agentControlField(agent: Agent | null): McpAgentControl | undefined {
+  if (!agent) return undefined;
+  if (agent.stopRequestedAt) return { stopRequested: true, stopReason: agent.stopReason };
+  if (agent.pausedAt) return { paused: true, pauseReason: agent.pauseReason, pausedBy: agent.pausedBy };
+  return undefined;
+}
+
+/** The first text line of a result that carries `agentControl`. */
+export function agentControlLine(control: McpAgentControl): string {
+  if ('stopRequested' in control) {
+    return (
+      `AWM: a human asked you to STOP${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
+      'Record your state (update_subtask / add_note), release_task with a note, start nothing new and end your turn.'
+    );
+  }
+  return (
+    `AWM: you are PAUSED${control.pausedBy ? ` by ${control.pausedBy}` : ''}${control.pauseReason ? ` (${control.pauseReason})` : ''}. ` +
+    'Finish this call, start no new work and claim nothing; tell the user and wait until a human resumes you.'
+  );
+}
+
+/**
+ * Adds `agentControl` to `result`: a first text block with the notice, and on a success the field in
+ * structuredContent (the JSON text block that mirrors it is rewritten to match).
+ */
+function withAgentControl(result: CallToolResult, control: McpAgentControl): CallToolResult {
+  const notice = { type: 'text' as const, text: agentControlLine(control) };
+  if (!result.structuredContent) return { ...result, content: [notice, ...result.content] };
+  const structuredContent = { ...result.structuredContent, agentControl: control };
+  return { ...result, content: [notice, { type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+}
+
+/**
+ * `server` whose `registerTool` wraps every handler (CONTRACT "Agent pause and stop"): after the handler, a call
+ * whose `agentId` names a paused or stopping agent gets `agentControl` and a first text line; otherwise the result is
+ * unchanged. Tools without an input schema get `extra` as their first argument, which has no `agentId`.
+ */
+function controlAwareServer(server: McpServer, services: Services): Pick<McpServer, 'registerTool'> {
+  const decorate = (args: unknown, result: CallToolResult): CallToolResult => {
+    const agentId = args && typeof args === 'object' ? (args as { agentId?: unknown }).agentId : undefined;
+    if (typeof agentId !== 'string' || agentId === '') return result;
+    const control = agentControlField(services.agents.get(agentId));
+    return control ? withAgentControl(result, control) : result;
+  };
+  const wrap =
+    (cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
+    (...a: unknown[]) => {
+      const out = cb(...a);
+      return out instanceof Promise ? out.then((r) => decorate(a[0], r)) : decorate(a[0], out);
+    };
+  const registerTool = (name: string, config: unknown, cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
+    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(server, name, config, wrap(cb));
+  return { registerTool: registerTool as unknown as McpServer['registerTool'] };
+}
+
 /** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
 const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
-export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
+export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
+  const server = controlAwareServer(mcpServer, services);
+  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions, relations } =
     services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -303,7 +370,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
         '"in_review" instead of "done"; a human approves it or sends it back) ' +
-        'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
+        'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
+        'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
+        'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once). ' +
+        'While you are paused or asked to stop, every result of a call with your agentId carries agentControl.',
       inputSchema: {
         ...RegisterAgentInput.shape,
         name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
@@ -571,8 +641,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
         'Takes over orphaned tasks (held by a stale agent). ' +
-        'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, or if it is not ready ' +
-        '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
+        'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, if it is not ready ' +
+        '(a blockedBy task is not done), or while a human has paused you or asked you to stop. Returns the task (with summary = its previous handoff, if any) plus ' +
         'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open). ' +
         "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks).",
       inputSchema: {
@@ -662,6 +732,67 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         const input = CloneTaskInput.parse(rest);
         const detail = tasks.clone(taskId, input, actorOf(agentId));
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+      }),
+  );
+
+  const relationTargets = z
+    .array(Id)
+    .min(1)
+    .max(MAX_RELATION_TARGETS)
+    .describe(`Task ids of the same project (1-${MAX_RELATION_TARGETS}).`);
+
+  // Targets take task keys too (CONTRACT "Task keys") and pass the same access check as `taskId` (CONTRACT "Project
+  // access"): a task of a project the user cannot see answers "not found" like an unknown id.
+  const relationTargetIds = (targets: string[]): string[] =>
+    targets.map((t) => {
+      const id = tasks.resolveRef(t);
+      access.assertResource('task', id);
+      return id;
+    });
+
+  register(
+    'link_tasks',
+    {
+      title: 'Link tasks',
+      description:
+        'Record a non-blocking relation between tasks of the same project: kind "relates" (symmetric, any number of ' +
+        'targets) or "duplicates" (taskId is a duplicate of the single target, the original; close: true also sets ' +
+        'taskId to done, subject to the review gate). Both tasks show it (get_task relations). Not for ordering (use ' +
+        'blockedBy) and not for files/commits (use add_links). Linking an already-related pair with another kind ' +
+        'fails: unlink_tasks first. Returns { taskId, relations, added, removed, closed }.',
+      inputSchema: {
+        taskId: Id,
+        kind: TaskRelationKindSchema.describe(
+          '"relates" (symmetric) or "duplicates" (taskId duplicates the single target, the original).',
+        ),
+        targets: relationTargets,
+        close: z
+          .boolean()
+          .optional()
+          .describe('Only with "duplicates": also set taskId to done in the same call.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = LinkTasksInput.parse({ ...rest, targets: relationTargetIds(rest.targets) });
+        return relations.link(taskId, input, actorOf(agentId));
+      }),
+  );
+
+  register(
+    'unlink_tasks',
+    {
+      title: 'Unlink tasks',
+      description:
+        'Remove the relation (any kind, either direction) between taskId and each target; targets without one are ' +
+        "ignored. Returns the task's remaining relations ({ taskId, relations, added, removed, closed }).",
+      inputSchema: { taskId: Id, targets: relationTargets, ...agentIdField },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = UnlinkTasksInput.parse({ ...rest, targets: relationTargetIds(rest.targets) });
+        return relations.unlink(taskId, input, actorOf(agentId));
       }),
   );
 
