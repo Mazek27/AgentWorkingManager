@@ -15,12 +15,19 @@ describe('AgentPauseBadge', () => {
   it('shows paused with who and why', () => {
     const agent = { ...normal, pausedAt: T, pausedBy: 'Karol', pauseReason: 'wrong branch' };
     expect(agentPauseTip(agent, NOW)).toMatch(/^Paused by Karol .+: wrong branch$/);
-    expect(renderStatic(<AgentPauseBadge agent={agent} now={NOW} />)).toContain('>paused<');
+    const html = renderStatic(<AgentPauseBadge agent={agent} now={NOW} />);
+    expect(html).toContain('>paused<');
+    expect(html).toContain('bg-amber-chip');
+    expect(html).toContain('font-semibold');
+    expect(html).toContain('<svg');
   });
 
   it('shows stopping when a stop is requested (wins over a pause)', () => {
     const agent = { ...normal, pausedAt: T, stopRequestedAt: T, stopReason: 'enough' };
     expect(agentPauseTip(agent, NOW)).toMatch(/^Stop requested .+: enough$/);
-    expect(renderStatic(<AgentPauseBadge agent={agent} now={NOW} />)).toContain('>stopping<');
+    const html = renderStatic(<AgentPauseBadge agent={agent} now={NOW} />);
+    expect(html).toContain('>stopping<');
+    expect(html).toContain('bg-red-bg');
+    expect(html).toContain('<svg');
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
 import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
-import { DueChip } from './DueChip';
+import { DueChip, isOverdue } from './DueChip';
 
 const today = localToday();
 
@@ -13,6 +13,7 @@ describe('DueChip', () => {
     expect(html).toContain('3d overdue');
     expect(html).toContain('bg-red-bg');
     expect(html).toContain('font-semibold');
+    expect(html).toContain('<svg');
     expect(html).toContain(`data-tip="Due ${due} (3 days overdue)"`);
   });
 
@@ -24,6 +25,22 @@ describe('DueChip', () => {
     expect(later).toContain('Due ');
     expect(later).not.toContain('bg-amber-chip');
     expect(later).not.toContain('bg-red-bg');
+    expect(soon).not.toContain('<svg');
+    expect(later).toContain('font-mono');
+    expect(later).toContain('bg-transparent');
+    expect(later).not.toContain('font-semibold');
+    expect(later).not.toContain('<svg');
+  });
+
+  it('only= renders just the matching slot', () => {
+    const over = { dueDate: addDays(today, -1), status: 'todo' as const };
+    const later = { dueDate: addDays(today, 10), status: 'todo' as const };
+    expect(renderStatic(<DueChip task={over} only="alert" />)).toContain('overdue');
+    expect(renderStatic(<DueChip task={over} only="data" />)).toBe('');
+    expect(renderStatic(<DueChip task={later} only="alert" />)).toBe('');
+    expect(renderStatic(<DueChip task={later} only="data" />)).toContain('Due ');
+    expect(isOverdue(over, today)).toBe(true);
+    expect(isOverdue(later, today)).toBe(false);
   });
 
   it('renders nothing without a date (or from an old server) and for done tasks', () => {
