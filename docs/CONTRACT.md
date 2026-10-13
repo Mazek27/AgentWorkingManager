@@ -1173,7 +1173,7 @@ The status is recorded in the `agent.registered` activity payload (not on the ag
 
 **Repo settings (`.claude/awm.json`).** Not part of the agent protocol: optional per-repository settings of the plugin (`autoClaim`, `staleReminderMin`, `hooks.*` switches, `defaults.template` / `defaults.milestone`, `project`; see plugin/README.md). `awm init` creates the file with the defaults when it is missing and never rewrites an existing one (`--no-repo-settings` skips it); `--remove` deletes it only when it has the default values in the default key order (whitespace and a leading BOM do not matter; any other edit, also reordered keys, keeps the file); `--check` prints `absent`, `valid` or `invalid` and never affects the exit code.
 
-The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `awm-ask`, the Notification toast hook, the statusline segment and `.claude/awm.json`) only orchestrate existing tools or are user-facing, so they needed no protocol bump and have no row in the table below.
+The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `awm-ask`, the Notification toast hook, the statusline segment and `.claude/awm.json`) only orchestrate existing tools or are user-facing, so they needed no protocol bump and have no row in the table below. The same holds for the `awm-orchestrate` skill and its `awm-orchestrate.mjs` script (plugin 0.47.0): a main-session workflow over existing tools and the `awm:orchestrator` agent.
 
 | Protocol | Changes |
 |---|---|
