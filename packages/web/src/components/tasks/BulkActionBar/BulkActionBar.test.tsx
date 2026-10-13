@@ -3,7 +3,11 @@ import { renderStatic } from '@/test/renderStatic';
 import { BulkActionBar, taskCount } from './BulkActionBar';
 
 const t = (id: string, status: 'todo' | 'done' = 'todo', archivedAt: string | null = null) => ({ id, status, archivedAt });
-const render = (tasks: ReturnType<typeof t>[], labels = [{ id: 'l1', name: 'bug' }]) =>
+const render = (
+  tasks: ReturnType<typeof t>[],
+  labels = [{ id: 'l1', name: 'bug' }],
+  epics: { id: string; title: string }[] = [],
+) =>
   renderStatic(
     <BulkActionBar
       projectId="p1"
@@ -11,6 +15,7 @@ const render = (tasks: ReturnType<typeof t>[], labels = [{ id: 'l1', name: 'bug'
       agents={[{ id: 'a1', name: 'alice' }]}
       milestones={[{ id: 'm1', name: 'v1' }]}
       labels={labels}
+      epics={epics}
       onClear={() => {}}
     />,
   );
@@ -40,5 +45,12 @@ describe('BulkActionBar', () => {
     expect(done).not.toContain('Only done tasks can be archived');
     expect(done).toContain('>Archive<');
     expect(render([t('a', 'done', '2026-10-01T00:00:00.000Z')])).toContain('>Unarchive<');
+  });
+});
+
+describe('BulkActionBar epics', () => {
+  it('offers "Set epic" only when the project has epics', () => {
+    expect(render([t('a')])).not.toContain('aria-label="Set epic"');
+    expect(render([t('a')], [], [{ id: 'e1', title: 'Epic' }])).toContain('aria-label="Set epic"');
   });
 });
