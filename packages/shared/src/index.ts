@@ -2304,6 +2304,8 @@ export const BulkTaskPatch = z
     /** Moves every task to this milestone (id); `null` removes them from their milestone. */
     milestoneId: Id.nullable().optional(),
     estimate: EstimateSchema.nullable().optional(),
+    /** Sets every task's due date (`YYYY-MM-DD`); `null` clears it. */
+    dueDate: DueDate.nullable().optional(),
     /** true archives (every task must be, or become, done), false unarchives. */
     archived: z.boolean().optional(),
     /** Label ids to add to every task (a task over the label cap is a 409). */
