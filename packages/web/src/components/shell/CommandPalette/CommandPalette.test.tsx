@@ -199,3 +199,23 @@ describe('PaletteInputRow', () => {
     expect(html).toContain('right-2.5');
   });
 });
+
+describe('PaletteResults date and score', () => {
+  const html = (h: SearchHit) =>
+    renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+
+  it('shows the hit date as a relative time and nothing when absent', () => {
+    expect(html(hit({ date: '2020-01-02T03:04:05.000Z' }))).toContain('<time dateTime="2020-01-02T03:04:05.000Z"');
+    expect(html(hit({ date: null }))).not.toContain('<time');
+    expect(html(hit({}))).not.toContain('<time');
+  });
+
+  it('shows a hybrid score with its tip, and none for a keyword hit', () => {
+    const out = html(hit({ score: 0.016393 }));
+    expect(out).toContain('0.016');
+    expect(out).toContain('data-tip="Relevance (hybrid ranking)"');
+    const fts = html(hit({}));
+    expect(fts).not.toContain('data-score');
+    expect(fts).not.toContain('Relevance');
+  });
+});
