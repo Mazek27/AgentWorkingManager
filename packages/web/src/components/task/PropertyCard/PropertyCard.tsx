@@ -16,7 +16,7 @@ import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
 import { RelationsValue } from '@/components/task/RelationsValue';
 import { PropertyRow } from './PropertyRow';
-import { TaskLink } from './TaskLink';
+import { TaskLink } from '@/components/task/TaskLink';
 
 export interface PropertyCardProps {
   task: TaskDetail;
