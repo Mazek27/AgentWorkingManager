@@ -186,4 +186,100 @@ describe('awm monitor', () => {
     expect(board?.task?.title).toBe('Acceptance criteria checklist')
     expect(board?.inboxUnread).toBe(3)
   })
+
+  // ------------------------------------------------------------- the drawing
+
+  const PANE = (bodyColumns = 90, bodyRows = 40) =>
+    ({
+      plugin: 'awm',
+      surface: 'terminal',
+      component: 'Pane',
+      requestId: 'awm-monitor',
+      props: {
+        title: 'AWM monitor',
+        isFocused: false,
+        bodyColumns,
+        placement: 'dock',
+        scroll: { offset: 0, bodyRows },
+        view: {},
+      },
+      viewport: { columns: 160, rows: 50, isFullscreen: true },
+    }) as const
+
+  const shown = async (ui: { findAll: (q: { type: string }) => Promise<{ text: string }[]> }) =>
+    (await ui.findAll({ type: 'Text' })).map((t) => t.text)
+
+  test('the Pane draws the task, the session and the agent rows, sized to bodyColumns', async ($, on) => {
+    const { w, clock } = world(on)
+    let n = 0
+    on('agent.spawn', () => ({ model: 'sonnet', agentId: `ag-${++n}` }))
+    on('tool.call', () => ({ result: 'ok', text: 'ok' }) as never)
+    await start($)
+    await clock.settle()
+    await $.command.run(MONITOR)
+    await $.agent.spawn(spawnInput('Implement board reducer'))
+    await $.agent.spawn(spawnInput('Review task'))
+    await $.tool.call({ tool: 'Read', file_path: '/f' } as never)
+    w.agents = [
+      { id: 'ag-1', description: 'Implement board reducer', type: 'awm:implementer', status: 'running' },
+      { id: 'ag-2', description: 'Review task', type: 'awm:reviewer', status: 'completed' },
+      { id: 'ag-3', description: 'find hook template tests', type: 'Explore', status: 'idle' },
+    ]
+    await clock.advance(2_000)
+
+    const ui = await $.ui.mount(PANE(90))
+    expect(await ui.drawn()).toMatchObject({ type: 'Box' })
+    const lines = await shown(ui)
+    expect(lines[0]).toContain('AWM-57 Acceptance criteria checklist')
+    expect(lines[0]).toContain('in_progress p1')
+    expect(lines[1]).toContain('6/8 subtasks · ?1 question · inbox 3')
+    expect(lines.some((l) => l.startsWith('Session  claude-opus-5-5'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('  tools  Read ✓'))).toBe(true)
+    expect(lines).toContain('Subagents  1 running · 1 idle · 1 done')
+    expect(lines.some((l) => l.includes('▶ awm:implementer') && l.includes('Implement board reducer'))).toBe(true)
+    expect(lines.some((l) => l.includes('◦ Explore') && l.includes('(idle)'))).toBe(true)
+    expect(lines.some((l) => l.includes('✓ awm:implementer') && l.includes('Review task'))).toBe(true)
+    for (const l of lines) expect(Array.from(l).length).toBeLessThanOrEqual(90)
+    await ui.unmount()
+
+    const narrow = await $.ui.mount(PANE(30))
+    for (const l of await shown(narrow)) expect(Array.from(l).length).toBeLessThanOrEqual(30)
+    await narrow.unmount()
+
+    const short = await $.ui.mount(PANE(90, 6))
+    const cut = await shown(short)
+    expect(cut).toHaveLength(6)
+    expect(cut[5]).toMatch(/… \d+ more/)
+  })
+
+  test('the Pane says no AWM task claimed without a session state file', async ($, on) => {
+    const { w, clock } = world(on)
+    w.files = {}
+    await start($)
+    await clock.settle()
+    const ui = await $.ui.mount(PANE())
+    const lines = await shown(ui)
+    expect(lines[0]).toBe('Task  no AWM task claimed')
+    expect(lines).toContain('Session  claude-opus-5-5 · idle')
+    expect(lines).toContain('Subagents  none')
+    await ui.unmount()
+    // plain Box + Text: the same tree validates on every surface
+    for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+      const other = await $.ui.mount({ ...PANE(), surface })
+      expect((await shown(other))[0]).toBe('Task  no AWM task claimed')
+      await other.unmount()
+    }
+  })
+
+  test('the Pane keeps the last task and says board offline when the fetch fails', async ($, on) => {
+    const { w, clock } = world(on)
+    await start($)
+    await clock.settle()
+    w.fetch = () => new Error('connect ECONNREFUSED')
+    await $.command.run(MONITOR)
+    await clock.advance(10_000)
+    const lines = await shown(await $.ui.mount(PANE()))
+    expect(lines[0]).toContain('Acceptance criteria checklist')
+    expect(lines.some((l) => l.includes('board offline (') && l.includes('ECONNREFUSED'))).toBe(true)
+  })
 })
