@@ -3322,6 +3322,8 @@ export const WS_RESUME_BUFFER_MAX = 1000;
 export const WS_RESUME_BUFFER_MS = 5 * 60_000;
 /** Heartbeat interval (server ping frames, client app-level `ping`). */
 export const WS_HEARTBEAT_MS = 25_000;
+/** How long a socket caches the project ids its user may see (cleared at once by any `project.changed`). */
+export const WS_ACCESS_TTL_MS = 10_000;
 
 /** Reads over WebSocket (`req` / `res`): max requests one socket may have in flight; more get `res` 429. */
 export const WS_RPC_MAX_INFLIGHT = 16;
