@@ -24,7 +24,7 @@ export function BlockedByValue({
   onRemove: (id: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1">
+    <div className="flex min-w-0 flex-row flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {task.blockedByTasks.length === 0 && <span className="text-muted">none</span>}
       {task.blockedByTasks.map((t) => (
         <span key={t.id} className="flex min-w-0 items-center gap-1.5">

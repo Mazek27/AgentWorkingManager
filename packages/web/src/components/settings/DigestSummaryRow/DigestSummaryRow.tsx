@@ -24,9 +24,9 @@ export function DigestSummaryRow({
     <div className="flex flex-col gap-2" aria-label="Digest summary" role="group">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs text-muted">Schedule</span>
-        <span className="text-sm text-fg">{describeCron(settings.cron)}</span>
+        <span className="text-[13px] text-fg">{describeCron(settings.cron)}</span>
         <span className="text-xs text-muted">Webhook</span>
-        <span className="text-sm text-fg">{settings.webhookName}</span>
+        <span className="text-[13px] text-fg">{settings.webhookName}</span>
         <span className="flex-1" />
         {send.isSuccess && <span className="text-xs text-muted">Queued; see the webhook&apos;s delivery log.</span>}
         <Button size="xs" aria-expanded={editing} onClick={onToggleEdit}>

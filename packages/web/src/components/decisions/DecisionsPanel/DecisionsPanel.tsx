@@ -37,18 +37,16 @@ export function DecisionsPanel({ projectId, className }: { projectId: string; cl
       id="decisions"
       title="Decisions"
       className={className}
+      meta={<span className="font-mono text-xs text-muted">{`${all.length} ${all.length === 1 ? 'ADR' : 'ADRs'}`}</span>}
       action={
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-xs text-muted">{`${all.length} ${all.length === 1 ? 'ADR' : 'ADRs'}`}</span>
-          {all.length > 0 && (
-            <SegmentedControl
-              aria-label="Decision status"
-              value={filter}
-              onChange={setFilter}
-              options={DECISION_FILTERS.map((f) => ({ id: f.id, label: `${f.label} · ${counts[f.id]}` }))}
-            />
-          )}
-        </div>
+        all.length > 0 ? (
+          <SegmentedControl
+            aria-label="Decision status"
+            value={filter}
+            onChange={setFilter}
+            options={DECISION_FILTERS.map((f) => ({ id: f.id, label: `${f.label} · ${counts[f.id]}` }))}
+          />
+        ) : undefined
       }
     >
       {decisions.isPending && <Loading />}

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
  */
 export function NoteEntryItem({ entry, on, now, compact = false }: { entry: NoteEntry; on?: string; now: number; compact?: boolean }) {
   return (
-    <Card as="li" className={cn('text-fg-body', compact ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-sm')}>
+    <Card as="li" className={cn('text-fg-body', compact ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-[13px] leading-[19px]')}>
       <p className="mb-1 text-xs text-muted">
         {entry.agentName ?? entry.userName ?? 'You'} · <RelativeTime iso={entry.createdAt} now={now} />
         {on ? ` · on "${on}"` : ''}

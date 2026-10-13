@@ -46,6 +46,13 @@ describe('EntityListSection', () => {
     expect(html).toContain('No milestones yet.');
   });
 
+  it('padding none keeps the list and the footer in one block (no gap above the footer)', () => {
+    const html = renderToStaticMarkup(
+      <EntityListSection {...props({ isPending: false, error: null, data: [{ id: 'm1', name: 'v1' }] })} padding="none" footer={<nav>pager</nav>} />,
+    );
+    expect(html).toContain('<div><ul><li>v1</li></ul><nav>pager</nav></div>');
+  });
+
   it('primary New button variant', () => {
     expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} newVariant="primary" />)).toContain(
       'bg-primary-btn',
