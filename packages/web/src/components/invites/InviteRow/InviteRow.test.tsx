@@ -48,4 +48,25 @@ describe('InviteRow', () => {
       expect(html).not.toContain('Revoke');
     }
   });
+
+  it('status chips are State family: pending amber dot, accepted green check, expired neutral dot, revoked red dot', () => {
+    const pending = render(invite());
+    expect(pending).toContain('bg-amber-chip');
+    expect(pending).toContain('size-1.5');
+    const accepted = render(invite({ status: 'accepted' }));
+    expect(accepted).toContain('bg-green-chip');
+    expect(accepted).toContain('<svg');
+    expect(accepted).not.toContain('size-1.5');
+    const expired = render(invite({ status: 'expired' }));
+    expect(expired).toContain('bg-chip');
+    expect(expired).toContain('size-1.5');
+    const revoked = render(invite({ status: 'revoked' }));
+    expect(revoked).toContain('bg-red-bg');
+    expect(revoked).toContain('size-1.5');
+  });
+
+  it('role is a Meta chip (not bold text)', () => {
+    const html = render(invite());
+    expect(html).toMatch(/<span class="[^"]*bg-chip[^"]*">Member<\/span>/);
+  });
 });
