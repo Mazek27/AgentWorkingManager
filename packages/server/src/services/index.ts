@@ -21,6 +21,7 @@ import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
+import { createFieldsService } from './fields.js';
 import { createLabelsService } from './labels.js';
 import { createViewsService } from './views.js';
 import { createMilestonesService } from './milestones.js';
@@ -53,6 +54,7 @@ export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesServic
 export type { SearchService } from './search.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
+export type { FieldsService } from './fields.js';
 export type { LabelsService } from './labels.js';
 export type { ViewsService } from './views.js';
 export type { MilestonesService } from './milestones.js';
@@ -85,6 +87,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
+  const fields = createFieldsService(ctx, { activity, agents, projects });
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
@@ -131,6 +134,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     schedules,
     decisions,
     labels,
+    fields,
     views,
     activity,
     overview,

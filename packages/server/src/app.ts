@@ -25,6 +25,7 @@ import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { userRoutes } from './http/routes/users.js';
+import { fieldRoutes } from './http/routes/fields.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { scheduleRoutes } from './http/routes/schedules.js';
@@ -174,6 +175,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));
+  api.route('/fields', fieldRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
