@@ -99,7 +99,7 @@ export function useProjectTasks({
     [milestones.data],
   );
   // Trash view (`?trash=1`): replaces the task list / board; the filters stay in the URL for when it closes.
-  const trashQuery = useTrash(projectId);
+  const trashQuery = useTrash(projectId, trashOpen);
   const trashCounts = useProjectCounts(projectId);
   const toggleTrash = useCallback(() => setSearchParams((prev) => toggleTrashParam(prev)), [setSearchParams]);
   const trash = useMemo(

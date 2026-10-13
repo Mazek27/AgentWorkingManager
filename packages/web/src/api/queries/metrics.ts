@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { METRICS_THROUGHPUT_WEEKS_DEFAULT, type ProjectMetrics } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { DERIVED_STALE_MS } from '@/api/staleTime';
 import { metricsSearch, type MetricsRange } from '@/lib/projects/metrics';
 
 /**
@@ -23,7 +24,7 @@ export function useProjectMetrics(
         `/api/projects/${encodeURIComponent(projectId)}/metrics${metricsSearch(range, includeSubtasks, Date.now(), weeks)}`,
       ),
     enabled,
-    refetchInterval: 60_000,
+    staleTime: DERIVED_STALE_MS,
     placeholderData: keepPreviousData,
   });
 }

@@ -15,10 +15,12 @@ export function useAgents(opts: { includeRemoved?: boolean } = {}) {
   });
 }
 
-export function useProjectAgents(projectId: string) {
+/** The project's agents; `enabled` false skips the request (tabs that do not use them). */
+export function useProjectAgents(projectId: string, enabled = true) {
   return useQuery({
     queryKey: keys.agentsFor(projectId),
     queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+    enabled,
   });
 }
 
