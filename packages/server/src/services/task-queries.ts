@@ -898,7 +898,8 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId/parentId (effective: null while the parent is in the trash), with counts.
+ * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/labelIds (label order of
+ * `TaskWithCounts.labels`, one extra query), with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -910,6 +911,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority: tasks.priority,
       assignedAgentId: tasks.assignedAgentId,
       parentId: liveParent.id,
+      milestoneId: tasks.milestoneId,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
@@ -918,6 +920,10 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
+  const labelsOf = labelsByTask(
+    db,
+    and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!,
+  );
   const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
   for (const r of rows) {
     counts.all += 1;
@@ -927,7 +933,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId }) => ({
       id,
       title,
       status,
@@ -935,6 +941,8 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority,
       assignedAgentId,
       parentId: parentId ?? null,
+      milestoneId: milestoneId ?? null,
+      labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
     })),
     counts,
   };

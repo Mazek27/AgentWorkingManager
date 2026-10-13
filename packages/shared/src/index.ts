@@ -2413,6 +2413,10 @@ export const TaskIndexEntrySchema = z.object({
   assignedAgentId: Id.nullable(),
   /** The effective parent task (CONTRACT "Parent tasks (epics)"), else null. */
   parentId: Id.nullable(),
+  /** The task's milestone, else null (swimlane row counts in the web). */
+  milestoneId: Id.nullable(),
+  /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
+  labelIds: z.array(Id),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
