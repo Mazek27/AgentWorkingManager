@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DigestNotice, Project, ProjectDigestSettings, Webhook } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DigestSection } from './DigestSection';
@@ -16,6 +17,7 @@ const project: Project = {
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };

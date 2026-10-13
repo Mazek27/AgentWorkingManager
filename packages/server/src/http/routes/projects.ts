@@ -40,7 +40,7 @@ import {
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
-import { actorFrom } from '../actor.js';
+import { AGENT_HEADER, actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 
@@ -67,7 +67,9 @@ export function projectRoutes(s: Services) {
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateProjectInput);
     const actor = actorFrom(c, s);
-    const project = s.projects.update(c.req.param('id'), input, actor);
+    // Any agent header (even an unknown id) counts as an agent for the admin-only gate commands.
+    const agentRequest = !!c.req.header(AGENT_HEADER)?.trim();
+    const project = s.projects.update(c.req.param('id'), input, actor, { agentRequest });
     touch(actor);
     return c.json(project);
   });

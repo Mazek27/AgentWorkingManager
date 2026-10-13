@@ -17,6 +17,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     createdAt: '2026-10-08T10:00:00.000Z',
     updatedAt: '2026-10-08T11:56:00.000Z',
     dodCheck: null,
+    gateCheck: null,
     archivedAt: null,
     externalRef: null,
     deletedAt: null,

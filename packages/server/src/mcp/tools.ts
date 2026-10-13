@@ -63,7 +63,7 @@ import {
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
 } from '@awm/shared';
-import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import {
   MCP_LIST_DESCRIPTION_CHARS,
@@ -148,6 +148,7 @@ const toFailure = (err: unknown): CallToolResult => {
   if (
     err instanceof NotFoundError ||
     err instanceof ConflictError ||
+    err instanceof ForbiddenError ||
     err instanceof InvalidInputError ||
     err instanceof UpstreamError
   ) {
@@ -228,7 +229,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         "labels (names of the project's labels; pass them as create_task / update_task labels or one as list_tasks label), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
-        '"in_review" instead of "done"; a human approves it or sends it back) ' +
+        '"in_review" instead of "done"; a human approves it or sends it back), ' +
+        'gates (the project\'s gate settings: what the plugin checks before git push / gh pr create / gh pr merge; ' +
+        'enabled false = off) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
