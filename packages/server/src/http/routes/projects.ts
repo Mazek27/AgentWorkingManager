@@ -38,7 +38,7 @@ import {
   SetProjectMemberInput,
   SetProjectNotesInput,
   SetProjectVisibilityInput,
-  TaskFilterSchema,
+  TaskListQuerySchema,
   TaskIndexQuerySchema,
   TaskPageQuerySchema,
   TimelineQuery,
@@ -47,6 +47,7 @@ import {
   resolveMetricsWindow,
   resolveTimelineWindow,
 } from '@awm/shared';
+import { projectTaskView } from '../../services/task-queries.js';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import { renderReviewMarkdown } from '../../services/review-markdown.js';
@@ -211,14 +212,16 @@ export function projectRoutes(s: Services) {
   });
 
   app.get('/:id/tasks', (c) => {
-    const filter = parseQuery(c, TaskFilterSchema);
-    return c.json(s.tasks.list(c.req.param('id'), filter));
+    const { view, ...filter } = parseQuery(c, TaskListQuerySchema);
+    const items = s.tasks.list(c.req.param('id'), filter);
+    return c.json(view ? items.map((t) => projectTaskView(t, view)) : items);
   });
 
   /** One page of the filtered list (TaskPage, CONTRACT "Pagination"); 400 bad query / cursor, 404 unknown project. */
   app.get('/:id/tasks/page', (c) => {
-    const query = parseQuery(c, TaskPageQuerySchema);
-    return c.json(s.tasks.page(c.req.param('id'), query));
+    const { view, ...query } = parseQuery(c, TaskPageQuerySchema);
+    const page = s.tasks.page(c.req.param('id'), query);
+    return c.json(view ? { ...page, items: page.items.map((t) => projectTaskView(t, view)) } : page);
   });
 
   /** Ids / titles / statuses and counts of the project's tasks (TaskIndex, CONTRACT "Pagination"). */

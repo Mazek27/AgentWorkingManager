@@ -40,8 +40,11 @@ function patchAgent<T extends { id: string; lastSeenAt: string }>(agent: T, fres
   const a = agent as unknown as Record<string, unknown>;
   const f = fresh as unknown as Record<string, unknown>;
   let next: Record<string, unknown> | null = null;
+  // A full Agent takes every live field; a slim ref (`TaskAgentRef` on view=card rows: id, name, lastSeenAt, staleAt)
+  // only the ones it has, so it keeps its shape.
+  const full = 'registeredAt' in a;
   for (const field of LIVE_FIELDS) {
-    if (field in f && a[field] !== f[field]) (next ??= { ...a })[field] = f[field];
+    if (field in f && (full || field in a) && a[field] !== f[field]) (next ??= { ...a })[field] = f[field];
   }
   return (next as T | null) ?? agent;
 }
@@ -61,11 +64,9 @@ export function patchAgentsIn<T>(data: T, agents: AgentMap): T {
       return out ?? v;
     }
     if (!isObject(v)) return v;
-    // An agent itself (overview agent, worker.agent, assignedAgent): has an id we know and a heartbeat.
-    if (typeof v.id === 'string' && typeof v.lastSeenAt === 'string' && 'registeredAt' in v) {
-      const fresh = agents.get(v.id);
-      return fresh ? patchAgent(v as { id: string; lastSeenAt: string }, fresh) : v;
-    }
+    // An agent itself (overview agent, worker.agent, a full or slim assignedAgent): an id we know and a heartbeat.
+    const fresh = typeof v.id === 'string' && typeof v.lastSeenAt === 'string' ? agents.get(v.id) : undefined;
+    if (fresh) return patchAgent(v as { id: string; lastSeenAt: string }, fresh);
     let out: Record<string, unknown> | null = null;
     for (const key of DESCEND) {
       if (!(key in v)) continue;

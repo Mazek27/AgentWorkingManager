@@ -1,6 +1,6 @@
 import { memo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskGraphNode } from '@awm/shared';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export const UNLINKED_CAP = 8;
 
 export interface UnlinkedTasksProps {
-  tasks: readonly TaskWithCounts[];
+  tasks: readonly TaskGraphNode[];
   /** The task under the pointer while a new dependency is dragged (highlighted as the drop target). */
   dropTarget?: string | null;
   /** Pointer down on a row's drag handle (the page's `useEdgeDrag().start`). */

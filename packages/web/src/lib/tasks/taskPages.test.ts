@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { Status, TaskIndex, TaskPage, TaskWithCounts } from '@awm/shared';
 import { keys } from '@/api/keys';
+import { taskFilterQueryString } from './taskFilters';
 import {
   BOARD_COLUMN_PAGE,
   LIST_PAGE,
@@ -17,7 +18,7 @@ import {
   type TaskPageParams,
 } from './taskPages';
 
-const t = (id: string, status: Status = 'todo') => ({ id, title: `Task ${id}`, status }) as TaskWithCounts;
+const t = (id: string, status: Status = 'todo') => ({ id, title: `Task ${id}`, status, createdAt: '2026-01-01T00:00:00.000Z' }) as TaskWithCounts;
 const page = (ids: (string | TaskWithCounts)[], nextCursor: string | null, total: number): TaskPage => ({
   items: ids.map((x) => (typeof x === 'string' ? t(x) : x)),
   nextCursor,
@@ -73,7 +74,7 @@ describe('list / column params', () => {
   });
 
   it('keys every paged list under taskPagesOf(projectId) and the index under taskIndexOf(projectId)', () => {
-    expect(keys.taskPages('p1', listPageParams({})).slice(0, 2)).toEqual([...keys.taskPagesOf('p1')]);
+    expect(keys.taskPages('p1', listPageParams({}, 'card')).slice(0, 2)).toEqual([...keys.taskPagesOf('p1')]);
     expect(keys.taskIndex('p1', false).slice(0, 2)).toEqual([...keys.taskIndexOf('p1')]);
   });
 });
@@ -97,8 +98,8 @@ describe('nextTaskPageParam / flattenTaskPages / taskPagesTotal', () => {
 });
 
 describe('applyTaskMove', () => {
-  const listKey = keys.taskPages('p1', listPageParams({}));
-  const colKey = (s: Status) => keys.taskPages('p1', columnPageParams({}, s));
+  const listKey = keys.taskPages('p1', listPageParams({}, 'card'));
+  const colKey = (s: Status) => keys.taskPages('p1', columnPageParams({}, s, 'card'));
 
   it('reorders a plain task list (useTasks) and applies the new status', () => {
     const next = applyTaskMove(keys.tasks('p1'), [t('a'), t('b'), t('c')], { id: 'c', beforeId: 'a', status: 'done' }, undefined);
@@ -140,6 +141,21 @@ describe('applyTaskMove', () => {
     // Unrelated column: untouched (same object).
     const blocked = pages(page([t('b', 'blocked')], null, 1));
     expect(applyTaskMove(colKey('blocked'), blocked, move, found)).toBe(blocked);
+  });
+
+  it('puts the view in the query string and in the key', () => {
+    expect(taskPageQueryString(listPageParams({}, 'card'))).toContain('view=card');
+    expect(taskPageQueryString(listPageParams({}))).not.toContain('view=');
+    expect(taskFilterQueryString({ view: 'graph', milestone: 'm1' })).toContain('view=graph');
+    expect(keys.taskPages('p1', listPageParams({}, 'card'))).not.toEqual(keys.taskPages('p1', listPageParams({}, 'graph')));
+  });
+
+  it('never seeds a card list from a graph node, nor a graph list from a card', () => {
+    const node = { id: 'x', title: 'Task x', status: 'todo' } as unknown as TaskWithCounts;
+    expect(findCachedTask([pages(page([node], null, 1))], 'x')).toBeUndefined();
+    const graphKey = keys.taskPages('p1', columnPageParams({}, 'in_progress', 'graph'));
+    const doing = pages(page([t('p', 'in_progress')], null, 1));
+    expect(applyTaskMove(graphKey, doing, { id: 'x', status: 'in_progress', beforeId: null }, t('x'))).toBe(doing);
   });
 
   it('counts a card dropped at the end of a partially loaded column without showing it there', () => {

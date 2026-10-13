@@ -28,6 +28,8 @@ export function SessionBar({
   onToggle: () => void;
 }) {
   const { left, width } = barLayout(session, win);
+  // Under ~4% of the track (about 40px) the text would be a clipped glyph: no padding, no inline text (aria-label stays).
+  const narrow = width < 4;
   const label = sessionLabel(lane.name, session, win.nowMs);
   return (
     <Tip content={label}>
@@ -39,14 +41,15 @@ export function SessionBar({
         onFocus={onPreview}
         onClick={onToggle}
         className={cn(
-          'absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-seg px-2 text-left text-[11px] font-semibold transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
+          'absolute inset-y-0 overflow-hidden whitespace-nowrap rounded-seg text-left text-[11px] font-semibold transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
+          narrow ? 'px-0 text-transparent' : 'px-2',
           BAR_TONE_CLASSES[barTone(lane, session, win.nowMs)],
           session.open && 'shadow-[0_0_0_3px_var(--awm-accent-glow)]',
           selected && 'ring-2 ring-fg ring-offset-2 ring-offset-surface',
         )}
-        style={{ left: `${left}%`, width: `max(6px, ${width}%)` }}
+        style={{ left: `min(${left}%, calc(100% - max(6px, ${width}%)))`, width: `max(6px, ${width}%)` }}
       >
-        {barLabel(session, keys, win.nowMs)}
+        {narrow ? null : barLabel(session, keys, win.nowMs)}
       </button>
     </Tip>
   );

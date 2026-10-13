@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
-import type { BoardGrouping, Status, TaskRef, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
+import type { BoardGrouping, Status, TaskRef, TaskCard as TaskCardItem, WorkerCurrentRun } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
@@ -66,7 +66,7 @@ export function KanbanBoard({
   milestones?: LaneContext['milestones'];
   fields?: LaneContext['fields'];
   sprints?: LaneContext['sprints'];
-  tasks: TaskWithCounts[];
+  tasks: TaskCardItem[];
   /** Open worker run per task id (`runsByTask`): the card shows its phase chip. */
   workerRuns?: ReadonlyMap<string, WorkerCurrentRun>;
   taskIndex?: Map<string, TaskRef>;

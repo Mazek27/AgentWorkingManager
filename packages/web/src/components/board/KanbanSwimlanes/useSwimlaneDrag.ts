@@ -12,7 +12,7 @@ import {
   type DragStartEvent,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
-import type { BoardGrouping, TaskWithCounts, UpdateTaskInput } from '@awm/shared';
+import type { BoardGrouping, TaskCard, UpdateTaskInput } from '@awm/shared';
 import { useUpdateTask } from '@/api/queries';
 import { dropPatch, parseCardId, parseCellId, parseLaneKey, type DropResult, type LaneContext } from '@/lib/tasks/swimlanes';
 import { statusLabel } from '@/lib/tasks/status';
@@ -21,7 +21,7 @@ import type { PendingDrops } from './pending';
 /** The card being dragged: its task and the lane it was picked up from (a multi-label card is in several). */
 export interface ActiveCard {
   id: string;
-  task: TaskWithCounts;
+  task: TaskCard;
   laneKey: string;
   laneValue: string | null;
 }
@@ -66,7 +66,7 @@ export function useSwimlaneDrag({
   fields?: LaneContext['fields'];
   /** The project's sprints (a sprint grouping's drop rules). */
   sprints?: LaneContext['sprints'];
-  byId: ReadonlyMap<string, TaskWithCounts>;
+  byId: ReadonlyMap<string, TaskCard>;
   laneTitle: (laneKey: string) => string;
   /** Text for the board's polite live region and notice line (refusals). */
   announce: (text: string, notice?: boolean) => void;

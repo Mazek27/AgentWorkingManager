@@ -83,7 +83,7 @@ describe('TaskCard board variant', () => {
     const html = renderStatic(<TaskCard task={task({ key: 'AWM-9', assignedAgent: agent, assignedAgentId: 'a1' })} variant="board" />);
     expect(html).toContain('data-agent-avatar');
     expect(html).toContain('>CC<');
-    expect(html).toMatch(/<h3 class="text-sm font-semibold break-words">Priority stripe<\/h3>/);
+    expect(html).toMatch(/<h3 class="text-sm leading-\[18px\] font-semibold break-words">Priority stripe<\/h3>/);
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('data-agent-avatar');
     expect(renderStatic(<TaskCard task={task({ status: 'done' })} variant="board" />)).toContain('opacity-[.92]');
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('opacity-[.92]');

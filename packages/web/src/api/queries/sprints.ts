@@ -6,7 +6,7 @@ import type {
   Sprint,
   SprintWithStats,
   Status,
-  TaskWithCounts,
+  TaskCard,
   UpdateSprintInput,
 } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
@@ -88,11 +88,12 @@ export interface SprintTasksParams {
  * bulk mutations refetch it.
  */
 export function useSprintTasks(projectId: string, { sprint, statuses = [] }: SprintTasksParams, { enabled = true }: { enabled?: boolean } = {}) {
-  const params = new URLSearchParams({ sprint });
+  const params = new URLSearchParams({ sprint, view: 'card' });
   if (statuses.length > 0) params.set('status', statuses.join(','));
   return useQuery({
-    queryKey: keys.sprintPlan(projectId, sprint, statuses.join(',')),
-    queryFn: () => apiFetch<TaskWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
+    // The view is part of the key, so a card list never shares a cache entry with a full-row one.
+    queryKey: [...keys.sprintPlan(projectId, sprint, statuses.join(',')), 'card'],
+    queryFn: () => apiFetch<TaskCard[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
     enabled,
     placeholderData: keepPreviousData,
   });
