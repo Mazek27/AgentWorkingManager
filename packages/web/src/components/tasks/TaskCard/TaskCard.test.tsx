@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '@awm/shared';
+import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskCard, type CardTask } from './TaskCard';
 
@@ -45,6 +47,12 @@ describe('TaskCard board variant', () => {
     const normal = renderStatic(<TaskCard task={task()} variant="board" />);
     expect(stripeOf(normal)).toBeUndefined();
     expect(normal).not.toContain('>P2<');
+  });
+
+  it('shows an overdue chip on the card of an open task past its due date', () => {
+    const past = addDays(localToday(), -1);
+    expect(renderStatic(<TaskCard task={task({ dueDate: past })} variant="board" />)).toContain('1d overdue');
+    expect(renderStatic(<TaskCard task={task({ dueDate: past, status: 'done' })} variant="board" />)).not.toContain('overdue');
   });
 
   it('shows the notes icon on the card when the task has notes', () => {
