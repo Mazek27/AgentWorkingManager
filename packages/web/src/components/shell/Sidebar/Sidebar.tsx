@@ -8,6 +8,7 @@ import { countLabel } from '@/lib/format/text';
 import type { SidebarViews } from '@/lib/nav/views';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
+import { Icon } from '@/components/ui/Icon';
 import { navItemVariants } from '@/components/ui/NavItem';
 import { Tip } from '@/components/ui/Tooltip';
 import type { DotTone } from '@/lib/common/tones';
@@ -78,7 +79,9 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
 
       <div className="flex flex-col gap-0.5">
         <NavLink to="/inbox" active={isNavActive(pathname, '/inbox')}>
+          <Icon name="inbox" className="size-3.5 text-muted" />
           <span>Inbox</span>
+          <span className="flex-1" />
           {inboxCount > 0 && (
             <Badge tone="purple" semantic tip={
                 unreadNotifications > 0
@@ -90,13 +93,17 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
           )}
         </NavLink>
         <NavLink to="/overview" active={isNavActive(pathname, '/overview')}>
+          <Icon name="overview" className="size-3.5 text-muted" />
           Overview
         </NavLink>
         <NavLink to="/agents" active={isNavActive(pathname, '/agents')}>
+          <Icon name="agents" className="size-3.5 text-muted" />
           <span>Agents</span>
+          <span className="flex-1" />
           <span className="text-xs text-muted">{liveCount} live</span>
         </NavLink>
         <NavLink to="/users" active={isNavActive(pathname, '/users')}>
+          <Icon name="users" className="size-3.5 text-muted" />
           Users
         </NavLink>
       </div>
@@ -129,8 +136,8 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
                         className={navItemVariants({ active: v.active, className: 'min-h-6 py-1 text-[13px]' })}
                         aria-current={v.active ? 'true' : undefined}
                       >
-                        <span className="truncate">{v.name}</span>
-                        {v.isDefault && <span className="text-xs font-normal text-muted">default</span>}
+                        <span className="truncate">{v.label}</span>
+                        {v.isDefault && <span className="ml-auto text-xs font-normal text-muted">default</span>}
                       </Link>
                     </li>
                   ))}
@@ -152,7 +159,11 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
             {live.label}
           </span>
         </Tip>
-        {controls && <span className="flex items-center gap-0.5">{controls}</span>}
+        {controls && (
+          <span className="flex items-center gap-1.5 [&_button]:size-6 [&_button]:border [&_button]:border-line-input [&_button]:bg-surface">
+            {controls}
+          </span>
+        )}
       </div>
     </nav>
   );

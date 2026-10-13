@@ -3,8 +3,9 @@ import type { Invite, InviteResult } from '@awm/shared';
 import { useEmailFeature, useInvites, useMe, useMemberships, useProjects, useRevokeInvite } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
-import { Card } from '@/components/ui/Card';
-import { InviteForm } from '@/components/invites/InviteForm';
+import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { NewInviteDialog } from '@/components/invites/NewInviteDialog';
 import { InviteLinkCard } from '@/components/invites/InviteLinkCard';
 import { InviteRow } from '@/components/invites/InviteRow';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -26,6 +27,7 @@ export function InvitesSection() {
   const revoke = useRevokeInvite();
   const confirm = useConfirm<Invite>();
   const now = useTick();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [issued, setIssued] = useState<{ result: InviteResult; email: string | null } | null>(null);
 
   const choices = useMemo(() => {
@@ -38,28 +40,34 @@ export function InvitesSection() {
   const show = (result: InviteResult, mail: string | null) => setIssued({ result, email: mail ?? result.invite.email });
 
   return (
-    <section aria-label="Invites" className="flex flex-col gap-3">
-      <h2 className="text-sm font-semibold">Invite someone</h2>
-      <Card as="div" className="p-4">
-        <InviteForm isAdmin={isAdmin} projects={choices} showEmail={email} onCreated={show} />
-      </Card>
-      {issued && (
-        <InviteLinkCard
-          url={window.location.origin + issued.result.linkPath}
-          emailed={issued.result.emailed}
-          emailError={issued.result.emailError}
-          email={issued.email ?? issued.result.invite.email}
-          onDismiss={() => setIssued(null)}
-        />
-      )}
-      <MutationError error={invites.error} />
-      {list.length > 0 && (
-        <Card as="ul" aria-label="Invites list">
-          {list.map((i) => (
-            <InviteRow key={i.id} invite={i} now={now} onLink={(r) => show(r, null)} onRevoke={confirm.ask} />
-          ))}
-        </Card>
-      )}
+    <SectionCard
+      title="Invites"
+      headingId="h-invites"
+      padding="none"
+      action={<Button onClick={() => setDialogOpen(true)}>New invite link</Button>}
+    >
+      <div className="flex flex-col gap-3 px-5 pb-5">
+        {issued && (
+          <InviteLinkCard
+            url={window.location.origin + issued.result.linkPath}
+            emailed={issued.result.emailed}
+            emailError={issued.result.emailError}
+            email={issued.email ?? issued.result.invite.email}
+            onDismiss={() => setIssued(null)}
+          />
+        )}
+        <MutationError error={invites.error} />
+        {list.length > 0 ? (
+          <ul aria-label="Invites list" className="flex flex-col">
+            {list.map((i) => (
+              <InviteRow key={i.id} invite={i} now={now} onLink={(r) => show(r, null)} onRevoke={confirm.ask} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted">No invites yet.</p>
+        )}
+      </div>
+      <NewInviteDialog open={dialogOpen} onOpenChange={setDialogOpen} isAdmin={isAdmin} projects={choices} showEmail={email} onCreated={show} />
       <ConfirmDialog
         {...confirm.dialogProps}
         title="Revoke this invite?"
@@ -73,6 +81,6 @@ export function InvitesSection() {
       >
         The link stops working at once. You can create a new invite later.
       </ConfirmDialog>
-    </section>
+    </SectionCard>
   );
 }

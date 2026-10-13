@@ -40,9 +40,10 @@ describe('ReviewCard', () => {
   it('shows the total and the top 5 findings with a link to the settings section', () => {
     const items = [1, 2, 3, 4, 5, 6, 7].map(finding);
     const html = renderStatic(<ReviewCard projectId="p1" projectName="demo" />, { data: [[keys.reviewSettings('p1'), settings(report(9, items))]] });
-    expect(html).toContain('Board review · demo · 9');
+    expect(html).toContain('Board review · demo');
+    expect(html).toContain('9 findings');
     expect(html).toContain('Task 5');
-    expect(html).toContain('w-[118px] justify-center');
+    expect(html).toContain('w-[118px] shrink-0 justify-center');
     expect(html).toContain('Thin descriptions');
     expect(html).not.toContain('Task 6');
     expect(html).toContain('... and 4 more');
