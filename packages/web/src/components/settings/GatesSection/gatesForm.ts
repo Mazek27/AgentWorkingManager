@@ -1,4 +1,14 @@
-import { GATE_LIMITS, GATE_STEPS, type GateMode, type GateStep, type ProjectGates } from '@awm/shared';
+import {
+  DEFAULT_REVIEW_GATE,
+  GATE_LIMITS,
+  GATE_STEPS,
+  type GateMode,
+  type GateStep,
+  type ProjectGates,
+  type ReviewFocus,
+  type ReviewModel,
+  type ReviewSeverityLevel,
+} from '@awm/shared';
 
 /** The Gates form as typed: numbers and glob lists stay text until they are parsed for the PATCH. */
 export type GatesFormState = {
@@ -15,6 +25,12 @@ export type GatesFormState = {
   buildCommand: string;
   testCommand: string;
   commandTimeoutSec: string;
+  /** The second-model review group (`gates.review`; absent = DEFAULT_REVIEW_GATE). `reviewModel` '' = by diff size. */
+  reviewEnabled: boolean;
+  reviewFocus: ReviewFocus;
+  reviewModel: ReviewModel | '';
+  reviewMaxSeverity: ReviewSeverityLevel;
+  reviewSteps: GateStep[];
 };
 
 export type GatesFormProblems = Partial<Record<keyof GatesFormState, string>>;
@@ -22,6 +38,7 @@ export type GatesFormProblems = Partial<Record<keyof GatesFormState, string>>;
 const lines = (globs: readonly string[]) => globs.join('\n');
 
 export function gatesToForm(g: ProjectGates): GatesFormState {
+  const r = g.review ?? DEFAULT_REVIEW_GATE;
   return {
     enabled: g.enabled,
     mode: g.mode,
@@ -36,6 +53,11 @@ export function gatesToForm(g: ProjectGates): GatesFormState {
     buildCommand: g.buildCommand ?? '',
     testCommand: g.testCommand ?? '',
     commandTimeoutSec: String(g.commandTimeoutSec),
+    reviewEnabled: r.enabled,
+    reviewFocus: r.focus,
+    reviewModel: r.model ?? '',
+    reviewMaxSeverity: r.maxFindingsSeverity,
+    reviewSteps: [...r.steps],
   };
 }
 
@@ -100,6 +122,25 @@ export function buildGatesPatch(current: ProjectGates, form: GatesFormState): { 
   if (!(secs >= GATE_LIMITS.timeoutMinSec && secs <= GATE_LIMITS.timeoutMaxSec)) {
     problems.commandTimeoutSec = `Enter ${GATE_LIMITS.timeoutMinSec}-${GATE_LIMITS.timeoutMaxSec} seconds.`;
   } else if (secs !== current.commandTimeoutSec) patch.commandTimeoutSec = secs;
+
+  // A PATCH replaces `review` as a whole object: send it complete when any part changed.
+  const cur = current.review ?? DEFAULT_REVIEW_GATE;
+  const review = {
+    enabled: form.reviewEnabled,
+    focus: form.reviewFocus,
+    model: form.reviewModel === '' ? null : form.reviewModel,
+    maxFindingsSeverity: form.reviewMaxSeverity,
+    steps: GATE_STEPS.filter((s) => form.reviewSteps.includes(s)),
+  };
+  if (
+    review.enabled !== cur.enabled ||
+    review.focus !== cur.focus ||
+    review.model !== cur.model ||
+    review.maxFindingsSeverity !== cur.maxFindingsSeverity ||
+    !same(review.steps, cur.steps)
+  ) {
+    patch.review = review;
+  }
 
   return { patch, problems };
 }
