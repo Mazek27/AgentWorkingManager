@@ -17,3 +17,16 @@ describe('PrioritySelect', () => {
     expect(html).toContain('disabled=""');
   });
 });
+
+describe('PrioritySelect with a none option', () => {
+  it('shows the none label when the value is null and lists the priorities', () => {
+    const html = renderStatic(<PrioritySelect noneLabel="Default" value={null} onValueChange={() => {}} />);
+    expect(html).toMatch(/<span style="pointer-events:none">Default<\/span>/);
+    for (const label of ['P0 Urgent', 'P1 High', 'P2 Normal', 'P3 Low']) expect(html).toContain(label);
+  });
+
+  it('shows the selected priority when set', () => {
+    const html = renderStatic(<PrioritySelect noneLabel="Default" value="p0" onValueChange={() => {}} />);
+    expect(html).toMatch(/<span style="pointer-events:none">P0 Urgent<\/span>/);
+  });
+});
