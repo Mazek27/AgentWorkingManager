@@ -1637,6 +1637,30 @@ describe('task templates over REST', () => {
     ]);
   });
 
+  it('task fields round-trip over POST / GET / PATCH; 400 on 51 criteria and a bad priority', async () => {
+    const p = await createProject();
+    const url = `/api/projects/${p.id}/templates`;
+    const created = await app.request(
+      url,
+      json('POST', { name: 'rich', subtasks: ['a'], taskDescription: 'Body', criteria: ['c1', 'c2'], priority: 'p1', estimate: 'M' }),
+    );
+    expect(created.status).toBe(201);
+    const rich = (await created.json()) as { id: string };
+    const want = { taskDescription: 'Body', criteria: ['c1', 'c2'], priority: 'p1', estimate: 'M' };
+    expect(rich).toMatchObject(want);
+    expect(((await (await app.request(url)).json()) as unknown[])[0]).toMatchObject(want);
+
+    const patched = await app.request(`/api/templates/${rich.id}`, json('PATCH', { criteria: ['only'], priority: null, estimate: 45 }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ taskDescription: 'Body', criteria: ['only'], priority: null, estimate: 45 });
+
+    const many = Array.from({ length: 51 }, (_, i) => `c${i}`);
+    expect((await app.request(url, json('POST', { name: 'x', subtasks: ['a'], criteria: many }))).status).toBe(400);
+    expect((await app.request(url, json('POST', { name: 'x', subtasks: ['a'], priority: 'p9' }))).status).toBe(400);
+    expect((await app.request(`/api/templates/${rich.id}`, json('PATCH', { criteria: many }))).status).toBe(400);
+    expect((await app.request(`/api/templates/${rich.id}`, json('PATCH', { priority: 'urgent' }))).status).toBe(400);
+  });
+
   it('POST /api/tasks with template expands steps; unknown template 404', async () => {
     const p = await createProject();
     await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'feature', subtasks: ['Run tests', 'Update docs'] }));

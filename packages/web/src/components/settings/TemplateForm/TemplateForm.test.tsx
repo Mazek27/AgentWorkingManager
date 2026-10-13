@@ -11,6 +11,10 @@ const template: TaskTemplate = {
   description: 'New feature steps',
   subtasks: ['Run tests', 'Update docs'],
   labels: ['bug'],
+  taskDescription: 'Do the **thing**',
+  criteria: ['Tests pass', 'Docs updated'],
+  priority: 'p1',
+  estimate: 'M',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -50,5 +54,30 @@ describe('TemplateForm', () => {
       data: [[keys.labels('p1'), [label]]],
     });
     expect(edit).toMatch(/aria-label="Template labels"[^>]*>.*1 label/);
+  });
+
+  it('create form shows the task fields empty with a Default priority', () => {
+    const html = renderStatic(<TemplateForm projectId="p1" template={null} onDone={() => {}} />);
+    expect(html).toContain('Task description (Markdown)');
+    expect(html).toContain('Acceptance criteria (one per line, max 50)');
+    expect(html).toContain('Used when a task is created from this template without its own description.');
+    expect(html).toMatch(/<span style="pointer-events:none">Default<\/span>/);
+    expect(html).toContain('id="tpl-estimate"');
+    expect(html).not.toContain('At most 50 criteria.');
+  });
+
+  it('edit form prefills description, criteria, priority and estimate', () => {
+    const html = renderStatic(<TemplateForm projectId="p1" template={template} onDone={() => {}} />);
+    expect(html).toContain('Do the **thing**</textarea>');
+    expect(html).toContain('Tests pass\nDocs updated</textarea>');
+    expect(html).toMatch(/<span style="pointer-events:none">P1 High<\/span>/);
+  });
+
+  it('too many criteria shows the error and disables Save', () => {
+    const many = { ...template, criteria: Array.from({ length: 51 }, (_, i) => `c${i}`) };
+    const html = renderStatic(<TemplateForm projectId="p1" template={many} onDone={() => {}} />);
+    expect(html).toContain('At most 50 criteria.');
+    const submit = /<button[^>]*type="submit"[^>]*>Save<\/button>/.exec(html)?.[0];
+    expect(submit).toContain('disabled=""');
   });
 });
