@@ -242,6 +242,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       pushSender = createPushSender(services.push, bus, {
         send: webPushSend(vapid),
         projectName: (id) => services.projects.get(id)?.name,
+        canReceive: (target, projectId) => services.access.userCanSee(target.userId, projectId),
       });
     } catch (err) {
       console.error('[awm] Web Push is off: could not load or create the VAPID keys', err);

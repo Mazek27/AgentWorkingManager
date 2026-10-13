@@ -36,7 +36,7 @@ export function taskPageQueryString(params: TaskPageParams, cursor?: string | nu
   const p = taskFilterParams(params);
   if (params.orphaned) p.set('orphaned', 'true');
   if (params.needsInput) p.set('needsInput', 'true');
-  if (params.sort === 'priority') p.set('sort', 'priority');
+  if (params.sort && params.sort !== 'position') p.set('sort', params.sort);
   p.set('limit', String(params.limit));
   if (cursor) p.set('cursor', cursor);
   return `?${p.toString()}`;
@@ -95,7 +95,7 @@ function pageParamsOf(key: QueryKey): TaskPageParams | null {
 
 /**
  * A paged list in board order narrowed by status at most, so a task that moves into it can be placed there (a
- * priority-sorted list does not follow the board order).
+ * priority- or due-sorted list does not follow the board order).
  */
 function onlyStatusFilter(p: TaskPageParams): boolean {
   return (
@@ -104,6 +104,7 @@ function onlyStatusFilter(p: TaskPageParams): boolean {
     !p.milestone &&
     !p.priority?.length &&
     !p.label &&
+    !p.due &&
     !p.updatedFrom &&
     !p.updatedTo &&
     !p.parent &&
@@ -111,7 +112,7 @@ function onlyStatusFilter(p: TaskPageParams): boolean {
     !p.orphaned &&
     !p.needsInput &&
     !p.deleted &&
-    p.sort !== 'priority'
+    (p.sort ?? 'position') === 'position'
   );
 }
 

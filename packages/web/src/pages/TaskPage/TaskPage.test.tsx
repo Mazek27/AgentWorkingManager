@@ -49,6 +49,7 @@ const task = {
   milestoneId: null,
   priority: 'p2',
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   actualSource: null,
   subtaskActualMinutes: {},
@@ -120,6 +121,7 @@ const task = {
   ],
   blockedByTasks: [{ id: 'a', title: 'GitHub status endpoint', status: 'done' }],
   blocks: [],
+  relations: [],
   questions: [
     {
       id: 'q1',
