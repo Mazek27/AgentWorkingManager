@@ -1,17 +1,24 @@
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { GATE_MODES, GATE_STEPS, type GateStep, type Project } from '@awm/shared';
+import { GATE_MODES, GATE_STEPS, REVIEW_FOCUSES, REVIEW_MODELS, REVIEW_SEVERITY_LEVELS, type GateStep, type Project } from '@awm/shared';
 import { useUpdateProject } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Textarea } from '@/components/ui/Textarea';
 import { buildGatesPatch, gatesToForm, type GatesFormState } from './gatesForm';
 
 const STEP_LABEL: Record<GateStep, string> = { push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' };
+const FOCUS_LABEL = { security: 'Security', correctness: 'Correctness', any: 'Anything' } as const;
+const MODEL_OPTIONS = [
+  { value: '', label: 'Auto (by diff size)' },
+  ...REVIEW_MODELS.map((m) => ({ value: m, label: m })),
+];
+const SEVERITY_OPTIONS = REVIEW_SEVERITY_LEVELS.map((v) => ({ value: v, label: v }));
 const MODE_LABEL = { warn: 'Warn', block: 'Block' } as const;
 
 function Field({ id, label, hint, problem, children }: { id: string; label: string; hint?: ReactNode; problem?: string; children: ReactNode }) {
@@ -146,6 +153,63 @@ export function GatesForm({
           />
         </Field>
       </div>
+
+      <fieldset className="flex flex-col gap-4 border-t border-line pt-4" aria-label="Review gate settings">
+        <legend className="mb-2 text-sm font-semibold">Review</legend>
+        <p className="text-xs text-muted">
+          The agent runs /awm:awm-review; the plugin checks the verdict before the selected steps. Needs gates enabled.
+        </p>
+        <label className="inline-flex items-center gap-2 text-sm font-semibold">
+          <Checkbox id="gt-reviewEnabled" checked={form.reviewEnabled} onCheckedChange={(v) => set('reviewEnabled', v === true)} />
+          Require a second-model review
+        </label>
+        <div className={`flex flex-col gap-4 ${form.reviewEnabled ? '' : 'opacity-60'}`}>
+          <Field id="gt-reviewFocus" label="Focus">
+            <SegmentedControl
+              aria-label="Review focus"
+              options={REVIEW_FOCUSES.map((f) => ({ id: f, label: FOCUS_LABEL[f] }))}
+              value={form.reviewFocus}
+              onChange={(f) => set('reviewFocus', f)}
+              className="self-start"
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="gt-reviewModel" label="Model">
+              <Select
+                id="gt-reviewModel"
+                aria-label="Review model"
+                value={form.reviewModel}
+                onValueChange={(v) => set('reviewModel', v as GatesFormState['reviewModel'])}
+                options={MODEL_OPTIONS}
+              />
+            </Field>
+            <Field id="gt-reviewMaxSeverity" label="Tolerated severity" hint="Highest severity of a confirmed finding that still passes">
+              <Select
+                id="gt-reviewMaxSeverity"
+                aria-label="Tolerated severity"
+                value={form.reviewMaxSeverity}
+                onValueChange={(v) => set('reviewMaxSeverity', v as GatesFormState['reviewMaxSeverity'])}
+                options={SEVERITY_OPTIONS}
+              />
+            </Field>
+          </div>
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-sm font-semibold">Review before</legend>
+            {GATE_STEPS.map((s) => (
+              <label key={s} className="inline-flex items-center gap-2 text-sm">
+                <Checkbox
+                  id={`gt-review-step-${s}`}
+                  checked={form.reviewSteps.includes(s)}
+                  onCheckedChange={(v) =>
+                    set('reviewSteps', v === true ? [...form.reviewSteps, s] : form.reviewSteps.filter((x) => x !== s))
+                  }
+                />
+                <code className="text-[13px]">{STEP_LABEL[s]}</code>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      </fieldset>
 
       <MutationError error={error} />
       <div className="flex flex-wrap items-center gap-2">
