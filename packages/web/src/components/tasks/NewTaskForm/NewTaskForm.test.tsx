@@ -8,7 +8,7 @@ const task = (id: string, title: string, status = 'todo') => ({ id, projectId: '
 
 const render = (extra: ReadonlyArray<readonly [readonly unknown[], unknown]> = []) =>
   renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, {
-    data: [[keys.tasks('p1'), [task('t1', 'Open one'), task('t2', 'Finished', 'done')]], ...extra],
+    data: [[keys.taskIndex('p1', false), { tasks: [task('t1', 'Open one'), task('t2', 'Finished', 'done')], counts: {} }], ...extra],
   });
 
 describe('NewTaskForm', () => {
@@ -58,7 +58,7 @@ describe('NewTaskForm', () => {
   });
 
   it('hides Blocked by without open tasks', () => {
-    const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.tasks('p1'), []]] });
+    const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.taskIndex('p1', false), { tasks: [], counts: {} }]] });
     expect(html).not.toContain('Blocked by');
   });
 });

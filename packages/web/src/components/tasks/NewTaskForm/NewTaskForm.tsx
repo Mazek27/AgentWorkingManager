@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { DEFAULT_PRIORITY, type FieldValue, type Priority } from '@awm/shared';
-import { useCreateTask, useFields, useLabels, useMilestones, useTasks, useTemplates } from '@/api/queries';
+import { useCreateTask, useFields, useLabels, useMilestones, useTaskIndex, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
@@ -23,7 +23,7 @@ import { labelOptions } from '@/lib/tasks/labels';
  */
 export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const create = useCreateTask(projectId);
-  const tasks = useTasks(projectId);
+  const tasks = useTaskIndex(projectId, false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
@@ -44,7 +44,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const optionalFields = live.filter((f) => !f.required);
   const missing = missingRequired(live, fieldValues);
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
-  const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
+  const openTasks = (tasks.data?.tasks ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
