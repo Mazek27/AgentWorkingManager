@@ -36,7 +36,7 @@ export function MetricsPage() {
   const now = data ? Date.parse(data.generatedAt) : Date.now();
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-5">
       <TabBarSlot>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl

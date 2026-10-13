@@ -1,5 +1,6 @@
 import type { ThroughputWeek } from '@awm/shared';
 import { barGeometry, seriesText } from '@/lib/projects/throughput';
+import { cn } from '@/lib/utils';
 
 /** Legend sample of a stroke (colour and dash), so the key is not colour-only. */
 function Swatch({ className, dash }: { className?: string; dash?: string }) {
@@ -19,36 +20,29 @@ export function isoWeek(day: string): number {
   return Math.ceil(((d.getTime() - yearStart) / 86400000 + 1) / 7);
 }
 
-const PLAIN_W = 560;
 const PLAIN_H = 70;
 
-/** Plain variant: only the green completed-per-week bars, 70px tall, `W<isoWeek>` labels below; no legend, axis or average. */
+/** Plain variant: only the green completed-per-week bars (14px gaps, 3px rounded tops, 70px tall), `W<isoWeek>` labels below; no legend, axis or average. */
 function PlainVelocity({ buckets }: { buckets: ThroughputWeek[] }) {
   const max = Math.max(1, ...buckets.map((b) => b.completed));
-  const slot = PLAIN_W / Math.max(1, buckets.length);
-  const bw = slot * 0.62;
   const label = `Velocity, tasks completed per week: ${seriesText(buckets, (b) => b.completed) || 'no data'}`;
   return (
-    <figure className="m-0 flex min-w-0 flex-col gap-1.5">
-      <svg viewBox={`0 0 ${PLAIN_W} ${PLAIN_H}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-[70px] w-full text-green">
-        {buckets.map((b, i) => {
+    <figure className="m-0 flex min-w-0 flex-col gap-2">
+      <div role="img" aria-label={label} className="flex h-[70px] items-end gap-3.5">
+        {buckets.map((b) => {
           const h = Math.max(b.completed > 0 ? 2 : 0, (b.completed / max) * PLAIN_H);
           return (
-            <rect
+            <div
               key={b.weekStart}
               data-bar={b.weekStart}
               data-partial={b.partial ? 'true' : undefined}
-              x={slot * i + (slot - bw) / 2}
-              y={PLAIN_H - h}
-              width={bw}
-              height={h}
-              fill="currentColor"
-              fillOpacity={b.partial ? 0.35 : 1}
+              className={cn('min-w-0 flex-1 rounded-t-[3px] bg-green', b.partial && 'opacity-60')}
+              style={{ height: h }}
             />
           );
         })}
-      </svg>
-      <div aria-hidden="true" className="flex text-[11px] text-muted">
+      </div>
+      <div aria-hidden="true" className="flex gap-3.5 font-mono text-[11px] text-muted">
         {buckets.map((b) => (
           <span key={b.weekStart} className="min-w-0 flex-1 text-center">
             W{isoWeek(b.weekStart)}
