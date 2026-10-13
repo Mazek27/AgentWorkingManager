@@ -13,6 +13,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'notifications', label: 'Notifications' },
   { id: 'digest', label: 'Project digest' },
   { id: 'github', label: 'GitHub' },
+  { id: 'pull-requests', label: 'Pull requests' },
   { id: 'export', label: 'Export and trash' },
 ] as const;
 

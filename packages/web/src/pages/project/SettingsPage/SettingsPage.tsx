@@ -13,6 +13,7 @@ import { FieldsSection } from '@/components/settings/FieldsSection';
 import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { LabelsSection } from '@/components/settings/LabelsSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
+import { PrMergeSection } from '@/components/settings/PrMergeSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { ReviewSection } from '@/components/settings/ReviewSection';
 import { SettingsNav, activeSettingsSection } from '@/components/settings/SettingsNav';
@@ -59,6 +60,7 @@ export function SettingsPage() {
         <NotificationsSection projectId={project.id} />
         <DigestSection project={project} />
         <GithubSection project={project} />
+        <PrMergeSection project={project} />
         <ExportSection project={project} />
       </div>
     </div>

@@ -29,6 +29,8 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     orphaned: false,
     openQuestions: 0,
     prCount: 0,
+    prState: null,
+    prChecks: null,
     estimate: null,
     dueDate: null,
     actualMinutes: null,
