@@ -69,9 +69,10 @@ export function createMessagesService(
     /**
      * Posts a message. Sender = `actor.agentId ?? input.agentId` (none = a human: the request's named user, whose
      * name becomes `fromName`; CONTRACT "Users") and must belong to the project. `toAgentId` must be another agent of the same project (omitted = everyone).
+     * `opts.systemName` posts as the server itself (no agent, no user; `fromName` = that name, e.g. "AWM").
      */
-    post(input: PostMessageInput, actor?: Actor): Message {
-      const senderId = actor?.agentId ?? input.agentId;
+    post(input: PostMessageInput, actor?: Actor, opts: { systemName?: string } = {}): Message {
+      const senderId = opts.systemName ? undefined : (actor?.agentId ?? input.agentId);
       const message = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         const sender = senderId ? deps.agents.mustGet(senderId) : null;
@@ -83,7 +84,7 @@ export function createMessagesService(
           throw new ConflictError(`Recipient ${recipient.id} belongs to another project`);
         }
         if (recipient && sender && recipient.id === sender.id) throw new ConflictError('Cannot message yourself');
-        const human = sender ? null : currentUser();
+        const human = sender || opts.systemName ? null : currentUser();
         const row = db
           .insert(messages)
           .values({
@@ -91,7 +92,7 @@ export function createMessagesService(
             projectId: project.id,
             fromAgentId: sender?.id ?? null,
             fromUserId: human?.id ?? null,
-            fromName: sender?.name ?? human?.name ?? null,
+            fromName: sender?.name ?? human?.name ?? opts.systemName ?? null,
             toAgentId: recipient?.id ?? null,
             toName: recipient?.name ?? null,
             text: input.text,
