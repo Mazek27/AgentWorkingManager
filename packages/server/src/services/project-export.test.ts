@@ -130,14 +130,48 @@ describe('projectExport', () => {
     const text = svc.projectExport.render(project.id, 'json');
     const parsed = JSON.parse(text) as Record<string, unknown> & { tasks: Array<Record<string, unknown>> };
     expect(Object.keys(parsed)).toEqual([
-      'format', 'version', 'exportedAt', 'generator', 'project', 'scope', 'includeArchived', 'counts', 'labels', 'milestones', 'tasks',
+      'format', 'version', 'exportedAt', 'generator', 'project', 'scope', 'includeArchived', 'counts', 'labels', 'milestones', 'relations', 'tasks',
     ]);
     expect(Object.keys(parsed.tasks[0]!)).toEqual([
-      'ref', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'position',
+      'ref', 'key', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'parentRef', 'dueDate', 'position',
       'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'summary', 'links', 'externalRef', 'subtasks',
     ]);
     const norm = (s: string) => s.replace(/"exportedAt": "[^"]+"/, '');
     expect(norm(svc.projectExport.render(project.id, 'json'))).toBe(norm(text));
+  });
+
+  it('exports key, parentRef (null out of scope), dueDate and relations among exported tasks', () => {
+    const { project } = svc.agents.register({ name: 'bob', project: 'rel' });
+    const epic = svc.tasks.create({ projectId: project.id, title: 'Epic', status: 'done' });
+    const kid = svc.tasks.create({ projectId: project.id, title: 'Kid', parentId: epic.id, dueDate: '2026-11-05' });
+    const dup = svc.tasks.create({ projectId: project.id, title: 'Dup' });
+    const other = svc.tasks.create({ projectId: project.id, title: 'Other', status: 'done' });
+    svc.relations.link(dup.id, { kind: 'duplicates', targets: [kid.id] });
+    svc.relations.link(kid.id, { kind: 'relates', targets: [other.id] });
+    const all = json(project.id);
+    expect(all.project?.key).toMatch(/^[A-Z0-9]+$/);
+    const kidAll = all.tasks.find((t) => t.ref === kid.id)!;
+    expect(kidAll).toMatchObject({ parentRef: epic.id, dueDate: '2026-11-05' });
+    expect(kidAll.key).toBe(`${all.project!.key}-${kidAll.key!.split('-').pop()}`);
+    expect(all.tasks.find((t) => t.ref === epic.id)).toMatchObject({ parentRef: null, dueDate: null });
+    expect(all.relations).toEqual([
+      { from: dup.id, to: kid.id, kind: 'duplicates' },
+      { from: kid.id, to: other.id, kind: 'relates' },
+    ]);
+    const open = json(project.id, { scope: 'open' });
+    expect(open.tasks.find((t) => t.ref === kid.id)!.parentRef).toBeNull();
+    expect(open.relations).toEqual([{ from: dup.id, to: kid.id, kind: 'duplicates' }]);
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => row[EXPORT_CSV_COLUMNS.indexOf(name)];
+    const rk = rows.find((r) => col(r, 'ref') === kid.id)!;
+    expect(col(rk, 'parent')).toBe(epic.id);
+    expect(col(rk, 'due_date')).toBe('2026-11-05');
+    expect(col(rk, 'key')).toBe(kidAll.key);
+  });
+
+  it('CSV appends key, parent and due_date after the 22 base columns', () => {
+    expect(EXPORT_CSV_COLUMNS.slice(21)).toEqual(['external_ref', 'key', 'parent', 'due_date']);
+    expect(EXPORT_CSV_COLUMNS).toHaveLength(25);
   });
 
   it('yields several chunks that join into valid JSON, also for an empty project', () => {

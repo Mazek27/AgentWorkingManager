@@ -29,7 +29,7 @@ import type { ServiceContext } from './context.js';
 import { guardCell, joinList, stringifyCsv } from './csv.js';
 import { taskCompletions } from './metrics.js';
 import type { ProjectsService } from './projects.js';
-import { liveSubtask, liveTask, parseSummary } from './task-queries.js';
+import { liveSubtask, liveTask, parseSummary, projectRelations, taskKeySql } from './task-queries.js';
 
 /** Tasks read per keyset page. */
 export const EXPORT_PAGE_SIZE = 200;
@@ -49,6 +49,11 @@ export interface ProjectExportOptions {
 /** Everything `buildExportTask` needs for one task (already batch-loaded, no DB access). */
 export interface ExportTaskSource {
   id: string;
+  /** `AWM-12`; null when the project has no key (or the task no number yet). */
+  key: string | null;
+  /** Ref of the parent when it is in the export's scope, else null. */
+  parentRef: string | null;
+  dueDate: string | null;
   title: string;
   description: string | null;
   status: Status;
@@ -93,6 +98,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
   const handoff = parseSummary(src.summary);
   return {
     ref: src.id,
+    key: src.key,
     title: src.title,
     description: src.description,
     status: src.status,
@@ -102,6 +108,8 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
     labels: src.labels,
     milestone: src.milestone,
     blockedBy: src.blockedBy,
+    parentRef: src.parentRef,
+    dueDate: src.dueDate,
     position: src.position,
     createdAt: src.createdAt,
     updatedAt: src.updatedAt,
@@ -154,6 +162,10 @@ export const EXPORT_CSV_COLUMNS = [
   'commits',
   'prs',
   'external_ref',
+  // Appended by later tickets (never reordered): task keys, parent tasks, due dates.
+  'key',
+  'parent',
+  'due_date',
 ] as const;
 
 const SUBTASK_MARK: Record<string, string> = { todo: ' ', in_progress: '~', done: 'x', blocked: '!' };
@@ -185,6 +197,9 @@ export function exportCsvRow(t: ExportTask): string[] {
     list(t.links?.commits),
     list(t.links?.prs),
     g(t.externalRef ?? ''),
+    g(t.key ?? ''),
+    g(t.parentRef ?? ''),
+    t.dueDate ?? '',
   ];
 }
 
@@ -194,7 +209,7 @@ export function exportCsvHeader(): string {
 }
 
 export interface ExportRefs {
-  project: { id: string; name: string };
+  project: { id: string; name: string; key: string | null };
   /** Ids (refs) of the tasks in scope, in export order. */
   ids: string[];
   counts: { tasks: number; subtasks: number };
@@ -234,7 +249,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
         .where(and(where, liveSubtask))
         .get()?.n ?? 0;
-    return { project: { id: project.id, name: project.name }, ids, counts: { tasks: ids.length, subtasks: subtaskCount } };
+    return { project: { id: project.id, name: project.name, key: project.key ?? null }, ids, counts: { tasks: ids.length, subtasks: subtaskCount } };
   }
 
   /** Reads one keyset page `(position, id) > cursor` and builds its export tasks with per-page batch maps. */
@@ -266,6 +281,9 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         commits: tasks.commits,
         prs: tasks.prs,
         externalRef: tasks.externalRef,
+        parentId: tasks.parentId,
+        dueDate: tasks.dueDate,
+        key: taskKeySql,
         milestone: milestones.name,
         assignee: agents.name,
       })
@@ -407,6 +425,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     return rows.map((r) =>
       buildExportTask({
         ...r,
+        parentRef: r.parentId !== null && inScope.has(r.parentId) ? r.parentId : null,
         labels: labelMap.get(r.id) ?? [],
         blockedBy: depMap.get(r.id) ?? [],
         completedAt: r.status === 'done' ? (completions.get(r.id)?.at ?? r.createdAt) : null,
@@ -431,6 +450,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
 
   /** Envelope without `tasks` (key order fixed). */
   function head(projectId: string, opts: ProjectExportOptions, r: ExportRefs, nowMs: number): Omit<ExportEnvelope, 'tasks'> {
+    const inScope = new Set(r.ids);
     const projectLabels = db
       .select({ name: labels.name, color: labels.color })
       .from(labels)
@@ -454,6 +474,9 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       counts: r.counts,
       labels: projectLabels,
       milestones: projectMilestones,
+      relations: projectRelations(db, projectId)
+        .filter((e) => inScope.has(e.taskId) && inScope.has(e.relatedTaskId))
+        .map((e) => ({ from: e.taskId, to: e.relatedTaskId, kind: e.kind })),
     };
   }
 

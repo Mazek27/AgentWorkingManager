@@ -4278,6 +4278,8 @@ export const ExportTaskSchema = z
   .object({
     /** The task's id on the exporting board; importers remap it, never reuse it as an id. */
     ref: z.string().min(1),
+    /** Task key (`AWM-12`), informational: new keys come from the importing project's counter. */
+    key: z.string().nullable().optional(),
     title: z.string(),
     description: z.string().nullable().optional(),
     status: StatusSchema,
@@ -4288,6 +4290,10 @@ export const ExportTaskSchema = z
     milestone: z.string().nullable().optional(),
     /** Refs of other exported tasks. */
     blockedBy: z.array(z.string()).optional(),
+    /** Ref of the parent task; null when it is out of the export's scope. */
+    parentRef: z.string().nullable().optional(),
+    /** `YYYY-MM-DD`. */
+    dueDate: z.string().nullable().optional(),
     position: z.number().optional(),
     createdAt: z.string().optional(),
     updatedAt: z.string().optional(),
@@ -4344,7 +4350,7 @@ export const ExportEnvelopeSchema = z
     version: z.number().int().min(1),
     exportedAt: z.string().optional(),
     generator: z.object({ name: z.string(), version: z.string().optional(), protocolVersion: z.number().optional() }).loose().optional(),
-    project: z.object({ id: z.string().optional(), name: z.string() }).loose().optional(),
+    project: z.object({ id: z.string().optional(), name: z.string(), key: z.string().nullable().optional() }).loose().optional(),
     scope: ExportScopeSchema.optional(),
     includeArchived: z.boolean().optional(),
     counts: z.object({ tasks: z.number().int(), subtasks: z.number().int() }).loose().optional(),
@@ -4356,6 +4362,8 @@ export const ExportEnvelopeSchema = z
           .loose(),
       )
       .optional(),
+    /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
+    relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
     tasks: z.array(ExportTaskSchema),
   })
   .loose();
@@ -4467,6 +4475,10 @@ export const ImportResultSchema = z.object({
     milestonesNew: z.array(z.string()),
     milestonesExisting: z.number().int(),
     blockedByEdges: z.number().int(),
+    /** Parent links (`parentRef`) that will be / were set. */
+    parentLinks: z.number().int().optional(),
+    /** Relation edges (`relates` / `duplicates`) that will be / were created. */
+    relationEdges: z.number().int().optional(),
     duplicateTitles: z.number().int(),
     skipped: z.number().int(),
   }),
