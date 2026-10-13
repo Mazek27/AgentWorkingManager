@@ -88,12 +88,12 @@ export function SubtaskRow({
           />
         </div>
         {inProgress && (
-          <Badge tone="accent" semantic>
+          <Badge tone="accent" semantic dot="accent">
             In progress
           </Badge>
         )}
         {status === 'blocked' && (
-          <Badge tone="amber" semantic>
+          <Badge tone="amber" semantic dot="amber">
             Blocked
           </Badge>
         )}
