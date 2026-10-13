@@ -21,7 +21,16 @@ describe('PriorityBadge', () => {
     expect(p3).toContain('data-tip="Priority: Low"');
   });
 
-  it('renders nothing for p2 (normal)', () => {
+  it('renders nothing for p2 (normal) on cards', () => {
     expect(renderStatic(<PriorityBadge priority="p2" />)).toBe('');
+  });
+
+  it('draws p2 as a muted square ring with showNormal (swimlane header)', () => {
+    const p2 = renderStatic(<PriorityBadge priority="p2" showNormal />);
+    expect(p2).toContain('>P2<');
+    expect(p2).toContain('rounded-[4px]');
+    expect(p2).toContain('--color-line-input');
+    expect(p2).toContain('text-muted');
+    expect(renderStatic(<PriorityBadge priority="p0" showNormal />)).toContain('bg-red text-white');
   });
 });
