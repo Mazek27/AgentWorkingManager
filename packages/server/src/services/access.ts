@@ -42,6 +42,7 @@ export type AccessKind =
   | 'webhook'
   | 'webhookDelivery'
   | 'agent'
+  | 'workerRun'
   | 'view'
   | 'comment';
 
@@ -66,6 +67,7 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   webhook: { sql: 'SELECT project_id FROM webhooks WHERE id = ?', entity: 'Webhook' },
   webhookDelivery: { sql: 'SELECT project_id FROM webhook_deliveries WHERE id = ?', entity: 'Webhook delivery' },
   agent: { sql: 'SELECT project_id FROM agents WHERE id = ?', entity: 'Agent' },
+  workerRun: { sql: 'SELECT project_id FROM worker_runs WHERE id = ?', entity: 'Worker run' },
   view: { sql: 'SELECT project_id FROM views WHERE id = ?', entity: 'View' },
   comment: {
     sql: 'SELECT t.project_id FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?',
