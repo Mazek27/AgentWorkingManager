@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { DigestNotice, ProjectDigestSettings, SendDigestInput, SetProjectDigestInput, WebhookDelivery } from '@awm/shared';
 import { apiFetch, apiFetchText, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 import { invalidateDigest, invalidateWebhooks } from '@/api/queries/invalidation';
 import { digestSearch, type DigestParams } from '@/lib/activity/digest';
 
@@ -14,6 +15,7 @@ export function useDigestMarkdown(projectId: string, params: DigestParams, enabl
     queryKey: keys.digestFor(projectId, search),
     queryFn: () => apiFetchText(`${base(projectId)}/digest${search}`),
     enabled,
+    staleTime: SHORT_STALE_MS,
     placeholderData: keepPreviousData,
   });
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AcceptInviteInput, AcceptInviteResult, CreateInviteInput, Invite, InvitePreview, InviteResult } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 import { useServerFeatures } from '@/api/queries/meta';
 
 const invitePath = (token: string) => '/api/invites/' + encodeURIComponent(token);
@@ -26,7 +27,7 @@ export function useAcceptInvite(token: string) {
 
 /** Invites for the Users page (`GET /api/invites`, newest first); the server filters by caller (owner: only his own). */
 export function useInvites(enabled = true) {
-  return useQuery({ queryKey: keys.invites(), queryFn: () => apiFetch<Invite[]>('/api/invites'), enabled });
+  return useQuery({ queryKey: keys.invites(), queryFn: () => apiFetch<Invite[]>('/api/invites'), enabled, staleTime: SHORT_STALE_MS });
 }
 
 function useInviteMutation<V, R>(mutationFn: (vars: V) => Promise<R>) {

@@ -3,6 +3,7 @@ import type { ProjectAccess, ProjectMemberRole, ProjectVisibility, UserMembershi
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 
 const accessPath = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/access`;
 const memberPath = (projectId: string, userId: string) => `/api/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`;
@@ -14,7 +15,7 @@ export function useProjectAccess(projectId: string) {
 
 /** Every (user, project) membership the caller can see: the Users page's Projects column. */
 export function useMemberships() {
-  return useQuery({ queryKey: keys.memberships(), queryFn: () => apiFetch<UserMembership[]>('/api/users/memberships') });
+  return useQuery({ queryKey: keys.memberships(), queryFn: () => apiFetch<UserMembership[]>('/api/users/memberships'), staleTime: SHORT_STALE_MS });
 }
 
 /** Every access change answers with the new `ProjectAccess`; it also moves the project list (badge) and the memberships. */
