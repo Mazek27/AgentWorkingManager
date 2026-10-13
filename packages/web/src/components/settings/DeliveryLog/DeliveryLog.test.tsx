@@ -71,5 +71,9 @@ describe('DeliveryLog', () => {
     expect(html).toContain('data-tip="Enable the webhook to retry"');
     expect(html).toContain('data-tip="Send again"');
     expect((html.match(/>Retry<\/button>/g) ?? []).length).toBe(2);
+    // Delivery id = Data chip (mono ring); HTTP 5xx red, timeout amber.
+    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*"[^>]*>#d1<\/span>/);
+    expect(html).toMatch(/<td class="[^"]*text-red-text[^"]*">500<\/td>/);
+    expect(html).toMatch(/<td class="[^"]*text-amber-text[^"]*">-<\/td>/);
   });
 });
