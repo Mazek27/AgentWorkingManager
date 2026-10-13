@@ -3359,6 +3359,16 @@ describe('subagent-lifecycle', () => {
     expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
   });
 
+  it('light agent awm:board-review: no subtask, no registration, told to act as the parent agent', async () => {
+    writeState('lb1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-lb0001' });
+    const res = await start('lb1', SUB, 'awm:board-review');
+    expect(requests).toHaveLength(0);
+    const ctx = res.json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('as your parent agent "claude-code-lb0001": pass its agentId a1 (projectId p1) to every AWM call unless your prompt names another agentId');
+    expect(ctx).not.toContain('inbox');
+    expect(existsSync(join(awmHome, 'sessions', 'lb1.subagents', `${SUB}.json`))).toBe(false);
+  });
+
   it('light agent awm:test-runner: no board entry and no context; matched via the call subagent_type too', async () => {
     writeState('lt1', parentState);
     startRoutes();
