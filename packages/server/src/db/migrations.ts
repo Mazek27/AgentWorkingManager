@@ -939,4 +939,22 @@ CREATE TABLE IF NOT EXISTS project_members (
 CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
 `,
   },
+  {
+    // Task relations (CONTRACT "Task relations"): non-blocking "relates" (symmetric) and "duplicates" (task_id is the
+    // duplicate, related_task_id the original) links between two tasks of one project. One relation per unordered pair
+    // is enforced by the relations service. Additive (expand-safe): a new table plus an index, no backfill; old servers
+    // ignore it.
+    id: '0046_task_relations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_relations (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, related_task_id),
+  CHECK (task_id <> related_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
+`,
+  },
 ];
