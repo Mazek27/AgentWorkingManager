@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Agent, CustomField } from '@awm/shared';
 import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/tasks/taskFilters';
 import { renderStatic } from '@/test/renderStatic';
-import { TaskFilterBar } from './TaskFilterBar';
+import { TaskFilterBar, sortOptions } from './TaskFilterBar';
 
 const counts: FilterCounts = { all: 3, todo: 1, in_progress: 1, blocked: 0, done: 1, orphaned: 0, needsInput: 0, archived: 0 };
 const render = (filters: UiFilters, extra: { hideSort?: boolean } = {}) =>
@@ -191,6 +191,24 @@ describe('TaskFilterBar custom fields', () => {
     const html = renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} onChange={() => {}} />);
     expect(html).not.toContain('Unknown field filter');
   });
+
+  it('sort options: board order / priority / due plus one "Sort: <name>" per live sortable field (position order)', () => {
+    const list = [
+      field('n', 'Points', 'number', { position: 3 }),
+      field('m', 'Tags', 'multi_choice', { position: 2 }),
+      field('c', 'Severity', 'choice', { position: 1, options: [] }),
+      field('a', 'Old', 'boolean', { position: 4, archivedAt: ts }),
+    ];
+    expect(sortOptions(list).map((o) => [o.value, o.label])).toEqual([
+      ['position', 'Sort: board order'],
+      ['priority', 'Sort: priority'],
+      ['due', 'Sort: due date'],
+      ['field:c', 'Sort: Severity'],
+      ['field:n', 'Sort: Points'],
+    ]);
+    expect(sortOptions(undefined)).toHaveLength(3);
+    expect(trigger(withFields({ ...EMPTY_FILTERS, sort: 'field:n' }, list), 'Sort')).toContain('Sort: Points');
+  });
 });
 
 describe('TaskFilterBar epics', () => {
@@ -210,4 +228,5 @@ describe('TaskFilterBar epics', () => {
     expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'gone' }, []), 'Epic')).toContain('Unknown epic');
     expect(withEpics({ ...EMPTY_FILTERS, epic: true }, [])).toContain('Epics only');
   });
+
 });

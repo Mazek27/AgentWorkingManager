@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryKey } from '@tanstack/react-query';
-import type { Status, TaskFilter, TaskIndex, TaskPage, TaskSort, TaskWithCounts } from '@awm/shared';
+import type { Status, TaskFilter, TaskIndex, TaskPage, TaskPageSort, TaskWithCounts } from '@awm/shared';
 import { moveBefore } from './reorder';
 import { taskFilterParams } from './taskFilters';
 
@@ -12,7 +12,7 @@ export const BOARD_COLUMN_PAGE = 20;
  * The filters of `GET /api/projects/:id/tasks/page` (CONTRACT "Pagination"): the task list filters plus the derived
  * ones and the order (`sort`, absent = board order).
  */
-export type TaskPageFilter = TaskFilter & { orphaned?: boolean; needsInput?: boolean; sort?: TaskSort };
+export type TaskPageFilter = TaskFilter & { orphaned?: boolean; needsInput?: boolean; sort?: TaskPageSort };
 /** One paged task list: its filters and page size (part of the query key). */
 export type TaskPageParams = TaskPageFilter & { limit: number };
 
