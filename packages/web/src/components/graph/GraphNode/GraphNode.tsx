@@ -1,5 +1,8 @@
 import { memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useLinkClickHandler } from 'react-router';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { PriorityBadge } from '@/components/tasks/PriorityBadge';
+import { Badge } from '@/components/ui/Badge';
 import { Tip } from '@/components/ui/Tooltip';
 import { NODE_H, NODE_W, fitLabel, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/tasks/graphLayout';
 import { taskHref } from '@/lib/nav/hrefs';
@@ -28,7 +31,8 @@ export interface GraphNodeProps {
 
 /**
  * One task of the dependency graph (SVG, placed at `node.x / node.y`): a focusable link to the task page (client-side
- * navigation; Enter works too) with the status colours of `STATUS_STYLE`, bold + 2px border on the critical path,
+ * navigation; Enter works too) with the status colours of `STATUS_STYLE` and a chip row (State status chip, Priority
+ * square for P0 / P1, Data ring `N blocks`), bold + 2px border on the critical path,
  * outline rings for orphaned (red dashed) and needs input (purple; both = purple inside, red dashed outside), the
  * "+N" marker for dependencies outside the view, and the drag handle that makes another task wait for this one (a
  * button too: Enter picks this task as the prerequisite, then Enter on another node picks the dependent).
@@ -97,10 +101,17 @@ function GraphNodeView({ node, dropTarget = false, onHandlePointerDown, pickFrom
           {task.key ? `${task.key} ` : ''}
           {fitLabel(task.title, task.key ? TITLE_CHARS - task.key.length - 1 : TITLE_CHARS)}
         </text>
-        <text x={12} y={42} aria-hidden="true" className={cn('text-[11px]', style.text)}>
-          {statusLabel(task.status)}
-          {task.assignedAgent ? ` · ${fitLabel(task.assignedAgent.name, 18)}` : ''}
-        </text>
+        <foreignObject x={12} y={31} width={NODE_W - 24} height={20}>
+          <div data-chips="" className="flex items-center gap-1 overflow-hidden">
+            <StatusBadge status={task.status} />
+            {(task.priority === 'p0' || task.priority === 'p1') && <PriorityBadge priority={task.priority} />}
+            {node.blocks > 0 && (
+              <Badge mono ring>
+                {node.blocks} {node.blocks === 1 ? 'block' : 'blocks'}
+              </Badge>
+            )}
+          </div>
+        </foreignObject>
       </a>
       {hiddenEdges > 0 && (
         <Tip content={hiddenEdgesTip(hiddenEdges)}>

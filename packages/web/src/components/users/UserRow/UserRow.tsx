@@ -47,7 +47,9 @@ export function UserRow({
           <span className={state === 'deactivated' ? 'truncate text-muted line-through' : 'truncate font-semibold'}>{user.name}</span>
           {isMe && <Badge tone="accent">you</Badge>}
           {user.isBootstrap && <Badge tip="Signs in with the server token (~/.awm/token)">server token</Badge>}
-          {state === 'deactivated' && <Badge tone="red">deactivated</Badge>}
+          {state === 'deactivated' && <Badge tone="red" semantic dot="red">
+              deactivated
+            </Badge>}
         </span>
         <span className="flex min-w-0 max-w-full basis-full items-center sm:basis-auto sm:max-w-[320px]">
           <UserProjects user={user} memberships={projects} />

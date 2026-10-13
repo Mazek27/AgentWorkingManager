@@ -52,13 +52,29 @@ describe('WorkerRunsCard', () => {
     ]);
     expect(html).toContain('Worker runs');
     expect(html).toContain('2 attempts');
-    expect(html.indexOf('Attempt 2')).toBeLessThan(html.indexOf('Attempt 1'));
+    expect(html.indexOf('attempt 2')).toBeLessThan(html.indexOf('attempt 1'));
     expect(html).toContain('data-phase="agent"');
     expect(html).toContain('awm/t1-2');
-    expect(html).toContain('failed');
+    expect(html).toContain('>failed<');
+    expect(html).toContain('data-outcome="failed"');
+    expect(html).toContain('>5m<');
     expect(html).toContain('escalated');
     expect(html).toContain('gates failed: tests');
     expect(html).toContain('href="https://github.com/o/r/pull/9"');
     expect(html).toContain('finished');
+  });
+
+  it('shows a merged (in_review) run as a green outcome chip with its duration', () => {
+    const html = render([run({ outcome: 'in_review', phase: 'review', finishedAt: ago(0), startedAt: ago(42) })]);
+    expect(html).toContain('data-outcome="in_review"');
+    expect(html).toContain('bg-green-chip');
+    expect(html).toContain('>42m<');
+    expect(html).not.toContain('data-phase');
+  });
+
+  it('shows a live run with the phase chip and no outcome or duration', () => {
+    const html = render([run({})]);
+    expect(html).toContain('data-phase="agent"');
+    expect(html).not.toContain('data-outcome');
   });
 });
