@@ -9,7 +9,7 @@ export function TaskHeading({ task, editing, onClose }: { task: TaskDetail; edit
   if (editing) return <TaskEditForm task={task} onClose={onClose} />;
   return (
     <>
-      <TaskKey task={task} copy className="text-sm" />
+      <TaskKey task={task} copy className="text-[11px]" />
       <h1 className="text-[26px] font-bold leading-[1.2] tracking-[-0.01em]">{task.title}</h1>
       {task.description && (
         <>
