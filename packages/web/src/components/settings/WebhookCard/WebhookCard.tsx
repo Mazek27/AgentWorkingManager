@@ -8,6 +8,7 @@ import { FORMAT_LABELS, WEBHOOK_STATUS_TONES, webhookMetaLine, webhookStatus, we
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { Badge } from '@/components/ui/Badge';
+import { WarningIcon } from '@/components/common/BadgeIcons';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { DeliveryLog } from '@/components/settings/DeliveryLog';
@@ -41,13 +42,16 @@ export function WebhookCard({ projectId, webhook, onEdit }: { projectId: string;
           <h3 className="font-semibold">{webhook.name}</h3>
           <Badge tip={FORMAT_LABELS[webhook.format]}>{webhook.format}</Badge>
           {webhook.userId !== null && (
-            <Badge tone="purple" semantic>
-              {`Personal - ${webhook.userName ?? 'user'}`}
-            </Badge>
+            <Badge tone="purple">{`Personal · ${webhook.userName ?? 'user'}`}</Badge>
           )}
-          <Badge tone={WEBHOOK_STATUS_TONES[status]} semantic tip={webhook.disabledReason}>
+          <Badge tone={WEBHOOK_STATUS_TONES[status]} dot={status === 'delivering' ? 'green' : status === 'disabled' ? 'red' : 'neutral'} semantic tip={webhook.disabledReason}>
             {webhookStatusLabel(webhook)}
           </Badge>
+          {webhook.enabled && webhook.consecutiveFailures > 0 && (
+            <Badge tone="amber" semantic icon={<WarningIcon />}>
+              {`Failing ×${webhook.consecutiveFailures}`}
+            </Badge>
+          )}
         </div>
         {status === 'disabled' ? (
           <Tip content="Check the recent deliveries and fix the target first; re-enabling resets the failure counter" wrap>
