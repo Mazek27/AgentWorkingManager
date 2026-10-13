@@ -50,8 +50,8 @@ describe('ActivityTimeline', () => {
   it('compact: one truncated flex row per entry with the short time', () => {
     const html = renderStatic(<ActivityTimeline compact activity={[entry()]} />);
     expect(html).toContain('<ol class="flex flex-col">');
-    expect(html).toContain('min-w-0 flex-1 truncate');
-    expect(html).toContain('<strong class="font-semibold">main</strong>');
+    expect(html).toContain('line-clamp-2 min-w-0 flex-1 break-words');
+    expect(html).toContain('<strong class="font-medium">main</strong>');
     expect(html).toContain('>5m<');
     expect(html).not.toContain('5m ago');
   });

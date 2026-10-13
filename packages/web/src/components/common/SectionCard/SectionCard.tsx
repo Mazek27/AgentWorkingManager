@@ -24,6 +24,7 @@ export function SectionCard({
   title,
   headingId,
   action,
+  meta,
   intro,
   padding = 'lg',
   className,
@@ -33,6 +34,8 @@ export function SectionCard({
   title: ReactNode;
   headingId?: string;
   action?: ReactNode;
+  /** Small inline content right after the title (e.g. a mono count), baseline-aligned. */
+  meta?: ReactNode;
   intro?: ReactNode;
   padding?: SectionCardPadding;
   className?: string;
@@ -40,11 +43,22 @@ export function SectionCard({
 }) {
   const generated = useId();
   const hId = headingId ?? (id ? `h-${id}` : generated);
+  const titleEl = (
+    <h2 id={hId} className="text-base font-semibold">
+      {title}
+    </h2>
+  );
+  const titleGroup = meta ? (
+    <div className="flex min-w-0 items-baseline gap-2.5">
+      {titleEl}
+      {meta}
+    </div>
+  ) : (
+    titleEl
+  );
   const headRow = (
     <div className="flex flex-wrap items-baseline justify-between gap-3">
-      <h2 id={hId} className="text-base font-semibold">
-        {title}
-      </h2>
+      {titleGroup}
       {action}
     </div>
   );
@@ -54,9 +68,7 @@ export function SectionCard({
       {padding === 'none' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 id={hId} className="text-base font-semibold">
-              {title}
-            </h2>
+            {titleGroup}
             {introEl}
           </div>
           {action}
