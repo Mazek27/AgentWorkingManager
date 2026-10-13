@@ -16,6 +16,7 @@ export const NOTIFY_KINDS = [
   'orphaned',
   'agentStale',
   'statusChanged',
+  'due',
 ] as const;
 export const NotifyKindSchema = z.enum(NOTIFY_KINDS);
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
@@ -29,6 +30,7 @@ export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
   orphaned: 'Task orphaned (its agent went stale)',
   agentStale: 'Agent went stale',
   statusChanged: 'Task moved to To do or In progress',
+  due: 'Task due soon or overdue',
 };
 
 interface Rule {
@@ -123,6 +125,22 @@ export const NOTIFY_RULES: readonly Rule[] = [
     when: (h) => h.status === 'todo' || h.status === 'in_progress',
     routerOnly: true,
   },
+  {
+    type: 'task.due_soon',
+    kind: 'due',
+    title: 'Task due soon',
+    plural: (n) => `${n} tasks due soon`,
+    item: taskLine,
+    routerOnly: true,
+  },
+  {
+    type: 'task.overdue',
+    kind: 'due',
+    title: 'Task overdue',
+    plural: (n) => `${n} tasks overdue`,
+    item: taskLine,
+    routerOnly: true,
+  },
 ];
 
 /** Kinds the browser path can produce (`classify`, the bell dialog, legacy push `kinds`): router-only kinds left out. */
@@ -173,7 +191,14 @@ const findRule = (h: ActivityHint, withRouterOnly: boolean) =>
  * The text of the notification for `h` under `rule`, shared by `classify` and `notificationFromActivity`.
  * `h.agentName` is the actor (an agent, or a user's name on the router path); null = no actor line.
  */
-function specFor(rule: Rule, h: ActivityHint, projectId: string, taskId: string | undefined, projectName?: string): NotificationSpec {
+function specFor(
+  rule: Rule,
+  h: ActivityHint,
+  projectId: string,
+  taskId: string | undefined,
+  projectName?: string,
+  dueText?: string,
+): NotificationSpec {
   const actor = h.agentName;
   let main: string;
   let by: string;
@@ -193,6 +218,11 @@ function specFor(rule: Rule, h: ActivityHint, projectId: string, taskId: string 
     case 'task.orphaned':
       main = taskLine(h);
       by = actor ? `${actor} went stale` : '';
+      break;
+    case 'task.due_soon':
+    case 'task.overdue':
+      main = `${taskLine(h)} \u2014 ${dueText ?? (h.type === 'task.overdue' ? 'overdue' : 'due soon')}`;
+      by = '';
       break;
     default:
       main = rule.routerOnly && h.status ? `${taskLine(h)} -> ${STATUS_WORDS[h.status] ?? h.status}` : taskLine(h);
@@ -252,6 +282,7 @@ export const NOTIFY_KIND_META: Record<NotifyKind, NotifyKindMeta> = {
   done: { label: NOTIFY_KIND_LABELS.done, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
   inReview: { label: NOTIFY_KIND_LABELS.inReview, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
   statusChanged: { label: NOTIFY_KIND_LABELS.statusChanged, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
+  due: { label: NOTIFY_KIND_LABELS.due, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
   orphaned: { label: NOTIFY_KIND_LABELS.orphaned, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
   agentRegistered: { label: NOTIFY_KIND_LABELS.agentRegistered, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
   agentStale: { label: NOTIFY_KIND_LABELS.agentStale, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
@@ -463,6 +494,23 @@ export interface NotificationLookup {
 const STATUS_VALUES: readonly string[] = ['todo', 'in_progress', 'in_review', 'done', 'blocked'] satisfies Status[];
 const asStatus = (v: unknown): Status | undefined => (typeof v === 'string' && STATUS_VALUES.includes(v) ? (v as Status) : undefined);
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** `due today` / `due tomorrow` / `due in N days`, or `N day(s) overdue (due YYYY-MM-DD)`, from a due activity payload. */
+function dueText(type: string, payload: Record<string, unknown>): string | undefined {
+  if (type === 'task.due_soon') {
+    const left = typeof payload.daysLeft === 'number' ? payload.daysLeft : undefined;
+    if (left === undefined) return typeof payload.dueDate === 'string' ? `due ${payload.dueDate}` : undefined;
+    return left <= 0 ? 'due today' : left === 1 ? 'due tomorrow' : `due in ${left} days`;
+  }
+  if (type === 'task.overdue') {
+    const over = typeof payload.daysOverdue === 'number' ? payload.daysOverdue : undefined;
+    const date = typeof payload.dueDate === 'string' ? ` (due ${payload.dueDate})` : '';
+    return over === undefined ? `overdue${date}` : `${plural(over, 'day')} overdue${date}`;
+  }
+  return undefined;
+}
+
 /**
  * The router's notification for an activity row, or null when the row does not notify. Same rules and text as
  * `classify` plus the router-only kinds; unlike `classify`, UI changes notify too (the actor line names the agent,
@@ -483,7 +531,7 @@ export function notificationFromActivity(
   if (row.type === 'agent.registered' && lookup.isNew !== undefined) h.isNew = lookup.isNew;
   const rule = findRule(h, true);
   if (!rule) return null;
-  const spec = specFor(rule, h, row.projectId, row.taskId ?? undefined, lookup.projectName);
+  const spec = specFor(rule, h, row.projectId, row.taskId ?? undefined, lookup.projectName, dueText(row.type, row.payload));
   const draft: NotificationDraft = { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url };
   if (to) draft.status = to;
   const toUserId = row.payload.toUserId;

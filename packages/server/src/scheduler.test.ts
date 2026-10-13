@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectDigestJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import { dueNotificationsJob, projectDigestJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
 import type { DigestRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -118,6 +118,22 @@ describe('projectDigestJob', () => {
     runDue.mockReturnValue({ sent: [], skipped: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('dueNotificationsJob', () => {
+  it('runs the scanner at the tick time and logs counts only when something was recorded', () => {
+    const at = new Date('2026-10-13T07:00:00.000Z');
+    const runDue = vi.fn(() => ({ soon: ['t1', 't2'], overdue: ['t3'] }));
+    const log = vi.fn();
+    const job = dueNotificationsJob({ runDue }, { log });
+    expect(job.name).toBe('due-notifications');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] due notifications: 2 due soon, 1 overdue');
+    runDue.mockReturnValue({ soon: [], overdue: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });
 
