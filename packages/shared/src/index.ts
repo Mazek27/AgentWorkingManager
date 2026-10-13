@@ -1998,6 +1998,18 @@ export const InboxSummarySchema = z.object({
 });
 export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 
+/**
+ * `read_messages` result: one page of messages, oldest first (the newest `limit` of what is left to read).
+ * `skipped`: matching messages older than the returned ones (what further pages return). `nextCursor`: pass it as
+ * `cursor` (with the same mode: `since` or not) for the next, older page; null = nothing older is left.
+ */
+export const ReadMessagesResultSchema = z.object({
+  messages: z.array(MessageBriefSchema),
+  skipped: z.number().int(),
+  nextCursor: z.string().nullable(),
+});
+export type ReadMessagesResult = z.infer<typeof ReadMessagesResultSchema>;
+
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
   id: Id,
@@ -4507,11 +4519,20 @@ export const PostMessageInput = z.object({
 });
 export type PostMessageInput = z.infer<typeof PostMessageInput>;
 
-/** `read_messages`: without `since` returns unread and marks them read; with `since` re-reads history. */
+/** Max length of the opaque `read_messages` `cursor`. */
+export const READ_MESSAGES_CURSOR_MAX = 200;
+
+/**
+ * `read_messages`: without `since` returns unread messages and marks them read once the walk reaches the oldest
+ * unread one; with `since` re-reads history (never marks read). Both return the newest `limit` first; `cursor` (the
+ * `nextCursor` of the previous page, same mode) pages backwards to older ones. A malformed cursor, or one of the
+ * other mode, is rejected.
+ */
 export const ReadMessagesInput = z.object({
   agentId: Id,
   since: z.iso.datetime().optional(),
   limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
+  cursor: z.string().min(1).max(READ_MESSAGES_CURSOR_MAX).optional(),
 });
 export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
 
