@@ -38,3 +38,38 @@ describe('PrChips link source', () => {
     expect(manual).not.toContain('Linked by');
   });
 });
+
+describe('PrChips status rows', () => {
+  const NOW = Date.now();
+  const st = (over: Record<string, unknown>) => ({
+    url: URL_A,
+    repo: 'o/r',
+    number: 12,
+    title: 'Twelve',
+    state: 'open',
+    checks: 'failure',
+    mergedAt: null,
+    fetchedAt: new Date(NOW - 180_000).toISOString(),
+    checkedAt: new Date(NOW - 180_000).toISOString(),
+    error: null,
+    ...over,
+  });
+
+  it('puts the PR link, then the State chip with the CI dot, then the muted caption', () => {
+    const html = renderStatic(<PrChips prs={[URL_A]} idPrefix="t" statuses={[st({}) as never]} />);
+    const link = html.indexOf('PR #12');
+    const chip = html.indexOf('aria-label="PR #12 open, checks failed"');
+    const caption = html.indexOf('Checks failed · updated 3m ago');
+    expect(link).toBeGreaterThan(-1);
+    expect(chip).toBeGreaterThan(link);
+    expect(caption).toBeGreaterThan(chip);
+    expect(html).toMatch(/text-red-text[^>]*>Checks failed · updated 3m ago</);
+  });
+
+  it('shows a never-fetched PR as an unknown Data ring with the error as caption', () => {
+    const html = renderStatic(<PrChips prs={[URL_A]} idPrefix="t" statuses={[st({ checkedAt: null, error: 'Pull request not found' }) as never]} />);
+    expect(html).toContain('>unknown</span>');
+    expect(html).toContain('font-mono');
+    expect(html).toMatch(/text-muted[^>]*>Pull request not found</);
+  });
+});
