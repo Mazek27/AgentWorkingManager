@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectsSubline, taskCountsRow } from './projects';
+import { orphanedByProject, projectsSubline, taskCountsRow } from './projects';
 
 describe('projectsSubline', () => {
   it('joins the three counts with middle dots', () => {
@@ -31,5 +31,19 @@ describe('taskCountsRow', () => {
 
   it('is empty without tasks', () => {
     expect(taskCountsRow({ todo: 0, in_progress: 0, blocked: 0, done: 0 })).toEqual([]);
+  });
+});
+
+describe('orphanedByProject', () => {
+  it('counts orphaned open tasks per project and skips the rest', () => {
+    const t = (projectId: string, orphaned: boolean, status: 'todo' | 'in_progress' | 'done' = 'in_progress') => ({
+      projectId,
+      orphaned,
+      status,
+    });
+    const map = orphanedByProject([t('a', true), t('a', true), t('a', false), t('b', true, 'done'), t('c', false)]);
+    expect(map.get('a')).toBe(2);
+    expect(map.has('b')).toBe(false);
+    expect(map.has('c')).toBe(false);
   });
 });
