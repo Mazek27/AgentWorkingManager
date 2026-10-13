@@ -9,11 +9,13 @@ import {
   aheadCount,
   commandGateFindings,
   diffStats,
+  gateCommands,
   gateFindingLines,
   globToRegExp,
   headSha,
   isDirty,
   matchesAny,
+  ranWithOtherCommand,
   resolveGateBase,
   runCommandGate,
   staticGateResults,
@@ -257,6 +259,26 @@ describe('commandGateFindings', () => {
     const c = check();
     c.results[2] = { gate: 'test', status: 'fail', detail: 'exit 1 in 9 s' };
     expect(commandGateFindings(both, c, SHA)).toEqual(['gate test: failed at aaaaaaa: exit 1 in 9 s']);
+  });
+  it('a check recorded with another command → command changed (per gate); without commands → not judged', () => {
+    const commands = { build: 'pnpm build', test: 'pnpm test' };
+    expect(commandGateFindings(both, check({ commands }), SHA)).toEqual([]);
+    expect(commandGateFindings(both, check({ commands: { ...commands, test: 'pnpm test:unit' } }), SHA)).toEqual(['gate test: command changed since the check']);
+    expect(commandGateFindings(both, check({ commands: { build: null, test: null } }), SHA)).toEqual([
+      'gate build: command changed since the check',
+      'gate test: command changed since the check',
+    ]);
+    // a check for another sha is "not run" first
+    expect(commandGateFindings(both, check({ sha: OTHER, commands: { build: 'x', test: 'y' } }), SHA)).toEqual(['gate build: not run for HEAD aaaaaaa', 'gate test: not run for HEAD aaaaaaa']);
+  });
+  it('gateCommands / ranWithOtherCommand', () => {
+    expect(gateCommands(gates({ buildCommand: ' pnpm build ', testCommand: '' }))).toEqual({ build: 'pnpm build', test: null });
+    expect(gateCommands(null)).toEqual({ build: null, test: null });
+    expect(ranWithOtherCommand(null, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ results: [] }, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ commands: { build: ' pnpm build', test: null } }, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ commands: { build: 'make', test: null } }, 'build', 'pnpm build')).toBe(true);
+    expect(ranWithOtherCommand({ commands: { build: 'make', test: null } }, 'test', 'pnpm test')).toBe(true);
   });
   it('a 64-hex (SHA-256) HEAD: fresh when the check has the same id, else not run', () => {
     const sha256 = 'c'.repeat(64);

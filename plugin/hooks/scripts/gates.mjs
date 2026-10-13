@@ -376,6 +376,26 @@ export function staticGateResults(gates, stats) {
   return out;
 }
 
+/** The commands the command gates run with now, `{build, test}` (trimmed; null = off): recorded as `GateCheck.commands`. */
+export function gateCommands(gates) {
+  const out = {};
+  for (const g of GATES) if (g.kind === 'command') out[g.name] = g.command(gates);
+  return out;
+}
+
+/**
+ * True when `gateCheck` recorded the commands it ran with (`commands`) and command gate `name` ran with another one
+ * than `command` (the current one). A check without `commands` (older plugin or server) is not judged.
+ */
+export function ranWithOtherCommand(gateCheck, name, command) {
+  const recorded = gateCheck && gateCheck.commands && typeof gateCheck.commands === 'object' ? gateCheck.commands : null;
+  if (!recorded) return false;
+  return commandOf(recorded[name]) !== command;
+}
+
+/** The detail / finding text of a command gate whose command changed since the check. */
+export const COMMAND_CHANGED = 'command changed since the check';
+
 /** `gate <name>: <detail>` for each failed result. */
 export function gateFindingLines(results) {
   return (Array.isArray(results) ? results : []).filter((r) => r && r.status === 'fail').map((r) => `gate ${r.gate}: ${r.detail}`);
@@ -385,6 +405,7 @@ export function gateFindingLines(results) {
  * Whether the recorded `gateCheck` (Task.gateCheck) covers the command gates for HEAD `sha`: one finding per
  * configured command gate (`buildCommand` / `testCommand` set) that is not fresh and green:
  * - `gate <g>: not run for HEAD <sha7>` (no check, a check for another sha, or no result for that gate)
+ * - `gate <g>: command changed since the check` (the check recorded another `buildCommand` / `testCommand`)
  * - `gate <g>: ran on uncommitted changes` (the check was made on a dirty tree)
  * - `gate <g>: failed at <sha7>: <detail>`
  * A `skip` result (e.g. `gateCommands: false` in .claude/awm.json) is no finding. [] when no command gate is configured.
@@ -400,6 +421,7 @@ export function commandGateFindings(gates, gateCheck, sha) {
     if (g.kind !== 'command' || !g.command(gates)) continue;
     const r = results.find((x) => x && x.gate === g.name);
     if (!r) out.push(`gate ${g.name}: not run for HEAD ${sha7(head)}`);
+    else if (ranWithOtherCommand(gateCheck, g.name, g.command(gates))) out.push(`gate ${g.name}: ${COMMAND_CHANGED}`);
     else if (gateCheck.dirty === true) out.push(`gate ${g.name}: ran on uncommitted changes`);
     else if (r.status === 'fail') out.push(`gate ${g.name}: failed at ${sha7(head)}: ${r.detail ?? ''}`);
   }

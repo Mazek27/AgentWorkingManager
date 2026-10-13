@@ -384,6 +384,20 @@ export type GateResult = z.infer<typeof GateResultSchema>;
 /** A full lowercase commit id: 40 hex (SHA-1) or 64 hex (SHA-256 object format). */
 export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
+/** The command gates (`GateResult.gate` names) with a project command: `build` = `buildCommand`, `test` = `testCommand`. */
+export const GATE_COMMAND_GATES = ['build', 'test'] as const;
+export type GateCommandGate = (typeof GATE_COMMAND_GATES)[number];
+
+/**
+ * The commands a gate check ran with (`GateCheck.commands`): the project's trimmed `buildCommand` / `testCommand` at
+ * check time, null = off. A check run with other commands than the current ones is stale (CONTRACT "Gates").
+ */
+export const GateCommandsSchema = z.object({
+  build: z.string().max(GATE_LIMITS.commandMax).nullable(),
+  test: z.string().max(GATE_LIMITS.commandMax).nullable(),
+});
+export type GateCommands = z.infer<typeof GateCommandsSchema>;
+
 /** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
 export const GateCheckSchema = z.object({
   checkedAt: Timestamp,
@@ -398,8 +412,33 @@ export const GateCheckSchema = z.object({
   /** No result `fail`; computed by the server. */
   ok: z.boolean(),
   results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+  /** The commands the command gates ran with; absent on checks of an older plugin (then not judged). */
+  commands: GateCommandsSchema.optional(),
 });
 export type GateCheck = z.infer<typeof GateCheckSchema>;
+
+/** The project's current command of a command gate (trimmed; null = off). */
+export function gateCommandOf(gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'>, gate: GateCommandGate): string | null {
+  const v = gate === 'build' ? gates.buildCommand : gates.testCommand;
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+}
+
+/**
+ * The command gates whose command changed since `check` ran: configured now (`gates`) and recorded with another
+ * command (or none) in `check.commands`. [] without a check, without `gates`, or for a check without `commands`
+ * (recorded by an older plugin: not judged).
+ */
+export function staleCommandGates(
+  check: Pick<GateCheck, 'commands'> | null | undefined,
+  gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'> | null | undefined,
+): GateCommandGate[] {
+  const recorded = check?.commands;
+  if (!recorded || !gates) return [];
+  return GATE_COMMAND_GATES.filter((g) => {
+    const current = gateCommandOf(gates, g);
+    return current !== null && (recorded[g] ?? null) !== current;
+  });
+}
 
 /**
  * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate

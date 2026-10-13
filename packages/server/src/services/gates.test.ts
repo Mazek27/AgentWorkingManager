@@ -9,6 +9,7 @@ import {
   WEBHOOK_EVENT_TYPES,
   formatGateNote,
   gateSummary,
+  staleCommandGates,
   type GateCheck,
 } from '@awm/shared';
 import { createApp } from '../app.js';
@@ -59,6 +60,21 @@ describe('gate schemas and helpers', () => {
     }
     expect(RecordGateCheckInput.safeParse({ ...base, step: 'deploy', results: [] }).success).toBe(false);
     expect(GateCheckSchema.safeParse({ ...base, checkedAt: 'x', ok: true, results: [] }).success).toBe(true);
+  });
+
+  it('staleCommandGates: a configured command recorded with another (or no) command; legacy checks are not judged', () => {
+    const gates = { buildCommand: 'pnpm build', testCommand: ' pnpm test ' };
+    const commands = { build: 'pnpm build', test: 'pnpm test' };
+    expect(staleCommandGates({ commands }, gates)).toEqual([]);
+    expect(staleCommandGates({ commands: { ...commands, test: 'pnpm test:all' } }, gates)).toEqual(['test']);
+    expect(staleCommandGates({ commands: { build: null, test: null } }, gates)).toEqual(['build', 'test']);
+    // a command switched off since the check is no longer a gate
+    expect(staleCommandGates({ commands }, { buildCommand: null, testCommand: 'pnpm test' })).toEqual([]);
+    expect(staleCommandGates({}, gates)).toEqual([]);
+    expect(staleCommandGates(null, gates)).toEqual([]);
+    expect(staleCommandGates({ commands }, null)).toEqual([]);
+    expect(GateCheckSchema.safeParse({ checkedAt: 'x', step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', ok: true, results: [], commands }).success).toBe(true);
+    expect(RecordGateCheckInput.safeParse({ step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', results: [], commands: { build: 'x' } }).success).toBe(false);
   });
 
   it('gateSummary counts results; null without a check', () => {
@@ -337,11 +353,19 @@ describe('gate check recording', () => {
     expect(svc.noteEntries.list(taskId, {}).entries).toHaveLength(1);
     expect(svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'task.gate_checked')).toHaveLength(1);
 
-    for (const over of [{ sha: 'b'.repeat(40) }, { dirty: true }, { results: [{ gate: 'size', status: 'pass', detail: '3 files, 40 lines' }] }]) {
+    const commands = { build: null, test: 'pnpm test' };
+    for (const over of [
+      { sha: 'b'.repeat(40) },
+      { dirty: true },
+      { results: [{ gate: 'size', status: 'pass', detail: '3 files, 40 lines' }] },
+      { commands },
+      { commands: { ...commands, test: 'pnpm test:all' } },
+    ]) {
       const r = (await (await post(taskId, input(over))).json()) as { unchanged: boolean; noteEntryId: string };
       expect(r.unchanged).toBe(false);
       expect(r.noteEntryId).not.toBe(first.noteEntryId);
     }
+    expect(svc.tasks.mustGet(taskId).gateCheck!.commands).toEqual({ build: null, test: 'pnpm test:all' });
   });
 
   it('puts the note on a subtask; 404 for an unknown subtask, an unknown or a deleted task; 400 for a bad body', async () => {
