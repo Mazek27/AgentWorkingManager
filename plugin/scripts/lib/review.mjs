@@ -19,6 +19,9 @@ const NOTE_MAX = 20000;
 /** Lines this close together in the same file count as the same finding. */
 const LINE_WINDOW = 3;
 const VERDICTS = new Set(['confirmed', 'uncertain', 'rejected']);
+const SEVERITIES = ['low', 'medium', 'high'];
+/** Severity ranks of the review gate (shared REVIEW_SEVERITY_RANK): none < low < medium < high. */
+const SEVERITY_RANK = { none: 0, low: 1, medium: 2, high: 3 };
 const TITLE_RE = /^review: (\S+?)(?::(\d+))? (.+)$/;
 
 /** `text` cut to `max` chars, ending in an ellipsis when it was cut. */
@@ -81,6 +84,33 @@ export function validateFindings(json) {
   return { valid, invalid };
 }
 
+/** The note text of a finding's subtask: `Severity: x` as the first line (when given), then the scenario; '' when neither. */
+export function scenarioNote(f) {
+  const parts = [];
+  if (f.severity) parts.push(`Severity: ${f.severity}`);
+  if (f.scenario) parts.push(f.scenario);
+  return parts.join('\n\n');
+}
+
+/**
+ * The verdict of a review, the same rule as the shared `reviewFindingsSummary` (pinned by a table test): `maxSeverity` is
+ * the highest severity among the CONFIRMED findings (missing severity = medium; `none` without confirmed ones); the
+ * verdict is `fail` when it ranks above `maxFindingsSeverity` (default `low`), else `pass`. Uncertain and rejected
+ * findings never fail. `filed` = the number of review subtasks created by this run.
+ */
+export function computeVerdict(valid, maxFindingsSeverity = 'low', filed = 0) {
+  const counts = { confirmed: 0, uncertain: 0, rejected: 0, filed };
+  let maxSeverity = 'none';
+  for (const f of valid) {
+    counts[f.verdict]++;
+    if (f.verdict !== 'confirmed') continue;
+    const sev = f.severity ?? 'medium';
+    if (SEVERITY_RANK[sev] > SEVERITY_RANK[maxSeverity]) maxSeverity = sev;
+  }
+  const max = Object.hasOwn(SEVERITY_RANK, maxFindingsSeverity) ? maxFindingsSeverity : 'low';
+  return { verdict: SEVERITY_RANK[maxSeverity] > SEVERITY_RANK[max] ? 'fail' : 'pass', counts, maxSeverity };
+}
+
 /** An error message for a bad finding, else the normalized finding. */
 function checkFinding(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return 'finding must be an object';
@@ -93,7 +123,9 @@ function checkFinding(item) {
   if (item.scenario != null && (typeof item.scenario !== 'string' || item.scenario.length > SCENARIO_MAX)) {
     return `scenario must be a string of at most ${SCENARIO_MAX} characters`;
   }
+  if (item.severity != null && !SEVERITIES.includes(item.severity)) return 'severity must be low, medium or high';
   const out = { file: normFile(item.file.trim()), summary: item.summary.trim(), verdict: item.verdict };
+  if (item.severity != null) out.severity = item.severity;
   if (item.line != null) out.line = item.line;
   if (item.scenario != null) out.scenario = item.scenario;
   return out;
@@ -150,9 +182,9 @@ export function planApply(findings, subtasks) {
     if (hit) {
       skipped.push({ title, existingTitle: hit.title, existingStatus: hit.status });
       const hasNotes = typeof hit.notes === 'string' && hit.notes.trim() !== '';
-      if (f.scenario && hit.id && !hasNotes && !attached.has(hit.id) && isSameFinding(eff, hit.parsed)) {
+      if (scenarioNote(f) && hit.id && !hasNotes && !attached.has(hit.id) && isSameFinding(eff, hit.parsed)) {
         attached.add(hit.id);
-        attach.push({ subtaskId: hit.id, text: f.scenario });
+        attach.push({ subtaskId: hit.id, text: scenarioNote(f) });
       }
       continue;
     }

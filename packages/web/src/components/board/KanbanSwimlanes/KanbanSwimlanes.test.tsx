@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BoardGrouping, CustomField, Status, TaskWithCounts } from '@awm/shared';
+import type { BoardGrouping, CustomField, Status, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { collapsedLanesKey } from '@/lib/tasks/collapsedLanes';
 import { renderStatic } from '@/test/renderStatic';
@@ -61,11 +61,12 @@ const sev = {
   ],
 } as unknown as CustomField;
 
-const render = (group: BoardGrouping) =>
+const render = (group: BoardGrouping, workerRuns?: ReadonlyMap<string, WorkerCurrentRun>) =>
   renderStatic(
     <KanbanBoard
       projectId="p1"
       tasks={tasks}
+      workerRuns={workerRuns}
       disabled={false}
       statuses={statuses}
       group={group}
@@ -198,6 +199,36 @@ describe('KanbanSwimlanes', () => {
     expect(unassigned).not.toContain('Task t2');
     expect(rowOf(html, 'worker-1 (1)')).toContain('Task t1');
   });
+
+  it('shows the worker phase chip under a card with an open worker run, in every row of that card', () => {
+    const run: WorkerCurrentRun = {
+      id: 'r1',
+      agentId: 'a1',
+      projectId: 'p1',
+      taskId: 't1',
+      attempt: 1,
+      phase: 'gates',
+      phaseAt: new Date().toISOString(),
+      lastOutputAt: null,
+      branch: null,
+      worktree: null,
+      sessionId: null,
+      prUrl: null,
+      outcome: null,
+      error: null,
+      escalated: false,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      taskTitle: 'Task t1',
+    };
+    const html = render('label', new Map([['t1', run]]));
+    for (const row of ['bug (2)', 'ui (1)']) {
+      expect(rowOf(html, row)).toContain('data-worker-run="r1"');
+      expect(rowOf(html, row)).toContain('data-phase="gates"');
+    }
+    expect(html.split('data-worker-run=').length - 1).toBe(2);
+    expect(render('label')).not.toContain('data-worker-run');
+  });
 });
 
 describe('swimlane drops', () => {
@@ -217,6 +248,21 @@ describe('swimlane drops', () => {
     expect(dropFor('field:fSev', card, 'cell:done:field.fSev:oLo', ctx)).toEqual({ patch: { status: 'done', fieldValues: { fSev: 'oLo' } } });
     expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:none', ctx)).toEqual({ refuse: 'Severity is required' });
     expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:oHi', ctx)).toBeNull();
+  });
+
+  it('sprint rows: sets sprintId (Backlog = null), refuses a completed sprint; applyDrop follows the patch', () => {
+    const card = active(task('t9', { sprintId: 'sa' }), 'sprint:sa', 'sa');
+    const ctx = {
+      sprints: [
+        { id: 'sa', name: 'S1', state: 'active' as const, startDate: '2026-09-01' },
+        { id: 'sc', name: 'S0', state: 'completed' as const, startDate: '2026-08-01' },
+      ],
+    };
+    expect(dropFor('sprint', card, 'cell:todo:sprint:none', ctx)).toEqual({ patch: { sprintId: null } });
+    expect(dropFor('sprint', card, 'cell:todo:sprint:sc', ctx)).toEqual({ refuse: 'Sprint S0 is completed' });
+    expect(applyDrop(card.task, { sprintId: null }, []).sprintId).toBeNull();
+    expect(applyDrop(card.task, { sprintId: 'sc' }, []).sprintId).toBe('sc');
+    expect(applyDrop(card.task, { status: 'done' }, []).sprintId).toBe('sa');
   });
 
   it('applies a pending field drop to the task fields (null removes the value)', () => {

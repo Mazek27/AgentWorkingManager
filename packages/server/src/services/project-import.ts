@@ -24,9 +24,11 @@ import {
   type FieldType,
   type FieldValue,
   COMMENT_BODY_MAX,
+  CRITERION_TEXT_MAX,
   DOCUMENT_MAX_BYTES,
   DocumentName,
   IMPORT_MAX_TASKS,
+  MAX_CRITERIA_PER_TASK,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
   MAX_SPRINTS_PER_PROJECT,
@@ -264,6 +266,7 @@ export function createProjectImportService(
         t.milestone = t.milestone.trim() === '' ? null : cut(t.milestone.trim(), IMPORT_LIMITS.milestoneName);
       }
       cleanSubtasks(t, warnAt);
+      cleanCriteria(t, warnAt);
       cleanLinks(t, warnAt);
       cleanDocuments(t, warnAt);
       if (t.summary !== null) {
@@ -642,6 +645,7 @@ export function createProjectImportService(
       notes: task.notes,
       summary: task.summary,
       subtasks: task.subtasks.map((s) => ({ status: s.status, notes: s.notes, files: s.files, commits: s.commits })),
+      criteria: task.criteria,
       noteEntries: task.noteEntries,
       links: task.links,
       documents: task.documents,
@@ -664,6 +668,7 @@ export function createProjectImportService(
     // Fields the file marks archived are archived only now: an archived field accepts no values.
     for (const f of createdFields) if (f.archive) deps.fields.update(f.field.id, { archived: true }, actor);
     const subtasks = plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0);
+    const criteria = plan.tasks.reduce((n, p) => n + p.task.criteria.length, 0);
     const fileName = req.options?.fileName;
     deps.activity.record({
       projectId,
@@ -674,6 +679,7 @@ export function createProjectImportService(
         ...(fileName ? { fileName } : {}),
         tasks: created.length,
         subtasks,
+        ...(criteria > 0 ? { criteria } : {}),
         labelsCreated: createdLabels.length,
         milestonesCreated: createdMilestones.length,
         ...(createdFields.length > 0 ? { fieldsCreated: createdFields.length } : {}),
@@ -841,6 +847,34 @@ function cleanSubtasks(t: DraftTask, warnAt: (row: number, message: string) => v
       const subtaskIndex = e.subtaskIndex === undefined ? undefined : indexMap.get(e.subtaskIndex);
       return { body: cut(e.body, IMPORT_LIMITS.noteEntry), author: e.author, ...(subtaskIndex !== undefined ? { subtaskIndex } : {}) };
     });
+}
+
+/** Acceptance criteria within the limits: empty ones dropped, long ones cut, over the cap the rest is dropped (warnings). */
+function cleanCriteria(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const out: DraftTask['criteria'] = [];
+  let empty = 0;
+  let cutN = 0;
+  let over = 0;
+  for (const c of t.criteria) {
+    let text = c.text.trim();
+    if (text === '') {
+      empty++;
+      continue;
+    }
+    if (out.length >= MAX_CRITERIA_PER_TASK) {
+      over++;
+      continue;
+    }
+    if (text.length > CRITERION_TEXT_MAX) {
+      text = cut(text, CRITERION_TEXT_MAX).trim();
+      cutN++;
+    }
+    out.push({ text, done: c.done });
+  }
+  if (empty > 0) warnAt(t.row, `${empty} empty ${empty === 1 ? 'criterion' : 'criteria'} dropped`);
+  if (cutN > 0) warnAt(t.row, `${plural(cutN, 'criterion text')} cut to ${CRITERION_TEXT_MAX} characters`);
+  if (over > 0) warnAt(t.row, `More than ${MAX_CRITERIA_PER_TASK} criteria: only the first ${MAX_CRITERIA_PER_TASK} kept`);
+  t.criteria = out;
 }
 
 /** Task links: invalid commit SHAs / PR URLs dropped with a warning, lists capped. */

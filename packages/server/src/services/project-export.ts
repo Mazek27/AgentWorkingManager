@@ -24,6 +24,7 @@ import {
   noteEntries,
   subtasks,
   taskComments,
+  taskCriteria,
   taskDependencies,
   taskDocuments,
   taskFieldValues,
@@ -94,6 +95,8 @@ export interface ExportTaskSource {
     files: string[];
     commits: string[];
   }>;
+  /** Acceptance criteria in position order. */
+  criteria?: Array<{ text: string; done: boolean }>;
   /** Custom field values by field name (portable form); set (possibly `{}`) only when the project has fields. */
   fields?: Record<string, FieldValue>;
   /** Name of the task's sprint (null = backlog); set only when the project has sprints. */
@@ -147,6 +150,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
       files: s.files,
       commits: s.commits,
     })),
+    criteria: (src.criteria ?? []).map((c) => ({ text: c.text, done: c.done })),
     ...(src.fields ? { fields: src.fields } : {}),
     ...(src.sprint !== undefined ? { sprint: src.sprint } : {}),
     ...(src.documents ? { documents: src.documents } : {}),
@@ -181,6 +185,8 @@ export const EXPORT_CSV_COLUMNS = [
   'key',
   'parent',
   'due_date',
+  // Acceptance criteria: `[x] text; [ ] text` (joinList escaping), appended after the base columns.
+  'criteria',
 ] as const;
 
 /** Extra CSV columns a ticket appends after the base ones (`exportCsvHeader` / `exportCsvRow`). */
@@ -223,6 +229,7 @@ export function exportCsvRow(t: ExportTask, extras: ExportCsvExtras = {}): strin
     g(t.key ?? ''),
     g(t.parentRef ?? ''),
     t.dueDate ?? '',
+    list((t.criteria ?? []).map((c) => `[${c.done ? 'x' : ' '}] ${c.text}`)),
     // Appended columns, same order as `exportCsvHeader`: sprint, then custom fields.
     ...(extras.sprint ? [g(t.sprint ?? '')] : []),
     ...(extras.fieldNames ?? []).map((name) => fieldCell(t.fields?.[name])),
@@ -411,6 +418,18 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       commentMap.set(c.taskId, l);
     }
 
+    const criteriaMap = new Map<string, Array<{ text: string; done: boolean }>>();
+    for (const c of db
+      .select({ taskId: taskCriteria.taskId, text: taskCriteria.text, done: taskCriteria.done })
+      .from(taskCriteria)
+      .where(inArray(taskCriteria.taskId, ids))
+      .orderBy(asc(taskCriteria.position), asc(taskCriteria.createdAt), asc(taskCriteria.id))
+      .all()) {
+      const l = criteriaMap.get(c.taskId);
+      if (l) l.push({ text: c.text, done: c.done });
+      else criteriaMap.set(c.taskId, [{ text: c.text, done: c.done }]);
+    }
+
     const entryMap = new Map<string, ExportTaskSource['noteEntries']>();
     for (const e of db
       .select({
@@ -520,6 +539,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         noteEntries: entryMap.get(r.id) ?? [],
         comments: commentMap.get(r.id) ?? [],
         subtasks: subMap.get(r.id) ?? [],
+        criteria: criteriaMap.get(r.id) ?? [],
         ...(defs.length > 0 ? { fields: namedFieldValues(defs, valueMap.get(r.id)) } : {}),
         ...(sprintNames ? { sprint: (r.sprintId && sprintNames.get(r.sprintId)) || null } : {}),
         ...(opts.documents ? { documents: docMap.get(r.id) ?? [] } : {}),
