@@ -1,7 +1,7 @@
 // SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
 // /api/agents/register; older servers: leave it to the model), then inject the project's notes and accepted decisions (short form),
 // open AWM tasks (and the ones in review), its task template and label names, its Definition of Done, the review gate line,
-// the project gates line, the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
+// the project gates line, a warning on `awm init --hooks` entries with an outdated timeout, the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
 // version check (awm-update), and the project's gate settings (`gates`) for push-gate's fallback.
 import {
@@ -13,6 +13,7 @@ import {
   api,
   controlLine,
   heartbeatControl,
+  initHookTimeoutLine,
   isStale,
   baseUrl,
   DOC_SCRIPT_PATH,
@@ -310,6 +311,8 @@ await main(async (input) => {
   if (review) lines.push(review);
   const gatesInfo = gatesLine(gates, { taskId: state.taskId, agentId, script: GATE_SCRIPT_PATH });
   if (gatesInfo) lines.push(gatesInfo);
+  const initTimeouts = initHookTimeoutLine(cwd);
+  if (initTimeouts) lines.push(initTimeouts);
   const settingsWarn = settingsWarnings(cwd);
   if (settingsWarn.length > 0) lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));

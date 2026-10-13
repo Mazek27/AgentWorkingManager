@@ -1,6 +1,8 @@
 // Unit tests for plugin/hooks/scripts/gates.mjs: globs, static gates, freshness, the command runner and the git
 // helpers (on a temporary repository).
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   FULL_SHA_RE,
@@ -20,6 +22,7 @@ import {
   runCommandGate,
   staticGateResults,
 } from '../hooks/scripts/gates.mjs';
+import { initHookTimeoutLine, lowInitHookTimeouts } from '../hooks/scripts/lib.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 
 // The defaults of @awm/shared DEFAULT_PROJECT_GATES (gates off).
@@ -476,5 +479,58 @@ describe.skipIf(!HAS_GIT)('git helpers (temporary repository)', () => {
     expect(() => aheadCount(repo.repo, 'nope')).toThrow(GitError);
     expect(() => headSha(repo.base)).toThrow(GitError);
     expect(() => isDirty(repo.base)).toThrow(GitError);
+  });
+});
+
+describe('awm init --hooks timeouts below the plugin hooks.json (push-gate 5 s -> 10 s)', () => {
+  const template = {
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs"', timeout: 10 }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"', timeout: 5 }] }],
+    },
+  };
+  const initCmd = (script) => `node "/home/u/awm/plugin/hooks/scripts/${script}" --awm-source=init`;
+  const local = (pushTimeout) => ({
+    permissions: { allow: [] },
+    hooks: {
+      PreToolUse: [
+        { matcher: 'Bash', hooks: [{ type: 'command', command: initCmd('push-gate.mjs'), ...(pushTimeout === undefined ? {} : { timeout: pushTimeout }) }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/x/hooks/scripts/push-gate.mjs"', timeout: 1 }] }, // foreign: no marker
+      ],
+      Stop: [{ hooks: [{ type: 'command', command: initCmd('stop-reminder.mjs'), timeout: 5 }] }],
+    },
+  });
+
+  it('lists only marker entries with a timeout below the template one', () => {
+    expect(lowInitHookTimeouts(local(5), template)).toEqual([{ script: 'push-gate.mjs', timeout: 5, expected: 10 }]);
+    expect(lowInitHookTimeouts(local(10), template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(30), template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(undefined), template)).toEqual([]); // Claude Code's 60 s default
+    expect(lowInitHookTimeouts({}, template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(5), null)).toEqual([]);
+    expect(lowInitHookTimeouts('junk', 'junk')).toEqual([]);
+  });
+
+  it('initHookTimeoutLine reads <cwd>/.claude/settings.local.json against <root>/hooks/hooks.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'awm-init-timeouts-'));
+    try {
+      const cwd = join(dir, 'repo');
+      const root = join(dir, 'plugin');
+      mkdirSync(join(cwd, '.claude'), { recursive: true });
+      mkdirSync(join(root, 'hooks'), { recursive: true });
+      writeFileSync(join(root, 'hooks', 'hooks.json'), JSON.stringify(template));
+      expect(initHookTimeoutLine(cwd, root)).toBe(''); // no settings.local.json
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), `\uFEFF${JSON.stringify(local(5))}`);
+      const line = initHookTimeoutLine(cwd, root);
+      expect(line).toContain('push-gate.mjs 5 s (needs 10 s)');
+      expect(line).toContain('run `awm init`');
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify(local(10)));
+      expect(initHookTimeoutLine(cwd, root)).toBe('');
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), '{ broken');
+      expect(initHookTimeoutLine(cwd, root)).toBe('');
+      expect(initHookTimeoutLine('', root)).toBe('');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
