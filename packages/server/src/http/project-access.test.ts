@@ -152,6 +152,8 @@ describe('REST enforcement', () => {
     expect(await notFound(`/api/projects/${s.p.id}`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/projects/${s.p.id}/tasks`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/tasks/${s.task.id}`)).toBe(`Task not found: ${s.task.id}`);
+    const key = `${services.projects.get(s.p.id)!.key}-${services.tasks.get(s.task.id)!.number}`;
+    expect(await notFound(`/api/tasks/${key}`)).toBe(`Task not found: ${key}`);
     expect(await notFound(`/api/tasks/${s.task.id}`, 'PATCH', { title: 'x' })).toBe(`Task not found: ${s.task.id}`);
     expect(await notFound(`/api/subtasks/${s.subtaskId}`, 'PATCH', { title: 'x' })).toBe(`Subtask not found: ${s.subtaskId}`);
     expect(await notFound(`/api/questions/${s.question.id}/answer`, 'POST', { answer: 'pg' })).toBe(

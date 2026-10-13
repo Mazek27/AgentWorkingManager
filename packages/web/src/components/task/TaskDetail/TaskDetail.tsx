@@ -60,7 +60,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             { label: project.data?.name ?? 'Project', to: boardHref },
             { label: 'Board', to: boardHref },
             ...(task.ancestors ?? []).map((a) => ({ label: truncate(a.title, 24), to: taskPath(task.projectId, a.id), tip: a.title })),
-            { label: shortId(task.id), mono: true, tip: task.id },
+            { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
         {!readOnly && !editingHeader && (

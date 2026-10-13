@@ -40,6 +40,22 @@ describe('taskFilters: paged list', () => {
   });
 });
 
+describe('taskFilters: group', () => {
+  it('group is a URL view option, never sent to the API and not an active filter', () => {
+    expect(parseFilters(new URLSearchParams('')).group).toBe('none');
+    expect(parseFilters(new URLSearchParams('group=bogus')).group).toBe('none');
+    const f = parseFilters(new URLSearchParams('group=priority&status=todo'));
+    expect(f.group).toBe('priority');
+    expect(toSearchParams({ ...EMPTY_FILTERS, group: 'label' }).toString()).toBe('group=label');
+    expect(toSearchParams(EMPTY_FILTERS, new URLSearchParams('group=agent&tab=x')).toString()).toBe('tab=x');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, group: 'agent' })).toBe(false);
+    expect(toApiQuery({ ...EMPTY_FILTERS, group: 'agent' })).toBeUndefined();
+    expect(toPageFilter(f)).toEqual({ status: ['todo'] });
+    expect(clearFiltersPatch()).not.toHaveProperty('group');
+    expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe('group=agent');
+  });
+});
+
 describe('taskFilters: priority and sort', () => {
   it('round-trips the priority list (OR) through the URL and the API query; unknown values are ignored', () => {
     const f = parseFilters(new URLSearchParams('priority=p0,p9,p1,p0'));

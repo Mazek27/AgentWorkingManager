@@ -136,6 +136,10 @@ describe('access service', () => {
       expect(() => svc.access.assertProject('unknown')).toThrow(NotFoundError);
     });
     expect(svc.access.projectOf('subtask', subtaskId)).toBe(project.id);
+    // A task key (`KEY-N`, any case) resolves like the id.
+    const key = `${svc.projects.get(project.id)!.key}-${svc.tasks.get(task.id)!.number}`;
+    expect(svc.access.projectOf('task', key.toLowerCase())).toBe(project.id);
+    runAsUser(asUser(outsider), () => expect(() => svc.access.assertResource('task', key)).toThrow(`Task not found: ${key}`));
     expect(svc.access.projectOf('project', project.id)).toBe(project.id);
     expect(svc.access.projectOf('label', 'x')).toBeNull();
   });

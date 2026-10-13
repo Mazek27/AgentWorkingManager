@@ -25,6 +25,8 @@ import { parseBody, parseQuery } from '../validate.js';
 
 export function taskRoutes(s: Services) {
   const app = new Hono();
+  /** The `:id` path param as a task id: a task key (`AWM-12`, any case) resolves to its id (CONTRACT "Task keys"). */
+  const taskId = (c: Context) => s.tasks.resolveRef(c.req.param('id') ?? '');
 
   app.post('/', async (c) => {
     // The body may not assign an agent (UI); only a verified x-awm-agent-id header assigns the task to that agent.
@@ -40,24 +42,24 @@ export function taskRoutes(s: Services) {
    */
   app.get('/:id', (c) => {
     const { includeDeleted, activityLimit } = parseQuery(c, GetTaskQuery);
-    return c.json(s.tasks.mustGet(c.req.param('id'), { includeDeleted, activityLimit }));
+    return c.json(s.tasks.mustGet(taskId(c), { includeDeleted, activityLimit }));
   });
 
   /** The task's activity, newest first, paged with `before` (CONTRACT "Pagination"); 404 unknown task. */
   app.get('/:id/activity', (c) => {
     const query = parseQuery(c, TaskActivityQuerySchema);
-    return c.json(s.tasks.activity(c.req.param('id'), query));
+    return c.json(s.tasks.activity(taskId(c), query));
   });
 
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateTaskInput);
-    return c.json(s.tasks.update(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.tasks.update(taskId(c), input, actorFrom(c, s)));
   });
 
   /** Reorders (and with `status` re-statuses) the task; CONTRACT "Reordering". */
   app.post('/:id/move', async (c) => {
     const input = await parseBody(c, MoveTaskInput);
-    return c.json(s.tasks.move(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.tasks.move(taskId(c), input, actorFrom(c, s)));
   });
 
   /**
@@ -69,7 +71,7 @@ export function taskRoutes(s: Services) {
   app.post('/:id/claim', (c) => {
     const agentId = actorFrom(c, s)?.agentId;
     if (!agentId) return noAgent(c);
-    const detail = s.tasks.claim(c.req.param('id'), agentId);
+    const detail = s.tasks.claim(taskId(c), agentId);
     // Computed after the claim committed: the WIP limit only warns, it never blocks (CONTRACT "Priority and WIP limit").
     const wipWarning = s.tasks.wipWarning(agentId);
     const result: ClaimTaskResult = wipWarning ? { ...detail, wipWarning } : detail;
@@ -81,7 +83,7 @@ export function taskRoutes(s: Services) {
     if (!agentId) return noAgent(c);
     // The body is optional (`{note?}`); without a content type it is treated as `{}`.
     const input = c.req.header('content-type') ? await parseBody(c, ReleaseTaskBody) : {};
-    const id = c.req.param('id');
+    const id = taskId(c);
     s.tasks.release(id, agentId, input.note);
     return c.json(s.tasks.mustGet(id));
   });
@@ -92,65 +94,65 @@ export function taskRoutes(s: Services) {
    */
   app.post('/:id/return', async (c) => {
     const input = await parseBody(c, ReturnTaskInput);
-    return c.json(s.tasks.returnFromReview(c.req.param('id'), input, actorFrom(c, s)));
+    return c.json(s.tasks.returnFromReview(taskId(c), input, actorFrom(c, s)));
   });
 
   /** Moves the task to the trash (CONTRACT "Soft delete"); 404 when unknown or already deleted. */
   app.delete('/:id', (c) => {
-    s.tasks.delete(c.req.param('id'), actorFrom(c, s));
+    s.tasks.delete(taskId(c), actorFrom(c, s));
     return c.body(null, 204);
   });
 
   /** Copies the task as a new `todo` task (CONTRACT "Cloning"); 201 with the copy's TaskDetail. Body optional. */
   app.post('/:id/clone', async (c) => {
     const input = c.req.header('content-type') ? await parseBody(c, CloneTaskInput) : {};
-    return c.json(s.tasks.clone(c.req.param('id'), input, actorFrom(c, s)), 201);
+    return c.json(s.tasks.clone(taskId(c), input, actorFrom(c, s)), 201);
   });
 
   /** Restores a deleted task (no body); 404 unknown / purged, 409 not deleted. */
-  app.post('/:id/restore', (c) => c.json(s.tasks.restore(c.req.param('id'), actorFrom(c, s))));
+  app.post('/:id/restore', (c) => c.json(s.tasks.restore(taskId(c), actorFrom(c, s))));
 
   app.post('/:id/subtasks', async (c) => {
     const input = await parseBody(c, AddSubtasksInput);
-    return c.json(s.subtasks.add(c.req.param('id'), input, actorFrom(c, s)), 201);
+    return c.json(s.subtasks.add(taskId(c), input, actorFrom(c, s)), 201);
   });
 
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
-    return c.json(s.subtasks.sync(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+    return c.json(s.subtasks.sync(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
-    return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+    return c.json(s.tasks.addNote(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
   app.get('/:id/note-versions', (c) => {
     const { subtaskId } = parseQuery(c, ListNoteVersionsQuery);
-    return c.json(s.noteVersions.list(c.req.param('id'), subtaskId));
+    return c.json(s.noteVersions.list(taskId(c), subtaskId));
   });
 
   /** Note entries of the task, newest first (`?subtaskId=&before=&limit=`); CONTRACT "Note entries". */
-  app.get('/:id/note-entries', (c) => c.json(s.noteEntries.list(c.req.param('id'), parseQuery(c, ListNoteEntriesQuery))));
+  app.get('/:id/note-entries', (c) => c.json(s.noteEntries.list(taskId(c), parseQuery(c, ListNoteEntriesQuery))));
 
   /** Document metas of the task, or of one subtask with `?subtaskId=`; CONTRACT "Documents". */
   app.get('/:id/documents', (c) => {
     const { subtaskId } = parseQuery(c, ListDocumentsQuery);
-    return c.json(s.documents.list(c.req.param('id'), subtaskId));
+    return c.json(s.documents.list(taskId(c), subtaskId));
   });
 
   /** Attaches a Markdown document: 201 for a new document or version, 200 with `unchanged: true` for identical content. */
   app.post('/:id/documents', async (c) => {
     const input = await parseBody(c, AttachDocumentInput);
-    const result = s.documents.attach(c.req.param('id'), input, actorFrom(c, s));
+    const result = s.documents.attach(taskId(c), input, actorFrom(c, s));
     return c.json(result, result.unchanged ? 200 : 201);
   });
 
   /** Appends linked files/commits to the task or one of its subtasks; returns the TaskDetail. */
   app.post('/:id/links', async (c) => {
     const input = await parseBody(c, AddLinksInput);
-    const id = c.req.param('id');
+    const id = taskId(c);
     s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c) });
     return c.json(s.tasks.mustGet(id));
 

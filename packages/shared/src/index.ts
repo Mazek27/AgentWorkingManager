@@ -280,8 +280,88 @@ export const PROJECT_VISIBILITIES = ['open', 'restricted'] as const;
 export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
 export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
 
+// ---------------------------------------------------------------------------
+// Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
+// ---------------------------------------------------------------------------
+
+/** Project key: 2-10 upper-case letters/digits, starting with a letter. Unique board-wide (case-insensitive). */
+export const PROJECT_KEY_RE = /^[A-Z][A-Z0-9]{1,9}$/;
+
+/** Project key input: trimmed and upper-cased, then checked against `PROJECT_KEY_RE`. */
+export const ProjectKeySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(PROJECT_KEY_RE, 'Project key must be 2-10 letters/digits starting with a letter');
+
+/** A whole string is a task key `KEY-N` (case-insensitive; N is 1-9 digits without a leading zero). */
+export const TASK_KEY_RE = /^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$/i;
+
+/**
+ * Source of the free-text task key matcher (find keys inside branch names, commit messages, PR titles). Exported as
+ * a string so dependency-free copies (the plugin scripts) can pin it; build a fresh `RegExp(src, 'g')` per use.
+ */
+export const TASK_KEY_IN_TEXT_SOURCE = '(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]{0,8})(?![A-Za-z0-9])';
+
+/** Parses a whole task key reference (`AWM-12`, `awm-12`; surrounding whitespace ignored). Anything else is null. */
+export function parseTaskKey(ref: string): { projectKey: string; number: number } | null {
+  const m = TASK_KEY_RE.exec(ref.trim());
+  if (!m) return null;
+  return { projectKey: m[1]!.toUpperCase(), number: Number(m[2]) };
+}
+
+/** `AWM`, 12 -> `AWM-12`. */
+export function formatTaskKey(projectKey: string, number: number): string {
+  return `${projectKey}-${number}`;
+}
+
+/**
+ * Task keys mentioned in free text (case-insensitive, normalised to upper case), unique, in order of first
+ * appearance. `feat/awm-12-x`, `AWM-12: fix` and `[AWM-12]` match; `AWM-12x`, `AWM-012` and `1AWM-12` do not
+ * (`fooAWM-12` matches as `FOOAWM-12`: a key prefix is any 2-10 letters/digits, so callers resolve each match).
+ */
+export function findTaskKeys(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(new RegExp(TASK_KEY_IN_TEXT_SOURCE, 'g'))) {
+    const key = formatTaskKey(m[1]!.toUpperCase(), Number(m[2]));
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
+/**
+ * Derives a project key from its name; always matches `PROJECT_KEY_RE` and is not in `taken` (compared
+ * case-insensitively). Words are split on non-alphanumerics and camelCase boundaries (diacritics dropped).
+ * Several words: their initials (max 5); one word: its first 3 characters. A key not starting with a letter gets a
+ * `P` prefix, one shorter than 2 characters is padded with `X`, an empty name gives `PX`. A collision appends
+ * 2, 3, ... (the base is trimmed so the key stays at most 10 characters).
+ */
+export function deriveProjectKey(name: string, taken: Iterable<string>): string {
+  const used = new Set<string>();
+  for (const t of taken) used.add(t.toUpperCase());
+  const ascii = name.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const words = ascii
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  let base = words.length > 1 ? words.slice(0, 5).map((w) => w[0]).join('') : (words[0] ?? '').slice(0, 3);
+  base = base.toUpperCase();
+  if (base === '') base = 'PX';
+  if (!/^[A-Z]/.test(base)) base = `P${base}`;
+  if (base.length < 2) base += 'X';
+  let key = base;
+  for (let n = 2; used.has(key); n++) {
+    const suffix = String(n);
+    key = base.slice(0, 10 - suffix.length) + suffix;
+  }
+  return key;
+}
+
 export const ProjectSchema = z.object({
   id: Id,
+  /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
+  key: z.string().nullish(),
   name: z.string().min(1),
   /** Primary checkout path (absolute); null = unknown. */
   rootPath: z.string().nullable(),
@@ -452,6 +532,8 @@ export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
+  /** Per-project task number (`12` in `AWM-12`), never reused; absent/null from a server without task keys. */
+  number: z.number().int().positive().nullish(),
   title: z.string().min(1),
   description: z.string().nullable(),
   status: StatusSchema,
@@ -566,8 +648,13 @@ export const VIEW_QUERY_KEYS = [
   'parent',
   'epic',
   'sort',
+  'group',
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
+/** Board swimlane grouping, stored in a view's query as `group`; `none` is the default and never stored. */
+export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
+export const BoardGroupSchema = z.enum(BOARD_GROUPS);
+export type BoardGroup = z.infer<typeof BoardGroupSchema>;
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;
@@ -625,6 +712,8 @@ export const MAX_TASK_DEPTH = 5;
  * `hasNotes` and the derived list fields.
  */
 export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
+  /** Task key (`AWM-12`): project key + number; absent/null while the task has no number yet. */
+  key: z.string().nullish(),
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
   subtaskCounts: SubtaskCountsSchema,
@@ -839,6 +928,8 @@ export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
   id: Id,
+  /** Task key (`AWM-12`), when the task has one. */
+  key: z.string().nullish(),
   title: z.string(),
   status: StatusSchema,
 });
@@ -1596,6 +1687,8 @@ export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
+  /** Project key; derived from the name when omitted. */
+  key: ProjectKeySchema.optional(),
   rootPath: z.string().max(1000).optional(),
   repoUrl: RepoUrl.optional(),
   githubRepo: GithubRepoSchema.optional(),
@@ -1605,6 +1698,8 @@ export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
 
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(200).optional(),
+  /** New project key (changes every task key of the project). */
+  key: ProjectKeySchema.optional(),
   rootPath: z.string().max(1000).nullable().optional(),
   /** REPLACES the other checkout paths (CONTRACT "Root paths"); `[]` clears. Blank entries and `rootPath` are dropped. */
   rootPaths: z.array(z.string().max(1000)).max(ROOT_PATHS_MAX).optional(),
@@ -2107,6 +2202,8 @@ export const CreatedTaskRefSchema = z.object({
   /** The item's `key`, when it had one. */
   key: z.string().optional(),
   id: Id,
+  /** The created task's key (`AWM-12`, CONTRACT "Task keys"); `key` above is the batch-local item key. */
+  taskKey: z.string().nullish(),
   title: z.string(),
   status: StatusSchema,
   position: z.number().int(),
@@ -3972,6 +4069,8 @@ export const SearchHitSchema = z.object({
   /** The task the hit belongs to (itself for `task` / `handoff`); null for `message` / `project_notes`. */
   taskId: z.string().nullable(),
   taskTitle: z.string().nullable(),
+  /** Key (`AWM-12`) of the task the hit belongs to; absent/null when it has none. */
+  taskKey: z.string().nullish(),
   taskStatus: StatusSchema.nullable(),
   /** The task is archived (old done work). */
   archived: z.boolean(),
