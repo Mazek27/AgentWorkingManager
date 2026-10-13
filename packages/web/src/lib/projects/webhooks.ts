@@ -286,6 +286,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.role_changed': 'agent roles',
   'project.notes_updated': 'project notes',
   'project.updated': 'project edits',
+  'project.imported': 'imports',
   'decision.proposed': 'proposed decisions',
   'decision.accepted': 'accepted decisions',
   'decision.rejected': 'rejected decisions',
