@@ -17,6 +17,7 @@ const project: Project = {
   definitionOfDone: [],
   reviewRequired: false,
   gates: DEFAULT_PROJECT_GATES,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },

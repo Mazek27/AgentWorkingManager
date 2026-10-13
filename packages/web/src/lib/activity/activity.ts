@@ -216,6 +216,13 @@ function describe(a: Activity): string {
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
       return describeLinks(p);
+    case 'pr.linked': {
+      const n = Number(p.number);
+      const key = str(p.matchedKey);
+      const where = str(p.matchedIn);
+      const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
+      return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;

@@ -24,6 +24,11 @@ export function githubRoutes(s: Services) {
     return c.json(await s.github.importIssues(c.req.param('id'), input, actorFrom(c, s)));
   });
 
+  /** Manual PR sync: re-reads the whole PR list (no ETag), links PRs whose branch / title carries a task key. */
+  app.post('/projects/:id/prs/sync', async (c) => {
+    return c.json(await s.prKeySync.syncProject(c.req.param('id'), actorFrom(c, s), { conditional: false }));
+  });
+
   app.post('/tasks/:id/github/export', async (c) => {
     return c.json(await s.github.exportTask(s.tasks.resolveRef(c.req.param('id')), actorFrom(c, s)), 201);
   });
