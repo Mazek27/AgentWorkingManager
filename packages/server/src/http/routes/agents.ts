@@ -9,7 +9,7 @@ export function agentRoutes(s: Services) {
   /** Removed agents (CONTRACT "Agent cleanup") only with `?includeRemoved=true`. */
   app.get('/', (c) => {
     const { includeRemoved } = parseQuery(c, ListAgentsQuery);
-    return c.json(s.agents.list(undefined, { includeRemoved }));
+    return c.json(s.access.filterVisible(s.agents.list(undefined, { includeRemoved })));
   });
   /** Register (plugin hooks): same input and result as the MCP register_agent tool; idempotent per name+project. */
   app.post('/register', async (c) => {
