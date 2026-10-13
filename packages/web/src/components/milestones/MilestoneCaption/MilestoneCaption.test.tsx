@@ -29,9 +29,9 @@ describe('MilestoneCaption', () => {
     expect(html).toContain('shadow-[inset_0_0_0_1px_var(--color-line-input)]');
   });
 
-  it('adds "N days of data" while the forecast is uncertain', () => {
+  it('adds "less than 3 days of data" while the forecast is uncertain', () => {
     const html = renderStatic(<MilestoneCaption milestone={milestone()} forecast={forecast({ uncertain: true })} />);
-    expect(html).toContain('3 days of data');
+    expect(html).toContain('less than 3 days of data');
   });
 
   it('omits the blocked chip at 0 and the ETA without a forecast yet', () => {

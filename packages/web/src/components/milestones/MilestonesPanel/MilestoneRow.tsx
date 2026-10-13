@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import type { MilestoneWithCounts } from '@awm/shared';
-import { useMilestoneForecast } from '@/api/queries';
+import type { MilestonePageItem } from '@awm/shared';
 import { Icon } from '@/components/ui/Icon';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
@@ -23,13 +22,13 @@ export function MilestoneRow({
   defaultOpen = false,
 }: {
   projectId: string;
-  milestone: MilestoneWithCounts;
+  milestone: MilestonePageItem;
   onEdit: () => void;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const { total, done } = m.taskCounts;
-  const { data: forecast } = useMilestoneForecast(projectId, m.id, m.dueDate !== null && done < total);
+  const { total } = m.taskCounts;
+  const forecast = m.forecast;
   return (
     <li className="flex flex-col gap-2 px-5 py-3.5">
       <div className="flex items-center gap-2">

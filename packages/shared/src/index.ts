@@ -4031,8 +4031,14 @@ export const MilestonesPageQuerySchema = z.object({
 export type MilestonesPageQuery = z.output<typeof MilestonesPageQuerySchema>;
 
 /** One page of milestones in `GET /milestones` order; `total` = all milestones of the project. */
+export const MilestonePageItemSchema = MilestoneWithCountsSchema.extend({
+  /** ETA / risk; null without a due date or open work. Optional for older servers. */
+  forecast: MilestoneForecastSummarySchema.nullable().optional(),
+});
+export type MilestonePageItem = z.infer<typeof MilestonePageItemSchema>;
+
 export const MilestonesPageSchema = z.object({
-  items: z.array(MilestoneWithCountsSchema),
+  items: z.array(MilestonePageItemSchema),
   total: z.number().int(),
 });
 export type MilestonesPage = z.infer<typeof MilestonesPageSchema>;
