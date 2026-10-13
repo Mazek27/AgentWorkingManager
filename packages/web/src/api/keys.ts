@@ -90,6 +90,12 @@ export const keys = {
   digestNotice: (id: string) => ['project', id, 'digest-notice'] as const,
   /** One Markdown digest preview (`search` = its query string); not SSE-invalidated, fetched while the dialog is open. */
   digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
+  /** Prefix of every board review query of a project (`review.changed` invalidates it). */
+  review: (projectId: string) => ['review', projectId] as const,
+  /** Live board review report (`GET /api/projects/:id/review`): child of review(projectId). */
+  reviewReport: (projectId: string) => ['review', projectId, 'report'] as const,
+  /** The project's review settings + last result (`GET /api/projects/:id/review-settings`): child of review(projectId). */
+  reviewSettings: (projectId: string) => ['review', projectId, 'settings'] as const,
   /** Prefix of every changelog preview of a project. */
   changelog: (projectId: string) => ['changelog', projectId] as const,
   /** One changelog preview (`search` = its query string): child of changelog(projectId). */

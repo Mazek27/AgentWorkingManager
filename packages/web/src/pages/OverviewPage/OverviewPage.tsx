@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { OVERVIEW_GROUPS } from '@awm/shared';
-import { useOverview, useQuestionsAcross } from '@/api/queries';
+import { useOverview, useProjects, useQuestionsAcross } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AgentsAside } from '@/components/overview/AgentsAside';
 import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
+import { ReviewCard } from '@/components/overview/ReviewCard';
 import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
@@ -16,11 +17,13 @@ import { currentTaskByAgent, groupOverviewTasks, overviewTileCounts, visibleAgen
 /**
  * Cross-project dashboard: four stat tiles, then the tasks that need the human / are blocked / are in progress as
  * row lists, with the agents aside (spec 3.3). The quoted question of a needs-input row comes from the open
- * questions across projects (`useQuestionsAcross`), indexed by task.
+ * questions across projects (`useQuestionsAcross`), indexed by task. Below the milestones at risk, each project with
+ * board review findings gets a `ReviewCard`.
  */
 export function OverviewPage() {
   const { data, isPending, error } = useOverview();
   const open = useQuestionsAcross('open');
+  const projects = useProjects();
   const now = useTick();
   // The stat tiles link to `#blocked` / `#progress`; a hash change alone does not scroll in the SPA.
   useScrollToHash(data !== undefined);
@@ -44,6 +47,10 @@ export function OverviewPage() {
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
           <MilestonesAtRisk milestones={data.atRiskMilestones} />
+          {/* The overview is cross-project: one live board review card per project (hidden when it has no findings). */}
+          {(projects.data ?? []).map((p) => (
+            <ReviewCard key={p.id} projectId={p.id} projectName={p.name} />
+          ))}
           {data.tasks.length === 0 ? (
             <EmptyState title="All quiet" description="No task needs input, is blocked or is in progress." />
           ) : (

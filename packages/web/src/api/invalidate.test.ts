@@ -132,6 +132,16 @@ describe('invalidateForEvent: webhooks', () => {
   });
 });
 
+describe('invalidateForEvent: board review', () => {
+  it('review.changed refreshes the report and the settings of that project only', () => {
+    expect(invalidatedBy({ type: 'review.changed', projectId: 'p' })).toEqual([['review', 'p']]);
+    expect(keys.reviewReport('p')).toEqual(['review', 'p', 'report']);
+    expect(keys.reviewSettings('p')).toEqual(['review', 'p', 'settings']);
+    expect(keys.reviewReport('p').slice(0, 2)).toEqual([...keys.review('p')]);
+    expect(keys.reviewSettings('p').slice(0, 2)).toEqual([...keys.review('p')]);
+  });
+});
+
 describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAgents)', () => {
   it('question.changed and task.changed refresh every per-project question list and the project counts', () => {
     for (const type of ['question.changed', 'task.changed'] as const) {
