@@ -14,6 +14,7 @@ import { Tip } from '@/components/ui/Tooltip';
 import type { DotTone } from '@/lib/common/tones';
 import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Brand } from '@/components/shell/Brand';
+import { cn } from '@/lib/utils';
 
 /** A project row of the sidebar: the name and whether it has open questions (purple dot). */
 export interface SidebarProject {
@@ -54,10 +55,13 @@ export const LIVE_STATUS_UI: Record<LiveStatus, { tone: DotTone; label: string }
   closed: { tone: 'offline', label: 'Offline' },
 };
 
-/** A row link of the sidebar (`aria-current` on the active one). */
+/** Sidebar row metrics (V02 `.ni`): 6px / 10px padding and a 10px icon gap, so a row is 32px tall. */
+const ROW = 'gap-2.5 py-1.5';
+
+/** A row link of the sidebar (`aria-current` on the active one): content packs left, a `flex-1` spacer pushes counters right. */
 function NavLink({ to, active, className, children }: { to: string; active: boolean; className?: string; children: ReactNode }) {
   return (
-    <Link to={to} className={navItemVariants({ active, className })} aria-current={active ? 'page' : undefined}>
+    <Link to={to} className={navItemVariants({ active, className: cn(ROW, 'justify-start', className) })} aria-current={active ? 'page' : undefined}>
       {children}
     </Link>
   );
@@ -74,7 +78,7 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
   return (
     <nav aria-label={label} className="flex h-full flex-col gap-6 px-3.5 py-5" onClick={onNavigate ? (e) => { if ((e.target as HTMLElement).closest('a')) onNavigate(); } : undefined}>
       <Tip content="Agent Working Manager">
-        <Link to="/" className="px-2 text-fg">
+        <Link to="/" className="px-1.5 text-fg">
           <Brand />
         </Link>
       </Tip>
@@ -124,7 +128,7 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
               <Tip content={p.name}>
                 <Link
                   to={`/projects/${encodeURIComponent(p.id)}`}
-                  className={navItemVariants({ active: p.id === activeProjectId })}
+                  className={navItemVariants({ active: p.id === activeProjectId, className: ROW })}
                   aria-current={p.id === activeProjectId ? 'page' : undefined}
                 >
                   <span className="truncate">{p.name}</span>
@@ -138,7 +142,7 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
                     <li key={v.id}>
                       <Link
                         to={v.href}
-                        className={navItemVariants({ active: v.active, className: 'min-h-6 py-1 text-[13px]' })}
+                        className={navItemVariants({ active: v.active, className: 'min-h-6 px-2 py-1 text-[13px]' })}
                         aria-current={v.active ? 'true' : undefined}
                       >
                         <span className="truncate">{v.label}</span>
@@ -151,24 +155,27 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
             </li>
           ))}
         </ul>
-        <Link to="/?new=1" className={navItemVariants({ className: 'text-muted hover:text-fg' })}>
+        <Link to="/?new=1" className={navItemVariants({ className: cn(ROW, 'text-muted hover:text-fg') })}>
           + New project
         </Link>
       </div>
 
-      {account && <div className="mt-auto">{account}</div>}
-      <div className={account ? 'flex items-center justify-between gap-2 px-2.5' : 'mt-auto flex items-center justify-between gap-2 px-2.5'}>
-        <Tip content={`Live updates: ${live.label}`}>
-          <span className="inline-flex items-center gap-2 text-xs text-muted">
-            <Dot tone={live.tone} />
-            {live.label}
-          </span>
-        </Tip>
-        {controls && (
-          <span className="flex items-center gap-1.5 [&_button]:size-6 [&_button]:border [&_button]:border-line-input [&_button]:bg-surface">
-            {controls}
-          </span>
-        )}
+      {/* Account caption + live-updates row: one bottom group, 10px apart (V02 footer). */}
+      <div className="mt-auto flex flex-col gap-2.5">
+        {account}
+        <div className="flex items-center justify-between gap-2 px-2.5">
+          <Tip content={`Live updates: ${live.label}`}>
+            <span className="inline-flex items-center gap-2 text-xs text-muted">
+              <Dot tone={live.tone} />
+              {live.label}
+            </span>
+          </Tip>
+          {controls && (
+            <span className="flex items-center gap-1.5 [&_button]:size-6 [&_button]:border [&_button]:border-line-input [&_button]:bg-surface">
+              {controls}
+            </span>
+          )}
+        </div>
       </div>
     </nav>
   );
