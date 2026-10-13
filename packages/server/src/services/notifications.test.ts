@@ -121,9 +121,23 @@ describe('notification router: resolution', () => {
     runAsUser(ola, () => svc.watchers.watch(task.id));
     opened.sqlite
       .prepare("INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, '*', ?, 'x')")
-      .run(ola.id, JSON.stringify({ kinds: { future: { channels: ['inApp'] }, blocked: { channels: ['email', 'push'] } } }));
+      .run(ola.id, JSON.stringify({ kinds: { future: { channels: ['inApp'] }, blocked: { channels: ['sms', 'push'] } } }));
     expect(svc.notifications.resolve(event(project.id, task.id))).toMatchObject([{ userId: ola.id, channels: ['push'] }]);
     expect(svc.notifications.getSettings(ola.id).global).toEqual({ kinds: { blocked: { channels: ['push'] } } });
+  });
+
+  it('projectDigest: nobody by default, only the email channel of opted-in users (stored other channels dropped)', () => {
+    const { project, ola, bo } = setup();
+    const digest = event(project.id, null, { kind: 'projectDigest' });
+    expect(svc.notifications.resolve(digest)).toEqual([]);
+    opened.sqlite
+      .prepare("INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, '*', ?, 'x')")
+      .run(ola.id, JSON.stringify({ kinds: { projectDigest: { channels: ['inApp', 'email', 'push'] } } }));
+    opened.sqlite
+      .prepare("INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, '*', ?, 'x')")
+      .run(bo.id, JSON.stringify({ kinds: { projectDigest: { channels: ['inApp'] } } }));
+    expect(svc.notifications.resolve(digest)).toEqual([{ userId: ola.id, userName: 'Ola', reason: 'subscribed', channels: ['email'] }]);
+    expect(svc.notifications.getSettings(ola.id).global).toEqual({ kinds: { projectDigest: { channels: ['email'] } } });
   });
 });
 

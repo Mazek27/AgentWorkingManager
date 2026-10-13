@@ -66,6 +66,10 @@ describe('/api/me notifications', () => {
     expect(put.status).toBe(200);
     expect((await put.json()).global).toEqual({ kinds: { done: { channels: ['inApp'], scope: 'all' } } });
     expect((await req(app, '/api/me/notification-settings', { method: 'PUT', body: { kinds: { done: { channels: ['fax'] } } }, token: viewer.token })).status).toBe(400);
+    // projectDigest only allows the email channel.
+    const digestIn = { kinds: { projectDigest: { channels: ['inApp'] } } };
+    expect((await req(app, '/api/me/notification-settings', { method: 'PUT', body: digestIn, token: viewer.token })).status).toBe(400);
+    expect((await req(app, `/api/me/notification-settings/projects/${project.id}`, { method: 'PUT', body: digestIn, token: viewer.token })).status).toBe(400);
 
     const override = await req(app, `/api/me/notification-settings/projects/${project.id}`, { method: 'PUT', body: { kinds: {}, muted: true }, token: viewer.token });
     expect((await override.json()).projects).toEqual([{ projectId: project.id, override: { kinds: {}, muted: true } }]);
