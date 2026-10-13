@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { TIMELINE_MAX_WINDOW_MS } from '@awm/shared';
 import {
+  BAR_TONE_CLASSES,
+  BAR_TONE_LABELS,
+  DEFAULT_TIMELINE_RANGE,
+  LANE_STATE_WORD,
   TIMELINE_RANGES,
   axisTicks,
+  barLabel,
   barLayout,
+  barTone,
   chartWindow,
   laneKey,
+  laneState,
   laneSummary,
   parseTimelineRange,
+  rangeFromMs,
   sessionLabel,
   sessionSubline,
   sessionTaskNotes,
@@ -24,21 +32,37 @@ const HOUR = 60 * MIN;
 const local = (h: number, m = 0, day = 15) => new Date(2026, 0, day, h, m).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
 
-describe('parseTimelineRange / timelineSearch', () => {
-  it('falls back to 24h and sends only from', () => {
-    expect(TIMELINE_RANGES.map((r) => r.id)).toEqual(['6h', '24h', '7d', '30d']);
-    expect(parseTimelineRange('6h')).toBe('6h');
+describe('parseTimelineRange / rangeFromMs / timelineSearch', () => {
+  it('offers Today/3d/7d/30d and falls back to today (also for the retired 6h / 24h)', () => {
+    expect(TIMELINE_RANGES.map((r) => r.id)).toEqual(['today', '3d', '7d', '30d']);
+    expect(TIMELINE_RANGES.map((r) => r.label)).toEqual(['Today', '3d', '7d', '30d']);
+    expect(TIMELINE_RANGES.map((r) => r.tip)).toEqual(['Since midnight', 'Last 3 days', 'Last 7 days', 'Last 30 days']);
+    expect(DEFAULT_TIMELINE_RANGE).toBe('today');
+    expect(parseTimelineRange('3d')).toBe('3d');
     expect(parseTimelineRange('30d')).toBe('30d');
-    expect(parseTimelineRange('1h')).toBe('24h');
-    expect(parseTimelineRange('bogus')).toBe('24h');
-    expect(parseTimelineRange(null)).toBe('24h');
+    expect(parseTimelineRange('6h')).toBe('today');
+    expect(parseTimelineRange('24h')).toBe('today');
+    expect(parseTimelineRange('bogus')).toBe('today');
+    expect(parseTimelineRange(null)).toBe('today');
+  });
+
+  it('starts today at local midnight and the others a fixed length before now', () => {
+    const now = local(14, 30);
+    expect(rangeFromMs('today', now)).toBe(local(0));
+    expect(rangeFromMs('today', local(0))).toBe(local(0));
+    expect(rangeFromMs('3d', now)).toBe(now - 3 * 24 * HOUR);
+    expect(rangeFromMs('30d', now)).toBe(now - 30 * 24 * HOUR);
+  });
+
+  it('sends only from', () => {
     const now = Date.parse('2026-01-31T12:00:00.000Z');
-    expect(timelineSearch('6h', now)).toBe('?from=2026-01-31T06%3A00%3A00.000Z');
+    expect(timelineSearch('7d', now)).toBe('?from=2026-01-24T12%3A00%3A00.000Z');
     expect(timelineSearch('30d', now)).toBe('?from=2026-01-01T12%3A00%3A00.000Z');
+    expect(timelineSearch('today', local(14, 30))).toBe(`?${new URLSearchParams({ from: iso(local(0)) })}`);
   });
 
   it('keeps every range under the server cap (to = server now, which is at most seconds after from was computed)', () => {
-    for (const r of TIMELINE_RANGES) expect(r.ms + 60_000).toBeLessThanOrEqual(TIMELINE_MAX_WINDOW_MS);
+    for (const r of TIMELINE_RANGES) expect((r.ms ?? 24 * HOUR) + 60_000).toBeLessThanOrEqual(TIMELINE_MAX_WINDOW_MS);
   });
 });
 
@@ -71,13 +95,16 @@ describe('chartWindow', () => {
 });
 
 describe('axisTicks', () => {
-  it('picks the step from the window length', () => {
+  it('picks the smallest whole-hour / whole-day step giving at most ~10 labels', () => {
     expect(tickStep(HOUR)).toBe(HOUR);
-    expect(tickStep(6 * HOUR)).toBe(HOUR);
+    expect(tickStep(8 * HOUR)).toBe(HOUR);
+    expect(tickStep(10 * HOUR)).toBe(HOUR);
+    expect(tickStep(17 * HOUR)).toBe(2 * HOUR);
     expect(tickStep(24 * HOUR)).toBe(3 * HOUR);
+    expect(tickStep(3 * 24 * HOUR)).toBe(24 * HOUR);
     expect(tickStep(7 * 24 * HOUR)).toBe(24 * HOUR);
     expect(tickStep(30 * 24 * HOUR)).toBe(5 * 24 * HOUR);
-    expect(tickStep(31 * 24 * HOUR)).toBe(5 * 24 * HOUR);
+    expect(tickStep(365 * 24 * HOUR)).toBe(7 * 24 * HOUR);
   });
 
   it('aligns ticks to local clock multiples and labels midnight with the day', () => {
@@ -85,9 +112,17 @@ describe('axisTicks', () => {
     expect(ticks.map((t) => t.label)).toEqual(['11:00', '12:00', '13:00', '14:00']);
     expect(ticks[0]!.left).toBeCloseTo((55 / 240) * 100, 5);
 
+    // Today at 17:20: a 2-hour step from midnight.
+    const today = axisTicks(local(0), local(17, 20));
+    expect(today.map((t) => t.label)).toEqual(['Thu 15', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00']);
+    expect(today[0]!.left).toBe(0);
+
     const day = axisTicks(local(20), local(20, 0, 16));
     expect(day.map((t) => t.label)).toEqual(['21:00', 'Fri 16', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']);
     expect(day.every((t) => t.left >= 0 && t.left <= 100)).toBe(true);
+
+    const three = axisTicks(local(12, 0, 12), local(12, 0, 15));
+    expect(three.map((t) => t.label)).toEqual(['Tue 13', 'Wed 14', 'Thu 15']);
 
     const week = axisTicks(local(12, 0, 10), local(12, 0, 17));
     expect(week).toHaveLength(7);
@@ -181,5 +216,83 @@ describe('sessionLabel', () => {
     expect(sessionLabel('bob', { ...s, end: s.start, eventCount: 1 }, local(15))).toBe('bob, 14:02-14:02 (<1m), 1 event');
     expect(sessionLabel('carol', { ...s, open: true }, local(15))).toBe('carol, 14:02-now (58m), 12 events');
     expect(formatClock(local(9, 7))).toBe('09:07');
+  });
+});
+
+describe('laneState', () => {
+  const now = local(15);
+  it('is ui for the UI lane, else the agent state', () => {
+    expect(laneState({ agentId: null, lastSeenAt: null, staleAt: null }, now)).toBe('ui');
+    expect(laneState({ agentId: 'a', lastSeenAt: iso(now - MIN), staleAt: null }, now)).toBe('live');
+    expect(laneState({ agentId: 'a', lastSeenAt: iso(now - 2 * HOUR), staleAt: null }, now)).toBe('idle');
+    expect(laneState({ agentId: 'a', lastSeenAt: null, staleAt: null }, now)).toBe('idle');
+    expect(laneState({ agentId: 'a', lastSeenAt: null, staleAt: iso(now - HOUR) }, now)).toBe('stale');
+    expect(laneState({ agentId: 'a', lastSeenAt: iso(now - MIN), staleAt: iso(now - MIN) }, now)).toBe('stale');
+    expect(LANE_STATE_WORD).toEqual({ live: 'Live', idle: 'Idle', stale: 'Stale', ui: 'UI edits' });
+  });
+});
+
+describe('barLabel', () => {
+  const s = { start: iso(local(12)), end: iso(local(14, 14)), open: false, taskIds: ['t2', 't1'] };
+  const keys = new Map([
+    ['t1', 'AWM-276'],
+    ['t2', 'AWM-277'],
+  ]);
+  it('shows the most recent task key and the compact duration', () => {
+    expect(barLabel(s, keys, local(15))).toBe('AWM-277 · 2h14');
+    expect(barLabel({ ...s, open: true, end: iso(local(12, 30)) }, keys, local(12, 45))).toBe('AWM-277 · 45m');
+  });
+  it('shows only the duration without a task or a known key', () => {
+    expect(barLabel({ ...s, taskIds: [] }, keys, local(15))).toBe('2h14');
+    expect(barLabel({ ...s, taskIds: ['gone'] }, keys, local(15))).toBe('2h14');
+    expect(barLabel({ ...s, end: s.start, taskIds: [] }, keys, local(15))).toBe('<1m');
+  });
+});
+
+describe('barTone', () => {
+  const now = local(15);
+  const s = { start: iso(local(12)), end: iso(local(13)), open: false };
+  const marker = (h: number, kind: 'done' | 'blocked' | 'question' | 'in_review', taskId: string | null = 't1') => ({
+    at: iso(local(h, 30)),
+    kind,
+    taskId,
+    subtaskId: null,
+  });
+  const lane = (markers: ReturnType<typeof marker>[], extra: Partial<{ agentId: string | null; staleAt: string | null }> = {}) => ({
+    agentId: 'a',
+    lastSeenAt: iso(now - MIN),
+    staleAt: null,
+    markers,
+    ...extra,
+  });
+
+  it('is ui on the UI lane and progress while open', () => {
+    expect(barTone(lane([marker(12, 'done')], { agentId: null }), s, now)).toBe('ui');
+    expect(barTone(lane([marker(12, 'done')]), { ...s, open: true }, now)).toBe('progress');
+  });
+
+  it('takes the highest-ranked marker inside the session', () => {
+    expect(barTone(lane([marker(12, 'question'), marker(12, 'done')]), s, now)).toBe('done');
+    expect(barTone(lane([marker(12, 'in_review')]), s, now)).toBe('done');
+    expect(barTone(lane([marker(12, 'question'), marker(12, 'blocked')]), s, now)).toBe('blocked');
+    expect(barTone(lane([marker(12, 'question', null)]), s, now)).toBe('waiting');
+    // Markers outside the session do not count.
+    expect(barTone(lane([marker(11, 'done'), marker(13, 'blocked')]), s, now)).toBe('progress');
+  });
+
+  it('falls back to blocked on a stale lane, else progress', () => {
+    expect(barTone(lane([], { staleAt: iso(now - HOUR) }), s, now)).toBe('blocked');
+    expect(barTone(lane([]), s, now)).toBe('progress');
+  });
+
+  it('has classes and legend labels for every tone', () => {
+    expect(Object.keys(BAR_TONE_CLASSES).sort()).toEqual(Object.keys(BAR_TONE_LABELS).sort());
+    expect(BAR_TONE_LABELS).toEqual({
+      progress: 'In progress',
+      done: 'Done',
+      waiting: 'Waiting on human',
+      blocked: 'Blocked',
+      ui: 'UI edits',
+    });
   });
 });
