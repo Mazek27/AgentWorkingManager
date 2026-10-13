@@ -238,3 +238,13 @@ describe('describeActivity (project access)', () => {
     expect(describeActivity(row('project.visibility_changed', { from: 'restricted', to: 'open' }))).toBe('made the project open');
   });
 });
+
+describe('describeActivity (invites)', () => {
+  it('describes invites and accepted invites', () => {
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'viewer', email: 'ola@example.com' }))).toBe(
+      'invited ola@example.com as viewer',
+    );
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'member', email: null }))).toBe('invited someone as member');
+    expect(describeActivity(row('invite.accepted', { inviteId: 'i', userId: 'u', userName: 'Ola' }))).toBe('Ola accepted the invite');
+  });
+});
