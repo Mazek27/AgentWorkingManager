@@ -110,10 +110,10 @@ test('plain --dry-run never touches the llm service', { skip }, () => {
 const compose = readFileSync(join(root, 'docker-compose.yml'), 'utf8');
 const llmBlock = (compose.match(/^ {2}llm:\n((?: {4}.*\n|\s*\n|(?: {2,}#.*\n))*)/m) ?? [])[1] ?? '';
 
-test('docker-compose.yml defines llm in the gpu profile, GPU reserved, no host port', () => {
+test('docker-compose.yml defines llm in the gpu profile on the nvidia runtime, no host port', () => {
   assert.ok(llmBlock, 'llm service not found');
   assert.match(llmBlock, /profiles:\s*\["gpu"\]/);
-  assert.match(llmBlock, /driver:\s*nvidia/);
+  assert.match(llmBlock, /runtime:\s*nvidia/);
   assert.doesNotMatch(llmBlock, /^\s*ports:/m);
   assert.ok(compose.includes('name: ${AWM_LLM_VOLUME:-agentworkingmanager_llm-models}'));
 });

@@ -62,7 +62,7 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 
 An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.
 
-Requirements: an nvidia driver and nvidia-container-toolkit. After installing the toolkit, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart docker. `deploy.mjs --llm` checks that the `nvidia` runtime is available and stops with a message if it is not.
+Requirements: an nvidia driver and nvidia-container-toolkit (the service uses `runtime: nvidia`, which also works where the toolkit runs in CDI mode and the `--gpus` / compose device reservation path fails). After installing the toolkit, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart docker. `deploy.mjs --llm` checks that the `nvidia` runtime is available and stops with a message if it is not.
 
 ```bash
 node scripts/deploy.mjs --llm              # builds awm-llm:local (deploy/Dockerfile.llm), starts only `llm`

@@ -56,16 +56,12 @@ services:
     environment:
       AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
       OLLAMA_HOST: 0.0.0.0:11434
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
       OLLAMA_KEEP_ALIVE: ${AWM_LLM_KEEP_ALIVE:-30m}   # keep the embedding model loaded between requests
     volumes:
       - llm-models:/root/.ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+    runtime: nvidia   # GPU via the nvidia runtime; the `deploy...devices` reservation fails on hosts whose toolkit runs in cdi mode
     restart: unless-stopped
     healthcheck:   # server up only; the model download is checked by deploy.mjs (the image has no curl)
       test: ["CMD", "ollama", "list"]
