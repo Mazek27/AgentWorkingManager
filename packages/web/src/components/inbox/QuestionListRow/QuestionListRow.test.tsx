@@ -28,7 +28,7 @@ const q = {
 } as QuestionWithProject;
 
 const render = (askerState: 'live' | 'idle' | 'stale' | null) =>
-  renderStatic(<QuestionListRow question={q} href="/inbox?question=q1" selected={false} taskTitle="Import labels" askerState={askerState} now={NOW} />);
+  renderStatic(<QuestionListRow question={q} href="/inbox?question=q1" selected={false} task={{ key: 'AWM-12', title: 'Import labels' }} askerState={askerState} now={NOW} />);
 
 describe('QuestionListRow', () => {
   it('puts the asker state dot before the name, no chips while the asker is live', () => {
@@ -36,6 +36,14 @@ describe('QuestionListRow', () => {
     expect(html.indexOf('aria-label="Live"')).toBeLessThan(html.indexOf('worktree-ui'));
     expect(html).not.toContain('agent idle');
     expect(html).not.toContain('agent stale');
+  });
+
+  it('line 1 says asked <age>; line 3 has the mono task key before the title and the project', () => {
+    const html = render('live');
+    expect(html).toContain('asked');
+    expect(html).toMatch(/font-mono[^>]*>AWM-12<[^]*Import labels/);
+    expect(html).toContain('AWM');
+    expect(html).toContain('text-[13.5px]');
   });
 
   it('idle asker: amber Alert chip with the pause icon', () => {

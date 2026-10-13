@@ -2,15 +2,30 @@ import { Link } from 'react-router';
 import type { OverviewTask } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { LiveDot } from '@/components/common/LiveDot';
 import { selectedRowClass } from '@/components/ui/Card';
+import type { AgentState } from '@/lib/agents/agents';
 import { cn } from '@/lib/utils';
 
 /**
- * One row of the Inbox "To review" tab (a `Link` to its `?tab=review&task=` deep link, CONTRACT "Review gate"):
- * `project · agent` + compact age since the task went into review (its `updatedAt`), then the task title (600) and
- * its subtask progress. The selected row is white with the inset accent bar and `aria-current`.
+ * One row of the Inbox "To review" tab (a `Link` to its `?tab=review&task=` deep link, CONTRACT "Review gate"), same
+ * grammar as the question row. Line 1: agent state dot (when known), bold agent name, "in review <age>" (the task's
+ * `updatedAt`). Line 2: the task title (600). Line 3: mono task key, subtask progress `done/total` and the project name.
+ * The selected row is white with the inset accent bar and `aria-current`.
  */
-export function ReviewTaskRow({ task, href, selected, now }: { task: OverviewTask; href: string; selected: boolean; now: number }) {
+export function ReviewTaskRow({
+  task,
+  href,
+  selected,
+  now,
+  agentState = null,
+}: {
+  task: OverviewTask;
+  href: string;
+  selected: boolean;
+  now: number;
+  agentState?: AgentState | null;
+}) {
   const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const c = task.subtaskCounts;
   return (
@@ -21,18 +36,23 @@ export function ReviewTaskRow({ task, href, selected, now }: { task: OverviewTas
       aria-current={selected ? 'true' : undefined}
       className={cn('flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface', selected && ['bg-surface', selectedRowClass])}
     >
-      <span className="flex justify-between gap-2 text-xs text-muted">
-        <span className="truncate">
-          {task.projectName} · {task.assignedAgent?.name ?? 'unassigned'}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        {agentState && <LiveDot state={agentState} />}
+        <span className="min-w-0 truncate font-bold text-fg">{task.assignedAgent?.name ?? 'unassigned'}</span>
+        <span className="shrink-0">
+          in review <RelativeTime iso={task.updatedAt} now={now} format="compact" />
         </span>
-        <RelativeTime iso={task.updatedAt} now={now} format="compact" className="shrink-0" />
       </span>
-      <span className="break-words font-semibold">{task.title}</span>
-      {c.total > 0 && (
-        <span className="text-[13px] text-fg-body">
-          {c.done}/{c.total} subtasks done
-        </span>
-      )}
+      <span className="break-words text-[13.5px] font-semibold">{task.title}</span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fg-body">
+        {task.key && <span className="shrink-0 font-mono text-xs text-muted">{task.key}</span>}
+        {c.total > 0 && (
+          <span>
+            {c.done}/{c.total} subtasks done
+          </span>
+        )}
+        <span className="text-xs text-muted">{task.projectName}</span>
+      </span>
     </Link>
   );
 }
