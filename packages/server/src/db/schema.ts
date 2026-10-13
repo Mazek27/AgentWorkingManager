@@ -20,12 +20,14 @@ import {
   SPRINT_STATES,
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
+  WATCH_SOURCES,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Effort,
   type Estimate,
   type FieldOption,
+  type NotificationReason,
   type NotifyKind,
   type SprintCompletedStats,
   type Status,
@@ -287,6 +289,29 @@ export const users = sqliteTable(
     deactivatedAt: text('deactivated_at'),
   },
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
+);
+
+/**
+ * Invite links (CONTRACT "Invites"): single-use, expiring; only the sha256 hex of the token is stored (rotated by
+ * resend). The status (pending | accepted | revoked | expired) is derived at read. `projectIds` has no FK: a deleted
+ * project is skipped on accept. `createdBy` null = the anonymous local owner or the CLI.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull(),
+    projectIds: text('project_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    email: text('email'),
+    createdBy: text('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    usedByUserId: text('used_by_user_id').references(() => users.id),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [uniqueIndex('invites_token_hash_uq').on(t.tokenHash)],
 );
 
 /** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
@@ -704,6 +729,8 @@ export const webhooks = sqliteTable(
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
     disabledReason: text('disabled_reason'),
+    /** Owner of a personal webhook (only that user's routed notifications, stored with `events []`); null = project webhook. */
+    userId: text('user_id').references(() => users.id),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -763,6 +790,75 @@ export const pushSubscriptions = sqliteTable(
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
   },
   (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpoint)],
+);
+
+/**
+ * Task watchers (CONTRACT "Watchers and notifications"): users only. An explicit Unwatch keeps the row with
+ * `unwatched_at` set, so auto-watch never adds the user again; active watchers have `unwatched_at` null.
+ */
+export const taskWatchers = sqliteTable(
+  'task_watchers',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    projectId: text('project_id').notNull(),
+    source: text('source', { enum: WATCH_SOURCES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    unwatchedAt: text('unwatched_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.userId] }),
+    index('task_watchers_user_idx').on(t.userId),
+    check('task_watchers_source_check', sql`${t.source} IN ('manual','creator','answer','asked')`),
+  ],
+);
+
+/**
+ * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
+ * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).
+ */
+export const userNotificationSettings = sqliteTable(
+  'user_notification_settings',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    scope: text('scope').notNull(),
+    settings: text('settings', { mode: 'json' }).$type<unknown>().notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.scope] })],
+);
+
+/** The in-app notification feed: one row per (routed notification, recipient with the `inApp` channel). */
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    projectId: text('project_id').notNull(),
+    taskId: text('task_id'),
+    subtaskId: text('subtask_id'),
+    activityId: text('activity_id'),
+    kind: text('kind').$type<NotifyKind>().notNull(),
+    reason: text('reason').$type<NotificationReason>().notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    url: text('url').notNull(),
+    actorName: text('actor_name'),
+    createdAt: text('created_at').notNull(),
+    readAt: text('read_at'),
+  },
+  (t) => [
+    index('notifications_user_idx').on(t.userId, t.createdAt),
+    index('notifications_unread_idx').on(t.userId).where(sql`${t.readAt} IS NULL`),
+  ],
 );
 
 /**

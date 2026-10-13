@@ -279,6 +279,16 @@ describe('describeActivity (project access)', () => {
   });
 });
 
+describe('describeActivity (invites)', () => {
+  it('describes invites and accepted invites', () => {
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'viewer', email: 'ola@example.com' }))).toBe(
+      'invited ola@example.com as viewer',
+    );
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'member', email: null }))).toBe('invited someone as member');
+    expect(describeActivity(row('invite.accepted', { inviteId: 'i', userId: 'u', userName: 'Ola' }))).toBe('Ola accepted the invite');
+  });
+});
+
 describe('describeActivity (custom fields)', () => {
   it('describes field create, update, archive and delete', () => {
     expect(describeActivity(row('field.created', { name: 'Severity', type: 'multi_choice' }))).toBe('created multi-choice field "Severity"');
