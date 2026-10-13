@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { TaskDetail as TaskDetailData, TaskRef } from '@awm/shared';
+import type { TaskDetail as TaskDetailData, TaskRef, TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useLabels, useMilestones, useProject, useTasks, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
@@ -22,7 +23,9 @@ import { TaskGithubControls } from '@/components/task/TaskGithubControls';
 import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
@@ -36,6 +39,10 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const update = useUpdateTask();
   const trash = useDeleteTask();
   const clone = useCloneTask();
+  const link = useLinkTasks();
+  const unlink = useUnlinkTask();
+  const [dupTarget, setDupTarget] = useState<TaskRef | null>(null);
+  const [closeAfter, setCloseAfter] = useState(true);
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
   const labels = useLabels(task.projectId);
@@ -49,6 +56,13 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const candidates: TaskRef[] = (tasks.data ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
     .map((t) => ({ id: t.id, title: t.title, status: t.status }));
+  const relatedIds = new Set((task.relations ?? []).map((r) => r.id));
+  const relationCandidates = candidates.filter((t) => !relatedIds.has(t.id));
+  const addRelation = (kind: TaskRelationKind, id: string) => {
+    if (kind === 'relates') return link.mutate({ id: task.id, projectId: task.projectId, kind, targets: [id] });
+    setCloseAfter(task.status !== 'done');
+    setDupTarget(candidates.find((t) => t.id === id) ?? { id, title: id, status: 'todo' });
+  };
   const parents = parentCandidates(task.id, task.parentId ?? null, tasks.data ?? []);
   const boardHref = projectHref(task.projectId);
 
@@ -95,6 +109,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
               <TaskFlags task={task} now={now} />
               <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+              <PausedAgentBanner task={task} now={now} />
             </header>
 
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
@@ -138,16 +153,46 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}
+              relationCandidates={relationCandidates}
+              onAddRelation={addRelation}
+              onRemoveRelation={(otherId) => unlink.mutate({ id: task.id, otherId, projectId: task.projectId })}
               onMilestoneChange={(milestoneId) => patch({ milestoneId })}
               labels={labels.data ?? []}
               onLabelsChange={(labelIds) => patch({ labelIds })}
               github={<TaskGithubControls task={task} project={project.data} />}
-              error={update.error}
+              error={update.error ?? link.error ?? unlink.error}
             />
             <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
         </div>
       </fieldset>
+      <ConfirmDialog
+        open={dupTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDupTarget(null);
+        }}
+        title={dupTarget ? `Mark as duplicate of #${shortId(dupTarget.id)}` : 'Mark as duplicate'}
+        confirmLabel="Mark duplicate"
+        danger={false}
+        mutation={link}
+        onConfirm={() => {
+          if (!dupTarget) return;
+          link.mutate(
+            { id: task.id, projectId: task.projectId, kind: 'duplicates', targets: [dupTarget.id], close: closeAfter },
+            { onSuccess: () => setDupTarget(null) },
+          );
+        }}
+      >
+        <p>
+          This task becomes a duplicate of &ldquo;{dupTarget?.title}&rdquo;. Both tasks link to each other; nothing is deleted.
+        </p>
+        {task.status !== 'done' && (
+          <label className="mt-3 flex items-center gap-2">
+            <Checkbox checked={closeAfter} onCheckedChange={(v) => setCloseAfter(v === true)} />
+            Also close this task (mark done)
+          </label>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

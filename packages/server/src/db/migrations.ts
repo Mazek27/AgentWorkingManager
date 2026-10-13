@@ -940,10 +940,41 @@ CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
 `,
   },
   {
+    // Task relations (CONTRACT "Task relations"): non-blocking "relates" (symmetric) and "duplicates" (task_id is the
+    // duplicate, related_task_id the original) links between two tasks of one project. One relation per unordered pair
+    // is enforced by the relations service. Additive (expand-safe): a new table plus an index, no backfill; old servers
+    // ignore it.
+    id: '0046_task_relations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_relations (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, related_task_id),
+  CHECK (task_id <> related_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
+`,
+  },
+  {
+    // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
+    // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
+    // nullable columns, no backfill; old servers ignore them.
+    id: '0047_agent_pause_stop',
+    sql: `
+ALTER TABLE agents ADD COLUMN paused_at TEXT;
+ALTER TABLE agents ADD COLUMN pause_reason TEXT;
+ALTER TABLE agents ADD COLUMN paused_by TEXT;
+ALTER TABLE agents ADD COLUMN stop_requested_at TEXT;
+ALTER TABLE agents ADD COLUMN stop_reason TEXT;
+`,
+  },
+  {
     // PR status (CONTRACT "PR status"): cached state + CI result per linked pull request, keyed by the normalised URL
     // stored in `tasks.prs` (two tasks may link one PR), and the project's merge action. Additive (expand-safe): a new
     // table and a defaulted column; old servers ignore both. No backfill: the poller fills the table.
-    id: '0046_pr_statuses',
+    id: '0048_pr_statuses',
     sql: `
 CREATE TABLE IF NOT EXISTS pr_statuses (
   url TEXT PRIMARY KEY,

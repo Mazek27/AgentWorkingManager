@@ -89,6 +89,7 @@ import {
   questionsOf,
   rawSummaryOf,
   recentHandoffs,
+  relationRefs,
   subtasksOf,
   summaryOf,
   taskFilterWhere,
@@ -317,6 +318,10 @@ export function createTasksService(
     return row?.id ?? ref;
   };
 
+  /** `filter` with its `parent` filter resolved when it is a task key (`AWM-12`, CONTRACT "Task keys"). */
+  const withParentRef = <F extends { parent?: string }>(filter: F): F =>
+    filter.parent && filter.parent !== 'none' ? { ...filter, parent: resolveRef(filter.parent) } : filter;
+
   /** The live task row; a deleted task is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): TaskRow => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
@@ -345,6 +350,7 @@ export function createTasksService(
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
+      relations: relationRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
@@ -540,8 +546,10 @@ export function createTasksService(
    * `task.status_changed` payload (`move` folds its `position {from, to}` in there). Returns false when nothing
    * changed (no writes).
    */
-  const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
+  const applyUpdate = (id: string, rawInput: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
     const cur = mustGetTask(id);
+    // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
+    const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
     // Parent rules before any write (null = top-level, no checks).
     if (input.parentId !== undefined && input.parentId !== null) assertParent(cur, input.parentId);
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
@@ -551,7 +559,8 @@ export function createTasksService(
       const value = key === 'milestoneId' ? milestoneId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
-    if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
+    // A paused agent or one with a stop request gets no new work (CONTRACT "Agent pause and stop").
+    if (patch.assignedAgentId) deps.agents.assertAgentActive(patch.assignedAgentId);
     if (actor?.agentId && patch.assignedAgentId !== undefined) {
       // Agents must not take a task from a live other agent this way (CONTRACT "Claiming"); the UI may.
       const holder = liveOtherHolder(cur, actor.agentId, Date.now());
@@ -944,7 +953,7 @@ export function createTasksService(
      */
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
-      return queryTasks(db, taskFilterWhere(projectId, filter), filter.deleted ? 'deleted' : 'board');
+      return queryTasks(db, taskFilterWhere(projectId, withParentRef(filter)), filter.deleted ? 'deleted' : 'board');
     },
 
     /**
@@ -957,7 +966,7 @@ export function createTasksService(
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
       const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
-        taskFilterWhere(projectId, filter),
+        taskFilterWhere(projectId, withParentRef(filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
@@ -1036,11 +1045,13 @@ export function createTasksService(
      * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
      * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
+    create(rawInput: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
+      // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
+      const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
@@ -1061,7 +1072,7 @@ export function createTasksService(
      * the project's last task, in input order, each like `create` (template, milestone, status, subtasks, agentId).
      * `blockedBy` entries are item `key`s (of earlier or later items) or existing task ids; they are set once every
      * task of the batch exists, with the usual dependency rules (unknown -> NotFoundError; self, other project, cycle
-     * -> ConflictError). `parentId` (a key or an existing task id) is set the same way after every insert, with the
+     * -> ConflictError). `parentId` (a key, an existing task id or task key) is set the same way after every insert, with the
      * parent rules of `create` (a cyclic batch -> ConflictError); these items' `task.created` rows carry no `parentId`.
      * Records the same activity rows as `create` but emits only one `task.changed {projectId}` + one
      * `activity.added {projectId}`. Returns lean refs in input order.
@@ -1072,7 +1083,7 @@ export function createTasksService(
       if (new Set(keys).size !== keys.length) throw new ConflictError('Task keys must be unique within the batch');
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
@@ -1099,7 +1110,7 @@ export function createTasksService(
         rows.forEach(({ task }, i) => {
           const ref = input.tasks[i].parentId;
           if (ref === undefined) return;
-          const parentId = keyToId.get(ref) ?? ref;
+          const parentId = keyToId.get(ref) ?? resolveRef(ref);
           assertParent(task, parentId);
           db.update(tasks).set({ parentId }).where(eq(tasks.id, task.id)).run();
         });
@@ -1237,6 +1248,7 @@ export function createTasksService(
         const agent = deps.agents.mustGet(agentId);
         if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
         if (cur.status === 'done') throw new ConflictError('Task is done');
+        deps.agents.assertAgentActive(agentId); // CONTRACT "Agent pause and stop"
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');
         if (cur.status === 'in_review') {
           throw new ConflictError('Task is in review: it waits for a human to approve it or send it back');
