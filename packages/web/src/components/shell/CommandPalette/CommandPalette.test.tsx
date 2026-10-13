@@ -4,7 +4,7 @@ import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type Overview
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { paletteGroups } from '@/lib/nav/search';
-import { CommandPalette, SearchButton } from './CommandPalette';
+import { CommandPalette, PaletteInputRow, SearchButton } from './CommandPalette';
 import { PaletteResults, optionId } from './PaletteResults';
 import { TaskActionsView, type TaskActionsHandle } from './TaskActionsView';
 
@@ -158,5 +158,18 @@ describe('CommandPalette / SearchButton', () => {
     const button = renderStatic(<SearchButton onClick={() => {}} />);
     expect(button).toContain('aria-label="Search everything"');
     expect(button).toContain('data-tip="Search everything"');
+  });
+});
+
+describe('PaletteInputRow', () => {
+  it('frames the field with a search icon on the left and an `esc` keycap on the right', () => {
+    const html = renderStatic(
+      <PaletteInputRow>
+        <input aria-label="Search" />
+      </PaletteInputRow>,
+    );
+    expect(html.indexOf('<svg')).toBeLessThan(html.indexOf('aria-label="Search"'));
+    expect(html.indexOf('aria-label="Search"')).toBeLessThan(html.indexOf('>esc</kbd>'));
+    expect(html).toContain('right-2.5');
   });
 });

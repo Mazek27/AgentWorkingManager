@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAgents, useOverview, useProjects, useSearch } from '@/api/queries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -18,6 +18,20 @@ const SEARCH_DEBOUNCE_MS = 150;
 
 /** Keys that move the cursor (in the input and in the focused result list). */
 const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+/**
+ * The palette's input row (design Shell.dc): a search icon, the field (`children`, padded `pl-8 pr-12` for them) and an
+ * `esc` keycap at the right (Esc closes the palette, or steps back from the task actions).
+ */
+export function PaletteInputRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative">
+      <Icon name="search" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
+      {children}
+      <Keycap className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">esc</Keycap>
+    </div>
+  );
+}
 
 function PaletteBody({ onClose }: { onClose(): void }) {
   const navigate = useNavigate();
@@ -131,25 +145,28 @@ function PaletteBody({ onClose }: { onClose(): void }) {
         }
       }}
     >
-      <Input
-        ref={inputRef}
-        value={target ? actionQ : q}
-        onChange={(e) => {
-          if (target) setActionQ(e.target.value);
-          else setQ(e.target.value);
-          setCursor(0);
-        }}
-        onKeyDown={onInputKeyDown}
-        placeholder={target ? `Filter the actions for “${target.title}”…` : 'Search tasks, notes, messages… or a task id'}
-        aria-label={target ? 'Filter actions' : 'Search'}
-        role="combobox"
-        aria-expanded
-        aria-controls="palette-results"
-        aria-activedescendant={activeKey ? optionId(activeKey) : undefined}
-        aria-autocomplete="list"
-        autoComplete="off"
-        spellCheck={false}
-      />
+      <PaletteInputRow>
+        <Input
+          ref={inputRef}
+          value={target ? actionQ : q}
+          onChange={(e) => {
+            if (target) setActionQ(e.target.value);
+            else setQ(e.target.value);
+            setCursor(0);
+          }}
+          onKeyDown={onInputKeyDown}
+          placeholder={target ? `Filter the actions for “${target.title}”…` : 'Search tasks, notes, messages… or a task id'}
+          aria-label={target ? 'Filter actions' : 'Search'}
+          role="combobox"
+          aria-expanded
+          aria-controls="palette-results"
+          aria-activedescendant={activeKey ? optionId(activeKey) : undefined}
+          aria-autocomplete="list"
+          autoComplete="off"
+          spellCheck={false}
+          className="pr-12 pl-8"
+        />
+      </PaletteInputRow>
       <div
         ref={listRef}
         tabIndex={-1}
