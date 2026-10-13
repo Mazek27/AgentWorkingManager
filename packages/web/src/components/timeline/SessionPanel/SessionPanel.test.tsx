@@ -54,12 +54,26 @@ describe('SessionPanel', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('main · 12:26 to now');
-    expect(html).toContain('2h 34m · 23 writes · still running');
+    expect(html).toContain('>2h 34m<');
+    expect(html).toContain('>23 writes<');
+    expect(html).toContain('>3 tasks<');
+    expect(html).toContain('inset_0_0_0_1px');
+    expect(html).toContain('still running');
+    expect(html).not.toContain('sonnet');
     expect(html).toContain('href="/projects/p1/tasks/t1"');
     expect(html).toContain('subtask blocked');
     expect(html).toContain('marked done');
     expect(html).toContain('text-green-deep');
     expect(html).toContain('deleted task');
     expect(html).toContain('Close session details');
+  });
+
+  it('shows the session model as a model chip', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <SessionPanel lane={lane} session={session} win={win} projectId="p1" titles={titles} pinned={false} onClose={() => {}} model="sonnet" />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('>sonnet<');
   });
 });

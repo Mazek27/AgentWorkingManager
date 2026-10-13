@@ -1,5 +1,5 @@
 import type { Agent } from '@awm/shared';
-import { PauseIcon, WarningIcon } from '@/components/common/BadgeIcons';
+import { PauseIcon, StopIcon } from '@/components/common/BadgeIcons';
 import { Badge } from '@/components/ui/Badge';
 import { timeAgo } from '@/lib/format';
 
@@ -18,7 +18,7 @@ export function agentPauseTip(
 }
 
 /**
- * `stopping` (red, warning icon) or `paused` (amber, pause icon) Alert-family badge of an agent a human paused or asked to stop (CONTRACT "Agent pause and
+ * `stopping` (red, stop icon) or `paused` (amber, pause icon) badge (weight 400) of an agent a human paused or asked to stop (CONTRACT "Agent pause and
  * stop"); nothing otherwise. The tooltip says who, when and why.
  */
 export function AgentPauseBadge({
@@ -31,11 +31,11 @@ export function AgentPauseBadge({
   const tip = agentPauseTip(agent, now);
   if (!tip) return null;
   return agent.stopRequestedAt ? (
-    <Badge tone="red" semantic icon={<WarningIcon />} tip={tip}>
+    <Badge tone="red" icon={<StopIcon />} tip={tip}>
       stopping
     </Badge>
   ) : (
-    <Badge tone="amber" semantic icon={<PauseIcon />} tip={tip}>
+    <Badge tone="amber" icon={<PauseIcon />} tip={tip}>
       paused
     </Badge>
   );

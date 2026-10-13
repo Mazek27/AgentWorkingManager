@@ -4,10 +4,17 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import type { BadgeTone } from '@/lib/common/tones';
+import { CheckIcon } from '@/components/common/BadgeIcons';
+import type { BadgeProps } from '@/components/ui/Badge';
 import { ROLE_LABELS } from '@/lib/agents/users';
 
-const STATUS_TONE: Record<InviteStatus, BadgeTone> = { pending: 'accent', accepted: 'green', expired: 'amber', revoked: 'red' };
+/** State family: pending amber dot, accepted green check, expired neutral dot, revoked red dot. */
+const STATUS_CHIP: Record<InviteStatus, Pick<BadgeProps, 'tone' | 'dot' | 'icon'>> = {
+  pending: { tone: 'amber', dot: 'amber' },
+  accepted: { tone: 'green', icon: <CheckIcon /> },
+  expired: { tone: 'neutral', dot: 'neutral' },
+  revoked: { tone: 'red', dot: 'red' },
+};
 
 /** One invite: status, role, projects, e-mail, who and when, plus Resend (pending / expired) and Revoke (pending). */
 export function InviteRow({
@@ -30,10 +37,10 @@ export function InviteRow({
   return (
     <li className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Badge tone={STATUS_TONE[invite.status]} semantic>
+        <Badge {...STATUS_CHIP[invite.status]} semantic>
           {invite.status}
         </Badge>
-        <span className="font-semibold">{ROLE_LABELS[invite.role]}</span>
+        <Badge>{ROLE_LABELS[invite.role]}</Badge>
         <span className="min-w-0 flex-1 truncate text-sm text-muted">
           {invite.projects.length > 0 ? invite.projects.map((p) => p.name).join(', ') : 'no projects'}
           {invite.email ? ` · ${invite.email}` : ''}

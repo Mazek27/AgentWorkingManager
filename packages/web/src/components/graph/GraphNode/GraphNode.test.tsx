@@ -14,6 +14,7 @@ const node = (task: Partial<TaskWithCounts> = {}, extra: Partial<GraphNodeData> 
   y: 84,
   critical: false,
   hiddenEdges: 0,
+  blocks: 0,
   ...extra,
 });
 
@@ -50,11 +51,11 @@ describe('GraphNode', () => {
   it('marks the critical path: bold title and a 2px border', () => {
     const html = render(node({}, { critical: true }));
     expect(html).toContain('data-critical="true"');
-    expect(html).toContain('font-semibold');
+    expect(html).toContain('text-[13px] font-semibold');
     expect(html).toContain('stroke-width="2"');
     const plain = render(node());
     expect(plain).not.toContain('data-critical');
-    expect(plain).not.toContain('font-semibold');
+    expect(plain).not.toContain('text-[13px] font-semibold');
   });
 
   it('draws the outline rings: orphaned red dashed, needs input purple, both nested', () => {
@@ -96,5 +97,19 @@ describe('GraphNode', () => {
     const html = render(node(), 'zz');
     expect(html).toContain('aria-label="#a1 Task a1 (To do), press Enter to make it wait for #zz"');
     expect(html).toMatch(/aria-pressed="false"/);
+  });
+
+  it('shows the chip row: State chip, Priority square for P0 / P1 only, Data ring "N blocks"', () => {
+    const row = render(node({ status: 'blocked', priority: 'p0' }, { blocks: 3 }));
+    expect(row).toContain('<foreignObject');
+    expect(row).toContain('Blocked');
+    expect(row).toContain('>P0<');
+    expect(row).toContain('>3 blocks<');
+    expect(render(node({ priority: 'p1' }))).toContain('>P1<');
+    const plain = render(node({ priority: 'p2' }, { blocks: 1 }));
+    expect(plain).not.toContain('>P2<');
+    expect(plain).toContain('>1 block<');
+    expect(render(node({ priority: 'p3' }))).not.toContain('>P3<');
+    expect(render(node())).not.toContain('block<');
   });
 });
