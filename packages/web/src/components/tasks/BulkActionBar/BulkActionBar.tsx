@@ -1,8 +1,9 @@
-import { STATUSES, type Agent, type BulkTaskPatch, type Label, type Milestone, type Priority, type Status } from '@awm/shared';
+import { STATUSES, type Agent, type BulkTaskPatch, type CustomField, type FieldValue, type Label, type Milestone, type Priority, type Status } from '@awm/shared';
 import { useState } from 'react';
 import { useBulkDeleteTasks, useBulkUpdateTasks } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
@@ -10,6 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
+import { isEmptyValue } from '@/lib/fields/fields';
 import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { priorityOptions } from '@/lib/tasks/priority';
 import { statusLabel } from '@/lib/tasks/status';
@@ -24,6 +26,8 @@ export interface BulkActionBarProps {
   labels: ReadonlyArray<Pick<Label, 'id' | 'name'>>;
   /** The project's epics: the "Set epic" choices (the selected tasks themselves are left out). */
   epics?: ReadonlyArray<EpicOption>;
+  /** The project's active custom fields: the "Field" action (set or clear one field on every selected task). */
+  fields?: ReadonlyArray<CustomField>;
   /** Offer `in_review` (the project's review gate). */
   showReview?: boolean;
   onClear: () => void;
@@ -39,7 +43,7 @@ export const taskCount = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
 /**
  * Sticky bar under the List rows while tasks are selected (CONTRACT "Bulk update"): set status / priority / assignee
  * / milestone / epic (parent task, CONTRACT "Parent tasks (epics)"), set or clear the due date (CONTRACT "Due dates"),
- * add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
+ * set or clear one custom field (CONTRACT "Custom fields": bulk `fieldValues`, by field id, merged), add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
  * selected task in one all-or-nothing request. The selects are actions, not state: they always show their
  * placeholder. Wraps onto several lines on narrow screens.
  */
@@ -50,6 +54,7 @@ export function BulkActionBar({
   milestones,
   labels,
   epics = [],
+  fields = [],
   showReview = false,
   onClear,
   className,
@@ -58,6 +63,7 @@ export function BulkActionBar({
   const del = useBulkDeleteTasks(projectId);
   const confirm = useConfirm();
   const due = useDisclosure();
+  const field = useDisclosure();
   const ids = tasks.map((t) => t.id);
   const n = ids.length;
   const busy = bulk.isPending || del.isPending;
@@ -133,6 +139,28 @@ export function BulkActionBar({
             />
           </PopoverContent>
         </Popover>
+        {fields.length > 0 && (
+          <Popover {...field.dialogProps}>
+            <PopoverTrigger asChild>
+              <Button size="sm" aria-label="Set field" disabled={busy}>
+                Field
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64">
+              <BulkFieldForm
+                fields={fields}
+                onSet={(id, value) => {
+                  apply({ fieldValues: { [id]: value } });
+                  field.onClose();
+                }}
+                onClear={(id) => {
+                  apply({ fieldValues: { [id]: null } });
+                  field.onClose();
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
         {labelOptions.length > 0 && (
           <>
             <Select aria-label="Add label" placeholder="+ Label" options={labelOptions} onValueChange={(id) => apply({ addLabelIds: [id] })} {...common} />
@@ -189,6 +217,50 @@ export function BulkDueDateForm({ onSet, onClear }: { onSet: (dueDate: string) =
         <Button size="sm" onClick={onClear}>
           Clear due date
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Content of the "Field" popover: pick a field, edit its value with the field's editor (held locally, applied only
+ * on "Set") or clear it. "Clear value" is hidden for a required field (the server rejects it). Unmounts with the
+ * popover, so it resets on close.
+ */
+export function BulkFieldForm({
+  fields,
+  onSet,
+  onClear,
+}: {
+  fields: ReadonlyArray<CustomField>;
+  onSet: (fieldId: string, value: FieldValue) => void;
+  onClear: (fieldId: string) => void;
+}) {
+  const [fieldId, setFieldId] = useState('');
+  const [draft, setDraft] = useState<FieldValue | null>(null);
+  const field = fields.find((f) => f.id === fieldId);
+  return (
+    <div className="flex flex-col gap-2">
+      <Select<string>
+        aria-label="Field"
+        placeholder="Choose a field"
+        value={fieldId}
+        options={fields.map((f) => ({ value: f.id, label: f.name }))}
+        onValueChange={(id) => {
+          setFieldId(id);
+          setDraft(null);
+        }}
+      />
+      {field && <FieldValueEditor key={field.id} id="bulk-field-value" field={field} value={draft} onChange={setDraft} />}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="primary" disabled={!field || isEmptyValue(draft)} onClick={() => field && draft !== null && onSet(field.id, draft)}>
+          Set
+        </Button>
+        {field && !field.required && (
+          <Button size="sm" onClick={() => onClear(field.id)}>
+            Clear value
+          </Button>
+        )}
       </div>
     </div>
   );
