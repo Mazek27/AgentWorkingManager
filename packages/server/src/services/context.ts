@@ -25,6 +25,13 @@ export interface ServiceContext {
   emit(event: ServerEvent): void;
   /** Listens to published (committed) events; returns the unsubscribe function. */
   subscribe(listener: EventListener): () => void;
+  /**
+   * Runs `fn` once the outermost transaction commits, after the queued events are published (side effects outside
+   * the DB, e.g. Web Push sends of the notification router). Inside `mutate` it is queued like `emit`: dropped when
+   * the transaction (or the savepoint it was queued in) rolls back. Outside a transaction it runs at once. Each `fn`
+   * runs in its own try/catch; an error is logged and never reaches the caller.
+   */
+  afterCommit(fn: () => void): void;
 }
 
 /**
@@ -37,17 +44,28 @@ const eventKey = (e: ServerEvent) =>
 export function createContext(db: Db, bus: EventBus): ServiceContext {
   let depth = 0;
   let pending: ServerEvent[] = [];
+  let after: Array<() => void> = [];
+
+  const runSafely = (fn: () => void) => {
+    try {
+      fn();
+    } catch (err) {
+      console.error('afterCommit callback failed:', err);
+    }
+  };
 
   return {
     db,
     mutate<T>(fn: () => T): T {
       const mark = pending.length;
+      const afterMark = after.length;
       let result: T;
       depth++;
       try {
         result = db.$client.transaction(fn).immediate();
       } catch (err) {
         pending.length = mark;
+        after.length = afterMark;
         throw err;
       } finally {
         depth--;
@@ -61,7 +79,10 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
           return true;
         });
         pending = [];
+        const callbacks = after;
+        after = [];
         for (const e of batch) bus.emit(e);
+        for (const fn of callbacks) runSafely(fn);
       }
       return result;
     },
@@ -71,6 +92,10 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
     },
     subscribe(listener) {
       return bus.subscribe(listener);
+    },
+    afterCommit(fn) {
+      if (depth > 0) after.push(fn);
+      else runSafely(fn);
     },
   };
 }
