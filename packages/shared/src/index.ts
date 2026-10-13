@@ -4324,11 +4324,15 @@ export const DigestNoticeSchema = z.object({
 });
 export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
 
-/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+/**
+ * `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. `email` (default
+ * true): also mail the report to the users who opted in (`projectDigest` on the `email` channel; only with SMTP on).
+ */
 export const SendDigestInput = z.object({
   webhookId: Id.optional(),
   since: DateOrDatetime.optional(),
   until: DateOrDatetime.optional(),
+  email: z.boolean().optional(),
 });
 export type SendDigestInput = z.infer<typeof SendDigestInput>;
 

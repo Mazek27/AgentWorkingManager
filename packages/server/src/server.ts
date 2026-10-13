@@ -239,6 +239,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
     webhooks: webhookConfig,
     github: createGitHubClient({ enabled: githubEnabled }),
+    // SMTP on: the router's `email` channel adapter is registered and the digest mails opted-in users (CONTRACT "Email").
+    mail: { enabled: mailConfig !== null },
   });
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
