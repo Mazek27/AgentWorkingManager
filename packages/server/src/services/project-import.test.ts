@@ -287,11 +287,90 @@ describe('projectImport awm-json', () => {
         { ref: 'a', title: 'A', status: 'todo', parentRef: null, criteria: [] },
         { ref: 'b', title: 'B', status: 'todo', parentRef: 'a', subtasks: [{ title: 's', due: 'x' }] },
       ],
-      { customFields: [] },
+      { sprintsSoon: [] },
     );
     const result = svc.projectImport.run(dest.id, req(content, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings[0]?.message).toBe('Ignored fields: customFields (1 task), criteria (1 task), subtasks.due (1 task)');
+    expect(result.warnings[0]?.message).toBe('Ignored fields: sprintsSoon (1 task), criteria (1 task), subtasks.due (1 task)');
+  });
+
+  it('round-trips custom field definitions and values (text, choice, multi_choice, boolean, archived)', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    svc.fields.create(project.id, { name: 'Note', type: 'text', inList: true });
+    svc.fields.create(project.id, { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high', color: 'red' }], filterable: true, required: true });
+    svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
+    svc.fields.create(project.id, { name: 'Hot', type: 'boolean' });
+    svc.fields.create(project.id, { name: 'Old', type: 'number', onCard: true });
+    const a = svc.tasks.create({ projectId: project.id, title: 'A', fields: { Severity: 'high' } });
+    svc.tasks.create({ projectId: project.id, title: 'B', fields: { Severity: 'low' } });
+    svc.tasks.update(a.id, { fields: { Note: 'hello', Areas: ['api'], Hot: true, Old: 7 } });
+    svc.fields.update(svc.fields.getByName(project.id, 'Old')!.id, { archived: true });
+    const exported = exportOf(project.id);
+
+    const dest = target();
+    const dry = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true));
+    expect(dry).toMatchObject({ ok: true, counts: { fieldsNew: ['Note', 'Severity', 'Areas', 'Hot', 'Old'] } });
+    expect(dry.warnings).toEqual([]);
+    expect(svc.fields.allOf(dest.id)).toHaveLength(0);
+
+    const real = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
+    expect(real.ok).toBe(true);
+    expect(real.warnings).toEqual([]);
+    const back = exportOf(dest.id);
+    expect(back.customFields).toEqual(exported.customFields);
+    expect(back.tasks.map((t) => [t.title, t.fields])).toEqual(exported.tasks.map((t) => [t.title, t.fields]));
+    expect(exported.tasks.find((t) => t.title === 'A')!.fields).toEqual({ Note: 'hello', Severity: 'high', Areas: ['api'], Hot: true, Old: 7 });
+
+    // Importing again: the definitions exist now; only values are written (the archived field drops them).
+    const again = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
+    expect(again.counts.fieldsNew).toBeUndefined();
+    expect(again.warnings.map((w) => w.message)).toEqual(['Custom field "Old" is archived in the project: values dropped']);
+  });
+
+  it('uses existing fields, drops bad values and unknown options with row warnings, and undefined fields once', () => {
+    const dest = target();
+    svc.fields.create(dest.id, { name: 'Severity', type: 'choice', options: [{ name: 'low' }, { name: 'high' }] });
+    svc.fields.create(dest.id, { name: 'Size', type: 'number' });
+    const file = envelope(
+      [
+        { ref: 'a', title: 'A', status: 'todo', fields: { severity: 'HIGH', Size: 'big', Ghost: 'x' } },
+        { ref: 'b', title: 'B', status: 'todo', fields: { Severity: 'urgent', Size: 4, Ghost: 'y' } },
+      ],
+      { customFields: [{ name: 'Size', type: 'text' }] },
+    );
+    const result = svc.projectImport.run(dest.id, req(file, false));
+    expect(result.ok).toBe(true);
+    const messages = result.warnings.map((w) => w.message);
+    expect(messages).toContain('Custom field "Size" is number in the project but text in the file: values dropped');
+    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual(['Custom field "Ghost" is not defined in the project: values dropped']);
+    expect(messages.some((m) => m.startsWith('Field Severity: unknown option "urgent"') && m.endsWith('dropped'))).toBe(true);
+    const back = exportOf(dest.id);
+    expect(back.tasks.find((t) => t.title === 'A')!.fields).toEqual({ Severity: 'high' });
+    expect(back.tasks.find((t) => t.title === 'B')!.fields).toEqual({});
+  });
+
+  it('respects the 30-field cap: extra definitions are warned about and their values dropped', () => {
+    const dest = target();
+    for (let i = 0; i < 29; i++) svc.fields.create(dest.id, { name: `F${i}`, type: 'text' });
+    const file = envelope([{ ref: 'a', title: 'A', status: 'todo', fields: { N1: 'x', N2: 'y' } }], {
+      customFields: [
+        { name: 'N1', type: 'text' },
+        { name: 'N2', type: 'text' },
+      ],
+    });
+    const result = svc.projectImport.run(dest.id, req(file, false));
+    expect(result.counts.fieldsNew).toEqual(['N1']);
+    expect(result.warnings.map((w) => w.message)).toEqual(['Too many custom fields in the project (max 30): "N2" not created, values dropped']);
+    expect(svc.fields.allOf(dest.id)).toHaveLength(30);
+    expect(exportOf(dest.id).tasks[0]!.fields).toMatchObject({ N1: 'x' });
+  });
+
+  it('a file without customFields imports as before (no field warnings, no fields)', () => {
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
+    expect(result.warnings).toEqual([]);
+    expect(result.counts.fieldsNew).toBeUndefined();
+    expect(Object.keys(exportOf(dest.id))).not.toContain('customFields');
   });
 
   it('refuses unreadable files with InvalidInputError', () => {

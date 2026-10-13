@@ -8,6 +8,8 @@ import {
   type ExportScope,
   type ExportTask,
   type ExportTaskFormat,
+  type CustomField,
+  type FieldValue,
   type Priority,
   type Status,
   type SubtaskStatus,
@@ -15,12 +17,14 @@ import {
 import {
   activity,
   agents,
+  customFields,
   labels,
   milestones,
   noteEntries,
   subtasks,
   taskDependencies,
   taskDocuments,
+  taskFieldValues,
   taskLabels,
   tasks,
 } from '../db/schema.js';
@@ -29,6 +33,7 @@ import type { ServiceContext } from './context.js';
 import { guardCell, joinList, stringifyCsv } from './csv.js';
 import { taskCompletions } from './metrics.js';
 import type { ProjectsService } from './projects.js';
+import { decodeFieldValue, namedFieldValues } from './task-fields.js';
 import { liveSubtask, liveTask, parseSummary, projectRelations, taskKeySql } from './task-queries.js';
 
 /** Tasks read per keyset page. */
@@ -86,6 +91,8 @@ export interface ExportTaskSource {
     files: string[];
     commits: string[];
   }>;
+  /** Custom field values by field name (portable form); set (possibly `{}`) only when the project has fields. */
+  fields?: Record<string, FieldValue>;
   /** Present only when documents were requested. */
   documents?: Array<{ name: string; content: string }>;
 }
@@ -134,6 +141,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
       files: s.files,
       commits: s.commits,
     })),
+    ...(src.fields ? { fields: src.fields } : {}),
     ...(src.documents ? { documents: src.documents } : {}),
   };
 }
@@ -168,10 +176,16 @@ export const EXPORT_CSV_COLUMNS = [
   'due_date',
 ] as const;
 
+/** Extra CSV columns a ticket appends after the base ones (`exportCsvHeader` / `exportCsvRow`). */
+export interface ExportCsvExtras {
+  /** Names of the custom fields (definition order): one `field:<name>` column each. */
+  fieldNames?: readonly string[];
+}
+
 const SUBTASK_MARK: Record<string, string> = { todo: ' ', in_progress: '~', done: 'x', blocked: '!' };
 
 /** One CSV row (cells in `EXPORT_CSV_COLUMNS` order) of an export task; text cells are spreadsheet-guarded. */
-export function exportCsvRow(t: ExportTask): string[] {
+export function exportCsvRow(t: ExportTask, extras: ExportCsvExtras = {}): string[] {
   const g = guardCell;
   const list = (items: readonly string[] | undefined) => g(joinList(items ?? []));
   return [
@@ -200,13 +214,26 @@ export function exportCsvRow(t: ExportTask): string[] {
     g(t.key ?? ''),
     g(t.parentRef ?? ''),
     t.dueDate ?? '',
+    // Appended columns, same order as `exportCsvHeader`: custom fields (a later ticket adds its cells after these).
+    ...(extras.fieldNames ?? []).map((name) => fieldCell(t.fields?.[name])),
   ];
 }
 
-/** CSV header row text. */
-export function exportCsvHeader(): string {
-  return stringifyCsv([[...EXPORT_CSV_COLUMNS]]);
+/** One `field:<name>` cell: lists joined like the other list cells, booleans `true` / `false`, text guarded. */
+function fieldCell(v: unknown): string {
+  if (v === undefined || v === null) return '';
+  if (Array.isArray(v)) return guardCell(joinList(v.map(String)));
+  if (typeof v === 'string') return guardCell(v);
+  return String(v);
 }
+
+/** CSV header row text. */
+export function exportCsvHeader(extras: ExportCsvExtras = {}): string {
+  return stringifyCsv([[...EXPORT_CSV_COLUMNS, ...(extras.fieldNames ?? []).map((n) => `field:${n}`)]]);
+}
+
+/** The custom field definitions of a project (archived included), in position order. */
+export type ExportFieldDefs = CustomField[];
 
 export interface ExportRefs {
   project: { id: string; name: string; key: string | null };
@@ -257,6 +284,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     projectId: string,
     opts: ProjectExportOptions,
     inScope: ReadonlySet<string>,
+    defs: ExportFieldDefs,
     cursor: { position: number; id: string } | null,
   ): ExportTask[] {
     const where = and(
@@ -392,6 +420,31 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       }
     }
 
+    // Custom field values of the page (archived fields' too), by task then field id; only when the project has fields.
+    const valueMap = new Map<string, Record<string, FieldValue>>();
+    if (defs.length > 0) {
+      const types = new Map(defs.map((f) => [f.id, f.type]));
+      for (const r of db
+        .select({
+          taskId: taskFieldValues.taskId,
+          fieldId: taskFieldValues.fieldId,
+          valueText: taskFieldValues.valueText,
+          valueNum: taskFieldValues.valueNum,
+          valueJson: taskFieldValues.valueJson,
+        })
+        .from(taskFieldValues)
+        .where(inArray(taskFieldValues.taskId, ids))
+        .all()) {
+        const type = types.get(r.fieldId);
+        if (!type) continue;
+        const v = decodeFieldValue(type, r);
+        if (v === null) continue;
+        const rec = valueMap.get(r.taskId) ?? {};
+        rec[r.fieldId] = v;
+        valueMap.set(r.taskId, rec);
+      }
+    }
+
     // completedAt: the latest transition to done of tasks that are done now (the metrics completion rule); legacy
     // rows without activity fall back to createdAt like the changelog.
     const doneRows = rows.filter((r) => r.status === 'done');
@@ -431,16 +484,22 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         completedAt: r.status === 'done' ? (completions.get(r.id)?.at ?? r.createdAt) : null,
         noteEntries: entryMap.get(r.id) ?? [],
         subtasks: subMap.get(r.id) ?? [],
+        ...(defs.length > 0 ? { fields: namedFieldValues(defs, valueMap.get(r.id)) } : {}),
         ...(opts.documents ? { documents: docMap.get(r.id) ?? [] } : {}),
       }),
     );
   }
 
   /** Lazily reads the tasks page by page (keyset on `(position, id)`); not a snapshot across pages. */
-  function* tasksIn(projectId: string, opts: ProjectExportOptions, inScope: ReadonlySet<string>): Generator<ExportTask> {
+  function* tasksIn(
+    projectId: string,
+    opts: ProjectExportOptions,
+    inScope: ReadonlySet<string>,
+    defs: ExportFieldDefs,
+  ): Generator<ExportTask> {
     let cursor: { position: number; id: string } | null = null;
     for (;;) {
-      const page = readPage(projectId, opts, inScope, cursor);
+      const page = readPage(projectId, opts, inScope, defs, cursor);
       yield* page;
       if (page.length < EXPORT_PAGE_SIZE) return;
       const last = page[page.length - 1]!;
@@ -448,8 +507,25 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     }
   }
 
+  /** The project's field definitions, read once per export. */
+  function readFieldDefs(projectId: string): ExportFieldDefs {
+    return db
+      .select()
+      .from(customFields)
+      .where(eq(customFields.projectId, projectId))
+      .orderBy(asc(customFields.position), asc(customFields.id))
+      .all()
+      .map((row) => ({ ...row, options: row.options ?? [] }) as CustomField);
+  }
+
   /** Envelope without `tasks` (key order fixed). */
-  function head(projectId: string, opts: ProjectExportOptions, r: ExportRefs, nowMs: number): Omit<ExportEnvelope, 'tasks'> {
+  function head(
+    projectId: string,
+    opts: ProjectExportOptions,
+    r: ExportRefs,
+    nowMs: number,
+    defs: ExportFieldDefs,
+  ): Omit<ExportEnvelope, 'tasks'> {
     const inScope = new Set(r.ids);
     const projectLabels = db
       .select({ name: labels.name, color: labels.color })
@@ -477,6 +553,21 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       relations: projectRelations(db, projectId)
         .filter((e) => inScope.has(e.taskId) && inScope.has(e.relatedTaskId))
         .map((e) => ({ from: e.taskId, to: e.relatedTaskId, kind: e.kind })),
+      // New top-level keys are appended here, right before `tasks`; omitted when empty (old exports stay identical).
+      ...(defs.length > 0
+        ? {
+            customFields: defs.map((f) => ({
+              name: f.name,
+              type: f.type,
+              options: f.options.map((o) => ({ name: o.name, color: o.color })),
+              required: f.required,
+              onCard: f.onCard,
+              inList: f.inList,
+              filterable: f.filterable,
+              archived: f.archivedAt !== null,
+            })),
+          }
+        : {}),
     };
   }
 
@@ -492,15 +583,17 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     nowMs: number = Date.now(),
   ): Generator<string> {
     const inScope = new Set(resolved.ids);
+    const defs = readFieldDefs(projectId);
     if (format === 'csv') {
-      yield exportCsvHeader();
-      for (const t of tasksIn(projectId, opts, inScope)) yield stringifyCsv([exportCsvRow(t)]);
+      const csvExtras: ExportCsvExtras = { fieldNames: defs.map((f) => f.name) };
+      yield exportCsvHeader(csvExtras);
+      for (const t of tasksIn(projectId, opts, inScope, defs)) yield stringifyCsv([exportCsvRow(t, csvExtras)]);
       return;
     }
-    const text = JSON.stringify(head(projectId, opts, resolved, nowMs), null, 2);
+    const text = JSON.stringify(head(projectId, opts, resolved, nowMs, defs), null, 2);
     yield `${text.slice(0, -2)},\n  "tasks": [`;
     let first = true;
-    for (const t of tasksIn(projectId, opts, inScope)) {
+    for (const t of tasksIn(projectId, opts, inScope, defs)) {
       const body = JSON.stringify(t, null, 2).replace(/^/gm, '    ');
       yield `${first ? '\n' : ',\n'}${body}`;
       first = false;

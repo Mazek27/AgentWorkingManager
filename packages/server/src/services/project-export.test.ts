@@ -242,6 +242,58 @@ describe('projectExport', () => {
     expect(env.tasks[0]!.subtasks![99]!.title).toBe('s99');
   });
 
+  it('exports custom field definitions and values (archived fields too); omits both keys without fields', () => {
+    const { project, a, b } = seedBoard();
+    const plain = json(project.id);
+    expect(Object.keys(plain)).not.toContain('customFields');
+    expect(plain.tasks.every((t) => !('fields' in t))).toBe(true);
+
+    svc.fields.create(project.id, { name: 'Note', type: 'text', onCard: true });
+    svc.fields.create(project.id, { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high' }] });
+    svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
+    svc.fields.create(project.id, { name: 'Hot', type: 'boolean' });
+    svc.fields.create(project.id, { name: 'Old', type: 'number' });
+    svc.tasks.update(a.id, { fields: { Note: '=SUM(1)', Severity: 'high', Areas: ['api', 'ui'], Hot: true, Old: 3 } });
+    svc.tasks.update(b.id, { fields: { Severity: 'low' } });
+    svc.fields.update(svc.fields.getByName(project.id, 'Old')!.id, { archived: true });
+
+    const text = svc.projectExport.render(project.id, 'json');
+    const keys = Object.keys(JSON.parse(text));
+    expect(keys.indexOf('customFields')).toBe(keys.indexOf('relations') + 1);
+    expect(keys[keys.length - 1]).toBe('tasks');
+    const env = json(project.id);
+    const flags = { required: false, inList: false, filterable: false };
+    expect(env.customFields).toEqual([
+      { name: 'Note', type: 'text', options: [], ...flags, onCard: true, archived: false },
+      { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high', color: expect.any(String) }], ...flags, onCard: false, archived: false },
+      { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui', color: expect.any(String) }, { name: 'api', color: expect.any(String) }], ...flags, onCard: false, archived: false },
+      { name: 'Hot', type: 'boolean', options: [], ...flags, onCard: false, archived: false },
+      { name: 'Old', type: 'number', options: [], ...flags, onCard: false, archived: true },
+    ]);
+    const byTitle = (t: string) => env.tasks.find((x) => x.title === t)!;
+    expect(byTitle('A open').fields).toEqual({ Note: '=SUM(1)', Severity: 'high', Areas: ['ui', 'api'], Hot: true, Old: 3 });
+    expect(byTitle('B done').fields).toEqual({ Severity: 'low' });
+    expect(byTitle('C archived').fields).toEqual({});
+    const taskKeys = Object.keys(JSON.parse(text).tasks[0]);
+    expect(taskKeys[taskKeys.length - 1]).toBe('fields');
+  });
+
+  it('appends one field:<name> CSV column per definition after the base columns', () => {
+    const { project, a } = seedBoard();
+    svc.fields.create(project.id, { name: 'Note', type: 'text' });
+    svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'a;b' }] });
+    svc.fields.create(project.id, { name: 'Hot', type: 'boolean' });
+    svc.fields.create(project.id, { name: 'Size', type: 'number' });
+    svc.tasks.update(a.id, { fields: { Note: '=1+1', Areas: ['ui', 'a;b'], Hot: false, Size: 2.5 } });
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    expect(rows[0]!.slice(EXPORT_CSV_COLUMNS.length)).toEqual(['field:Note', 'field:Areas', 'field:Hot', 'field:Size']);
+    const row = rows.find((r) => r[1] === 'A open')!;
+    expect(row.slice(EXPORT_CSV_COLUMNS.length)).toEqual(["'=1+1", 'ui; a\\;b', 'false', '2.5']);
+    const other = rows.find((r) => r[1] === 'B done')!;
+    expect(other.slice(EXPORT_CSV_COLUMNS.length)).toEqual(['', '', '', '']);
+    expect(rows.every((r) => r.length === EXPORT_CSV_COLUMNS.length + 4)).toBe(true);
+  });
+
   it('buildExportTask and exportCsvRow are pure and usable on their own', () => {
     const t = buildExportTask({
       id: 'r1', title: 'x', description: null, status: 'todo', priority: 'p1', estimate: 45, archivedAt: null, labels: [], milestone: null,

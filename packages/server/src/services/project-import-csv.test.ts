@@ -174,10 +174,11 @@ describe('csv import: mapping and values', () => {
     expect(d.warnings.every((w) => w.row === 3)).toBe(true);
   });
 
-  it('counts later-ticket columns as ignored fields and the key column silently', () => {
+  it('counts later-ticket columns as ignored fields and the key column silently; field: columns carry raw cells', () => {
     const csv = 'title,key,sprint,criteria,field:Size\nA,X-1,S1,[ ] c,L\nB,X-2,,,\n';
     const d = parse(csv);
-    expect(d.ignoredFields).toEqual({ sprint: 1, criteria: 1, 'field:Size': 1 });
+    expect(d.ignoredFields).toEqual({ sprint: 1, criteria: 1 });
+    expect(d.tasks.map((t) => t.fields)).toEqual([{ Size: 'L' }, {}]);
   });
 
   it('keeps a duplicate-title decision to the service and only skips empty titles', () => {
@@ -266,5 +267,40 @@ describe('csv import through the service', () => {
       links: { files: ['src/a.ts', 'src/b.ts'], commits: ['abcdef1'], prs: ['https://github.com/o/r/pull/1'] },
     });
     expect(back.completedAt).toEqual(expect.any(String));
+  });
+
+  it('imports field: columns by type, warns once for a field without definition and drops bad cells', () => {
+    const dest = svc.projects.getOrCreateByName('target');
+    svc.fields.create(dest.id, { name: 'Severity', type: 'choice', options: [{ name: 'low' }, { name: 'high' }] });
+    svc.fields.create(dest.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
+    svc.fields.create(dest.id, { name: 'Hot', type: 'boolean' });
+    svc.fields.create(dest.id, { name: 'Size', type: 'number' });
+    const csv = 'title,field:Severity,field:Areas,field:Hot,field:Size,field:Ghost\nA,High,"ui; api",yes,3,x\nB,urgent,"api, nope",maybe,big,y\n';
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result.ok).toBe(true);
+    const messages = result.warnings.map((w) => w.message);
+    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual(['Custom field "Ghost" is not defined in the project: values dropped']);
+    expect(messages).toContain('Field Hot (boolean): expected true or false: dropped');
+    expect(messages.some((m) => m.startsWith('Field Severity: unknown option "urgent"'))).toBe(true);
+    expect(messages.some((m) => m.startsWith('Field Areas: unknown option "nope"'))).toBe(true);
+    expect(messages.some((m) => m.startsWith('Field Size (number)'))).toBe(true);
+    const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
+    expect(env.tasks.find((t: { title: string }) => t.title === 'A').fields).toEqual({ Severity: 'high', Areas: ['ui', 'api'], Hot: true, Size: 3 });
+    expect(env.tasks.find((t: { title: string }) => t.title === 'B').fields).toEqual({});
+  });
+
+  it('round-trips an AWM CSV export with field columns (lists with escapes, guarded text)', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    svc.fields.create(project.id, { name: 'Note', type: 'text' });
+    svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'a;b' }] });
+    svc.tasks.create({ projectId: project.id, title: 'T', fields: { Note: '=1+1', Areas: ['ui', 'a;b'] } });
+    const csv = svc.projectExport.render(project.id, 'csv');
+    const dest = svc.projects.getOrCreateByName('target');
+    svc.fields.create(dest.id, { name: 'Note', type: 'text' });
+    svc.fields.create(dest.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'a;b' }] });
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result.warnings).toEqual([]);
+    const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
+    expect(env.tasks[0].fields).toEqual({ Note: '=1+1', Areas: ['ui', 'a;b'] });
   });
 });

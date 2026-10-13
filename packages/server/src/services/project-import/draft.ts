@@ -47,6 +47,18 @@ export interface DraftOriginal {
   assignee?: string;
 }
 
+/** A custom field definition of the file (awm-json `customFields`); `type` is unchecked (an unknown one is dropped). */
+export interface DraftFieldDef {
+  name: string;
+  type: string;
+  options: { name: string; color?: LabelColor }[];
+  required: boolean;
+  onCard: boolean;
+  inList: boolean;
+  filterable: boolean;
+  archived: boolean;
+}
+
 export interface DraftTask {
   /** 1-based source row for issues (CSV file line, JSON task / card index + 1). */
   row: number;
@@ -77,6 +89,11 @@ export interface DraftTask {
   subtasks: DraftSubtask[];
   /** Task documents (`*.md` name, content). */
   documents: { name: string; content: string }[];
+  /**
+   * Custom field values by field NAME, raw (awm-json: typed values with option names; CSV: the cell text, see
+   * `ImportDraft.fieldCells`). The service resolves them with `parseFieldValue(field, raw, 'name')`.
+   */
+  fields: Record<string, unknown>;
   original: DraftOriginal;
 }
 
@@ -106,6 +123,13 @@ export interface ImportDraft {
   relations: DraftRelation[];
   labels: DraftLabel[];
   milestones: DraftMilestone[];
+  /** Custom field definitions of the file (awm-json); the service creates the missing ones. */
+  fieldDefs: DraftFieldDef[];
+  /**
+   * CSV only: task field values are raw cell strings. `awm` = an AWM export (lists `; `-joined with escapes,
+   * `splitList`), `loose` = any other CSV (lists split on `,` / `;`). Absent = values are typed (awm-json).
+   */
+  fieldCells?: 'awm' | 'loose';
   warnings: ImportIssue[];
   errors: ImportIssue[];
   /** Field name -> number of tasks carrying it (top-level fields count 1). */
@@ -122,6 +146,7 @@ export const emptyDraft = (): ImportDraft => ({
   relations: [],
   labels: [],
   milestones: [],
+  fieldDefs: [],
   warnings: [],
   errors: [],
   ignoredFields: {},
@@ -150,6 +175,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   links: { files: [], commits: [], prs: [] },
   subtasks: [],
   documents: [],
+  fields: {},
   original: {},
   ...fields,
 });
