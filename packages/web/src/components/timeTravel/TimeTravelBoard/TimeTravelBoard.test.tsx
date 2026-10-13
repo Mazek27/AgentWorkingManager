@@ -37,4 +37,16 @@ describe('TimeTravelBoard', () => {
     // p2 (normal) has neither stripe nor chip.
     expect(html.match(/data-priority-stripe=/g)).toHaveLength(1);
   });
+
+  it('draws changed / removed since as Alert chips with an icon and added as a State chip with a check', () => {
+    const html = renderStatic(<TimeTravelBoard projectId="p1" board={ttBoard()} />);
+    const chip = (text: string) => html.match(new RegExp(`<span[^>]*>(?:(?!</span>).)*<svg[^>]*>.*?</svg>${text}`, 's'))?.[0] ?? '';
+    expect(chip('changed: title, status')).toContain('text-amber');
+    expect(chip('removed since')).toContain('text-red');
+    expect(chip('added')).toContain('text-green');
+    // Meta chips (unknown, archived, deleted labels) carry no icon and no ring.
+    const unknown = html.match(/<span[^>]*>unknown: notes<\/span>/)?.[0] ?? '';
+    expect(unknown).not.toContain('<svg');
+    expect(unknown).not.toContain('ring');
+  });
 });
