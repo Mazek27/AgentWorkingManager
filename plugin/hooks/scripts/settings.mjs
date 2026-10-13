@@ -5,7 +5,7 @@ import { INBOX_DIGEST_DEFAULT_MIN } from './agent-types.mjs';
 import { debug, readRepoSettings, validProjectName } from './lib.mjs';
 
 /** Hook switches under `hooks` (false turns that hook off for the repository). */
-export const HOOK_SWITCHES = ['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'keyLinks'];
+export const HOOK_SWITCHES = ['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'pauseGate', 'keyLinks'];
 
 /** Defaults; `awm init` writes this exact object (keep the key order). `project` is not part of it. */
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -16,10 +16,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /**
- * Defaults of every switch in HOOK_SWITCHES. `subagents` and `keyLinks` are not in DEFAULT_SETTINGS: `awm init` keeps writing the
+ * Defaults of every switch in HOOK_SWITCHES. `subagents`, `pauseGate` and `keyLinks` are not in DEFAULT_SETTINGS: `awm init` keeps writing the
  * same file, so `awm init --remove` still recognises the default files written before the switch existed.
  */
-export const HOOK_DEFAULTS = Object.freeze({ ...DEFAULT_SETTINGS.hooks, subagents: true, keyLinks: true });
+export const HOOK_DEFAULTS = Object.freeze({ ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true, keyLinks: true });
 
 const GOT_MAX = 40;
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

@@ -126,6 +126,18 @@ function describe(a: Activity): string {
       const name = str(p.name) || 'an agent';
       return str(p.to) ? `set the role of ${name} to ${str(p.to)}` : `cleared the role of ${name}`;
     }
+    case 'agent.paused':
+      return `paused ${str(p.name) || 'an agent'}${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'agent.unpaused':
+      return `resumed ${str(p.name) || 'an agent'}`;
+    case 'agent.stop_requested':
+      return `asked ${str(p.name) || 'an agent'} to stop${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'agent.stop_cancelled':
+      return `cancelled the stop request of ${str(p.name) || 'an agent'}`;
+    case 'agent.stop_acknowledged': {
+      const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
+      return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
+    }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':
@@ -356,6 +368,8 @@ export function activityTone(a: Pick<Activity, 'type' | 'payload'>): ActivityTon
       return 'purple';
     case 'task.orphaned':
     case 'agent.stale':
+    case 'agent.paused':
+    case 'agent.stop_requested':
       return 'amber';
     default:
       return 'neutral';

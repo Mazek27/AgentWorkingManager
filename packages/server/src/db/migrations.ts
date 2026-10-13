@@ -958,11 +958,24 @@ CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_
 `,
   },
   {
+    // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
+    // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
+    // nullable columns, no backfill; old servers ignore them.
+    id: '0047_agent_pause_stop',
+    sql: `
+ALTER TABLE agents ADD COLUMN paused_at TEXT;
+ALTER TABLE agents ADD COLUMN pause_reason TEXT;
+ALTER TABLE agents ADD COLUMN paused_by TEXT;
+ALTER TABLE agents ADD COLUMN stop_requested_at TEXT;
+ALTER TABLE agents ADD COLUMN stop_reason TEXT;
+`,
+  },
+  {
     // PR linking by task key (CONTRACT "Links"): how each PR got onto a task (manual | key-match | plugin), with the
     // key and where it matched; `removed_at` marks a PR a human unlinked so key matching never relinks it. Plus the
     // per-project toggle and the ETag of the last PR list request. Additive (expand-safe): a new table and defaulted /
     // nullable columns; old servers ignore them. No backfill: a PR without a row counts as manual.
-    id: '0047_pr_link_sources',
+    id: '0048_pr_link_sources',
     sql: `
 CREATE TABLE IF NOT EXISTS task_pr_sources (
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
