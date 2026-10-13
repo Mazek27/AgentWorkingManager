@@ -10,6 +10,8 @@ const entry = (over: Partial<TaskIndexEntry>): TaskIndexEntry => ({
   priority: 'p2',
   assignedAgentId: null,
   parentId: null,
+  milestoneId: null,
+  labelIds: [],
   ...over,
 });
 
