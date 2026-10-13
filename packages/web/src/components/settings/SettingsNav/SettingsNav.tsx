@@ -1,12 +1,12 @@
 import { Link } from 'react-router';
+import { Badge } from '@/components/ui/Badge';
 import { navItemVariants } from '@/components/ui/NavItem';
-import { Tip } from '@/components/ui/Tooltip';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './sections';
 
 /**
  * Anchor nav of the Settings tab: a sticky column on wide screens (`flex 1 1 170px`), a horizontally scrolling
- * row when the content wraps below it. The active item is `surface-muted` + weight 600; Webhooks carries a red
- * "N disabled" suffix while the server has disabled some.
+ * row when the content wraps below it. The active item is the blue accent row (V14 `.ni.on`); Webhooks carries a red ringed
+ * "N disabled" chip while the server has disabled some (sans 12px, not mono: a mono chip would widen the 170px column).
  */
 export function SettingsNav({ active, disabledWebhooks = 0 }: { active: SettingsSectionId; disabledWebhooks?: number }) {
   return (
@@ -25,9 +25,9 @@ export function SettingsNav({ active, disabledWebhooks = 0 }: { active: Settings
           >
             <span>{s.label}</span>
             {s.id === 'webhooks' && disabledWebhooks > 0 && (
-              <Tip content="Disabled by the server after repeated failures">
-                <span className="text-xs font-semibold text-red-text">{disabledWebhooks} disabled</span>
-              </Tip>
+              <Badge tone="red" ring tip="Disabled by the server after repeated failures">
+                {`${disabledWebhooks} disabled`}
+              </Badge>
             )}
           </Link>
         );
