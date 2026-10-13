@@ -11,6 +11,8 @@
 // are checked against `task.gateCheck` (recorded by awm-gate.mjs) for HEAD. With commits ahead of the base the check
 // is recorded (POST /api/tasks/:id/gate-check; the server dedupes identical checks); with none (e.g. `gh pr merge 12`
 // on main) the task's last recorded check decides. Gate findings start with `gate`.
+// Review gate (`gates.review`, second-model review): findings `gate review: ...` from `reviewGateFindings` (the task's
+// recorded verdict for HEAD and its open `review:` subtasks); the hook never records a review.
 // Mode: "warn" by default (the findings go to Claude as additionalContext). Denied instead: `{"gate": "block"}` in
 // <cwd>/.claude/awm.json (any finding, as before the gates) or project gates mode "block" (at least one gate finding).
 // Fail-open: no task, an unreachable server or any error: no output (never blocks). Gates off or missing (older
@@ -49,6 +51,7 @@ import {
   headSha,
   isDirty,
   resolveGateBase,
+  reviewGateFindings,
   staticGateResults,
 } from './gates.mjs';
 
@@ -195,12 +198,14 @@ function evaluateGates(kind, gates, task, cwd) {
 
   if (ahead === 0) {
     // Nothing of this branch to measure (e.g. `gh pr merge 12` from main): the task's last recorded check decides.
-    if (!check) return { findings: ['gate: no gate check recorded for this task'], commandFindings: 0, record: null };
+    // The review gate then looks at the verdict and the open review: subtasks only (no sha compare).
+    const review = reviewGateFindings(gates, task, { sha, dirty: false, kind, ahead });
+    if (!check) return { findings: ['gate: no gate check recorded for this task', ...review], commandFindings: 0, record: null };
     if (check.ok === false) {
       const failed = (Array.isArray(check.results) ? check.results : []).filter((r) => r && r.status === 'fail').map((r) => r.gate);
-      return { findings: [`gate: last check failed at ${sha7(check.sha)}: ${failed.join(', ') || 'unknown gates'}`], commandFindings: 0, record: null };
+      return { findings: [`gate: last check failed at ${sha7(check.sha)}: ${failed.join(', ') || 'unknown gates'}`, ...review], commandFindings: 0, record: null };
     }
-    return { findings: [], commandFindings: 0, record: null };
+    return { findings: review, commandFindings: 0, record: null };
   }
 
   const stats = diffStats(cwd, base.ref, budget(GIT_CALL_TIMEOUT_MS));
@@ -212,7 +217,8 @@ function evaluateGates(kind, gates, task, cwd) {
     results.length > 0 && /^[0-9a-f]{40}$/.test(sha)
       ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results }
       : null;
-  return { findings: [...gateFindingLines(staticResults), ...commandFindings], commandFindings: commandFindings.length, record };
+  const review = reviewGateFindings(gates, task, { sha, dirty, kind, ahead });
+  return { findings: [...gateFindingLines(staticResults), ...commandFindings, ...review], commandFindings: commandFindings.length, record };
 }
 
 /** `run node "<awm-gate.mjs>" --task <id> --agent <agentId> (Bash timeout >= N s)`: how to refresh the command gates. */

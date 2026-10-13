@@ -2841,6 +2841,76 @@ describe('push-gate project gates', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  describe('review gate', () => {
+    const REVIEW = { enabled: true, focus: 'security', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] };
+    const rec = (over = {}) => ({
+      reviewedAt: minutesAgo(1),
+      sha: head(),
+      dirty: false,
+      verdict: 'pass',
+      focus: 'security',
+      model: 'opus',
+      level: 'high',
+      counts: { confirmed: 0, uncertain: 0, rejected: 0, filed: 0 },
+      maxSeverity: 'none',
+      agentId: 'a1',
+      ...over,
+    });
+    const withReview = (review, over = {}) => clean({ gateCheck: { checkedAt: minutesAgo(1), step: 'manual', sha: head(), base: 'main', dirty: false, mode: 'warn', ok: true, results: [], review }, ...over });
+    const merge = async (t, gates = { ...GATES_ON, review: REVIEW }) => {
+      serve(t, gates);
+      return run('gh pr merge 12');
+    };
+
+    beforeEach(() => commitFiles(repo, git, { 'src/a.js': 'a\n' }));
+
+    it('no record: a warning, nothing recorded for the review itself', async () => {
+      const o = out(await merge(clean()));
+      expect(o.permissionDecision).toBeUndefined();
+      expect(o.additionalContext).toBe(
+        `AWM gate (gh pr merge) for task #t1 'Build plugin': gate review: no review recorded for HEAD ${head().slice(0, 7)} (run /awm:awm-review). Resolve these or tell the user why it is fine.`,
+      );
+      expect(posts()).toHaveLength(0); // no results to record, and the hook never records a review
+    });
+
+    it('a fresh passing record with every review: subtask done: no finding', async () => {
+      const t = withReview(rec(), { subtasks: [{ id: 's1', title: 'review: x', status: 'done' }, { id: 's2', title: 'Step', status: 'done' }] });
+      expect((await merge(t)).stdout).toBe('');
+    });
+
+    it('a stale sha, a dirty record, a failed verdict and an open review: subtask are findings', async () => {
+      const sha7 = head().slice(0, 7);
+      expect(out(await merge(withReview(rec({ sha: 'f'.repeat(40) })))).additionalContext).toContain(`gate review: reviewed fffffff but HEAD is ${sha7} (run /awm:awm-review again)`);
+      expect(out(await merge(withReview(rec({ dirty: true })))).additionalContext).toContain('gate review: the review ran on uncommitted changes (commit, then review)');
+      expect(out(await merge(withReview(rec({ verdict: 'fail', counts: { confirmed: 2, uncertain: 0, rejected: 0, filed: 2 } })))).additionalContext).toContain(
+        `gate review: failed at ${sha7}: 2 confirmed findings`,
+      );
+      expect(out(await merge(withReview(rec(), { subtasks: [{ id: 's1', title: 'review: x', status: 'todo' }] }))).additionalContext).toContain('gate review: 1 open review: subtasks');
+    });
+
+    it('mode "block" denies', async () => {
+      const o = out(await merge(clean(), { ...GATES_ON, mode: 'block', review: REVIEW }));
+      expect(o.permissionDecision).toBe('deny');
+      expect(o.permissionDecisionReason).toContain('gate review: no review recorded for HEAD');
+      expect(o.permissionDecisionReason).toContain('(gates mode "block" in the project settings)');
+    });
+
+    it('review off, missing or not for the step: unchanged', async () => {
+      expect((await merge(clean(), { ...GATES_ON })).stdout).toBe('');
+      expect((await merge(clean(), { ...GATES_ON, review: { ...REVIEW, enabled: false } })).stdout).toBe('');
+      serve(clean(), { ...GATES_ON, review: REVIEW });
+      expect((await run('git push')).stdout).toBe('');
+    });
+
+    it('0 commits ahead (merge from main) ignores the sha but not the verdict', async () => {
+      git('checkout', '-q', 'main');
+      const check = (review) => ({ checkedAt: minutesAgo(1), step: 'manual', sha: 'e'.repeat(40), base: 'main', dirty: false, mode: 'warn', ok: true, results: [], review });
+      expect((await merge(clean({ gateCheck: check(rec({ sha: 'f'.repeat(40) })) }))).stdout).toBe('');
+      expect(out(await merge(clean({ gateCheck: check(rec({ verdict: 'fail' })) }))).additionalContext).toContain('gate review: failed at');
+      expect(posts()).toHaveLength(0);
+    });
+  });
+
   it('the project fetch fails: the gates saved in the session state are used', async () => {
     commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\n' });
     writeState('pg1', { agentId: 'a1', taskId: 't1', projectId: 'p1', gates: { ...GATES_ON, maxLines: 1 } });
@@ -2894,6 +2964,10 @@ describe('gatesLine', () => {
     expect(gatesLine({ ...GATES_ON, steps: ['push'] })).toBe(
       'Gates (warn) before git push: no gate configured. Run node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <taskId> --agent <agentId> before pushing.',
     );
+    expect(gatesLine({ ...GATES_ON, review: { enabled: true, focus: 'security', steps: ['pr-merge'] } })).toBe(
+      'Gates (warn) before git push, gh pr create, gh pr merge: review (security, pr-merge). Run node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <taskId> --agent <agentId> before pushing.',
+    );
+    expect(gatesLine({ ...GATES_ON, review: { enabled: false, focus: 'any', steps: ['pr-merge'] } })).toContain('no gate configured');
     expect(gatesLine({ ...GATES_ON, enabled: false })).toBe('');
     expect(gatesLine({ ...GATES_ON, steps: [] })).toBe('');
     expect(gatesLine(undefined)).toBe('');
