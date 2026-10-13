@@ -25,6 +25,8 @@ import {
   sessionStatePath,
   tokenFrom,
 } from './lib/board'
+import { buildView } from './lib/view'
+import type { Tone } from './lib/view'
 
 // AWM monitor pane (docs/superpowers/specs/2026-10-13-awm-monitor-pane-design.md).
 //
@@ -212,16 +214,52 @@ function startTimer($: $): void {
 
 // ---------------------------------------------------------------- the drawing
 
+/** Theme keys per row tone; `dim` is `dimColor`, `normal` the surface's text colour. */
+const TONE_COLOR: Record<Tone, string | undefined> = {
+  normal: undefined,
+  dim: undefined,
+  accent: 'claude',
+  error: 'error',
+  warning: 'warning',
+}
+
+/** A positive finite number, else undefined. */
+const room = (n: number | undefined): number | undefined => (n !== undefined && Number.isFinite(n) && n > 0 ? n : undefined)
+
 /**
- * Draws the pane body. Placeholder for now: the next step reads the four atoms
- * (`read($, agentsAtom)`, `sessionAtom`, `boardAtom`, `openAtom`) and lays out the
- * Task / Session / Subagents sections to `e.props.bodyColumns`. Never writes state.
+ * Draws the pane body: Task / Session / Subagents rows from `lib/view.ts`, each clipped
+ * to `e.props.bodyColumns`, cut to the rows the body (and the screen) has. Plain column
+ * `Box` + one `Text` per row so the tree validates on every surface. Reads the atoms
+ * and the clock only; never writes state.
  */
 async function renderPane($: $, e: RenderInput<'Pane'>) {
   const { Box, Text } = $.ui.resolve(e)
+  const [agents, session, board, t] = await Promise.all([
+    read($, agentsAtom),
+    read($, sessionAtom),
+    read($, boardAtom),
+    now($),
+  ])
+  const columns = room(e.props.bodyColumns) ?? room(e.viewport?.columns) ?? 80
+  const limits = [room(e.viewport?.rows), room(e.props.scroll?.bodyRows)].filter((n): n is number => n !== undefined)
+  const rows = buildView({
+    agents,
+    session,
+    board,
+    now: t,
+    columns,
+    rows: limits.length ? Math.min(...limits) : undefined,
+  })
   return (
     <Box flexDirection="column">
-      <Text>{PANE_TITLE}</Text>
+      {rows.map((r) => {
+        const color = TONE_COLOR[r.tone]
+        return (
+          <Text wrap="truncate-end" {...(color ? { color } : {})} {...(r.tone === 'dim' ? { dimColor: true } : {})} {...(r.bold ? { bold: true } : {})}>
+            {r.text}
+          </Text>
+        )
+      })}
     </Box>
   )
 }
