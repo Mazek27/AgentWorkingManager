@@ -19,6 +19,7 @@ import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
+import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createLabelsService } from './labels.js';
@@ -51,6 +52,8 @@ export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { SearchService } from './search.js';
+export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
+export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { LabelsService } from './labels.js';
@@ -74,6 +77,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Sprints (clock injectable for tests). */
+  sprints?: SprintsConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -105,6 +110,12 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
+  const sprints = createSprintsService(
+    ctx,
+    { activity, agents, projects, moveTasks: (ids, sprintId, actor) => tasks.moveTasks(ids, sprintId, actor) },
+    config.sprints,
+  );
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
@@ -128,6 +139,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     messages,
     templates,
     milestones,
+    sprints,
     schedules,
     decisions,
     labels,
