@@ -2,7 +2,7 @@
  * Pure helpers over the cross-project agent list (`GET /api/agents`): the Agents page row state and filter,
  * session length, grouping by project and the Projects-page "agents line" / "active N ago".
  */
-import { AGENT_LIVE_WINDOW_MS } from '@awm/shared';
+import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
 import type { Agent, Project } from '@awm/shared';
 import { formatDuration, timeAgo } from '@/lib/format';
 
@@ -27,6 +27,26 @@ export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, no
   const state = agentState(agent, now);
   if (state === 'stale') return `Stale since ${timeAgo(agent.staleAt ?? '', now)} (stopped responding)`;
   return state === 'live' ? 'Live' : 'Idle';
+}
+
+const minutes = (ms: number) => Math.round(ms / 60_000);
+
+/** Vocabulary of the state dots (Agents canvas), with the real thresholds of `@awm/shared`. */
+export const AGENT_STATE_HELP: Record<AgentRowState, string> = {
+  live: `Live: called the server in the last ${minutes(AGENT_LIVE_WINDOW_MS)} min`,
+  idle: `Idle: ${minutes(AGENT_LIVE_WINDOW_MS)}–${minutes(AGENT_STALE_AFTER_MS)} min silent`,
+  stale: `Stale: over ${minutes(AGENT_STALE_AFTER_MS)} min silent, its tasks are orphaned`,
+  waiting: 'Waiting on you: has an open question',
+};
+
+/** Tooltip of a row-state dot: the vocabulary line (plus "Stale since ..." for a stale agent). */
+export function agentRowStateTitle(
+  agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>,
+  state: AgentRowState,
+  now: number = Date.now(),
+): string {
+  if (state === 'stale' && agent.staleAt) return `${AGENT_STATE_HELP.stale} (since ${timeAgo(agent.staleAt, now)})`;
+  return AGENT_STATE_HELP[state];
 }
 
 type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'> & Partial<Pick<Agent, 'pausedAt' | 'stopRequestedAt'>>;
