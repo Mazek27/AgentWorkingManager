@@ -173,16 +173,13 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.notifications());
       break;
     case 'agent.changed':
-      // The agent lists, and the workers (each embeds its agent: liveness / staleness). No task list: an agent that
-      // goes stale or returns flips `orphaned` with a task.changed per open task; lastSeenAt on rows is not refetched.
+      // Only the small agent lists. A heartbeat (throttled, one per agent) must not refetch the board, overview,
+      // workers, metrics or timeline: each fresh list is copied into the agents embedded in task rows, task details,
+      // overview and workers (api/patchAgents.ts); stale / resume / pause / stop also send task.changed for the
+      // agent's open tasks (`orphaned`); metrics and timeline poll every 60 s (lastSeenAt only extends an open bar).
       inv(keys.agents());
       inv(keys.agentsWithRemoved());
       inv(keys.agentsFor(ev.projectId));
-      inv(keys.allWorkers());
-      inv(keys.overview());
-      // lastSeenAt extends the latest session (and decides whether a timeline bar is still open).
-      inv(keys.metrics(ev.projectId));
-      inv(keys.timeline(ev.projectId));
       break;
     case 'worker.changed':
       // Workers lists (Agents page, board cards) only.

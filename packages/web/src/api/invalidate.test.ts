@@ -111,18 +111,18 @@ describe('invalidateForEvent: views', () => {
 });
 
 describe('invalidateForEvent: metrics', () => {
-  it('activity.added and agent.changed refresh every metrics query of the project', () => {
+  it('activity.added refreshes every metrics query of the project; a heartbeat does not', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
-    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['metrics', 'p']);
     const prefix = keys.metrics('p');
     expect(keys.metricsFor('p', '7d', true, 8).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 
 describe('invalidateForEvent: timeline', () => {
-  it('activity.added and agent.changed refresh every timeline range of the project', () => {
+  it('activity.added refreshes every timeline range of the project; a heartbeat does not', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['timeline', 'p']);
-    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['timeline', 'p']);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['timeline', 'p']);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(['timeline', 'p']);
     const prefix = keys.timeline('p');
     expect(keys.timelineFor('p', '6h').slice(0, prefix.length)).toEqual([...prefix]);
@@ -183,10 +183,8 @@ describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAge
     expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).not.toContainEqual(['questions', 'p']);
   });
 
-  it('agent.changed refreshes the global agent list and the project agent list', () => {
-    const calls = invalidatedBy({ type: 'agent.changed', projectId: 'p' });
-    expect(calls).toContainEqual(keys.agents());
-    expect(calls).toContainEqual(keys.agentsFor('p'));
+  it('agent.changed (a heartbeat) refetches only the agent lists, not the board, overview, workers, metrics or timeline', () => {
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toEqual([keys.agents(), keys.agentsWithRemoved(), keys.agentsFor('p')]);
     expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
   });
 });
