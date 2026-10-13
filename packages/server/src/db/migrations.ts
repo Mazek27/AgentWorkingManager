@@ -1198,4 +1198,67 @@ CREATE TABLE IF NOT EXISTS project_reviews (
 CREATE INDEX IF NOT EXISTS project_reviews_due_idx ON project_reviews(next_run_at);
 `,
   },
+  {
+    // Workers (CONTRACT "Workers"): `awm worker` slots (each one a normal agent, plus host / slot / config) and their
+    // runs on tasks (one attempt each). phase / outcome are validated by zod only (no CHECK: a new phase needs no table
+    // rebuild); label_id has no FK (the label may be deleted, the name is resolved on read). Additive (expand-safe): two
+    // new tables plus indexes, no backfill; old servers ignore them.
+    id: '0055_workers',
+    sql: `
+CREATE TABLE IF NOT EXISTS workers (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  host TEXT NOT NULL,
+  slot INTEGER NOT NULL,
+  pid INTEGER,
+  version TEXT NOT NULL,
+  label_id TEXT,
+  config TEXT NOT NULL DEFAULT '{}',
+  started_at TEXT NOT NULL,
+  stopped_at TEXT
+);
+CREATE TABLE IF NOT EXISTS worker_runs (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  attempt INTEGER NOT NULL,
+  phase TEXT NOT NULL,
+  phase_at TEXT NOT NULL,
+  last_output_at TEXT,
+  branch TEXT,
+  worktree TEXT,
+  session_id TEXT,
+  pr_url TEXT,
+  outcome TEXT,
+  error TEXT,
+  escalated INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_worker_runs_task ON worker_runs(task_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_worker_runs_open ON worker_runs(agent_id) WHERE outcome IS NULL;
+`,
+  },
+  {
+    // PR linking by task key (CONTRACT "Links"): how each PR got onto a task (manual | key-match | plugin), with the
+    // key and where it matched; `removed_at` marks a PR a human unlinked so key matching never relinks it. Plus the
+    // per-project toggle and the ETag of the last PR list request. Additive (expand-safe): a new table and defaulted /
+    // nullable columns; old servers ignore them. No backfill: a PR without a row counts as manual.
+    id: '0056_pr_link_sources',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_pr_sources (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  source TEXT NOT NULL,
+  matched_key TEXT,
+  matched_in TEXT,
+  linked_at TEXT NOT NULL,
+  removed_at TEXT,
+  PRIMARY KEY (task_id, url)
+);
+ALTER TABLE projects ADD COLUMN pr_key_match INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN pr_sync_etag TEXT;
+`,
+  },
 ];
