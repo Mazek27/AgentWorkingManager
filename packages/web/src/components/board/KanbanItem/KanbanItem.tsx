@@ -3,8 +3,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkerCurrentRun } from '@awm/shared';
 import { DragHandleProvider } from '@/components/common/DragHandle';
-import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
-import { useTick } from '@/hooks/useTick';
+import { CardWorkerChip } from '@/components/workers/CardWorkerChip';
 import type { ArrowKey } from '@/lib/tasks/board';
 
 /**
@@ -43,16 +42,6 @@ export function KanbanItem({
         {children}
       </DragHandleProvider>
       {workerRun && <CardWorkerChip run={workerRun} />}
-    </div>
-  );
-}
-
-/** The phase chip under a board card; ticks so the elapsed time and the silence warning stay current. */
-function CardWorkerChip({ run }: { run: WorkerCurrentRun }) {
-  const now = useTick();
-  return (
-    <div className="mt-1 flex px-1" data-worker-run={run.id}>
-      <WorkerPhaseChip run={run} now={now} />
     </div>
   );
 }

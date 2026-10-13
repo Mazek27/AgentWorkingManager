@@ -4,7 +4,7 @@ import { FieldValueSchema, type TaskLabelRef, type TaskWithCounts, type UpdateTa
 export type PendingDrops = ReadonlyMap<string, UpdateTaskInput>;
 
 /**
- * The task as the dropped PATCH will leave it (status, agent, priority, milestone, labels, custom field values), so
+ * The task as the dropped PATCH will leave it (status, agent, priority, milestone, sprint, labels, custom field values), so
  * the card sits in its target cell until the request settles and the refetch lands. Labels unknown to `labels` keep
  * their ref from the task, ids found nowhere are skipped; a `fieldValues` null removes that field's value.
  */
@@ -14,6 +14,7 @@ export function applyDrop(task: TaskWithCounts, patch: UpdateTaskInput, labels: 
   if (patch.priority) next.priority = patch.priority;
   if (patch.assignedAgentId !== undefined) next.assignedAgentId = patch.assignedAgentId;
   if (patch.milestoneId !== undefined) next.milestoneId = patch.milestoneId;
+  if (patch.sprintId !== undefined) next.sprintId = patch.sprintId;
   if (patch.labelIds) {
     const known = new Map<string, TaskLabelRef>([...labels, ...task.labels].map((l) => [l.id, l]));
     next.labels = patch.labelIds.flatMap((id) => {

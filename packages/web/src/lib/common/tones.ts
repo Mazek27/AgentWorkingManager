@@ -4,15 +4,13 @@
  */
 
 /** Badge / chip tones: semantic (status, counts) chips are weight 600, descriptive chips weight 400 (see `Chip`). */
-export type BadgeTone = 'neutral' | 'accent' | 'purple' | 'purple-solid' | 'amber' | 'green' | 'red' | 'opus' | 'sonnet' | 'haiku';
+export type BadgeTone = 'neutral' | 'accent' | 'purple' | 'amber' | 'green' | 'red' | 'opus' | 'sonnet' | 'haiku';
 
 /** Background + text classes of each badge tone. */
 export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: 'bg-chip text-fg-body',
   accent: 'bg-accent-chip text-accent-text',
   purple: 'bg-purple-chip text-purple-text',
-  /** "N questions" pill on the board banner. */
-  'purple-solid': 'bg-purple text-white',
   amber: 'bg-amber-chip text-amber-text',
   green: 'bg-green-chip text-green-text',
   red: 'bg-red-bg text-red-text',
@@ -30,7 +28,6 @@ export const BADGE_RING_CLASSES: Record<BadgeTone, string> = {
   neutral: 'shadow-[inset_0_0_0_1px_var(--color-line-input)]',
   accent: 'shadow-[inset_0_0_0_1px_var(--color-accent-glow)]',
   purple: 'shadow-[inset_0_0_0_1px_var(--color-purple-border)]',
-  'purple-solid': 'shadow-[inset_0_0_0_1px_var(--color-purple-border)]',
   amber: 'shadow-[inset_0_0_0_1px_var(--color-amber-ring)]',
   green: 'shadow-[inset_0_0_0_1px_var(--color-line-input)]',
   red: 'shadow-[inset_0_0_0_1px_var(--color-red-border)]',

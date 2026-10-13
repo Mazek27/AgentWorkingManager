@@ -39,9 +39,7 @@ export function WebhookCard({ projectId, webhook, onEdit }: { projectId: string;
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 className="font-semibold">{webhook.name}</h3>
-          <Tip content={FORMAT_LABELS[webhook.format]}>
-            <span className="rounded-key bg-chip px-1.5 py-px text-xs text-fg-body">{webhook.format}</span>
-          </Tip>
+          <Badge tip={FORMAT_LABELS[webhook.format]}>{webhook.format}</Badge>
           {webhook.userId !== null && (
             <Badge tone="purple" semantic>
               {`Personal - ${webhook.userName ?? 'user'}`}

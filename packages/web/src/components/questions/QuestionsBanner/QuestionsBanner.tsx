@@ -30,7 +30,7 @@ export function QuestionsBanner({
       aria-label="Questions waiting for you"
       className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-board border border-purple-border bg-purple-panel px-4 py-3"
     >
-      <Badge tone="purple-solid" semantic className="px-2.5">
+      <Badge tone="purple" solid semantic className="px-2.5">
         {countLabel(n, 'question')}
       </Badge>
       <Tip content={q.question}>

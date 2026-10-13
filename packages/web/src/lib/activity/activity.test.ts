@@ -154,6 +154,15 @@ describe('describeActivity (labels)', () => {
   });
 });
 
+describe('describeActivity (review)', () => {
+  it('describes a passed and a failed review', () => {
+    const pass = { verdict: 'pass', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 0, filed: 0 };
+    expect(describeActivity(row('task.review_recorded', pass))).toBe('review passed on abc1234 (security, opus)');
+    const fail = { verdict: 'fail', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 2, filed: 2 };
+    expect(describeActivity(row('task.review_recorded', fail))).toBe('review failed on abc1234: 2 confirmed');
+  });
+});
+
 describe('describeActivity (gates)', () => {
   it('describes a passed and a failed gate check', () => {
     expect(describeActivity(row('task.gate_checked', { ok: true, sha: 'abc1234', failed: [] }))).toBe('gates passed on abc1234');
