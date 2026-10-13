@@ -96,12 +96,10 @@ describe('AgentsPage', () => {
   it('renders the filter counts, the orphaned banner and one row per agent with its state', () => {
     const html = render('/agents');
     expect(html).toContain('All · 4');
-    expect(html).toContain('Live · 2');
-    expect(html).toContain('Idle · 1');
-    expect(html).toContain('Stale · 1');
-    expect(html).toContain('1 orphaned task.');
-    expect(html).toContain('ci-fixer stopped responding');
-    expect(html).toContain('Unassign');
+    expect(html).not.toMatch(/(Live|Idle|Stale|Paused) · \d/);
+    for (const label of ['>Live<', '>Idle<', '>Stale<', '>Paused<']) expect(html).toContain(label);
+    expect(html).toContain('1 task lost its agent · claim it or reassign');
+    expect(html).toContain('An agent is live for 2 minutes after its last call, idle until 15 minutes, then stale and its tasks become orphaned.');
     // Rows: waiting first, then live, idle, stale; each links somewhere sensible.
     const rows = [...html.matchAll(/<a [^>]*>/g)]
       .map((m) => m[0])
@@ -161,7 +159,7 @@ describe('AgentsPage', () => {
     expect(html).toContain('opacity-60');
   });
 
-  it('shows the Workers section above the agents table only when a worker exists', () => {
+  it('shows the Workers section below the agents table only when a worker exists', () => {
     expect(render('/agents')).not.toContain('Workers');
     const qc = seeded();
     const slot = { ...live, id: 'w1', name: 'worker-box-1' };
@@ -189,6 +187,6 @@ describe('AgentsPage', () => {
     );
     expect(html).toContain('Workers');
     expect(html).toContain('worker-box-1');
-    expect(html.indexOf('workers-heading')).toBeLessThan(html.indexOf('aria-label="Open ci-fixer"'));
+    expect(html.indexOf('workers-heading')).toBeGreaterThan(html.indexOf('aria-label="Open ci-fixer"'));
   });
 });
