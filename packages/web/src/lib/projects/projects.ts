@@ -20,14 +20,14 @@ export function projectsSubline(counts: { projects: number; agentsLive: number; 
 
 /** Lowercase status words of the counts row (`2 in progress`), unlike the capitalised `statusLabel`. */
 const COUNT_LABELS: Record<Status, string> = {
-  todo: 'todo',
+  todo: 'to do',
   in_progress: 'in progress',
   in_review: 'in review',
   blocked: 'blocked',
   done: 'done',
 };
 
-/** Card counts row: `['3 todo', '2 in progress', '1 blocked', '2 done']`, zero / missing counts skipped (board order). */
+/** Card counts row: `['3 to do', '2 in progress', '1 blocked', '2 done']`, zero / missing counts skipped (board order). */
 export function taskCountsRow(counts: Partial<Record<Status, number>>): string[] {
   return STATUS_ORDER.filter((s) => (counts[s] ?? 0) > 0).map((s) => `${counts[s]} ${COUNT_LABELS[s]}`);
 }
