@@ -21,20 +21,36 @@ const metaBody = (features: MetaFeatures = { ws: true, wsReads: true }): Meta =>
 /** True for `GET /api/health`: the public probe, exempt from the token check and the rate limit. */
 export const isHealthRequest = (method: string, path: string): boolean => method === 'GET' && path === '/api/health';
 
-/** `GET /api/meta`: server identity and the agent protocol version it speaks. */
-export function metaRoutes(features?: MetaFeatures) {
+/** Never fails the caller: the embeddings state is left out when unknown or when reading it throws. */
+const embeddingsBody = (embeddings?: () => EmbeddingsHealth): { embeddings?: EmbeddingsHealth } => {
+  if (!embeddings) return {};
+  try {
+    return { embeddings: embeddings() };
+  } catch {
+    return {};
+  }
+};
+
+/** `GET /api/meta`: server identity and the agent protocol version it speaks; authenticated, so it also carries the full
+ * embeddings state (`enabled`, `model`, `ready`, `pending`, `embedded`). */
+export function metaRoutes(features?: MetaFeatures, embeddings?: () => EmbeddingsHealth) {
   const app = new Hono();
-  app.get('/', (c) => c.json(metaBody(features)));
+  app.get('/', (c) => c.json({ ...metaBody(features), ...embeddingsBody(embeddings) }));
   return app;
 }
+
+const publicEmbeddingsBody = (embeddings?: () => EmbeddingsHealth): { embeddings?: { enabled: boolean; ready: boolean } } => {
+  const full = embeddingsBody(embeddings).embeddings;
+  return full ? { embeddings: { enabled: full.enabled, ready: full.ready } } : {};
+};
 
 /**
  * `GET /api/health`: unauthenticated, rate-limit-exempt liveness / readiness probe (Docker, Kubernetes, the deploy
  * proxy). Same body as `/api/meta`, never cached. Still behind the Host guard. The readiness form
  * `?ready=1` answers 503 with `status: "draining"` while the server drains before shutting down, so the proxy stops
  * sending it new requests; the plain form stays 200 (the instance still serves correctly) (CONTRACT "Graceful
- * shutdown"). `embeddings` adds the semantic-search state (`enabled`, `model`, `ready`, `pending`, `embedded`;
- * cheap, counts cached a few seconds; CONTRACT "Search").
+ * shutdown"). `embeddings` adds only the flags `enabled` and `ready`: model and doc counts are public-sensitive and live
+ * on the authenticated `/api/meta` (CONTRACT "Search").
  */
 export function healthRoutes(
   lifecycle?: Pick<ServerLifecycle, 'isDraining'>,
@@ -42,19 +58,10 @@ export function healthRoutes(
   embeddings?: () => EmbeddingsHealth,
 ) {
   const app = new Hono();
-  /** Never fails the probe: the embeddings state is left out when reading it throws. */
-  const embeddingsBody = (): { embeddings?: EmbeddingsHealth } => {
-    if (!embeddings) return {};
-    try {
-      return { embeddings: embeddings() };
-    } catch {
-      return {};
-    }
-  };
   app.get('/', (c) => {
     c.header('Cache-Control', 'no-store');
     if (c.req.query('ready') === '1' && lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody(features) }, 503);
-    return c.json({ status: 'ok' as const, ...metaBody(features), ...embeddingsBody() });
+    return c.json({ status: 'ok' as const, ...metaBody(features), ...publicEmbeddingsBody(embeddings) });
   });
   return app;
 }
