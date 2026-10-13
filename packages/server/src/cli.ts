@@ -263,7 +263,10 @@ program
   .command('export')
   .description('Print a Markdown (or JSON) changelog of the done tasks of a project; reads the database directly')
   .argument('[project]', 'project name (case-insensitive) or id; optional when there is exactly one project')
-  .option('-f, --format <format>', 'md or json', 'md')
+  .option('-f, --format <format>', 'md or json (with --all: json or csv)')
+  .option('--all', 'export every task with its details (JSON envelope or CSV) instead of the changelog')
+  .option('--scope <scope>', 'with --all: all, open or done (default all)')
+  .option('--documents', 'with --all: include the latest version of each task document')
   .option('--since <date>', 'completed on or after this date (YYYY-MM-DD, UTC) or ISO-8601 time')
   .option('--until <date>', 'completed on or before this date (YYYY-MM-DD, inclusive, UTC) or ISO-8601 time')
   .option('--subtasks', 'list the done subtasks of each task')
@@ -273,10 +276,38 @@ program
   .action(
     async (
       project: string | undefined,
-      opts: { format: string; since?: string; until?: string; subtasks?: boolean; archived: boolean; out?: string; db?: string },
+      opts: {
+        format?: string;
+        all?: boolean;
+        scope?: string;
+        documents?: boolean;
+        since?: string;
+        until?: string;
+        subtasks?: boolean;
+        archived: boolean;
+        out?: string;
+        db?: string;
+      },
     ) => {
-      const { runExport } = await import('./cli/export.js');
+      const { ExportError, runExport, runFullExport } = await import('./cli/export.js');
       const { defaultDbPath } = await import('./db/index.js');
+      if (opts.all) {
+        if (opts.format === 'md') throw new ExportError('--all exports json or csv, not md');
+        if (opts.since || opts.until || opts.subtasks) throw new ExportError('--since, --until and --subtasks belong to the changelog export, not --all');
+        const full = await runFullExport({
+          project,
+          format: opts.format,
+          scope: opts.scope,
+          archived: opts.archived,
+          documents: opts.documents,
+          out: opts.out,
+          dbPath: opts.db ?? defaultDbPath(),
+        });
+        if (full.outPath) console.error(`Wrote ${full.tasks} task(s) and ${full.subtasks} subtask(s) of ${full.projectName} to ${full.outPath}`);
+        else process.stdout.write(full.output);
+        return;
+      }
+      if (opts.scope || opts.documents) throw new ExportError('--scope and --documents need --all');
       const result = await runExport({
         project,
         format: opts.format,

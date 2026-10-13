@@ -54,8 +54,8 @@ export type WsDispatch = (path: string, headers: Record<string, string>) => Prom
 type WsReq = Extract<WsClientMessage, { type: 'req' }>;
 type WsRes = Extract<WsServerMessage, { type: 'res' }>;
 
-/** Paths never served over `req`: the socket itself and the push settings (non-JSON or not a plain read). */
-const RPC_DENIED = /^\/api\/(ws|push)(\/|$)/;
+/** Paths never served over `req`: the socket, the push settings (non-JSON or not a plain read) and the streamed full task export. */
+const RPC_DENIED = /^\/api\/(ws|push)(\/|$)|^\/api\/projects\/[^/?]+\/export\/tasks(\?|$)/;
 
 type Filter = { projects: '*' | Set<string>; hints: boolean };
 

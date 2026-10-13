@@ -1,0 +1,221 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ExportEnvelopeSchema, type ExportEnvelope } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
+import { parseCsv } from './csv.js';
+import { EXPORT_CSV_COLUMNS, EXPORT_PAGE_SIZE, buildExportTask, exportCsvRow } from './project-export.js';
+import { createServices, type Services } from './index.js';
+
+let svc: Services;
+let sqlite: ReturnType<typeof openDb>['sqlite'];
+
+beforeEach(() => {
+  const opened = openDb(':memory:');
+  sqlite = opened.sqlite;
+  svc = createServices(opened.db, new EventBus());
+});
+afterEach(() => sqlite.close());
+
+const json = (projectId: string, opts: Parameters<Services['projectExport']['render']>[2] = {}): ExportEnvelope =>
+  ExportEnvelopeSchema.parse(JSON.parse(svc.projectExport.render(projectId, 'json', opts)));
+
+function seedBoard() {
+  const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+  svc.labels.create(project.id, { name: 'bug' });
+  svc.labels.create(project.id, { name: 'ui' });
+  const m = svc.milestones.create(project.id, { name: 'v1', description: 'first', dueDate: '2026-12-01' });
+  const a = svc.tasks.create({ projectId: project.id, title: 'A open', labels: ['bug', 'ui'], milestoneId: m.id, estimate: 'M' });
+  const b = svc.tasks.create({ projectId: project.id, title: 'B done', status: 'done', blockedBy: [a.id] });
+  const c = svc.tasks.create({ projectId: project.id, title: 'C archived', status: 'done' });
+  svc.tasks.update(c.id, { archived: true });
+  const d = svc.tasks.create({ projectId: project.id, title: 'D trashed' });
+  svc.tasks.delete(d.id);
+  return { agent, project, a, b, c, d, m };
+}
+
+describe('projectExport', () => {
+  it('exports the envelope with counts, labels, milestones and generator', () => {
+    const { project, a } = seedBoard();
+    svc.subtasks.add(a.id, { titles: ['one', 'two'] });
+    const env = json(project.id);
+    expect(env).toMatchObject({
+      format: 'awm-export',
+      version: 1,
+      generator: { name: 'awm' },
+      project: { id: project.id, name: 'demo' },
+      scope: 'all',
+      includeArchived: true,
+      counts: { tasks: 3, subtasks: 2 },
+      labels: [{ name: 'bug' }, { name: 'ui' }],
+      milestones: [{ name: 'v1', description: 'first', dueDate: '2026-12-01' }],
+    });
+    expect(env.generator?.protocolVersion).toBeGreaterThan(0);
+    expect(env.tasks.map((t) => t.title).sort()).toEqual(['A open', 'B done', 'C archived']);
+  });
+
+  it('applies scope and the archived flag; the trash is never exported', () => {
+    const { project } = seedBoard();
+    const titles = (o: Parameters<Services['projectExport']['render']>[2]) => json(project.id, o).tasks.map((t) => t.title).sort();
+    expect(titles({ scope: 'open' })).toEqual(['A open']);
+    expect(titles({ scope: 'done' })).toEqual(['B done', 'C archived']);
+    expect(titles({ includeArchived: false })).toEqual(['A open', 'B done']);
+    expect(json(project.id, { includeArchived: false }).includeArchived).toBe(false);
+    expect(json(project.id).tasks.find((t) => t.title === 'C archived')?.archived).toBe(true);
+  });
+
+  it('drops blockedBy edges that leave the scope and keeps the ones inside', () => {
+    const { project, a, b } = seedBoard();
+    expect(json(project.id).tasks.find((t) => t.ref === b.id)?.blockedBy).toEqual([a.id]);
+    expect(json(project.id, { scope: 'done' }).tasks.find((t) => t.ref === b.id)?.blockedBy).toEqual([]);
+  });
+
+  it('exports labels, milestone, estimate, subtasks, notes, note entries, links, handoff and completedAt', () => {
+    const { project, a, agent } = seedBoard();
+    const subs = svc.subtasks.add(a.id, { titles: [{ title: 'one', estimate: 'S', model: 'sonnet' }, 'two'] });
+    svc.subtasks.update(subs[0]!.id, { status: 'done', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] });
+    svc.tasks.addNote(a.id, { text: 'task entry' }, { agentId: agent.id });
+    svc.tasks.addNote(a.id, { text: 'sub entry', subtaskId: subs[1]!.id }, { agentId: agent.id });
+    svc.tasks.update(
+      a.id,
+      { status: 'done', summary: { changed: 'did it', remaining: 'nothing' }, files: ['a.ts'], prs: ['https://github.com/o/r/pull/1'] },
+      { agentId: agent.id },
+    );
+    const t = json(project.id).tasks.find((x) => x.ref === a.id)!;
+    expect(t).toMatchObject({
+      title: 'A open',
+      priority: 'p2',
+      estimate: 'M',
+      archived: false,
+      labels: ['bug', 'ui'],
+      milestone: 'v1',
+      summary: { changed: 'did it', remaining: 'nothing' },
+      links: { files: ['a.ts'], prs: ['https://github.com/o/r/pull/1'] },
+    });
+    expect(t.completedAt).toEqual(expect.any(String));
+    expect(t.subtasks).toEqual([
+      { title: 'one', status: 'done', estimate: 'S', model: 'sonnet', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] },
+      expect.objectContaining({ title: 'two', status: 'todo', estimate: null, model: null }),
+    ]);
+    const entries = t.noteEntries!;
+    expect(entries.find((e) => e.body === 'task entry')).toMatchObject({ author: 'alice' });
+    expect(entries.find((e) => e.body === 'task entry')?.subtaskIndex).toBeUndefined();
+    expect(entries.find((e) => e.body === 'sub entry')?.subtaskIndex).toBe(1);
+  });
+
+  it('leaves out trashed subtasks and their entries; counts match', () => {
+    const { project, a } = seedBoard();
+    const subs = svc.subtasks.add(a.id, { titles: ['keep', 'gone'] });
+    svc.tasks.addNote(a.id, { text: 'gone entry', subtaskId: subs[1]!.id });
+    svc.subtasks.delete(subs[1]!.id);
+    const env = json(project.id);
+    expect(env.counts?.subtasks).toBe(1);
+    const t = env.tasks.find((x) => x.ref === a.id)!;
+    expect(t.subtasks?.map((s) => s.title)).toEqual(['keep']);
+    expect(t.noteEntries?.some((e) => e.body === 'gone entry')).toBe(false);
+  });
+
+  it('documents only with the flag', () => {
+    const { project, a } = seedBoard();
+    svc.documents.attach(a.id, { name: 'spec.md', content: 'v1' });
+    svc.documents.attach(a.id, { name: 'spec.md', content: 'v2' });
+    expect('documents' in json(project.id).tasks.find((x) => x.ref === a.id)!).toBe(false);
+    const withDocs = json(project.id, { documents: true }).tasks;
+    expect(withDocs.find((x) => x.ref === a.id)?.documents).toEqual([{ name: 'spec.md', content: 'v2' }]);
+    expect(withDocs.find((x) => x.title === 'B done')?.documents).toEqual([]);
+  });
+
+  it('has a stable key order', () => {
+    const { project } = seedBoard();
+    const text = svc.projectExport.render(project.id, 'json');
+    const parsed = JSON.parse(text) as Record<string, unknown> & { tasks: Array<Record<string, unknown>> };
+    expect(Object.keys(parsed)).toEqual([
+      'format', 'version', 'exportedAt', 'generator', 'project', 'scope', 'includeArchived', 'counts', 'labels', 'milestones', 'tasks',
+    ]);
+    expect(Object.keys(parsed.tasks[0]!)).toEqual([
+      'ref', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'position',
+      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'summary', 'links', 'externalRef', 'subtasks',
+    ]);
+    const norm = (s: string) => s.replace(/"exportedAt": "[^"]+"/, '');
+    expect(norm(svc.projectExport.render(project.id, 'json'))).toBe(norm(text));
+  });
+
+  it('yields several chunks that join into valid JSON, also for an empty project', () => {
+    const { project } = seedBoard();
+    expect([...svc.projectExport.chunks(project.id, 'json')].length).toBeGreaterThan(2);
+    const empty = svc.projects.create({ name: 'empty' });
+    const env = json(empty.id);
+    expect(env.tasks).toEqual([]);
+    expect(env.counts).toEqual({ tasks: 0, subtasks: 0 });
+    expect(parseCsv(svc.projectExport.render(empty.id, 'csv'))).toHaveLength(1);
+  });
+
+  it('unknown project is a NotFoundError before any chunk', () => {
+    expect(() => svc.projectExport.refs('nope')).toThrow(NotFoundError);
+    expect(() => svc.projectExport.chunks('nope', 'json').next()).toThrow(NotFoundError);
+  });
+
+  it('CSV has the base columns, one row per task and parses back', () => {
+    const { project, a, b } = seedBoard();
+    const subs = svc.subtasks.add(a.id, { titles: ['one', 'two', 'three', 'four'] });
+    svc.subtasks.update(subs[1]!.id, { status: 'in_progress' });
+    svc.subtasks.update(subs[2]!.id, { status: 'done' });
+    svc.subtasks.update(subs[3]!.id, { status: 'blocked' });
+    svc.tasks.update(a.id, { description: 'line1\nline2, "quoted"', files: ['a;b.ts', 'c.ts'] });
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    expect(rows[0]).toEqual([...EXPORT_CSV_COLUMNS]);
+    expect(rows).toHaveLength(4);
+    const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => row[EXPORT_CSV_COLUMNS.indexOf(name)];
+    const ra = rows.find((r) => col(r, 'ref') === a.id)!;
+    expect(col(ra, 'title')).toBe('A open');
+    expect(col(ra, 'description')).toBe('line1\nline2, "quoted"');
+    expect(col(ra, 'labels')).toBe('bug; ui');
+    expect(col(ra, 'milestone')).toBe('v1');
+    expect(col(ra, 'estimate')).toBe('M');
+    expect(col(ra, 'archived')).toBe('false');
+    expect(col(ra, 'subtasks')).toBe('[ ] one\n[~] two\n[x] three\n[!] four');
+    expect(col(ra, 'files')).toBe('a\\;b.ts; c.ts');
+    expect(col(rows.find((r) => col(r, 'ref') === b.id)!, 'blocked_by')).toBe(a.id);
+  });
+
+  it('guards spreadsheet formulas in text cells', () => {
+    const { project } = seedBoard();
+    svc.tasks.create({ projectId: project.id, title: '=SUM(A1)', description: '@cmd' });
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    const row = rows.find((r) => r[1] === "'=SUM(A1)")!;
+    expect(row[2]).toBe("'@cmd");
+  });
+
+  it('pages across the 200-task boundary without losing, duplicating or reordering tasks', () => {
+    const { project } = svc.agents.register({ name: 'bulk', project: 'big' });
+    const total = EXPORT_PAGE_SIZE * 2 + 5;
+    for (let i = 0; i < total; i += 1) svc.tasks.create({ projectId: project.id, title: `T${i}` });
+    const env = json(project.id);
+    expect(env.tasks).toHaveLength(total);
+    expect(new Set(env.tasks.map((t) => t.ref)).size).toBe(total);
+    const sorted = [...env.tasks].sort((x, y) => x.position! - y.position! || (x.ref < y.ref ? -1 : 1));
+    expect(env.tasks.map((t) => t.ref)).toEqual(sorted.map((t) => t.ref));
+    expect(parseCsv(svc.projectExport.render(project.id, 'csv'))).toHaveLength(total + 1);
+  });
+
+  it('exports a subtask-heavy task', () => {
+    const { project } = svc.agents.register({ name: 'sub', project: 'heavy' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'many' });
+    svc.subtasks.add(t.id, { titles: Array.from({ length: 100 }, (_, i) => `s${i}`) });
+    const env = json(project.id);
+    expect(env.counts?.subtasks).toBe(100);
+    expect(env.tasks[0]!.subtasks).toHaveLength(100);
+    expect(env.tasks[0]!.subtasks![99]!.title).toBe('s99');
+  });
+
+  it('buildExportTask and exportCsvRow are pure and usable on their own', () => {
+    const t = buildExportTask({
+      id: 'r1', title: 'x', description: null, status: 'todo', priority: 'p1', estimate: 45, archivedAt: null, labels: [], milestone: null,
+      blockedBy: [], position: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', completedAt: null,
+      assignee: null, notes: null, noteEntries: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
+    });
+    expect(t.ref).toBe('r1');
+    expect(exportCsvRow(t)).toHaveLength(EXPORT_CSV_COLUMNS.length);
+    expect(exportCsvRow(t)[EXPORT_CSV_COLUMNS.indexOf('estimate')]).toBe('45');
+  });
+});
