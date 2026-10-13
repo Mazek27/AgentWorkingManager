@@ -87,7 +87,7 @@ describe('invalidateForEvent: metrics', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     const prefix = keys.metrics('p');
-    expect(keys.metricsFor('p', '7d', true).slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.metricsFor('p', '7d', true, 8).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 

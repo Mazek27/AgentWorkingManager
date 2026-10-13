@@ -49,6 +49,8 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   dueDate: null,
   actualMinutes: null,
   labels: [],
+  parentId: null,
+  childCounts: { total: 0, done: 0 },
   ...extra,
 });
 
@@ -206,5 +208,23 @@ describe('TaskChips', () => {
     expect(render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } }))).toBe(
       '',
     );
+  });
+
+  it('shows "Epic d/t" for a task with child tasks', () => {
+    expect(render(task())).not.toContain('Epic');
+    const html = render(task({ childCounts: { total: 5, done: 2 } }));
+    expect(html).toContain('Epic 2/5');
+    expect(html).toContain('data-tip="2 of 5 child tasks done"');
+  });
+
+  it('shows the parent chip only when the parent is in the index', () => {
+    const index = new Map<string, TaskRef>([
+      ['e1', { id: 'e1', title: 'Parent tasks with child progress on the board', status: 'in_progress' }],
+    ]);
+    const html = render(task({ parentId: 'e1' }), { taskIndex: index });
+    expect(html).toContain('↑ Parent tasks with child…');
+    expect(html).toContain('data-tip="Parent task: Parent tasks with child progress on the board"');
+    expect(render(task({ parentId: 'e1' }))).toBe('');
+    expect(render(task({ parentId: 'gone' }), { taskIndex: index })).toBe('');
   });
 });

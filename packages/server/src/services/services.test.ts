@@ -3528,7 +3528,10 @@ describe('overview', () => {
   });
 
   it('is empty for an empty database', () => {
-    expect(svc.overview.get()).toEqual({ atRiskMilestones: [], agents: [], tasks: [] });
+    const o = svc.overview.get();
+    expect(o).toMatchObject({ atRiskMilestones: [], agents: [], tasks: [] });
+    expect(o.throughput).toHaveLength(8);
+    expect(o.throughput.every((w) => w.created === 0 && w.completed === 0)).toBe(true);
   });
 });
 

@@ -11,7 +11,7 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'dueDate'] as const;
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate'] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
@@ -46,6 +46,7 @@ export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
 export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
+  if (task.childCounts.total === 0) delete row.childCounts;
   row.assignedAgent = task.assignedAgent && { id: task.assignedAgent.id, name: task.assignedAgent.name };
   if (task.description !== null && task.description.length > MCP_LIST_DESCRIPTION_CHARS) {
     row.description = task.description.slice(0, MCP_LIST_DESCRIPTION_CHARS);
@@ -64,7 +65,14 @@ function leanActivity(row: Activity): Activity {
 
 // structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity and
 // questions trimmed (cancelled questions are noise for agents) and null `deletedAt` dropped.
-export const trim = (detail: TaskDetail): TaskDetail => ({
+export const trim = (detail: TaskDetail): TaskDetail => {
+  const out = trimmed(detail) as Partial<TaskDetail>;
+  if (detail.childCounts.total === 0) delete out.childCounts;
+  if (detail.ancestors.length === 0) delete out.ancestors;
+  if (detail.children.length === 0) delete out.children;
+  return out as TaskDetail;
+};
+const trimmed = (detail: TaskDetail): TaskDetail => ({
   ...lean(detail),
   subtasks: leanSubtasks(detail.subtasks),
   activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT).map(leanActivity),

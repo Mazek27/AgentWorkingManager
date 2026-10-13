@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BoardGroup, Status, TaskWithCounts } from '@awm/shared';
+import { KanbanBoard } from '@/components/board/KanbanBoard';
+import { collapsedLanesKey } from '@/lib/tasks/collapsedLanes';
+import { renderStatic } from '@/test/renderStatic';
+import { applyDrop, withPendingDrops } from './pending';
+import { dropFor, type ActiveCard } from './useSwimlaneDrag';
+
+const ts = '2026-10-08T00:00:00.000Z';
+const task = (id: string, extra: Partial<TaskWithCounts> = {}): TaskWithCounts =>
+  ({
+    id,
+    projectId: 'p1',
+    title: `Task ${id}`,
+    status: 'todo',
+    assignedAgentId: null,
+    position: 1,
+    createdAt: ts,
+    updatedAt: ts,
+    dodCheck: null,
+    archivedAt: null,
+    externalRef: null,
+    deletedAt: null,
+    milestoneId: null,
+    priority: 'p2',
+    subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+    assignedAgent: null,
+    blockedBy: [],
+    isReady: true,
+    orphaned: false,
+    openQuestions: 0,
+    prCount: 0,
+    estimate: null,
+    actualMinutes: null,
+    hasNotes: false,
+    labels: [],
+    ...extra,
+  }) as TaskWithCounts;
+
+const bug = { id: 'l1', name: 'bug', color: 'red' as const };
+const ui = { id: 'l2', name: 'ui', color: 'blue' as const };
+const agents = [{ id: 'a1', name: 'worker-1', removedAt: null }];
+const tasks = [
+  task('t1', { assignedAgentId: 'a1', status: 'in_progress', labels: [bug, ui] }),
+  task('t2', { labels: [bug] }),
+  task('t3', { status: 'done' }),
+];
+const statuses: readonly Status[] = ['todo', 'in_progress', 'blocked', 'done'];
+
+const render = (group: BoardGroup) =>
+  renderStatic(
+    <KanbanBoard
+      projectId="p1"
+      tasks={tasks}
+      disabled={false}
+      statuses={statuses}
+      group={group}
+      agents={agents}
+      labels={[bug, ui]}
+      milestones={[]}
+    />,
+  );
+
+/** The markup of one row (`<section aria-label="<title> (<n>)">` .. its end). */
+const rowOf = (html: string, label: string) => {
+  const start = html.indexOf(`<section aria-label="${label}"`);
+  if (start < 0) return null;
+  const end = html.indexOf('</section>', start);
+  return html.slice(start, end);
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('KanbanSwimlanes', () => {
+  it('keeps the flat board for group none', () => {
+    const html = render('none');
+    expect(html).not.toContain('data-lane-row');
+    expect(html).toContain('aria-label="To do (1)"');
+  });
+
+  it('renders one row per agent lane with counts, cells per status and an expanded chevron', () => {
+    const html = render('agent');
+    const worker = rowOf(html, 'worker-1 (1)');
+    const unassigned = rowOf(html, 'Unassigned (2)');
+    expect(worker).not.toBeNull();
+    expect(unassigned).not.toBeNull();
+    expect(worker).toContain('aria-expanded="true"');
+    expect(worker).toContain('aria-controls="swimlane-agent-a1"');
+    expect(worker!.match(/data-lane="agent:a1"/g)).toHaveLength(statuses.length);
+    expect(worker).toContain('Task t1');
+    expect(unassigned).toContain('Task t2');
+    expect(unassigned).toContain('Task t3');
+    expect(html).toContain('data-swimlane-header');
+  });
+
+  it('shows a task with two labels in both label rows, and the others under No label', () => {
+    const html = render('label');
+    expect(rowOf(html, 'bug (2)')).toContain('Task t1');
+    expect(rowOf(html, 'bug (2)')).toContain('Task t2');
+    expect(rowOf(html, 'ui (1)')).toContain('Task t1');
+    expect(rowOf(html, 'No label (1)')).toContain('Task t3');
+  });
+
+  it('always shows the four priority rows', () => {
+    const html = render('priority');
+    for (const p of ['P0', 'P1', 'P2', 'P3']) expect(html).toContain(`>${p}<`);
+    expect(rowOf(html, 'P2 Normal (3)')).not.toBeNull();
+  });
+
+  it('renders a collapsed row (remembered per browser) as its header only', () => {
+    const store: Record<string, string> = { [collapsedLanesKey('p1', 'agent')]: '["agent:none"]' };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
+    const html = render('agent');
+    const unassigned = rowOf(html, 'Unassigned (2)')!;
+    expect(unassigned).toContain('aria-expanded="false"');
+    expect(unassigned).not.toContain('Task t2');
+    expect(rowOf(html, 'worker-1 (1)')).toContain('Task t1');
+  });
+});
+
+describe('swimlane drops', () => {
+  const active = (t: TaskWithCounts, laneKey: string, laneValue: string | null): ActiveCard => ({ id: `${laneKey}|${t.id}`, task: t, laneKey, laneValue });
+
+  it('refuses the Unassigned x In progress cell and patches agent + status elsewhere', () => {
+    const card = active(tasks[0], 'agent:a1', 'a1');
+    expect(dropFor('agent', card, 'cell:in_progress:agent:none')).toEqual({ refuse: 'An in-progress task needs an agent' });
+    expect(dropFor('agent', card, 'cell:todo:agent:none')).toEqual({ patch: { status: 'todo', assignedAgentId: null } });
+    expect(dropFor('agent', card, 'cell:in_progress:agent:a1')).toBeNull();
+    expect(dropFor('agent', card, 'not-a-cell')).toBeNull();
+  });
+
+  it('applies a pending drop so the card sits in its target cell until the PATCH settles', () => {
+    const moved = applyDrop(tasks[1], { status: 'blocked', labelIds: ['l2'], milestoneId: 'm1', priority: 'p0' }, [bug, ui]);
+    expect(moved).toMatchObject({ status: 'blocked', labels: [ui], milestoneId: 'm1', priority: 'p0' });
+    expect(withPendingDrops(tasks, new Map(), [])).toBe(tasks);
+    const shown = withPendingDrops(tasks, new Map([['t3', { assignedAgentId: 'a1' }]]), []);
+    expect(shown[2].assignedAgentId).toBe('a1');
+    expect(shown[0]).toBe(tasks[0]);
+  });
+});
