@@ -324,7 +324,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
         `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted), ` +
-        "dodCheck (the Definition-of-Done check recorded at done, or null) and definitionOfDone (the project's current DoD items [{id, text}]).",
+        "dodCheck (the Definition-of-Done check recorded at done, or null), gateCheck (the latest gate check recorded before a push, omitted when none) and definitionOfDone (the project's current DoD items [{id, text}]).",
       inputSchema: { taskId: Id, ...agentIdField },
     },
     ({ taskId, agentId }) =>

@@ -11,6 +11,7 @@ import {
   ListNoteEntriesQuery,
   ListNoteVersionsQuery,
   MoveTaskInput,
+  RecordGateCheckInput,
   ReleaseTaskBody,
   ReturnTaskInput,
   SyncSubtasksInput,
@@ -122,6 +123,15 @@ export function taskRoutes(s: Services) {
   app.post('/:id/notes', async (c) => {
     const input = await parseBody(c, AddNoteInput);
     return c.json(s.tasks.addNote(c.req.param('id'), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+  });
+
+  /**
+   * Records a gate check (CONTRACT "Gates"): 200 with `{gateCheck, unchanged, noteEntryId}`; 404 unknown or deleted
+   * task / subtask, 400 invalid body.
+   */
+  app.post('/:id/gate-check', async (c) => {
+    const input = await parseBody(c, RecordGateCheckInput);
+    return c.json(s.gates.recordCheck(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */

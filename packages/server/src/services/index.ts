@@ -11,6 +11,7 @@ import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
+import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
@@ -105,6 +106,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  const gates = createGatesService(ctx, { activity, agents, noteEntries });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
@@ -137,6 +139,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     search,
     noteVersions,
     noteEntries,
+    gates,
     documents,
     metrics,
     timeline,
