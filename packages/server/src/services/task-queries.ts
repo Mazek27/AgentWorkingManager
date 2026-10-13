@@ -26,6 +26,9 @@ import {
   type TaskLabelRef,
   type TaskPage,
   type TaskRef,
+  type TaskRelationEdge,
+  type TaskRelationRef,
+  type TaskRelationSide,
   type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
@@ -42,6 +45,7 @@ import {
   taskDependencies,
   taskDocuments,
   taskLabels,
+  taskRelations,
   taskTemplates,
   tasks,
   users,
@@ -437,6 +441,63 @@ export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRe
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   return { blockedByTasks, blocks };
+}
+
+const RELATION_SIDE_ORDER: Record<TaskRelationSide, number> = { relates: 0, duplicates: 1, duplicatedBy: 2 };
+
+/**
+ * The task's relations for TaskDetail (CONTRACT "Task relations"), each seen from `taskId`: rows it owns give their
+ * kind (`relates` / `duplicates`), rows pointing at it give `relates` or `duplicatedBy`. Relations whose other task is
+ * in the trash are left out. Order: relates, then duplicates (the original), then duplicatedBy; within each by
+ * createdAt, then insertion order.
+ */
+export function relationRefs(db: Db, taskId: string): TaskRelationRef[] {
+  const columns = {
+    ...refColumns,
+    kind: taskRelations.kind,
+    createdAt: taskRelations.createdAt,
+    rowid: sql<number>`${taskRelations}.rowid`,
+  };
+  const outgoing = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.relatedTaskId))
+    .where(and(eq(taskRelations.taskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: r.kind as TaskRelationSide }));
+  const incoming = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .where(and(eq(taskRelations.relatedTaskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: (r.kind === 'duplicates' ? 'duplicatedBy' : 'relates') as TaskRelationSide }));
+  return [...outgoing, ...incoming]
+    .sort(
+      (a, b) =>
+        RELATION_SIDE_ORDER[a.relation] - RELATION_SIDE_ORDER[b.relation] ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.rowid - b.rowid,
+    )
+    .map(({ id, title, status, relation, createdAt }) => ({ id, title, status, relation, createdAt }));
+}
+
+/** Every relation between two live tasks of the project (`GET /api/projects/:id/relations`), oldest first. */
+export function projectRelations(db: Db, projectId: string): TaskRelationEdge[] {
+  const other = alias(tasks, 'related_task');
+  return db
+    .select({
+      taskId: taskRelations.taskId,
+      relatedTaskId: taskRelations.relatedTaskId,
+      kind: taskRelations.kind,
+      createdAt: taskRelations.createdAt,
+    })
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .innerJoin(other, eq(other.id, taskRelations.relatedTaskId))
+    .where(and(eq(tasks.projectId, projectId), liveTask, eq(other.projectId, projectId), isNull(other.deletedAt)))
+    .orderBy(asc(taskRelations.createdAt), asc(sql`${taskRelations}.rowid`))
+    .all();
 }
 
 /** Live prerequisites of `taskId` that are not `done` (insertion order); deleted ones never block. */
