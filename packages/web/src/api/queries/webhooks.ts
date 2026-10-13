@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { CreateWebhookInput, DeliveryStatus, UpdateWebhookInput, Webhook, WebhookDelivery, WebhookDeliveryDetail } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 import { invalidateWebhooks } from '@/api/queries/invalidation';
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,7 @@ export function useWebhookDeliveries(webhookId: string, status: DeliveryStatus |
         `/api/webhooks/${encodeURIComponent(webhookId)}/deliveries?limit=50${status ? `&status=${status}` : ''}`,
       ),
     enabled,
+    staleTime: SHORT_STALE_MS,
     placeholderData: keepPreviousData,
   });
 }
@@ -34,6 +36,7 @@ export function useWebhookDelivery(id: string, enabled = true) {
     queryKey: keys.webhookDelivery(id),
     queryFn: () => apiFetch<WebhookDeliveryDetail>(`/api/webhook-deliveries/${encodeURIComponent(id)}`),
     enabled,
+    staleTime: SHORT_STALE_MS,
   });
 }
 

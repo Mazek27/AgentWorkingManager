@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '@/api/queries';
-import { useScrollToHash } from '@/hooks/useScrollToHash';
+import { hashTarget, useScrollToHash } from '@/hooks/useScrollToHash';
 import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
@@ -22,6 +22,7 @@ import { SettingsNav, activeSettingsSection } from '@/components/settings/Settin
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
+import { LazyMount } from '@/components/common/LazyMount';
 import { legacySettingsRedirect } from '@/lib/nav/nav';
 import { disabledCount } from '@/lib/projects/webhooks';
 
@@ -37,6 +38,8 @@ export function SettingsPage() {
   // Shared with WebhooksSection (same query key): only the red "N disabled" nav suffix is derived here.
   const webhooks = useWebhooks(project.id);
 
+  // Sections with their own queries mount when scrolled near (LazyMount); the one a hash names mounts at once.
+  const target = hashTarget(hash);
   // Every section exists at first render, so the hash can be honoured at once (and on every hash change).
   useScrollToHash();
 
@@ -55,17 +58,17 @@ export function SettingsPage() {
         <CriteriaGateSection project={project} />
         <GatesSection key={project.id} project={project} />
         <AgentCleanupSection key={project.id} project={project} />
-        <TemplatesSection projectId={project.id} />
-        <LabelsSection projectId={project.id} />
-        <FieldsSection projectId={project.id} />
-        <SchedulesSection projectId={project.id} />
-        <WebhooksSection projectId={project.id} />
-        <NotificationsSection projectId={project.id} />
-        <DigestSection project={project} />
-        <BoardReviewSection project={project} />
-        <GithubSection project={project} />
-        <PrMergeSection project={project} />
-        <DataSection project={project} />
+        <LazyMount id="templates" force={target === 'templates'}><TemplatesSection projectId={project.id} /></LazyMount>
+        <LazyMount id="labels" force={target === 'labels'}><LabelsSection projectId={project.id} /></LazyMount>
+        <LazyMount id="fields" force={target === 'fields'}><FieldsSection projectId={project.id} /></LazyMount>
+        <LazyMount id="schedules" force={target === 'schedules'}><SchedulesSection projectId={project.id} /></LazyMount>
+        <LazyMount id="webhooks" force={target === 'webhooks'}><WebhooksSection projectId={project.id} /></LazyMount>
+        <LazyMount id="notifications" force={target === 'notifications'}><NotificationsSection projectId={project.id} /></LazyMount>
+        <LazyMount id="digest" force={target === 'digest'}><DigestSection project={project} /></LazyMount>
+        <LazyMount id="board-review" force={target === 'board-review'}><BoardReviewSection project={project} /></LazyMount>
+        <LazyMount id="github" force={target === 'github'}><GithubSection project={project} /></LazyMount>
+        <LazyMount id="pull-requests" force={target === 'pull-requests'}><PrMergeSection project={project} /></LazyMount>
+        <LazyMount id="data" force={target === 'data' || target === 'export'}><DataSection project={project} /></LazyMount>
       </div>
     </div>
   );

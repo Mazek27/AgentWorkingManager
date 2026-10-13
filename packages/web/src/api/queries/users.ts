@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AuthMe, SetMyEmailInput,CreateUserInput, UpdateUserInput, User, UserTokenResult } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 
 /** The signed-in user (`GET /api/auth/me`, CONTRACT "Users"); `user: null` = anonymous (no login, or auth off). */
 export function useMe() {
@@ -10,7 +11,7 @@ export function useMe() {
 
 /** Every named user (deactivated ones too), by name. */
 export function useUsers() {
-  return useQuery({ queryKey: keys.users(), queryFn: () => apiFetch<User[]>('/api/users') });
+  return useQuery({ queryKey: keys.users(), queryFn: () => apiFetch<User[]>('/api/users'), staleTime: SHORT_STALE_MS });
 }
 
 /** Adds a user (admin only); the answer carries the one-time token and login path. A taken name fails with 409. */

@@ -25,8 +25,9 @@ export function historyLabel(count: number | undefined): string {
  */
 export function NotesSection({ task, readOnly = false }: { task: TaskDetail; readOnly?: boolean }) {
   const update = useUpdateTask();
-  const versions = useNoteVersions(task.id, undefined, true);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Versions load when the history opens (no eager request for the count).
+  const versions = useNoteVersions(task.id, undefined, historyOpen);
   const [editing, setEditing] = useState(false);
   const notes = task.notes?.trim() ?? '';
 
