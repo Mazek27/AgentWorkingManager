@@ -214,9 +214,15 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /**
+     * The parent task (CONTRACT "Parent tasks (epics)"); null = top-level. Same project, no cycles, at most
+     * MAX_TASK_DEPTH levels (enforced by the services). Cleared when the parent is purged.
+     */
+    parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
+    index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
