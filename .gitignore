@@ -10,3 +10,4 @@ dist/
 .env
 .DS_Store
 coverage/
+plugin/.claude-plugin/types/
