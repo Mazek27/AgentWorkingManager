@@ -887,10 +887,19 @@ ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
   {
+    // Parent tasks (CONTRACT "Parent tasks (epics)"): a task's parent task. Additive (expand-safe): a nullable column +
+    // index; old servers ignore it (their purge still works: the FK clears children's parent_id).
+    id: '0042_task_parent',
+    sql: `
+ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
+`,
+  },
+  {
     // Task keys (CONTRACT "Task keys"): a board-wide unique project key (`AWM`) and a per-project task number that is
     // never reused (`AWM-12`), backfilled in creation order. Additive (expand-safe): nullable / defaulted columns and
     // partial unique indexes; an old server inserts rows without them, and the new one fills those at boot.
-    id: '0042_task_keys',
+    id: '0043_task_keys',
     sql: `
 ALTER TABLE projects ADD COLUMN key TEXT;
 ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;

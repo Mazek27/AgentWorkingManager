@@ -1,4 +1,4 @@
-import { METRICS_MAX_WINDOW_MS, STATUSES, type Status, type StatusMs } from '@awm/shared';
+import { METRICS_MAX_WINDOW_MS, METRICS_THROUGHPUT_WEEKS_DEFAULT, STATUSES, type Status, type StatusMs } from '@awm/shared';
 import { countLabel, formatDuration } from '@/lib/format';
 import { STATUS_ORDER, statusLabel } from '@/lib/tasks/status';
 
@@ -18,7 +18,12 @@ export function parseMetricsRange(value: string | null | undefined): MetricsRang
 }
 
 /** Query string of `GET /api/projects/:id/metrics` for a range ending at `now`. */
-export function metricsSearch(range: MetricsRange, includeSubtasks: boolean, now: number = Date.now()): string {
+export function metricsSearch(
+  range: MetricsRange,
+  includeSubtasks: boolean,
+  now: number = Date.now(),
+  weeks: number = METRICS_THROUGHPUT_WEEKS_DEFAULT,
+): string {
   const params = new URLSearchParams();
   const ms = METRICS_RANGES.find((r) => r.id === range)?.ms ?? null;
   // `to` is sent with `from` so the server measures exactly `ms` ("all" = the 366-day maximum, never over it).
@@ -27,6 +32,7 @@ export function metricsSearch(range: MetricsRange, includeSubtasks: boolean, now
     params.set('to', new Date(now).toISOString());
   }
   if (includeSubtasks) params.set('includeSubtasks', 'true');
+  if (weeks !== METRICS_THROUGHPUT_WEEKS_DEFAULT) params.set('weeks', String(weeks));
   const s = params.toString();
   return s ? `?${s}` : '';
 }
