@@ -12,6 +12,8 @@ import {
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  type Criterion,
+  type CriteriaCounts,
   type EffortTotals,
   type HandoffBrief,
   type Links,
@@ -39,6 +41,7 @@ import {
   noteEntries,
   questions,
   subtasks,
+  taskCriteria,
   taskDependencies,
   taskDocuments,
   taskLabels,
@@ -195,6 +198,28 @@ function subtaskCounts(db: Db, where: SQL): Map<string, StatusCounts> {
   return map;
 }
 
+/** Acceptance criteria ticked / total per task (CONTRACT "Acceptance criteria"); tasks without criteria are absent. */
+function criteriaCountsByTask(db: Db, where: SQL): Map<string, CriteriaCounts> {
+  const rows = db
+    .select({ taskId: taskCriteria.taskId, total: count(), done: sql<number>`coalesce(sum(${taskCriteria.done}), 0)` })
+    .from(taskCriteria)
+    .innerJoin(tasks, eq(tasks.id, taskCriteria.taskId))
+    .where(where)
+    .groupBy(taskCriteria.taskId)
+    .all();
+  return new Map(rows.map((r) => [r.taskId, { total: r.total, done: Number(r.done) || 0 }]));
+}
+
+/** A task's acceptance criteria in checklist order (position, createdAt, id). */
+export function criteriaOf(db: Db, taskId: string): Criterion[] {
+  return db
+    .select()
+    .from(taskCriteria)
+    .where(eq(taskCriteria.taskId, taskId))
+    .orderBy(asc(taskCriteria.position), asc(taskCriteria.createdAt), asc(taskCriteria.id))
+    .all();
+}
+
 const prereq = alias(tasks, 'prereq');
 // Insertion order of edges (created_at ties broken by rowid).
 const edgeOrder = [asc(taskDependencies.createdAt), asc(sql`${taskDependencies}.rowid`)];
@@ -289,6 +314,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
+  const criteria = criteriaCountsByTask(db, scope);
   return rows.map(({ task, prCount, agent }) => ({
     ...task,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
@@ -300,8 +326,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
     actualMinutes: actual.get(task.id)?.minutes ?? null,
-    // Placeholder until the criteria service lands (CONTRACT "Acceptance criteria").
-    criteriaCounts: { total: 0, done: 0 },
+    criteriaCounts: criteria.get(task.id) ?? { total: 0, done: 0 },
   }));
 }
 
