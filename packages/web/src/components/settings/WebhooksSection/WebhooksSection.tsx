@@ -1,29 +1,36 @@
 import type { Webhook } from '@awm/shared';
 import { useWebhooks } from '@/api/queries';
+import { countLabel } from '@/lib/format';
 import { EntityListSection } from '@/components/common/EntityListSection';
-import { WebhookCard } from '@/components/settings/WebhookCard';
+import { WebhookRow } from '@/components/settings/WebhookRow';
 import { WebhookForm } from '@/components/settings/WebhookForm';
 
 /**
- * "Webhooks" section of the Settings tab (CONTRACT "Webhooks"): one `WebhookCard` per webhook, "Add webhook"
- * and Edit open the `WebhookForm` dialog. The list refreshes live via `webhook.changed`.
+ * "Webhooks" section of the Settings tab (CONTRACT "Webhooks"): a hairline list, one `WebhookRow` per webhook
+ * (the count sits in the heading); "Add webhook" and Edit open the `WebhookForm` dialog. The list refreshes live
+ * via `webhook.changed`.
  */
 export function WebhooksSection({ projectId }: { projectId: string }) {
   const webhooks = useWebhooks(projectId);
+  const count = webhooks.data?.length;
   return (
     <EntityListSection<Webhook>
       id="webhooks"
-      title="Webhooks"
-      intro="POST selected activity (status changes, questions, notes...) to Slack, Discord, ntfy or any HTTP endpoint. Failed deliveries are retried 6 times with backoff; 10 failures in a row disable the webhook. URLs, secrets and header values are write-only."
+      title={
+        <>
+          Webhooks
+          {count !== undefined && <span className="ml-2.5 font-mono text-xs font-normal text-muted">{countLabel(count, 'hook')}</span>}
+        </>
+      }
       newLabel="Add webhook"
       newVariant="primary"
       query={webhooks}
       loadErrorTitle="Could not load webhooks"
       emptyText="No webhooks yet. Get a Slack, Discord or ntfy message when an agent finishes, gets blocked or asks you something."
       renderList={(items, edit) => (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col">
           {items.map((w) => (
-            <WebhookCard key={w.id} projectId={projectId} webhook={w} onEdit={() => edit(w)} />
+            <WebhookRow key={w.id} projectId={projectId} webhook={w} onEdit={() => edit(w)} />
           ))}
         </ul>
       )}

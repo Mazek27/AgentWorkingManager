@@ -1,6 +1,9 @@
 import { Link } from 'react-router';
 import type { InAppNotification, NotifyKind } from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { WarningIcon } from '@/components/common/BadgeIcons';
+import { DueChip } from '@/components/tasks/DueChip';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dot } from '@/components/ui/Dot';
 import { Icon } from '@/components/ui/Icon';
@@ -22,6 +25,23 @@ export const NOTIFICATION_KIND_TONES: Record<NotifyKind, DotTone> = {
   due: 'amber',
   projectDigest: 'neutral',
 };
+
+/**
+ * The due chip of a `due` notification, in the shared DueChip form. The notification carries no due date field, so the
+ * date is read from the overdue body (`(due YYYY-MM-DD)`); without it the chip is the same Alert / soon form from the
+ * title ("Task overdue" / "Task due soon").
+ */
+function DueNotificationChip({ notification: n }: { notification: InAppNotification }) {
+  const date = /\(due (\d{4}-\d{2}-\d{2})\)/.exec(n.body ?? '')?.[1];
+  if (date) return <DueChip task={{ dueDate: date, status: 'todo' }} />;
+  return /overdue/i.test(n.title) ? (
+    <Badge tone="red" semantic icon={<WarningIcon />}>
+      overdue
+    </Badge>
+  ) : (
+    <Badge tone="amber">due soon</Badge>
+  );
+}
 
 /**
  * One row of the Notifications tab: kind dot, title, body (2 lines), actor and time. The text links to the
@@ -51,7 +71,10 @@ export function NotificationItem({
         onClick={unread ? () => onRead(n.id) : undefined}
         className="min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <p className={cn('text-sm', unread ? 'font-semibold' : 'font-medium text-fg-body')}>{n.title}</p>
+        <p className="flex flex-wrap items-center gap-2">
+          <span className={cn('text-sm', unread ? 'font-semibold' : 'font-medium text-fg-body')}>{n.title}</span>
+          {n.kind === 'due' && <DueNotificationChip notification={n} />}
+        </p>
         {n.body && <p className="line-clamp-2 whitespace-pre-line text-[13px] text-fg-body">{n.body}</p>}
         <p className="mt-0.5 text-xs text-muted">
           {n.actorName && <span>{n.actorName} · </span>}
