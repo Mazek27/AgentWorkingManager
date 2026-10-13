@@ -6,6 +6,8 @@ const TH = 'py-2 px-2 text-left font-semibold border-b border-line';
 
 export interface MetricsColumn<R> {
   header: string;
+  /** Tooltip of the column header. */
+  headerTip?: string;
   cell: (row: R) => ReactNode;
   /** Extra classes of this column's cells. */
   className?: string | ((row: R) => string | false | null | undefined);
@@ -40,7 +42,13 @@ export function MetricsTable<R>({
           <tr className="text-muted">
             {columns.map((col, c) => (
               <th key={col.header} className={cn(TH, edge(c))}>
-                {col.header}
+                {col.headerTip ? (
+                  <Tip content={col.headerTip}>
+                    <span>{col.header}</span>
+                  </Tip>
+                ) : (
+                  col.header
+                )}
               </th>
             ))}
           </tr>
