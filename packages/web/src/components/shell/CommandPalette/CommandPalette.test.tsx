@@ -5,6 +5,7 @@ import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { paletteGroups } from '@/lib/nav/search';
 import { CommandPalette, PaletteInputRow, SearchButton } from './CommandPalette';
+import { SearchOptions } from './SearchOptions';
 import { PaletteResults, optionId } from './PaletteResults';
 import { TaskActionsView, type TaskActionsHandle } from './TaskActionsView';
 
@@ -161,6 +162,31 @@ describe('CommandPalette / SearchButton', () => {
   });
 });
 
+describe('SearchOptions', () => {
+  const html = (mode: 'fts' | 'hybrid', kinds: Parameters<typeof SearchOptions>[0]['kinds'] = []) =>
+    renderStatic(<SearchOptions mode={mode} onMode={() => {}} kinds={kinds} onKinds={() => {}} />);
+
+  it('shows Keyword / Semantic with tips and "All kinds" while no kind is picked', () => {
+    const fts = html('fts');
+    expect(fts).toContain('aria-label="Search mode"');
+    expect(fts).toContain('data-tip="Full-text match"');
+    expect(fts).toContain('data-tip="Full-text and semantic (embeddings) ranking"');
+    expect(fts).toContain('Keyword');
+    expect(fts).toContain('Semantic');
+    expect(fts).toContain('All kinds');
+    // The selected tab is the active mode.
+    expect(fts.indexOf('aria-selected="true"')).toBeLessThan(fts.indexOf('Semantic'));
+    const hybrid = html('hybrid');
+    expect(hybrid.indexOf('aria-selected="true"')).toBeGreaterThan(hybrid.indexOf('Keyword'));
+  });
+
+  it('summarises the picked kinds', () => {
+    const picked = html('fts', ['task', 'decision']);
+    expect(picked).toContain('2 kinds');
+    expect(picked).not.toContain('All kinds');
+  });
+});
+
 describe('PaletteInputRow', () => {
   it('frames the field with a search icon on the left and an `esc` keycap on the right', () => {
     const html = renderStatic(
@@ -171,5 +197,25 @@ describe('PaletteInputRow', () => {
     expect(html.indexOf('<svg')).toBeLessThan(html.indexOf('aria-label="Search"'));
     expect(html.indexOf('aria-label="Search"')).toBeLessThan(html.indexOf('>esc</kbd>'));
     expect(html).toContain('right-2.5');
+  });
+});
+
+describe('PaletteResults date and score', () => {
+  const html = (h: SearchHit) =>
+    renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+
+  it('shows the hit date as a relative time and nothing when absent', () => {
+    expect(html(hit({ date: '2020-01-02T03:04:05.000Z' }))).toContain('<time dateTime="2020-01-02T03:04:05.000Z"');
+    expect(html(hit({ date: null }))).not.toContain('<time');
+    expect(html(hit({}))).not.toContain('<time');
+  });
+
+  it('shows a hybrid score with its tip, and none for a keyword hit', () => {
+    const out = html(hit({ score: 0.016393 }));
+    expect(out).toContain('0.016');
+    expect(out).toContain('data-tip="Relevance (hybrid ranking)"');
+    const fts = html(hit({}));
+    expect(fts).not.toContain('data-score');
+    expect(fts).not.toContain('Relevance');
   });
 });
