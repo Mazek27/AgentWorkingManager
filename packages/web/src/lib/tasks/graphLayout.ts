@@ -409,14 +409,14 @@ export function keyConnectStep(state: KeyConnect, id: string): { next: KeyConnec
 /** Tooltip of a task's connect handle (graph node and unlinked row). */
 export const handleTip = 'Drag to another task, or press Enter and pick it, to make it wait for this one';
 
-/** `aria-label` of a task's connect handle: what Enter does now. */
-export function handleKeyLabel(id: string, picked: boolean): string {
+/** `aria-label` of a task's connect handle: what Enter does now (the task key when it has one, else `#id`). */
+export function handleKeyLabel(id: string, picked: boolean, key?: string | null): string {
   return picked
-    ? `#${id} is picked as the prerequisite: press Enter to cancel`
+    ? `${key ?? `#${id}`} is picked as the prerequisite: press Enter to cancel`
     : 'Drag, or press Enter, to make another task wait for this one';
 }
 
 /** Added to a task's `aria-label` while a prerequisite is picked: Enter on the task makes it wait for that one. */
-export function pickLabel(from: string): string {
-  return `press Enter to make it wait for #${from}`;
+export function pickLabel(from: string, fromKey?: string | null): string {
+  return `press Enter to make it wait for ${fromKey ?? `#${from}`}`;
 }

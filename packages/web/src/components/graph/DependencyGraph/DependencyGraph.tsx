@@ -22,6 +22,8 @@ export interface DependencyGraphProps {
   onHandlePointerDown?: (id: string, e: PointerEvent<HTMLElement>) => void;
   /** The prerequisite picked with the keyboard (see `GraphNodeCard`). */
   pickFrom?: string | null;
+  /** The picked prerequisite's task key (read out instead of its id). */
+  pickFromKey?: string | null;
   /** Keyboard pick on a node or its handle (the page's keyboard connect). */
   onPick?: (id: string) => void;
 }
@@ -33,7 +35,7 @@ export interface DependencyGraphProps {
  * blocked chain (`blockedChain`), dashed for an unplaced cycle. Task relations are drawn first, under the dependency
  * edges: `relates` dashed without an arrow, `duplicates` dotted with an arrow to the original.
  */
-function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: DependencyGraphProps) {
+function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: DependencyGraphProps) {
   return (
     <div className="overflow-auto">
       <div
@@ -88,6 +90,7 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
             dropTarget={dropTarget === n.id}
             onHandlePointerDown={onHandlePointerDown}
             pickFrom={pickFrom}
+            pickFromKey={pickFromKey}
             onPick={onPick}
           />
         ))}
