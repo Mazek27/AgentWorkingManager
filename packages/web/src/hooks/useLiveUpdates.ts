@@ -2,10 +2,11 @@ import { createContext, createElement, useContext, useEffect, useMemo, useRef, u
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { MetaSchema } from '@awm/shared';
+import type { QueryClient } from '@tanstack/react-query';
 import type { ServerEvent } from '@awm/shared';
-import { apiFetch } from '@/api/client';
 import { createInvalidationBatcher } from '@/api/invalidate';
+import { installAgentPatching } from '@/api/patchAgents';
+import { fetchServerFeatures } from '@/api/queries/meta';
 import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
@@ -34,17 +35,12 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   };
 }
 
-/** Reads `/api/meta` `features.wsReads`: whether GET reads may ride the socket (CONTRACT "Reads over WebSocket"). */
-function loadReadsFeature(): void {
-  apiFetch<unknown>('/api/meta').then(
-    (raw) => {
-      const meta = MetaSchema.safeParse(raw);
-      setWsReadsFeature(meta.success && meta.data.features?.wsReads === true);
-    },
-    () => {
-      // unknown: reads stay on REST until the next login retries
-    },
-  );
+/** Reads `/api/meta` `features.wsReads` (through the shared meta query): whether GET reads may ride the socket (CONTRACT "Reads over WebSocket"). */
+function loadReadsFeature(qc: QueryClient, fresh: boolean): void {
+  void fetchServerFeatures(qc, { fresh }).then((features) => {
+    // unknown (null): reads stay on REST until the next login retries
+    if (features) setWsReadsFeature(features.wsReads);
+  });
 }
 
 /**
@@ -61,6 +57,8 @@ function useLiveUpdates(projectId: string | null): LiveValue {
   useEffect(() => {
     // Cache invalidation is coalesced (bulk imports send hundreds of events); listeners below are not.
     const batcher = createInvalidationBatcher(qc);
+    // agent.changed refetches only the agent lists; their fresh agents are copied into rows / overview / workers.
+    const stopPatching = installAgentPatching(qc);
     const handlers = {
       onEvent(event: ServerEvent) {
         batcher.push(event);
@@ -94,12 +92,12 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     connection.current = conn;
     conn.setSubscription(subscriptionFor(projectRef.current));
     void conn.start();
-    loadReadsFeature();
+    loadReadsFeature(qc, false);
 
     // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
     const onAuthorized = () => {
       conn.retryNow();
-      loadReadsFeature();
+      loadReadsFeature(qc, true);
     };
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
 
@@ -109,6 +107,7 @@ function useLiveUpdates(projectId: string | null): LiveValue {
       setReadChannel(null);
       connection.current = null;
       batcher.dispose();
+      stopPatching();
     };
   }, [qc]);
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AcceptInviteInput, AcceptInviteResult, CreateInviteInput, Invite, InvitePreview, InviteResult } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { useServerFeatures } from '@/api/queries/meta';
 
 const invitePath = (token: string) => '/api/invites/' + encodeURIComponent(token);
 
@@ -52,10 +53,5 @@ export function useRevokeInvite() {
 
 /** Whether the board can e-mail invites: `/api/meta` `features.email` (absent = no mailer, the e-mail field stays hidden). */
 export function useEmailFeature(): boolean {
-  const meta = useQuery({
-    queryKey: keys.meta(),
-    queryFn: () => apiFetch<{ features?: { email?: boolean } }>('/api/meta'),
-    staleTime: 60_000,
-  });
-  return meta.data?.features?.email === true;
+  return useServerFeatures().email;
 }
