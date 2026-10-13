@@ -39,6 +39,20 @@ describe('UnlinkedTasks', () => {
     expect(html).not.toContain('aria-label="First, press Enter');
   });
 
+  it('reads out the task keys instead of the ids when the tasks have one', () => {
+    const keyed = [graphTask('u1', { title: 'First', key: 'AWM-1' }), graphTask('u2', { title: 'Second', key: 'AWM-2' })];
+    const html = renderStatic(<UnlinkedTasks tasks={keyed} pickFrom="u1" pickFromKey="AWM-1" />);
+    expect(html).toContain('aria-label="AWM-1 is picked as the prerequisite: press Enter to cancel"');
+    expect(html).toContain('aria-label="Second, press Enter to make it wait for AWM-1"');
+  });
+
+  it('draws no bottom border under the last row of either column (odd and even counts)', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => graphTask(`r${i}`, { title: `T${i}` }));
+    const lastRow = /last:border-b-0 sm:nth-last-2:odd:border-b-0/;
+    expect(renderStatic(<UnlinkedTasks tasks={many(4)} />)).toMatch(lastRow);
+    expect(renderStatic(<UnlinkedTasks tasks={many(3)} />)).toMatch(lastRow);
+  });
+
   it('shows `N of M` in the header and lays the rows out in two columns', () => {
     const html = renderStatic(<UnlinkedTasks tasks={tasks} />);
     expect(html).toMatch(/Unlinked tasks<\/h2><span[^>]*>2 of 2<\/span>/);
