@@ -75,4 +75,12 @@ describe('Markdown', () => {
     expect(html).not.toContain('<h1');
     expect(html).toContain('Big');
   });
+
+  it('highlights mentions in text but not in code', () => {
+    const mentions = [{ kind: 'user' as const, id: 'u1', name: 'Bob' }];
+    const html = renderToStaticMarkup(<Markdown source={'hi @Bob and `@Bob`\nnext **@bob**'} mentions={mentions} />);
+    expect(html.match(/<span class="rounded bg-chip px-1 font-medium text-accent-text">@Bob<\/span>/g)).toHaveLength(1);
+    expect(html).toContain('<span class="rounded bg-chip px-1 font-medium text-accent-text">@bob</span>');
+    expect(html).toContain('<code');
+  });
 });

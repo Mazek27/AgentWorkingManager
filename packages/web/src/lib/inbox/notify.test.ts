@@ -115,7 +115,7 @@ describe('classify', () => {
     expect(classify(ev({ type: 'task.status_changed', from: 'blocked', status: 'todo', title: 'T' }))).toBeNull();
     expect(BROWSER_NOTIFY_KINDS).not.toContain('statusChanged');
     expect(BROWSER_NOTIFY_KINDS).not.toContain('due');
-    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'due' && k !== 'projectDigest'));
+    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'mentioned' && k !== 'due' && k !== 'projectDigest'));
   });
 
   it('the projectDigest pseudo-kind has no rule: never classified, router only, email only', () => {
@@ -215,7 +215,7 @@ describe('notification settings', () => {
     const stored = JSON.stringify({
       kinds: {
         blocked: { channels: ['push', 'sms', 'push'], scope: 'everything' },
-        mentioned: { channels: ['inApp'] },
+        bogusKind: { channels: ['inApp'] },
         projectDigest: { channels: ['inApp', 'email'] },
         done: 'x',
         inReview: { channels: ['inApp'], scope: 'all' },
@@ -227,7 +227,7 @@ describe('notification settings', () => {
       muted: true,
     });
     // The strict input schema rejects what the lenient reader drops.
-    expect(NotificationSettingsSchema.safeParse({ kinds: { mentioned: { channels: [] } } }).success).toBe(false);
+    expect(NotificationSettingsSchema.safeParse({ kinds: { bogusKind: { channels: [] } } }).success).toBe(false);
     expect(ProjectNotificationOverrideSchema.parse({ kinds: {} })).toEqual({ kinds: {}, muted: false });
   });
 });
@@ -250,6 +250,7 @@ describe('prefs', () => {
       orphaned: false,
       agentStale: false,
       statusChanged: false,
+      mentioned: false,
       due: false,
       projectDigest: false,
     });
