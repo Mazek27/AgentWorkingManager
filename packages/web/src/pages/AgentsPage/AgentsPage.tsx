@@ -8,6 +8,7 @@ import { StateFilter } from '@/components/agents/StateFilter';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
+import { WorkersSection } from '@/components/workers/WorkersSection';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFilter } from '@/lib/agents/agents';
@@ -74,6 +75,8 @@ export function AgentsPage() {
           onUnassign={(t) => update.mutate({ id: t.id, projectId: t.projectId, patch: { assignedAgentId: null } })}
         />
       )}
+
+      <WorkersSection now={now} />
 
       {agents.isPending ? (
         <Loading />
