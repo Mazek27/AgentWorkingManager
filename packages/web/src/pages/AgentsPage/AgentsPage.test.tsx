@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, Overview, ProjectWithCounts, Question } from '@awm/shared';
+import type { Agent, Overview, ProjectWithCounts, Question, Worker } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { AgentsPage } from './AgentsPage';
 
@@ -159,5 +159,36 @@ describe('AgentsPage', () => {
     expect(html).toContain('>removed<');
     expect(html).toContain('data-tip="Removed from the list 1m ago"');
     expect(html).toContain('opacity-60');
+  });
+
+  it('shows the Workers section above the agents table only when a worker exists', () => {
+    expect(render('/agents')).not.toContain('Workers');
+    const qc = seeded();
+    const slot = { ...live, id: 'w1', name: 'worker-box-1' };
+    const w = {
+      agent: slot,
+      projectId: 'p1',
+      host: 'box',
+      slot: 1,
+      pid: 1,
+      version: '0.47.0',
+      labelId: null,
+      labelName: null,
+      config: {},
+      startedAt: iso(60_000),
+      stoppedAt: null,
+      currentRun: null,
+    } satisfies Worker;
+    qc.setQueryData(keys.workers(undefined, true), [w]);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/agents']}>
+          <AgentsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('Workers');
+    expect(html).toContain('worker-box-1');
+    expect(html.indexOf('workers-heading')).toBeLessThan(html.indexOf('aria-label="Open ci-fixer"'));
   });
 });

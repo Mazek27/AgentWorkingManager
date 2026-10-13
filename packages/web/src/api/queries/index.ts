@@ -35,3 +35,4 @@ export * from './watchers';
 export * from './notifications';
 export * from './invites';
 export * from './comments';
+export * from './workers';

@@ -71,7 +71,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
-import { fieldFilterMatch, fieldValuesByTask, textFieldTermMatch } from './task-fields.js';
+import { fieldFilterMatch, fieldSortKey, fieldValuesByTask, textFieldTermMatch, type SortField } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
@@ -895,13 +895,22 @@ export const needsInputTask: SQL = sql`EXISTS (SELECT 1 FROM ${questions} WHERE 
 /**
  * Keyset position after the last row of a page: its sort key in `board` order (`position, createdAt, id`), in
  * `priority` order (`priority, position, createdAt, id`), in `due` order (`dueDate` asc with nulls last, then board
- * order; `d` null = the row has no due date) or in `deleted` order (`deletedAt` desc, rowid desc).
+ * order; `d` null = the row has no due date), in `field` order (field `f`'s sort key `v` asc with nulls last, then
+ * board order; see `fieldSortKey`) or in `deleted` order (`deletedAt` desc, rowid desc).
  * Opaque to clients (base64url JSON).
  */
 const TaskCursorSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('board'), p: z.number().int(), c: z.string(), i: z.string() }),
   z.object({ k: z.literal('priority'), r: PrioritySchema, p: z.number().int(), c: z.string(), i: z.string() }),
   z.object({ k: z.literal('due'), d: z.string().nullable(), p: z.number().int(), c: z.string(), i: z.string() }),
+  z.object({
+    k: z.literal('field'),
+    f: z.string(),
+    v: z.union([z.string(), z.number()]).nullable(),
+    p: z.number().int(),
+    c: z.string(),
+    i: z.string(),
+  }),
   z.object({ k: z.literal('deleted'), d: z.string(), r: z.number().int() }),
 ]);
 type TaskCursor = z.infer<typeof TaskCursorSchema>;
@@ -909,8 +918,11 @@ export type TaskOrder = TaskCursor['k'];
 
 const encodeTaskCursor = (c: TaskCursor): string => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
 
-/** The cursor for `order`; InvalidInputError (400) when it is malformed or from the other order. */
-export function decodeTaskCursor(raw: string, order: TaskOrder): TaskCursor {
+/**
+ * The cursor for `order` (`field` = the sort field of `order: 'field'`); InvalidInputError (400) when it is malformed,
+ * from another order, or a field cursor of another field (or with a key of the wrong type).
+ */
+export function decodeTaskCursor(raw: string, order: TaskOrder, field?: SortField): TaskCursor {
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
@@ -918,7 +930,12 @@ export function decodeTaskCursor(raw: string, order: TaskOrder): TaskCursor {
     parsed = undefined;
   }
   const cursor = TaskCursorSchema.safeParse(parsed);
-  if (!cursor.success || cursor.data.k !== order) throw new InvalidInputError('Invalid cursor: pass the nextCursor of the previous page');
+  const invalid = () => new InvalidInputError('Invalid cursor: pass the nextCursor of the previous page');
+  if (!cursor.success || cursor.data.k !== order) throw invalid();
+  if (cursor.data.k === 'field') {
+    const { f, v } = cursor.data;
+    if (!field || f !== field.id || (v !== null && typeof v !== fieldSortKey(field).cursorValue)) throw invalid();
+  }
   return cursor.data;
 }
 
@@ -932,8 +949,14 @@ const boardAfter = (c: { p: number; c: string; i: string }): SQL =>
     and(eq(tasks.position, c.p), eq(tasks.createdAt, c.c), gt(tasks.id, c.i)),
   )!;
 
-/** Condition on `tasks`: rows strictly after `cursor` in its order. */
-function afterCursor(cursor: TaskCursor): SQL {
+/** A field sort key, compared with its collation (NOCASE for text); the same expression in ORDER BY and keyset. */
+function fieldSortExpr(field: SortField): SQL {
+  const key = fieldSortKey(field);
+  return key.collate ? sql`${key.expr} COLLATE NOCASE` : key.expr;
+}
+
+/** Condition on `tasks`: rows strictly after `cursor` in its order (`field` = the sort field of a `field` cursor). */
+function afterCursor(cursor: TaskCursor, field?: SortField): SQL {
   if (cursor.k === 'deleted') {
     return or(lt(tasks.deletedAt, cursor.d), and(eq(tasks.deletedAt, cursor.d), lt(taskRowid, cursor.r)))!;
   }
@@ -946,29 +969,44 @@ function afterCursor(cursor: TaskCursor): SQL {
       ? and(isNull(tasks.dueDate), boardAfter(cursor))!
       : or(gt(tasks.dueDate, cursor.d), isNull(tasks.dueDate), and(eq(tasks.dueDate, cursor.d), boardAfter(cursor)))!;
   }
+  if (cursor.k === 'field') {
+    // Rows with a value first (ascending), then those without; within one key (or among those without) board order.
+    const key = fieldSortExpr(field!);
+    return cursor.v === null
+      ? and(sql`${key} IS NULL`, boardAfter(cursor))!
+      : or(sql`${key} > ${cursor.v}`, sql`${key} IS NULL`, and(sql`${key} = ${cursor.v}`, boardAfter(cursor)))!;
+  }
   return boardAfter(cursor);
 }
 
 const boardOrderBy = [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)];
-const orderByOf = (order: TaskOrder) =>
-  order === 'deleted'
+const orderByOf = (order: TaskOrder, field?: SortField) => {
+  if (order === 'field') {
+    const key = fieldSortExpr(field!);
+    return [sql`${key} IS NULL`, key, ...boardOrderBy];
+  }
+  return order === 'deleted'
     ? [desc(tasks.deletedAt), desc(taskRowid)]
     : order === 'priority'
       ? [asc(tasks.priority), ...boardOrderBy]
       : order === 'due'
         ? [sql`${tasks.dueDate} IS NULL`, asc(tasks.dueDate), ...boardOrderBy]
         : boardOrderBy;
+};
 
 /**
  * One page of the tasks matching `where` in `order` (`board` = queryTasks order; `priority` = priority first; `due` =
- * due date first, undated last): a lean keyset query picks the page's ids (`limit` + 1
- * to know whether more follow), then only those rows get the list enrichment. `total` counts every matching task.
+ * due date first, undated last; `field` = `opts.field`'s value first, tasks without one last): a lean keyset query
+ * picks the page's ids (`limit` + 1 to know whether more follow), then only those rows get the list enrichment.
+ * `total` counts every matching task. `opts.field` is required for (and only read by) the `field` order.
  */
 export function queryTaskPage(
   db: Db,
   where: SQL,
-  opts: { order: TaskOrder; limit: number; cursor?: TaskCursor },
+  opts: { order: TaskOrder; limit: number; cursor?: TaskCursor; field?: SortField },
 ): TaskPage {
+  if (opts.order === 'field' && !opts.field) throw new Error('queryTaskPage: the field order needs opts.field');
+  const field = opts.order === 'field' ? opts.field : undefined;
   const total = db.select({ n: count() }).from(tasks).where(where).get()?.n ?? 0;
   const keys = db
     .select({
@@ -979,10 +1017,11 @@ export function queryTaskPage(
       createdAt: tasks.createdAt,
       deletedAt: tasks.deletedAt,
       rowid: taskRowid,
+      fieldKey: field ? sql<string | number | null>`${fieldSortKey(field).expr}` : sql<null>`NULL`,
     })
     .from(tasks)
-    .where(and(where, opts.cursor ? afterCursor(opts.cursor) : undefined))
-    .orderBy(...orderByOf(opts.order))
+    .where(and(where, opts.cursor ? afterCursor(opts.cursor, field) : undefined))
+    .orderBy(...orderByOf(opts.order, field))
     .limit(opts.limit + 1)
     .all();
   const page = keys.slice(0, opts.limit);
@@ -996,7 +1035,9 @@ export function queryTaskPage(
               ? { k: 'priority', r: last.priority, p: last.position, c: last.createdAt, i: last.id }
               : opts.order === 'due'
                 ? { k: 'due', d: last.dueDate, p: last.position, c: last.createdAt, i: last.id }
-                : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
+                : field
+                  ? { k: 'field', f: field.id, v: last.fieldKey, p: last.position, c: last.createdAt, i: last.id }
+                  : { k: 'board', p: last.position, c: last.createdAt, i: last.id },
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor, total };
@@ -1007,7 +1048,8 @@ export function queryTaskPage(
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
  * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/labelIds (label order of
- * `TaskWithCounts.labels`, one extra query), with counts.
+ * `TaskWithCounts.labels`, one extra query)/fields (values of the live choice and boolean fields, one extra query),
+ * with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -1028,10 +1070,9 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
-  const labelsOf = labelsByTask(
-    db,
-    and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!,
-  );
+  const scope = and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!;
+  const labelsOf = labelsByTask(db, scope);
+  const fieldsOf = fieldValuesByTask(db, scope, 'group') as Map<string, Record<string, string | boolean>>;
   const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
   for (const r of rows) {
     counts.all += 1;
@@ -1051,6 +1092,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       parentId: parentId ?? null,
       milestoneId: milestoneId ?? null,
       labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
+      fields: fieldsOf.get(id) ?? {},
     })),
     counts,
   };

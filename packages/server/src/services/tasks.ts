@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  fieldRefId,
+  isSortableFieldType,
   DEFAULT_PRIORITY,
   IMPORT_MAX_TASKS,
   MAX_BULK_TASKS,
@@ -19,6 +21,7 @@ import {
   type BulkDeleteTasksInput,
   type BulkTasksResult,
   type BulkUpdateTasksInput,
+  type CustomField,
   type CloneTaskInput,
   CLONE_TITLE_PREFIX,
   type Links,
@@ -51,6 +54,7 @@ import {
   type Trash,
   type UpdateTaskInput,
   formatTaskKey,
+  parsePrUrl,
   parseTaskKey,
 } from '@awm/shared';
 import {
@@ -304,7 +308,7 @@ export interface PrSourceInput {
   source: Exclude<PrLinkSource, 'manual'>;
   matchedKey: string;
   matchedIn: PrMatchedIn;
-  title: string;
+  title: string | null;
   repo: string;
   number: number;
 }
@@ -450,6 +454,15 @@ export function createTasksService(
   /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
   const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);
 
+  /** The field of `sort=field:<id>` on the paged list: a live, sortable field of the project, else InvalidInputError. */
+  const sortFieldOf = (projectId: string, fieldId: string): CustomField => {
+    const field = deps.fields.get(fieldId);
+    if (!field || field.projectId !== projectId) throw new InvalidInputError(`Invalid sort: unknown field ${fieldId}`);
+    if (field.archivedAt !== null) throw new InvalidInputError(`Invalid sort: field ${field.name} is archived`);
+    if (!isSortableFieldType(field.type)) throw new InvalidInputError(`Invalid sort: field ${field.name} (${field.type}) cannot be sorted`);
+    return field;
+  };
+
   // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
     if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
@@ -521,8 +534,14 @@ export function createTasksService(
    * transaction). With `opts.prSource` the one PR in `input.prs` gets its `task_pr_sources` row and `pr.linked`.
    */
   const addLinksTx = (id: string, input: AddLinksInput, actor: Actor, opts: AddLinksOptions = {}): LinksResult => {
-    if (opts.prSource && (input.prs?.length !== 1 || input.files?.length || input.commits?.length || input.subtaskId)) {
-      throw new InvalidInputError('prSource needs exactly one PR and nothing else');
+    if ((opts.prSource || input.prSource) && (input.prs?.length !== 1 || input.subtaskId)) {
+      throw new InvalidInputError('prSource needs exactly one PR and no subtaskId');
+    }
+    let prSource = opts.prSource;
+    if (!prSource && input.prSource) {
+      // The plugin's source (REST): repo / number from the URL; a PR URL that is not github.com stays a manual link.
+      const parsed = parsePrUrl(input.prs![0]);
+      if (parsed) prSource = { ...input.prSource, title: null, repo: parsed.repo, number: parsed.number };
     }
     const task = mustGetTask(id);
     // Same rule as the AddLinksInput schema, for callers that skip it.
@@ -590,9 +609,9 @@ export function createTasksService(
       },
       createdAt: opts.at,
     });
-    if (opts.prSource && prs.added.length === 1) {
+    if (prSource && prs.added.length === 1) {
       const url = prs.added[0]!;
-      const src = opts.prSource;
+      const src = prSource;
       db.insert(taskPrSources)
         .values({ taskId: id, url, source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null })
         .onConflictDoUpdate({
@@ -1365,19 +1384,35 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
-     * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first, due date first or a custom field's
+     * value first; the trash ignores it), keyset `cursor` (InvalidInputError when malformed or from another sort / field),
+     * `total` of all matches. A field sort must name a live sortable field of the project (InvalidInputError otherwise).
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
+      const sortFieldId = filter.deleted ? null : fieldRefId(sort);
+      const field = sortFieldId === null ? undefined : sortFieldOf(projectId, sortFieldId);
+      const order = filter.deleted
+        ? 'deleted'
+        : field
+          ? 'field'
+          : sort === 'priority'
+            ? 'priority'
+            : sort === 'due'
+              ? 'due'
+              : 'board';
       const where = and(
         taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
-      return queryTaskPage(db, where, { order, limit, cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order) });
+      return queryTaskPage(db, where, {
+        order,
+        limit,
+        field,
+        cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order, field),
+      });
     },
 
     /** Ids, titles, statuses and counts of the project's live tasks (archived ones with `includeArchived`). */

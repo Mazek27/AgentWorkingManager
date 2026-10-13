@@ -148,6 +148,11 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.metrics(ev.projectId));
       inv(keys.timeline(ev.projectId));
       break;
+    case 'worker.changed':
+      // Workers lists (Agents page, board cards): ['agents', 'workers', ...].
+      inv(['agents', 'workers']);
+      if (ev.taskId) inv(keys.taskWorkerRuns(ev.taskId));
+      break;
   }
   return out;
 }
