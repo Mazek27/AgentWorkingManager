@@ -31,6 +31,14 @@ describe('board group preference', () => {
 
   it('ignores unknown values', () => {
     expect(readBoardGroup('p1', fake({ [boardGroupKey('p1')]: 'sprint' }))).toBeNull();
+    expect(readBoardGroup('p1', fake({ [boardGroupKey('p1')]: 'field:' }))).toBeNull();
+  });
+
+  it('remembers and restores a field grouping', () => {
+    const s = fake();
+    expect(writeBoardGroup('p1', 'field:f1', s)).toBe(true);
+    expect(readBoardGroup('p1', s)).toBe('field:f1');
+    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '' }, 'field:f1')).toBe('/projects/p1?group=field:f1');
   });
 
   it('restores the saved grouping only on a bare Board without a default view', () => {

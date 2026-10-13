@@ -7,12 +7,15 @@ import {
   cardId,
   cellId,
   dropPatch,
+  fieldLaneValue,
+  groupField,
   isOpenMilestone,
   laneKey,
   parseBoardGroup,
   parseCardId,
   parseCellId,
   parseLaneKey,
+  type LaneField,
   type LaneIndexEntry,
   type LaneTask,
 } from './swimlanes';
@@ -327,5 +330,158 @@ describe('dropPatch', () => {
       const r = dropPatch('milestone', t({ status: 'blocked' }), null, 'm1', s);
       expect(r).toEqual({ patch: s === 'blocked' ? { milestoneId: 'm1' } : { status: s, milestoneId: 'm1' } });
     }
+  });
+});
+
+describe('field grouping (group=field:<fieldId>)', () => {
+  const sev: LaneField = {
+    id: 'fSev',
+    name: 'Severity',
+    type: 'choice',
+    required: false,
+    archivedAt: null,
+    options: [
+      { id: 'oHi', name: 'high', color: 'red' },
+      { id: 'oLo', name: 'low', color: 'green' },
+    ],
+  };
+  const flag: LaneField = { id: 'fFlag', name: 'Flag', type: 'boolean', required: false, archivedAt: null, options: [] };
+  const req: LaneField = { ...sev, id: 'fReq', name: 'Kind', required: true };
+  const text: LaneField = { id: 'fTxt', name: 'Notes', type: 'text', required: false, archivedAt: null, options: [] };
+  const gone: LaneField = { ...sev, id: 'fGone', archivedAt: '2026-01-01T00:00:00.000Z' };
+  const fctx = { ...ctx, fields: [sev, flag, req, text, gone] };
+  const entry = (id: string, fields?: LaneIndexEntry['fields']): LaneIndexEntry => ({
+    id,
+    status: 'todo',
+    assignedAgentId: null,
+    priority: 'p2',
+    milestoneId: null,
+    labelIds: [],
+    ...(fields ? { fields } : {}),
+  });
+
+  it('parseBoardGroup accepts field:<id>', () => {
+    expect(parseBoardGroup('field:fSev')).toBe('field:fSev');
+    expect(parseBoardGroup('field:')).toBe('none');
+    expect(parseBoardGroup('field:a:b')).toBe('none');
+  });
+
+  it('lane keys are field.<id>:<optionId|true|false|none>, round-trip through card and cell ids; old keys unchanged', () => {
+    expect(laneKey('field:fSev', 'oHi')).toBe('field.fSev:oHi');
+    expect(laneKey('field:fFlag', 'true')).toBe('field.fFlag:true');
+    expect(laneKey('field:fSev', null)).toBe('field.fSev:none');
+    for (const v of ['oHi', 'true', 'false', null]) {
+      const key = laneKey('field:f_1-x', v);
+      expect(parseLaneKey(key)).toEqual({ group: 'field:f_1-x', value: v });
+      expect(parseCardId(cardId(key, 't1'))).toEqual({ laneKey: key, taskId: 't1' });
+      expect(parseCellId(cellId('in_review', key))).toEqual({ status: 'in_review', laneKey: key });
+    }
+    expect(laneKey('label', 'l1')).toBe('label:l1');
+    for (const bad of ['field.:x', 'field.a:b:c', 'field.a b:x', 'field:fSev:oHi', 'field.a:']) expect(parseLaneKey(bad)).toBeNull();
+  });
+
+  it('groupField / fieldLaneValue: only live choice / boolean fields; option id, true / false, else null', () => {
+    expect(groupField('field:fSev', fctx.fields)).toBe(sev);
+    expect(groupField('field:fTxt', fctx.fields)).toBeNull();
+    expect(groupField('field:fGone', fctx.fields)).toBeNull();
+    expect(groupField('field:nope', fctx.fields)).toBeNull();
+    expect(groupField('label', fctx.fields)).toBeNull();
+    expect(fieldLaneValue(flag, true)).toBe('true');
+    expect(fieldLaneValue(flag, false)).toBe('false');
+    expect(fieldLaneValue(flag, 'x')).toBeNull();
+    expect(fieldLaneValue(sev, 'oHi')).toBe('oHi');
+    expect(fieldLaneValue(sev, undefined)).toBeNull();
+  });
+
+  it('choice: lanes in option order with the option colour, unknown option ids, No <field> last', () => {
+    const tasks = [
+      task('t1', { fields: { fSev: 'oLo' } }),
+      task('t2', { fields: {} }),
+      task('t3', { fields: { fSev: 'oHi' }, status: 'done' }),
+      task('t4', { fields: { fSev: 'oX' } }),
+      task('t5'),
+    ];
+    const lanes = buildLanes('field:fSev', tasks, fctx);
+    expect(lanes.map((l) => [l.key, l.title, l.value, l.tone, l.count])).toEqual([
+      ['field.fSev:oHi', 'high', 'oHi', 'red', 1],
+      ['field.fSev:oLo', 'low', 'oLo', 'green', 1],
+      ['field.fSev:oX', 'Unknown option', 'oX', undefined, 1],
+      ['field.fSev:none', 'No Severity', null, undefined, 2],
+    ]);
+    expect(lanes[0]!.tasksByStatus.done).toEqual(['t3']);
+    expect(keys(buildLanes('field:fSev', [], fctx, { keepEmpty: true }))).toEqual([
+      'field.fSev:oHi',
+      'field.fSev:oLo',
+      'field.fSev:none',
+    ]);
+  });
+
+  it('boolean: Yes / No, then No <field>', () => {
+    const lanes = buildLanes('field:fFlag', [task('t1', { fields: { fFlag: false } }), task('t2', { fields: { fFlag: true } }), task('t3')], fctx);
+    expect(lanes.map((l) => [l.key, l.title])).toEqual([
+      ['field.fFlag:true', 'Yes'],
+      ['field.fFlag:false', 'No'],
+      ['field.fFlag:none', 'No Flag'],
+    ]);
+  });
+
+  it('a required field: the empty No <field> lane is not kept while dragging (not a drop target); with tasks it shows', () => {
+    expect(keys(buildLanes('field:fReq', [], fctx, { keepEmpty: true }))).toEqual(['field.fReq:oHi', 'field.fReq:oLo']);
+    expect(keys(buildLanes('field:fReq', [task('t1')], fctx))).toEqual(['field.fReq:none']);
+  });
+
+  it('no lanes for an unknown, archived or non-groupable field', () => {
+    for (const g of ['field:nope', 'field:fGone', 'field:fTxt'] as const) expect(buildLanes(g, [task('t1')], fctx)).toEqual([]);
+    expect(buildLanes('field:fSev', [task('t1')], ctx)).toEqual([]);
+  });
+
+  it('exact counts from the index fields; a loaded task overrides its entry; an index without fields is not used', () => {
+    const loaded = [task('t1', { fields: { fSev: 'oLo' } })];
+    const index = [entry('t1', { fSev: 'oHi' }), entry('t2', { fSev: 'oHi' }), entry('t3', {}), entry('t4', { fSev: 'oZ' })];
+    const lanes = buildLanes('field:fSev', loaded, fctx, { index });
+    expect(lanes.map((l) => [l.key, l.title, l.count, l.exact])).toEqual([
+      ['field.fSev:oHi', 'high', 1, true],
+      ['field.fSev:oLo', 'low', 1, true],
+      ['field.fSev:oZ', 'Unknown option', 1, true],
+      ['field.fSev:none', 'No Severity', 1, true],
+    ]);
+    const old = buildLanes('field:fSev', loaded, fctx, { index: [entry('t1'), entry('t2')] });
+    expect(old.map((l) => [l.key, l.count, l.exact])).toEqual([['field.fSev:oLo', 1, false]]);
+    const flags = buildLanes('field:fFlag', [], fctx, { index: [entry('t1', { fFlag: true }), entry('t2', { fFlag: false }), entry('t3', {})] });
+    expect(flags.map((l) => [l.key, l.count])).toEqual([
+      ['field.fFlag:true', 1],
+      ['field.fFlag:false', 1],
+      ['field.fFlag:none', 1],
+    ]);
+  });
+
+  describe('dropPatch', () => {
+    const t = (over: Partial<LaneTask> = {}) => task('t1', over);
+    const f = { fields: fctx.fields };
+
+    it('sets fieldValues (option id / true / false / null) and the status when it changes', () => {
+      expect(dropPatch('field:fSev', t(), null, 'oHi', 'todo', f)).toEqual({ patch: { fieldValues: { fSev: 'oHi' } } });
+      expect(dropPatch('field:fSev', t({ fields: { fSev: 'oHi' } }), 'oHi', null, 'done', f)).toEqual({
+        patch: { status: 'done', fieldValues: { fSev: null } },
+      });
+      expect(dropPatch('field:fFlag', t(), null, 'true', 'todo', f)).toEqual({ patch: { fieldValues: { fFlag: true } } });
+      expect(dropPatch('field:fFlag', t(), 'true', 'false', 'todo', f)).toEqual({ patch: { fieldValues: { fFlag: false } } });
+      expect(dropPatch('field:fSev', t(), 'oHi', 'oHi', 'blocked', f)).toEqual({ patch: { status: 'blocked' } });
+      expect(dropPatch('field:fSev', t(), 'oHi', 'oHi', 'todo', f)).toBeNull();
+    });
+
+    it('refuses the No <field> lane of a required field (from another lane), archived tasks, unknown fields and values', () => {
+      expect(dropPatch('field:fReq', t(), 'oHi', null, 'todo', f)).toEqual({ refuse: 'Kind is required' });
+      expect(dropPatch('field:fReq', t(), 'oHi', null, 'done', f)).toEqual({ refuse: 'Kind is required' });
+      expect(dropPatch('field:fReq', t(), null, null, 'done', f)).toEqual({ patch: { status: 'done' } });
+      expect(dropPatch('field:fReq', t(), null, 'oLo', 'todo', f)).toEqual({ patch: { fieldValues: { fReq: 'oLo' } } });
+      expect(dropPatch('field:fSev', t({ archivedAt: '2026-01-01T00:00:00.000Z' }), null, 'oHi', 'todo', f)).toEqual({
+        refuse: ARCHIVED_REFUSAL,
+      });
+      expect(dropPatch('field:fGone', t(), null, 'oHi', 'todo', f)).toEqual({ refuse: 'Unknown field' });
+      expect(dropPatch('field:fSev', t(), null, 'oHi', 'todo')).toEqual({ refuse: 'Unknown field' });
+      expect(dropPatch('field:fSev', t(), null, 'oX', 'todo', f)).toEqual({ refuse: 'Unknown option' });
+      expect(dropPatch('field:fFlag', t(), null, 'maybe', 'todo', f)).toEqual({ refuse: 'Unknown value' });
+    });
   });
 });
