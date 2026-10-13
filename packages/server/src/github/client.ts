@@ -29,6 +29,8 @@ export class GitHubError extends UpstreamError {
     message: string,
     readonly code: UpstreamCode,
     status: 502 | 503 = 502,
+    /** `rate_limit` only: when GitHub accepts requests again (epoch ms), when it said so. */
+    readonly retryAt: number | null = null,
   ) {
     super(message, status);
     this.name = 'GitHubError';
@@ -288,7 +290,13 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
           : Number.isFinite(retryAfter) && retryAfter > 0
             ? `retry after ${retryAfter} s`
             : 'try again later';
-      return new GitHubError(`GitHub rate limit, ${when}`, 'rate_limit');
+      const retryAt =
+        remaining === '0' && Number.isFinite(reset) && reset > 0
+          ? reset * 1000
+          : Number.isFinite(retryAfter) && retryAfter > 0
+            ? Date.now() + retryAfter * 1000
+            : null;
+      return new GitHubError(`GitHub rate limit, ${when}`, 'rate_limit', 502, retryAt);
     }
     switch (res.status) {
       case 401:

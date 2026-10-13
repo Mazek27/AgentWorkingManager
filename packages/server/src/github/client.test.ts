@@ -272,7 +272,7 @@ describe('GitHub client: pull requests and checks', () => {
       code: 'not_found',
       message: 'Pull request not found (or token lacks access): octo/demo#9',
     });
-    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({ code: 'rate_limit' });
+    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({ code: 'rate_limit', retryAt: 1_800_000_000_000 });
     const err = await c.getPullRequest('octo/demo', 9).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GitHubError);
     expect((err as Error).message).not.toContain(TOKEN);
