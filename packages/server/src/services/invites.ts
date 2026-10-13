@@ -2,22 +2,30 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { INVITE_TTL_MS } from '@awm/shared';
 import type { CreateInviteInput, Invite, InvitePreview, InviteStatus, UserRole } from '@awm/shared';
+import { escapeHtml } from '../mail/templates.js';
 import { invites, projectMembers, projects, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import { newId } from '../util.js';
 import type { AccessService, Principal } from './access.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { MailService } from './mail.js';
 import { currentUser, runAsUser } from './request-user.js';
 import { hashToken, type IssuedToken, type UsersService } from './users.js';
 
 type Row = typeof invites.$inferSelect;
 
-/** `create` / `resend`: the invite plus its new token (shown once) and the link path. REST adds `emailed`. */
+/** `create` / `resend`: the invite plus its new token (shown once) and the link path. REST adds `emailed` via `deliver`. */
 export interface IssuedInvite {
   invite: Invite;
   token: string;
   linkPath: string;
+}
+
+/** What `deliver` reports: whether the link was queued for e-mail and, if queuing failed, why. */
+export interface InviteDelivery {
+  emailed: boolean;
+  emailError?: string;
 }
 
 export type InvitesService = ReturnType<typeof createInvitesService>;
@@ -50,8 +58,14 @@ const isAdmin = (p: Principal): boolean => p === null || p.role === 'admin';
  */
 export function createInvitesService(
   ctx: ServiceContext,
-  deps: { users: UsersService; access: AccessService; activity: ActivityService },
-  opts: { now?: () => number } = {},
+  deps: { users: UsersService; access: AccessService; activity: ActivityService; mail: MailService },
+  opts: {
+    now?: () => number;
+    /** SMTP is configured: only then `deliver` queues a mail. */
+    mailEnabled?: boolean;
+    /** The board's public base URL (`AWM_PUBLIC_URL` / the listening URL); `deliver` falls back to its `origin` argument. */
+    publicUrl?: () => string | null | undefined;
+  } = {},
 ) {
   const { db } = ctx;
   const clock = opts.now ?? Date.now;
@@ -167,6 +181,47 @@ export function createInvitesService(
   return {
     canInvite,
     statusOf,
+
+    /**
+     * E-mails a fresh link (create / resend) when the invite has an address and SMTP is on. The mail goes through the
+     * asynchronous outbox (`mail.enqueueMessage`); a failure to queue keeps the invite and is returned as `emailError`.
+     * Neither the token nor the link is logged or put into activity (only the outbox row stores the body).
+     */
+    deliver(issued: IssuedInvite, origin?: string): InviteDelivery {
+      const { invite } = issued;
+      if (!opts.mailEnabled || !invite.email) return { emailed: false };
+      try {
+        const base = (opts.publicUrl?.() || origin || '').replace(/\/+$/, '');
+        const link = base + issued.linkPath;
+        const inviter = invite.createdBy?.name;
+        const expires = invite.expiresAt.slice(0, 10);
+        const projectNames = invite.projects.map((p) => p.name);
+        const lines = [
+          inviter ? `${inviter} invited you to AWM.` : 'You have been invited to AWM.',
+          `Role: ${invite.role}`,
+          ...(projectNames.length > 0 ? [`Projects: ${projectNames.join(', ')}`] : []),
+          '',
+          `Open this link to join (it works once and expires on ${expires}):`,
+          link,
+        ];
+        const html =
+          `<p>${escapeHtml(inviter ? `${inviter} invited you to AWM.` : 'You have been invited to AWM.')}</p>` +
+          `<p>Role: ${escapeHtml(invite.role)}` +
+          (projectNames.length > 0 ? `<br>Projects: ${escapeHtml(projectNames.join(', '))}` : '') +
+          '</p>' +
+          `<p><a href="${escapeHtml(link)}">Accept the invite</a><br>` +
+          `<small>It works once and expires on ${escapeHtml(expires)}.</small></p>`;
+        deps.mail.enqueueMessage({
+          to: invite.email,
+          subject: `${inviter ?? 'Someone'} invited you to AWM`,
+          text: lines.join('\n'),
+          html,
+        });
+        return { emailed: true };
+      } catch (err) {
+        return { emailed: false, emailError: err instanceof Error ? err.message : 'Could not queue the e-mail' };
+      }
+    },
 
     /** Creates an invite (CONTRACT "Invites"); the token is returned only here and by `resend`. */
     create(input: CreateInviteInput, actor?: Actor): IssuedInvite {
