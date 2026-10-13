@@ -1,22 +1,28 @@
 // Unit tests for plugin/hooks/scripts/gates.mjs: globs, static gates, freshness, the command runner and the git
 // helpers (on a temporary repository).
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  FULL_SHA_RE,
   GATES,
   GitError,
   aheadCount,
   commandGateFindings,
   diffStats,
+  gateCommands,
   gateFindingLines,
   globToRegExp,
   headSha,
   isDirty,
   matchesAny,
+  ranWithOtherCommand,
   resolveGateBase,
   runCommandGate,
   staticGateResults,
 } from '../hooks/scripts/gates.mjs';
+import { initHookTimeoutLine, lowInitHookTimeouts } from '../hooks/scripts/lib.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 
 // The defaults of @awm/shared DEFAULT_PROJECT_GATES (gates off).
@@ -257,6 +263,31 @@ describe('commandGateFindings', () => {
     c.results[2] = { gate: 'test', status: 'fail', detail: 'exit 1 in 9 s' };
     expect(commandGateFindings(both, c, SHA)).toEqual(['gate test: failed at aaaaaaa: exit 1 in 9 s']);
   });
+  it('a check recorded with another command → command changed (per gate); without commands → not judged', () => {
+    const commands = { build: 'pnpm build', test: 'pnpm test' };
+    expect(commandGateFindings(both, check({ commands }), SHA)).toEqual([]);
+    expect(commandGateFindings(both, check({ commands: { ...commands, test: 'pnpm test:unit' } }), SHA)).toEqual(['gate test: command changed since the check']);
+    expect(commandGateFindings(both, check({ commands: { build: null, test: null } }), SHA)).toEqual([
+      'gate build: command changed since the check',
+      'gate test: command changed since the check',
+    ]);
+    // a check for another sha is "not run" first
+    expect(commandGateFindings(both, check({ sha: OTHER, commands: { build: 'x', test: 'y' } }), SHA)).toEqual(['gate build: not run for HEAD aaaaaaa', 'gate test: not run for HEAD aaaaaaa']);
+  });
+  it('gateCommands / ranWithOtherCommand', () => {
+    expect(gateCommands(gates({ buildCommand: ' pnpm build ', testCommand: '' }))).toEqual({ build: 'pnpm build', test: null });
+    expect(gateCommands(null)).toEqual({ build: null, test: null });
+    expect(ranWithOtherCommand(null, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ results: [] }, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ commands: { build: ' pnpm build', test: null } }, 'build', 'pnpm build')).toBe(false);
+    expect(ranWithOtherCommand({ commands: { build: 'make', test: null } }, 'build', 'pnpm build')).toBe(true);
+    expect(ranWithOtherCommand({ commands: { build: 'make', test: null } }, 'test', 'pnpm test')).toBe(true);
+  });
+  it('a 64-hex (SHA-256) HEAD: fresh when the check has the same id, else not run', () => {
+    const sha256 = 'c'.repeat(64);
+    expect(commandGateFindings(both, check({ sha: sha256 }), sha256)).toEqual([]);
+    expect(commandGateFindings(both, check({ sha: 'c'.repeat(40) }), sha256)).toEqual(['gate build: not run for HEAD ccccccc', 'gate test: not run for HEAD ccccccc']);
+  });
   it('fresh and green → none; a skip is no finding; only configured gates count', () => {
     expect(commandGateFindings(both, check(), SHA)).toEqual([]);
     expect(commandGateFindings(both, check({ sha: SHA.toUpperCase() }), SHA)).toEqual([]);
@@ -314,6 +345,35 @@ describe('runCommandGate', () => {
     const r = await runCommandGate('build', 'echo hi', { cwd: '/nonexistent/awm-gates-dir', timeoutSec: 5 });
     expect(r.status).toBe('fail');
     expect(r.detail).toMatch(/^could not start: /);
+  });
+});
+
+describe('FULL_SHA_RE', () => {
+  it('accepts 40 or 64 lowercase hex only', () => {
+    expect(FULL_SHA_RE.test('a'.repeat(40))).toBe(true);
+    expect(FULL_SHA_RE.test('a'.repeat(64))).toBe(true);
+    for (const bad of ['a'.repeat(39), 'a'.repeat(41), 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(40), 'g'.repeat(40)]) {
+      expect(FULL_SHA_RE.test(bad)).toBe(false);
+    }
+  });
+});
+
+describe.skipIf(!HAS_GIT)('git helpers (SHA-256 repository)', () => {
+  let repo;
+  beforeAll(() => {
+    repo = makeRepo({ objectFormat: 'sha256' });
+    repo.run('checkout', '-q', '-b', 'main');
+    repo.write('a.txt', 'a\n');
+    repo.commit('2026-01-01T10:00:00Z', 'init');
+  });
+  afterAll(() => {
+    if (repo) rmSync(repo.base, { recursive: true, force: true });
+  });
+
+  it('headSha and resolveGateBase return the 64-hex ids', () => {
+    const sha = headSha(repo.repo);
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(resolveGateBase(repo.repo, 'main')).toEqual({ ref: 'main', sha });
   });
 });
 
@@ -419,5 +479,58 @@ describe.skipIf(!HAS_GIT)('git helpers (temporary repository)', () => {
     expect(() => aheadCount(repo.repo, 'nope')).toThrow(GitError);
     expect(() => headSha(repo.base)).toThrow(GitError);
     expect(() => isDirty(repo.base)).toThrow(GitError);
+  });
+});
+
+describe('awm init --hooks timeouts below the plugin hooks.json (push-gate 5 s -> 10 s)', () => {
+  const template = {
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs"', timeout: 10 }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"', timeout: 5 }] }],
+    },
+  };
+  const initCmd = (script) => `node "/home/u/awm/plugin/hooks/scripts/${script}" --awm-source=init`;
+  const local = (pushTimeout) => ({
+    permissions: { allow: [] },
+    hooks: {
+      PreToolUse: [
+        { matcher: 'Bash', hooks: [{ type: 'command', command: initCmd('push-gate.mjs'), ...(pushTimeout === undefined ? {} : { timeout: pushTimeout }) }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/x/hooks/scripts/push-gate.mjs"', timeout: 1 }] }, // foreign: no marker
+      ],
+      Stop: [{ hooks: [{ type: 'command', command: initCmd('stop-reminder.mjs'), timeout: 5 }] }],
+    },
+  });
+
+  it('lists only marker entries with a timeout below the template one', () => {
+    expect(lowInitHookTimeouts(local(5), template)).toEqual([{ script: 'push-gate.mjs', timeout: 5, expected: 10 }]);
+    expect(lowInitHookTimeouts(local(10), template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(30), template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(undefined), template)).toEqual([]); // Claude Code's 60 s default
+    expect(lowInitHookTimeouts({}, template)).toEqual([]);
+    expect(lowInitHookTimeouts(local(5), null)).toEqual([]);
+    expect(lowInitHookTimeouts('junk', 'junk')).toEqual([]);
+  });
+
+  it('initHookTimeoutLine reads <cwd>/.claude/settings.local.json against <root>/hooks/hooks.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'awm-init-timeouts-'));
+    try {
+      const cwd = join(dir, 'repo');
+      const root = join(dir, 'plugin');
+      mkdirSync(join(cwd, '.claude'), { recursive: true });
+      mkdirSync(join(root, 'hooks'), { recursive: true });
+      writeFileSync(join(root, 'hooks', 'hooks.json'), JSON.stringify(template));
+      expect(initHookTimeoutLine(cwd, root)).toBe(''); // no settings.local.json
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), `\uFEFF${JSON.stringify(local(5))}`);
+      const line = initHookTimeoutLine(cwd, root);
+      expect(line).toContain('push-gate.mjs 5 s (needs 10 s)');
+      expect(line).toContain('run `awm init`');
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify(local(10)));
+      expect(initHookTimeoutLine(cwd, root)).toBe('');
+      writeFileSync(join(cwd, '.claude', 'settings.local.json'), '{ broken');
+      expect(initHookTimeoutLine(cwd, root)).toBe('');
+      expect(initHookTimeoutLine('', root)).toBe('');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

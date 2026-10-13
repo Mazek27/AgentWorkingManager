@@ -282,6 +282,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'task.overdue': 'overdue',
   'task.returned': 'send-backs',
   'task.handoff': 'handoffs',
+  'task.gate_checked': 'gate checks',
   'task.archived': 'archived',
   'task.unarchived': 'unarchived',
   'task.restored': 'restored',
