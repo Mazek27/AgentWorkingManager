@@ -16,6 +16,27 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
+  it('0059_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0059_task_criteria')).toBeTruthy();
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p1', 'demo', ts, ts);
+    expect(sqlite.prepare('SELECT require_criteria FROM projects WHERE id = ?').pluck().get('p1')).toBe(0);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t1', 'p1', 'task', ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_criteria (id, task_id, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('c1', 't1', 'export works offline', ts, ts);
+    expect(sqlite.prepare('SELECT done, position FROM task_criteria WHERE id = ?').get('c1')).toEqual({ done: 0, position: 0 });
+    const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_criteria'").pluck().all();
+    expect(idx).toContain('task_criteria_task_idx');
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t1');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM task_criteria').pluck().get()).toBe(0);
+  });
+
   it('the agent_pause_stop migration adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
@@ -99,6 +120,7 @@ describe('openDb / migrations', () => {
         'subtasks',
         'comment_mentions',
         'task_comments',
+        'task_criteria',
         'task_dependencies',
         'task_documents',
         'task_labels',
@@ -1692,7 +1714,7 @@ describe('migration 0050_watch_notifications', () => {
   });
 });
 
-describe('migration 0059_task_comments', () => {
+describe('migration 0060_task_comments', () => {
   it('adds task_comments and comment_mentions to a DB at the previous migration; cascades; PK dedupe; search docs; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');

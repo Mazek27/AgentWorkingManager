@@ -30,6 +30,7 @@ export type AccessKind =
   | 'project'
   | 'task'
   | 'subtask'
+  | 'criterion'
   | 'question'
   | 'document'
   | 'decision'
@@ -54,6 +55,10 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   subtask: {
     sql: 'SELECT t.project_id FROM subtasks s JOIN tasks t ON t.id = s.task_id WHERE s.id = ?',
     entity: 'Subtask',
+  },
+  criterion: {
+    sql: 'SELECT t.project_id FROM task_criteria c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?',
+    entity: 'Criterion',
   },
   question: { sql: 'SELECT project_id FROM questions WHERE id = ?', entity: 'Question' },
   document: { sql: 'SELECT project_id FROM task_documents WHERE id = ?', entity: 'Document' },

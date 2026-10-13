@@ -45,6 +45,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+  criteriaCounts: { total: 0, done: 0 },
   assignedAgent: null,
   blockedBy: [],
   isReady: true,
@@ -242,5 +243,13 @@ describe('TaskChips', () => {
     expect(html).toContain('data-tip="Parent task: Parent tasks with child progress on the board"');
     expect(render(task({ parentId: 'e1' }))).toBe('');
     expect(render(task({ parentId: 'gone' }), { taskIndex: index })).toBe('');
+  });
+});
+
+describe('TaskChips criteria chip', () => {
+  it('shows the acceptance-criteria progress only with criteria', () => {
+    const withCriteria = renderToStaticMarkup(<TaskChips task={task({ criteriaCounts: { total: 3, done: 2 } })} />);
+    expect(withCriteria).toContain('2/3');
+    expect(renderToStaticMarkup(<TaskChips task={task()} />)).not.toContain('Acceptance criteria');
   });
 });
