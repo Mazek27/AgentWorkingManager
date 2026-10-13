@@ -145,7 +145,9 @@ function describe(a: Activity): string {
     case 'pr.linked': {
       const n = Number(p.number);
       const key = str(p.matchedKey);
-      return `linked PR ${n ? `#${n}` : str(p.url)}${key ? ` by key ${key}` : ''}`;
+      const where = str(p.matchedIn);
+      const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
+      return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
     }
     case 'document.attached': {
       const v = Number(p.version) || 1;

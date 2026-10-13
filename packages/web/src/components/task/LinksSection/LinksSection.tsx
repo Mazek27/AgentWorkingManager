@@ -38,6 +38,7 @@ export function LinksSection({ task, project, kind }: { task: TaskDetail; projec
         files={task.files}
         commits={task.commits}
         prs={kind === 'commits' ? task.prs : undefined}
+        prSources={task.prSources}
         project={project}
         idPrefix={`task-${kind}`}
         removing={update.isPending || unlinkPr.isPending}

@@ -1,4 +1,4 @@
-import type { Links } from '@awm/shared';
+import type { Links, PrSource } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { linkRows } from '@/lib/links/links';
@@ -13,6 +13,8 @@ export interface LinkListProps extends Links {
    * omitted = neither.
    */
   prs?: string[];
+  /** How each PR was linked (task only), shown as a tip on its chip. */
+  prSources?: PrSource[];
   /** Adds an unlink button per PR chip. */
   onRemovePr?: (url: string) => void;
   /** Link targets: files open in the editor chosen in Settings → Editor (needs `rootPath`), commits on the repo (`repoUrl` / `githubRepo`). */
@@ -43,6 +45,7 @@ export function LinkList({
   files,
   commits,
   prs,
+  prSources,
   project,
   onRemove,
   onRemovePr,
@@ -59,7 +62,7 @@ export function LinkList({
   );
   return (
     <div className="space-y-2.5 text-sm">
-      {prs && prs.length > 0 && <PrChips prs={prs} idPrefix={idPrefix} onRemove={onRemovePr} removing={removing} />}
+      {prs && prs.length > 0 && <PrChips prs={prs} prSources={prSources} idPrefix={idPrefix} onRemove={onRemovePr} removing={removing} />}
       {rows.length === 0 ? (
         <p className="text-sm text-muted">{EMPTY_TEXT[kind ?? 'all']}</p>
       ) : (
