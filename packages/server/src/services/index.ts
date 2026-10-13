@@ -6,6 +6,8 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createDigestService, type DigestConfig } from './digest.js';
+import { createReviewService, type ReviewConfig } from './review.js';
+import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
@@ -14,11 +16,14 @@ import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
+import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createProjectExportService } from './project-export.js';
+import { createProjectImportService } from './project-import.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -28,6 +33,7 @@ import { createSearchService } from './search.js';
 import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
+import { createFieldsService } from './fields.js';
 import { createLabelsService } from './labels.js';
 import { createViewsService } from './views.js';
 import { createMilestonesService } from './milestones.js';
@@ -39,21 +45,26 @@ import { createUsersService } from './users.js';
 import { createWatchersService } from './watchers.js';
 import { createNotificationsService } from './notifications.js';
 import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
+import { createWorkersService } from './workers.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
-export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
+export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
+export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
+export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
 export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
 export { IMMEDIATE_MAIL_KINDS, mailChannelAdapter } from './mail-channel.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { ProjectExportService } from './project-export.js';
+export type { ProjectImportService } from './project-import.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
@@ -69,6 +80,7 @@ export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
+export type { FieldsService } from './fields.js';
 export type { LabelsService } from './labels.js';
 export type { ViewsService } from './views.js';
 export type { MilestonesService } from './milestones.js';
@@ -90,6 +102,8 @@ export type {
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
+export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
+export type { WorkersService } from './workers.js';
 
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
@@ -100,6 +114,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Board review (clock injectable for tests). */
+  review?: ReviewConfig;
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
@@ -109,6 +125,10 @@ export type ServicesConfig = AgentsConfig & {
    * only then the router's `email` channel adapter is registered and the digest queues mails (CONTRACT "Email").
    */
   mail?: MailServiceConfig & { enabled?: boolean };
+  /** Linked PR status poller (clock, log sink). */
+  prStatus?: PrStatusConfig;
+  /** Due-soon / overdue scanner (clock injectable for tests). */
+  dueNotifications?: DueNotificationsConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -124,6 +144,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const agents = createAgentsService(ctx, { activity, projects }, config);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
+  const fields = createFieldsService(ctx, { activity, agents, projects });
+  // Registers the lease hook with agents.onStale (the stale sweep abandons a stale worker's open runs).
+  const workers = createWorkersService(ctx, { activity, agents, projects, labels });
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
@@ -139,6 +162,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     templates,
     milestones,
     labels,
+    fields,
     noteVersions,
     noteEntries,
     documents,
@@ -158,8 +182,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
+  const projectExport = createProjectExportService(ctx, { projects });
+  const projectImport = createProjectImportService(ctx, { activity, fields, labels, milestones, projects, relations, sprints, tasks });
   const trash = createTrashService(ctx, { activity, projects });
-  const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
   const watchers = createWatchersService(ctx, { activity });
   // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.
@@ -168,6 +194,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
+  const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
   const mail = createMailService(ctx, config.mail);
   const mailEnabled = config.mail?.enabled === true;
@@ -175,11 +202,15 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   // After notifications and mail: the digest resolves its `projectDigest` email recipients and queues their mails.
   const digest = createDigestService(
     ctx,
-    { activity, projects, changelog, webhooks, sprints, notifications, mail },
+    { activity, projects, changelog, webhooks, sprints, review, notifications, mail },
     { ...config.digest, mailEnabled: () => mailEnabled },
   );
+  // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
+  const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
-  const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
+  const githubClient = config.github ?? createGitHubClient();
+  const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
+  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
   return {
     projects,
     agents,
@@ -194,6 +225,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     schedules,
     decisions,
     labels,
+    fields,
+    workers,
     views,
     activity,
     overview,
@@ -204,11 +237,16 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     changelog,
+    projectExport,
+    projectImport,
     digest,
+    review,
+    dueNotifications,
     trash,
     timeTravel,
     webhooks,
     github,
+    prStatus,
     users,
     access,
     invites,

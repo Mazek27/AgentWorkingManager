@@ -1,5 +1,6 @@
-import type { ProjectDigest } from '@awm/shared';
+import { DIGEST_LIMITS, type ProjectDigest } from '@awm/shared';
 import { renderDigestMarkdown } from '../services/digest-markdown.js';
+import { REVIEW_KIND_LABEL } from '../services/review-markdown.js';
 
 export interface MailContext {
   /** Base URL of the board, no trailing slash. */
@@ -156,8 +157,18 @@ export function renderDigestMail(d: ProjectDigest, ctx: MailContext): { subject:
     (c) => `${b(c.name)} — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
     'sprints',
   );
+  if (d.review && d.review.total > 0) {
+    // Like the markdown digest: at most listMax findings, the full report is behind GET /api/projects/:id/review.
+    const shown = d.review.findings.items.slice(0, DIGEST_LIMITS.listMax);
+    inner += htmlSection(
+      'Board review',
+      { total: d.review.total, items: shown },
+      (f) => `${b(f.title)} (${e(REVIEW_KIND_LABEL[f.kind])}${f.ageDays !== undefined ? `, ${f.ageDays} d` : ''}): ${e(f.detail)}`,
+      'findings',
+    );
+  }
   const sections = [d.completedSprints, d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents];
-  if (!d.activeSprint && sections.every((s) => s.total === 0)) inner += `<p style="color:#71717a"><em>Nothing to report for this period.</em></p>`;
+  if (!d.activeSprint && !(d.review && d.review.total > 0) && sections.every((s) => s.total === 0)) inner += `<p style="color:#71717a"><em>Nothing to report for this period.</em></p>`;
   return { subject, text, html: shell(ctx, `${d.project.name} digest`, inner) };
 }
 

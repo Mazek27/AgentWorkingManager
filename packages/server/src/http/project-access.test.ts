@@ -82,12 +82,13 @@ function seed(services: Services) {
   const task = services.tasks.create({ projectId: p.id, title: 'hidden task', subtasks: ['step'] });
   const subtaskId = services.tasks.get(task.id)!.subtasks[0].id;
   const label = services.labels.create(p.id, { name: 'api' });
+  const field = services.fields.create(p.id, { name: 'Severity', type: 'text' });
   const question = services.questions.ask(task.id, { question: 'Which DB?' }, { agentId: agent.id });
   const openTask = services.tasks.create({ projectId: open.id, title: 'public task' });
   // Blocked tasks show in the overview.
   services.tasks.update(task.id, { status: 'blocked' });
   services.tasks.update(openTask.id, { status: 'blocked' });
-  return { owner, member, outsider, admin, p, open, agent, task, subtaskId, label, question, openTask };
+  return { owner, member, outsider, admin, p, open, agent, task, subtaskId, label, field, question, openTask };
 }
 
 describe('scopeOf', () => {
@@ -101,16 +102,19 @@ describe('scopeOf', () => {
     expect(scopeOf('/api/questions/q1/answer')).toEqual({ kind: 'question', id: 'q1' });
     expect(scopeOf('/api/decisions/x')).toEqual({ kind: 'decision', id: 'x' });
     expect(scopeOf('/api/labels/x')).toEqual({ kind: 'label', id: 'x' });
+    expect(scopeOf('/api/fields/x')).toEqual({ kind: 'field', id: 'x' });
     expect(scopeOf('/api/milestones/x/forecast')).toEqual({ kind: 'milestone', id: 'x' });
     expect(scopeOf('/api/schedules/x/run')).toEqual({ kind: 'schedule', id: 'x' });
     expect(scopeOf('/api/templates/x')).toEqual({ kind: 'template', id: 'x' });
     expect(scopeOf('/api/webhooks/x/test')).toEqual({ kind: 'webhook', id: 'x' });
     expect(scopeOf('/api/webhook-deliveries/x/retry')).toEqual({ kind: 'webhookDelivery', id: 'x' });
     expect(scopeOf('/api/agents/a1/inbox')).toEqual({ kind: 'agent', id: 'a1' });
+    expect(scopeOf('/api/workers/a1/runs')).toEqual({ kind: 'agent', id: 'a1' });
+    expect(scopeOf('/api/worker-runs/r1')).toEqual({ kind: 'workerRun', id: 'r1' });
   });
 
   it('leaves global and list routes alone', () => {
-    for (const path of ['/api/projects', '/api/tasks', '/api/agents', '/api/agents/register', '/api/search', '/api/overview', '/api/users/u1', '/api/github/status', '/api/meta']) {
+    for (const path of ['/api/projects', '/api/tasks', '/api/agents', '/api/agents/register', '/api/workers', '/api/workers/register', '/api/search', '/api/overview', '/api/users/u1', '/api/github/status', '/api/meta']) {
       expect(scopeOf(path)).toBeNull();
     }
   });
@@ -160,6 +164,8 @@ describe('REST enforcement', () => {
       `Question not found: ${s.question.id}`,
     );
     expect(await notFound(`/api/labels/${s.label.id}`, 'PATCH', { name: 'x' })).toBe(`Label not found: ${s.label.id}`);
+    expect(await notFound(`/api/fields/${s.field.id}`, 'PATCH', { name: 'x' })).toBe(`Field not found: ${s.field.id}`);
+    expect(await notFound(`/api/projects/${s.p.id}/fields`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/agents/${s.agent.id}/inbox`)).toBe(`Agent not found: ${s.agent.id}`);
     expect(await notFound('/api/tasks', 'POST', { projectId: s.p.id, title: 'sneak' })).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound('/api/messages', 'POST', { projectId: s.p.id, text: 'hi' })).toBe(`Project not found: ${s.p.id}`);

@@ -60,6 +60,8 @@ describe('event picker', () => {
   it('labels and presets', () => {
     expect(eventLabel('task.status_changed')).toBe('status changed');
     expect(eventLabel('project.notes_updated')).toBe('notes updated');
+    expect(eventLabel('task.due_soon')).toBe('due soon');
+    expect(eventLabel('task.overdue')).toBe('overdue');
     expect(presetFor('json')).toBeNull();
     expect(presetFor('ntfy')).toEqual({ events: ['task.status_changed', 'question.asked'], toStatuses: ['done', 'blocked'] });
   });
@@ -168,5 +170,13 @@ describe('personal webhooks', () => {
     const s = { ...emptyForm(), name: 'Mine', url: 'https://x.test/h', personal: true };
     expect(formProblems(s, false)).toEqual([]);
     expect(toCreateInput(s)).toEqual({ name: 'Mine', url: 'https://x.test/h', format: 'json', personal: true, enabled: true });
+  });
+});
+
+describe('webhook field events', () => {
+  it('groups field events under Project with short summary labels', () => {
+    const groups = groupWebhookEvents();
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['field.created', 'field.updated', 'field.deleted']));
+    expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('field.created');
   });
 });

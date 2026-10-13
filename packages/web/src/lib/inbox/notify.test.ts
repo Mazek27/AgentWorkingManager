@@ -114,7 +114,8 @@ describe('classify', () => {
     expect(classify(ev({ type: 'task.status_changed', from: 'todo', status: 'in_progress', title: 'T' }))).toBeNull();
     expect(classify(ev({ type: 'task.status_changed', from: 'blocked', status: 'todo', title: 'T' }))).toBeNull();
     expect(BROWSER_NOTIFY_KINDS).not.toContain('statusChanged');
-    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'projectDigest'));
+    expect(BROWSER_NOTIFY_KINDS).not.toContain('due');
+    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'due' && k !== 'projectDigest'));
   });
 
   it('the projectDigest pseudo-kind has no rule: never classified, router only, email only', () => {
@@ -249,6 +250,7 @@ describe('prefs', () => {
       orphaned: false,
       agentStale: false,
       statusChanged: false,
+      due: false,
       projectDigest: false,
     });
   });

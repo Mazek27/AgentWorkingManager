@@ -1,4 +1,4 @@
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
@@ -6,12 +6,16 @@ import {
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
+  FIELD_TYPES,
   LABEL_COLORS,
   MAIL_KINDS,
   MAIL_STATUSES,
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
+  PR_CHECKS,
+  PR_MERGE_ACTIONS,
+  PR_STATES,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -22,13 +26,17 @@ import {
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   WATCH_SOURCES,
+  WORKER_OUTCOMES,
+  WORKER_PHASES,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
   type Effort,
   type Estimate,
+  type FieldOption,
   type NotificationReason,
   type NotifyKind,
+  type ReviewReport,
   type SprintCompletedStats,
   type Status,
   type ViewQuery,
@@ -71,6 +79,8 @@ export const projects = sqliteTable('projects', {
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
+  /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
+  prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -182,6 +192,64 @@ export const labels = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('labels_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Per-project custom field definitions (CONTRACT "Custom fields"). `name` is COLLATE NOCASE in the DDL (unique per
+ * project case-insensitively). `type` is immutable; `options` (JSON FieldOption[]) is set for choice types only.
+ * `archived_at` set = archived (values kept, hidden, not settable).
+ */
+export const customFields = sqliteTable(
+  'custom_fields',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: FIELD_TYPES }).notNull(),
+    options: text('options', { mode: 'json' }).$type<FieldOption[]>().notNull().$defaultFn(() => []),
+    onCard: integer('on_card', { mode: 'boolean' }).notNull().default(false),
+    inList: integer('in_list', { mode: 'boolean' }).notNull().default(false),
+    filterable: integer('filterable', { mode: 'boolean' }).notNull().default(false),
+    required: integer('required', { mode: 'boolean' }).notNull().default(false),
+    /** 1-based order inside the project. */
+    position: integer('position').notNull(),
+    archivedAt: text('archived_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_fields_project_name_uq').on(t.projectId, t.name),
+    index('custom_fields_project_pos_idx').on(t.projectId, t.position),
+  ],
+);
+
+/**
+ * One set custom field value of a task (no row = unset). Exactly one value column per type: `value_text` for text,
+ * date (`YYYY-MM-DD`) and choice (the option id); `value_num` for number and boolean (0 / 1); `value_json` for
+ * multi-choice (JSON option ids, in option order). Kept while the task is in the trash; cascades on purge / field
+ * delete. Text values of live fields are indexed for search by triggers (kind `field`).
+ */
+export const taskFieldValues = sqliteTable(
+  'task_field_values',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    fieldId: text('field_id')
+      .notNull()
+      .references(() => customFields.id, { onDelete: 'cascade' }),
+    valueText: text('value_text'),
+    valueNum: real('value_num'),
+    valueJson: text('value_json', { mode: 'json' }).$type<string[]>(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.fieldId] }),
+    index('task_field_values_text_idx').on(t.fieldId, t.valueText),
+    index('task_field_values_num_idx').on(t.fieldId, t.valueNum),
+  ],
 );
 
 export const agents = sqliteTable(
@@ -340,6 +408,30 @@ export const tasks = sqliteTable(
     index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
 );
+
+/**
+ * Cached status of a linked pull request (CONTRACT "PR status"), keyed by the normalised URL stored in `tasks.prs`
+ * (shared by every task linking it; no FK). Written by the PR status poller / refresh only.
+ */
+export const prStatuses = sqliteTable('pr_statuses', {
+  url: text('url').primaryKey(),
+  /** `owner/repo`. */
+  repo: text('repo').notNull(),
+  number: integer('number').notNull(),
+  title: text('title'),
+  state: text('state', { enum: PR_STATES }).notNull(),
+  checks: text('checks', { enum: PR_CHECKS }).notNull().default('none'),
+  headSha: text('head_sha'),
+  mergedAt: text('merged_at'),
+  /** ETag of the last PR fetch (conditional `If-None-Match` requests). */
+  etag: text('etag'),
+  /** Last fetch error; null when the last fetch was ok. */
+  error: text('error'),
+  /** Last attempt that reached GitHub. */
+  fetchedAt: text('fetched_at').notNull(),
+  /** Last successful refresh; null = never. */
+  checkedAt: text('checked_at'),
+});
 
 export const subtasks = sqliteTable(
   'subtasks',
@@ -797,6 +889,20 @@ export const taskWatchers = sqliteTable(
   ],
 );
 
+/** Due notifications already sent per (task, state, due date); the scanner skips these (CONTRACT "Due dates", Notifications). */
+export const taskDueNotifications = sqliteTable(
+  'task_due_notifications',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    state: text('state').notNull(),
+    dueDate: text('due_date').notNull(),
+    notifiedAt: text('notified_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.state, t.dueDate] })],
+);
+
 /**
  * Per-user notification settings: `scope` `'*'` = the global NotificationSettings, else a project id with its
  * ProjectNotificationOverride. `settings` is JSON; read it with `parseStoredNotificationSettings` (lenient).
@@ -922,6 +1028,39 @@ export const projectDigestNotices = sqliteTable('project_digest_notices', {
 });
 
 /**
+ * Board review settings of a project (CONTRACT "Board review"): heuristic thresholds, the review's own schedule
+ * (`enabled` + cron, independent of the digest) and the last stored result. No row = defaults, schedule off.
+ */
+export const projectReviews = sqliteTable(
+  'project_reviews',
+  {
+    projectId: text('project_id')
+      .primaryKey()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    cron: text('cron').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+    staleDays: integer('stale_days').notNull().default(3),
+    questionDays: integer('question_days').notNull().default(2),
+    minSteps: integer('min_steps').notNull().default(2),
+    duplicateThreshold: real('duplicate_threshold').notNull().default(0.8),
+    allowProposals: integer('allow_proposals', { mode: 'boolean' }).notNull().default(false),
+    postMessage: integer('post_message', { mode: 'boolean' }).notNull().default(true),
+    lastRunAt: text('last_run_at'),
+    nextRunAt: text('next_run_at'),
+    /** JSON ReviewReport of the last run (each kind cut to REVIEW_LIMITS.listMax). */
+    lastResult: text('last_result', { mode: 'json' }).$type<ReviewReport>(),
+    /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-saving. */
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastError: text('last_error'),
+    lastFailedAt: text('last_failed_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('project_reviews_due_idx').on(t.nextRunAt)],
+);
+
+/**
  * Saved filter views (CONTRACT "Saved views"). `name` is COLLATE NOCASE in the DDL (unique per project, case-
  * insensitively); `query` = flat JSON object of List / Board URL params; at most one `is_default` row per project
  * (partial unique index in the DDL).
@@ -955,3 +1094,63 @@ export const leases = sqliteTable('leases', {
   holder: text('holder').notNull(),
   expiresAt: text('expires_at').notNull(),
 });
+
+/**
+ * `awm worker` slots (CONTRACT "Workers"): each one is a normal agent (`worker-<host>-<slot>`); this row adds host,
+ * slot and display config. `stoppedAt` null = running (or crashed: see the agent's staleness). `labelId` has no FK
+ * (the marker label may be deleted).
+ */
+export const workers = sqliteTable('workers', {
+  agentId: text('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  host: text('host').notNull(),
+  slot: integer('slot').notNull(),
+  pid: integer('pid'),
+  /** AWM version of the worker process. */
+  version: text('version').notNull(),
+  labelId: text('label_id'),
+  config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: text('started_at').notNull(),
+  stoppedAt: text('stopped_at'),
+});
+
+/**
+ * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
+ * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).
+ */
+export const workerRuns = sqliteTable(
+  'worker_runs',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull(),
+    phase: text('phase', { enum: WORKER_PHASES }).notNull(),
+    phaseAt: text('phase_at').notNull(),
+    lastOutputAt: text('last_output_at'),
+    branch: text('branch'),
+    worktree: text('worktree'),
+    sessionId: text('session_id'),
+    prUrl: text('pr_url'),
+    outcome: text('outcome', { enum: WORKER_OUTCOMES }),
+    error: text('error'),
+    escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
+    startedAt: text('started_at').notNull(),
+    finishedAt: text('finished_at'),
+  },
+  (t) => [
+    index('idx_worker_runs_task').on(t.taskId, t.startedAt),
+    index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
+  ],
+);

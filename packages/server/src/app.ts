@@ -20,6 +20,7 @@ import {
   type LimitsConfig,
   createBodyLimit,
   createRateLimiter,
+  importBodyMax,
 } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
@@ -37,6 +38,7 @@ import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { userRoutes } from './http/routes/users.js';
+import { fieldRoutes } from './http/routes/fields.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { sprintRoutes } from './http/routes/sprints.js';
@@ -45,6 +47,7 @@ import { searchRoutes } from './http/routes/search.js';
 import { decisionRoutes } from './http/routes/decisions.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
+import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
 import type { McpHandler } from './mcp/index.js';
@@ -167,7 +170,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
   if (limits.maxBodyBytes > 0) {
-    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false }));
+    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }));
     app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
   }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
@@ -188,6 +191,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/documents', documentRoutes(services));
   api.route('/agents', agentRoutes(services));
+  api.route('/workers', workerRoutes(services));
+  api.route('/worker-runs', workerRunRoutes(services));
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));
   api.route('/search', searchRoutes(services));
@@ -197,6 +202,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));
+  api.route('/fields', fieldRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));

@@ -1,0 +1,9 @@
+# Ollama (CUDA build) with the model-pull entrypoint baked in, so the running llm service does not depend on a checkout of this repo.
+# Build context: deploy/. The base image's ENTRYPOINT (/bin/ollama) and CMD (serve) are replaced by awm-llm-init, which pulls
+# AWM_EMBED_MODEL in the background and then execs `ollama serve`.
+ARG OLLAMA_VERSION=0.35.0
+FROM ollama/ollama:${OLLAMA_VERSION}
+COPY llm-init.sh /usr/local/bin/awm-llm-init
+RUN chmod +x /usr/local/bin/awm-llm-init
+ENTRYPOINT ["/usr/local/bin/awm-llm-init"]
+CMD []
