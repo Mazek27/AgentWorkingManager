@@ -1,7 +1,8 @@
+import { untilText } from '@/lib/agents/invites';
 import { absoluteTime, compactAgo, shortAgo, timeAgo } from '@/lib/format';
 import { Tip } from '@/components/ui/Tooltip';
 
-export type RelativeTimeFormat = 'ago' | 'short' | 'compact';
+export type RelativeTimeFormat = 'ago' | 'short' | 'compact' | 'until';
 
 const FORMATS: Record<RelativeTimeFormat, (iso: string, now: number) => string> = {
   /** `5 minutes ago` (`timeAgo`). */
@@ -10,6 +11,8 @@ const FORMATS: Record<RelativeTimeFormat, (iso: string, now: number) => string> 
   short: shortAgo,
   /** `5m` / `42s` (`compactAgo`). */
   compact: compactAgo,
+  /** `in 6 days` / `soon` for a future instant (`untilText`; `ago` would say `just now`). */
+  until: untilText,
 };
 
 /**

@@ -17,9 +17,10 @@ describe('RelativeTime', () => {
     expect(html).not.toContain('title=');
   });
 
-  it('formats: short / compact', () => {
+  it('formats: short / compact / until', () => {
     expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="short" />)).toContain(`>${shortAgo(ISO, NOW)}<`);
     expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="compact" />)).toContain(`>${compactAgo(ISO, NOW)}<`);
+    expect(renderToStaticMarkup(<RelativeTime iso="2026-10-14T12:00:00Z" now={NOW} format="until" />)).toContain('>in 6 days<');
   });
 
   it('tooltip=false drops it; a string replaces its text', () => {

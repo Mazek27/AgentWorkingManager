@@ -232,7 +232,7 @@ describe('TaskFilterBar epics', () => {
 });
 
 describe('TaskFilterBar layout (V03)', () => {
-  it('row 1: status control and pills share one left-aligned wrapping row; row 2 puts Role after Due', () => {
+  it('row 1: status control and pills share one left-aligned wrapping row; row 2 puts Role after Sort', () => {
     const html = renderStatic(
       <TaskFilterBar
         filters={{ ...EMPTY_FILTERS, role: 'reviewer' }}
@@ -250,7 +250,7 @@ describe('TaskFilterBar layout (V03)', () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const row2 = rows[2];
-    const idx = ['aria-label="Priority"', 'aria-label="Due"', 'aria-label="Role"', 'aria-label="Sort"'].map((s) => row2.indexOf(s));
+    const idx = ['aria-label="Agent"', 'aria-label="Priority"', 'aria-label="Due"', 'aria-label="Sort"', 'aria-label="Role"'].map((s) => row2.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
   });
