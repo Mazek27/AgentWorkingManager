@@ -14,6 +14,8 @@ import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
+import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
+import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
 import { SubtaskList } from '@/components/task/SubtaskList';
 import { TaskFlags } from '@/components/task/TaskFlags';
@@ -25,7 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
-import { shortId } from '@/lib/format';
+import { shortId, truncate } from '@/lib/format';
 import { projectHref, taskPath } from '@/lib/nav/hrefs';
 import { MutationError } from '@/components/common/MutationError';
 
@@ -48,6 +50,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const candidates: TaskRef[] = (tasks.data ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
     .map((t) => ({ id: t.id, title: t.title, status: t.status }));
+  const parents = parentCandidates(task.id, task.parentId ?? null, tasks.data ?? []);
   const boardHref = projectHref(task.projectId);
 
   return (
@@ -57,7 +60,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           items={[
             { label: project.data?.name ?? 'Project', to: boardHref },
             { label: 'Board', to: boardHref },
-            { label: shortId(task.id), mono: true, tip: task.id },
+            ...(task.ancestors ?? []).map((a) => ({ label: truncate(a.title, 24), to: taskPath(task.projectId, a.id), tip: a.title })),
+            { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
         {!readOnly && !editingHeader && (
@@ -97,6 +101,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
+            <ChildTasksSection task={task} readOnly={readOnly} />
             <LinksSection task={task} project={project.data} kind="files" />
             <LinksSection task={task} project={project.data} kind="commits" />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
@@ -125,10 +130,13 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               pending={update.isPending}
               milestones={milestones.data ?? []}
               dependencyCandidates={candidates}
+              parentCandidates={parents}
+              onParentChange={(parentId) => patch({ parentId })}
               reviewRequired={project.data?.reviewRequired ?? false}
               onStatusChange={(status) => patch({ status })}
               onPriorityChange={(priority) => patch({ priority })}
               onEstimateChange={(estimate) => patch({ estimate })}
+              onDueDateChange={(dueDate) => patch({ dueDate })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}

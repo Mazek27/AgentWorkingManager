@@ -32,6 +32,15 @@ describe('invalidateForEvent: notes history', () => {
   });
 });
 
+describe('invalidateForEvent: project access', () => {
+  it('project.changed refreshes the project access and the memberships; task.changed does not', () => {
+    const calls = invalidatedBy({ type: 'project.changed', projectId: 'p' });
+    expect(calls).toContainEqual(['project', 'p', 'access']);
+    expect(calls).toContainEqual(['users', 'memberships']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['project', 'p', 'access']);
+  });
+});
+
 describe('invalidateForEvent: milestones', () => {
   it('milestone.changed refreshes the milestone list; task.changed refreshes its counts', () => {
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).toContainEqual(['milestones', 'p']);
@@ -87,7 +96,7 @@ describe('invalidateForEvent: metrics', () => {
     expect(invalidatedBy({ type: 'activity.added', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toContainEqual(['metrics', 'p']);
     const prefix = keys.metrics('p');
-    expect(keys.metricsFor('p', '7d', true).slice(0, prefix.length)).toEqual([...prefix]);
+    expect(keys.metricsFor('p', '7d', true, 8).slice(0, prefix.length)).toEqual([...prefix]);
   });
 });
 
@@ -161,5 +170,11 @@ describe('invalidateForEvent: note entries and documents', () => {
     expect(keys.noteEntries('t')).toEqual(['note-entries', 't']);
     expect(keys.documents('t')).toEqual(['documents', 't']);
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
+  });
+});
+
+describe('invalidateForEvent: project key', () => {
+  it('project.changed refreshes the task lists (task keys carry the project key)', () => {
+    expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));
   });
 });

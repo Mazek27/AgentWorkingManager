@@ -6,6 +6,11 @@ export interface RequestUser {
   id: string;
   name: string;
   role: UserRole;
+  /**
+   * Project ids this request may reach (OAuth token scopes, CONTRACT "Project access"); absent = every project the
+   * user sees. Nothing sets it yet.
+   */
+  projectScope?: string[];
 }
 
 const storage = new AsyncLocalStorage<RequestUser | null>();

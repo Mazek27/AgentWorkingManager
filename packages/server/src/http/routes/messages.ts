@@ -13,6 +13,7 @@ export function messageRoutes(s: Services) {
 
   app.post('/', async (c) => {
     const { agentId: _ignored, ...input } = await parseBody(c, PostMessageInput);
+    s.access.assertProject(input.projectId);
     return c.json(s.messages.post(input, actorFrom(c, s)), 201);
   });
 

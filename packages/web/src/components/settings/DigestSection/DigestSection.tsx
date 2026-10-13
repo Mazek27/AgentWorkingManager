@@ -26,7 +26,7 @@ export function DigestSection({ project }: { project: Project }) {
     <SectionCard
       id="digest"
       title="Project digest"
-      intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks wait for review or are orphaned and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
+      intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks wait for review, are orphaned or overdue and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
       action={<Button onClick={dialog.onOpen}>Get digest</Button>}
     >
       {settings.data && settings.data.nextRunAt === null && settings.data.consecutiveFailures > 0 && (

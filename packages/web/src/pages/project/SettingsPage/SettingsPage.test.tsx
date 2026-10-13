@@ -11,6 +11,7 @@ import { SettingsPage } from './SettingsPage';
 const project: Project = {
   id: 'p1',
   name: 'AgentWorkingManager',
+  key: 'AWM',
   rootPath: 'C:\\code\\AgentWorkingManager',
   rootPaths: [],
   repoUrl: 'https://github.com/owner/AgentWorkingManager',
@@ -24,6 +25,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   gates: DEFAULT_PROJECT_GATES,
+  visibility: 'open',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -53,9 +55,15 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
+    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
       expect(html).toContain(`>${title}</h2>`);
     }
+  });
+
+  it('renders the project key form after General', () => {
+    const html = render('/projects/p1/settings');
+    expect(html).toContain('id="project-key"');
+    expect(html).toContain('value="AWM"');
   });
 
   it('no longer has a Milestones section or nav entry (it is a project tab now)', () => {

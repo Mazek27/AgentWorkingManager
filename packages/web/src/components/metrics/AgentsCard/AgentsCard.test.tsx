@@ -1,7 +1,7 @@
 import type { AgentMetrics } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AgentsCard, doneText } from './AgentsCard';
+import { AgentsCard, doneText, mergeAgentRows } from './AgentsCard';
 
 const H = 3_600_000;
 
@@ -32,6 +32,24 @@ describe('AgentsCard', () => {
     expect(html).not.toContain('Last active column');
     expect(doneText({ tasksCompleted: 0, subtasksCompleted: 0 })).toEqual({ tasks: '0', subtasks: null });
     expect(doneText({ tasksCompleted: 0, subtasksCompleted: 3 })).toEqual({ tasks: '0', subtasks: '/ 3' });
+  });
+
+  it('merges open/done counts and appends unlisted rows', () => {
+    const html = renderToStaticMarkup(
+      <AgentsCard
+        agents={[agent({}), agent({ agentId: 'a2', name: 'idle' })]}
+        byAgent={[
+          { agentId: 'a1', name: 'main', open: 4, done: 7 },
+          { agentId: null, name: 'You (UI)', open: 0, done: 5 },
+        ]}
+        now={0}
+      />,
+    );
+    expect(html).toContain('Open: assigned tasks not done');
+    expect(html).toContain('Done: tasks completed in the throughput weeks');
+    expect(html).toContain('tabular-nums border-b border-divider">4</td>');
+    expect(html).toContain('You (UI)');
+    expect(mergeAgentRows([agent({ agentId: 'a2' })], []).map((r) => [r.open, r.done])).toEqual([[0, 0]]);
   });
 
   it('has an empty state', () => {

@@ -33,33 +33,54 @@ export function taskIndexOf(tasks: ReadonlyArray<Pick<TaskWithCounts, 'id' | 'ti
   return new Map(tasks.map((t) => [t.id, { id: t.id, title: t.title, status: t.status }]));
 }
 
+/** An epic for the "Epic" filter and the bulk "Set epic" select. */
+export interface EpicOption {
+  id: string;
+  title: string;
+}
+
 /**
- * The List footer's hint while reordering is off: what to undo (filters, "Show archived", the priority sort) to get
+ * The project's epics (CONTRACT "Parent tasks (epics)"): the live tasks of the task index that are the effective parent
+ * of another indexed task, in index (board) order.
+ */
+export function epicsOf(tasks: ReadonlyArray<{ id: string; title: string; parentId?: string | null }>): EpicOption[] {
+  const parents = new Set(tasks.map((t) => t.parentId).filter((id): id is string => !!id));
+  return tasks.filter((t) => parents.has(t.id)).map((t) => ({ id: t.id, title: t.title }));
+}
+
+/**
+ * The List footer's hint while reordering is off: what to undo (filters, "Show archived", the priority / due sort) to get
  * the full list in board order back, e.g. "Clear the filters and sort by board order to reorder".
  */
 export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filtersActive: boolean): string {
   const steps = [
     filtersActive ? 'clear the filters' : null,
     filters.archived ? 'hide archived tasks' : null,
-    filters.sort === 'priority' ? 'sort by board order' : null,
+    filters.sort !== 'position' ? 'sort by board order' : null,
   ].filter((step) => step !== null);
   const text = `${steps.length > 0 ? steps.join(' and ') : 'clear the filters'} to reorder`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
- * How many of the filters behind the board's "More filters" disclosure are active (milestone, priority, labels, role, date
- * range, orphaned, needs input, show archived, trash): the disclosure opens by itself when any is set by the URL.
+ * How many of the filters behind the board's "More filters" disclosure are active (milestone, epic / epics only, priority,
+ * labels, role, due, date range, orphaned, needs input, show archived, trash): the disclosure opens by itself when any is set by the URL.
  */
 export function moreFiltersCount(
-  filters: Pick<UiFilters, 'milestone' | 'priority' | 'label' | 'role' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'>,
+  filters: Pick<
+    UiFilters,
+    'milestone' | 'parent' | 'epic' | 'priority' | 'label' | 'role' | 'due' | 'from' | 'to' | 'orphaned' | 'needsInput' | 'archived'
+  >,
   trashOpen = false,
 ): number {
   let n = 0;
   if (filters.milestone) n += 1;
+  if (filters.parent) n += 1;
+  if (filters.epic) n += 1;
   if (filters.priority.length > 0) n += 1;
   if (hasLabelFilter(filters.label)) n += 1;
   if (filters.role) n += 1;
+  if (filters.due) n += 1;
   if (filters.from || filters.to) n += 1;
   if (filters.orphaned) n += 1;
   if (filters.needsInput) n += 1;
