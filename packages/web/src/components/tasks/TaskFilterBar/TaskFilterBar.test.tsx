@@ -11,6 +11,18 @@ const render = (filters: UiFilters, extra: { hideSort?: boolean } = {}) =>
 const trigger = (html: string, label: string) =>
   new RegExp(`<button[^>]*aria-label="${label}"[^>]*>.*?</button>`).exec(html)?.[0];
 
+describe('TaskFilterBar sprint', () => {
+  it('shows the Sprint select only with sprints or a sprint in the URL; a sprint filter is active', () => {
+    expect(trigger(render(EMPTY_FILTERS), 'Sprint')).toBeUndefined();
+    const withUrl = render({ ...EMPTY_FILTERS, sprint: 'gone' });
+    expect(trigger(withUrl, 'Sprint')).toContain('Unknown sprint');
+    expect(withUrl).toContain('>Clear filters<');
+    const sprints = [{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never;
+    const html = renderStatic(<TaskFilterBar filters={{ ...EMPTY_FILTERS, sprint: 'none' }} counts={counts} agents={[]} sprints={sprints} onChange={() => {}} />);
+    expect(trigger(html, 'Sprint')).toContain('Backlog (no sprint)');
+  });
+});
+
 describe('TaskFilterBar priority and sort', () => {
   it('has a Priority multi-select (placeholder "All priorities") and a Sort select (board order by default)', () => {
     const html = render(EMPTY_FILTERS);
