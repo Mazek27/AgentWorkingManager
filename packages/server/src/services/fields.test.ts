@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_FIELDS_PER_PROJECT, type CustomField, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
 
@@ -60,7 +60,7 @@ describe('fields service', () => {
     expect(types().filter((t) => t === 'field.changed')).toHaveLength(2);
     const act = fieldActivity(project.id);
     expect(act.map((x) => x[0])).toEqual(['field.created', 'field.created']);
-    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({ name: 'Severity', type: 'choice' });
+    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({ fieldId: b.id, name: 'Severity', type: 'choice' });
   });
 
   it('create: duplicate name (any case) and the cap are conflicts', () => {
@@ -89,7 +89,7 @@ describe('fields service', () => {
     expect(fieldActivity(project.id)).toHaveLength(before);
     const u = svc.fields.update(f.id, { name: 'Zone', inList: true }, actor);
     expect(u).toMatchObject({ name: 'Zone', inList: true });
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { name: 'Zone', changed: ['name', 'inList'] }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Zone', changed: ['name', 'inList'] }]);
     expect(types()).toContain('field.changed');
     expect(types()).not.toContain('task.changed');
     svc.fields.create(project.id, { name: 'Other', type: 'text' });
@@ -121,11 +121,13 @@ describe('fields service', () => {
     expect(valueRows(single.id).map((r) => r.task_id)).toEqual([t2.id]);
     expect(fieldActivity(project.id)[0]).toEqual([
       'field.updated',
-      { name: 'Sev', changed: ['options'], removedOptions: ['mid', 'high'], detachedTasks: 1 },
+      // Undo data for time travel: the replaced stored value of every task that lost one.
+      { fieldId: single.id, name: 'Sev', changed: ['options'], removedOptions: ['mid', 'high'], detachedTasks: 1, before: { values: { [t1.id]: high.id } } },
     ]);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
 
     svc.fields.update(multi.id, { options: [{ id: a.id, name: 'a' }] }, actor);
+    expect(fieldActivity(project.id)[0]![1]).toMatchObject({ fieldId: multi.id, before: { values: { [t1.id]: [a.id, b.id], [t2.id]: [b.id] } } });
     const rows = valueRows(multi.id);
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(JSON.parse(r.value_json!)).toEqual([a.id]);
@@ -169,7 +171,7 @@ describe('fields service', () => {
     const a = svc.fields.update(f.id, { archived: true }, actor);
     expect(a.archivedAt).not.toBeNull();
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { name: 'Txt', changed: ['archived'], archived: true }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Txt', changed: ['archived'], archived: true }]);
     expect(valueRows(f.id)).toHaveLength(1);
     expect(svc.fields.update(f.id, { archived: false }, actor).archivedAt).toBeNull();
     expect(fieldActivity(project.id)[0]![1]).toMatchObject({ archived: false });
@@ -211,7 +213,7 @@ describe('fields service', () => {
     expect(valueRows(f.id)).toEqual([]);
     expect(svc.fields.get(g.id)!.position).toBe(1);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.deleted', { name: 'Txt', type: 'text', valueCount: 1 }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.deleted', { fieldId: f.id, name: 'Txt', type: 'text', valueCount: 1 }]);
     expect(() => svc.fields.delete(f.id)).toThrow(NotFoundError);
   });
 
@@ -234,5 +236,44 @@ describe('fields service', () => {
     expect(() => svc.fields.defineByName({ projectId: project.id, name: 'T2', type: 'text', options: ['x'] })).toThrow(ConflictError);
     const archived = svc.fields.defineByName({ projectId: project.id, name: 'Sev', archived: true });
     expect(archived.field.archivedAt).not.toBeNull();
+  });
+
+  it('filterClausesByName: names and option names to clauses, with type errors', () => {
+    const { project, actor } = setup();
+    const area = svc.fields.create(project.id, choice('Area', 'web', 'api'), actor);
+    const tags = svc.fields.create(project.id, { name: 'Tags', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }] }, actor);
+    const done = svc.fields.create(project.id, { name: 'Done', type: 'boolean' }, actor);
+    const pts = svc.fields.create(project.id, { name: 'Points', type: 'number' }, actor);
+    const due = svc.fields.create(project.id, { name: 'Due', type: 'date' }, actor);
+    const note = svc.fields.create(project.id, { name: 'Note', type: 'text' }, actor);
+    const ids = (f: CustomField) => f.options.map((o) => o.id);
+    const by = (m: Parameters<typeof svc.fields.filterClausesByName>[1]) => svc.fields.filterClausesByName(project.id, m);
+    expect(by({ area: ['WEB', 'api'], TAGS: 'B', done: 'False', Points: 3, due: '2026-01-01', Note: 'ANY' })).toEqual([
+      { fieldId: area.id, op: 'in', values: ids(area) },
+      { fieldId: tags.id, op: 'in', values: [ids(tags)[1]] },
+      { fieldId: done.id, op: 'bool', bool: false },
+      { fieldId: pts.id, op: 'range', min: '3', max: '3' },
+      { fieldId: due.id, op: 'range', min: '2026-01-01', max: '2026-01-01' },
+      { fieldId: note.id, op: 'any' },
+    ]);
+    expect(by({ Points: '..5', Due: '2026-01-01..' })).toEqual([
+      { fieldId: pts.id, op: 'range', max: '5' },
+      { fieldId: due.id, op: 'range', min: '2026-01-01' },
+    ]);
+    expect(by({ Done: true, Area: 'None' })).toEqual([
+      { fieldId: done.id, op: 'bool', bool: true },
+      { fieldId: area.id, op: 'none' },
+    ]);
+    expect(() => by({ Nope: 'any' })).toThrow(/Field not found: Nope \(available: Area/);
+    expect(() => by({ Area: 'zzz' })).toThrow(/Field Area: unknown option "zzz" \(options: web, api\)/);
+    expect(() => by({ Area: 'zzz' })).toThrow(NotFoundError);
+    expect(() => by({ Note: 'x' })).toThrow(InvalidInputError);
+    expect(() => by({ Done: 'maybe' })).toThrow(/Done \(boolean\)/);
+    expect(() => by({ Points: 'abc' })).toThrow(InvalidInputError);
+    expect(() => by({ Points: '..' })).toThrow(/Points/);
+    expect(() => by({ Due: '2026-13-99..' })).toThrow(/not a date/);
+    expect(() => by({ Points: true })).toThrow(/Points \(number\)/);
+    svc.fields.update(area.id, { archived: true }, actor);
+    expect(by({ Area: 'web' })).toHaveLength(1);
   });
 });
