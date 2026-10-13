@@ -262,4 +262,17 @@ describe('TaskPage (static)', () => {
     expect(html).not.toContain('data-tip="Edit title and description"');
     expect(html).toContain('<h1');
   });
+
+  it('shows the ancestors in the breadcrumb and the Child tasks section', () => {
+    const html = render({
+      ...task,
+      ancestors: [{ id: 'root1', title: 'Big epic', status: 'in_progress' }],
+      children: [],
+      childCounts: { total: 0, done: 0 },
+    } as unknown as TaskDetail);
+    const nav = html.slice(html.indexOf('aria-label="Breadcrumb"'), html.indexOf('</nav>'));
+    expect(nav).toContain('Big epic');
+    expect(nav).toContain('href="/projects/p1/tasks/root1"');
+    expect(html).toContain('>Child tasks<');
+  });
 });

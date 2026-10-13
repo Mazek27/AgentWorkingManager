@@ -244,7 +244,7 @@ describe('github.importIssues', () => {
     expect(t1).toMatchObject({ title: 'Issue 1', description: 'Body 1', status: 'todo', externalRef: 'github:octo/demo#1', assignedAgentId: null });
     expect(t2).toMatchObject({ status: 'done', description: null, externalRef: 'github:octo/demo#2' });
     expect(activityOf(t1!.id)).toEqual([
-      { type: 'task.created', payload: { title: 'Issue 1', subtaskCount: 0, status: 'todo', priority: 'p2', externalRef: 'github:octo/demo#1' } },
+      { type: 'task.created', payload: { title: 'Issue 1', key: expect.any(String), subtaskCount: 0, status: 'todo', priority: 'p2', externalRef: 'github:octo/demo#1' } },
     ]);
     const changed = events.filter((e) => e.type === 'task.changed').map((e) => e.taskId);
     expect(changed).toEqual(expect.arrayContaining([t1!.id, t2!.id]));

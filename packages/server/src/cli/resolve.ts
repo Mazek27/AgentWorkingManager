@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { projectRoots, type ProjectWithCounts, type TaskDetail, type TaskWithCounts } from '@awm/shared';
+import { parseTaskKey, projectRoots, type ProjectWithCounts, type TaskDetail, type TaskWithCounts } from '@awm/shared';
 import { type Api, type CliContext, CliError } from './client.js';
 
 /** Length of server-generated ids (`nanoid(12)`); a ref this long is looked up directly. */
@@ -61,8 +61,9 @@ export function pickProject(projects: ProjectWithCounts[], ctx: Pick<CliContext,
 }
 
 /**
- * Resolves a task reference: a full id is fetched directly (any project); a shorter one is a prefix (at least
- * MIN_PREFIX_LENGTH chars) matched over the project's tasks, archived ones included.
+ * Resolves a task reference: a task key (`AWM-12`, any case; CONTRACT "Task keys") or a full id is fetched directly
+ * (any project); a shorter one is a prefix (at least MIN_PREFIX_LENGTH chars) matched over the project's tasks,
+ * archived ones included.
  */
 export async function resolveTask(
   api: Api,
@@ -70,7 +71,7 @@ export async function resolveTask(
   project: () => Promise<ProjectWithCounts>,
 ): Promise<TaskWithCounts | TaskDetail> {
   const id = ref.trim();
-  if (id.length >= FULL_ID_LENGTH) return api.call<TaskDetail>({ path: `/api/tasks/${encodeURIComponent(id)}` });
+  if (id.length >= FULL_ID_LENGTH || parseTaskKey(id)) return api.call<TaskDetail>({ path: `/api/tasks/${encodeURIComponent(id)}` });
   if (id.length < MIN_PREFIX_LENGTH) {
     throw new CliError(`Task id "${id}" is too short: need at least ${MIN_PREFIX_LENGTH} characters`);
   }
