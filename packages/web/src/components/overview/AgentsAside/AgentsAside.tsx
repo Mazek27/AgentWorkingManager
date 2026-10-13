@@ -1,17 +1,31 @@
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
 import { Link } from 'react-router';
-import { agentRowState, agentStateTitle } from '@/lib/agents/agents';
-import { agentLine } from '@/lib/projects/overview';
+import { agentStateTitle } from '@/lib/agents/agents';
+import { agentStateWord } from '@/lib/projects/overview';
 import { Button } from '@/components/ui/Button';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
+import { CardHeader } from '@/components/common/CardHeader';
 import { LiveDot } from '@/components/common/LiveDot';
 import { taskHref } from '@/lib/nav/hrefs';
 
+const WORD_CLASS = {
+  live: 'text-green-text',
+  idle: 'text-amber-text',
+  waiting: 'text-purple-text',
+  stale: 'text-red-text',
+} as const;
+
+/** Task key shown right of an agent row: its `KEY-N` key, else `#N`, else nothing. */
+function taskKeyLabel(task: OverviewTask): string | null {
+  if (task.key) return task.key;
+  return task.number == null ? null : `#${task.number}`;
+}
+
 /**
- * "Agents" aside of the Overview: rows of `dot + name` (project name right-aligned) over the agent's current task
- * title, `Waiting on your answer` (purple) when it has an open question, or `Idle 38m · <title>`. Hook-free; the
- * caller applies the fade rule (`visibleAgents`).
+ * "Agents" aside of the Overview: one card with an in-card header (`N live`, "All agents" link) and a row per agent:
+ * state word (Live / Idle / Waiting on you / Stale) over the agent name, the current task's key at the right (tooltip =
+ * task title). Hook-free; the caller applies the fade rule (`visibleAgents`).
  */
 export function AgentsAside({
   agents,
@@ -28,51 +42,44 @@ export function AgentsAside({
   now: number;
   className?: string;
 }) {
+  const rows = agents.map((a) => ({ a, ...agentStateWord(a, questionsByAgent?.get(a.id), now) }));
+  const live = rows.filter((r) => r.state === 'live').length;
   return (
-    <aside aria-labelledby="overview-agents" className={`flex flex-col gap-2 ${className}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="overview-agents" className="text-sm font-semibold">
-          Agents
-        </h2>
-        <Button asChild variant="link">
-          <Link to="/agents">All agents</Link>
-        </Button>
-      </div>
-      {agents.length === 0 ? (
-        <p className="text-sm text-muted">No agents connected.</p>
+    <aside aria-labelledby="overview-agents" className={`${cardVariants({ className: 'overflow-hidden' })} ${className}`}>
+      <CardHeader
+        as="h2"
+        id="overview-agents"
+        title="Agents"
+        count={`${live} live`}
+        action={
+          <Button asChild variant="link">
+            <Link to="/agents">All agents</Link>
+          </Button>
+        }
+      />
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted">No agents connected.</p>
       ) : (
-        <ul className={cardVariants({ className: 'divide-y divide-divider overflow-hidden' })}>
-          {agents.map((a) => {
+        <ul className="divide-y divide-divider">
+          {rows.map(({ a, state, word, duration }) => {
             const task = taskOf.get(a.id);
-            const questions = questionsByAgent?.get(a.id);
-            const state = agentRowState(a, questions, now);
-            const line = agentLine(a, task, questions, now);
-            const lineClass = `block truncate text-[13px] ${state === 'waiting' ? 'text-purple-text' : 'text-fg-body'}`;
+            const key = task ? taskKeyLabel(task) : null;
             return (
-              <li key={a.id} className="flex flex-col gap-0.5 px-4 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
-                    <LiveDot
-                      state={state}
-                      label={state === 'waiting' ? 'Waiting on your answer' : agentStateTitle(a, now)}
-                      emphasis
-                    />
-                    <span className="truncate">{a.name}</span>
+              <li key={a.id} className="flex items-center justify-between gap-2.5 px-4 py-[11px] text-[13px]">
+                <div className="flex min-w-0 flex-col gap-[3px]">
+                  <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${WORD_CLASS[state]}`}>
+                    <LiveDot state={state} label={agentStateTitle(a, now)} emphasis />
+                    {word}
                   </span>
-                  <Link to={`/projects/${a.projectId}`} className="shrink-0 text-xs text-muted hover:underline">
-                    {a.projectName}
-                  </Link>
+                  <span className={`truncate font-semibold ${state === 'stale' ? 'text-muted' : ''}`}>{a.name}</span>
                 </div>
-                {line &&
-                  (task ? (
-                    <Tip content={task.title}>
-                      <Link to={taskHref(task)} className={`${lineClass} hover:underline`}>
-                        {line}
-                      </Link>
-                    </Tip>
-                  ) : (
-                    <span className={lineClass}>{line}</span>
-                  ))}
+                {task && key && (
+                  <Tip content={duration ? `${task.title} (${word.toLowerCase()} ${duration})` : task.title}>
+                    <Link to={taskHref(task)} className="shrink-0 font-mono text-[11px] text-muted hover:underline">
+                      {key}
+                    </Link>
+                  </Tip>
+                )}
               </li>
             );
           })}
