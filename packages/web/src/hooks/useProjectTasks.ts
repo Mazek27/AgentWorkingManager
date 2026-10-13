@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
+import { isFieldRef } from '@awm/shared';
 import type { Status } from '@awm/shared';
 import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
@@ -18,6 +19,7 @@ import {
   parseFilters,
   toPageFilter,
   type FilterChange,
+  effectiveSort,
 } from '@/lib/tasks/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/tasks/taskPages';
 import { toggleTrashParam, trashCount } from '@/lib/tasks/trash';
@@ -53,16 +55,23 @@ export function useProjectTasks({
   const urlFilters = useMemo(() => parseFilters(searchParams), [searchParams]);
   // On the board the columns are the status filter and the columns keep board order (drag and drop), so a `status`
   // or `sort` in the URL is ignored there (and kept for List).
+  const fields = useFields(projectId);
+  // A field sort naming an unknown / archived / unsortable field is ignored (board order); the request waits for the
+  // field definitions so it never carries a field the server would reject.
+  const fieldSortPending = !board && isFieldRef(urlFilters.sort) && fields.data === undefined && !fields.isError;
   const filters = useMemo(
-    () => (board ? { ...urlFilters, status: null, sort: 'position' as const } : urlFilters),
-    [board, urlFilters],
+    () =>
+      board
+        ? { ...urlFilters, status: null, sort: 'position' as const }
+        : { ...urlFilters, sort: effectiveSort(urlFilters.sort, fields.isError ? [] : fields.data) },
+    [board, urlFilters, fields.data, fields.isError],
   );
   // Counts, "Archive done" and dependency / question titles over the whole project (archived ones too while
   // "Show archived" is on).
   const index = useTaskIndex(projectId, filters.archived);
   const pageFilter = useMemo(() => toPageFilter(filters), [filters]);
   const trashOpen = searchParams.get('trash') === '1';
-  const list = useTaskPages(projectId, listPageParams(pageFilter), { enabled: !board && !trashOpen });
+  const list = useTaskPages(projectId, listPageParams(pageFilter), { enabled: !board && !trashOpen && !fieldSortPending });
   const boardOn = { enabled: board && !trashOpen };
   const counts = index.data?.counts ?? NO_COUNTS;
   // The In review column is fetched only with the review gate or while tasks are in review (CONTRACT "Review gate").
@@ -76,7 +85,6 @@ export function useProjectTasks({
   };
   const milestones = useMilestones(projectId);
   const labels = useLabels(projectId);
-  const fields = useFields(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
     [milestones.data],

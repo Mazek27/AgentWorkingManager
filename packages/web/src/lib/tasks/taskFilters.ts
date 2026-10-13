@@ -6,9 +6,12 @@ import {
   STATUSES,
   TASK_FILTER_Q_MAX,
   encodeFieldFilters,
+  fieldRefId,
+  isFieldRef,
+  isSortableFieldType,
   parseFieldFilters,
 } from '@awm/shared';
-import type { AgentRole, BoardGroup, FieldFilterClause, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import type { AgentRole, BoardGroup, CustomField, FieldFilterClause, Priority, Status, TaskFilter, TaskPageSort } from '@awm/shared';
 import { localToday } from './dueDate';
 import type { TaskPageFilter } from './taskPages';
 
@@ -53,8 +56,8 @@ export interface UiFilters {
   needsInput: boolean;
   /** Show archived tasks too. */
   archived: boolean;
-  /** List order: board order (`position`, the default), `priority` first or `due` date first. */
-  sort: TaskSort;
+  /** List order: board order (`position`, the default), `priority` first, `due` date first or `field:<fieldId>` (a custom field). */
+  sort: TaskPageSort;
   /** Board swimlane grouping; `none` = no lanes. A view option: the List ignores it. */
   group: BoardGroup;
 }
@@ -123,7 +126,20 @@ const isStatus = (v: string | null): v is Status => v !== null && (STATUSES as r
 const dateOrEmpty = (v: string | null) => (v && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
 const dueOrEmpty = (v: string | null): UiDueFilter =>
   v !== null && (UI_DUE_FILTERS as readonly string[]).includes(v) ? (v as UiDueFilter) : '';
-const sortOf = (v: string | null): TaskSort => (v === 'priority' || v === 'due' ? v : 'position');
+const sortOf = (v: string | null): TaskPageSort =>
+  v === 'priority' || v === 'due' ? v : isFieldRef(v) ? v : 'position';
+
+/**
+ * The sort that is actually applied: a `field:<id>` sort whose field is unknown, archived or of a type that cannot be
+ * ordered (multi_choice) falls back to board order (CONTRACT "Custom fields", "Sort and group by a field").
+ * `fields` undefined = still loading: the field sort is kept (the caller holds the request back).
+ */
+export function effectiveSort(sort: TaskPageSort, fields: readonly CustomField[] | undefined): TaskPageSort {
+  const id = fieldRefId(sort);
+  if (id === null || fields === undefined) return sort;
+  const field = fields.find((f) => f.id === id);
+  return field && !field.archivedAt && isSortableFieldType(field.type) ? sort : 'position';
+}
 const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
 const roleOrEmpty = (v: string | null): AgentRole | '' =>
   v !== null && (AGENT_ROLES as readonly string[]).includes(v.trim()) ? (v.trim() as AgentRole) : '';
