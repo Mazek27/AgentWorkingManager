@@ -295,6 +295,40 @@ describe('digest.build', () => {
     expect(md).toContain('- **Thin \\*todo\\*** (thin todo, 0 d): no description, 0 steps (min 2)');
     expect(digestDeliveryData(d).counts.reviewFindings).toBe(1);
   });
+
+  it('lists overdue open tasks, most overdue first, capped with a true total; Markdown and delivery counts', () => {
+    const { project, agent } = setup();
+    const mk = (title: string, dueDate?: string) => svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
+    const a = mk('Late A', '2026-10-01');
+    svc.tasks.claim(a.id, agent.id);
+    mk('Later B', '2026-10-04');
+    mk('Due today', '2026-10-05');
+    mk('No date');
+    const done = mk('Done late', '2026-09-01');
+    svc.tasks.update(done.id, { status: 'done' });
+    const archived = mk('Archived late', '2026-09-01');
+    svc.tasks.update(archived.id, { status: 'done', archived: true });
+    svc.tasks.delete(mk('Trashed late', '2026-09-01').id);
+    const d = svc.digest.build(project.id);
+    ProjectDigestSchema.parse(d);
+    expect(d.overdue).toEqual({
+      total: 2,
+      items: [
+        { taskId: a.id, title: 'Late A', dueDate: '2026-10-01', daysOverdue: 4, agentName: 'alice' },
+        expect.objectContaining({ title: 'Later B', daysOverdue: 1, agentName: null }),
+      ],
+    });
+    const md = renderDigestMarkdown(d);
+    expect(md).toContain('## Overdue (2)');
+    expect(md).toContain('- **Late A** — due 2026-10-01 (4 days overdue) (alice)');
+    expect(md).toContain('- **Later B** — due 2026-10-04 (1 day overdue)');
+    expect(digestDeliveryData(d).counts.overdue).toBe(2);
+    for (let i = 0; i < DIGEST_LIMITS.listMax + 1; i++) mk(`Bulk ${i}`, '2026-09-30');
+    const capped = svc.digest.build(project.id).overdue;
+    expect(capped.total).toBe(DIGEST_LIMITS.listMax + 3);
+    expect(capped.items).toHaveLength(DIGEST_LIMITS.listMax);
+    expect(capped.items[0]!.dueDate).toBe('2026-09-30');
+  });
 });
 
 describe('renderDigestMarkdown', () => {

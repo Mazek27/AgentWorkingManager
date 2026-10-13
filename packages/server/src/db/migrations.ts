@@ -912,9 +912,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, n
     },
   },
   {
+    // Task due dates (CONTRACT "Due dates"): a calendar date `YYYY-MM-DD`, null = none. Additive (expand-safe): a
+    // nullable column plus a partial index; old servers ignore them (explicit selects). No backfill.
+    id: '0044_task_due_date',
+    sql: `
+ALTER TABLE tasks ADD COLUMN due_date TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL;
+`,
+  },
+  {
     // Board review (CONTRACT "Board review"): per-project thresholds, the review's own schedule and its last result
     // (JSON ReviewReport). No row = defaults, schedule off. Additive (expand-safe): a new table; old servers ignore it.
-    id: '0044_project_reviews',
+    id: '0045_project_reviews',
     sql: `
 CREATE TABLE IF NOT EXISTS project_reviews (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,

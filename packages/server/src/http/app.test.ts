@@ -93,6 +93,23 @@ describe('REST', () => {
     expect(((await patched.json()) as { description: string }).description).toBe('hi');
   });
 
+  it('dueDate: create and PATCH round-trip it, a bad date is 400, null clears', async () => {
+    const p = await createProject();
+    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'D', dueDate: '2026-10-20' }));
+    expect(created.status).toBe(201);
+    const task = (await created.json()) as { id: string; dueDate: string | null };
+    expect(task.dueDate).toBe('2026-10-20');
+    for (const bad of ['2026-02-30', 'abc', '2026-10-20T00:00:00Z']) {
+      expect((await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: bad }))).status).toBe(400);
+    }
+    const patched = await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: '2026-11-01' }));
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { dueDate: string | null }).dueDate).toBe('2026-11-01');
+    const cleared = await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: null }));
+    expect(((await cleared.json()) as { dueDate: string | null }).dueDate).toBeNull();
+    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'E', dueDate: 'soon' }))).status).toBe(400);
+  });
+
   it('task lifecycle: create with subtasks, promote parent, note, activity, delete', async () => {
     const p = await createProject();
     const created = await app.request(

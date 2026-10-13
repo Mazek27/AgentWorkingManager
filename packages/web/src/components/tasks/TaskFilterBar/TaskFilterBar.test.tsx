@@ -27,6 +27,18 @@ describe('TaskFilterBar priority and sort', () => {
     expect(render({ ...EMPTY_FILTERS, sort: 'priority' })).not.toContain('>Clear filters<');
   });
 
+  it('has a Due select (any by default) and a "Sort: due date" option; a due filter is active', () => {
+    const html = render(EMPTY_FILTERS);
+    expect(trigger(html, 'Due')).toContain('role="combobox"');
+    expect(trigger(html, 'Due')).toContain('Any due date');
+    expect(html).not.toContain('>Clear filters<');
+    const overdue = render({ ...EMPTY_FILTERS, due: 'overdue' });
+    expect(trigger(overdue, 'Due')).toContain('Overdue');
+    expect(overdue).toContain('>Clear filters<');
+    expect(trigger(render({ ...EMPTY_FILTERS, sort: 'due' }), 'Sort')).toContain('Sort: due date');
+    expect(render({ ...EMPTY_FILTERS, sort: 'due' })).not.toContain('>Clear filters<');
+  });
+
   it('hideSort drops the Sort select (the board keeps board order)', () => {
     const html = render(EMPTY_FILTERS, { hideSort: true });
     expect(trigger(html, 'Sort')).toBeUndefined();
