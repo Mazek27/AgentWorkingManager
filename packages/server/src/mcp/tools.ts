@@ -253,7 +253,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         "labels (names of the project's labels; pass them as create_task / update_task labels or one as list_tasks label), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
-        '"in_review" instead of "done"; a human approves it or sends it back) ' +
+        '"in_review" instead of "done"; a human approves it or sends it back), requireCriteria (true = done / in_review ' +
+        'from an agent is rejected while the task has unticked acceptance criteria: tick the verified ones with update_criterion) ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
       inputSchema: {
         ...RegisterAgentInput.shape,
