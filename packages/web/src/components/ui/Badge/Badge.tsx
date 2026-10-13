@@ -22,7 +22,7 @@ import { Tip } from '@/components/ui/Tooltip';
  * - **Priority** = `shape="square"` (+ `solid` for P0 = `tone="red" solid`, `ring` for P3).
  * - **Data** = `mono` + `ring` (`tone="neutral" ring` is transparent with the neutral data ring: `est M · 2h12`,
  *   `#142`; `tone="amber" ring` = overrun; a model tone + `ring` = model chip). `bare` = a measurement (the effort
- *   chip): no background, no ring, muted text.
+ *   chip): no background, no ring, muted text (`tone="amber"` + `bare` = amber text, e.g. effort that ran on another model).
  * - **Meta** = plain tint (no extra prop).
  *
  * With none of `shape`, `ring`, `solid`, `bare`, `icon`, `dot` set the class string is exactly the v1 one.
@@ -47,6 +47,8 @@ export const badgeVariants = cva('inline-flex items-center whitespace-nowrap rou
     { tone: 'neutral', ring: true, class: 'bg-transparent' },
     ...(Object.entries(BADGE_SOLID_CLASSES) as [BadgeTone, string][]).map(([tone, cls]) => ({ tone, solid: true, class: cls })),
     { bare: true, class: 'bg-transparent shadow-none px-0.5 text-muted' },
+    // A measurement that needs attention (effort ran on another model): amber text, still no box.
+    { bare: true, tone: 'amber', class: 'text-amber-text' },
   ],
   defaultVariants: { tone: 'neutral', semantic: false, mono: false, shape: 'pill', ring: false, solid: false, bare: false, lead: 'none' },
 });
