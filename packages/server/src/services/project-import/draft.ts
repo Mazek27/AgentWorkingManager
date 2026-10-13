@@ -98,6 +98,8 @@ export interface DraftTask {
   summary: { changed: string; remaining: string } | null;
   links: { files: string[]; commits: string[]; prs: string[] };
   subtasks: DraftSubtask[];
+  /** Acceptance criteria in order (CONTRACT "Acceptance criteria"); the service trims, validates and caps them. */
+  criteria: { text: string; done: boolean }[];
   /** Task documents (`*.md` name, content). */
   documents: { name: string; content: string }[];
   /**
@@ -189,6 +191,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   summary: null,
   links: { files: [], commits: [], prs: [] },
   subtasks: [],
+  criteria: [],
   documents: [],
   fields: {},
   original: {},

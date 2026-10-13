@@ -76,6 +76,8 @@ describe('lane, card and cell ids', () => {
       ['label', 'x_-1'],
       ['label', null],
       ['milestone', null],
+      ['sprint', 's1'],
+      ['sprint', null],
     ] as const) {
       expect(parseLaneKey(laneKey(g, v))).toEqual({ group: g, value: v });
     }
@@ -482,6 +484,94 @@ describe('field grouping (group=field:<fieldId>)', () => {
       expect(dropPatch('field:fSev', t(), null, 'oHi', 'todo')).toEqual({ refuse: 'Unknown field' });
       expect(dropPatch('field:fSev', t(), null, 'oX', 'todo', f)).toEqual({ refuse: 'Unknown option' });
       expect(dropPatch('field:fFlag', t(), null, 'maybe', 'todo', f)).toEqual({ refuse: 'Unknown value' });
+    });
+  });
+});
+
+describe('sprint grouping (group=sprint)', () => {
+  const sprints = [
+    { id: 'sc', name: 'S0', state: 'completed' as const, startDate: '2026-08-01' },
+    { id: 'sp2', name: 'S3', state: 'planned' as const, startDate: '2026-11-01' },
+    { id: 'sa', name: 'S1', state: 'active' as const, startDate: '2026-09-01' },
+    { id: 'sp1', name: 'S2', state: 'planned' as const, startDate: '2026-10-01' },
+  ];
+  const sctx = { sprints };
+  const entry = (id: string, sprintId?: string | null): LaneIndexEntry => ({
+    id,
+    status: 'todo',
+    assignedAgentId: null,
+    priority: 'p2',
+    milestoneId: null,
+    labelIds: [],
+    ...(sprintId === undefined ? {} : { sprintId }),
+  });
+
+  it('lane keys round-trip', () => {
+    expect(laneKey('sprint', 's1')).toBe('sprint:s1');
+    expect(laneKey('sprint', null)).toBe('sprint:none');
+    expect(parseLaneKey('sprint:none')).toEqual({ group: 'sprint', value: null });
+    expect(parseBoardGroup('sprint')).toBe('sprint');
+  });
+
+  it('keepEmpty: active, planned by start date, Backlog; completed lanes only with tasks', () => {
+    const lanes = buildLanes('sprint', [], sctx, { keepEmpty: true });
+    expect(lanes.map((l) => [l.key, l.title])).toEqual([
+      ['sprint:sa', 'S1 (active)'],
+      ['sprint:sp1', 'S2'],
+      ['sprint:sp2', 'S3'],
+      ['sprint:none', 'Backlog'],
+    ]);
+    expect(buildLanes('sprint', [], sctx)).toEqual([]);
+  });
+
+  it('shows completed sprints with tasks after the planned ones, unknown sprints, Backlog last', () => {
+    const tasks = [
+      task('t1', { sprintId: 'sc' }),
+      task('t2', { sprintId: 'sp1' }),
+      task('t3', { sprintId: 'zz' }),
+      task('t4'),
+      task('t5', { sprintId: null }),
+    ];
+    const lanes = buildLanes('sprint', tasks, sctx);
+    expect(lanes.map((l) => [l.key, l.title, l.count])).toEqual([
+      ['sprint:sp1', 'S2', 1],
+      ['sprint:sc', 'S0 (completed)', 1],
+      ['sprint:zz', 'Unknown sprint', 1],
+      ['sprint:none', 'Backlog', 2],
+    ]);
+  });
+
+  it('exact counts from the index sprintId; an index without sprintId is ignored', () => {
+    const index = [entry('t1', 'sa'), entry('t2', 'sa'), entry('t3', null), entry('t4', 'sc')];
+    const lanes = buildLanes('sprint', [task('t1', { sprintId: 'sa' })], sctx, { index });
+    expect(lanes.map((l) => [l.key, l.count, l.exact])).toEqual([
+      ['sprint:sa', 2, true],
+      ['sprint:sc', 1, true],
+      ['sprint:none', 1, true],
+    ]);
+    const old = buildLanes('sprint', [task('t1', { sprintId: 'sa' })], sctx, { index: [entry('t1'), entry('t2')] });
+    expect(old.map((l) => [l.key, l.count, l.exact])).toEqual([['sprint:sa', 1, false]]);
+  });
+
+  describe('dropPatch', () => {
+    const t = (over: Partial<LaneTask> = {}) => task('t1', over);
+    it('sets sprintId (Backlog = null) and the status when it changes', () => {
+      expect(dropPatch('sprint', t(), null, 'sa', 'todo', sctx)).toEqual({ patch: { sprintId: 'sa' } });
+      expect(dropPatch('sprint', t({ sprintId: 'sa' }), 'sa', null, 'done', sctx)).toEqual({
+        patch: { status: 'done', sprintId: null },
+      });
+      expect(dropPatch('sprint', t({ sprintId: 'sa' }), 'sa', 'sp1', 'todo', sctx)).toEqual({ patch: { sprintId: 'sp1' } });
+    });
+    it('refuses a drop into a completed or unknown sprint', () => {
+      expect(dropPatch('sprint', t(), null, 'sc', 'todo', sctx)).toEqual({ refuse: 'Sprint S0 is completed' });
+      expect(dropPatch('sprint', t(), null, 'zz', 'todo', sctx)).toEqual({ refuse: 'Unknown sprint' });
+      expect(dropPatch('sprint', t(), null, 'sa', 'todo', {})).toEqual({ refuse: 'Unknown sprint' });
+    });
+    it('keeps a status-only move inside a completed-sprint lane', () => {
+      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', 'sc', 'done', sctx)).toEqual({ patch: { status: 'done' } });
+    });
+    it('moves out of a completed sprint', () => {
+      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', null, 'todo', sctx)).toEqual({ patch: { sprintId: null } });
     });
   });
 });

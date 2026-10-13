@@ -32,4 +32,11 @@ describe('GroupSelect', () => {
     ]);
     expect(renderStatic(<GroupSelect value="field:f1" onChange={() => {}} fields={fields} />)).toContain('Group: Severity');
   });
+
+  it('offers Group: sprint only with sprints or when it is the current value', () => {
+    expect(groupOptions().map((o) => o.value)).not.toContain('sprint');
+    expect(groupOptions([], true).map((o) => o.value)).toContain('sprint');
+    expect(renderStatic(<GroupSelect value="sprint" onChange={() => {}} />)).toContain('Group: sprint');
+    expect(renderStatic(<GroupSelect value="none" onChange={() => {}} hasSprints />)).toContain('Group: none');
+  });
 });
