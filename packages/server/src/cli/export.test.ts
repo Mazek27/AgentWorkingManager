@@ -3,11 +3,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ProjectChangelogSchema } from '@awm/shared';
+import { ExportEnvelopeSchema, ProjectChangelogSchema } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
-import { ExportError, runExport } from './export.js';
+import { parseCsv } from '../services/csv.js';
+import { EXPORT_CSV_COLUMNS } from '../services/project-export.js';
+import { ExportError, runExport, runFullExport } from './export.js';
 
 let dir: string;
 let dbPath: string;
@@ -74,6 +76,38 @@ describe('runExport', () => {
     expect(body.entries[0]!.subtasks).toEqual([]);
     await expect(runExport({ dbPath, format: 'html' })).rejects.toThrow(ExportError);
     await expect(runExport({ dbPath, since: '2026-03-02', until: '2026-03-01' })).rejects.toThrow(/since must not be after until/);
+  });
+
+  describe('runFullExport (--all)', () => {
+    it('defaults to the JSON envelope of every task', async () => {
+      seed('Solo');
+      const r = await runFullExport({ dbPath });
+      const env = ExportEnvelopeSchema.parse(JSON.parse(r.output));
+      expect(r).toMatchObject({ format: 'json', projectName: 'Solo', tasks: 1, subtasks: 0 });
+      expect(env.tasks.map((t) => t.title)).toEqual(['Solo task']);
+      expect(r.output.endsWith('}\n')).toBe(true);
+    });
+
+    it('writes CSV with the base columns, honours scope and --out', async () => {
+      seed('Solo');
+      const out = path.join(dir, 'tasks.csv');
+      const r = await runFullExport({ dbPath, format: 'csv', scope: 'open', out });
+      expect(r).toMatchObject({ format: 'csv', tasks: 0, outPath: out });
+      const rows = parseCsv(await readFile(out, 'utf8'));
+      expect(rows).toEqual([[...EXPORT_CSV_COLUMNS]]);
+      const done = await runFullExport({ dbPath, format: 'csv', scope: 'done', archived: false });
+      expect(parseCsv(done.output)).toHaveLength(2);
+    });
+
+    it('resolves the project like the changelog export and rejects bad options', async () => {
+      seed('Alpha', 'Beta');
+      const r = await runFullExport({ dbPath, project: 'beta' });
+      expect(r.projectName).toBe('Beta');
+      await expect(runFullExport({ dbPath })).rejects.toThrow('Several projects; pass one of: Alpha, Beta');
+      await expect(runFullExport({ dbPath, project: 'Alpha', format: 'md' })).rejects.toThrow(ExportError);
+      await expect(runFullExport({ dbPath, project: 'Alpha', scope: 'nope' })).rejects.toThrow(ExportError);
+      await expect(runFullExport({ dbPath: path.join(dir, 'nope.db') })).rejects.toThrow(/Database not found/);
+    });
   });
 
   it('--out writes the file', async () => {

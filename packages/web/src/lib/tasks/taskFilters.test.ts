@@ -12,6 +12,20 @@ import {
 } from './taskFilters';
 import { localToday } from './dueDate';
 
+describe('taskFilters: sprint', () => {
+  it('round-trips the sprint id / active / none through the URL and the API query', () => {
+    for (const sprint of ['s1', 'active', 'none']) {
+      const f = parseFilters(new URLSearchParams(`sprint=${sprint}&status=todo`));
+      expect(f).toEqual({ ...EMPTY_FILTERS, sprint, status: 'todo' });
+      expect(toSearchParams({ ...EMPTY_FILTERS, sprint }).toString()).toBe(`sprint=${sprint}`);
+      expect(toApiQuery({ ...EMPTY_FILTERS, sprint })).toEqual({ sprint });
+      expect(taskFilterQueryString({ sprint })).toBe(`?sprint=${sprint}`);
+    }
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, sprint: 'active' })).toBe(true);
+    expect(toSearchParams(EMPTY_FILTERS).has('sprint')).toBe(false);
+  });
+});
+
 describe('taskFilters: milestone', () => {
   it('round-trips the milestone id / none through the URL and the API query', () => {
     const f = parseFilters(new URLSearchParams('milestone=m1&status=todo'));
