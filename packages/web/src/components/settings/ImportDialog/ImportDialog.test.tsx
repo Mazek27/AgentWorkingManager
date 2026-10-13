@@ -63,6 +63,15 @@ describe('ColumnMapping', () => {
     expect(html).toContain('overflow-x-auto');
   });
 
+  it('state chips: Detected with a dot, mapped / skip per column, unknown status values as an amber Alert', () => {
+    expect(html).toContain('size-1.5');
+    expect(html).toContain('>mapped</span>');
+    expect(html).toContain('>skip</span>');
+    expect(html).not.toContain('unknown value');
+    const unknown = { ...result, statusValues: [{ value: 'Weird', count: 1, mapsTo: null }] } as ImportResult;
+    expect(renderStatic(<ColumnMapping result={unknown} options={{}} onColumn={() => {}} onStatus={() => {}} />)).toContain('1 unknown value</span>');
+  });
+
   it('lists the status values with a select', () => {
     expect(html).toContain('aria-label="Status for To Do"');
   });
