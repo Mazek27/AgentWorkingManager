@@ -46,7 +46,7 @@ export function UsersPage() {
     <div className="flex max-w-[860px] flex-col gap-5">
       <PageHeader
         title="Users"
-        subtitle="People who use this board, each with their own login link; admins see every project, others the open ones and those they are members of."
+        subtitle="People who can sign in to this board, their roles and project access."
       />
       {canManage && (
         <SectionCard title="Add user">

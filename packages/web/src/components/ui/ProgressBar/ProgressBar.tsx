@@ -9,9 +9,21 @@ export type ProgressCounts = Partial<Record<Status, number>> & { done: number; t
 /**
  * Progress: an 8px `StatusStackBar` (projects palette: todo, in progress, blocked, in review, done segments) with the
  * per-status breakdown as its tooltip, `done / total` label to the right. Width comes from the parent (`className`,
- * e.g. `w-[140px]`); the bar itself fills it. `compact` (board card): a thinner bar and `done/total` without spaces.
+ * e.g. `w-[140px]`); the bar itself fills it.
  */
-export function ProgressBar({ counts, className = '', compact = false }: { counts: ProgressCounts; className?: string; compact?: boolean }) {
+export function ProgressBar({
+  counts,
+  className = '',
+  bare = false,
+  compact = false,
+}: {
+  counts: ProgressCounts;
+  className?: string;
+  /** Just a thin 4px bar, no `done / total` label (the List row); the tooltip and aria stay. */
+  bare?: boolean;
+  /** Board card: a 4px bar and a `done/total` label without spaces. */
+  compact?: boolean;
+}) {
   const { total, ...values } = counts;
   const { done } = counts;
   return (
@@ -22,10 +34,18 @@ export function ProgressBar({ counts, className = '', compact = false }: { count
       aria-valuemax={total}
       aria-valuenow={done}
     >
-      <StatusStackBar values={values} palette="projects" size={compact ? 'xs' : 'sm'} label={taskCountsRow(values).join(', ')} className="min-w-16" />
-      <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
-        {compact ? `${done}/${total}` : `${done} / ${total}`}
-      </span>
+      <StatusStackBar
+        values={values}
+        palette="projects"
+        size={bare || compact ? 'xs' : 'sm'}
+        label={taskCountsRow(values).join(', ')}
+        className={bare ? 'h-1' : compact ? 'h-1 min-w-16' : 'min-w-16'}
+      />
+      {!bare && (
+        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
+          {compact ? `${done}/${total}` : `${done} / ${total}`}
+        </span>
+      )}
     </div>
   );
 }
