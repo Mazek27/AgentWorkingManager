@@ -1,6 +1,7 @@
 /**
  * The Graph tab's dependency DAG (pure): which tasks and `blockedBy` edges are shown, a layered layout (longest path
- * from the sources via Kahn's order, barycenter ordering inside the layers, fixed geometry), the critical path and
+ * from the sources via Kahn's order, barycenter ordering inside the layers, fixed geometry: 200×84 node cards in
+ * columns 270px apart), the critical path, the blocked chain (edges downstream of a `blocked` task, drawn red) and
  * the client-side checks before a new edge is proposed. No layout library: the graphs are small (one project) and
  * the server forbids cycles; should one reach the client anyway, nothing here loops forever.
  *
@@ -10,12 +11,12 @@
  */
 import { MAX_DEPENDENCIES, type TaskRelationEdge, type TaskWithCounts } from '@awm/shared';
 
-/** Node box (px). */
-export const NODE_W = 208;
-export const NODE_H = 56;
-/** Horizontal gap between layers, vertical gap between rows (px). */
-export const LAYER_GAP = 96;
-export const ROW_GAP = 16;
+/** Node card (px): the design's 200×84 HTML cards. */
+export const NODE_W = 200;
+export const NODE_H = 84;
+/** Horizontal gap between layers (cards at x 0 / 270 / 540 ...), vertical gap between rows (px). */
+export const LAYER_GAP = 70;
+export const ROW_GAP = 20;
 /** Margin around the graph: room for the outline rings and the drag handle on a node's right edge. */
 export const GRAPH_PAD = 12;
 
@@ -29,7 +30,7 @@ export interface GraphNode {
   critical: boolean;
   /** Prerequisites outside this view (hidden done, other milestone, archived); dependents outside the list are unknown. */
   hiddenEdges: number;
-  /** Shown tasks that wait for this one (the `N blocks` chip). */
+  /** Dependents count: the shown tasks that wait for this one (its outgoing shown edges; the `N blocks` chip). */
   blocks: number;
 }
 
@@ -37,8 +38,11 @@ export interface GraphEdge {
   from: string;
   to: string;
   critical: boolean;
-  /** The prerequisite is `blocked`: the chain behind it is stuck (drawn red). */
-  blocked: boolean;
+  /**
+   * The edge is part of the blocked chain (drawn red): `from` is `blocked`, or waits (transitively, over the shown
+   * edges) on a `blocked` task, so everything behind it is held up.
+   */
+  blockedChain: boolean;
   /** SVG path (`M ... C ...`): from the right side of `from` to the left side of `to`. */
   path: string;
   /** An end of the edge sits on a cycle (or behind one): the layout could not place it (drawn dashed). */
@@ -242,6 +246,23 @@ export function criticalPath(tasks: readonly TaskWithCounts[], edges: ReadonlyAr
   return { nodes, edges: edgeKeys };
 }
 
+/**
+ * The tasks held up by a `blocked` one: every `blocked` task in `tasks` plus every task downstream of one over
+ * `edges` (prerequisite -> dependent). Visits each node once, so it terminates on cycles.
+ */
+export function blockedChainNodes(tasks: readonly TaskWithCounts[], edges: ReadonlyArray<Edge>): Set<string> {
+  const { succ } = adjacency(tasks.map((t) => t.id), edges);
+  const stuck = new Set<string>();
+  const stack = tasks.filter((t) => t.status === 'blocked').map((t) => t.id);
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (stuck.has(id)) continue;
+    stuck.add(id);
+    stack.push(...succ.get(id)!);
+  }
+  return stuck;
+}
+
 /** Cubic Bézier from the right middle of the source box to the left middle of the target box. */
 function edgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {
   const sx = from.x + NODE_W;
@@ -277,6 +298,7 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
   for (const id of ids) layers[layer.get(id)!]!.push(id);
   const ordered = orderLayers(layers, g.edges, new Map(g.nodes.map((t) => [t.id, t.position])));
   const crit = criticalPath(g.nodes, g.edges);
+  const stuck = blockedChainNodes(g.nodes, g.edges);
   const byId = new Map(g.nodes.map((t) => [t.id, t]));
 
   const nodes: GraphNode[] = ordered.flatMap((ids, li) =>
@@ -297,7 +319,7 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
     from,
     to,
     critical: crit.edges.has(edgeKey(from, to)),
-    blocked: byId.get(from)?.status === 'blocked',
+    blockedChain: stuck.has(from),
     path: edgePath(at.get(from)!, at.get(to)!),
     broken: cyclic.has(from) || cyclic.has(to),
   }));

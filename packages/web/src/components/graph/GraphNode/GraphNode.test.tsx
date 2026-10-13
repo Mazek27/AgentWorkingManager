@@ -82,7 +82,7 @@ describe('GraphNode', () => {
     expect(html).toMatch(
       /<circle data-handle="a1" role="button" tabindex="0" aria-pressed="false" aria-label="Drag, or press Enter, to make another task wait for this one"/,
     );
-    expect(html).toMatch(/<circle[^>]*data-handle="a1"[^>]*cx="208" cy="28"/);
+    expect(html).toMatch(/<circle[^>]*data-handle="a1"[^>]*cx="200" cy="42"/);
     expect(html).toContain('data-tip="Drag to another task, or press Enter and pick it, to make it wait for this one"');
   });
 
