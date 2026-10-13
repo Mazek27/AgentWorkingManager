@@ -26,6 +26,11 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     projectId: r.project.id,
     projectName: r.project.name,
     role: r.agent.role,
+    // CONTRACT "Agent pause and stop"
+    paused: r.agent.pausedAt !== null,
+    pauseReason: r.agent.pauseReason,
+    stopRequested: r.agent.stopRequestedAt !== null,
+    stopReason: r.agent.stopReason,
     protocolVersion: r.protocolVersion,
     ...(notice ? { protocolNotice: notice } : {}),
     claimableTasks: r.claimableTasks,
@@ -41,6 +46,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     templates: r.templates,
     milestones: r.milestones,
     labels: r.labels,
+    ...(r.fields.length > 0 ? { fields: r.fields } : {}),
     definitionOfDone: r.definitionOfDone,
   };
 }

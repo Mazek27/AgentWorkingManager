@@ -73,7 +73,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 36 tools', async () => {
+  it('exposes the server instructions and 39 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -104,18 +104,22 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'delete_label',
         'delete_milestone',
         'delete_schedule',
+        'define_field',
         'delete_template',
         'get_document',
         'get_project_notes',
         'clone_task',
+        'complete_sprint',
         'link_tasks',
         'unlink_tasks',
         'get_task',
         'list_decisions',
+        'list_fields',
         'list_documents',
         'list_labels',
         'list_projects',
         'list_milestones',
+        'list_sprints',
         'list_schedules',
         'propose_decision',
         'list_tasks',
@@ -126,7 +130,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'release_task',
         'restore_task',
         'run_schedule',
+        'set_field',
         'set_label',
+        'set_sprint',
         'set_milestone',
         'set_project_notes',
         'set_schedule',
@@ -1085,6 +1091,48 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(events).toContainEqual({ type: 'milestone.changed', projectId });
     });
 
+    it('set_sprint, list_sprints, complete_sprint and the task sprint fields', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'sp1', project: 'sp-a' });
+      const created = await call<{ name: string; state: string; created: boolean }>('set_sprint', {
+        projectId, agentId, name: 'S1', goal: 'Ship it', start: true, startDate: '2026-01-01', endDate: '2026-12-31',
+      });
+      expect(created).toMatchObject({ name: 'S1', state: 'active', goal: 'Ship it', created: true });
+      expect(await call('set_sprint', { projectId, agentId, name: 's2' })).toMatchObject({ name: 's2', state: 'planned', created: true });
+      const a = await call<TaskDetail & { sprint?: unknown }>('create_task', { projectId, agentId, title: 'A', sprint: 'active' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', sprint: 'S1', status: 'done' });
+      const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
+      expect(a.sprintId).toBe(b.sprintId);
+      expect(a.sprintId).toBeTruthy();
+      expect('sprintId' in c).toBe(false);
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args, includeDone: true })).tasks.map((t) => t.title);
+      expect(await titles({ sprint: 'active' })).toEqual(['A', 'B']);
+      expect(await titles({ sprint: 's1' })).toEqual(['A', 'B']);
+      expect(await titles({ sprint: 'none' })).toEqual(['C']);
+      const listed = await call<{
+        sprints: Array<{ name: string; state: string; daysLeft?: number; stats: { total: number; done: number } }>;
+        velocity: { completedSprints: number; averageDoneMinutes: number | null };
+      }>('list_sprints', { projectId, agentId });
+      expect(listed.sprints.map((s) => [s.name, s.state, s.stats.total, s.stats.done])).toEqual([
+        ['S1', 'active', 2, 1],
+        ['s2', 'planned', 0, 0],
+      ]);
+      expect(typeof listed.sprints[0]!.daysLeft).toBe('number');
+      expect(listed.sprints[1]!.daysLeft).toBeUndefined();
+      expect(listed.velocity.completedSprints).toBe(0);
+      const done = await call<{ name: string; stats: { total: number; done: number }; moved: number; toSprint: string | null }>(
+        'complete_sprint', { projectId, agentId, openTasks: 'backlog' },
+      );
+      expect(done).toMatchObject({ name: 'S1', moved: 1, toSprint: null, stats: { total: 2, done: 1 } });
+      expect(await titles({ sprint: 'none' })).toEqual(['A', 'C']);
+      expect((await call<{ velocity: { completedSprints: number } }>('list_sprints', { projectId })).velocity.completedSprints).toBe(1);
+      // update_task: plan into a planned sprint by name, back to the backlog with null.
+      expect((await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: 's2' })).sprintId).toBeTruthy();
+      expect('sprintId' in (await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: null }))).toBe(false);
+      // Errors come back as isError results.
+      expect(((await client.callTool({ name: 'complete_sprint', arguments: { projectId, agentId, openTasks: 'move' } })) as CallToolResult).isError).toBe(true);
+    });
+
     it('register_agent returns milestones', async () => {
       const first = await call<RegisterAgentResult>('register_agent', { name: 'm2', project: 'ms-b' });
       expect(first.milestones).toEqual([]);
@@ -1274,6 +1322,77 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', taskId: 'nope' })).toBe('Task not found: nope');
       expect(await errorText('propose_decision', { projectId, agentId, title: '', decision: 'y' })).toMatch(/Invalid input|validation/);
       expect(await errorText('list_decisions', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
+  describe('custom fields', () => {
+    const errorText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError, name).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    type Named = TaskDetail & { fields?: Record<string, unknown> };
+
+    it('define_field / list_fields / fields on create_task, update_task, set_field; named results, lists omit fields', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 'f1', project: 'fld-a' });
+      expect(first.fields).toBeUndefined();
+      const { projectId, agentId } = first;
+      expect(await call('define_field', { projectId, agentId, name: 'Area', type: 'choice', options: ['web', 'api'], onCard: true })).toEqual({
+        name: 'Area',
+        type: 'choice',
+        options: ['web', 'api'],
+        created: true,
+      });
+      expect(await call('define_field', { projectId, agentId, name: 'area', options: ['cli'] })).toEqual({
+        name: 'Area',
+        type: 'choice',
+        options: ['web', 'api', 'cli'],
+        created: false,
+      });
+      await call('define_field', { projectId, agentId, name: 'Points', type: 'number' });
+      expect(await errorText('define_field', { projectId, agentId, name: 'Points', type: 'text' })).toMatch(/number/);
+      expect(await errorText('define_field', { projectId, agentId, name: 'New' })).toMatch(/type is required/);
+      const listed = await call<{ fields: Array<Record<string, unknown>> }>('list_fields', { projectId, agentId });
+      expect(listed.fields).toEqual([
+        { name: 'Area', type: 'choice', required: false, onCard: true, inList: false, filterable: false, options: ['web', 'api', 'cli'] },
+        { name: 'Points', type: 'number', required: false, onCard: false, inList: false, filterable: false },
+      ]);
+      const reg = await call<RegisterAgentResult>('register_agent', { name: 'f1', project: 'fld-a' });
+      expect(reg.fields).toEqual([
+        { name: 'Area', type: 'choice', required: false, options: ['web', 'api', 'cli'] },
+        { name: 'Points', type: 'number', required: false },
+      ]);
+
+      const a = await call<Named>('create_task', { projectId, agentId, title: 'A', fields: { area: 'API', Points: 3 } });
+      expect(a.fields).toEqual({ Area: 'api', Points: 3 });
+      const bare = await call<Named>('create_task', { projectId, agentId, title: 'B' });
+      expect(bare.fields).toBeUndefined();
+      expect((await call<Named>('get_task', { taskId: a.id })).fields).toEqual({ Area: 'api', Points: 3 });
+      const set = await call<Named>('set_field', { taskId: bare.id, agentId, name: 'AREA', value: 'cli' });
+      expect(set.fields).toEqual({ Area: 'cli' });
+      expect((await call<Named>('update_task', { taskId: bare.id, agentId, fields: { Points: 5 } })).fields).toEqual({ Area: 'cli', Points: 5 });
+      expect((await call<Named>('set_field', { taskId: bare.id, agentId, name: 'Area', value: null })).fields).toEqual({ Points: 5 });
+      expect(await errorText('set_field', { taskId: bare.id, agentId, name: 'Nope', value: 1 })).toMatch(/available: Area, Points/);
+      expect(await errorText('set_field', { taskId: bare.id, agentId, name: 'Points', value: 'x' })).toMatch(/Points/);
+
+      const bulk = await call<{ tasks: Array<{ id: string }> }>('create_tasks', {
+        projectId,
+        agentId,
+        tasks: [{ title: 'C', fields: { Area: 'web' } }],
+      });
+      expect((await call<Named>('get_task', { taskId: bulk.tasks[0]!.id })).fields).toEqual({ Area: 'web' });
+
+      const items = (await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId })).tasks;
+      expect(items.length).toBe(3);
+      for (const t of items) expect(t).not.toHaveProperty('fields');
+    });
+
+    it('a required field missing on create_task is an error listing it', async () => {
+      const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'f2', project: 'fld-b' });
+      await call('define_field', { projectId, agentId, name: 'Team', type: 'choice', options: ['x', 'y'], required: true });
+      expect(await errorText('create_task', { projectId, agentId, title: 'T' })).toMatch(/Required fields missing: Team \(choice: x, y\)/);
+      const t = await call<Named>('create_task', { projectId, agentId, title: 'T', fields: { Team: 'y' } });
+      expect(t.fields).toEqual({ Team: 'y' });
     });
   });
 
@@ -2535,5 +2654,66 @@ describe('MCP and project access', () => {
       await c.close();
       await server.close();
     }
+  });
+});
+
+describe('agent pause and stop over MCP', () => {
+  const raw = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })) as CallToolResult;
+  const firstText = (res: CallToolResult) => (res.content[0] as { text: string }).text;
+
+  it('results carry agentControl while paused; claim and create with agentId fail; release and notes work', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: false, pauseReason: null, stopRequested: false, stopReason: null });
+    const { agentId, projectId } = reg;
+    const task = services.tasks.create({ projectId, title: 'Held' });
+    const held = await call<TaskDetail & { agentControl?: unknown }>('claim_task', { taskId: task.id, agentId });
+    expect(held.agentControl).toBeUndefined();
+
+    services.agents.setPaused(agentId, true, 'wrong branch', undefined);
+    const reread = await raw('get_task', { taskId: task.id, agentId });
+    expect(reread.isError).toBeFalsy();
+    expect((reread.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      paused: true,
+      pauseReason: 'wrong branch',
+      pausedBy: null,
+    });
+    expect(firstText(reread)).toMatch(/^AWM: you are PAUSED \(wrong branch\)/);
+    // The JSON mirror of structuredContent follows the notice.
+    expect(JSON.parse((reread.content[1] as { text: string }).text)).toEqual(reread.structuredContent);
+
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(again).toMatchObject({ paused: true, pauseReason: 'wrong branch', stopRequested: false });
+
+    const other = services.tasks.create({ projectId, title: 'Other' });
+    const claim = await raw('claim_task', { taskId: other.id, agentId });
+    expect(claim.isError).toBe(true);
+    expect(JSON.stringify(claim.content)).toContain('is paused: wrong branch');
+    expect(firstText(claim)).toContain('AWM: you are PAUSED');
+    expect((await raw('create_task', { projectId, title: 'Mine', agentId })).isError).toBe(true);
+
+    expect((await raw('add_note', { taskId: task.id, agentId, text: 'pausing here' })).isError).toBeFalsy();
+    const released = await raw('release_task', { taskId: task.id, agentId, note: 'paused by the human' });
+    expect(released.isError).toBeFalsy();
+    expect(released.structuredContent).toMatchObject({ status: 'todo', agentControl: { paused: true } });
+
+    services.agents.setPaused(agentId, false, null, undefined);
+    const resumed = await raw('get_task', { taskId: task.id, agentId });
+    expect((resumed.structuredContent as { agentControl?: unknown }).agentControl).toBeUndefined();
+    expect(resumed.content).toHaveLength(1);
+  });
+
+  it('a stop request wins over a pause; register_agent reports it', async () => {
+    const { agentId } = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    services.agents.setPaused(agentId, true, null, undefined);
+    services.agents.requestStop(agentId, 'done for today', undefined);
+    const res = await raw('read_messages', { agentId });
+    expect((res.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      stopRequested: true,
+      stopReason: 'done for today',
+    });
+    expect(firstText(res)).toContain('asked you to STOP (done for today)');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
   });
 });

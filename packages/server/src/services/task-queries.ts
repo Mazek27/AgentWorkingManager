@@ -12,15 +12,18 @@ import {
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
+  isChoiceFieldType,
   shortenNotesAndDecisions,
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
   type Criterion,
   type CriteriaCounts,
+  type CustomField,
   type DueFilter,
   type ChildCounts,
   type EffortTotals,
+  type FieldBrief,
   type HandoffBrief,
   type Links,
   type Question,
@@ -44,11 +47,13 @@ import type { Db } from '../db/index.js';
 import {
   activity,
   agents,
+  customFields,
   decisions,
   labels,
   milestones,
   noteEntries,
   questions,
+  sprints,
   subtasks,
   taskCriteria,
   taskDependencies,
@@ -63,6 +68,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
+import { fieldFilterMatch, fieldValuesByTask, textFieldTermMatch } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
@@ -158,6 +164,22 @@ export function labelNamesOf(db: Db, projectId: string): string[] {
     .orderBy(asc(labels.name))
     .all()
     .map((r) => r.name);
+}
+
+/** The project's live custom fields in position order as `register_agent` lists them (`options` = names, choice types only). */
+export function fieldBriefsOf(db: Db, projectId: string): FieldBrief[] {
+  return db
+    .select()
+    .from(customFields)
+    .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt)))
+    .orderBy(asc(customFields.position), asc(customFields.id))
+    .all()
+    .map((f) => ({
+      name: f.name,
+      type: f.type,
+      required: f.required,
+      ...(isChoiceFieldType(f.type) ? { options: (f.options ?? []).map((o) => o.name) } : {}),
+    }));
 }
 
 /** Labels per task matching `where` (a condition on `tasks`), each list sorted by name case-insensitively. */
@@ -332,12 +354,18 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts and the
- * effective `parentId`: null while the parent is in the trash) matching `where`,
- * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
- * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts, the
+ * effective `parentId`: null while the parent is in the trash, and custom field values) matching `where`, ordered by
+ * position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides whether deleted
+ * tasks are included: callers add `liveTask` (or a `deletedAt` condition).
+ * `fields`: `'list'` (default) = values of the live fields shown on cards or rows, `'all'` = every live field (detail).
  */
-export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
+export function queryTasks(
+  db: Db,
+  where: SQL | undefined,
+  order: 'board' | 'deleted' = 'board',
+  opts: { fields?: 'list' | 'all' } = {},
+): TaskWithCounts[] {
   const rows = db
     .select({
       task: listColumns,
@@ -363,6 +391,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
   const criteria = criteriaCountsByTask(db, scope);
+  const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   const children = childCounts(db, scope);
   return rows.map(({ task, prCount, agent, liveParentId }) => ({
     ...task,
@@ -376,6 +405,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     openQuestions: open.get(task.id) ?? 0,
     prCount: Number(prCount) || 0,
     labels: labelMap.get(task.id) ?? [],
+    fields: fieldMap.get(task.id) ?? {},
     actualMinutes: actual.get(task.id)?.minutes ?? null,
     criteriaCounts: criteria.get(task.id) ?? { total: 0, done: 0 },
     childCounts: children.get(task.id) ?? { total: 0, done: 0 },
@@ -709,7 +739,8 @@ const notOnTrashedSubtask = (subtaskId: SQLWrapper): SQL =>
 
 /**
  * One search term: task title/description/notes, the title/notes of any of its subtasks, the body of any of its
- * note entries, or the name/content of any of its documents (rows of trashed subtasks excluded).
+ * note entries, the name/content of any of its documents (rows of trashed subtasks excluded), or a value of one of
+ * its live text custom fields.
  */
 function termMatch(term: string): SQL {
   const p = likePattern(term);
@@ -720,6 +751,7 @@ function termMatch(term: string): SQL {
     sql`EXISTS (SELECT 1 FROM ${subtasks} AS ${sql.identifier(MATCH_SUB)} WHERE ${matchSub.taskId} = ${tasks.id} AND ${matchSub.deletedAt} IS NULL AND (${likeEsc(matchSub.title, p)} OR ${likeEsc(matchSub.notes, p)}))`,
     sql`EXISTS (SELECT 1 FROM ${noteEntries} AS ${sql.identifier(MATCH_ENTRY)} WHERE ${matchEntry.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchEntry.subtaskId)} AND ${likeEsc(matchEntry.body, p)})`,
     sql`EXISTS (SELECT 1 FROM ${taskDocuments} AS ${sql.identifier(MATCH_DOC)} WHERE ${matchDoc.taskId} = ${tasks.id} AND ${notOnTrashedSubtask(matchDoc.subtaskId)} AND (${likeEsc(matchDoc.name, p)} OR ${likeEsc(matchDoc.content, p)}))`,
+    textFieldTermMatch(p),
   )!;
 }
 
@@ -750,9 +782,11 @@ export function dueMatch(due: DueFilter, today: string = utcDay()): SQL {
  * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), due date (`dueMatch`), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
+ * `fields` clauses (ANDed) are checked against `fieldDefs`, the project's custom fields (archived included): an
+ * unknown field id matches nothing, an expression the field's type does not take is an InvalidInputError (400).
  * Values are bound parameters.
  */
-export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL {
+export function taskFilterWhere(projectId: string, filter: TaskFilter = {}, fieldDefs: readonly CustomField[] = []): SQL {
   const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
   return and(
     eq(tasks.projectId, projectId),
@@ -772,6 +806,7 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.fields?.length ? fieldFilterMatch(filter.fields, fieldDefs) : undefined,
     filter.parent === undefined
       ? undefined
       : filter.parent === 'none'
@@ -780,6 +815,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.epic
       ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
       : undefined,
+    filter.sprint === undefined
+      ? undefined
+      : filter.sprint === 'none'
+        ? isNull(tasks.sprintId)
+        : filter.sprint === 'active'
+          ? // No active sprint: the subquery is NULL and `=` matches nothing.
+            sql`${tasks.sprintId} = (SELECT ${sprints.id} FROM ${sprints} WHERE ${sprints.projectId} = ${projectId} AND ${sprints.state} = 'active')`
+          : eq(tasks.sprintId, filter.sprint),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.due === undefined ? undefined : dueMatch(filter.due, filter.today),
@@ -916,7 +959,8 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId/parentId (effective: null while the parent is in the trash), with counts.
+ * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/labelIds (label order of
+ * `TaskWithCounts.labels`, one extra query), with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -928,6 +972,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority: tasks.priority,
       assignedAgentId: tasks.assignedAgentId,
       parentId: liveParent.id,
+      milestoneId: tasks.milestoneId,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
@@ -936,6 +981,10 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
+  const labelsOf = labelsByTask(
+    db,
+    and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!,
+  );
   const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
   for (const r of rows) {
     counts.all += 1;
@@ -945,7 +994,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId }) => ({
       id,
       title,
       status,
@@ -953,6 +1002,8 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       priority,
       assignedAgentId,
       parentId: parentId ?? null,
+      milestoneId: milestoneId ?? null,
+      labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
     })),
     counts,
   };

@@ -13,6 +13,7 @@ import {
   parseCardId,
   parseCellId,
   parseLaneKey,
+  type LaneIndexEntry,
   type LaneTask,
 } from './swimlanes';
 
@@ -198,6 +199,58 @@ describe('buildLanes', () => {
       'milestone:m3',
       'milestone:none',
     ]);
+  });
+
+  describe('exact counts from the task index', () => {
+    const entry = (id: string, over: Partial<LaneIndexEntry> = {}): LaneIndexEntry => ({
+      id,
+      status: 'todo',
+      assignedAgentId: null,
+      priority: 'p2',
+      milestoneId: null,
+      labelIds: [],
+      ...over,
+    });
+
+    it('is not exact without an index', () => {
+      const lanes = buildLanes('agent', [task('t1')], ctx);
+      expect(lanes.map((l) => [l.count, l.exact])).toEqual([[1, false]]);
+    });
+
+    it('counts the index, a lane only the index has (empty cells), and keeps tasksByStatus over loaded tasks', () => {
+      const loaded = [task('t1', { assignedAgentId: 'a1' })];
+      const index = [entry('t1', { assignedAgentId: 'a1' }), entry('t2', { assignedAgentId: 'a2' }), entry('t3', { assignedAgentId: 'a1' })];
+      const lanes = buildLanes('agent', loaded, ctx, { index });
+      expect(keys(lanes)).toEqual(['agent:a1', 'agent:a2']);
+      expect(lanes.map((l) => [l.count, l.exact])).toEqual([[2, true], [1, true]]);
+      expect(lanes[0]!.tasksByStatus.todo).toEqual(['t1']);
+      expect(lanes[1]!.tasksByStatus.todo).toEqual([]);
+    });
+
+    it('counts a multi-label task once per lane and an unlabelled one under No label', () => {
+      const index = [entry('t1', { labelIds: ['l1', 'l2'] }), entry('t2', { labelIds: ['l1'] }), entry('t3')];
+      const lanes = buildLanes('label', [], ctx, { index });
+      expect(lanes.map((l) => [l.key, l.count])).toEqual([['label:l1', 2], ['label:l2', 1], ['label:none', 1]]);
+    });
+
+    it('a loaded task overrides its stale entry, and a loaded task missing from the index still counts', () => {
+      const loaded = [task('t1', { assignedAgentId: 'a2' }), task('t9', { assignedAgentId: 'a2' })];
+      const index = [entry('t1', { assignedAgentId: 'a1' })];
+      const lanes = buildLanes('agent', loaded, ctx, { index });
+      expect(lanes.map((l) => [l.key, l.count])).toEqual([['agent:a2', 2]]);
+    });
+
+    it('titles lanes unknown to the context', () => {
+      const index = [entry('t1', { assignedAgentId: 'zz', milestoneId: 'mm', labelIds: ['ll'] })];
+      expect(buildLanes('agent', [], ctx, { index })[0]!.title).toBe('Unknown agent');
+      expect(buildLanes('milestone', [], ctx, { index })[0]!.title).toBe('Unknown milestone');
+      expect(buildLanes('label', [], ctx, { index })[0]!.title).toBe('Unknown label');
+    });
+
+    it('priority lanes count the index', () => {
+      const lanes = buildLanes('priority', [], ctx, { index: [entry('t1', { priority: 'p0' }), entry('t2')] });
+      expect(lanes.map((l) => l.count)).toEqual([1, 0, 1, 0]);
+    });
   });
 
   it('isOpenMilestone: open without counts, with no tasks, or with tasks not all done', () => {

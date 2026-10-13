@@ -73,6 +73,34 @@ const rowOf = (html: string, label: string) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('KanbanSwimlanes', () => {
+  it('shows the exact count without + from laneIndex while a column has more pages', () => {
+    const idx = (id: string, assignedAgentId: string | null) => ({
+      id,
+      status: 'todo' as const,
+      assignedAgentId,
+      priority: 'p2' as const,
+      milestoneId: null,
+      labelIds: [],
+    });
+    const html = renderStatic(
+      <KanbanBoard
+        projectId="p1"
+        tasks={tasks}
+        disabled={false}
+        statuses={statuses}
+        group="agent"
+        agents={agents}
+        labels={[bug, ui]}
+        milestones={[]}
+        partial={{ todo: true }}
+        laneIndex={[idx('t1', 'a1'), idx('t2', null), idx('t3', null), idx('t4', null), idx('t5', null)]}
+      />,
+    );
+    expect(rowOf(html, 'Unassigned (4)')).not.toBeNull();
+    expect(html).not.toContain('Unassigned (4+)');
+    expect(html).not.toContain('(1+)');
+  });
+
   it('keeps the flat board for group none', () => {
     const html = render('none');
     expect(html).not.toContain('data-lane-row');

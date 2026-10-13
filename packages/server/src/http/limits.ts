@@ -88,10 +88,16 @@ const SWEEP_EVERY = 1000;
 /** Hard cap on tracked clients per limiter. */
 export const MAX_RATE_KEYS = 10_000;
 
+/** Public invite routes (`GET /api/invites/:token`, `POST /api/invites/:token/accept`): requests per IP per window. */
+export const INVITE_RATE_LIMIT = 20;
+/** Window of the invite limiter: 10 minutes. */
+export const INVITE_RATE_WINDOW_MS = 10 * 60_000;
+
 export interface RateLimiterOptions {
   limit: number;
   windowMs: number;
-  group: 'api' | 'mcp';
+  /** Separate counters per group; `invite` = the public invite routes (REST-shaped 429). */
+  group: 'api' | 'mcp' | 'invite';
   /** Rate-limit loopback peers too (default false: they pass untouched). */
   limitLoopback?: boolean;
   now?: () => number;

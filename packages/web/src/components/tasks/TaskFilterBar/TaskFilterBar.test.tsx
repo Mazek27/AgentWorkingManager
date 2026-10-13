@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Agent } from '@awm/shared';
+import type { Agent, CustomField } from '@awm/shared';
 import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/tasks/taskFilters';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskFilterBar } from './TaskFilterBar';
@@ -79,6 +79,11 @@ describe('TaskFilterBar role', () => {
     lastSeenAt: '',
     staleAt: null,
     removedAt: null,
+    pausedAt: null,
+    pauseReason: null,
+    pausedBy: null,
+    stopRequestedAt: null,
+    stopReason: null,
   });
   const withAgents = (filters: UiFilters, agents: Agent[]) =>
     renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={agents} onChange={() => {}} />);
@@ -109,6 +114,70 @@ describe('TaskFilterBar status tabs', () => {
     expect(bar({ showReview: true })).toContain('In review 0');
     expect(bar({ counts: { ...tabCounts, in_review: 2 } })).toContain('In review 2');
     expect(bar({ filters: { ...EMPTY_FILTERS, status: 'in_review' } })).toContain('In review 0');
+  });
+});
+
+describe('TaskFilterBar custom fields', () => {
+  const ts = '2026-10-08T00:00:00.000Z';
+  const field = (id: string, name: string, type: CustomField['type'], extra: Partial<CustomField> = {}): CustomField =>
+    ({
+      id,
+      projectId: 'p1',
+      name,
+      type,
+      options: [],
+      onCard: false,
+      inList: false,
+      filterable: true,
+      required: false,
+      position: 1,
+      archivedAt: null,
+      createdAt: ts,
+      updatedAt: ts,
+      ...extra,
+    }) as CustomField;
+  const fields = [
+    field('c', 'Severity', 'choice', { position: 1, options: [{ id: 'o1', name: 'high', color: 'red' }] }),
+    field('b', 'Billable', 'boolean', { position: 2 }),
+    field('n', 'Points', 'number', { position: 3 }),
+    field('d', 'Due', 'date', { position: 4 }),
+    field('t', 'Notes', 'text', { position: 5 }),
+    field('h', 'Hidden', 'boolean', { position: 6, filterable: false }),
+    field('a', 'Old', 'boolean', { position: 7, archivedAt: ts }),
+  ];
+  const withFields = (filters: UiFilters, list: CustomField[] = fields) =>
+    renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} fields={list} onChange={() => {}} />);
+
+  it('renders a control per type, only for live filterable fields', () => {
+    const html = withFields(EMPTY_FILTERS);
+    expect(trigger(html, 'Severity')).toContain('Severity: all');
+    expect(trigger(html, 'Billable')).toContain('role="combobox"');
+    expect(html).toContain('aria-label="Points min"');
+    expect(html).toContain('aria-label="Points max"');
+    expect(html).toContain('aria-label="Due from"');
+    expect(html).toContain('aria-label="Due to"');
+    for (const hidden of ['Notes', 'Hidden', 'Old']) expect(html).not.toContain(`aria-label="${hidden}`);
+    expect(html).not.toContain('Unknown field filter');
+  });
+
+  it('shows a picked clause, activates Clear filters and chips a clause without a control', () => {
+    const html = withFields({
+      ...EMPTY_FILTERS,
+      fields: [
+        { fieldId: 'c', op: 'in', values: ['o1'] },
+        { fieldId: 'gone', op: 'any' },
+      ],
+    });
+    expect(trigger(html, 'Severity')).toContain('Severity: high');
+    expect(html).toContain('>Clear filters<');
+    expect(html).toContain('Unknown field filter');
+    expect(html).toContain('aria-label="Remove unknown field filter"');
+  });
+
+  it('shows no chip while the fields load', () => {
+    const filters = { ...EMPTY_FILTERS, fields: [{ fieldId: 'gone', op: 'any' as const }] };
+    const html = renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} onChange={() => {}} />);
+    expect(html).not.toContain('Unknown field filter');
   });
 });
 

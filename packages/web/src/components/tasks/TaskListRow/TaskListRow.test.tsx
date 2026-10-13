@@ -1,3 +1,5 @@
+import type { CustomField } from '@awm/shared';
+import { FieldDefsContext } from '@/components/tasks/TaskChips';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +21,11 @@ const agent = (name: string, lastSeenMsAgo = 1_000): Agent => ({
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 });
 
 const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
@@ -35,6 +42,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   externalRef: null,
   deletedAt: null,
   milestoneId: null,
+  sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 5, todo: 2, in_progress: 0, blocked: 0, done: 3 },
   criteriaCounts: { total: 0, done: 0 },
@@ -121,5 +129,37 @@ describe('TaskListRow', () => {
     expect(render(task(), { reorderable: false })).toContain('Clear the filters to reorder');
     expect(render(task())).not.toContain('Clear the filters to reorder');
     expect(render(task(), { reorderable: false, reorderHint: 'Sort by board order to reorder' })).toContain('Sort by board order to reorder');
+  });
+});
+
+const fts = '2026-10-08T00:00:00.000Z';
+const fbase = { projectId: 'p1', filterable: false, required: false, archivedAt: null, createdAt: fts, updatedAt: fts };
+const sevField: CustomField = {
+  ...fbase,
+  id: 'f1',
+  name: 'Severity',
+  type: 'choice',
+  position: 1,
+  onCard: true,
+  inList: false,
+  options: [
+    { id: 'o1', name: 'low', color: 'green' },
+    { id: 'o2', name: 'high', color: 'red' },
+  ],
+};
+const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
+const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+
+describe('TaskListRow custom fields', () => {
+  it('shows the values of inList fields only', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FieldDefsContext.Provider value={[sevField, dueField]}>
+          <TaskListRow task={task({ fields: { f1: 'o2', f3: 'soon' } })} />
+        </FieldDefsContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(html).toContain('Due: soon');
+    expect(html).not.toContain('Severity');
   });
 });

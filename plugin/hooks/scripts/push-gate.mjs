@@ -7,9 +7,13 @@
 // only when that PR is linked to the task (its `prs`). Default mode "warn": the
 // findings go to Claude as additionalContext; `{"gate": "block"}` in <cwd>/.claude/awm.json denies the command
 // instead. No task, an unreachable server or any error: no output (never blocks). Writes no session state, also
-// in a subagent.
+// in a subagent. While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the
+// push / PR step is denied in any mode, with or without a task (the control the pause gate and the other hooks
+// cached; no extra request).
 import {
   api,
+  cachedControl,
+  controlDenyReason,
   emit,
   gateCommand,
   ghPrMergeTarget,
@@ -99,7 +103,15 @@ await main(async (input) => {
   const kind = gateCommand(input.tool_input && input.tool_input.command);
   if (!sessionId || !kind) return;
   const state = loadState(sessionId);
-  let { taskId } = sessionActor(input, state);
+  const actor = sessionActor(input, state);
+  const control = cachedControl(state, actor.agentId, Date.now(), Infinity);
+  if (control) {
+    emit({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: controlDenyReason(control) },
+    });
+    return;
+  }
+  let { taskId } = actor;
   // No current task: a PR step may still belong to the task just finished (e.g. waiting in review).
   const fallback = !taskId && kind !== 'push';
   if (fallback) taskId = recentFinishedTaskId(state);

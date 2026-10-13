@@ -33,6 +33,7 @@ const str = (data: Record<string, unknown>, key: string): string | null => (type
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
 export function summaryLine(env: WebhookEnvelope): string {
   if (env.event === 'ping') return `${env.project.name}: AWM test message`;
+  if (env.event === 'notification') return `${str(env.data, 'title') ?? 'AWM'}: ${str(env.data, 'body') ?? ''}`;
   if (env.event === 'project.digest') {
     const day = (key: string) => (str(env.data, key) ?? '').slice(0, 10);
     return `${env.project.name}: project digest ${day('since')} → ${day('until')}`;
@@ -150,6 +151,25 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = to ? `set the role of ${str(d, 'name') ?? '?'} to ${to}` : `cleared the role of ${str(d, 'name') ?? '?'}`;
       break;
     }
+    case 'agent.paused': {
+      const reason = str(d, 'reason');
+      what = `paused ${str(d, 'name') ?? '?'}${reason ? `: ${reason}` : ''}`;
+      break;
+    }
+    case 'agent.unpaused':
+      what = `resumed ${str(d, 'name') ?? '?'}`;
+      break;
+    case 'agent.stop_requested': {
+      const reason = str(d, 'reason');
+      what = `asked ${str(d, 'name') ?? '?'} to stop${reason ? `: ${reason}` : ''}`;
+      break;
+    }
+    case 'agent.stop_cancelled':
+      what = `cancelled the stop request of ${str(d, 'name') ?? '?'}`;
+      break;
+    case 'agent.stop_acknowledged':
+      what = 'stopped';
+      break;
     case 'project.restored': {
       const n = typeof d.changes === 'number' ? d.changes : null;
       what = `restored the board to ${str(d, 'at') ?? '?'}${n === null ? '' : ` (${n} change${n === 1 ? '' : 's'})`}`;
@@ -250,7 +270,7 @@ export function asciiHeader(text: string, max = 200): string {
 }
 
 function ntfyTags(env: WebhookEnvelope): string | null {
-  if (env.event === 'ping') return 'bell';
+  if (env.event === 'ping' || env.event === 'notification') return 'bell';
   const to = str(env.data, 'to');
   if (env.event.endsWith('.status_changed')) {
     if (to === 'done') return 'white_check_mark';
