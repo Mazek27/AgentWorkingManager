@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ProjectCounts,
   BulkTaskPatch,
   BulkTasksResult,
   CloneTaskInput,
@@ -140,6 +141,14 @@ export function useTrash(projectId: string) {
   return useQuery({
     queryKey: keys.trash(projectId),
     queryFn: () => apiFetch<Trash>(`/api/projects/${encodeURIComponent(projectId)}/trash`),
+  });
+}
+
+/** Cheap trash / archived / per-status counts for badges (`GET /api/projects/:id/counts`); refreshed by task events. */
+export function useProjectCounts(projectId: string) {
+  return useQuery({
+    queryKey: keys.projectCounts(projectId),
+    queryFn: () => apiFetch<ProjectCounts>(`/api/projects/${encodeURIComponent(projectId)}/counts`),
   });
 }
 

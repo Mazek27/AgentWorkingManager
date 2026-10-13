@@ -418,9 +418,10 @@ describe('GET /api/projects/:id/milestones/page', () => {
     const all = await getJson<MilestonesPage['items']>(`/api/projects/${p.id}/milestones`);
     const first: MilestonesPage = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page`));
     expect(first.total).toBe(12);
-    expect(first.items).toEqual(all.slice(0, 10));
+    const plain = (items: MilestonesPage['items']) => items.map(({ forecast: _f, ...m }) => m);
+    expect(plain(first.items)).toEqual(all.slice(0, 10));
     const last = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?limit=10&offset=10`));
-    expect(last.items).toEqual(all.slice(10));
+    expect(plain(last.items)).toEqual(all.slice(10));
     const mid = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?limit=3&offset=1`));
     expect(mid.items.map((m) => m.name)).toEqual(all.slice(1, 4).map((m) => m.name));
     expect(all.find((m) => m.id === beta.id)!.taskCounts).toEqual({ total: 2, todo: 0, in_progress: 0, in_review: 0, done: 1, blocked: 1 });
@@ -431,6 +432,21 @@ describe('GET /api/projects/:id/milestones/page', () => {
       expect((await get(`/api/projects/${p.id}/milestones/page${qs}`)).status, qs).toBe(400);
     }
     expect((await get('/api/projects/nope/milestones/page')).status).toBe(404);
+  });
+
+  it('carries the forecast summary of due-dated milestones with open work, null otherwise', async () => {
+    const p = project();
+    const open = services.milestones.create(p.id, { name: 'open', dueDate: '2099-01-01' });
+    const finished = services.milestones.create(p.id, { name: 'finished', dueDate: '2099-01-01' });
+    services.milestones.create(p.id, { name: 'undated' });
+    services.tasks.create({ projectId: p.id, title: 'A', milestoneId: open.id });
+    services.tasks.create({ projectId: p.id, title: 'B', milestoneId: finished.id, status: 'done' });
+    const page = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page`));
+    const by = Object.fromEntries(page.items.map((m) => [m.name, m.forecast]));
+    expect(by.open).toMatchObject({ uncertain: true });
+    expect(by.open).toEqual(services.milestones.forecastSummaries(p.id).get('open'));
+    expect(by.finished).toBeNull();
+    expect(by.undated).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useAgents, useMe, useOverview, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
+import { useAgents, useMe, useOverviewSummary, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
 import { useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
@@ -39,7 +39,7 @@ export function InboxPage() {
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
-  const overview = useOverview();
+  const overview = useOverviewSummary();
   const agents = useAgents();
   const now = useTick();
 

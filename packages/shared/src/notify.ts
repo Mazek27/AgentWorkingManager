@@ -478,6 +478,10 @@ export const NotificationFeedSchema = z.object({
 });
 export type NotificationFeed = z.infer<typeof NotificationFeedSchema>;
 
+/** `GET /api/me/notifications/unread-count`: the feed's `unreadCount` without the feed. */
+export const UnreadCountSchema = z.object({ unreadCount: z.number().int() });
+export type UnreadCount = z.infer<typeof UnreadCountSchema>;
+
 /** Max page size of `GET /api/me/notifications`. */
 export const NOTIFICATION_FEED_LIMIT_MAX = 100;
 

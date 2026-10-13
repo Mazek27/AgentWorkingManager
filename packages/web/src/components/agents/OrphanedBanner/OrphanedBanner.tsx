@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Agent, OverviewTask } from '@awm/shared';
+import type { OverviewSummaryTask, TaskAgentRef } from '@awm/shared';
 import { DashedCircleIcon } from '@/components/common/BadgeIcons';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { taskPath } from '@/lib/nav/hrefs';
 
-export type OrphanedTask = OverviewTask & { assignedAgent: Agent };
+export type OrphanedTask = OverviewSummaryTask & { assignedAgent: TaskAgentRef };
 
 /**
  * Compact red one-line banner above the agents table: an `orphaned` chip, "N task(s) lost their agent" and a

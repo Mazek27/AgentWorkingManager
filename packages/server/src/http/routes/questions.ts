@@ -1,12 +1,18 @@
 import { Hono } from 'hono';
-import { AnswerQuestionInput } from '@awm/shared';
+import { AllQuestionsQuery, AnswerQuestionInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
-import { parseBody } from '../validate.js';
+import { parseBody, parseQuery } from '../validate.js';
 
 /** `/api/questions` (CONTRACT "Questions"): the human (or an agent via `x-awm-agent-id`) answers or cancels. */
 export function questionRoutes(s: Services) {
   const app = new Hono();
+
+  /** The questions of every project the caller sees, with `projectName` (Inbox / Overview / Agents). */
+  app.get('/', (c) => {
+    const { status, limit } = parseQuery(c, AllQuestionsQuery);
+    return c.json(s.questions.listAcross(status, limit, s.access.visibleProjectIds()));
+  });
 
   app.post('/:id/answer', async (c) => {
     const input = await parseBody(c, AnswerQuestionInput);

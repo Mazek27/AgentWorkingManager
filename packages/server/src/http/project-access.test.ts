@@ -183,6 +183,7 @@ describe('REST enforcement', () => {
     expect(search.results.map((r) => r.projectId)).toEqual([s.open.id]);
     const byId = (await (await z(`/api/search?q=${s.task.id}`)).json()) as { results: unknown[] };
     expect(byId.results).toEqual([]);
+    expect(await (await z('/api/questions?status=open')).json()).toEqual([]);
 
     // The open project is unchanged for everyone.
     expect((await z(`/api/projects/${s.open.id}`)).status).toBe(200);

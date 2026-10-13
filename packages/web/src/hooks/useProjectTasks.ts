@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { isFieldRef } from '@awm/shared';
 import type { Status, TaskCard } from '@awm/shared';
-import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
+import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, useProjectCounts, type PagedTasks } from '@/api/queries';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   NO_COUNTS,
@@ -23,7 +23,7 @@ import {
   effectiveSort,
 } from '@/lib/tasks/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/tasks/taskPages';
-import { toggleTrashParam, trashCount } from '@/lib/tasks/trash';
+import { toggleTrashParam } from '@/lib/tasks/trash';
 
 /** The state of the tab's task list as a whole (the List query, or every Board column together). */
 export interface TaskFeed {
@@ -100,10 +100,11 @@ export function useProjectTasks({
   );
   // Trash view (`?trash=1`): replaces the task list / board; the filters stay in the URL for when it closes.
   const trashQuery = useTrash(projectId);
+  const trashCounts = useProjectCounts(projectId);
   const toggleTrash = useCallback(() => setSearchParams((prev) => toggleTrashParam(prev)), [setSearchParams]);
   const trash = useMemo(
-    () => ({ query: trashQuery, open: trashOpen, toggle: toggleTrash, count: trashCount(trashQuery.data) }),
-    [trashQuery, trashOpen, toggleTrash],
+    () => ({ query: trashQuery, open: trashOpen, toggle: toggleTrash, count: trashCounts.data ? trashCounts.data.trash.tasks + trashCounts.data.trash.subtasks : 0 }),
+    [trashQuery, trashOpen, toggleTrash, trashCounts.data],
   );
 
   const archivable = archivableCount(counts);
