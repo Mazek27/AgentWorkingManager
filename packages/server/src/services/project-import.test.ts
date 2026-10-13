@@ -1,0 +1,343 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EXPORT_VERSION, ExportEnvelopeSchema, IMPORT_MAX_TASKS, type ExportEnvelope, type ImportRequest, type ServerEvent } from '@awm/shared';
+import { openDb } from '../db/index.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
+import { createServices, type Services } from './index.js';
+
+let svc: Services;
+let sqlite: ReturnType<typeof openDb>['sqlite'];
+let events: ServerEvent[];
+
+beforeEach(() => {
+  const opened = openDb(':memory:');
+  sqlite = opened.sqlite;
+  const bus = new EventBus();
+  svc = createServices(opened.db, bus);
+  events = [];
+  bus.subscribe((e) => events.push(e));
+});
+afterEach(() => sqlite.close());
+
+const envelope = (tasks: unknown[], extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({ format: 'awm-export', version: EXPORT_VERSION, labels: [], milestones: [], tasks, ...extra });
+
+const req = (content: string, dryRun: boolean, options: ImportRequest['options'] = {}): ImportRequest => ({
+  source: 'awm-json',
+  content,
+  dryRun,
+  options,
+});
+
+const exportOf = (projectId: string): ExportEnvelope =>
+  ExportEnvelopeSchema.parse(JSON.parse(svc.projectExport.render(projectId, 'json', { documents: true })));
+
+const target = () => svc.projects.getOrCreateByName('target');
+
+/** Board A with everything the export carries. */
+function seedSource() {
+  const { agent, project } = svc.agents.register({ name: 'alice', project: 'source' });
+  svc.labels.create(project.id, { name: 'bug', color: 'red' });
+  svc.labels.create(project.id, { name: 'ui', color: 'teal' });
+  svc.milestones.create(project.id, { name: 'v1', description: 'first', dueDate: '2026-12-01' });
+  const a = svc.tasks.create({ projectId: project.id, title: 'A open', labels: ['bug', 'ui'], milestone: 'v1', estimate: 'M', priority: 'p1', description: 'desc A' });
+  const subs = svc.subtasks.add(a.id, { titles: [{ title: 'one', estimate: 'S', model: 'sonnet' }, 'two'] });
+  svc.subtasks.update(subs[0]!.id, { status: 'done', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] });
+  svc.tasks.addNote(a.id, { text: 'task entry' }, { agentId: agent.id });
+  svc.tasks.addNote(a.id, { text: 'sub entry', subtaskId: subs[1]!.id }, { agentId: agent.id });
+  svc.tasks.update(a.id, { notes: 'task notes', summary: { changed: 'did it', remaining: 'nothing' }, files: ['a.ts'], commits: ['1234567'], prs: ['https://github.com/o/r/pull/1'] });
+  svc.documents.attach(a.id, { name: 'spec.md', content: '# spec' });
+  const b = svc.tasks.create({ projectId: project.id, title: 'B done', status: 'done', blockedBy: [a.id] });
+  const c = svc.tasks.create({ projectId: project.id, title: 'C archived', status: 'done' });
+  svc.tasks.update(c.id, { archived: true });
+  svc.tasks.create({ projectId: project.id, title: 'D blocked', status: 'blocked', blockedBy: [a.id, b.id] });
+  return { agent, project, a, b, c };
+}
+
+/** An export without the board-specific parts (ids, times, positions, assignee) and with refs replaced by titles. */
+function normalised(env: ExportEnvelope) {
+  const titleOf = new Map(env.tasks.map((t) => [t.ref, t.title]));
+  return {
+    labels: env.labels,
+    milestones: env.milestones,
+    counts: env.counts,
+    tasks: env.tasks.map(({ ref: _r, position: _p, createdAt: _c, updatedAt: _u, completedAt, assignee: _a, noteEntries, blockedBy, ...t }) => ({
+      ...t,
+      completed: completedAt !== null,
+      blockedBy: (blockedBy ?? []).map((r) => titleOf.get(r)),
+      noteEntries: (noteEntries ?? []).map(({ createdAt: _t, ...e }) => e),
+    })),
+  };
+}
+
+describe('projectImport awm-json', () => {
+  it('round-trips an export into another project (refs remapped, blockedBy intact)', () => {
+    const { project } = seedSource();
+    const exported = svc.projectExport.render(project.id, 'json', { documents: true });
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(exported, false));
+    expect(result).toMatchObject({ ok: true, dryRun: false, errorCount: 0 });
+    expect(result.created).toMatchObject({ tasks: 4, subtasks: 2, labels: 2, milestones: 1 });
+    expect(result.counts).toMatchObject({ rows: 4, tasks: 4, subtasks: 2, blockedByEdges: 3, labelsExisting: 0, milestonesNew: ['v1'] });
+    expect(result.counts.labelsNew).toEqual([
+      { name: 'bug', color: 'red' },
+      { name: 'ui', color: 'teal' },
+    ]);
+    const before = normalised(exportOf(project.id));
+    const after = normalised(exportOf(dest.id));
+    expect(after).toEqual(before);
+    // New ids, never the file's refs.
+    const srcRefs = new Set(exportOf(project.id).tasks.map((t) => t.ref));
+    expect(exportOf(dest.id).tasks.some((t) => srcRefs.has(t.ref))).toBe(false);
+  });
+
+  it('keeps note entry authors, imports tasks unassigned and records the originals in task.created', () => {
+    const { project, agent } = seedSource();
+    svc.tasks.claim((svc.tasks.list(project.id).find((t) => t.title === 'A open'))!.id, agent.id);
+    const exported = exportOf(project.id);
+    const dest = target();
+    svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { fileName: 'board.json' }));
+    const tasks = svc.tasks.list(dest.id);
+    expect(tasks.every((t) => t.assignedAgentId === null)).toBe(true);
+    const a = svc.tasks.mustGet(tasks.find((t) => t.title === 'A open')!.id);
+    expect(a.noteEntries.find((e) => e.body === 'task entry')?.agentName).toBe('alice');
+    const created = svc.activity.listForTask(a.id, 50).find((e) => e.type === 'task.created')!;
+    const original = exported.tasks.find((t) => t.title === 'A open')!;
+    expect(created.payload).toMatchObject({
+      imported: { source: 'awm-json', originalCreatedAt: original.createdAt, assignee: 'alice' },
+    });
+    expect(a.createdAt).not.toBe(original.createdAt);
+    const imported = svc.activity.listForProject(dest.id, 100).find((e) => e.type === 'project.imported')!;
+    expect(imported.taskId).toBeNull();
+    expect(imported.payload).toEqual({
+      source: 'awm-json',
+      fileName: 'board.json',
+      tasks: 4,
+      subtasks: 2,
+      labelsCreated: 2,
+      milestonesCreated: 1,
+      skipped: 0,
+      warnings: 0,
+    });
+  });
+
+  it('dry run writes nothing, emits nothing and returns the real result', () => {
+    const { project } = seedSource();
+    const exported = svc.projectExport.render(project.id, 'json', { documents: true });
+    const dest = target();
+    const activityBefore = svc.activity.listForProject(dest.id, 200).length;
+    events = [];
+    const preview = svc.projectImport.run(dest.id, req(exported, true));
+    expect(events).toEqual([]);
+    expect(svc.tasks.list(dest.id)).toEqual([]);
+    expect(svc.labels.list(dest.id)).toEqual([]);
+    expect(svc.milestones.list(dest.id)).toEqual([]);
+    expect(svc.activity.listForProject(dest.id, 200)).toHaveLength(activityBefore);
+    expect(preview.created).toBeUndefined();
+    const real = svc.projectImport.run(dest.id, req(exported, false));
+    const { dryRun: _d1, ...previewRest } = preview;
+    const { dryRun: _d2, created: _c, ...realRest } = real;
+    expect(previewRest).toEqual(realRest);
+  });
+
+  it('emits one task.changed for the project', () => {
+    const { project } = seedSource();
+    const exported = svc.projectExport.render(project.id, 'json');
+    const dest = target();
+    events = [];
+    svc.projectImport.run(dest.id, req(exported, false));
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: dest.id }]);
+    expect(events.some((e) => e.type === 'label.changed')).toBe(true);
+    expect(events.some((e) => e.type === 'milestone.changed')).toBe(true);
+  });
+
+  it('rolls everything back when a service rule fails mid-batch (cycle): 409 real, ok:false dry run', () => {
+    const dest = target();
+    const content = envelope(
+      [
+        { ref: 'a', title: 'A', status: 'todo', labels: ['fresh'], milestone: 'm1', blockedBy: ['b'] },
+        { ref: 'b', title: 'B', status: 'todo', blockedBy: ['a'] },
+      ],
+      { labels: [{ name: 'fresh', color: 'pink' }] },
+    );
+    const preview = svc.projectImport.run(dest.id, req(content, true));
+    expect(preview.ok).toBe(false);
+    expect(preview.errors[0]?.message).toMatch(/cycle/i);
+    expect(() => svc.projectImport.run(dest.id, req(content, false))).toThrow(ConflictError);
+    expect(svc.tasks.list(dest.id)).toEqual([]);
+    expect(svc.labels.list(dest.id)).toEqual([]);
+    expect(svc.milestones.list(dest.id)).toEqual([]);
+    expect(svc.activity.listForProject(dest.id, 200).filter((e) => e.type !== 'project.created')).toEqual([]);
+  });
+
+  it('409 on the project label cap; the dry run reports it', () => {
+    const dest = target();
+    for (let i = 0; i < 49; i++) svc.labels.create(dest.id, { name: `l${i}` });
+    const content = envelope([{ ref: 'a', title: 'A', status: 'todo', labels: ['x', 'y'] }]);
+    const preview = svc.projectImport.run(dest.id, req(content, true));
+    expect(preview).toMatchObject({ ok: false, errors: [{ message: expect.stringMatching(/Too many labels/) }] });
+    expect(() => svc.projectImport.run(dest.id, req(content, false))).toThrow(ConflictError);
+    expect(svc.labels.list(dest.id)).toHaveLength(49);
+  });
+
+  it('bypasses the review gate for done tasks of an agent import; in_review becomes done without the gate', () => {
+    const { agent } = svc.agents.register({ name: 'bot', project: 'target' });
+    const dest = target();
+    const content = envelope([
+      { ref: 'a', title: 'Done one', status: 'done' },
+      { ref: 'b', title: 'Review one', status: 'in_review' },
+    ]);
+    // No gate: in_review is imported as done with a warning.
+    const plain = svc.projectImport.run(dest.id, req(content, true), { agentId: agent.id });
+    expect(plain.counts.byStatus).toEqual({ done: 2 });
+    expect(plain.warnings.map((w) => w.message)).toContain('1 task in_review imported as done (the project has no review gate)');
+    svc.projects.update(dest.id, { reviewRequired: true });
+    const gated = svc.projectImport.run(dest.id, req(content, false), { agentId: agent.id });
+    expect(gated.ok).toBe(true);
+    expect(svc.tasks.list(dest.id).map((t) => [t.title, t.status])).toEqual([
+      ['Done one', 'done'],
+      ['Review one', 'in_review'],
+    ]);
+  });
+
+  it('an agent importing an in_progress task that is not ready gets the readiness 409', () => {
+    const { agent } = svc.agents.register({ name: 'bot', project: 'target' });
+    const dest = target();
+    const content = envelope([
+      { ref: 'a', title: 'First', status: 'todo' },
+      { ref: 'b', title: 'Second', status: 'in_progress', blockedBy: ['a'] },
+    ]);
+    expect(svc.projectImport.run(dest.id, req(content, true), { agentId: agent.id }).ok).toBe(false);
+    expect(() => svc.projectImport.run(dest.id, req(content, false), { agentId: agent.id })).toThrow(ConflictError);
+    // The UI may.
+    expect(svc.projectImport.run(dest.id, req(content, false)).ok).toBe(true);
+  });
+
+  it('reports unknown fields once and keeps going', () => {
+    const dest = target();
+    const content = envelope(
+      [
+        { ref: 'a', title: 'A', status: 'todo', parentRef: null, criteria: [] },
+        { ref: 'b', title: 'B', status: 'todo', parentRef: 'a', subtasks: [{ title: 's', due: 'x' }] },
+      ],
+      { customFields: [] },
+    );
+    const result = svc.projectImport.run(dest.id, req(content, false));
+    expect(result.ok).toBe(true);
+    expect(result.warnings[0]?.message).toBe('Ignored fields: customFields (1 task), parentRef (2 tasks), criteria (1 task), subtasks.due (1 task)');
+  });
+
+  it('refuses unreadable files with InvalidInputError', () => {
+    const dest = target();
+    expect(() => svc.projectImport.run(dest.id, req('{nope', true))).toThrow(/Not valid JSON/);
+    expect(() => svc.projectImport.run(dest.id, req('{"tasks":[]}', true))).toThrow(/Not an AWM export/);
+    expect(() => svc.projectImport.run(dest.id, req(envelope([], { version: EXPORT_VERSION + 1 }), true))).toThrow(
+      `Export file is from a newer AWM (version ${EXPORT_VERSION + 1})`,
+    );
+    expect(() => svc.projectImport.run(dest.id, req(JSON.stringify({ format: 'awm-export', version: 1 }), true))).toThrow(InvalidInputError);
+    expect(() => svc.projectImport.run('nope', req(envelope([]), true))).toThrow(NotFoundError);
+  });
+
+  it('row errors: bad task, unknown blocked_by ref, duplicate ref; real run is a 400 naming the first', () => {
+    const dest = target();
+    const content = envelope([
+      { ref: 'a', title: 'A', status: 'later' },
+      { ref: 'b', title: 'B', status: 'todo', blockedBy: ['zzz'] },
+      { ref: 'b', title: 'B2', status: 'todo' },
+    ]);
+    const preview = svc.projectImport.run(dest.id, req(content, true));
+    expect(preview.ok).toBe(false);
+    expect(preview.errorCount).toBe(3);
+    expect(preview.errors).toEqual([
+      { row: 1, message: expect.stringMatching(/^Task 1: status/) },
+      { row: 3, message: 'Duplicate ref "b"' },
+      { row: 2, message: 'Unknown blocked_by ref "zzz"' },
+    ]);
+    expect(() => svc.projectImport.run(dest.id, req(content, false))).toThrow(/^Import has 3 errors \(first: row 1: Task 1: status/);
+    expect(svc.tasks.list(dest.id)).toEqual([]);
+  });
+
+  it('applies the caps with warnings', () => {
+    const dest = target();
+    const labels = Array.from({ length: 12 }, (_, i) => `lab${i}`);
+    const content = envelope([
+      { ref: 'x0', title: 'x'.repeat(320), status: 'todo', description: 'd'.repeat(10_050), labels },
+      ...Array.from({ length: 22 }, (_, i) => ({ ref: `d${i}`, title: `dep ${i}`, status: 'done' })),
+      {
+        ref: 'big',
+        title: 'Big',
+        status: 'todo',
+        blockedBy: Array.from({ length: 22 }, (_, i) => `d${i}`),
+        subtasks: Array.from({ length: 105 }, (_, i) => ({ title: `s${i}` })),
+      },
+      { ref: 'self', title: 'Self', status: 'todo', blockedBy: ['self'] },
+      { ref: 'empty', title: '   ', status: 'todo' },
+    ]);
+    const result = svc.projectImport.run(dest.id, req(content, false));
+    expect(result.ok).toBe(true);
+    const messages = result.warnings.map((w) => `${w.row ?? '-'} ${w.message}`);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        '26 Empty title, task skipped',
+        '1 Title cut to 300 characters',
+        '1 Description cut to 10000 characters',
+        '1 More than 10 labels: only the first 10 kept',
+        '24 More than 100 subtasks: only the first 100 kept',
+        '24 Blocked by more than 20 tasks: only the first 20 kept',
+        '25 A task cannot depend on itself: dropped',
+      ]),
+    );
+    expect(result.counts).toMatchObject({ rows: 26, tasks: 25, skipped: 1, blockedByEdges: 20, subtasks: 100 });
+    const big = svc.tasks.list(dest.id).find((t) => t.title === 'Big')!;
+    expect(big.blockedBy).toHaveLength(20);
+    expect(svc.tasks.list(dest.id).find((t) => t.title.startsWith('xxx'))!.title).toHaveLength(300);
+  });
+
+  it(`refuses more than ${IMPORT_MAX_TASKS} tasks and imports more than the bulk cap of 200`, () => {
+    const dest = target();
+    const many = (n: number) => envelope(Array.from({ length: n }, (_, i) => ({ ref: `r${i}`, title: `T${i}`, status: 'todo' })));
+    expect(() => svc.projectImport.run(dest.id, req(many(IMPORT_MAX_TASKS + 1), true))).toThrow(`Too many rows (max ${IMPORT_MAX_TASKS})`);
+    const result = svc.projectImport.run(dest.id, req(many(250), false));
+    expect(result.created?.tasks).toBe(250);
+    expect(result.created?.taskIds).toHaveLength(200);
+    expect(result.sample).toHaveLength(20);
+  });
+
+  it('counts duplicate titles and skips them on request (with their blocked_by edges)', () => {
+    const dest = target();
+    svc.tasks.create({ projectId: dest.id, title: 'Existing' });
+    const content = envelope([
+      { ref: 'a', title: 'existing ', status: 'todo' },
+      { ref: 'b', title: 'New', status: 'todo', blockedBy: ['a'] },
+    ]);
+    const plain = svc.projectImport.run(dest.id, req(content, true));
+    expect(plain.counts).toMatchObject({ duplicateTitles: 1, tasks: 2, skipped: 0, blockedByEdges: 1 });
+    const skip = svc.projectImport.run(dest.id, req(content, false, { skipDuplicateTitles: true }));
+    expect(skip.counts).toMatchObject({ duplicateTitles: 1, tasks: 1, skipped: 1, blockedByEdges: 0 });
+    expect(skip.warnings.map((w) => w.message)).toContain('Blocked by "a", which is skipped: dropped');
+    expect(svc.tasks.list(dest.id).map((t) => t.title)).toEqual(['Existing', 'New']);
+  });
+
+  it('uses existing labels and milestones; createLabels / createMilestones false drop unknown names', () => {
+    const dest = target();
+    svc.labels.create(dest.id, { name: 'Bug', color: 'blue' });
+    svc.milestones.create(dest.id, { name: 'V1' });
+    const content = envelope([{ ref: 'a', title: 'A', status: 'todo', labels: ['bug', 'other'], milestone: 'v1' }, { ref: 'b', title: 'B', status: 'todo', milestone: 'v2' }]);
+    const preview = svc.projectImport.run(dest.id, req(content, true));
+    expect(preview.counts).toMatchObject({ labelsExisting: 1, labelsNew: [{ name: 'other', color: 'gray' }], milestonesExisting: 1, milestonesNew: ['v2'] });
+    const off = svc.projectImport.run(dest.id, req(content, false, { createLabels: false, createMilestones: false }));
+    expect(off.created).toMatchObject({ labels: 0, milestones: 0 });
+    expect(off.warnings.map((w) => w.message)).toEqual([
+      'Label "other" does not exist in the project: dropped (creating labels is off)',
+      'Milestone "v2" does not exist in the project: dropped (creating milestones is off)',
+    ]);
+    const a = svc.tasks.list(dest.id).find((t) => t.title === 'A')!;
+    expect(a.labels.map((l) => l.name)).toEqual(['Bug']);
+  });
+
+  it('csv and trello are not supported yet', () => {
+    const dest = target();
+    expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: 'a,b', dryRun: true })).toThrow(InvalidInputError);
+    expect(() => svc.projectImport.run(dest.id, { source: 'trello', content: '{}', dryRun: true })).toThrow(InvalidInputError);
+  });
+});

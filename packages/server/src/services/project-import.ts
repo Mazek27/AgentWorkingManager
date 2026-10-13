@@ -1,0 +1,535 @@
+/**
+ * Task import (CONTRACT "Export and import", plan 3.2 / 3.3): AWM JSON, CSV and Trello files into an existing project.
+ *
+ * Phase 1 (pure): the source parser turns the file into an `ImportDraft` (`project-import/draft.ts`), then `prepare`
+ * applies the rules every source shares (caps, truncation, duplicate titles, refs, labels / milestones to create) and
+ * collects row errors. Phase 2 (only without errors): ONE `ctx.mutate` creates the missing labels and milestones,
+ * inserts the tasks through `tasks.createMany` (internal `extras`, review gate skipped) and records
+ * `project.imported`. A dry run runs the same phase 2 and rolls it back (a sentinel thrown out of `ctx.mutate`, which
+ * also drops the queued events), so the preview equals the result, service rules included.
+ */
+import { and, eq, isNull } from 'drizzle-orm';
+import {
+  CommitShaSchema,
+  DOCUMENT_MAX_BYTES,
+  DocumentName,
+  IMPORT_MAX_TASKS,
+  MAX_DEPENDENCIES,
+  MAX_LABELS_PER_TASK,
+  MilestoneDueDate,
+  PrUrlSchema,
+  LINK_LIMITS,
+  utf8Bytes,
+  type CreateTasksItem,
+  type ImportIssue,
+  type ImportRequest,
+  type ImportResult,
+  type LabelColor,
+} from '@awm/shared';
+import { labels as labelsTable, milestones as milestonesTable, tasks as tasksTable } from '../db/schema.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
+import type { ActivityService } from './activity.js';
+import type { Actor, ServiceContext } from './context.js';
+import { firstUnusedColor, type LabelsService } from './labels.js';
+import type { MilestonesService } from './milestones.js';
+import type { ProjectsService } from './projects.js';
+import { parseAwmJson } from './project-import/awm-json.js';
+import { parseCsvImport } from './project-import/csv-import.js';
+import type { DraftTask, ImportDraft } from './project-import/draft.js';
+import { parseTrello } from './project-import/trello.js';
+import type { ImportExtras, TasksService } from './tasks.js';
+
+export type ProjectImportService = ReturnType<typeof createProjectImportService>;
+
+/** Limits of one imported task (plan 3.2); over them the value is cut with a warning. */
+export const IMPORT_LIMITS = {
+  title: 300,
+  description: 10_000,
+  notes: 20_000,
+  subtasks: 100,
+  subtaskTitle: 300,
+  noteEntry: 20_000,
+  summaryText: 2_000,
+  labelName: 40,
+  milestoneName: 80,
+  milestoneDescription: 2_000,
+} as const;
+/** Max warnings / errors listed in a result (`warningCount` / `errorCount` are the totals). */
+export const IMPORT_ISSUES_LISTED = 100;
+/** Tasks listed in `sample`. */
+export const IMPORT_SAMPLE_SIZE = 20;
+/** Task ids listed in `created.taskIds`. */
+export const IMPORT_CREATED_IDS = 200;
+
+/** Thrown out of `ctx.mutate` to roll a dry run back; carries the result. */
+class DryRunRollback extends Error {
+  constructor(readonly result: ImportResult) {
+    super('dry run');
+  }
+}
+
+/** A draft task after `prepare`: values within the limits, `blockedBy` as batch keys. */
+interface PlannedTask {
+  key: string;
+  task: DraftTask;
+  blockedByKeys: string[];
+}
+
+interface Plan {
+  tasks: PlannedTask[];
+  /** Label names to create (first-use order) with the colour to use. */
+  labelsNew: { name: string; color?: LabelColor }[];
+  labelsExisting: number;
+  milestonesNew: { name: string; description?: string; dueDate?: string }[];
+  milestonesExisting: number;
+  duplicateTitles: number;
+  skipped: number;
+  warnings: ImportIssue[];
+  errors: ImportIssue[];
+}
+
+const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
+const lower = (s: string) => s.trim().toLowerCase();
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function createProjectImportService(
+  ctx: ServiceContext,
+  deps: {
+    activity: ActivityService;
+    labels: LabelsService;
+    milestones: MilestonesService;
+    projects: ProjectsService;
+    tasks: TasksService;
+  },
+) {
+  const { db } = ctx;
+
+  /** Phase 1a: the source's parser. Preview extras (CSV columns, status values) go into the result as they are. */
+  const parse = (req: ImportRequest): { draft: ImportDraft; extras: Pick<ImportResult, 'detected' | 'columns' | 'statusValues'> } => {
+    const options = req.options ?? {};
+    switch (req.source) {
+      case 'awm-json':
+        return { draft: parseAwmJson(req.content, options), extras: {} };
+      case 'csv': {
+        const { columns, detected, statusValues, ...draft } = parseCsvImport(req.content, options);
+        return { draft, extras: { columns, detected, statusValues } };
+      }
+      case 'trello': {
+        const { statusValues, ...draft } = parseTrello(req.content, options);
+        return { draft, extras: { statusValues } };
+      }
+    }
+  };
+
+  /** Phase 1b: the rules every source shares (pure apart from reading the project's titles, labels, milestones). */
+  const prepare = (project: { id: string; reviewRequired: boolean }, draft: ImportDraft, req: ImportRequest): Plan => {
+    const options = req.options ?? {};
+    if (draft.tasks.length > IMPORT_MAX_TASKS) throw new InvalidInputError(`Too many rows (max ${IMPORT_MAX_TASKS})`);
+    const warnings = [...draft.warnings];
+    const errors = [...draft.errors];
+    const warnAt = (row: number, message: string) => warnings.push({ row, message });
+
+    const ignored = Object.entries(draft.ignoredFields);
+    if (ignored.length > 0) {
+      warnings.unshift({ message: `Ignored fields: ${ignored.map(([name, n]) => `${name} (${plural(n, 'task')})`).join(', ')}` });
+    }
+
+    const existingTitles = new Set(
+      db
+        .select({ title: tasksTable.title })
+        .from(tasksTable)
+        .where(and(eq(tasksTable.projectId, project.id), isNull(tasksTable.deletedAt)))
+        .all()
+        .map((r) => lower(r.title)),
+    );
+    let duplicateTitles = 0;
+    let skipped = draft.skipped;
+    let reviewMapped = 0;
+    let archivedIgnored = 0;
+    const skippedRefs = new Set<string>();
+    const kept: DraftTask[] = [];
+
+    for (const src of draft.tasks) {
+      const t: DraftTask = { ...src, original: { ...src.original } };
+      t.title = t.title.trim();
+      if (t.title === '') {
+        skipped++;
+        warnAt(t.row, 'Empty title, row skipped');
+        if (t.ref !== null) skippedRefs.add(t.ref);
+        continue;
+      }
+      if (t.title.length > IMPORT_LIMITS.title) {
+        t.title = cut(t.title, IMPORT_LIMITS.title);
+        warnAt(t.row, `Title cut to ${IMPORT_LIMITS.title} characters`);
+      }
+      if (existingTitles.has(lower(t.title))) {
+        duplicateTitles++;
+        if (options.skipDuplicateTitles) {
+          skipped++;
+          if (t.ref !== null) skippedRefs.add(t.ref);
+          continue;
+        }
+      }
+      if (t.description !== null && t.description.length > IMPORT_LIMITS.description) {
+        t.description = cut(t.description, IMPORT_LIMITS.description);
+        warnAt(t.row, `Description cut to ${IMPORT_LIMITS.description} characters`);
+      }
+      if (t.notes !== null && t.notes.length > IMPORT_LIMITS.notes) {
+        t.notes = cut(t.notes, IMPORT_LIMITS.notes);
+        warnAt(t.row, `Notes cut to ${IMPORT_LIMITS.notes} characters`);
+      }
+      if (t.status === 'in_review' && !project.reviewRequired) {
+        t.status = 'done';
+        reviewMapped++;
+      }
+      if (t.archived && t.status !== 'done') {
+        t.archived = false;
+        archivedIgnored++;
+      }
+      t.labels = cleanLabels(t, warnAt);
+      if (t.milestone !== null) {
+        t.milestone = t.milestone.trim() === '' ? null : cut(t.milestone.trim(), IMPORT_LIMITS.milestoneName);
+      }
+      cleanSubtasks(t, warnAt);
+      cleanLinks(t, warnAt);
+      cleanDocuments(t, warnAt);
+      if (t.summary !== null) {
+        const changed = cut(t.summary.changed.trim(), IMPORT_LIMITS.summaryText);
+        t.summary = changed === '' ? null : { changed, remaining: cut(t.summary.remaining.trim(), IMPORT_LIMITS.summaryText) };
+      }
+      kept.push(t);
+    }
+    if (reviewMapped > 0) {
+      warnings.push({ message: `${plural(reviewMapped, 'task')} in_review imported as done (the project has no review gate)` });
+    }
+    if (archivedIgnored > 0) {
+      warnings.push({ message: `${plural(archivedIgnored, 'task')} marked archived but not done: imported unarchived` });
+    }
+
+    // Refs -> batch keys; blockedBy checked against the refs of the file.
+    const keyOfRef = new Map<string, string>();
+    const planned: PlannedTask[] = kept.map((task, i) => {
+      const key = `t${i + 1}`;
+      if (task.ref !== null) {
+        if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
+        else keyOfRef.set(task.ref, key);
+      }
+      return { key, task, blockedByKeys: [] };
+    });
+    for (const p of planned) {
+      const keys: string[] = [];
+      for (const ref of new Set(p.task.blockedBy.map((r) => r.trim()).filter(Boolean))) {
+        if (ref === p.task.ref) {
+          warnAt(p.task.row, 'A task cannot depend on itself: dropped');
+          continue;
+        }
+        if (skippedRefs.has(ref)) {
+          warnAt(p.task.row, `Blocked by "${ref}", which is skipped: dropped`);
+          continue;
+        }
+        const key = keyOfRef.get(ref);
+        if (key === undefined) {
+          errors.push({ row: p.task.row, message: `Unknown blocked_by ref "${ref}"` });
+          continue;
+        }
+        keys.push(key);
+      }
+      if (keys.length > MAX_DEPENDENCIES) warnAt(p.task.row, `Blocked by more than ${MAX_DEPENDENCIES} tasks: only the first ${MAX_DEPENDENCIES} kept`);
+      p.blockedByKeys = keys.slice(0, MAX_DEPENDENCIES);
+    }
+
+    // Labels: existing (case-insensitive) or new (draft colour, else the next unused palette colour).
+    const existingLabels = db
+      .select({ name: labelsTable.name, color: labelsTable.color })
+      .from(labelsTable)
+      .where(eq(labelsTable.projectId, project.id))
+      .all();
+    const existingLabelNames = new Set(existingLabels.map((l) => lower(l.name)));
+    const draftColors = new Map(draft.labels.map((l) => [lower(l.name), l.color]));
+    const usedLabels = new Map<string, string>();
+    for (const p of planned) for (const name of p.task.labels) if (!usedLabels.has(lower(name))) usedLabels.set(lower(name), name);
+    const labelsNew: Plan['labelsNew'] = [];
+    let labelsExisting = 0;
+    const dropLabels = new Set<string>();
+    const palette = existingLabels.map((l) => l.color);
+    for (const [key, name] of usedLabels) {
+      if (existingLabelNames.has(key)) {
+        labelsExisting++;
+      } else if (options.createLabels === false) {
+        dropLabels.add(key);
+        warnings.push({ message: `Label "${name}" does not exist in the project: dropped (creating labels is off)` });
+      } else {
+        const color = draftColors.get(key) ?? firstUnusedColor(palette);
+        palette.push(color);
+        labelsNew.push({ name, color });
+      }
+    }
+    if (dropLabels.size > 0) for (const p of planned) p.task.labels = p.task.labels.filter((n) => !dropLabels.has(lower(n)));
+
+    // Milestones: same, with the file's description / due date for new ones.
+    const existingMilestoneNames = new Set(
+      db
+        .select({ name: milestonesTable.name })
+        .from(milestonesTable)
+        .where(eq(milestonesTable.projectId, project.id))
+        .all()
+        .map((m) => lower(m.name)),
+    );
+    const draftMilestones = new Map(draft.milestones.map((m) => [lower(m.name), m]));
+    const usedMilestones = new Map<string, string>();
+    for (const p of planned) if (p.task.milestone !== null && !usedMilestones.has(lower(p.task.milestone))) usedMilestones.set(lower(p.task.milestone), p.task.milestone);
+    const milestonesNew: Plan['milestonesNew'] = [];
+    let milestonesExisting = 0;
+    const dropMilestones = new Set<string>();
+    for (const [key, name] of usedMilestones) {
+      if (existingMilestoneNames.has(key)) {
+        milestonesExisting++;
+      } else if (options.createMilestones === false) {
+        dropMilestones.add(key);
+        warnings.push({ message: `Milestone "${name}" does not exist in the project: dropped (creating milestones is off)` });
+      } else {
+        const m = draftMilestones.get(key);
+        let dueDate = m?.dueDate ?? undefined;
+        if (dueDate && !MilestoneDueDate.safeParse(dueDate).success) {
+          warnings.push({ message: `Milestone "${name}": due date "${dueDate}" is not YYYY-MM-DD: dropped` });
+          dueDate = undefined;
+        }
+        const description = m?.description ? cut(m.description, IMPORT_LIMITS.milestoneDescription) : undefined;
+        milestonesNew.push({ name, ...(description ? { description } : {}), ...(dueDate ? { dueDate } : {}) });
+      }
+    }
+    if (dropMilestones.size > 0) {
+      for (const p of planned) if (p.task.milestone !== null && dropMilestones.has(lower(p.task.milestone))) p.task.milestone = null;
+    }
+
+    return { tasks: planned, labelsNew, labelsExisting, milestonesNew, milestonesExisting, duplicateTitles, skipped, warnings, errors };
+  };
+
+  /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
+  const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
+    const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
+    const createdMilestones = plan.milestonesNew.map((m) => deps.milestones.create(projectId, m, actor));
+    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys }) => ({
+      key,
+      title: task.title,
+      ...(task.description !== null ? { description: task.description } : {}),
+      status: task.status,
+      priority: task.priority,
+      ...(task.estimate !== null ? { estimate: task.estimate } : {}),
+      ...(task.labels.length > 0 ? { labels: task.labels } : {}),
+      ...(task.milestone !== null ? { milestone: task.milestone } : {}),
+      ...(blockedByKeys.length > 0 ? { blockedBy: blockedByKeys } : {}),
+      ...(task.subtasks.length > 0
+        ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
+        : {}),
+    }));
+    const extras: ImportExtras[] = plan.tasks.map(({ task }) => ({
+      archived: task.archived,
+      notes: task.notes,
+      summary: task.summary,
+      subtasks: task.subtasks.map((s) => ({ status: s.status, notes: s.notes, files: s.files, commits: s.commits })),
+      noteEntries: task.noteEntries,
+      links: task.links,
+      documents: task.documents,
+      imported: {
+        source: req.source,
+        ...(task.original.createdAt ? { originalCreatedAt: task.original.createdAt } : {}),
+        ...(task.original.completedAt ? { originalCompletedAt: task.original.completedAt } : {}),
+        ...(task.original.externalRef ? { externalRef: task.original.externalRef } : {}),
+        ...(task.original.assignee ? { assignee: task.original.assignee } : {}),
+      },
+    }));
+    const created = items.length > 0 ? deps.tasks.createMany({ projectId, tasks: items }, actor, { skipReviewGate: true, extras }).tasks : [];
+    const subtasks = plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0);
+    const fileName = req.options?.fileName;
+    deps.activity.record({
+      projectId,
+      agentId: actor?.agentId,
+      type: 'project.imported',
+      payload: {
+        source: req.source,
+        ...(fileName ? { fileName } : {}),
+        tasks: created.length,
+        subtasks,
+        labelsCreated: createdLabels.length,
+        milestonesCreated: createdMilestones.length,
+        skipped: plan.skipped,
+        warnings: plan.warnings.length,
+      },
+    });
+    return {
+      labelsNew: createdLabels.map((l) => ({ name: l.name, color: l.color })),
+      created: {
+        tasks: created.length,
+        subtasks,
+        labels: createdLabels.length,
+        milestones: createdMilestones.length,
+        taskIds: created.slice(0, IMPORT_CREATED_IDS).map((t) => t.id),
+      },
+    };
+  };
+
+  const resultOf = (
+    req: ImportRequest,
+    draft: ImportDraft,
+    plan: Plan,
+    extras: Pick<ImportResult, 'detected' | 'columns' | 'statusValues'>,
+    errors: ImportIssue[],
+    labelsNew: ImportResult['counts']['labelsNew'],
+  ): ImportResult => {
+    const byStatus: Record<string, number> = {};
+    for (const { task } of plan.tasks) byStatus[task.status] = (byStatus[task.status] ?? 0) + 1;
+    return {
+      source: req.source,
+      dryRun: req.dryRun,
+      ok: errors.length === 0,
+      ...(extras.detected ? { detected: extras.detected } : {}),
+      ...(extras.columns ? { columns: extras.columns } : {}),
+      ...(extras.statusValues ? { statusValues: extras.statusValues } : {}),
+      counts: {
+        rows: draft.rows,
+        tasks: plan.tasks.length,
+        subtasks: plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0),
+        byStatus,
+        labelsNew,
+        labelsExisting: plan.labelsExisting,
+        milestonesNew: plan.milestonesNew.map((m) => m.name),
+        milestonesExisting: plan.milestonesExisting,
+        blockedByEdges: plan.tasks.reduce((n, p) => n + p.blockedByKeys.length, 0),
+        duplicateTitles: plan.duplicateTitles,
+        skipped: plan.skipped,
+      },
+      sample: plan.tasks.slice(0, IMPORT_SAMPLE_SIZE).map(({ task }) => ({
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        labels: task.labels,
+        milestone: task.milestone,
+        subtasks: task.subtasks.length,
+      })),
+      warnings: plan.warnings.slice(0, IMPORT_ISSUES_LISTED),
+      warningCount: plan.warnings.length,
+      errors: errors.slice(0, IMPORT_ISSUES_LISTED),
+      errorCount: errors.length,
+    };
+  };
+
+  return {
+    /**
+     * Imports `req.content` into the project (CONTRACT "Export and import"). NotFoundError for an unknown project;
+     * InvalidInputError for an unreadable file, more than IMPORT_MAX_TASKS tasks, or (`dryRun: false`) row errors
+     * (`Import has N errors (first: ...)`, nothing written). A service rule broken while writing (label cap, cycle,
+     * readiness) is a ConflictError on a real run and an error of the result (`ok: false`) on a dry run. A dry run
+     * writes nothing and emits nothing; its result equals the real run's except `dryRun` and `created`.
+     */
+    run(projectId: string, req: ImportRequest, actor?: Actor): ImportResult {
+      const project = deps.projects.mustGet(projectId);
+      const { draft, extras } = parse(req);
+      const plan = prepare(project, draft, req);
+      const predicted = plan.labelsNew.map((l) => ({ name: l.name, color: l.color ?? 'gray' }));
+      if (plan.errors.length > 0) {
+        if (!req.dryRun) {
+          const first = plan.errors[0]!;
+          throw new InvalidInputError(
+            `Import has ${plural(plan.errors.length, 'error')} (first: ${first.row !== undefined ? `row ${first.row}: ` : ''}${first.message})`,
+          );
+        }
+        return resultOf(req, draft, plan, extras, plan.errors, predicted);
+      }
+      try {
+        return ctx.mutate(() => {
+          const written = write(project.id, req, plan, actor);
+          const result = resultOf(req, draft, plan, extras, [], written.labelsNew);
+          if (req.dryRun) throw new DryRunRollback(result);
+          return { ...result, created: written.created };
+        });
+      } catch (err) {
+        if (err instanceof DryRunRollback) return err.result;
+        if (req.dryRun && (err instanceof ConflictError || err instanceof NotFoundError || err instanceof InvalidInputError)) {
+          return resultOf(req, draft, plan, extras, [{ message: err.message }], predicted);
+        }
+        throw err;
+      }
+    },
+  };
+}
+
+/** Labels of a draft task: trimmed, deduplicated (case-insensitive), within the name and per-task limits. */
+function cleanLabels(t: DraftTask, warnAt: (row: number, message: string) => void): string[] {
+  const out = new Map<string, string>();
+  for (const raw of t.labels) {
+    let name = raw.trim();
+    if (name === '') continue;
+    if (name.toLowerCase() === 'none') {
+      warnAt(t.row, 'The label name "none" is reserved: dropped');
+      continue;
+    }
+    if (name.length > IMPORT_LIMITS.labelName) {
+      name = cut(name, IMPORT_LIMITS.labelName).trim();
+      warnAt(t.row, `Label name cut to ${IMPORT_LIMITS.labelName} characters: ${name}`);
+    }
+    if (!out.has(name.toLowerCase())) out.set(name.toLowerCase(), name);
+  }
+  const names = [...out.values()];
+  if (names.length > MAX_LABELS_PER_TASK) {
+    warnAt(t.row, `More than ${MAX_LABELS_PER_TASK} labels: only the first ${MAX_LABELS_PER_TASK} kept`);
+    return names.slice(0, MAX_LABELS_PER_TASK);
+  }
+  return names;
+}
+
+/** Subtasks within the limits; note entries of dropped subtasks move to the task. */
+function cleanSubtasks(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const indexMap = new Map<number, number>();
+  const subs: DraftTask['subtasks'] = [];
+  t.subtasks.forEach((s, i) => {
+    const title = s.title.trim();
+    if (title === '' || subs.length >= IMPORT_LIMITS.subtasks) return;
+    indexMap.set(i, subs.length);
+    subs.push({
+      ...s,
+      title: cut(title, IMPORT_LIMITS.subtaskTitle),
+      notes: s.notes === null ? null : cut(s.notes, IMPORT_LIMITS.notes),
+      files: s.files.filter((f) => f.trim() !== '').slice(0, LINK_LIMITS.filesPerEntity),
+      commits: s.commits.filter((c) => CommitShaSchema.safeParse(c).success).slice(0, LINK_LIMITS.commitsPerEntity),
+    });
+  });
+  if (t.subtasks.filter((s) => s.title.trim() !== '').length > IMPORT_LIMITS.subtasks) {
+    warnAt(t.row, `More than ${IMPORT_LIMITS.subtasks} subtasks: only the first ${IMPORT_LIMITS.subtasks} kept`);
+  }
+  t.subtasks = subs;
+  t.noteEntries = t.noteEntries
+    .filter((e) => e.body.trim() !== '')
+    .map((e) => {
+      const subtaskIndex = e.subtaskIndex === undefined ? undefined : indexMap.get(e.subtaskIndex);
+      return { body: cut(e.body, IMPORT_LIMITS.noteEntry), author: e.author, ...(subtaskIndex !== undefined ? { subtaskIndex } : {}) };
+    });
+}
+
+/** Task links: invalid commit SHAs / PR URLs dropped with a warning, lists capped. */
+function cleanLinks(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const commits = t.links.commits.filter((c) => CommitShaSchema.safeParse(c).success);
+  const prs = t.links.prs.filter((u) => PrUrlSchema.safeParse(u).success);
+  const dropped = t.links.commits.length - commits.length + (t.links.prs.length - prs.length);
+  if (dropped > 0) warnAt(t.row, `${plural(dropped, 'invalid commit / PR link')} dropped`);
+  t.links = {
+    files: t.links.files.filter((f) => f.trim() !== '' && f.length <= LINK_LIMITS.pathMax).slice(0, LINK_LIMITS.filesPerEntity),
+    commits: commits.slice(0, LINK_LIMITS.commitsPerEntity),
+    prs: prs.slice(0, LINK_LIMITS.prsPerEntity),
+  };
+}
+
+/** Documents with a valid `.md` name and content within DOCUMENT_MAX_BYTES; the first of a name wins. */
+function cleanDocuments(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const seen = new Set<string>();
+  t.documents = t.documents.flatMap((d) => {
+    const name = DocumentName.safeParse(d.name);
+    if (!name.success || d.content === '' || utf8Bytes(d.content) > DOCUMENT_MAX_BYTES || seen.has(name.data)) {
+      warnAt(t.row, `Document "${d.name}" dropped (invalid name, empty, duplicate or over ${DOCUMENT_MAX_BYTES} bytes)`);
+      return [];
+    }
+    seen.add(name.data);
+    return [{ name: name.data, content: d.content }];
+  });
+}
+
