@@ -33,6 +33,20 @@ const STATE_UI: Record<AgentRowState, { label: string; className: string }> = {
   stale: { label: 'Stale', className: 'text-red-text' },
 };
 
+/**
+ * Pause / Stop of a row (design V06-Agents: the state cell is a dot and a word only). On a pointer that can hover
+ * they float over the right end of the row (Session / Last seen) and show on row hover or keyboard focus; on a touch
+ * screen they stay stacked under the state word.
+ */
+const ROW_CONTROLS =
+  'relative z-10 [@media(hover:hover)]:absolute [@media(hover:hover)]:right-[18px] [@media(hover:hover)]:top-1/2 [@media(hover:hover)]:-translate-y-1/2 [@media(hover:hover)]:rounded-md [@media(hover:hover)]:bg-accent-row [@media(hover:hover)]:pl-2 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100';
+
+/** A subagent's name `parent/sub-id`: the parent as the name, the sub id on the mono second line (design `.sess`). */
+export function splitAgentName(name: string): { name: string; sub: string | null } {
+  const i = name.indexOf('/');
+  return i > 0 && i < name.length - 1 ? { name: name.slice(0, i), sub: name.slice(i + 1) } : { name, sub: null };
+}
+
 /** Where a row click goes: the Inbox for a waiting agent, else its task, else its project. */
 export function agentRowHref({ agent, state, task, question }: AgentRowData): string {
   if (state === 'waiting' && question) return inboxQuestionHref(question.id);
@@ -44,7 +58,8 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
  * One agents-table row: a stretched `Link` (`absolute inset-0`, so the whole row navigates) under the cells, and the
  * role select and the Pause / Stop controls above it (`relative z-10`; a control cannot sit inside a link). A paused
  * or stopping agent gets a badge next to its name (CONTRACT "Agent pause and stop"). Cells: name (+ role select, session label), project, state (dot + coloured label), current task
- * (title, `orphaned` / `blocked` chip, `Asked: ...` line or the subtask progress), session length, last seen.
+ * (title truncated before its `orphaned` / `blocked` / needs-input chips on one line, `Asked: ...` line or the subtask progress), session length, last seen. The
+ * Pause / Stop controls are revealed on row hover (`ROW_CONTROLS`).
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
 export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
@@ -52,10 +67,12 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
   const ui = STATE_UI[state];
   const stale = state === 'stale';
   const removed = agent.removedAt !== null;
-  const asked = question ? <span className="truncate text-[13px] text-purple-text">Asked: {question.question}</span> : null;
+  const { name, sub } = splitAgentName(agent.name);
+  const sessionLine = [sub, agent.sessionLabel].filter(Boolean).join(' · ');
+  const asked = question ? <span className="truncate text-xs text-purple-text">Asked: {question.question}</span> : null;
   return (
     <div
-      className={`${AGENT_GRID} relative items-center border-b border-divider py-3.5 transition-colors last:border-b-0 hover:bg-accent-row ${
+      className={`${AGENT_GRID} group relative items-center border-b border-divider py-3 transition-colors last:border-b-0 hover:bg-accent-row ${
         removed ? 'opacity-60' : ''
       } ${
         stale || removed ? 'text-muted' : ''
@@ -64,7 +81,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       <Link to={agentRowHref(row)} aria-label={`Open ${agent.name}`} className="absolute inset-0" />
       <span className="min-w-0">
         <span className="flex items-center gap-2">
-          <span className="truncate font-semibold">{agent.name}</span>
+          <span className="truncate font-semibold">{name}</span>
           <span className="relative z-10">
             <AgentRoleSelect agent={agent} />
           </span>
@@ -75,7 +92,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
             </Badge>
           )}
         </span>
-        {agent.sessionLabel && <span className="block truncate font-mono text-xs text-muted">{agent.sessionLabel}</span>}
+        {sessionLine && <span className="block truncate font-mono text-[11px] text-muted">{sessionLine}</span>}
       </span>
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
       <span className="flex min-w-0 flex-col items-start gap-1.5">
@@ -83,20 +100,22 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />
           {ui.label}
         </span>
-        <AgentControls agent={agent} compact className="relative z-10" />
+        <AgentControls agent={agent} compact className={ROW_CONTROLS} />
       </span>
       <span className="flex min-w-0 flex-col gap-1">
         {task ? (
           <>
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="truncate">{task.title}</span>
-              <OrphanedPill task={task} />
-              {task.status === 'blocked' && !task.orphaned && (
-                <Badge tone="amber" semantic dot="amber" tip="Blocked: waiting on a dependency or a decision">
-                  blocked
-                </Badge>
-              )}
-              <NeedsInputBadge count={task.openQuestions} />
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 truncate">{task.title}</span>
+              <span className="flex shrink-0 items-center gap-2 empty:hidden">
+                <OrphanedPill task={task} />
+                {task.status === 'blocked' && !task.orphaned && (
+                  <Badge tone="amber" semantic dot="amber" tip="Blocked: waiting on a dependency or a decision">
+                    blocked
+                  </Badge>
+                )}
+                <NeedsInputBadge count={task.openQuestions} />
+              </span>
             </span>
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
@@ -107,8 +126,8 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           (asked ?? <span className="text-muted">no task</span>)
         )}
       </span>
-      <span className={state === 'live' || state === 'waiting' ? 'text-fg-body' : 'text-muted'}>{sessionDuration(agent, now)}</span>
-      <RelativeTime iso={agent.lastSeenAt} now={now} className="text-muted" />
+      <span className="text-xs text-muted">{sessionDuration(agent, now)}</span>
+      <RelativeTime iso={agent.lastSeenAt} now={now} className="text-xs text-muted" />
     </div>
   );
 }
