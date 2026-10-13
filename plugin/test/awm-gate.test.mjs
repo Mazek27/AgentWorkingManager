@@ -128,6 +128,7 @@ describe.skipIf(!HAS_GIT)('awm-gate.mjs', () => {
     expect(posts()[0].body).toMatchObject({ step: 'push', sha, base: 'main', dirty: false, mode: 'warn' });
     expect(posts()[0].body.results[0]).toMatchObject({ gate: 'size', status: 'fail' });
     expect(posts()[0].body.outputs).toBeUndefined();
+    expect(posts()[0].body.commands).toEqual({ build: null, test: null });
   });
 
   it('a failed build puts its output tail in outputs and skips the tests', async () => {
@@ -147,6 +148,8 @@ describe.skipIf(!HAS_GIT)('awm-gate.mjs', () => {
     const r = await runGate(['--task', 't1', '--cwd', repo]);
     expect(r.code).toBe(0);
     expect(posts()[0].body.results.map((x) => x.status)).toEqual(['pass', 'pass']);
+    // the commands the check ran with, so a later command change makes it stale
+    expect(posts()[0].body.commands).toEqual({ build: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"' });
     expect(lastJson(r.stdout).ok).toBe(true);
   });
 

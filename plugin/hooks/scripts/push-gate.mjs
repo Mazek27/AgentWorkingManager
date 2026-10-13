@@ -40,14 +40,18 @@ import {
   sessionActor,
 } from './lib.mjs';
 import {
+  COMMAND_CHANGED,
+  FULL_SHA_RE,
   GATES,
   GitError,
   aheadCount,
   commandGateFindings,
   diffStats,
+  gateCommands,
   gateFindingLines,
   headSha,
   isDirty,
+  ranWithOtherCommand,
   resolveGateBase,
   staticGateResults,
 } from './gates.mjs';
@@ -157,7 +161,8 @@ function gitBudget() {
 
 /**
  * The command gate results to record for HEAD `sha`: those of `gateCheck` when it ran on `sha` (a check made on
- * uncommitted changes counts as failed), else `fail: not run for HEAD <sha7>`. One per configured command gate.
+ * uncommitted changes or with another command counts as failed), else `fail: not run for HEAD <sha7>`. One per
+ * configured command gate.
  */
 function commandResultsFor(gates, gateCheck, sha) {
   const fresh = Boolean(gateCheck) && typeof gateCheck.sha === 'string' && gateCheck.sha.toLowerCase() === sha && Array.isArray(gateCheck.results);
@@ -166,6 +171,7 @@ function commandResultsFor(gates, gateCheck, sha) {
     if (g.kind !== 'command' || !g.command(gates)) continue;
     const r = fresh ? gateCheck.results.find((x) => x && x.gate === g.name) : null;
     if (!r) out.push({ gate: g.name, status: 'fail', detail: `not run for HEAD ${sha7(sha)}` });
+    else if (ranWithOtherCommand(gateCheck, g.name, g.command(gates))) out.push({ gate: g.name, status: 'fail', detail: COMMAND_CHANGED });
     else if (gateCheck.dirty === true) out.push({ gate: g.name, status: 'fail', detail: 'ran on uncommitted changes' });
     else {
       const status = RESULT_STATUSES.has(r.status) ? r.status : 'fail';
@@ -209,8 +215,8 @@ function evaluateGates(kind, gates, task, cwd) {
   const commandFindings = commandGateFindings(gates, check, sha);
   const results = [...staticResults, ...commandResultsFor(gates, check, sha)];
   const record =
-    results.length > 0 && /^[0-9a-f]{40}$/.test(sha)
-      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results }
+    results.length > 0 && FULL_SHA_RE.test(sha)
+      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results, commands: gateCommands(gates) }
       : null;
   return { findings: [...gateFindingLines(staticResults), ...commandFindings], commandFindings: commandFindings.length, record };
 }
