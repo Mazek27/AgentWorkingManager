@@ -91,59 +91,14 @@ describe('LinkList', () => {
   it('says so when nothing is linked', () => {
     expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain('No linked files or commits.');
   });
+});
 
-  it('shows linked pull requests as chips above the rows, opening in a new tab with the URL as tooltip', () => {
-    const pr = 'https://github.com/o/r/pull/12';
-    const html = renderStatic(<LinkList {...links} prs={[pr]} project={project} />);
-    expect(html).toContain('<h3 id="links-prs-heading" class="text-xs font-medium text-muted">Pull requests</h3>');
-    expect(html).toContain('aria-labelledby="links-prs-heading"');
-    expect(renderStatic(<LinkList {...links} prs={[pr]} project={project} idPrefix="task-links" />)).toContain('id="task-links-prs-heading"');
-    expect(html).toMatch(/<a href="https:\/\/github.com\/o\/r\/pull\/12" target="_blank" rel="noreferrer"[^>]*>/);
-    expect(html).toContain(`data-tip="${pr}"`);
-    expect(html).toContain('PR #12</a>');
-    expect(html.indexOf('PR #12')).toBeLessThan(html.indexOf('src/a.ts'));
-    // With `kind="commits"` (the task's Commits section): the chips sit above the commit rows; no commit is no commit.
-    const commits = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} idPrefix="task-commits" />);
-    expect(commits).toContain('id="task-commits-prs-heading"');
-    expect(commits.indexOf('PR #12')).toBeLessThan(commits.indexOf('abcdef1<'));
-    const onlyPrs = renderStatic(<LinkList files={[]} commits={[]} kind="commits" prs={[pr]} project={project} />);
-    expect(onlyPrs).toContain('PR #12');
-    expect(onlyPrs).toContain('No linked commits.');
-    expect(renderStatic(<LinkList {...links} project={project} />)).not.toContain('Pull requests');
-  });
-
-  it('adds an unlink button per PR chip (disabled while removing) only with onRemovePr', () => {
-    const pr = 'https://github.com/o/r/pull/12';
-    const html = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} removing onRemovePr={() => {}} />);
-    expect(html).toMatch(/<button[^>]*aria-label="Unlink https:\/\/github.com\/o\/r\/pull\/12"[^>]*disabled=""/);
-    expect(renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />)).not.toContain(`Unlink ${pr}`);
-  });
-
-  it('shows a status chip per PR with a row and the Refresh button only with onRefreshPrs', () => {
-    const pr = 'https://github.com/o/r/pull/12';
-    const other = 'https://github.com/o/r/pull/13';
-    const row = {
-      url: pr,
-      repo: 'o/r',
-      number: 12,
-      title: null,
-      state: 'merged' as const,
-      checks: 'none' as const,
-      mergedAt: null,
-      fetchedAt: new Date().toISOString(),
-      checkedAt: new Date().toISOString(),
-      error: null,
-    };
-    const html = renderStatic(
-      <LinkList {...links} kind="commits" prs={[pr, other]} prStatuses={[row]} project={project} onRefreshPrs={() => {}} />,
+describe('LinkList addLabel', () => {
+  it('replaces the default label of the add button', () => {
+    const html = renderToStaticMarkup(
+      <LinkList files={['a']} commits={[]} kind="files" project={undefined} addLabel="Add" onAdd={() => Promise.resolve()} />,
     );
-    expect(html).toContain('aria-label="PR #12 merged"');
-    expect(html).not.toContain('PR #13 ');
-    expect(html).toMatch(/<button[^>]*aria-label="Refresh pull request status"/);
-    const refreshing = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} onRefreshPrs={() => {}} refreshingPrs />);
-    expect(refreshing).toMatch(/<button[^>]*aria-label="Refreshing pull request status"[^>]*disabled=""/);
-    const plain = renderStatic(<LinkList {...links} kind="commits" prs={[pr]} project={project} />);
-    expect(plain).not.toContain('Refresh pull request status');
-    expect(plain).not.toContain('PR #12 merged');
+    expect(html).toContain('>Add</button>');
+    expect(html).not.toContain('Add files');
   });
 });

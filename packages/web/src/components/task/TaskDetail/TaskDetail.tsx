@@ -10,6 +10,7 @@ import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
 import { DocumentsCard } from '@/components/task/DocumentsCard';
+import { CommitsPrsSection } from '@/components/task/CommitsPrsSection';
 import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
@@ -122,15 +123,15 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               <PausedAgentBanner task={task} now={now} />
             </header>
 
-            {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
-            <CriteriaSection task={task} readOnly={readOnly} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
-            <ChildTasksSection task={task} readOnly={readOnly} />
-            <LinksSection task={task} project={project.data} kind="files" />
-            <LinksSection task={task} project={project.data} kind="commits" />
-            <DocumentsCard task={task} readOnly={readOnly} now={now} />
+            <LinksSection task={task} project={project.data} />
+            <CommitsPrsSection task={task} project={project.data} />
             <NotesSection task={task} readOnly={readOnly} />
+            {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
+            <CriteriaSection task={task} readOnly={readOnly} />
+            <ChildTasksSection task={task} readOnly={readOnly} />
+            <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <CommentsSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />

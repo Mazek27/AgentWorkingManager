@@ -26,8 +26,10 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
 
 describe('TaskFlags', () => {
   it('shows no chip for a plain open task', () => {
-    // The orphaned / needs-input slots are always present (they render nothing here), so the row itself stays.
-    expect(renderStatic(<TaskFlags task={task()} now={NOW} />)).toBe('<div class="flex flex-wrap items-center gap-2"></div>');
+    // Only the status chip: the orphaned / needs-input slots render nothing here.
+    const html = renderStatic(<TaskFlags task={task()} now={NOW} />);
+    expect(html).toContain('>To do</span>');
+    expect(html.match(/<span /g)?.length).toBeLessThanOrEqual(3);
   });
 
   it('explains the dependency state', () => {
@@ -39,6 +41,18 @@ describe('TaskFlags', () => {
     const early = renderStatic(<TaskFlags task={task({ isReady: false, status: 'in_progress' })} now={NOW} />);
     expect(early).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*<\/svg>started early</);
     expect(early).not.toContain('· blocked by');
+  });
+
+  it('shows the status chip first and "waiting on N" for a task not started', () => {
+    const blockedByTasks = [
+      { id: 'b1', title: 'One', status: 'todo' },
+      { id: 'b3', title: 'Three', status: 'done' },
+    ] as never;
+    const html = renderStatic(<TaskFlags task={task({ isReady: false, status: 'todo', blockedByTasks, openQuestions: 1 })} now={NOW} />);
+    expect(html).toContain('waiting on 1<');
+    expect(html.indexOf('>To do<')).toBeGreaterThan(-1);
+    expect(html.indexOf('>To do<')).toBeLessThan(html.indexOf('needs input'));
+    expect(html.indexOf('>To do<')).toBeLessThan(html.indexOf('waiting on 1'));
   });
 
   it('counts the open blockers on a task started early', () => {
