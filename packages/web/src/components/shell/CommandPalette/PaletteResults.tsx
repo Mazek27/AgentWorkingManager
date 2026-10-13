@@ -14,6 +14,8 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { selectedRowClass } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
 import { firstAlert, plainText, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
+import { RelativeTime } from '@/components/common/RelativeTime';
+import { Tip } from '@/components/ui/Tooltip';
 import { MarkedText } from './MarkedText';
 
 /** Id of the option element of `key` (the input's `aria-activedescendant`). */
@@ -113,14 +115,29 @@ function Row({
                 <MarkedText text={hit!.snippet} />
               </div>
             )}
-            <div className="truncate text-[11px] text-muted">{hitContext(hit!)}</div>
+            <div className="truncate text-[11px] text-muted">
+              {hitContext(hit!)}
+              {hit!.date && (
+                <>
+                  {hitContext(hit!) && ' · '}
+                  <RelativeTime iso={hit!.date} now={now} format="compact" />
+                </>
+              )}
+            </div>
           </div>
           {/* Right edge: the one Alert chip, Meta `archived` (task rows), then the State chip. */}
-          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask ? (
+          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask || typeof hit!.score === 'number' ? (
             <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
               {alertTask && <RowAlert task={alertTask} now={now} />}
               {hit!.kind === 'task' && hit!.archived && <Badge tone="neutral">archived</Badge>}
               {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} />}
+              {typeof hit!.score === 'number' && (
+                <Tip content="Relevance (hybrid ranking)">
+                  <Badge mono ring tone="neutral" data-score>
+                    {hit!.score.toFixed(3)}
+                  </Badge>
+                </Tip>
+              )}
             </div>
           ) : null}
         </>
