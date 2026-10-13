@@ -58,6 +58,38 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 - **Snap Docker / output to a file**: the `docker` snap (AppArmor) makes the docker CLI exit 1 without any output when its stdout is a regular file. `deploy.mjs` detects a redirected stdout/stderr (`node scripts/deploy.mjs > deploy.log 2>&1`) and pipes the docker children, forwarding their output itself, so this works. If docker still fails silently, your shell may lack the `docker` group (e.g. right after `usermod -aG docker`): run `sg docker -c "node scripts/deploy.mjs"`.
 - Do not use `docker compose up -d --build` or stop the active colour by hand.
 
+### Local LLM (GPU)
+
+An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.
+
+Requirements: an nvidia driver and nvidia-container-toolkit. After installing the toolkit, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart docker. `deploy.mjs --llm` checks that the `nvidia` runtime is available and stops with a message if it is not.
+
+```bash
+node scripts/deploy.mjs --llm              # builds awm-llm:local (deploy/Dockerfile.llm), starts only `llm`
+node scripts/deploy.mjs --llm --dry-run    # print the docker commands only
+node scripts/deploy.mjs --llm --no-build   # reuse the image
+```
+
+It waits until the server is healthy and until the model is pulled. The first run downloads the model (about 1.2 GB for bge-m3). The board is not touched: no blue/green switch, no backup, no proxy. `-p <project>` works as usual.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AWM_EMBED_MODEL` | `bge-m3` | Model pulled at start (multilingual). `nomic-embed-text` is a lighter alternative; `none` skips the pull. |
+| `AWM_LLM_PORT` | unset | Unset: no host port. Set: publishes `127.0.0.1:<port>` through `deploy/docker-compose.llm-port.yml`. |
+| `AWM_LLM_VOLUME` | `agentworkingmanager_llm-models` | Named volume with the downloaded models. |
+| `AWM_LLM_KEEP_ALIVE` | `30m` | How long the model stays loaded between requests. |
+| `AWM_LLM_PULL_TIMEOUT_S` | `1800` | How long `--llm` waits for the model pull. |
+
+Quick check:
+
+```bash
+docker compose --profile gpu exec llm nvidia-smi    # the GPU is visible in the container
+docker compose --profile gpu exec llm ollama ps     # the loaded model
+docker compose --profile gpu logs llm               # `[llm-init]` lines show the pull
+```
+
+Updating Ollama: bump `OLLAMA_VERSION` in `deploy/Dockerfile.llm`, then run `node scripts/deploy.mjs --llm`. Only the `llm` service restarts, briefly, and the board keeps serving.
+
 ## Web UI
 
 - **Layout**: a sidebar with the global pages (**Projects** `/`, **Overview** `/overview`, **Inbox** `/inbox` with the open-question count, **Agents** `/agents`) and the projects; a project opens on its tabs **Board** (`/projects/:id`, kanban with drag-and-drop; the "Group" menu splits it into swimlane rows by agent, priority, label or milestone, and dropping a card into another row sets that value), **List** (`/projects/:id/list`, rows with the filter pills and the activity aside), **Graph** (`/projects/:id/graph`, the `blockedBy` dependency graph with the critical path; drag from one task to another, or press Enter on a task's handle and then on the other task, to add a dependency; milestone filter, done tasks hidden unless "Show done"), **Timeline**, **Metrics**, **Notes** (project notes + messages) and **Settings** (general fields, definition of done, templates, milestones, webhooks, GitHub, export and trash). On a phone the sidebar folds into a top bar. The List / Board choice is the route (no toggle to remember).
