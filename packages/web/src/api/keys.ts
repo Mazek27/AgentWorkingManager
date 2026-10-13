@@ -50,6 +50,10 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */
   agentsWithRemoved: () => ['agents', 'with-removed'] as const,
+  /** Workers (`GET /api/workers`): child of agents(), so `agent.changed` refetches it too. */
+  workers: (projectId?: string, includeStopped = false) => ['agents', 'workers', projectId ?? 'all', includeStopped] as const,
+  /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`): child of task(id). */
+  taskWorkerRuns: (taskId: string) => ['task', taskId, 'worker-runs'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,

@@ -1,12 +1,12 @@
-import type { TaskLabelRef, TaskWithCounts, UpdateTaskInput } from '@awm/shared';
+import { FieldValueSchema, type TaskLabelRef, type TaskWithCounts, type UpdateTaskInput } from '@awm/shared';
 
 /** Drops sent but not settled yet: task id -> the PATCH body. */
 export type PendingDrops = ReadonlyMap<string, UpdateTaskInput>;
 
 /**
- * The task as the dropped PATCH will leave it (status, agent, priority, milestone, labels), so the card sits in its
- * target cell until the request settles and the refetch lands. Labels unknown to `labels` keep their ref from the
- * task, ids found nowhere are skipped.
+ * The task as the dropped PATCH will leave it (status, agent, priority, milestone, labels, custom field values), so
+ * the card sits in its target cell until the request settles and the refetch lands. Labels unknown to `labels` keep
+ * their ref from the task, ids found nowhere are skipped; a `fieldValues` null removes that field's value.
  */
 export function applyDrop(task: TaskWithCounts, patch: UpdateTaskInput, labels: readonly TaskLabelRef[]): TaskWithCounts {
   const next: TaskWithCounts = { ...task };
@@ -20,6 +20,15 @@ export function applyDrop(task: TaskWithCounts, patch: UpdateTaskInput, labels: 
       const ref = known.get(id);
       return ref ? [ref] : [];
     });
+  }
+  if (patch.fieldValues) {
+    const fields = { ...task.fields };
+    for (const [id, raw] of Object.entries(patch.fieldValues)) {
+      const value = FieldValueSchema.safeParse(raw);
+      if (value.success) fields[id] = value.data;
+      else delete fields[id];
+    }
+    next.fields = fields;
   }
   return next;
 }

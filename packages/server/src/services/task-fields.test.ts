@@ -285,3 +285,107 @@ describe('task field values: read, filter, q', () => {
     expect(entries.find((e) => e.title === 'U')!.fields).toBeUndefined();
   });
 });
+
+describe('task field values: sort (paged list), index and list payload', () => {
+  /** Titles of every page of `sort` (following nextCursor with `limit`); asserts every page but the last is full. */
+  const pagedTitles = (projectId: string, sort: string, limit: number): string[] => {
+    const out: string[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 50; i++) {
+      const page = svc.tasks.page(projectId, { limit, sort: sort as never, cursor });
+      out.push(...page.items.map((t) => t.title));
+      if (page.nextCursor === null) return out;
+      expect(page.items).toHaveLength(limit);
+      cursor = page.nextCursor;
+    }
+    throw new Error('too many pages');
+  };
+  /** The order of `sort`, checked to be the same with limit 1, 2 and 200 (no skips / duplicates across pages). */
+  const sorted = (projectId: string, sort: string): string[] => {
+    const full = pagedTitles(projectId, sort, 200);
+    for (const limit of [1, 2]) expect(pagedTitles(projectId, sort, limit), `${sort} limit ${limit}`).toEqual(full);
+    return full;
+  };
+
+  it('orders per type ascending, values first (text NOCASE, choice by option order, false < true), then board order', () => {
+    const { project, actor } = setup();
+    const f = defineAll(project.id);
+    const sev = svc.fields.create(project.id, { name: 'Sev', type: 'choice', options: [{ name: 'low' }, { name: 'mid' }, { name: 'high' }] });
+    const mk = (title: string, fields: Record<string, unknown>) => svc.tasks.create({ projectId: project.id, title, fields }, actor);
+    mk('T1', { notes: 'banana', points: 10, due: '2026-03-01', sev: 'high', flag: true });
+    mk('T2', { notes: 'Apple', points: -1.5, due: '2025-12-31', sev: 'low', flag: false });
+    mk('T3', {});
+    mk('T4', { notes: 'cherry', points: 2, due: '2026-01-15', sev: 'mid' });
+    mk('T5', { notes: 'apple', points: 2, sev: 'low', flag: false });
+    mk('T6', { notes: 'Banana' });
+    expect(sorted(project.id, `field:${f.notes.id}`)).toEqual(['T2', 'T5', 'T1', 'T6', 'T4', 'T3']);
+    expect(sorted(project.id, `field:${f.points.id}`)).toEqual(['T2', 'T4', 'T5', 'T1', 'T3', 'T6']);
+    expect(sorted(project.id, `field:${f.due.id}`)).toEqual(['T2', 'T4', 'T1', 'T3', 'T5', 'T6']);
+    expect(sorted(project.id, `field:${sev.id}`)).toEqual(['T2', 'T5', 'T4', 'T1', 'T3', 'T6']);
+    expect(sorted(project.id, `field:${f.flag.id}`)).toEqual(['T2', 'T5', 'T1', 'T3', 'T4', 'T6']);
+    // Choice order follows `options`: reversing them reverses the groups.
+    const [low, mid, high] = sev.options;
+    svc.fields.update(sev.id, { options: [high!, mid!, low!].map(({ id, name }) => ({ id, name })) });
+    expect(sorted(project.id, `field:${sev.id}`)).toEqual(['T1', 'T4', 'T2', 'T5', 'T3', 'T6']);
+    // A stored choice id no longer among the options sorts with the tasks without a value.
+    const t3 = svc.tasks.list(project.id).find((t) => t.title === 'T3')!;
+    sqlite
+      .prepare('INSERT INTO task_field_values (task_id, field_id, value_text, updated_at) VALUES (?, ?, ?, ?)')
+      .run(t3.id, sev.id, 'gone', new Date().toISOString());
+    expect(sorted(project.id, `field:${sev.id}`)).toEqual(['T1', 'T4', 'T2', 'T5', 'T3', 'T6']);
+    // Filters and total still apply.
+    const page = svc.tasks.page(project.id, { limit: 2, sort: `field:${f.points.id}`, status: ['todo'] });
+    expect([page.total, page.items.map((t) => t.title)]).toEqual([6, ['T2', 'T4']]);
+  });
+
+  it('400s: unknown / foreign / archived / multi-choice field, a cursor of another field or order; the trash ignores sort', () => {
+    const { project, actor } = setup();
+    const f = defineAll(project.id);
+    const other = svc.projects.create({ name: 'other' });
+    const foreign = svc.fields.create(other.id, { name: 'Foreign', type: 'text' });
+    for (const title of ['A', 'B', 'C']) svc.tasks.create({ projectId: project.id, title, fields: { points: 1, notes: title } }, actor);
+    const page = (sort: string, cursor?: string, deleted?: boolean) => () =>
+      svc.tasks.page(project.id, { limit: 1, sort: sort as never, cursor, deleted });
+    expect(page('field:nope')).toThrow(new InvalidInputError('Invalid sort: unknown field nope'));
+    expect(page(`field:${foreign.id}`)).toThrow(new InvalidInputError(`Invalid sort: unknown field ${foreign.id}`));
+    expect(page(`field:${f.area.id}`)).toThrow(new InvalidInputError('Invalid sort: field Area (multi_choice) cannot be sorted'));
+    svc.fields.update(f.due.id, { archived: true });
+    expect(page(`field:${f.due.id}`)).toThrow(new InvalidInputError('Invalid sort: field Due is archived'));
+    const invalidCursor = new InvalidInputError('Invalid cursor: pass the nextCursor of the previous page');
+    const pointsCursor = page(`field:${f.points.id}`)().nextCursor!;
+    const notesCursor = page(`field:${f.notes.id}`)().nextCursor!;
+    const boardCursor = page('position')().nextCursor!;
+    expect(page(`field:${f.notes.id}`, pointsCursor)).toThrow(invalidCursor);
+    expect(page(`field:${f.points.id}`, notesCursor)).toThrow(invalidCursor);
+    expect(page(`field:${f.points.id}`, boardCursor)).toThrow(invalidCursor);
+    expect(page('due', pointsCursor)).toThrow(invalidCursor);
+    expect(page('position', pointsCursor)).toThrow(invalidCursor);
+    expect(page(`field:${f.points.id}`, pointsCursor)().items).toHaveLength(1);
+    // A forged field cursor whose key has the wrong type for the field.
+    const forged = Buffer.from(JSON.stringify({ k: 'field', f: f.points.id, v: 'x', p: 1, c: 'c', i: 'i' }), 'utf8').toString('base64url');
+    expect(page(`field:${f.points.id}`, forged)).toThrow(invalidCursor);
+    // deleted=true: the sort is ignored (even an unknown field).
+    expect(page('field:nope', undefined, true)().items).toEqual([]);
+  });
+
+  it('list payload carries every live choice / boolean field; the index carries their values (`{}` when none)', () => {
+    const { project, actor } = setup();
+    const f = defineAll(project.id);
+    const kind = svc.fields.create(project.id, { name: 'Kind', type: 'choice', options: [{ name: 'bug' }, { name: 'feat' }] });
+    expect([kind.onCard, kind.inList, f.flag.onCard, f.flag.inList]).toEqual([false, false, false, false]);
+    const t = svc.tasks.create(
+      { projectId: project.id, title: 'T', fields: { kind: 'bug', flag: false, points: 3, due: '2026-01-01', area: ['api'], notes: 'n' } },
+      actor,
+    );
+    const bare = svc.tasks.create({ projectId: project.id, title: 'Bare' }, actor);
+    const expectedList = { [kind.id]: opt(kind, 'bug'), [f.flag.id]: false, [f.notes.id]: 'n' };
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)!.fields).toEqual(expectedList);
+    expect(svc.tasks.page(project.id, { limit: 10 }).items.find((x) => x.id === t.id)!.fields).toEqual(expectedList);
+    const index = () => new Map(svc.tasks.index(project.id).tasks.map((e) => [e.id, e.fields]));
+    expect(index().get(t.id)).toEqual({ [kind.id]: opt(kind, 'bug'), [f.flag.id]: false });
+    expect(index().get(bare.id)).toEqual({});
+    svc.fields.update(kind.id, { archived: true });
+    expect(index().get(t.id)).toEqual({ [f.flag.id]: false });
+    expect(svc.tasks.list(project.id).find((x) => x.id === t.id)!.fields).toEqual({ [f.flag.id]: false, [f.notes.id]: 'n' });
+  });
+});

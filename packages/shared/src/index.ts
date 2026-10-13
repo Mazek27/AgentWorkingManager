@@ -104,6 +104,22 @@ export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
+/**
+ * A custom field named in a `sort` / `group` URL value: `field:<fieldId>` (CONTRACT "Custom fields", "Sort and group
+ * by a field"). Field ids are nanoids.
+ */
+export type FieldRef = `field:${string}`;
+const FIELD_REF_RE = /^field:[A-Za-z0-9_-]{1,64}$/;
+export const isFieldRef = (v: unknown): v is FieldRef => typeof v === 'string' && FIELD_REF_RE.test(v);
+export const FieldRefSchema = z.custom<FieldRef>(isFieldRef, { message: 'expected field:<fieldId>' });
+export const fieldRef = (fieldId: string): FieldRef => `field:${fieldId}`;
+/** The field id of a `field:<fieldId>` value, else null. */
+export const fieldRefId = (v: string | null | undefined): string | null => (isFieldRef(v) ? v.slice('field:'.length) : null);
+
+/** `GET /tasks/page` `sort`: a built-in order or `field:<fieldId>` (a custom field's value, see "Pagination"). */
+export type TaskPageSort = TaskSort | FieldRef;
+export const TaskPageSortSchema = z.union([TaskSortSchema, FieldRefSchema]);
+
 // ---------------------------------------------------------------------------
 // Estimates (CONTRACT "Estimates and actual time")
 // ---------------------------------------------------------------------------
@@ -403,12 +419,29 @@ export const GateResultSchema = z.object({
 });
 export type GateResult = z.infer<typeof GateResultSchema>;
 
+/** A full lowercase commit id: 40 hex (SHA-1) or 64 hex (SHA-256 object format). */
+export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** The command gates (`GateResult.gate` names) with a project command: `build` = `buildCommand`, `test` = `testCommand`. */
+export const GATE_COMMAND_GATES = ['build', 'test'] as const;
+export type GateCommandGate = (typeof GATE_COMMAND_GATES)[number];
+
+/**
+ * The commands a gate check ran with (`GateCheck.commands`): the project's trimmed `buildCommand` / `testCommand` at
+ * check time, null = off. A check run with other commands than the current ones is stale (CONTRACT "Gates").
+ */
+export const GateCommandsSchema = z.object({
+  build: z.string().max(GATE_LIMITS.commandMax).nullable(),
+  test: z.string().max(GATE_LIMITS.commandMax).nullable(),
+});
+export type GateCommands = z.infer<typeof GateCommandsSchema>;
+
 /** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
 export const GateCheckSchema = z.object({
   checkedAt: Timestamp,
   step: z.enum(GATE_CHECK_STEPS),
-  /** The full HEAD sha the check ran on. */
-  sha: z.string().regex(/^[0-9a-f]{40}$/, 'sha must be a full 40-char lowercase hex SHA'),
+  /** The full HEAD sha the check ran on: 40 hex (SHA-1) or 64 hex (a SHA-256 repository). */
+  sha: z.string().regex(FULL_SHA_RE, 'sha must be a full 40- or 64-char lowercase hex SHA'),
   /** The base ref the diff was taken against (e.g. `origin/main`). */
   base: z.string().max(GATE_LIMITS.baseBranchMax),
   /** The worktree had uncommitted changes (a command gate result is then not fresh for `sha`). */
@@ -417,8 +450,33 @@ export const GateCheckSchema = z.object({
   /** No result `fail`; computed by the server. */
   ok: z.boolean(),
   results: z.array(GateResultSchema).max(GATE_LIMITS.resultsMax),
+  /** The commands the command gates ran with; absent on checks of an older plugin (then not judged). */
+  commands: GateCommandsSchema.optional(),
 });
 export type GateCheck = z.infer<typeof GateCheckSchema>;
+
+/** The project's current command of a command gate (trimmed; null = off). */
+export function gateCommandOf(gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'>, gate: GateCommandGate): string | null {
+  const v = gate === 'build' ? gates.buildCommand : gates.testCommand;
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+}
+
+/**
+ * The command gates whose command changed since `check` ran: configured now (`gates`) and recorded with another
+ * command (or none) in `check.commands`. [] without a check, without `gates`, or for a check without `commands`
+ * (recorded by an older plugin: not judged).
+ */
+export function staleCommandGates(
+  check: Pick<GateCheck, 'commands'> | null | undefined,
+  gates: Pick<ProjectGates, 'buildCommand' | 'testCommand'> | null | undefined,
+): GateCommandGate[] {
+  const recorded = check?.commands;
+  if (!recorded || !gates) return [];
+  return GATE_COMMAND_GATES.filter((g) => {
+    const current = gateCommandOf(gates, g);
+    return current !== null && (recorded[g] ?? null) !== current;
+  });
+}
 
 /**
  * `POST /api/tasks/:id/gate-check`: a gate check without `checkedAt` / `ok` (the server sets both). `outputs` (gate
@@ -1010,6 +1068,13 @@ export const MAX_FIELD_OPTIONS = 50;
 export const FIELD_TEXT_MAX = 2000;
 /** Max options picked in one multi-choice value. */
 export const MAX_MULTI_CHOICE = 20;
+/** Field types the paged list can sort by (`sort=field:<id>`); a multi-choice value has no single sort key. */
+export const SORTABLE_FIELD_TYPES = ['text', 'number', 'date', 'choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isSortableFieldType = (type: FieldType): boolean => (SORTABLE_FIELD_TYPES as readonly string[]).includes(type);
+/** Field types the board can group by (`group=field:<id>`, one swimlane per option / true / false + one for no value). */
+export const GROUPABLE_FIELD_TYPES = ['choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isGroupableFieldType = (type: FieldType): type is (typeof GROUPABLE_FIELD_TYPES)[number] =>
+  type === 'choice' || type === 'boolean';
 /** Max clauses of the `fields` task filter. */
 export const FIELD_FILTER_MAX = 5;
 
@@ -1289,6 +1354,12 @@ export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
+/**
+ * A `group` URL value: a built-in grouping or `field:<fieldId>` (a live choice / boolean custom field,
+ * `GROUPABLE_FIELD_TYPES`; the web falls back to `none` for an unknown, archived or other-typed field).
+ */
+export type BoardGrouping = BoardGroup | FieldRef;
+export const BoardGroupingSchema = z.union([BoardGroupSchema, FieldRefSchema]);
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;
@@ -3311,8 +3382,11 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
-  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
+  /**
+   * `position` (board order, default), `priority` or `due` (then board order), or `field:<fieldId>` (the value of a
+   * live, sortable custom field ascending, tasks without one last, then board order); the cursor is bound to the sort.
+   */
+  sort: z.preprocess(emptyAsAbsent, TaskPageSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -3511,6 +3585,11 @@ export const TaskIndexEntrySchema = z.object({
   milestoneId: Id.nullable(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
+  /**
+   * Values of the live groupable custom fields (`GROUPABLE_FIELD_TYPES`: choice = option id, boolean) by field id,
+   * only fields with a value (field swimlane row counts in the web). Absent on servers older than field grouping.
+   */
+  fields: z.record(Id, z.union([z.string(), z.boolean()])).optional(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -3860,6 +3939,14 @@ export const MoveSubtaskInput = z.object({
 });
 export type MoveSubtaskInput = z.infer<typeof MoveSubtaskInput>;
 
+/** `POST /api/tasks/:id/links` only (not MCP): the plugin resolved the task of the one PR from a key marker (CONTRACT "Links"). */
+export const AddLinksPrSourceSchema = z.object({
+  source: z.literal('plugin'),
+  matchedKey: z.string().regex(TASK_KEY_RE),
+  matchedIn: PrMatchedInSchema,
+});
+export type AddLinksPrSource = z.infer<typeof AddLinksPrSourceSchema>;
+
 /** `add_links` / `POST /api/tasks/:id/links`: APPENDS (de-duplicated) to the task, or to `subtaskId`. */
 export const AddLinksInput = z
   .object({
@@ -3868,6 +3955,8 @@ export const AddLinksInput = z
     commits: z.array(CommitShaSchema).max(LINK_LIMITS.commitsPerCall).optional(),
     /** Pull request URLs; task-level only (400 together with `subtaskId`). */
     prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
+    /** REST only: records the link source `plugin` for the one PR. */
+    prSource: AddLinksPrSourceSchema.optional(),
   })
   .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
     message: 'provide files, commits or prs',
@@ -3875,6 +3964,10 @@ export const AddLinksInput = z
   .refine((v) => !(v.subtaskId && v.prs?.length), {
     message: 'prs are task-level: omit subtaskId',
     path: ['prs'],
+  })
+  .refine((v) => !v.prSource || v.prs?.length === 1, {
+    message: 'prSource needs exactly one PR',
+    path: ['prSource'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 
@@ -4685,17 +4778,8 @@ export const WEBHOOK_ACTIVITY_TYPES = [
 ] as const satisfies readonly ActivityType[];
 export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
 
-/** Activity types that are not subscribable (CONTRACT "Gates": `task.gate_checked` repeats on every push attempt). */
-export const UNSUBSCRIBABLE_ACTIVITY_TYPES = ['task.gate_checked'] as const satisfies readonly ActivityType[];
-
-/**
- * Subscribable webhook events: every activity type except `webhook.*` and UNSUBSCRIBABLE_ACTIVITY_TYPES (one taxonomy
- * with the activity log).
- */
-export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
-  (t): t is Exclude<ActivityType, WebhookActivityType | (typeof UNSUBSCRIBABLE_ACTIVITY_TYPES)[number]> =>
-    !t.startsWith('webhook.') && !(UNSUBSCRIBABLE_ACTIVITY_TYPES as readonly string[]).includes(t),
-);
+/** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
+export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter((t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'));
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
