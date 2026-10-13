@@ -4,7 +4,7 @@
  */
 import type { Activity, Effort, Status } from '@awm/shared';
 import { absoluteTime, countLabel, truncate } from '@/lib/format';
-import { effortChipText } from '@/lib/tasks/effort';
+import { effortChipText, hasTokens } from '@/lib/tasks/effort';
 import { externalRefLabel } from '@/lib/links/github';
 import { statusLabel } from '@/lib/tasks/status';
 import { localToday, shortDate } from '@/lib/tasks/dueDate';
@@ -100,7 +100,7 @@ function describe(a: Activity): string {
       return `added subtask "${str(p.title)}"`;
     case 'subtask.updated':
       if (isMove(p)) return `moved subtask from position ${p.from} to ${p.to}`;
-      if (isEffortWrite(p)) return p.effort ? `recorded effort ${effortChipText(p.effort as Effort)}` : 'cleared the effort';
+      if (isEffortWrite(p)) return p.effort ? `recorded effort ${effortChipText(p.effort as Effort)}${hasTokens(p.effort as Effort) ? ' tok' : ''}` : 'cleared the effort';
       return `updated subtask (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'subtask.status_changed':
       return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;
