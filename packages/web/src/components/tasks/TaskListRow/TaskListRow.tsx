@@ -48,7 +48,7 @@ export function TaskListRow({
   return (
     <div
       className={cn(
-        'flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg',
+        'flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-bg',
         task.archivedAt && 'opacity-60',
         selection?.selected && 'bg-accent-row',
       )}
@@ -74,12 +74,14 @@ export function TaskListRow({
         </Tip>
       )}
       <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-3 md:flex-nowrap">
-        <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
-          <span className={cn('break-words font-semibold', done && 'text-fg-body')}>
-            <TaskKey task={task} className="mr-2 align-baseline font-normal" />
-            {task.title}
+        <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-[5px]">
+          <span className="flex min-w-0 items-center gap-2 text-[13px]">
+            <TaskKey task={task} className="shrink-0 text-[11px] font-normal" />
+            <Tip content={task.title}>
+              <span className={cn('truncate font-semibold', done && 'text-fg-body')}>{task.title}</span>
+            </Tip>
           </span>
-          {c.total > 0 && <ProgressBar counts={c} className="max-w-[220px]" />}
+          {c.total > 0 && <ProgressBar bare counts={c} className="w-full max-w-[220px]" />}
         </span>
         <span className="flex flex-wrap items-center gap-1.5 md:flex-[0_0_210px]">
           <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
@@ -87,7 +89,7 @@ export function TaskListRow({
         <span className="flex shrink-0 items-center md:w-24">
           <StatusBadge status={task.status} />
         </span>
-        <span className={cn('flex shrink-0 items-center gap-1.5 text-[13px] md:w-[130px]', mutedAgent ? 'text-muted' : 'text-fg-body')}>
+        <span className={cn('flex shrink-0 items-center gap-1.5 text-[12px] md:w-[130px]', mutedAgent ? 'text-muted' : 'text-fg-body')}>
           {agent ? (
             <>
               {!done && <AgentDot agent={agent} now={now} />}
