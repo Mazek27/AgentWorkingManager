@@ -74,8 +74,11 @@ export type Priority = z.infer<typeof PrioritySchema>;
 export const DEFAULT_PRIORITY: Priority = 'p2';
 /** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
 export const WIP_LIMIT_MAX = 100;
-/** Paged task list order: board order (`position`) or `priority`, then board order. */
-export const TASK_SORTS = ['position', 'priority'] as const;
+/**
+ * Paged task list order: board order (`position`), `priority` (then board order) or `due` (due date ascending, tasks
+ * without one last, then board order).
+ */
+export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
@@ -437,6 +440,15 @@ export const DueDate = z.iso.date();
  */
 export const DUE_SOON_DAYS = 2;
 
+const DUE_DAY_MS = 86_400_000;
+/** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
+export const utcDay = (nowMs: number = Date.now()): string => new Date(nowMs).toISOString().slice(0, 10);
+/** `date` (`YYYY-MM-DD`) plus `days` calendar days (negative = back); UTC arithmetic, no DST effects. */
+export const addDays = (date: string, days: number): string => utcDay(Date.parse(`${date}T00:00:00Z`) + days * DUE_DAY_MS);
+/** Whole calendar days from `from` to `to` (`YYYY-MM-DD`; positive when `to` is later). */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DUE_DAY_MS);
+
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
@@ -548,6 +560,7 @@ export const VIEW_QUERY_KEYS = [
   'orphaned',
   'needsInput',
   'archived',
+  'due',
   'sort',
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
@@ -1699,6 +1712,12 @@ export const ListTasksInput = z.object({
     .optional()
     .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
   role: AgentRoleSchema.optional().describe("Only tasks whose assigned agent has this role (register_agent's role)."),
+  due: z
+    .enum(['overdue', 'soon', 'none', 'any'])
+    .optional()
+    .describe(
+      'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1810,6 +1829,10 @@ const LabelFilter = z.preprocess(
     .optional(),
 );
 
+export const DUE_FILTERS = ['overdue', 'soon', 'none', 'any'] as const;
+export const DueFilterSchema = z.enum(DUE_FILTERS);
+export type DueFilter = z.infer<typeof DueFilterSchema>;
+
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
@@ -1839,6 +1862,13 @@ export const TaskFilterBaseSchema = z.object({
   includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only deleted tasks (the trash), newest deleted first; archived ones included. Default false. */
   deleted: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /**
+   * Due date (CONTRACT "Due dates"): `overdue` / `soon` (open, not archived, past due / due within `DUE_SOON_DAYS`),
+   * `none` (no due date), `any` (has one).
+   */
+  due: z.preprocess(emptyAsAbsent, DueFilterSchema.optional()),
+  /** The caller's calendar day for `due=overdue|soon` (`YYYY-MM-DD`); default the server's UTC date. */
+  today: z.preprocess(emptyAsAbsent, DueDate.optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -1873,7 +1903,7 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
   sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;

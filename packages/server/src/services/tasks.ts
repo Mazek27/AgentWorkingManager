@@ -792,13 +792,13 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order or priority first; the trash ignores it), keyset
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
      * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : 'board';
+      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
         taskFilterWhere(projectId, filter),
         orphaned ? orphanedTask : undefined,
