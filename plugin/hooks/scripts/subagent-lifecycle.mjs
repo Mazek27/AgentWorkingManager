@@ -48,7 +48,7 @@ import {
   subagentPrompt,
   transcriptUsage,
 } from './lib.mjs';
-import { INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
+import { BOARD_REVIEW_AGENT_TYPE, INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
 import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { hookEnabled } from './settings.mjs';
 
@@ -269,13 +269,17 @@ async function transcriptReport(path, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) 
  * parent agent (the inbox is the parent's); test-runner gets nothing (its result goes back to the parent).
  */
 function lightStart(light, state) {
-  if (light !== INBOX_DIGEST_AGENT_TYPE || !state.agentId) return;
+  if ((light !== INBOX_DIGEST_AGENT_TYPE && light !== BOARD_REVIEW_AGENT_TYPE) || !state.agentId) return;
   const who = state.agentName ? ` "${state.agentName}"` : '';
   const project = state.projectId ? ` (projectId ${state.projectId})` : '';
+  const what =
+    light === INBOX_DIGEST_AGENT_TYPE
+      ? '(read_messages and the like); the inbox belongs to it'
+      : 'unless your prompt names another agentId; your notes and message are written as it';
   emit({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
-      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${state.agentId}${project} to every AWM call (read_messages and the like); the inbox belongs to it. Skip register_agent; the AWM plugin creates no subtask for you.`,
+      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${state.agentId}${project} to every AWM call ${what}. Skip register_agent; the AWM plugin creates no subtask for you.`,
     },
   });
 }
