@@ -1,5 +1,6 @@
 import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
-import { countLabel, formatClock, formatDay, formatDuration, formatWindowTime } from '@/lib/format';
+import { agentState } from '@/lib/agents/agents';
+import { countLabel, formatClock, formatCompactDuration, formatDay, formatDuration, formatWindowTime } from '@/lib/format';
 
 /** The displayed window of the chart (`chartWindow`): epoch ms bounds plus the clock the bars run up to. */
 export type Win = { fromMs: number; toMs: number; nowMs: number };
@@ -14,30 +15,39 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 /**
- * Window choices of the timeline page (URL `?range=`); the axis tick step grows with the range.
+ * Window choices of the timeline page (URL `?range=`, SegmentedControl `label` / `tip`). `today` runs from the
+ * local midnight of now to now (`ms: null`, length varies), the others are fixed lengths ending now.
  * `30d` stays under the server's 31-day cap (`TIMELINE_MAX_WINDOW_MS`): only `from` is sent, `to` is the server's now.
  */
 export const TIMELINE_RANGES = [
-  { id: '6h', label: '6h', ms: 6 * HOUR, tickMs: HOUR },
-  { id: '24h', label: '24h', ms: DAY, tickMs: 3 * HOUR },
-  { id: '7d', label: '7d', ms: 7 * DAY, tickMs: DAY },
-  { id: '30d', label: '30d', ms: 30 * DAY, tickMs: 5 * DAY },
+  { id: 'today', label: 'Today', tip: 'Since midnight', ms: null },
+  { id: '3d', label: '3d', tip: 'Last 3 days', ms: 3 * DAY },
+  { id: '7d', label: '7d', tip: 'Last 7 days', ms: 7 * DAY },
+  { id: '30d', label: '30d', tip: 'Last 30 days', ms: 30 * DAY },
 ] as const;
 export type TimelineRange = (typeof TIMELINE_RANGES)[number]['id'];
-export const DEFAULT_TIMELINE_RANGE: TimelineRange = '24h';
+export const DEFAULT_TIMELINE_RANGE: TimelineRange = 'today';
 
+/** Range from the URL; unknown and retired values (`6h`, `24h`) fall back to the default. */
 export function parseTimelineRange(value: string | null | undefined): TimelineRange {
   return TIMELINE_RANGES.find((r) => r.id === value)?.id ?? DEFAULT_TIMELINE_RANGE;
 }
 
-const rangeOf = (range: TimelineRange) => TIMELINE_RANGES.find((r) => r.id === range)!;
+/** Start (epoch ms) of a range ending at `now`: local midnight of `now` for `today`. */
+export function rangeFromMs(range: TimelineRange, now: number = Date.now()): number {
+  const ms = TIMELINE_RANGES.find((r) => r.id === range)?.ms ?? null;
+  if (ms !== null) return now - ms;
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  return midnight.getTime();
+}
 
 /**
  * Query string of `GET /api/projects/:id/timeline` for a range ending now. Only `from` is sent: the server's
  * `to` defaults to its own now, so live sessions come back `open`.
  */
 export function timelineSearch(range: TimelineRange, now: number = Date.now()): string {
-  return `?${new URLSearchParams({ from: new Date(now - rangeOf(range).ms).toISOString() })}`;
+  return `?${new URLSearchParams({ from: new Date(rangeFromMs(range, now)).toISOString() })}`;
 }
 
 /** Displayed window: slides with the client clock while the response covers "up to now" (live), else fixed. */
@@ -72,15 +82,20 @@ export function barLayout(
   return { left, width: Math.max(0, right - left) };
 }
 
-/** Tick step for a window: that of the shortest range covering it (that of the longest range beyond it). */
+/** Hour steps (they divide a day, so ticks repeat at the same clock times) then calendar-day steps. */
+const TICK_STEPS = [HOUR, 2 * HOUR, 3 * HOUR, 4 * HOUR, 6 * HOUR, DAY, 2 * DAY, 5 * DAY, 7 * DAY];
+/** At most about this many axis labels. */
+const MAX_TICKS = 10;
+
+/** Tick step for a window: the smallest step giving at most MAX_TICKS intervals (the largest step beyond). */
 export function tickStep(spanMs: number): number {
-  return TIMELINE_RANGES.find((r) => r.ms >= spanMs)?.tickMs ?? TIMELINE_RANGES[TIMELINE_RANGES.length - 1]!.tickMs;
+  return TICK_STEPS.find((step) => spanMs / step <= MAX_TICKS) ?? TICK_STEPS[TICK_STEPS.length - 1]!;
 }
 
 /**
- * Axis ticks inside `[fromMs, toMs]` at multiples of `tickStep(span)` in local time (local midnights for day
- * steps, every `step / DAY` days from the first one). A tick at local midnight is labelled with the day, others
- * with the clock.
+ * Axis labels inside `[fromMs, toMs]` (spread evenly, no tick lines) at multiples of `tickStep(span)` in local
+ * time (local midnights for day steps, every `step / DAY` days from the first one). A tick at local midnight is
+ * labelled with the day, others with the clock.
  */
 export function axisTicks(fromMs: number, toMs: number): Array<{ at: number; left: number; label: string }> {
   const tickMs = tickStep(toMs - fromMs);
@@ -186,6 +201,84 @@ export function sessionTaskNotes(
   }
   return new Map([...out].map(([id, { text, tone }]) => [id, { text, tone }]));
 }
+
+export type LaneState = 'live' | 'idle' | 'stale' | 'ui';
+
+/** Lane dot state: `ui` for the UI pseudo agent, else the agent's live / idle / stale state (no `lastSeenAt`: idle). */
+export function laneState(lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt'>, nowMs: number): LaneState {
+  if (lane.agentId === null) return 'ui';
+  if (lane.staleAt) return 'stale';
+  if (!lane.lastSeenAt) return 'idle';
+  return agentState({ lastSeenAt: lane.lastSeenAt, staleAt: lane.staleAt }, nowMs);
+}
+
+/** Word next to the lane dot. The server has no waiting-on-human flag per lane, so there is no "Waiting on you". */
+export const LANE_STATE_WORD: Record<LaneState, string> = { live: 'Live', idle: 'Idle', stale: 'Stale', ui: 'UI edits' };
+
+/**
+ * Text inside a bar: `AWM-277 · 2h14` (key of the most recent task touched + compact duration), only the duration
+ * when the session touched no task or its key is unknown.
+ */
+export function barLabel(
+  session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'taskIds'>,
+  keys: ReadonlyMap<string, string>,
+  nowMs: number,
+): string {
+  const duration = formatCompactDuration(sessionDurationMs(session, nowMs));
+  const taskId = session.taskIds[0];
+  const key = taskId ? keys.get(taskId) : undefined;
+  return key ? `${key} · ${duration}` : duration;
+}
+
+export type BarTone = 'progress' | 'done' | 'waiting' | 'blocked' | 'ui';
+
+const TONE_OF_MARKER: Record<TimelineMarkerKind, BarTone> = {
+  done: 'done',
+  in_review: 'done',
+  blocked: 'blocked',
+  question: 'waiting',
+};
+
+/**
+ * Colour of a bar: `ui` on the UI lane, `progress` while open; a closed one takes the highest-ranked marker of the
+ * lane inside it (NOTE_RANK: done > in review > blocked > question), else `blocked` on a stale lane, else `progress`.
+ */
+export function barTone(
+  lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt' | 'markers'>,
+  session: Pick<TimelineSession, 'start' | 'end' | 'open'>,
+  nowMs: number,
+): BarTone {
+  if (lane.agentId === null) return 'ui';
+  if (session.open) return 'progress';
+  const startMs = Date.parse(session.start);
+  const endMs = sessionEnd(session, nowMs);
+  let best: TimelineMarkerKind | null = null;
+  for (const m of lane.markers) {
+    const at = Date.parse(m.at);
+    if (at < startMs || at > endMs) continue;
+    if (best === null || NOTE_RANK[m.kind] > NOTE_RANK[best]) best = m.kind;
+  }
+  if (best) return TONE_OF_MARKER[best];
+  return laneState(lane, nowMs) === 'stale' ? 'blocked' : 'progress';
+}
+
+/** Bar fill + text per tone (design tokens, theme-aware). */
+export const BAR_TONE_CLASSES: Record<BarTone, string> = {
+  progress: 'bg-accent-chip text-accent-text',
+  done: 'bg-green-chip text-green-text',
+  waiting: 'bg-purple-chip text-purple-text',
+  blocked: 'bg-amber-chip text-amber-text',
+  ui: 'bg-chip text-muted',
+};
+
+/** Legend wording per tone. */
+export const BAR_TONE_LABELS: Record<BarTone, string> = {
+  progress: 'In progress',
+  done: 'Done',
+  waiting: 'Waiting on human',
+  blocked: 'Blocked',
+  ui: 'UI edits',
+};
 
 export const MARKER_LABELS: Record<TimelineMarkerKind, string> = {
   done: 'Done',
