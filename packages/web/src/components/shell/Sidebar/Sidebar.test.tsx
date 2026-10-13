@@ -23,6 +23,21 @@ const linkOf = (html: string, href: string, text?: string): string | undefined =
     .find((a) => a.includes(`href="${href}"`) && (text === undefined || a.includes(text)));
 
 describe('Sidebar', () => {
+  it('packs every top row to the left (Overview / Users have no spacer) with V02 row metrics', () => {
+    const html = render('/');
+    for (const href of ['/inbox', '/overview', '/agents', '/users']) {
+      const a = linkOf(html, href)!;
+      expect(a).toMatch(/class="[^"]*\bjustify-start\b/);
+      expect(a).not.toMatch(/class="[^"]*\bjustify-between\b/);
+      expect(a).toMatch(/class="[^"]*\bgap-2\.5\b[^"]*\bpy-1\.5\b|class="[^"]*\bpy-1\.5\b[^"]*\bgap-2\.5\b/);
+    }
+  });
+
+  it('groups the account caption with the live-updates row at the bottom', () => {
+    const html = render('/', { account: <p>ACCOUNT</p> });
+    expect(html).toMatch(/<div class="mt-auto flex flex-col gap-2\.5"><p>ACCOUNT<\/p><div[^>]*>/);
+  });
+
   it('hides the Inbox badge at 0 and shows the purple count otherwise', () => {
     const quiet = linkOf(render('/'), '/inbox')!;
     expect(quiet).toContain('Inbox');

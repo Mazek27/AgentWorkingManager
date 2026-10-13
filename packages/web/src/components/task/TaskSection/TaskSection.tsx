@@ -13,7 +13,7 @@ export interface TaskSectionProps {
   children: ReactNode;
 }
 
-/** A section of the task page: `h2` heading (+ actions on the right) above its content, 10px apart. */
+/** A section of the task page: `h2` heading (+ actions on the right) above its content, 8px apart. */
 export function TaskSection({ headingId, title, actions, headerClassName, className, children }: TaskSectionProps) {
   const heading = (
     <h2 id={headingId} className="text-base font-semibold">
@@ -21,7 +21,7 @@ export function TaskSection({ headingId, title, actions, headerClassName, classN
     </h2>
   );
   return (
-    <section aria-labelledby={headingId} className={cn('flex flex-col gap-2.5', className)}>
+    <section aria-labelledby={headingId} className={cn('flex flex-col gap-2', className)}>
       {actions === undefined ? (
         heading
       ) : (

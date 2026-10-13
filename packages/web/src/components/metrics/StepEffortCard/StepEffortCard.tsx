@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
+import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
+import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/common/SectionCard';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { avgTokensText, formatDuration } from '@/lib/tasks/effort';
@@ -11,24 +14,31 @@ import { ModelEffortTable } from './ModelEffortTable';
  * per-model tables sit behind a disclosure.
  */
 export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? effort.steps : topN(effort.steps, METRICS_TOP_TASKS);
   return (
-    <SectionCard title="Effort per step" headingId="metrics-effort" padding="sm" className="min-w-0 flex-[3_1_480px] gap-2">
+    <SectionCard title="Effort per step" headingId="metrics-effort" padding="sm" className="min-w-0 flex-[3_1_480px] gap-0 pb-1.5">
       {effort.steps.length === 0 ? (
         <p className="text-[13px] text-muted">No measured steps in this window</p>
       ) : (
         <>
           <ul className="flex flex-col">
-            {effort.steps.map((s) => {
+            {shown.map((s) => {
               const tokens = s.avgInputTokens === null && s.avgOutputTokens === null ? null : (s.avgInputTokens ?? 0) + (s.avgOutputTokens ?? 0);
               return (
                 <MetricsRow key={s.title} title={s.title}>
-                  <span className="w-14 shrink-0 text-right text-xs tabular-nums text-muted">{formatDuration(s.avgSeconds)}</span>
-                  <span className="w-14 shrink-0 text-right text-xs tabular-nums text-muted">{tokens === null ? '–' : avgTokensText(tokens)}</span>
+                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(s.avgSeconds)}</span>
+                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{tokens === null ? '–' : avgTokensText(tokens)}</span>
                 </MetricsRow>
               );
             })}
           </ul>
-          <details className="flex flex-col gap-2.5">
+          {effort.steps.length > METRICS_TOP_TASKS && (
+            <Button variant="link" className="mt-1.5 self-start" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
+            </Button>
+          )}
+          <details className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
             <summary className="cursor-pointer text-[13px] font-semibold">Per agent and per model</summary>
             <div className="mt-2 flex flex-col gap-2.5">
               <EffortTable
