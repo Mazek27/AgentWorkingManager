@@ -11,6 +11,7 @@ import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
+import { createInvitesService } from './invites.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -43,6 +44,7 @@ export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
+export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
@@ -77,6 +79,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Invite links (clock injectable for tests). */
+  invites?: { now?: () => number };
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -86,6 +90,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);
   const access = createAccessService(ctx, { activity });
+  const invites = createInvitesService(ctx, { users, access, activity }, config.invites);
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
@@ -154,6 +159,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     github,
     users,
     access,
+    invites,
     push,
   };
 }

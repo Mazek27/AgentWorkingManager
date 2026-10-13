@@ -48,8 +48,10 @@ const GROUP_OF: Record<string, string> = {
   decision: 'Project',
   label: 'Project',
   view: 'Project',
+  user: 'Users',
+  invite: 'Users',
 };
-const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Other'];
+const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Notes & links', 'Agent', 'Project', 'Users', 'Other'];
 
 /** WEBHOOK_EVENT_TYPES (the shared activity enum minus webhook.*) grouped for the picker, in enum order. */
 export function groupWebhookEvents(types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES): Array<{ label: string; types: WebhookEventType[] }> {
@@ -290,6 +292,8 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'project.member_removed': 'removed project members',
   'project.member_role_changed': 'project member roles',
   'project.visibility_changed': 'project visibility',
+  'user.invited': 'invites',
+  'invite.accepted': 'accepted invites',
   'decision.proposed': 'proposed decisions',
   'decision.accepted': 'accepted decisions',
   'decision.rejected': 'rejected decisions',

@@ -156,6 +156,10 @@ function describe(a: Activity): string {
       return `changed ${str(p.userName) || 'a user'} from ${str(p.from)} to ${str(p.to)}`;
     case 'project.visibility_changed':
       return `made the project ${str(p.to)}`;
+    case 'user.invited':
+      return `invited ${str(p.email) || 'someone'} as ${str(p.role) || 'member'}`;
+    case 'invite.accepted':
+      return `${str(p.userName) || 'someone'} accepted the invite`;
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
