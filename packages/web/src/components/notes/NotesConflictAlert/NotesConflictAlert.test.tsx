@@ -12,7 +12,8 @@ describe('NotesConflictAlert', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('changed by main meanwhile');
     expect(html).toContain('(now v7)');
-    expect(html).toContain('Load latest');
+    expect(html).toContain('conflict: v7 on the server');
+    expect(html).toContain('Reload');
     expect(html).toContain('Overwrite');
   });
 

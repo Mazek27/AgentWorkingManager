@@ -9,10 +9,10 @@ import { Tip } from '@/components/ui/Tooltip';
  * `amber`); the metrics bars lighten todo (`dot-idle`) and blocked (`amber-bar`).
  */
 export type StatusStackPalette = 'projects' | 'metrics';
-export type StatusStackSize = 'sm' | 'md' | 'lg';
+export type StatusStackSize = 'xs' | 'sm' | 'md' | 'lg';
 
-/** `sm` 8px (project cards), `md` 10px (metrics per task), `lg` 14px (metrics total). */
-const SIZES: Record<StatusStackSize, string> = { sm: 'h-2', md: 'h-2.5', lg: 'h-3.5' };
+/** `xs` 6px (milestone / sprint bars), `sm` 8px (project cards), `md` 10px (metrics per task), `lg` 14px (metrics total). */
+const SIZES: Record<StatusStackSize, string> = { xs: 'h-1.5', sm: 'h-2', md: 'h-2.5', lg: 'h-3.5' };
 
 /**
  * Percent width of each status segment (one decimal), always summing to exactly 100 when the total is positive:
