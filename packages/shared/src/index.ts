@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 32 as const;
+export const AWM_PROTOCOL_VERSION = 33 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -41,6 +41,28 @@ export const MetaSchema = z.object({
     .optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
+
+/** `GET /api/health` `embeddings` (CONTRACT "Search"): state of semantic search; absent on older servers. */
+export const EmbeddingsHealthSchema = z.object({
+  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
+  enabled: z.boolean(),
+  /** `AWM_EMBED_MODEL`. */
+  model: z.string(),
+  /** Vector search is usable (vectors stored, model not failing). */
+  ready: z.boolean(),
+  /** Searchable docs not embedded yet (cached a few seconds). */
+  pending: z.number().int(),
+  /** Docs with a stored vector. */
+  embedded: z.number().int(),
+});
+export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
+
+/** `GET /api/health`: `/api/meta` plus status (and the embeddings state on servers that have it). */
+export const HealthSchema = MetaSchema.extend({
+  status: z.enum(['ok', 'draining']),
+  embeddings: EmbeddingsHealthSchema.optional(),
+});
+export type Health = z.infer<typeof HealthSchema>;
 
 // ---------------------------------------------------------------------------
 // Statuses
@@ -650,6 +672,11 @@ export const ProjectSchema = z.object({
    * `done`. Defaults to `none` so payloads of an older server (no field) still parse.
    */
   prMergeAction: PrMergeActionSchema.default('none'),
+  /**
+   * PR linking by task key (CONTRACT "Links"): the server links the project's GitHub PRs whose branch name or title
+   * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
+   */
+  prKeyMatch: z.boolean().default(true),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1484,6 +1511,7 @@ export const ACTIVITY_TYPES = [
   'worker.phase',
   'worker.run_finished',
   'task.gate_checked',
+  'pr.linked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2454,6 +2482,32 @@ export const ListHandoffsQuery = z.object({
 });
 export type ListHandoffsQuery = z.infer<typeof ListHandoffsQuery>;
 
+/**
+ * How a PR got linked to a task (CONTRACT "Links"): `manual` (a human or agent via add_links / PATCH, also every PR
+ * without a source record), `key-match` (the server's PR sync found the task key in the branch or title), `plugin`
+ * (the plugin's commit / `gh pr` hook resolved the task from a marker, branch or title).
+ */
+export const PR_LINK_SOURCES = ['manual', 'key-match', 'plugin'] as const;
+export const PrLinkSourceSchema = z.enum(PR_LINK_SOURCES);
+export type PrLinkSource = z.infer<typeof PrLinkSourceSchema>;
+
+/** Where a task key matched for a PR link: the head branch name, the PR title, or a `[AWM-12]` commit marker. */
+export const PR_MATCHED_IN = ['branch', 'title', 'marker'] as const;
+export const PrMatchedInSchema = z.enum(PR_MATCHED_IN);
+export type PrMatchedIn = z.infer<typeof PrMatchedInSchema>;
+
+/** `TaskDetail.prSources[]`: the link source of one PR still linked to the task. */
+export const PrSourceSchema = z.object({
+  /** The normalized PR URL, the same string as in `prs`. */
+  url: z.string(),
+  source: PrLinkSourceSchema,
+  /** The task key that matched (`AWM-12`); null for `manual`. */
+  matchedKey: z.string().nullable(),
+  matchedIn: PrMatchedInSchema.nullable(),
+  linkedAt: Timestamp,
+});
+export type PrSource = z.infer<typeof PrSourceSchema>;
+
 export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** The notes scratchpad (only on the detail; list items carry `hasNotes`). */
   notes: z.string().nullable(),
@@ -2465,6 +2519,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commits: z.array(z.string()),
   /** Pull request URLs linked to the task (task-level only); only on the detail. */
   prs: z.array(z.string()),
+  /**
+   * How the PRs in `prs` were linked (CONTRACT "Links"); a PR without an entry was linked manually. Default `[]`
+   * (absent from an older server).
+   */
+  prSources: z.array(PrSourceSchema).default([]),
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
@@ -2622,6 +2681,8 @@ export const UpdateProjectInput = z.object({
   gates: ProjectGatesPatchInput.optional(),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
   prMergeAction: PrMergeActionSchema.optional(),
+  /** Turns PR linking by task key on / off (CONTRACT "Links"). */
+  prKeyMatch: z.boolean().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -5081,6 +5142,27 @@ export const GithubStatusSchema = z.object({
 });
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
 
+/** `POST /api/projects/:id/prs/sync` response (CONTRACT "GitHub integration"): what one PR key sync did. */
+export const SyncPrsResultSchema = z.object({
+  /** PRs read from GitHub (0 when the list was unchanged, HTTP 304). */
+  checked: z.number().int().nonnegative(),
+  /** PR links added, one per (task, PR). */
+  linked: z.array(
+    z.object({
+      taskId: Id,
+      /** The task key that matched (`AWM-12`). */
+      key: z.string(),
+      url: z.string(),
+      matchedIn: PrMatchedInSchema,
+    }),
+  ),
+  /** Matches not linked: the task already has the PR cap, or a human unlinked that PR from it. */
+  skipped: z.number().int().nonnegative(),
+  /** True when the sync did nothing because PR key matching is off for the project. */
+  disabled: z.boolean().optional(),
+});
+export type SyncPrsResult = z.infer<typeof SyncPrsResultSchema>;
+
 // ---------------------------------------------------------------------------
 // Board review (CONTRACT "Board review"): deterministic heuristics over the board, read-only
 // ---------------------------------------------------------------------------
@@ -5621,11 +5703,25 @@ export const SEARCH_DEFAULT_LIMIT = 20;
 export const SEARCH_MAX_LIMIT = 50;
 export const SEARCH_QUERY_MAX = 200;
 
-/** `GET /api/search?q=&limit=&projectId=`: every project unless `projectId` is given. */
+/**
+ * How a search ranks: `fts` (default) = full-text (bm25) only; `hybrid` = full-text and semantic (vector KNN over
+ * the embeddings) fused with Reciprocal Rank Fusion and per-kind weights. `hybrid` falls back to `fts` when no query
+ * vector is available (embeddings off, model down, sqlite-vec not loaded); `SearchResult.mode` says which ran.
+ */
+export const SEARCH_MODES = ['fts', 'hybrid'] as const;
+export const SearchModeSchema = z.enum(SEARCH_MODES);
+export type SearchMode = z.infer<typeof SearchModeSchema>;
+
+/**
+ * `GET /api/search?q=&limit=&projectId=&mode=&kinds=`: every project unless `projectId` is given; every kind unless
+ * `kinds` (one kind or a comma list, `kinds=decision,handoff`) is given.
+ */
 export const SearchQuery = z.object({
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
   limit: IntParam(1, SEARCH_MAX_LIMIT, SEARCH_DEFAULT_LIMIT),
   projectId: z.preprocess(emptyAsAbsent, z.string().min(1).optional()),
+  mode: z.preprocess(emptyAsAbsent, SearchModeSchema.default('fts')),
+  kinds: commaList(SearchKindSchema),
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 
@@ -5649,10 +5745,22 @@ export const SearchHitSchema = z.object({
   snippet: z.string(),
   /** Sender of a `message` (null = the human); null for the other kinds. */
   fromName: z.string().nullable(),
+  /**
+   * When the hit's source was last written (ISO-8601): updated time of a task / handoff (the task), subtask, project
+   * notes, decision, document or field value; created time of a note entry or message. Absent from older servers.
+   */
+  date: z.string().nullish(),
+  /** Fused relevance score (higher = better) of a `hybrid` hit; absent in `fts` mode and on exact key / id hits. */
+  score: z.number().nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
-export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
+export const SearchResultSchema = z.object({
+  query: z.string(),
+  results: z.array(SearchHitSchema),
+  /** The ranking that actually ran (`hybrid` asked but no query vector = `fts`); absent from older servers. */
+  mode: SearchModeSchema.optional(),
+});
 export type SearchResult = z.infer<typeof SearchResultSchema>;
 
 // ---------------------------------------------------------------------------

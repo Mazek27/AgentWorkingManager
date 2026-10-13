@@ -25,6 +25,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   wipLimit: 0,
   reviewRequired: false,
   gates: DEFAULT_PROJECT_GATES,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: at(10 * 24 * 60 * MIN),

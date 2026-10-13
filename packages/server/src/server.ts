@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
+import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
 import { type AuthConfig, resolveAuth } from './auth/config.js';
@@ -22,7 +23,7 @@ import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } fr
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { dueNotificationsJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
+import { dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -325,6 +326,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
       startNotificationSweeper(services.notifications),
+      // Only the leader writes vectors (CONTRACT "Search"); embedQuery / status work in every process.
+      startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
         ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
@@ -335,6 +338,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
           projectReviewJob(services.review, opts.quiet ? { log: () => {} } : {}),
           dueNotificationsJob(services.dueNotifications, opts.quiet ? { log: () => {} } : {}),
+          prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
           prStatusJob(services.prStatus, opts.quiet ? { log: () => {} } : {}),
         ],
         { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
