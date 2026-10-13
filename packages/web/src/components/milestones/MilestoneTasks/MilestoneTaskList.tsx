@@ -4,13 +4,14 @@ import { useMilestoneTasks } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { TaskChips } from '@/components/tasks/TaskChips';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { taskHref } from '@/lib/nav/hrefs';
 import { flattenTaskPages } from '@/lib/tasks/taskPages';
 import { cn } from '@/lib/utils';
 
-/** The open task list of a milestone row: status badge + linked title per task (archived dimmed), "Load more". */
+/** The open task list of a milestone row: status badge + linked title + `TaskChips` per task (archived dimmed), "Load more". */
 export function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; projectId: string; milestoneId: string }) {
   const tasks = useMilestoneTasks(projectId, milestoneId, true);
   const items = useMemo(() => flattenTaskPages(tasks.data?.pages), [tasks.data]);
@@ -29,7 +30,9 @@ export function MilestoneTaskList({ id, projectId, milestoneId }: { id: string; 
                   {t.title}
                 </Link>
               </Tip>
-              {t.archivedAt && <span className="shrink-0 text-xs text-muted">archived</span>}
+              <span className="flex shrink-0 flex-wrap items-center gap-1">
+                <TaskChips task={t} />
+              </span>
             </li>
           ))}
         </ul>
