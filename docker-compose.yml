@@ -44,6 +44,38 @@ services:
   awm-green:
     <<: *awm
 
+  # Optional GPU LLM (Ollama on CUDA) for embeddings; reached as http://llm:11434 on the compose network.
+  # Start/update with `node scripts/deploy.mjs --llm`. Profile `gpu`: plain `up` / deploy.mjs never start it.
+  # Needs an nvidia GPU and nvidia-container-toolkit on the host. Host port only via deploy/docker-compose.llm-port.yml.
+  llm:
+    profiles: ["gpu"]
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.llm   # pinned ollama image + awm-llm-init entrypoint (pulls the model in the background)
+    image: awm-llm:local
+    environment:
+      AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${AWM_LLM_KEEP_ALIVE:-30m}   # keep the embedding model loaded between requests
+    volumes:
+      - llm-models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:   # server up only; the model download is checked by deploy.mjs (the image has no curl)
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
 volumes:
   awm-data:
     name: ${AWM_VOLUME:-agentworkingmanager_awm-data}
+  llm-models:
+    name: ${AWM_LLM_VOLUME:-agentworkingmanager_llm-models}
