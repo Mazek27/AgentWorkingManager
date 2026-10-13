@@ -16,6 +16,7 @@ export * from './digest';
 export * from './messages';
 export * from './questions';
 export * from './milestones';
+export * from './sprints';
 export * from './decisions';
 export * from './labels';
 export * from './fields';
