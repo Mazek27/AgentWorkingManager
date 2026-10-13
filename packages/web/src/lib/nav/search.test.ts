@@ -49,6 +49,7 @@ describe('hrefs', () => {
     expect(hitHref(hit({ kind: 'message', id: 'm1', taskId: null }))).toBe('/projects/p1/notes');
     expect(hitHref(hit({ kind: 'decision', id: 'd1', taskId: null }))).toBe('/projects/p1/notes');
     expect(hitHref(hit({ kind: 'document', id: 'x1' }))).toBe('/projects/p1/tasks/t1');
+    expect(hitHref(hit({ kind: 'comment', id: 'c1' }))).toBe('/projects/p1/tasks/t1#comment-c1');
     expect(itemHref({ type: 'project', key: 'project:p2', project: project('p2', 'x') })).toBe('/projects/p2');
   });
 });

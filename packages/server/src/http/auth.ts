@@ -2,12 +2,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe } from '@awm/shared';
+import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe, type User } from '@awm/shared';
 import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
 import { currentUser, runAsUser } from '../services/request-user.js';
 import type { InvitesService } from '../services/invites.js';
-import type { UsersService } from '../services/users.js';
+import { maskUser, type UsersService } from '../services/users.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
 import { parseBody } from './validate.js';
@@ -131,6 +131,8 @@ export function canManageUsers(): boolean {
   return user === null || user.role === 'admin';
 }
 
+const maskedUser = (u: User | null): User | null => (u ? maskUser(u, currentUser()) : null);
+
 /** Sets the HttpOnly `awm_token` cookie (SameSite=Strict, Path=/api, 30 days; `Secure` on https). */
 export function setAuthCookie(c: Context, value: string): void {
   setCookie(c, AUTH_COOKIE, value, {
@@ -167,7 +169,7 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator, invites?:
   app.get('/me', (c) => {
     const current = currentUser();
     const me: AuthMe = {
-      user: current && users ? users.get(current.id) : null,
+      user: current && users ? maskedUser(users.get(current.id)) : null,
       authRequired: expected !== null,
       canManageUsers: canManageUsers(),
       canInvite: invites?.canInvite() ?? false,

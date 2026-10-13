@@ -7,3 +7,15 @@ Spec: `docs/plans/web-components-refactor.md`.
 - Imports use the `@/` alias (`./x` inside a folder, never `../`, no `.js` suffix in web). No class-string module (the old `lib/ui.ts` is gone): use the primitives or their `*Variants()` and `cn()`.
 - No native `<select>` (ui/Select), `window.confirm` (common/ConfirmDialog / `useConfirm`), `<dialog>` (ui/Dialog) or DOM `title=` tooltips (`Tip`, plus `aria-label` for icon-only / non-interactive triggers); relative times through `RelativeTime`, mutation errors through `MutationError`.
 - Tests stay node-only `renderToStaticMarkup` (no jsdom / testing-library): render through `src/test/renderStatic` (QueryClient, router, TooltipProvider) and assert on triggers, `data-tip`, `aria-*` (Radix portals are never in static markup). `src/noLegacy.test.ts` guards the rules above.
+
+## Badges: five families
+
+- Every chip goes through `ui/Badge` (or a family wrapper built on it); no hand-written chip classes. "Shape says the kind, colour says the state." Design: https://claude.ai/artifact/CbNJMerhQvGRdtmnb7Ywh9 (`project/System.dc.html`).
+- **Alert**: tint + `semantic` + `icon` (`components/common/BadgeIcons`: QuestionIcon needs input, WarningIcon overdue, DashedCircleIcon orphaned, PauseIcon agent idle).
+- **State**: tint + `semantic` + `dot` (`DotTone`; `dotPending` = CI-pending ring on PR chips).
+- **Priority**: `shape="square"` (mono 11px 600, 4px radius). P0 `tone="red" solid`, P1 `tone="amber"`, P3 `tone="neutral" ring` with muted text, P2 no chip.
+- **Data**: `mono ring`. Neutral = transparent + `line-input` ring (estimate, `#id`, DoD); `tone="amber" ring` = over plan. Model chips via `common/ModelChip` (model tone + ring + ModelMeter, weight 500). Measurements (effort) use `bare` (+ ClockIcon), no box.
+- **Meta**: plain tint, weight 400, no ring (labels, milestone with FlagIcon, parent `↑`, epic, `+N`). Quietest.
+- Chip row order on card, list and subtask row: Alert, Priority, State, Data, Meta. Meta falls off first.
+- Tokens: model tones `--awm-{opus,sonnet,haiku}-{chip,text,ring}`, `--awm-amber-ring`. Ring classes come from `BADGE_RING_CLASSES`, solid fills from `BADGE_SOLID_CLASSES` (`lib/common/tones.ts`). Need a new variant? Add it to Badge minimally rather than styling a chip by hand. `modelTier()` in `lib/tasks/models.ts` maps a full model id to opus/sonnet/haiku.
+- `purple-solid` tone is legacy (to be retired).

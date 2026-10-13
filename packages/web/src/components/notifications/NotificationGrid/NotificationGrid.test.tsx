@@ -64,4 +64,36 @@ describe('NotificationGrid', () => {
     const doneWebhook = /<button[^>]*aria-label="Task done via Webhook"[^>]*>/.exec(html)?.[0] ?? '';
     expect(doneWebhook).toContain('aria-checked="true"');
   });
+
+  describe('email', () => {
+    const withEmail = (available: boolean): ChannelAvailability[] => [
+      ...channels,
+      { channel: 'email', available, reason: available ? undefined : 'Add your email address' },
+    ];
+
+    it('no email column or digest row without the email channel', () => {
+      const html = render();
+      expect(html).not.toContain('via Email');
+      expect(html).not.toContain('data-kind="projectDigest"');
+      expect(html).toContain('repeat(3,4.5rem)');
+    });
+
+    it('with the email channel: a column per kind, the digest row with only the email checkbox', () => {
+      const html = render({ channels: withEmail(true) });
+      expect(html).toContain('aria-label="Task done via Email"');
+      expect(html).toContain('repeat(4,4.5rem)');
+      expect(html).toContain('data-kind="projectDigest"');
+      expect(html).toContain('Project digest (email)');
+      expect(html).toContain('aria-label="Project digest (email) via Email"');
+      expect(html).not.toContain('Project digest (email) via In-app');
+      expect(html).not.toContain('Project digest (email): which tasks');
+    });
+
+    it('without an address the email checkboxes are disabled with the tip', () => {
+      const html = render({ channels: withEmail(false) });
+      const cell = /<button[^>]*aria-label="Task done via Email"[^>]*>/.exec(html)?.[0] ?? '';
+      expect(cell).toContain('disabled=""');
+      expect(html).toContain('data-tip="Add your email address"');
+    });
+  });
 });

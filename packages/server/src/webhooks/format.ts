@@ -30,6 +30,14 @@ export function clipEscaped(raw: string, escape: (text: string) => string, max: 
 
 const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
 
+/** Names of the mentions of a `comment.mentioned` payload (`@a, @b`). */
+function mentionNames(d: Record<string, unknown>): string {
+  const names = Array.isArray(d.mentions)
+    ? d.mentions.flatMap((m: unknown) => (m && typeof (m as { name?: unknown }).name === 'string' ? [`@${(m as { name: string }).name}`] : []))
+    : [];
+  return names.length ? names.join(', ') : 'someone';
+}
+
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
 export function summaryLine(env: WebhookEnvelope): string {
   if (env.event === 'ping') return `${env.project.name}: AWM test message`;
@@ -103,6 +111,18 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.handoff':
       what = `handed off${on}`;
       break;
+    case 'comment.added':
+      what = `commented on${on}`;
+      break;
+    case 'comment.edited':
+      what = `edited a comment on${on}`;
+      break;
+    case 'comment.deleted':
+      what = `deleted a comment on${on}`;
+      break;
+    case 'comment.mentioned':
+      what = `mentioned ${mentionNames(d)} in${on}`;
+      break;
     case 'task.returned':
       what = `sent${on} back from review`;
       break;
@@ -120,6 +140,9 @@ export function summaryLine(env: WebhookEnvelope): string {
       break;
     case 'task.gate_checked':
       what = gateCheckedText(d, on);
+      break;
+    case 'task.review_recorded':
+      what = reviewRecordedText(d, on);
       break;
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
@@ -200,6 +223,18 @@ function dueText(env: WebhookEnvelope, d: Record<string, unknown>): string {
 }
 
 /**
+ * `task.review_recorded`: `review passed on task "A" at abc1234 (security, opus)` / `review failed (2 confirmed) on
+ * task "A" at abc1234 (security, opus)`.
+ */
+function reviewRecordedText(d: Record<string, unknown>, on: string): string {
+  const confirmed = typeof d.confirmed === 'number' ? d.confirmed : null;
+  const result = d.verdict === 'fail' ? `review failed${confirmed !== null ? ` (${confirmed} confirmed)` : ''}` : 'review passed';
+  const sha = str(d, 'sha');
+  const how = [str(d, 'focus'), str(d, 'model')].filter(Boolean).join(', ');
+  return `${result} on${on}${sha ? ` at ${sha}` : ''}${how ? ` (${how})` : ''}`;
+}
+
+/**
  * `task.gate_checked`: `gates passed on task "A" at abc1234 (push)` / `gates failed (size, test) on task "A" at abc1234
  * (push)`.
  */
@@ -260,6 +295,10 @@ export function detailText(env: WebhookEnvelope): string | null {
       return str(d, 'changed');
     case 'task.returned':
       return str(d, 'comment');
+    case 'comment.added':
+    case 'comment.edited':
+    case 'comment.mentioned':
+      return str(d, 'excerpt');
     case 'project.restored':
       return restoredDetail(d);
     default:
@@ -310,7 +349,9 @@ function ntfyTags(env: WebhookEnvelope): string | null {
   }
   if (env.event === 'task.due_soon' || env.event === 'task.overdue') return 'alarm_clock';
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
+  if (env.event.startsWith('comment.')) return 'speech_balloon';
   if (env.event === 'task.gate_checked') return env.data.ok === false ? 'no_entry' : 'white_check_mark';
+  if (env.event === 'task.review_recorded') return env.data.verdict === 'fail' ? 'no_entry' : 'white_check_mark';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
   return null;

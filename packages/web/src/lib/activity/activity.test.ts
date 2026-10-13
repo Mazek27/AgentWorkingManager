@@ -154,6 +154,15 @@ describe('describeActivity (labels)', () => {
   });
 });
 
+describe('describeActivity (review)', () => {
+  it('describes a passed and a failed review', () => {
+    const pass = { verdict: 'pass', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 0, filed: 0 };
+    expect(describeActivity(row('task.review_recorded', pass))).toBe('review passed on abc1234 (security, opus)');
+    const fail = { verdict: 'fail', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 2, filed: 2 };
+    expect(describeActivity(row('task.review_recorded', fail))).toBe('review failed on abc1234: 2 confirmed');
+  });
+});
+
 describe('describeActivity (gates)', () => {
   it('describes a passed and a failed gate check', () => {
     expect(describeActivity(row('task.gate_checked', { ok: true, sha: 'abc1234', failed: [] }))).toBe('gates passed on abc1234');
@@ -207,6 +216,18 @@ describe('activityTone', () => {
     expect(activityTone(toneRow('task.updated', { changed: ['title'] }))).toBe('neutral');
     expect(activityTone(toneRow('question.cancelled'))).toBe('neutral');
     expect(activityTone(toneRow('links.changed'))).toBe('neutral');
+  });
+});
+
+describe('describeActivity (comments)', () => {
+  it('labels added / edited / deleted / mentioned', () => {
+    expect(describeActivity(row('comment.added', { commentId: 'c1', excerpt: 'Looks good', mentions: [] }))).toBe('commented: "Looks good"');
+    expect(describeActivity(row('comment.edited', { commentId: 'c1', excerpt: 'Fixed', addedMentions: [] }))).toBe('edited a comment: "Fixed"');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: false }))).toBe('deleted a comment');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: true }))).toBe('deleted a comment (as admin)');
+    expect(
+      describeActivity(row('comment.mentioned', { commentId: 'c1', excerpt: 'hi', mentions: [{ kind: 'user', id: 'u1', name: 'ola' }, { kind: 'agent', id: 'a1', name: 'bot' }] })),
+    ).toBe('mentioned @ola, @bot');
   });
 });
 

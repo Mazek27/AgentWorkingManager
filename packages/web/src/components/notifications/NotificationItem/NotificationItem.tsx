@@ -18,7 +18,9 @@ export const NOTIFICATION_KIND_TONES: Record<NotifyKind, DotTone> = {
   orphaned: 'red',
   agentStale: 'red',
   statusChanged: 'accent',
+  mentioned: 'purple',
   due: 'amber',
+  projectDigest: 'neutral',
 };
 
 /**

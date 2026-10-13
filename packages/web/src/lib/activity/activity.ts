@@ -197,6 +197,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.review_recorded': {
+      if (p.verdict === 'pass') return `review passed on ${str(p.sha)} (${str(p.focus)}, ${str(p.model)})`;
+      return `review failed on ${str(p.sha)}: ${typeof p.confirmed === 'number' ? p.confirmed : 0} confirmed`;
+    }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
       return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
@@ -241,6 +245,16 @@ function describe(a: Activity): string {
     }
     case 'document.deleted':
       return `deleted document "${str(p.name)}"`;
+    case 'comment.added':
+      return `commented: "${truncate(str(p.excerpt))}"`;
+    case 'comment.edited':
+      return `edited a comment: "${truncate(str(p.excerpt))}"`;
+    case 'comment.deleted':
+      return p.byAdmin === true ? 'deleted a comment (as admin)' : 'deleted a comment';
+    case 'comment.mentioned': {
+      const names = Array.isArray(p.mentions) ? p.mentions.map((m) => str((m as { name?: unknown })?.name)).filter(Boolean) : [];
+      return names.length > 0 ? `mentioned ${names.map((n) => `@${n}`).join(', ')}` : `mentioned someone in a comment: "${truncate(str(p.excerpt))}"`;
+    }
     case 'project.member_added':
       return `added ${str(p.userName) || 'a user'} as ${str(p.role) || 'member'}`;
     case 'project.member_removed':

@@ -77,7 +77,7 @@ export function BoardFilters({
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}
         />
-        <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} />
+        <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} fields={fields} hasSprints={sprints.length > 0} />
         <Button aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
           More filters{more > 0 ? ` · ${more}` : ''}
         </Button>
