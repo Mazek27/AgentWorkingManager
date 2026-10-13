@@ -118,3 +118,31 @@ export function parseBool(raw: string): boolean | null {
   if (FALSE_VALUES.has(v)) return false;
   return null;
 }
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * A due date `YYYY-MM-DD` from a file value: ISO dates and date-times keep their date part, anything `Date` can read
+ * (`Oct 12, 2026`) uses its local calendar day. null = blank, undefined = not a date.
+ */
+export function parseDateOnly(raw: string): string | null | undefined {
+  const v = raw.trim();
+  if (v === '') return null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(v);
+  if (iso) {
+    const [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${iso[1]}-${iso[2]}-${iso[3]}` : undefined;
+  }
+  const t = new Date(v);
+  if (Number.isNaN(t.getTime())) return undefined;
+  return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+}
+
+/** An ISO-8601 timestamp from a file value `Date` can read. null = blank, undefined = not a timestamp. */
+export function parseTimestamp(raw: string): string | null | undefined {
+  const v = raw.trim();
+  if (v === '') return null;
+  const t = new Date(v);
+  return Number.isNaN(t.getTime()) ? undefined : t.toISOString();
+}
