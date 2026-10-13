@@ -4,6 +4,7 @@ import { useTick } from '@/hooks/useTick';
 import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { DodChip } from '@/components/tasks/DodChip';
+import { DueChip } from '@/components/tasks/DueChip';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
@@ -25,7 +26,8 @@ const prCountText = (n: number) => countLabel(n, 'linked PR');
 
 /**
  * The chip row of a task card / row (spec 3.1): priority (`P0` red / `P1` amber / `P3` neutral; none for `p2`), `est S · 2h12`
- * (estimate · actual time, amber when overrun; only with an estimate),
+ * (estimate · actual time, amber when overrun; only with an estimate), the due date (`3d overdue` red, `Due today` amber
+ * while due soon, `Due Oct 20` neutral; open tasks with a due date only),
  * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
  * linked PRs, a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
  * plus milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
@@ -52,6 +54,7 @@ export function TaskChips({
     <>
       <PriorityBadge priority={task.priority} />
       <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+      <DueChip task={task} />
       {waiting && (
         <Badge tone="neutral" className="max-w-[16rem] truncate" tip={waiting.title}>
           {waiting.text}
