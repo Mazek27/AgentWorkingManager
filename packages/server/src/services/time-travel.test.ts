@@ -242,6 +242,20 @@ describe('reconstruct', () => {
     expect(svc.timeTravel.reconstruct(projectId, iso(T0 - 60_000)).size).toBe(0);
   });
 
+  it('ignores a dueDate change (not a tracked field), like estimate', () => {
+    const { project } = svc.agents.register({ name: 'tt-due', project: 'tt-due' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'Due', dueDate: '2026-05-10' });
+    tick();
+    const before = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { dueDate: '2026-06-01', title: 'Due 2' });
+    tick();
+    svc.tasks.update(t.id, { dueDate: null });
+    const then = svc.timeTravel.reconstruct(project.id, before).get(t.id)!;
+    expect(then.title).toBe('Due');
+    expect(then.unknown.size).toBe(0);
+  });
+
   it('throws NotFoundError for an unknown project', () => {
     expect(() => svc.timeTravel.reconstruct('nope', iso(T0))).toThrow(NotFoundError);
   });
